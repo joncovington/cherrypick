@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useModalDialog } from "../../lib/useModalDialog";
 import { useQueryClient } from "@tanstack/react-query";
@@ -155,26 +155,53 @@ function ArmProgress({ a }: { a: ArmAttempt }) {
 
 // ------------------------------------------------------------------------------ the dialog shell
 
-function Sheet({ title, kick, sub, onClose, children, foot }: { title: string; kick: string; sub?: string; onClose: () => void; children: React.ReactNode; foot: React.ReactNode }) {
+/**
+ * The frame a sheet sits in: portal, scrim, box and the modal hook. The arm dialog keeps one frame
+ * mounted while its content moves from "Reading the loop" to the confirmation (or a refusal, or a
+ * re-read), so it is one dialog to the hook and to a keyboard: focus goes in once, and back to the
+ * switch once. A `Sheet` inside a frame draws only its head, body and foot; one on its own (the
+ * disarm confirm, a test's server render) brings its own frame.
+ */
+const FrameLabel = createContext<string | null>(null);
+
+function SheetFrame({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
   const labelId = useId();
   const box = useRef<HTMLDivElement>(null);
   useModalDialog(box, onClose);
-  const sheet = (
+  const frame = (
     <div className="live-arm-wrap">
       <button type="button" className="live-arm-scrim" aria-label="Close" tabIndex={-1} onClick={onClose} />
       <div ref={box} className="live-arm-box" role="dialog" aria-modal="true" aria-labelledby={labelId} tabIndex={-1}>
-        <div className="live-arm-head">
-          <span className="live-arm-kick">{kick}</span>
-          <h2 id={labelId}>{title}</h2>
-          {sub !== undefined ? <span className="muted">{sub}</span> : null}
-        </div>
-        <div className="live-arm-body">{children}</div>
-        <div className="live-arm-foot">{foot}</div>
+        <FrameLabel.Provider value={labelId}>{children}</FrameLabel.Provider>
       </div>
     </div>
   );
   // Portalled to the body in the browser; inline where there is no document (a server render, a test).
-  return typeof document === "undefined" ? sheet : createPortal(sheet, document.body);
+  return typeof document === "undefined" ? frame : createPortal(frame, document.body);
+}
+
+function Sheet({ title, kick, sub, onClose, children, foot }: { title: string; kick: string; sub?: string; onClose: () => void; children: React.ReactNode; foot: React.ReactNode }) {
+  const labelId = useContext(FrameLabel);
+  if (labelId === null) {
+    return (
+      <SheetFrame onClose={onClose}>
+        <Sheet title={title} kick={kick} sub={sub} onClose={onClose} foot={foot}>
+          {children}
+        </Sheet>
+      </SheetFrame>
+    );
+  }
+  return (
+    <>
+      <div className="live-arm-head">
+        <span className="live-arm-kick">{kick}</span>
+        <h2 id={labelId}>{title}</h2>
+        {sub !== undefined ? <span className="muted">{sub}</span> : null}
+      </div>
+      <div className="live-arm-body">{children}</div>
+      <div className="live-arm-foot">{foot}</div>
+    </>
+  );
 }
 
 function Chip({ tone, children }: { tone?: "ok" | "bad" | "warn"; children: React.ReactNode }) {
@@ -186,6 +213,14 @@ function Chip({ tone, children }: { tone?: "ok" | "bad" | "warn"; children: Reac
 type Load = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; readout: LiveArmReadout };
 
 export function ArmDialog({ loop, onClose }: { loop: string; onClose: () => void }) {
+  return (
+    <SheetFrame onClose={onClose}>
+      <ArmDialogContent loop={loop} onClose={onClose} />
+    </SheetFrame>
+  );
+}
+
+function ArmDialogContent({ loop, onClose }: { loop: string; onClose: () => void }) {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [note, setNote] = useState<string | null>(null);
   const qc = useQueryClient();

@@ -13,16 +13,12 @@ import { LayerStack } from "./layerStack";
  *
  * Esc goes to the top layer (`LayerStack`), so a card's ? opened inside the lightbox, or a columns menu
  * open inside the filter panel, closes alone. Tab stays inside the top modal.
- * A box that replaces another in the same commit (the arm dialog's reading sheet giving way to the
- * confirm sheet) takes over the closing box's return point.
  *
  * Native `<dialog>` elements opened with `showModal()` (the Builder's trade shape, the guide's images)
  * don't need this: the browser does all of it.
  */
 
 const layers = new LayerStack<HTMLElement>();
-/** The return point of a box that just closed, until the microtask that restores it runs. */
-let handoff: HTMLElement | null = null;
 
 const TABBABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, iframe, audio[controls], video[controls], [contenteditable], [tabindex]';
@@ -70,8 +66,7 @@ export function useModalDialog(
   useEffect(() => {
     const el = box.current;
     if (!active || !el) return;
-    const before = back.current?.current ?? handoff ?? (document.activeElement as HTMLElement | null);
-    handoff = null;
+    const before = back.current?.current ?? (document.activeElement as HTMLElement | null);
     layers.push(el, true);
     el.focus({ preventScroll: true });
     let backwards = false;
@@ -108,16 +103,9 @@ export function useModalDialog(
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("focusin", onFocusIn);
       layers.remove(el);
-      // A return point gone with the page (a ? inside a lightbox closing with it) would drop focus to
-      // the body; leave whatever an outer box's cleanup set.
-      if (before === null || !before.isConnected) return;
-      // Restore after this commit's new effects have run, so a box mounting in its place can claim it.
-      handoff = before;
-      queueMicrotask(() => {
-        if (handoff !== before) return;
-        handoff = null;
-        before.focus({ preventScroll: true });
-      });
+      // A return point gone with the page (a ? inside a lightbox closing with it) is skipped, so the
+      // outer box's own return point is the one that holds.
+      if (before !== null && before.isConnected) before.focus({ preventScroll: true });
     };
   }, [box, active, close, back]);
 }
