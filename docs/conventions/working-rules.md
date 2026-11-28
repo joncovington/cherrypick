@@ -84,6 +84,8 @@ has none.
 keeps `REPLAY_CORRECTIONS`: one entry per fix, with the date, the change, the reading that prompted it,
 who decided, and whether it came before any arm or outcome was read. The research queue stamps each
 output with the version that wrote it (`results.version.json`), and the studies board marks a result
-stale once the log grows past its stamp (`orchestrator.studyversion`). A fix to how a replay reads its
+stale once the log grows past its stamp, or once a file it imports changes, other than those that only
+find folders or report progress (`orchestrator.studyversion`). A reproduce run that finds the result
+identical re-stamps it on the code now. A fix to how a replay reads its
 data, chooses a strike or gates a run lands with its entry in the same PR. The plan's prose and the
 commit say why; the log is what lets a result say which replay produced it.

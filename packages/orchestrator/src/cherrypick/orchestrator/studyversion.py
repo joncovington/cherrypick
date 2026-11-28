@@ -25,7 +25,9 @@ it loads by name (a string naming a sibling `.py`, as `_load("iwm_condor_item59"
 `HERE / "x_item59.py"` do), followed through those; and each `cherrypick` module it imports
 directly. Direct imports only: following core's own imports would mark every result stale on any
 core change. `state` then marks a result stale when one of those files differs now, and names it
-(`changed_files`), so a fix to shared code shows on every result it touched without a re-run.
+(`changed_files`), so a fix to shared code shows on every result it touched without a re-run. Files
+that only find folders or report progress (`NOT_RESULT_BEARING`) never do. A reproduce run that
+finds a result `identical` re-stamps it (`restamp`): it came out the same on the code now.
 """
 
 from __future__ import annotations
@@ -177,6 +179,18 @@ def dependencies(script: Path, root: Path) -> list[str]:
 MOVED = {"packages/ensemble/src/cherrypick/ensemble/": "packages/automations/src/cherrypick/automations/"}
 
 
+#: Files a study imports that cannot move its result: they find the home folder and the results
+#: directory, and report progress. A change to one is recorded in the stamp but never makes a result
+#: stale; a module whose values a study reads (`backtest/settings.py`'s defaults, the fees) still does.
+NOT_RESULT_BEARING = frozenset(
+    {
+        "packages/core/cherrypick/core/home.py",
+        "packages/backtest/src/cherrypick/backtest/paths.py",
+        "packages/core/cherrypick/core/progress/__init__.py",
+    }
+)
+
+
 def moved_path(rel: str) -> str:
     """Where a repo-relative path stamped before a rename lives now (itself when nothing moved it)."""
     for old, new in MOVED.items():
@@ -216,6 +230,28 @@ def stamp(output: Path, script: Path, root: Path, *, now: str, sha: str | None =
     return doc
 
 
+def restamp(output: Path, script: Path, root: Path, *, now: str, sha: str | None = None) -> dict | None:
+    """After a reproduce run found `output` identical on the code now: its stamp's version, log and
+    `depends` brought to the code now, the commit it was written from kept, and `reproduced` saying
+    when and at which commit. None when it has no stamp to bring forward."""
+    doc = read_stamp(output)
+    if doc is None:
+        return None
+    log = corrections(script)
+    doc.update(
+        version=len(log),
+        corrections=log,
+        depends=file_hashes(dependencies(script, root), root),
+        reproduced={"at": now, "commit": sha if sha is not None else commit(root)},
+    )
+    # Written beside and swapped in, so a failed write leaves the old stamp whole.
+    path = stamp_path(output)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    tmp.replace(path)
+    return doc
+
+
 def read_stamp(output: Path) -> dict | None:
     try:
         doc = json.loads(stamp_path(output).read_text(encoding="utf-8"))
@@ -228,17 +264,20 @@ def state(stamped: dict | None, now_log: list[dict] | None, root: Path | None = 
     """A result's version against its script's log now. None when neither is known. `since` lists
     the corrections the result predates, so a stale reading says what changed. Given the repo
     `root`, a stamp's `depends` is compared with the files now: `changed_files` names each that
-    differs (or is gone), and any makes the result stale too."""
+    differs (or is gone), and any makes the result stale too, except those in `NOT_RESULT_BEARING`,
+    which are listed apart in `changed_ignored`."""
     if stamped is None and now_log is None:
         return None
     version = stamped["version"] if stamped else None
     current = len(now_log) if now_log is not None else None
     since = (now_log or [])[version or 0 :]
     depends = (stamped or {}).get("depends") or {}
-    changed = []
+    changed, ignored = [], []
     if root is not None and depends:
         now = file_hashes(sorted(depends), root)
-        changed = sorted(p for p, h in depends.items() if now.get(p) != h)
+        moved = sorted(p for p, h in depends.items() if now.get(p) != h)
+        changed = [p for p in moved if p not in NOT_RESULT_BEARING]
+        ignored = [p for p in moved if p in NOT_RESULT_BEARING]
     return {
         "version": version,
         "current": current,
@@ -247,4 +286,5 @@ def state(stamped: dict | None, now_log: list[dict] | None, root: Path | None = 
         "stale": (current is not None and current > (version or 0)) or bool(changed),
         "since": [{k: c[k] for k in ("on", "what", "before_read")} for c in since],
         "changed_files": changed,
+        "changed_ignored": ignored,
     }

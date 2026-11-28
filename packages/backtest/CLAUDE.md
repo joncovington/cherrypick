@@ -52,8 +52,9 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   re-runs the standing sample (`SAMPLE`; `--studies` for others) by each study's last queue command
   and compares every result file with the recorded one, restoring the recorded folder whatever
   happens. Merge on `identical`, or on `expected` (the study's correction log grew); a `differs`
-  is read before anything merges. After the merge, a `reproduce/run` queue row confirms the live
-  checkout. Do not run it by hand while the queue runs one of the sample's studies.
+  is read before anything merges. An `identical` study's stamps are brought to the code it ran on,
+  so the studies board stops reading it as stale. After the merge, a `reproduce/run` queue row
+  confirms the live checkout. Do not run it by hand while the queue runs one of the sample's studies.
 - **The stores have a committed contract** (`storecontract.py`, `store_contract.json`): each table's
   columns and the spellings its coded columns hold (the chain stores spell a right `CALL`/`PUT`,
   the open-interest store `C`/`P`). CI holds each store's DDL and the kit's readers to it; a study's
