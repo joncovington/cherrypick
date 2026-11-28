@@ -6,6 +6,7 @@ import { HelpSection } from "../../components/CardHelp";
 import { Card } from "../../components/DataTable";
 import { ListViewContext, ViewSwitch, useListView, useViewChoice } from "../../components/ViewSwitch";
 import { useBridged } from "../../lib/bridged";
+import { singular } from "../../lib/format";
 import { useBacktestResultsOn, Withheld } from "../../lib/backtestResults";
 import { BtRows, type BtRow } from "./BtRows";
 import { CardLightbox, LightboxFrame, useOpenParam, type LightboxTab } from "./CardLightbox";
@@ -431,8 +432,7 @@ export function rateText(rate: ResearchProgress["rate"]): string | null {
   if (rate === null || !(rate.secondsEach > 0)) return null;
   const { phase, secondsEach } = rate;
   if (secondsEach >= 1) {
-    const one = phase.endsWith("s") && !phase.endsWith("ss") ? phase.slice(0, -1) : phase;
-    return `${secondsEach.toFixed(1)} s/${one}`;
+    return `${secondsEach.toFixed(1)} s/${singular(phase)}`;
   }
   return `${(1 / secondsEach).toFixed(1)} ${phase}/s`;
 }

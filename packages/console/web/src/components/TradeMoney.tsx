@@ -1,7 +1,7 @@
 import type { TradeMoney, TradeTotals } from "@console/shared";
 import { PnlCell } from "./DataTable";
 import type { ColumnDef } from "./table/columns";
-import { fmtCash, fmtMoney, fmtPrice } from "../lib/format";
+import { fmtCash, fmtMoney, fmtPrice, singular } from "../lib/format";
 
 /**
  * The trade table standard's columns (docs/conventions/money-layout.md), for the
@@ -123,7 +123,7 @@ export function TradeTotalsChip({
   return (
     <span
       className="chip"
-      title={`Over every ${noun.replace(/s$/, "")} matching these filters — not just this page. Gross − fees − settlement − slippage = net: this module charges slippage as a cost.`}
+      title={`Over every ${singular(noun)} matching these filters — not just this page. Gross − fees − settlement − slippage = net: this module charges slippage as a cost.`}
     >
       net <PnlCell v={totals.net} /> · {totals.positions.toLocaleString()} {noun} · gross {fmtMoney(totals.gross)} · fees{" "}
       {fmtMoney(totals.fees)} · settlement {settlementRecorded ? fmtMoney(totals.settlementFees) : "n/r"} · slippage {fmtMoney(totals.slippage)}

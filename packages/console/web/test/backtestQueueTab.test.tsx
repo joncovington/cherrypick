@@ -419,6 +419,9 @@ describe("the research queue tab: helpers", () => {
     // the rate sits beside the time left (2026-11-06: the card showed only the time left)
     expect(rateText({ phase: "sessions", secondsEach: 57.24 })).toBe("57.2 s/session");
     expect(rateText({ phase: "symbol-days", secondsEach: 0.25 })).toBe("4.0 symbol-days/s");
+    // an -ies unit's singular is -y (it read "s/studie" on the reproduce run's card)
+    expect(rateText({ phase: "studies", secondsEach: 115.9 })).toBe("115.9 s/study");
+    expect(rateText({ phase: "entries", secondsEach: 2 })).toBe("2.0 s/entry");
     expect(rateText(null)).toBeNull();
     expect(paceText(byHand({ etaSeconds: 3900 }))).toBe("57.2 s/session · about 1 h 5 min left");
     expect(paceText(byHand({ rate: null, etaSeconds: null }))).toBe("");
