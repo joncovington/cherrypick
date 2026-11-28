@@ -162,7 +162,7 @@ function ArmProgress({ a }: { a: ArmAttempt }) {
  * switch once. A `Sheet` inside a frame draws only its head, body and foot; one on its own (the
  * disarm confirm, a test's server render) brings its own frame.
  */
-const FrameLabel = createContext<string | null>(null);
+const Frame = createContext<{ labelId: string; box: React.RefObject<HTMLDivElement | null> } | null>(null);
 
 function SheetFrame({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
   const labelId = useId();
@@ -172,7 +172,7 @@ function SheetFrame({ onClose, children }: { onClose: () => void; children: Reac
     <div className="live-arm-wrap">
       <button type="button" className="live-arm-scrim" aria-label="Close" tabIndex={-1} onClick={onClose} />
       <div ref={box} className="live-arm-box" role="dialog" aria-modal="true" aria-labelledby={labelId} tabIndex={-1}>
-        <FrameLabel.Provider value={labelId}>{children}</FrameLabel.Provider>
+        <Frame.Provider value={{ labelId, box }}>{children}</Frame.Provider>
       </div>
     </div>
   );
@@ -180,17 +180,29 @@ function SheetFrame({ onClose, children }: { onClose: () => void; children: Reac
   return typeof document === "undefined" ? frame : createPortal(frame, document.body);
 }
 
-function Sheet({ title, kick, sub, onClose, children, foot }: { title: string; kick: string; sub?: string; onClose: () => void; children: React.ReactNode; foot: React.ReactNode }) {
-  const labelId = useContext(FrameLabel);
-  if (labelId === null) {
-    return (
-      <SheetFrame onClose={onClose}>
-        <Sheet title={title} kick={kick} sub={sub} onClose={onClose} foot={foot}>
-          {children}
-        </Sheet>
-      </SheetFrame>
-    );
-  }
+type SheetProps = { title: string; kick: string; sub?: string; onClose: () => void; children: React.ReactNode; foot: React.ReactNode };
+
+function Sheet(props: SheetProps) {
+  const frame = useContext(Frame);
+  if (frame !== null) return <SheetContent {...props} />;
+  return (
+    <SheetFrame onClose={props.onClose}>
+      <SheetContent {...props} />
+    </SheetFrame>
+  );
+}
+
+/**
+ * One state's head, body and foot. When it replaces another inside the frame and the control that had
+ * focus went with the old one (a button that is no longer there), focus is lost to the page body:
+ * the box takes it back. Focus that is anywhere else is left where it is.
+ */
+function SheetContent({ title, kick, sub, children, foot }: SheetProps) {
+  const { labelId, box } = useContext(Frame)!;
+  useEffect(() => {
+    const lost = document.activeElement === null || document.activeElement === document.body;
+    if (lost) box.current?.focus({ preventScroll: true });
+  }, [box]);
   return (
     <>
       <div className="live-arm-head">

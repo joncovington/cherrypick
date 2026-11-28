@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import type { ArmAttempt, LiveArmReadout, LiveArmingState, LiveLoopSwitch, LiveTodayLoop, LiveTodayPayload } from "@console/shared";
-import { ArmStrip, ConfirmDialog, HALT_LOCK, RefusedDialog, failedAttempt, isExactYes, stripModel } from "../src/pages/Live/ArmSwitch";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ArmDialog, ArmStrip, ConfirmDialog, DisarmDialog, HALT_LOCK, RefusedDialog, failedAttempt, isExactYes, stripModel } from "../src/pages/Live/ArmSwitch";
 import { LiveTodayView, armFor } from "../src/pages/Live/LiveTodayPage";
 import { latestAttempt } from "../src/lib/liveArming";
 
@@ -244,5 +245,36 @@ describe("guard: a not-ready loop is shown its blockers and no confirmation", ()
     expect(out).not.toContain("<input");
     expect(out).toContain('role="switch"');
     expect(out).toContain('aria-checked="false"');
+  });
+});
+
+describe("guard: each arm dialog is one dialog, labelled by its own heading", () => {
+  // One frame per dialog: a state's sheet inside the arm dialog's frame must not bring a second box.
+  const shape = (html: string) => {
+    const boxes = html.match(/role="dialog"/g) ?? [];
+    const labelled = /aria-labelledby="([^"]+)"/.exec(html)?.[1];
+    const heading = /<h2 id="([^"]+)"/.exec(html)?.[1];
+    return { boxes: boxes.length, labelled, heading };
+  };
+  const wrap = (node: React.ReactNode) => renderToString(<QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>);
+
+  it("the arm dialog, reading the loop", () => {
+    const html = clean(wrap(<ArmDialog loop="meic" onClose={() => undefined} />));
+    const s = shape(html);
+    expect(html).toContain("Reading the loop");
+    expect(s.boxes).toBe(1);
+    expect(s.labelled).toBeDefined();
+    expect(s.labelled).toBe(s.heading);
+  });
+
+  it("a refusal and the disarm confirm, drawn on their own", () => {
+    for (const html of [
+      clean(renderToString(<RefusedDialog r={{ ...READOUT, ready: false, dialogId: null }} onClose={() => undefined} />)),
+      clean(wrap(<DisarmDialog loop="meic" onClose={() => undefined} />)),
+    ]) {
+      const s = shape(html);
+      expect(s.boxes).toBe(1);
+      expect(s.labelled).toBe(s.heading);
+    }
   });
 });
