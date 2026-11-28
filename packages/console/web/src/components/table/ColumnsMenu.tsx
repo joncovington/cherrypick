@@ -4,9 +4,11 @@ import { resolveColumns, type ColumnDef, type ColumnLayout } from "./columns";
 
 /**
  * The "columns" control on a history table: a small panel dropped from a header button, not a
- * dialog -- the table stays visible and updates live behind it, and a click outside or Escape closes
- * it (`usePopover`). Describe columns can be hidden and dragged (or moved with the arrow buttons, for keyboards)
- * into any order; money columns can be hidden but keep the standard's order; `net` is always shown.
+ * dialog -- the table stays visible and updates live behind it. A click outside or Escape closes it
+ * (`usePopover`).
+ *
+ * Describe columns can be hidden and dragged (or moved with the arrow buttons, for keyboards) into
+ * any order; money columns can be hidden but keep the standard's order; `net` is always shown.
  */
 export function ColumnsMenu<R>({
   defs,

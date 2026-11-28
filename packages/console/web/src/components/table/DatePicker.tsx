@@ -8,8 +8,10 @@ import { usePopover } from "../../lib/useModalDialog";
  * made you type MM/DD/YYYY behind an icon the dark theme all but hid.
  *
  * A panel, not a dialog, on the columns menu's terms: the table stays live behind it, and a click
- * outside or Escape closes it (`usePopover`). Weeks run Monday to Sunday with the weekend dimmed, because every
- * date here is a session. Days after today (New York) cannot be picked -- nothing has happened there.
+ * outside or Escape closes it (`usePopover`).
+ *
+ * Weeks run Monday to Sunday with the weekend dimmed, because every date here is a session. Days
+ * after today (New York) cannot be picked -- nothing has happened there.
  */
 
 const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];

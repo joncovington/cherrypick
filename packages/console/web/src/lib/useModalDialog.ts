@@ -39,18 +39,28 @@ function inNativeModal(n: EventTarget | null): boolean {
   return n instanceof Element && n.closest("dialog[open]") !== null;
 }
 
+/**
+ * The caller's latest `onClose` and `returnTo`, read through refs: a caller passing a new function or
+ * ref each render doesn't re-run the effect, which would take its layer out and push it back on top.
+ */
+function useLatest(onClose: () => void, returnTo: RefObject<HTMLElement | null> | undefined) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  const back = useRef(returnTo);
+  back.current = returnTo;
+  return { close, back };
+}
+
 export function useModalDialog(
   box: RefObject<HTMLElement | null>,
   onClose: () => void,
   { active = true, returnTo }: { active?: boolean; returnTo?: RefObject<HTMLElement | null> } = {},
 ): void {
-  // Read through a ref, so a caller passing a new function each render doesn't re-run the effect.
-  const close = useRef(onClose);
-  close.current = onClose;
+  const { close, back } = useLatest(onClose, returnTo);
   useEffect(() => {
     const el = box.current;
     if (!active || !el) return;
-    const before = returnTo?.current ?? handoff ?? (document.activeElement as HTMLElement | null);
+    const before = back.current?.current ?? handoff ?? (document.activeElement as HTMLElement | null);
     handoff = null;
     layers.push(el, true);
     el.focus({ preventScroll: true });
@@ -58,7 +68,7 @@ export function useModalDialog(
     const onKey = (e: KeyboardEvent) => {
       if (inNativeModal(document.activeElement)) return;
       if (e.key === "Escape") {
-        if (layers.top() !== el) return;
+        if (layers.top() !== el || e.defaultPrevented) return;
         e.preventDefault();
         close.current();
       } else if (e.key === "Tab") {
@@ -99,7 +109,7 @@ export function useModalDialog(
         before.focus({ preventScroll: true });
       });
     };
-  }, [box, active, returnTo]);
+  }, [box, active, close, back]);
 }
 
 /**
@@ -119,19 +129,20 @@ export function usePopover(
   onClose: () => void,
   { returnTo }: { returnTo?: RefObject<HTMLElement | null> } = {},
 ): void {
-  const close = useRef(onClose);
-  close.current = onClose;
+  const { close, back } = useLatest(onClose, returnTo);
   useEffect(() => {
     const el = box.current;
     if (!open || !el) return;
     layers.push(el, false);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || layers.top() !== el || inNativeModal(document.activeElement)) return;
+      if (e.key !== "Escape" || e.defaultPrevented || layers.top() !== el || inNativeModal(document.activeElement)) return;
       e.preventDefault();
       close.current();
-      returnTo?.current?.focus({ preventScroll: true });
+      back.current?.current?.focus({ preventScroll: true });
     };
+    // A press inside a layer opened over this one (a dialog it led to) belongs to that layer.
     const onDown = (e: MouseEvent) => {
+      if (layers.top() !== el) return;
       if (!(e.target instanceof Node) || !el.contains(e.target)) close.current();
     };
     document.addEventListener("keydown", onKey);
@@ -141,5 +152,5 @@ export function usePopover(
       document.removeEventListener("mousedown", onDown);
       layers.remove(el);
     };
-  }, [box, open, returnTo]);
+  }, [box, open, close, back]);
 }
