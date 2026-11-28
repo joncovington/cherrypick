@@ -74,6 +74,12 @@ VENDOR_DDL = (
     "vendor TEXT NOT NULL, root TEXT NOT NULL, expiration TEXT, cadence_seconds REAL, "
     "samples INTEGER, quotes INTEGER, profiles INTEGER, fetched_at REAL NOT NULL, detail TEXT, "
     "PRIMARY KEY (symbol, trade_date))",
+    # The trading days of a fetched span on which the vendor listed no same-day expiration: there is
+    # no session to fetch, so `vendor_sessions` has no row for them, and a count of the span's
+    # sessions reads them here instead of as missing. Never a session; nothing replays them.
+    "CREATE TABLE IF NOT EXISTS vendor_unlisted_days ("
+    "symbol TEXT NOT NULL, trade_date TEXT NOT NULL, root TEXT NOT NULL, fetched_at REAL NOT NULL, "
+    "PRIMARY KEY (symbol, trade_date))",
 )
 
 #: How `gex_quotes.side` encodes the right; the recorder's `QUOTE_SIDES`, read by core.quotehistory.
@@ -136,6 +142,15 @@ def session_status(conn: sqlite3.Connection, symbol: str, day: str) -> str | Non
         "SELECT status FROM vendor_sessions WHERE symbol = ? AND trade_date = ?", (symbol.upper(), day)
     ).fetchone()
     return row["status"] if row else None
+
+
+def record_unlisted(conn: sqlite3.Connection, symbol: str, root: str, days: list[str], at: float) -> None:
+    """Record `days` as listing no same-day expiration for `symbol` (`vendor_unlisted_days`)."""
+    conn.executemany(
+        "INSERT OR REPLACE INTO vendor_unlisted_days (symbol, trade_date, root, fetched_at) "
+        "VALUES (?, ?, ?, ?)",
+        [(symbol.upper(), d, root, at) for d in days],
+    )
 
 
 def clear_session(conn: sqlite3.Connection, symbol: str, day: str) -> None:

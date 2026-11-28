@@ -162,3 +162,12 @@ def test_progress_reads_the_plan_against_each_ledger(tmp_path):
     assert out["by_symbol"]["SPX"]["zero"] == {"done": 1, "total": 2, "refused": 0, "share": 0.5}
     assert out["by_symbol"]["QQQ"]["zero"]["done"] == 0
     assert out["by_part"]["zero"]["total"] == 2 * len(fullset.SYMBOLS)
+    # A day the store records as listing no same-day expiry leaves the same-day total.
+    conn = sqlite3.connect(vendor / fullset.zero_store("SPX"))
+    conn.execute("CREATE TABLE vendor_unlisted_days (trade_date TEXT)")
+    conn.execute("INSERT INTO vendor_unlisted_days VALUES ('2026-11-16')")
+    conn.commit()
+    conn.close()
+    out = fp.progress(vendor, where)
+    assert out["by_symbol"]["SPX"]["zero"] == {"done": 1, "total": 1, "refused": 0, "share": 1.0}
+    assert out["by_symbol"]["QQQ"]["zero"]["total"] == 2

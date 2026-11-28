@@ -228,6 +228,50 @@ def test_only_days_with_a_same_day_expiration_are_sessions():
     assert days == ["2022-05-13", "2022-05-16", "2022-05-18"], "a Saturday listing is not a session"
 
 
+def test_the_other_trading_days_of_the_span_are_unlisted_inside_the_listing_s_dates():
+    listed = ["2022-05-13", "2022-05-16", "2022-05-18", "2022-05-21"]
+    days = fetch.unlisted_days(listed, "2022-05-13", "2022-05-21")
+    assert days == ["2022-05-17", "2022-05-19", "2022-05-20"], "a weekend is neither"
+    # Before the listing's first date or after its last, nothing is known to be unlisted.
+    assert fetch.unlisted_days(listed, "2022-05-02", "2022-05-31") == days
+    assert fetch.unlisted_days([], "2022-05-13", "2022-05-21") == [], "an empty listing records nothing"
+
+
+def _unlisted(s) -> list[str]:
+    conn = sqlite3.connect(store.db_path(s, "SPX"))
+    return [r[0] for r in conn.execute("SELECT trade_date FROM vendor_unlisted_days ORDER BY trade_date")]
+
+
+def test_a_fetch_records_the_days_with_no_same_day_expiry_and_no_session_for_them():
+    s = _settings()
+    client = FakeClient({d: _rows(d) for d in ("2026-10-13", DAY)})
+    report = fetch.fetch(s, client, "SPX", "2026-10-13", DAY, log=lambda _m: None)
+    assert report["fetched"] == 2 and report["unlisted"] == 2
+    assert _unlisted(s) == ["2026-10-14", "2026-10-15"]
+    conn = sqlite3.connect(store.db_path(s, "SPX"))
+    sessions = {r[0] for r in conn.execute("SELECT trade_date FROM vendor_sessions")}
+    assert sessions == {"2026-10-13", DAY}
+    # A later listing that shows 10-14 clears it, and the session is fetched.
+    client = FakeClient({d: _rows(d) for d in ("2026-10-13", "2026-10-14", DAY)})
+    fetch.fetch(s, client, "SPX", "2026-10-13", DAY, log=lambda _m: None)
+    assert _unlisted(s) == ["2026-10-15"]
+
+
+def test_a_listing_only_fetch_records_the_unlisted_days_and_pulls_nothing(tmp_path, monkeypatch):
+    s = _settings()
+    fetch.fetch(s, FakeClient({DAY: _rows(DAY)}, refuse={DAY}), "SPX", DAY, DAY, log=lambda _m: None)
+    client = FakeClient({d: _rows(d) for d in ("2026-10-13", DAY)})
+    target = tmp_path / "q12.json"
+    monkeypatch.setenv("CHERRYPICK_PROGRESS_FILE", str(target))
+    report = fetch.fetch_with_vix(s, client, "SPX", "2026-10-13", DAY, listing_only=True, log=lambda _m: None)
+    assert client.calls == [], "not the refused session, nor the one never fetched"
+    assert not target.exists(), "no session phase, so no progress claiming sessions"
+    assert report["listing_only"] and "fetched" not in report and "skipped" not in report
+    assert report["sessions"] == 2 and report["unlisted"] == 2
+    assert _unlisted(s) == ["2026-10-14", "2026-10-15"]
+    assert report["coverage"]["refused"] == [{"date": DAY, "reason": "permission_denied"}]
+
+
 def test_the_request_asks_for_the_session_s_own_close():
     s = _settings()
     client = FakeClient({EARLY: _rows(EARLY)})

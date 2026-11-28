@@ -173,6 +173,19 @@ def test_the_full_set_fetches_its_funds_into_the_full_store():
         rq.build_argv("fetch-sessions", {**args, "dataset": sym}, PY)
 
 
+def test_a_listing_only_session_fetch_says_so_and_takes_only_true_or_false():
+    args = {"store_tag": "full", "from": "2020-01-01", "to": "2026-11-16", "dataset": "TLT"}
+    assert "--listing-only" not in rq.build_argv("fetch-sessions", args, PY)
+    assert "--listing-only" not in rq.build_argv("fetch-sessions", {**args, "listing_only": False}, PY)
+    assert "--listing-only" in rq.build_argv("fetch-sessions", {**args, "listing_only": True}, PY)
+    with pytest.raises(rq.Refused, match="listing_only"):
+        rq.build_argv("fetch-sessions", {**args, "listing_only": "yes"}, PY)
+    row = {"kind": "fetch-sessions", "args": json.dumps(args)}
+    report = {"symbol": "TLT", "sessions": 600, "unlisted": 1100, "listing_only": True}
+    assert rq.result_of(row, report, Path("q.log"))["report"] == {"unlisted": 1100}
+    assert rq.postcheck(row, report) == (None, None), "a listing pass pulls no session, so none is missed"
+
+
 def test_anything_off_the_allow_list_is_refused(files):
     with pytest.raises(rq.Refused, match="unknown kind"):
         rq.build_argv("shell", {"cmd": "del /s *"}, PY)
