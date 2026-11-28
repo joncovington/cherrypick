@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { LiveTodayPayload } from "@console/shared";
+import { usePopover } from "../../lib/useModalDialog";
 
 type Item = LiveTodayPayload["attention"][number];
 
@@ -30,24 +31,7 @@ export function AttentionChip({
   const box = useRef<HTMLSpanElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const listId = useId();
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        toggle.current?.focus(); // a keyboard user is not dropped at the top of the page
-      }
-    };
-    const onDown = (e: MouseEvent) => {
-      if (box.current !== null && !box.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("keydown", onKey);
-    document.addEventListener("mousedown", onDown);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.removeEventListener("mousedown", onDown);
-    };
-  }, [open]);
+  usePopover(box, open, () => setOpen(false), { returnTo: toggle });
 
   if (items.length === 0) return <span className="chip">needs attention · 0</span>;
   return (
