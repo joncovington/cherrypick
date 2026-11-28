@@ -225,6 +225,46 @@ describe("the research queue tab: sections", () => {
     expect(html).toContain("Nothing running");
   });
 
+  it("moves a failure a later run of its step finished to its own section, and says what a pending re-run is doing", () => {
+    const tasks = [
+      task({ id: 10, step: "study", status: "failed", finishedAt: "2026-10-26T10:00:00", waits: null, exitCode: 1 }),
+      task({ id: 11, step: "study", status: "failed", finishedAt: "2026-10-26T11:00:00", waits: null, exitCode: 1 }),
+      task({ id: 12, step: "study", status: "done", finishedAt: "2026-10-26T12:00:00", waits: null }),
+      task({ id: 20, step: "smoke", status: "failed", finishedAt: "2026-10-27T08:00:00", waits: null, exitCode: 1 }),
+      task({ id: 21, step: "smoke", status: "queued", waits: "ready" }),
+      task({ id: 30, step: "plan", status: "failed", finishedAt: "2026-10-27T07:00:00", waits: null, exitCode: 1 }),
+    ];
+    const p = plan(queue(tasks), undefined, NOW);
+    // 10 and 11 were fixed by 12 (11 failed again before it); 20 waits on its re-run; 30 has none.
+    expect(p.attention.map((t) => t.id)).toEqual([20, 30]);
+    expect(p.resolved.map((t) => t.id)).toEqual([11, 10]);
+    expect(p.rerunOf.get(10)?.id).toBe(12);
+    const html = render(queue(tasks));
+    expect(html).toContain("Fixed by a later run");
+    expect(html).toContain("fixed by #12, done");
+    expect(html.match(/>fixed</g)).toHaveLength(2); // the fixed ones read calm, not as failures
+    expect(html).toContain("re-run #21 queued");
+    expect(html.indexOf("Failed or stopped")).toBeLessThan(html.indexOf("Fixed by a later run"));
+  });
+
+  it("counts a failure fixed by any later finished run of its step, even one that failed again after", () => {
+    const tasks = [
+      task({ id: 10, step: "study", status: "failed", finishedAt: "2026-10-26T10:00:00", waits: null, exitCode: 1 }),
+      task({ id: 12, step: "study", status: "done", finishedAt: "2026-10-26T12:00:00", waits: null }),
+      task({ id: 13, step: "study", status: "failed", finishedAt: "2026-10-27T08:00:00", waits: null, exitCode: 1 }),
+      task({ id: 20, step: "smoke", status: "failed", finishedAt: "2026-10-27T08:00:00", waits: null, exitCode: 1 }),
+      task({ id: 21, step: "smoke", status: "cancelled", finishedAt: "2026-10-27T09:00:00", waits: null }),
+    ];
+    const p = plan(queue(tasks), undefined, NOW);
+    // 10 stays fixed by 12; 13 is new trouble; 20's only re-run was cancelled.
+    expect(p.resolved.map((t) => t.id)).toEqual([10]);
+    expect(p.attention.map((t) => t.id)).toEqual([20, 13]); // same finish: newest id first
+    expect(p.rerunOf.get(10)?.id).toBe(12);
+    const html = render(queue(tasks));
+    expect(html).toContain("re-run #21 cancelled");
+    expect(html).not.toContain("cancelled too");
+  });
+
   it("shows a queued row's wait reason as the orchestrator gives it, and a ready one as ready", () => {
     const html = render(queue([task({ id: 2 }), task({ id: 1, step: "plan", waits: "ready" })]));
     expect(html).toContain("the ThetaData session is held by another process");
