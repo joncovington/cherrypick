@@ -1,5 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { nextFocus } from "./dialogFocus";
+import { LayerStack } from "./layerStack";
 
 /**
  * The keyboard side of every hand-built modal (the card help box, the filter-and-sort panel, the card
@@ -10,7 +11,8 @@ import { nextFocus } from "./dialogFocus";
  * - Esc calls `onClose`;
  * - on close, focus goes back to `returnTo` when given, else to whatever had it when the box opened.
  *
- * Only the top dialog answers keys, so a card's ? opened inside the lightbox takes Esc and Tab alone.
+ * Esc goes to the top layer (`LayerStack`), so a card's ? opened inside the lightbox, or a columns menu
+ * open inside the filter panel, closes alone. Tab stays inside the top modal.
  * A box that replaces another in the same commit (the arm dialog's reading sheet giving way to the
  * confirm sheet) takes over the closing box's return point.
  *
@@ -18,7 +20,7 @@ import { nextFocus } from "./dialogFocus";
  * don't need this: the browser does all of it.
  */
 
-const open: HTMLElement[] = [];
+const layers = new LayerStack<HTMLElement>();
 /** The return point of a box that just closed, until the microtask that restores it runs. */
 let handoff: HTMLElement | null = null;
 
@@ -50,15 +52,17 @@ export function useModalDialog(
     if (!active || !el) return;
     const before = returnTo?.current ?? handoff ?? (document.activeElement as HTMLElement | null);
     handoff = null;
-    open.push(el);
+    layers.push(el, true);
     el.focus({ preventScroll: true });
     let backwards = false;
     const onKey = (e: KeyboardEvent) => {
-      if (open[open.length - 1] !== el || inNativeModal(document.activeElement)) return;
+      if (inNativeModal(document.activeElement)) return;
       if (e.key === "Escape") {
+        if (layers.top() !== el) return;
         e.preventDefault();
         close.current();
       } else if (e.key === "Tab") {
+        if (layers.topModal() !== el) return;
         backwards = e.shiftKey;
         const items = tabbable(el);
         const active = document.activeElement as HTMLElement | null;
@@ -73,7 +77,7 @@ export function useModalDialog(
     };
     // The backstop for what the list gets wrong (a radio group, where Tab lands on the checked one only).
     const onFocusIn = (e: FocusEvent) => {
-      if (open[open.length - 1] !== el || inNativeModal(e.target)) return;
+      if (layers.topModal() !== el || inNativeModal(e.target)) return;
       if (e.target instanceof Node && el.contains(e.target)) return;
       const items = tabbable(el);
       (items.length === 0 ? el : backwards ? items[items.length - 1] : items[0])?.focus({ preventScroll: true });
@@ -83,8 +87,7 @@ export function useModalDialog(
     return () => {
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("focusin", onFocusIn);
-      const at = open.lastIndexOf(el);
-      if (at >= 0) open.splice(at, 1);
+      layers.remove(el);
       // A return point gone with the page (a ? inside a lightbox closing with it) would drop focus to
       // the body; leave whatever an outer box's cleanup set.
       if (before === null || !before.isConnected) return;
@@ -97,4 +100,46 @@ export function useModalDialog(
       });
     };
   }, [box, active, returnTo]);
+}
+
+/**
+ * A popover's dismissal (the columns menu, the date picker, the needs-attention list): a panel dropped
+ * from a button, not a dialog, so the page stays live behind it and Tab is not trapped. While `open`:
+ *
+ * - Esc closes it when it is the top layer, and puts focus back on `returnTo` (its button), so a
+ *   keyboard user isn't dropped at the top of the page;
+ * - a press outside `box` closes it, and focus stays where the press put it.
+ *
+ * `box` holds the button and the panel both, so a press on the button toggles rather than closing and
+ * reopening.
+ */
+export function usePopover(
+  box: RefObject<HTMLElement | null>,
+  open: boolean,
+  onClose: () => void,
+  { returnTo }: { returnTo?: RefObject<HTMLElement | null> } = {},
+): void {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const el = box.current;
+    if (!open || !el) return;
+    layers.push(el, false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || layers.top() !== el || inNativeModal(document.activeElement)) return;
+      e.preventDefault();
+      close.current();
+      returnTo?.current?.focus({ preventScroll: true });
+    };
+    const onDown = (e: MouseEvent) => {
+      if (!(e.target instanceof Node) || !el.contains(e.target)) close.current();
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onDown);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onDown);
+      layers.remove(el);
+    };
+  }, [box, open, returnTo]);
 }

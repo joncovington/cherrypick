@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { usePopover } from "../../lib/useModalDialog";
 
 /**
  * A history table's date-range picker (2026-09-26): one button showing the range, opening a month
@@ -7,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
  * made you type MM/DD/YYYY behind an icon the dark theme all but hid.
  *
  * A panel, not a dialog, on the columns menu's terms: the table stays live behind it, and a click
- * outside or Escape closes it. Weeks run Monday to Sunday with the weekend dimmed, because every
+ * outside or Escape closes it (`usePopover`). Weeks run Monday to Sunday with the weekend dimmed, because every
  * date here is a session. Days after today (New York) cannot be picked -- nothing has happened there.
  */
 
@@ -67,22 +68,8 @@ export function DateRangePicker({
   const anchor = to ?? from ?? today;
   const [view, setView] = useState({ y: Number(anchor.slice(0, 4)), m: Number(anchor.slice(5, 7)) - 1 });
   const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (ref.current !== null && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+  const button = useRef<HTMLButtonElement>(null);
+  usePopover(ref, open, () => setOpen(false), { returnTo: button });
 
   const toggle = () => {
     if (!open) {
@@ -116,6 +103,7 @@ export function DateRangePicker({
   return (
     <div className="dp" ref={ref}>
       <button
+        ref={button}
         type="button"
         className={`mode-btn dp-button ${open ? "active" : ""}`}
         aria-haspopup="dialog"

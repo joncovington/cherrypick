@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { usePopover } from "../../lib/useModalDialog";
 import { resolveColumns, type ColumnDef, type ColumnLayout } from "./columns";
 
 /**
  * The "columns" control on a history table: a small panel dropped from a header button, not a
  * dialog -- the table stays visible and updates live behind it, and a click outside or Escape closes
- * it. Describe columns can be hidden and dragged (or moved with the arrow buttons, for keyboards)
+ * it (`usePopover`). Describe columns can be hidden and dragged (or moved with the arrow buttons, for keyboards)
  * into any order; money columns can be hidden but keep the standard's order; `net` is always shown.
  */
 export function ColumnsMenu<R>({
@@ -23,22 +24,8 @@ export function ColumnsMenu<R>({
   const [open, setOpen] = useState(false);
   const [dragging, setDragging] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (ref.current !== null && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+  const button = useRef<HTMLButtonElement>(null);
+  usePopover(ref, open, () => setOpen(false), { returnTo: button });
 
   const byId = new Map(defs.map((d) => [d.id, d]));
   // The describe order as it resolves today, hidden ones included, so the list matches the table.
@@ -62,6 +49,7 @@ export function ColumnsMenu<R>({
   return (
     <div className="cols-menu" ref={ref}>
       <button
+        ref={button}
         type="button"
         className={`mode-btn ${open ? "active" : ""}`}
         aria-expanded={open}
