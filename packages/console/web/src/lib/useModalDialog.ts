@@ -23,11 +23,18 @@ const open: HTMLElement[] = [];
 let handoff: HTMLElement | null = null;
 
 const TABBABLE =
-  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]';
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, iframe, audio[controls], video[controls], [contenteditable], [tabindex]';
 
-/** The box's controls Tab can land on, in order: drawn, and not taken out of the tab order. */
+/** The box's controls Tab can land on, in order: drawn, visible, not inert, and in the tab order. */
 function tabbable(el: HTMLElement): HTMLElement[] {
-  return Array.from(el.querySelectorAll<HTMLElement>(TABBABLE)).filter((n) => n.tabIndex >= 0 && n.getClientRects().length > 0);
+  return Array.from(el.querySelectorAll<HTMLElement>(TABBABLE)).filter(
+    (n) => n.tabIndex >= 0 && n.getClientRects().length > 0 && n.closest("[inert]") === null && getComputedStyle(n).visibility !== "hidden",
+  );
+}
+
+/** Inside a native modal `<dialog>` opened over ours: the browser owns its focus and Esc. */
+function inNativeModal(n: EventTarget | null): boolean {
+  return n instanceof Element && n.closest("dialog[open]") !== null;
 }
 
 export function useModalDialog(
@@ -47,14 +54,18 @@ export function useModalDialog(
     el.focus({ preventScroll: true });
     let backwards = false;
     const onKey = (e: KeyboardEvent) => {
-      if (open[open.length - 1] !== el) return;
+      if (open[open.length - 1] !== el || inNativeModal(document.activeElement)) return;
       if (e.key === "Escape") {
         e.preventDefault();
         close.current();
       } else if (e.key === "Tab") {
         backwards = e.shiftKey;
         const items = tabbable(el);
-        const to = nextFocus(items.length, items.indexOf(document.activeElement as HTMLElement), e.shiftKey);
+        const active = document.activeElement as HTMLElement | null;
+        const current = active === null ? -1 : items.indexOf(active);
+        // Focus on something inside the box the list doesn't know: the browser's own step is right.
+        if (current < 0 && active !== el && active !== null && el.contains(active)) return;
+        const to = nextFocus(items.length, current, e.shiftKey);
         if (to === null) return;
         e.preventDefault();
         (to === "box" ? el : items[to])?.focus();
@@ -62,7 +73,7 @@ export function useModalDialog(
     };
     // The backstop for what the list gets wrong (a radio group, where Tab lands on the checked one only).
     const onFocusIn = (e: FocusEvent) => {
-      if (open[open.length - 1] !== el) return;
+      if (open[open.length - 1] !== el || inNativeModal(e.target)) return;
       if (e.target instanceof Node && el.contains(e.target)) return;
       const items = tabbable(el);
       (items.length === 0 ? el : backwards ? items[items.length - 1] : items[0])?.focus({ preventScroll: true });
@@ -74,7 +85,9 @@ export function useModalDialog(
       document.removeEventListener("focusin", onFocusIn);
       const at = open.lastIndexOf(el);
       if (at >= 0) open.splice(at, 1);
-      if (before === null) return;
+      // A return point gone with the page (a ? inside a lightbox closing with it) would drop focus to
+      // the body; leave whatever an outer box's cleanup set.
+      if (before === null || !before.isConnected) return;
       // Restore after this commit's new effects have run, so a box mounting in its place can claim it.
       handoff = before;
       queueMicrotask(() => {
