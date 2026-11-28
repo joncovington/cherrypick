@@ -23,8 +23,10 @@ out = Path(sys.argv[1])
 mode = sys.argv[2]
 if mode == "crash":
     raise SystemExit("TypeError: a chain had no forward")
-value = 2 if mode in ("moved", "more-data") else 1
+value = 2 if mode in ("moved", "more-data", "new-method-moved") else 1
 inputs = {"sha256": "b" if mode == "more-data" else "a"}
+if mode.startswith("new-method"):
+    inputs = {"method": "read", "sha256": "c", "sessions": 3}
 doc = {"verdict": {"A": "fail"}, "arms": {"A": {"mean": value}}, "inputs": inputs, "at": "now"}
 out.write_text(json.dumps(doc))
 """
@@ -96,6 +98,20 @@ def test_a_difference_with_its_declared_inputs_moved_is_inputs_changed(world):
     _queue(world, "more-data")
     out = _run(world)
     assert out["status"] == "inputs_changed" and "inputs.sha256" in out["moved"]["results.json"]
+
+
+def test_a_result_fingerprinted_by_the_older_method_is_compared_without_its_inputs(world):
+    from cherrypick.backtest.study.inputs import FINGERPRINT_METHOD
+
+    assert FINGERPRINT_METHOD == "read"  # the method the fake study writes
+    _queue(world, "new-method")
+    out = _run(world)
+    assert out["status"] == "identical" and out["older_fingerprint"] == ["results.json"]
+    assert "older method" in out["why"]
+    # The rest of the result is still compared, and a move there is not put down to the inputs.
+    _queue(world, "new-method-moved", rid=2)
+    out = _run(world)
+    assert out["status"] == "differs" and out["moved"] == {"results.json": ["arms.A.mean"]}
 
 
 def test_a_difference_after_a_logged_correction_is_expected(world, monkeypatch):

@@ -362,8 +362,8 @@ def test_the_study_reads_only_the_declared_sessions_and_fingerprints_them(tmp_pa
     assert fwds[date(2026, 10, 2)] == 100.0
     read = inputs.fingerprint(conn)
     assert read["paths"] == len(s57.MEMBERS) and read["requests"] == "path_requests.json"
-    assert read["complete"] == 1 and read["sessions"] == 3  # the stored path record, not the rows read
-    conn.execute("UPDATE eod_chain_paths SET sessions = 9")
+    assert read["complete"] == 1 and read["sessions"] == 2  # the sessions read, not the path record
+    conn.execute("DELETE FROM eod_chain_quotes WHERE session = '2026-10-02'")
     assert inputs.fingerprint(conn)["sha256"] != read["sha256"]
 
 
