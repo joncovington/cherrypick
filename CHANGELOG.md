@@ -80,6 +80,11 @@ beyond the latest release.
   sessions and quote rows inside each declared path, and says `method: read`. The reproduce step
   compares a result fingerprinted the older way without its `inputs` and lists it in
   `older_fingerprint`. Nothing to do.
+- **The full set's same-day progress counts only days with a same-day expiry.** The fetch asks only
+  for days the underlying lists an expiry that day, but the progress counted every session, so a
+  fund with weekly expiries read about a third done when nothing was missing. Every session fetch
+  now records the span's days with no same-day expiry, and the count leaves them out. Nothing to do:
+  a listing-only pass over the seven stores fills in the days for the stores already fetched.
 - **Item 104 requests each year-long call through its expiry.** A close with a leg unquoted waits a
   session and tries again until the expiry settles it, and those sessions were read undeclared, as no
   chain. The plan now covers them, and the script carries a correction entry. Nothing to do.

@@ -78,7 +78,9 @@ def progress(vendor: Path, where: Path | None = None) -> dict:
     """Overall, per underlying, and per part within each, against the planned files in `where` (the
     set's folder by default). `planned` is false until `plan` has written them. Counts only.
     The same-day part has no request file (the fetch lists the sessions an expiry fell on), so its
-    total is the sessions in the span, a ceiling for underlyings without an expiry every day."""
+    total is the sessions in the span less the days its store records as listing no same-day expiry
+    (`vendor_unlisted_days`). A store fetched before those were recorded counts every session until
+    a listing-only fetch fills them in."""
     where = folder() if where is None else where
     span = _load(where, "oi_plan.json")
     planned = span is not None
@@ -104,7 +106,9 @@ def progress(vendor: Path, where: Path | None = None) -> dict:
         only = "" if sym in fullset.SPEC else f" WHERE symbol = '{sym}'"
         zero_sql = f"SELECT trade_date, status FROM vendor_sessions{only}"
         zero = _rows(vendor / fullset.zero_store(sym), zero_sql)
-        parts["zero"] = tally([(d,) for d in own_days], zero)
+        unlisted = {r[0] for r in _rows(vendor / fullset.zero_store(sym),
+                                        f"SELECT trade_date FROM vendor_unlisted_days{only}")}  # fmt: skip
+        parts["zero"] = tally([(d,) for d in own_days if d not in unlisted], zero)
         planned_eod = [(r["symbol"], r["expiration"], r["start"], r["through"])
                        for r in own_paths["requests"] if r["symbol"] in spec["eod"]]  # fmt: skip
         parts["eod"] = tally(planned_eod, eod_ledger)

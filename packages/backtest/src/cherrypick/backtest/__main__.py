@@ -140,6 +140,7 @@ def cmd_fetch(args) -> int:
         cadence=args.cadence,
         stop=_stop_by(args.stop_by),
         log=lambda m: print(m, file=sys.stderr),
+        listing_only=args.listing_only,
     )
     if "vix" in report:
         from . import vixfetch
@@ -699,6 +700,11 @@ def main(argv: list[str] | None = None) -> int:
         "--recent", type=int, default=None, help="the last N trading days through today (the nightly job)"
     )
     f.add_argument("--refetch", action="store_true", help="re-fetch sessions already complete")
+    f.add_argument(
+        "--listing-only",
+        action="store_true",
+        help="record the span's days with no same-day expiry and pull no session (see fetch.fetch)",
+    )
     f.add_argument(
         "--workers", type=int, default=1, help="sessions pulled at a time (default 1; see fetch.fetch)"
     )

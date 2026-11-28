@@ -327,6 +327,12 @@ def _sessions_argv(args: dict, python: str) -> list[str]:
     # One request in flight a session against Standard's four concurrent (backtest fetch.fetch).
     argv = [python, "-m", "cherrypick.backtest", "fetch", "--store-tag", tag, "--cadence", str(cadence),
             "--from", lo, "--to", hi, "--workers", _workers(args, 1, most=4)]  # fmt: skip
+    # A store fetched before its unlisted days were recorded gets them without pulling a session.
+    listing_only = args.get("listing_only", False)
+    if type(listing_only) is not bool:
+        raise Refused("fetch-sessions' 'listing_only' is true or false")
+    if listing_only:
+        argv.append("--listing-only")
     # SPX is the verb's default: its rows keep the argv they always had.
     return argv if dataset == "SPX" else [*argv, "--dataset", dataset]
 
@@ -996,7 +1002,7 @@ def result_of(row: dict, report: dict, log: Path) -> dict:
     args = json.loads(row["args"]) if isinstance(row.get("args"), str) else (row.get("args") or {})
     out: dict[str, Any] = {"log": str(log)}
     keys = ("asked", "already", "todo", "complete", "empty", "refused", "rows", "seconds", "stopped")
-    keys += ("fetched", "skipped")  # fetch-sessions' own counts
+    keys += ("fetched", "skipped", "unlisted")  # fetch-sessions' own counts
     counts = {k: report[k] for k in keys if k in report}
     if counts:
         out["report"] = counts

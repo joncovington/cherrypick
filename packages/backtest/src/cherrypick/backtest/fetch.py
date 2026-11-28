@@ -59,15 +59,42 @@ def nearest_strikes(strikes, spot: float, each_side: int) -> list[float]:
     return below + [k for k in distinct if k >= spot][:each_side]
 
 
-def session_days(expirations: list[str], start: str, end: str) -> list[str]:
-    """Trading days in [start, end] on which the root has a same-day expiration (0DTE sessions)."""
-    have = set(expirations)
+def _trading_days(start: str, end: str) -> list[str]:
     d, last, out = date.fromisoformat(start), date.fromisoformat(end), []
     while d <= last:
-        if _cal.is_trading_day(d) and d.isoformat() in have:
+        if _cal.is_trading_day(d):
             out.append(d.isoformat())
         d += timedelta(days=1)
     return out
+
+
+def session_days(expirations: list[str], start: str, end: str) -> list[str]:
+    """Trading days in [start, end] on which the root has a same-day expiration (0DTE sessions)."""
+    have = set(expirations)
+    return [d for d in _trading_days(start, end) if d in have]
+
+
+def unlisted_days(expirations: list[str], start: str, end: str) -> list[str]:
+    """Trading days in [start, end] on which the root has no same-day expiration: nothing to fetch.
+    Only inside the listing's own dates, and none from an empty listing: a day the listing does not
+    reach, or a listing that came back short, is not known to list nothing."""
+    if not expirations:
+        return []
+    have = set(expirations)
+    lo, hi = max(start, min(expirations)), min(end, max(expirations))
+    return [d for d in _trading_days(lo, hi) if d not in have] if lo <= hi else []
+
+
+def record_unlisted(conn, symbol: str, root: str, listed: list[str], days: list[str], start: str, end: str):
+    """Record the span's unlisted days and clear any of `days` (listed now) recorded unlisted before;
+    returns the unlisted days."""
+    unlisted = unlisted_days(listed, start, end)
+    conn.executemany(
+        "DELETE FROM vendor_unlisted_days WHERE symbol = ? AND trade_date = ?",
+        [(symbol.upper(), d) for d in days],
+    )
+    store.record_unlisted(conn, symbol, root, unlisted, time.time())
+    return unlisted
 
 
 def _finite(v) -> bool:
@@ -236,6 +263,7 @@ def fetch(
     stop=None,
     log=print,
     progress=None,
+    listing_only: bool = False,
 ) -> dict:
     """Fetch every 0DTE session of `symbol`'s dataset in [start, end] not already complete, at
     `cadence` (default the store's). `workers` sessions are pulled at a time, never more than
@@ -254,7 +282,13 @@ def fetch(
 
     `progress`, a caller's `core.progress.Reporter`, takes this fetch's `sessions` phase and is left
     for the caller to finish (`fetch_with_vix`, whose bar runs to the end of the VIX pass); absent,
-    the fetch reports and finishes its own."""
+    the fetch reports and finishes its own.
+
+    The span's trading days that list no same-day expiration are recorded (`vendor_unlisted_days`,
+    the report's `unlisted`), so a count of the span's sessions can leave them out, and a day listed
+    now that was recorded unlisted before is cleared. `listing_only` records them and pulls no
+    session, a refused one included: one listing call, for a store fetched before those days were
+    recorded, reported without session counts or progress."""
     ds = _dataset(settings, symbol)
     if int(ds.get("dte", 0)) != 0:
         raise ValueError("only 0DTE datasets are built so far")
@@ -268,7 +302,15 @@ def fetch(
         client.on_retry = log  # a stalled call and its reconnect show in the fetch's own log
     try:
         # A store tag may set its own first session (`store.TAGS`, the full set's), else the dataset's.
-        days = session_days(client.expirations(root), max(start, st.get("from") or ds["from"]), end)
+        first = max(start, st.get("from") or ds["from"])
+        listed = client.expirations(root)
+        days = session_days(listed, first, end)
+        unlisted = record_unlisted(conn, symbol, root, listed, days, first, end)
+        conn.commit()
+        if listing_only:
+            # One listing call and nothing pulled: no session phase, so no progress claims sessions.
+            return {"symbol": symbol.upper(), "sessions": len(days), "unlisted": len(unlisted),
+                    "listing_only": True, "coverage": store.coverage(conn, symbol)}  # fmt: skip
         todo = [d for d in days if refetch or store.session_status(conn, symbol, d) != store.COMPLETE]
         closes: dict = {}
         if days:
@@ -300,6 +342,7 @@ def fetch(
             "fetched": 0,
             "refused": 0,
             "skipped": len(days) - len(todo),
+            "unlisted": len(unlisted),
         }
         # Of every session in the span, the complete ones counted as done: a resumed fetch starts where
         # the last one stopped rather than at zero.
@@ -378,10 +421,15 @@ def fetch_with_vix(
     workers: int = 1,
     stop=None,
     log=print,
+    listing_only: bool = False,
 ) -> dict:
     """`fetch`, then the same sessions' VIX minute series (`vixfetch`) unless the fetch aborted or
     stopped: what the `fetch` verb runs. One progress file covers both: an outer `steps` phase of two,
-    with the step under way counted inside it, so the bar reads done only when the VIX pass is."""
+    with the step under way counted inside it, so the bar reads done only when the VIX pass is.
+    `listing_only` records the span's unlisted days and pulls nothing, the VIX pass included, and
+    writes no progress: there are no sessions to count."""
+    if listing_only:
+        return fetch(settings, client, symbol, start, end, cadence=cadence, log=log, listing_only=True)
     with core_progress.Reporter(JOB) as rep:
         rep.phase("steps", total=2, unit="steps")
         rep.at("steps", "sessions")

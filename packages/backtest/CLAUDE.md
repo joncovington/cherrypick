@@ -559,7 +559,10 @@ expiry's end-of-day path and open interest. The plan asks for candidate expiries
 never the vendor's listing, so planning holds no vendor session; an expiry never listed comes back
 `empty` once. `plan` writes the request files, the script's CHAIN queues the fetches (probe first), and
 `status` reads overall, per-part and per-underlying progress from the stores' own ledgers
-(`fullsetprogress.py`, also `read fullset` for the console's Data tab).
+(`fullsetprogress.py`, also `read fullset` for the console's Data tab). The same-day part's total is the
+span's sessions less the days its store records as listing no same-day expiry (`vendor_unlisted_days`,
+written by every `fetch`; `fetch --listing-only`, a `fetch-sessions` row's `listing_only`, records them
+and pulls no session).
 
 **Additions to the full set** (`fullsetadd.py`, the script's `add SYM [--from] [--dry-run]` and
 `ADD_CHAIN`): another underlying, added on this machine and recorded in the set's folder
