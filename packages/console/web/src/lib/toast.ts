@@ -9,7 +9,8 @@ import { useSyncExternalStore } from "react";
  * At most `MAX_TOASTS` show at once. A new one past that pushes out the oldest that isn't a warning,
  * so a burst of trade events can't bury "Arming did not finish cleanly". While the pointer is over
  * the stack or focus is in it, every timer stops (`pauseToasts`), and each one resumes with the time
- * it had left, so a toast never vanishes while it is being read.
+ * it had left, so no toast runs out while it is being read. The cap still holds while paused: a
+ * fifth arriving then pushes one out.
  */
 
 export type ToastTone = "entry" | "exit" | "warn" | "info";

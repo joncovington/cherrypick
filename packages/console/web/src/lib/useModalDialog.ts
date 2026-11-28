@@ -8,7 +8,7 @@ import { nextFocus, TABBABLE } from "./dialogFocus";
  * - the box takes focus when it opens, unless a control inside it already took it (the arm sheet's
  *   typed YES field focuses itself);
  * - Tab and Shift+Tab stay inside it (`nextFocus`), so a keyboard user can't tab out to the page
- *   behind the scrim;
+ *   behind the scrim, and focus that gets out anyway is pulled back in;
  * - Esc calls `onClose`;
  * - on close, focus goes back to `returnTo` when given, else to whatever had it when the box opened.
  *
@@ -27,6 +27,11 @@ import { nextFocus, TABBABLE } from "./dialogFocus";
  */
 
 const open: HTMLElement[] = [];
+
+/** The box's controls Tab can land on, in order: drawn, and not taken out of the tab order. */
+function tabbable(el: HTMLElement): HTMLElement[] {
+  return Array.from(el.querySelectorAll<HTMLElement>(TABBABLE)).filter((n) => n.tabIndex >= 0 && n.getClientRects().length > 0);
+}
 /** The return point of a box that just closed, until the microtask that restores it runs. */
 let handoff: HTMLElement | null = null;
 
@@ -45,23 +50,42 @@ export function useModalDialog(
     const before = returnTo?.current ?? handoff ?? (inside ? null : focused);
     handoff = null;
     open.push(el);
-    if (!inside) el.focus({ preventScroll: true });
+    // A box drawn hidden on its first frame (the filter panel, while it measures where to sit) can't
+    // take focus yet; try again on the next frame.
+    let retry = 0;
+    if (!inside) {
+      el.focus({ preventScroll: true });
+      if (document.activeElement !== el) retry = requestAnimationFrame(() => el.focus({ preventScroll: true }));
+    }
+    let backwards = false;
     const onKey = (e: KeyboardEvent) => {
       if (open[open.length - 1] !== el) return;
       if (e.key === "Escape") {
         e.preventDefault();
         close.current();
       } else if (e.key === "Tab") {
-        const items = Array.from(el.querySelectorAll<HTMLElement>(TABBABLE)).filter((n) => n.getClientRects().length > 0);
+        backwards = e.shiftKey;
+        const items = tabbable(el);
         const to = nextFocus(items.length, items.indexOf(document.activeElement as HTMLElement), e.shiftKey);
         if (to === null) return;
         e.preventDefault();
         (to === "box" ? el : items[to])?.focus();
       }
     };
+    // The backstop: whatever the list above gets wrong (a radio group, where the browser tabs to the
+    // checked one only), focus that lands outside the top box is pulled back to its near edge.
+    const onFocusIn = (e: FocusEvent) => {
+      if (open[open.length - 1] !== el) return;
+      if (e.target instanceof Node && el.contains(e.target)) return;
+      const items = tabbable(el);
+      (items.length === 0 ? el : backwards ? items[items.length - 1] : items[0])?.focus({ preventScroll: true });
+    };
     document.addEventListener("keydown", onKey);
+    document.addEventListener("focusin", onFocusIn);
     return () => {
+      cancelAnimationFrame(retry);
       document.removeEventListener("keydown", onKey);
+      document.removeEventListener("focusin", onFocusIn);
       const at = open.lastIndexOf(el);
       if (at >= 0) open.splice(at, 1);
       if (before === null) return;
