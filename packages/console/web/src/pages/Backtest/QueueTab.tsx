@@ -152,9 +152,37 @@ export interface QueuePlan {
    *  first, then waiting, oldest first within each. */
   queued: ResearchTask[];
   byHandLive: ResearchProgress[];
-  /** Rows that failed or were stopped in the last ATTENTION_DAYS, newest first: the queue's own trouble. */
+  /** Rows that failed or were stopped in the last ATTENTION_DAYS and that no later run of the same
+   *  study and step has finished, newest first: the queue's own trouble. */
   attention: ResearchTask[];
+  /** Each of those failures' re-run, by the failure's id: the newest later row of its study and step
+   *  that finished, else the newest later row of any status. A failure with a finished re-run is in
+   *  `resolved`; one whose re-run is queued, running or failed again stays in `attention`. */
+  rerunOf: Map<number, ResearchTask>;
+  /** Failures of the same window that a later run of the same study and step finished, newest first. */
+  resolved: ResearchTask[];
   byHandRecent: ResearchProgress[];
+}
+
+/** Each failure's re-run (see `QueuePlan.rerunOf`). A row's study and step are its name, which the
+ *  queue keeps unique among live rows, so a later row of the same name is the same job run again;
+ *  the full set's fetches each have a step of their own (`near-spx-2`). One pass over the rows. */
+export function reruns(failures: ResearchTask[], tasks: ResearchTask[]): Map<number, ResearchTask> {
+  const byName = new Map<string, ResearchTask[]>();
+  for (const x of tasks) {
+    const k = `${x.study}/${x.step}`;
+    const list = byName.get(k);
+    if (list) list.push(x);
+    else byName.set(k, [x]);
+  }
+  const out = new Map<number, ResearchTask>();
+  for (const t of failures) {
+    const later = (byName.get(`${t.study}/${t.step}`) ?? []).filter((x) => x.id > t.id);
+    const newest = (rows: ResearchTask[]) => rows.reduce<ResearchTask | null>((a, x) => (a === null || x.id > a.id ? x : a), null);
+    const by = newest(later.filter((x) => x.status === "done")) ?? newest(later);
+    if (by) out.set(t.id, by);
+  }
+  return out;
 }
 
 /** How far back a failed or stopped row stays on this tab. Older ones are on their study's card. */
@@ -189,15 +217,19 @@ export function plan(q: ResearchQueue, nowEpochS = Date.now() / 1000, nowMs = et
         Number(b.waits === "ready") - Number(a.waits === "ready") ||
         a.id - b.id,
     );
-  const attention = q.tasks
+  const failures = q.tasks
     .filter((t) => (t.status === "failed" || t.status === "stopped") && (endedMs(t) ?? 0) >= nowMs - ATTENTION_DAYS * 86_400_000)
     .sort((a, b) => (endedMs(b) ?? 0) - (endedMs(a) ?? 0) || b.id - a.id);
+  const rerunOf = reruns(failures, q.tasks);
+  const fixed = (t: ResearchTask) => rerunOf.get(t.id)?.status === "done";
+  const attention = failures.filter((t) => !fixed(t));
+  const resolved = failures.filter(fixed);
   const live = (p: ResearchProgress) => p.state === "running" || p.state === "stalled";
   const byHandLive = q.byHand.filter(live);
   const byHandRecent = q.byHand
     .filter((p) => !live(p) && (p.updatedAt ?? 0) >= nowEpochS - RECENT_DAYS * 86_400)
     .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
-  return { running, queued, byHandLive, attention, byHandRecent };
+  return { running, queued, byHandLive, attention, rerunOf, resolved, byHandRecent };
 }
 
 /** "1 running · 2 queued · next: item19/fetch-resume (outside the 18:30–20:30 window)". */
@@ -340,29 +372,42 @@ export function StudyChip({ study, studies }: { study: string; studies?: StudyIn
 
 /** One card on the tab: a queue row, or a run started by hand (its progress file). */
 export type QueueItem =
-  | { kind: "task"; key: string; section: QueueSection; t: ResearchTask; pos?: number }
+  | { kind: "task"; key: string; section: QueueSection; t: ResearchTask; pos?: number; rerun?: ResearchTask }
   | { kind: "hand"; key: string; section: QueueSection; p: ResearchProgress };
 
-export type QueueSection = "running" | "hand-live" | "next" | "attention" | "hand-recent";
+export type QueueSection = "running" | "hand-live" | "next" | "attention" | "resolved" | "hand-recent";
+
+/** What a failure's re-run did, for its tile: "fixed by #581, done 2 d ago", "re-run #606 queued". */
+export function rerunText(by: ResearchTask | undefined, nowMs: number): string | null {
+  if (!by) return null;
+  if (by.status === "done") return `fixed by #${String(by.id)}, done ${ago(endedMs(by), nowMs)}`;
+  if (by.status === "failed" || by.status === "stopped") return `re-run #${String(by.id)} ${by.status} too`;
+  return `re-run #${String(by.id)} ${by.status}`;
+}
 
 /** Every card in the order the tab lays them out, which is the order the lightbox steps through. */
 export function queueItems(q: ResearchQueue, nowMs = etNowMs(), nowEpochS = Date.now() / 1000): QueueItem[] {
   const p = plan(q, nowEpochS, nowMs);
   // Up next is numbered within each lane: each lane takes its own rows in turn.
   const inLane = (t: ResearchTask) => p.queued.filter((x) => laneOf(x) === laneOf(t)).indexOf(t) + 1;
-  const task = (section: QueueSection) => (t: ResearchTask): QueueItem => ({
-    kind: "task",
-    key: String(t.id),
-    section,
-    t,
-    ...(section === "next" ? { pos: inLane(t) } : {}),
-  });
+  const task = (section: QueueSection) => (t: ResearchTask): QueueItem => {
+    const rerun = section === "attention" || section === "resolved" ? p.rerunOf.get(t.id) : undefined;
+    return {
+      kind: "task",
+      key: String(t.id),
+      section,
+      t,
+      ...(section === "next" ? { pos: inLane(t) } : {}),
+      ...(rerun ? { rerun } : {}),
+    };
+  };
   const hand = (section: QueueSection) => (x: ResearchProgress): QueueItem => ({ kind: "hand", key: `hand:${x.file}`, section, p: x });
   return [
     ...p.running.map(task("running")),
     ...p.byHandLive.map(hand("hand-live")),
     ...p.queued.map(task("next")),
     ...p.attention.map(task("attention")),
+    ...p.resolved.map(task("resolved")),
     ...p.byHandRecent.map(hand("hand-recent")),
   ];
 }
@@ -424,7 +469,9 @@ function PhaseMeters({ p }: { p: ResearchProgress }) {
   );
 }
 
-function stateChip(t: ResearchTask): { word: string; cls: string } {
+function stateChip(t: ResearchTask, section?: QueueSection): { word: string; cls: string } {
+  // A failure a later run fixed reads calm: nothing is left to do about it.
+  if (section === "resolved") return { word: "fixed", cls: "chip muted" };
   if (t.status === "queued") return t.waits === "ready" ? { word: "ready", cls: "chip q-ready" } : { word: "waiting", cls: "chip q-waiting" };
   if (t.status === "failed" || t.status === "stopped") return { word: t.status, cls: "chip chip-warn" };
   return { word: t.status, cls: STATUS_CHIP[t.status] };
@@ -483,9 +530,13 @@ function HandTile({ p, nowMs, onOpen, live }: { p: ResearchProgress; nowMs: numb
 
 function TaskTile({ item, studies, nowMs, onOpen }: { item: Extract<QueueItem, { kind: "task" }>; studies?: StudyIndex; nowMs: number; onOpen: () => void }) {
   const t = item.t;
-  const chip = stateChip(t);
+  const chip = stateChip(t, item.section);
   const attention = item.section === "attention";
+  const failure = attention || item.section === "resolved";
+  // A missing output is red only while it still needs a look.
+  const missing = attention && t.result?.outputExists === false;
   const wait = waitText(t, item.pos);
+  const rerun = rerunText(item.rerun, nowMs);
   return (
     <button type="button" className={attention ? "study-tile q-attn" : "study-tile"} data-task={t.id} aria-label={`Open ${t.name}`} onClick={onOpen}>
       <span className="study-tile-top">
@@ -499,9 +550,11 @@ function TaskTile({ item, studies, nowMs, onOpen }: { item: Extract<QueueItem, {
           {t.needs.includes("thetadata") ? " · ThetaData" : ""}
           {studies && !studies.byStudy.has(t.study) ? " · not in the register" : ""}
         </span>
-        {attention ? (
-          <span className={t.result?.outputExists === false ? "study-tile-sub pnl-neg" : "study-tile-sub"}>{t.note ?? resultLine(t)}</span>
-        ) : wait ? (
+        {failure ? (
+          <span className={missing ? "study-tile-sub pnl-neg" : "study-tile-sub"}>{t.note ?? resultLine(t)}</span>
+        ) : null}
+        {rerun ? <span className="study-tile-sub q-rerun">{rerun}</span> : null}
+        {failure ? null : wait ? (
           <span className="study-tile-sub q-wait">{wait}</span>
         ) : null}
       </span>
@@ -512,9 +565,12 @@ function TaskTile({ item, studies, nowMs, onOpen }: { item: Extract<QueueItem, {
 /** A queued, failed or stopped task's tile on one line: its place or age and state, its study, its step and wait. */
 export function taskRow(item: Extract<QueueItem, { kind: "task" }>, studies: StudyIndex | undefined, nowMs: number, onOpen: () => void): BtRow {
   const t = item.t;
-  const chip = stateChip(t);
+  const chip = stateChip(t, item.section);
   const attention = item.section === "attention";
+  const failure = attention || item.section === "resolved";
+  const missing = attention && t.result?.outputExists === false;
   const wait = waitText(t, item.pos);
+  const rerun = rerunText(item.rerun, nowMs);
   const meta = [t.study, t.step, t.kind, t.needs.includes("thetadata") ? "ThetaData" : null, studies && !studies.byStudy.has(t.study) ? "not in the register" : null];
   return {
     key: item.key,
@@ -527,8 +583,11 @@ export function taskRow(item: Extract<QueueItem, { kind: "task" }>, studies: Stu
     ),
     title: studyTitle(t.study, studies),
     meta: meta.filter((x): x is string => x !== null).join(" · "),
-    end: attention ? (
-      <span className={t.result?.outputExists === false ? "pnl-neg" : undefined}>{t.note ?? resultLine(t)}</span>
+    end: failure ? (
+      <span>
+        {rerun ? <span className="q-rerun">{rerun} · </span> : null}
+        <span className={missing ? "pnl-neg" : undefined}>{t.note ?? resultLine(t)}</span>
+      </span>
     ) : (
       (wait ?? (item.pos === undefined ? ago(endedMs(t), nowMs) : null))
     ),
@@ -771,6 +830,7 @@ export function QueueCards({ q, nowMs = etNowMs(), studies }: { q: ResearchQueue
   const handLive = of("hand-live");
   const next = of("next");
   const attention = of("attention");
+  const resolved = of("resolved");
   const handRecent = of("hand-recent");
   return (
     <>
@@ -815,11 +875,20 @@ export function QueueCards({ q, nowMs = etNowMs(), studies }: { q: ResearchQueue
         );
       })}
       {attention.length > 0 ? (
-        <CardSection title="Failed or stopped" note={`last ${String(ATTENTION_DAYS)} days; each is also on its study's card`}>
+        <CardSection title="Failed or stopped" note={`last ${String(ATTENTION_DAYS)} days, not fixed by a later run of the same step; each is also on its study's card`}>
           {rows ? (
             <BtRows rows={tasksOf(attention).map((i) => taskRow(i, studies, nowMs, open(i)))} />
           ) : (
             <div className="study-tiles q-tiles">{tasksOf(attention).map((i) => <TaskTile key={i.key} item={i} studies={studies} nowMs={nowMs} onOpen={open(i)} />)}</div>
+          )}
+        </CardSection>
+      ) : null}
+      {resolved.length > 0 ? (
+        <CardSection title="Fixed by a later run" note={`last ${String(ATTENTION_DAYS)} days; a later run of the same study and step finished, so nothing to do`}>
+          {rows ? (
+            <BtRows rows={tasksOf(resolved).map((i) => taskRow(i, studies, nowMs, open(i)))} />
+          ) : (
+            <div className="study-tiles q-tiles q-tiles-small">{tasksOf(resolved).map((i) => <TaskTile key={i.key} item={i} studies={studies} nowMs={nowMs} onOpen={open(i)} />)}</div>
           )}
         </CardSection>
       ) : null}

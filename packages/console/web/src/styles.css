@@ -6622,6 +6622,12 @@ select.text-input {
   line-height: 1.4;
 }
 
+/* What a failure's re-run did ("fixed by", "re-run queued"), set apart from its error. */
+.q-rerun {
+  color: var(--text);
+  font-weight: 500;
+}
+
 .q-mono {
   font-family: var(--num-face);
   font-size: 14px;
