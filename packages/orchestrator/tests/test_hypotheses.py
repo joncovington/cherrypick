@@ -183,6 +183,7 @@ def test_board_shows_a_verdict_the_queue_wrote_before_the_register_lists_it():
     }
     files = {
         "C:/h/r/item41/coverage.json": ({"cells": 40}, "2026-10-31T10:00:00"),
+        "C:/h/r/item41/smoke.json": ({"smoke": True, "verdict": "smoke"}, "2026-11-03T10:00:00"),
         "C:/h/r/item41/holdout.json": ({"window": "holdout", "verdict": "pass"}, "2026-11-02T10:00:00"),
         "C:/h/r/item41/design.json": ({"window": "design", "verdict": "fail"}, "2026-11-01T10:00:00"),
         "{home}/r/item24/design.json": ({"window": "design", "verdict": "fail"}, "2026-10-20T10:00:00"),
@@ -198,6 +199,7 @@ def test_board_shows_a_verdict_the_queue_wrote_before_the_register_lists_it():
         script(13, "item41", "C:/h/r/item41/later.json", status="queued"),
         script(9, "item41", "C:/h/r/item41/gone.json"),
         script(6, "item41", "C:/h/r/item41/coverage.json"),
+        script(14, "item41", "C:/h/r/item41/smoke.json"),  # a smoke never judges: not a result
         script(8, "item41", "C:/h/r/item41/bars.db"),
         {"id": 7, "study": "item41", "kind": "fetch-chains", "status": "done", "output": "C:/h/r/x.json"},
         # The register's file, spelled the queue's way: one result, the register's.
@@ -207,8 +209,8 @@ def test_board_shows_a_verdict_the_queue_wrote_before_the_register_lists_it():
     out = hy.board({"hypotheses": [declared, listed]}, queue, lambda p: files.get(p, (None, None)), key=key)
     rows = {r["study"]: r for r in out["rows"]}
     r41 = rows["item41"]
-    # Newest finished script row first, each file once; missing, unfinished, non-JSON, fetch rows and
-    # a working file with no verdict word left out.
+    # Newest finished script row first, each file once; missing, unfinished, non-JSON, fetch rows, a
+    # working file with no verdict word and a smoke left out.
     assert [(x["name"], x["summary"], x["source"]) for x in r41["results"]] == [
         ("holdout.json", "pass", "queue"),
         ("design.json", "fail", "queue"),

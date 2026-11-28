@@ -85,6 +85,11 @@ beyond the latest release.
   fund with weekly expiries read about a third done when nothing was missing. Every session fetch
   now records the span's days with no same-day expiry, and the count leaves them out. Nothing to do:
   a listing-only pass over the seven stores fills in the days for the stores already fetched.
+- **The studies board's stale mark means something changed that can move a result.** A change to a
+  file that only finds folders or reports progress (`core/home.py`, `backtest/paths.py`,
+  `core/progress`) no longer marks the studies importing it stale, and a reproduce run that finds a
+  study identical re-stamps it on the code now. A smoke run's file no longer shows as a result "not
+  yet recorded". Nothing to do.
 - **Item 104 requests each year-long call through its expiry.** A close with a leg unquoted waits a
   session and tries again until the expiry settles it, and those sessions were read undeclared, as no
   chain. The plan now covers them, and the script carries a correction entry. Nothing to do.

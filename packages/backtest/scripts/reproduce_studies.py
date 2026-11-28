@@ -18,7 +18,10 @@ version wrote the result), `inputs_changed` (it differs, and its own `inputs` fi
 paths it declared hold other data now, so its code is not what changed; the study kit's `Inputs`),
 `failed` (its run exited non-zero, with its last line) or `skipped` (why). A result recorded with
 an older fingerprint method (`Inputs.FINGERPRINT_METHOD`) is compared without its `inputs` and
-listed in `older_fingerprint`, since the two methods count differently.
+listed in `older_fingerprint`, since the two methods count differently. A study found `identical`
+has each result file's stamp brought to the code now (`studyversion.restamp`, listed in
+`restamped`), so the studies board stops reading it as stale, but only from a clean checkout whose
+HEAD is on `origin/main` (a PR's worktree says why in `restamp_skipped`).
 The report goes under the backtest results directory, like every result here, and the script exits
 1 when any study differs or failed, so a research-queue row notifies.
 
@@ -204,7 +207,8 @@ def _last_line(text: str) -> str | None:
 def reproduce(
     study: str, *, db: Path, out_root: Path, run=subprocess.run, python: str = sys.executable
 ) -> dict:
-    """Re-run one study and compare; its result folder is always restored."""
+    """Re-run one study and compare; its result folder is always restored, and the stamps of an
+    identical one brought to the code now."""
     rows = last_study_rows(study, db)
     if not rows:
         return {"status": "skipped", "why": "no finished study row in the queue"}
@@ -214,6 +218,59 @@ def reproduce(
     scripts = [script_path(r["path"]) for r in rows]
     if any(s is None for s in scripts):
         return {"status": "skipped", "why": "a script its rows ran is no longer in the repo"}
+    out = _rerun(study, rows, scripts, folder, out_root, run, python)
+    if out.get("status") == "identical":
+        why_not = restamp_refusal()
+        if why_not:
+            out["restamp_skipped"] = why_not
+        else:
+            out["restamped"], failed = restamp(folder, out.get("files", []), scripts[-1])
+            if failed:
+                out["restamp_failed"] = failed
+    return out
+
+
+def restamp_refusal(repo: Path | None = None, run=subprocess.run) -> str | None:
+    """Why this checkout may not re-stamp, or None: only a clean checkout whose HEAD is already on
+    `origin/main`, so a stamp never hashes code that does not ship (a PR's worktree, a local edit)."""
+    repo = repo or REPO
+
+    def git(*a):
+        return run(["git", "-C", str(repo), *a], capture_output=True, text=True)
+
+    if git("merge-base", "--is-ancestor", "HEAD", "origin/main").returncode != 0:
+        return "this checkout's HEAD is not on origin/main"
+    dirty = git("status", "--porcelain", "--untracked-files=no")
+    if dirty.returncode != 0 or dirty.stdout.strip():
+        return "this checkout has uncommitted changes"
+    return None
+
+
+def restamp(folder: Path, names: list[str], fallback: Path) -> tuple[list[str], dict[str, str]]:
+    """Bring the stamp of each identical result file in `folder` to the code now
+    (`studyversion.restamp`), the script its stamp names (or `fallback`): the names re-stamped, and
+    each that could not be written with why (a failed write never stops the sweep)."""
+    try:
+        from cherrypick.orchestrator import studyversion
+    except ImportError:
+        return [], {}
+    now = datetime.now().astimezone().isoformat(timespec="seconds")
+    done, failed = [], {}
+    for name in names:
+        output = folder / name
+        recorded = studyversion.read_stamp(output)
+        if recorded is None:
+            continue
+        script = script_path(str(recorded.get("script") or "")) if recorded.get("script") else None
+        try:
+            if studyversion.restamp(output, script or fallback, REPO, now=now) is not None:
+                done.append(name)
+        except OSError as exc:
+            failed[name] = f"{type(exc).__name__}: {exc}"
+    return done, failed
+
+
+def _rerun(study, rows, scripts, folder: Path, out_root: Path, run, python) -> dict:
     keep = Path(tempfile.mkdtemp(prefix=f"reproduce-{study}-"))
     shutil.copytree(folder, keep / "before")
     since = datetime.now().timestamp() - 1

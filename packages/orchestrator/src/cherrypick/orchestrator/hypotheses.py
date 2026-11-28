@@ -505,6 +505,7 @@ def _result(path: str, read, notes, version=lambda path: None, source: str = "re
         "summary": None if not distinct else distinct[0] if len(distinct) == 1 else "mixed",
         "notes": notes(path),
         "version": version(path) if data is not None else None,
+        "smoke": meta.get("smoke") is True,
     }
 
 
@@ -550,9 +551,9 @@ def board(
 
     Results are the register's files, then (2026-11-02) the conclusions the study's finished queue
     rows declared that the register does not list yet, marked `source: "queue"` and only when the
-    file is there with a verdict word in it. The register decides the status. Where the queue
-    disagrees (a declared row with a task running, or a verdict written but not recorded) both are
-    shown; the reader never rewrites the register."""
+    file is there with a verdict word in it and is not a smoke. The register decides the status.
+    Where the queue disagrees (a declared row with a task running, or a verdict written but not
+    recorded) both are shown; the reader never rewrites the register."""
     by_study: dict[str, list[dict]] = {}
     for q in queue_rows:
         by_study.setdefault(q.get("study") or "", []).append(q)
@@ -563,8 +564,10 @@ def board(
         results = [_result(p, read, notes, version) for p in listed]
         for p in queue_outputs(tasks, set(listed), key):
             found = _result(p, read, notes, version, source="queue")
-            # A step's working file (a request list, a coverage count) has no verdict word: not a result.
-            if found["verdicts"] is not None:
+            # A step's working file (a request list, a coverage count) has no verdict word, and a smoke
+            # (`"smoke": true`, a run on a 20-path sample before the full fetch) never judges: neither
+            # is a result.
+            if found["verdicts"] is not None and not found["smoke"]:
                 results.append(found)
         active = any(q.get("status") in ACTIVE for q in tasks)
         status = r.get("status")

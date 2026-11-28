@@ -64,15 +64,25 @@ def _queue(w, mode, step="study", rid=1, path="packages/backtest/scripts/fake_it
     conn.close()
 
 
-def _snapshot(folder: Path) -> dict:
-    return {p.name: p.read_bytes() for p in sorted(folder.iterdir())}
+def _snapshot(folder: Path, stamps: bool = True) -> dict:
+    return {
+        p.name: p.read_bytes()
+        for p in sorted(folder.iterdir())
+        if stamps or not p.name.endswith(".version.json")
+    }
 
 
 def _run(w):
     before = _snapshot(w["folder"])
     out = m.reproduce("item90", db=w["db"], out_root=w["out"], python=sys.executable)
-    assert _snapshot(w["folder"]) == before  # put back exactly, every time
+    # Put back exactly, every time; only an identical run's re-stamped stamps may differ.
+    restamped = bool(out.get("restamped"))
+    assert _snapshot(w["folder"], stamps=not restamped) == _snapshot_of(before, stamps=not restamped)
     return out
+
+
+def _snapshot_of(snap: dict, stamps: bool) -> dict:
+    return {k: v for k, v in snap.items() if stamps or not k.endswith(".version.json")}
 
 
 def test_the_same_code_on_the_same_data_is_identical_and_run_time_fields_are_ignored(world):
@@ -80,6 +90,46 @@ def test_the_same_code_on_the_same_data_is_identical_and_run_time_fields_are_ign
     out = _run(world)
     assert out["status"] == "identical" and out["files"] == ["results.json"]
     assert json.loads((world["out"] / "item90" / "results.json").read_text())["at"] == "now"
+
+
+def _stamp(world) -> dict:
+    return json.loads((world["folder"] / "results.version.json").read_text(encoding="utf-8"))
+
+
+def test_an_identical_result_is_restamped_and_any_other_keeps_its_stamp(world, monkeypatch):
+    pytest.importorskip("cherrypick.orchestrator.studyversion")
+    monkeypatch.setattr(m, "restamp_refusal", lambda: None)  # the test repo is no git checkout
+    script = "packages/backtest/scripts/fake_item90.py"
+    stamp = {"script": script, "version": 0, "commit": "abc", "depends": {}}
+    (world["folder"] / "results.version.json").write_text(json.dumps(stamp), encoding="utf-8")
+    _queue(world, "moved")
+    assert "restamped" not in _run(world) and _stamp(world) == stamp, "a differing result keeps its stamp"
+    _queue(world, "same", rid=2)
+    out = _run(world)
+    assert out["status"] == "identical" and out["restamped"] == ["results.json"]
+    after = _stamp(world)
+    assert after["commit"] == "abc" and "reproduced" in after
+    assert list(after["depends"]) == [stamp["script"]]
+
+
+def test_only_a_clean_checkout_on_main_restamps(world):
+    def fake(results):
+        def run(argv, **_kw):
+            code, text = results[argv[3]]
+            return type("Done", (), {"returncode": code, "stdout": text})()
+
+        return run
+
+    on_main = {"merge-base": (0, ""), "status": (0, "")}
+    assert m.restamp_refusal(world["repo"], fake(on_main)) is None
+    assert "not on origin/main" in m.restamp_refusal(world["repo"], fake({**on_main, "merge-base": (1, "")}))
+    dirty = {**on_main, "status": (0, " M packages/x.py\n")}
+    assert "uncommitted" in m.restamp_refusal(world["repo"], fake(dirty))
+    # Off main, an identical study says why it kept its stamp, and keeps it byte for byte.
+    (world["folder"] / "results.version.json").write_text('{"version": 0}', encoding="utf-8")
+    _queue(world, "same")
+    out = _run(world)  # not a git checkout: refused
+    assert out["status"] == "identical" and "restamped" not in out and out["restamp_skipped"]
 
 
 def test_a_moved_result_names_the_path_that_moved_not_its_value(world):
