@@ -57,7 +57,8 @@ function useLatest(onClose: () => void, returnTo: RefObject<HTMLElement | null> 
  * lightbox.
  */
 export function layerOpen(): boolean {
-  return layers.top() !== undefined || document.querySelector("dialog[open]") !== null;
+  // `:modal` and not `[open]`: a <dialog> shown inline with show() is part of the page, not over it.
+  return layers.top() !== undefined || document.querySelector("dialog:modal") !== null;
 }
 
 export function useModalDialog(
