@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useModalDialog } from "../../lib/useModalDialog";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ArmAttempt, LiveArmReadout, LiveLoopSwitch, LiveTodayLoop } from "@console/shared";
 import { etClock } from "../../lib/etTime";
@@ -157,21 +158,7 @@ function ArmProgress({ a }: { a: ArmAttempt }) {
 function Sheet({ title, kick, sub, onClose, children, foot }: { title: string; kick: string; sub?: string; onClose: () => void; children: React.ReactNode; foot: React.ReactNode }) {
   const labelId = useId();
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    box.current?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      before?.focus({ preventScroll: true });
-    };
-  }, [onClose]);
+  useModalDialog(box, onClose);
   const sheet = (
     <div className="live-arm-wrap">
       <button type="button" className="live-arm-scrim" aria-label="Close" tabIndex={-1} onClick={onClose} />
