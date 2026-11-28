@@ -65,6 +65,25 @@ export function fmtCount(v: number | null): string {
   return v === null ? "—" : Math.round(v).toLocaleString("en-US");
 }
 
+/** Nouns whose singular is the same word. */
+const SAME_SINGULAR = new Set(["series", "species"]);
+
+/** The singular of a plural unit or noun for a "per one" reading: "studies" → "study", "sessions" →
+ *  "session", "symbol-days" → "symbol-day", "batches" → "batch"; a word ending in "ss", "us" or "is",
+ *  or already singular, is kept. The last word of a phrase is the one changed ("finished weeks" →
+ *  "finished week"). Plain rules for the suite's units, not a dictionary. */
+export function singular(noun: string): string {
+  const cut = noun.lastIndexOf(" ") + 1;
+  const head = noun.slice(0, cut);
+  const word = noun.slice(cut);
+  const lower = word.toLowerCase();
+  const done = ["ss", "us", "is"].some((e) => lower.endsWith(e));
+  if (SAME_SINGULAR.has(lower) || done || !lower.endsWith("s")) return noun;
+  if (lower.endsWith("ies") && word.length > 4) return `${head}${word.slice(0, -3)}${word.endsWith("IES") ? "Y" : "y"}`;
+  if (["sses", "xes", "ches", "shes"].some((e) => lower.endsWith(e))) return `${head}${word.slice(0, -2)}`;
+  return `${head}${word.slice(0, -1)}`;
+}
+
 export function fmtPct(v: number | null, digits = 0): string {
   return v === null ? "—" : `${v.toFixed(digits)}%`;
 }
