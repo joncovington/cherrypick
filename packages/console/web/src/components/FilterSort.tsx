@@ -1,12 +1,13 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { useModalDialog } from "../lib/useModalDialog";
 import { getPref, usePrefsVersion, writePref } from "../lib/prefs";
 
 /**
  * Filter & sort (2026-11-06): what narrows or orders a card's list sits behind one button in the card
  * head, which counts what is not at its default, and a summary line under the head says what is on, so
  * a hidden floor is never invisible. The panel opens under the button, or as a sheet on a phone; Esc,
- * Done or a click outside closes it and focus goes back to the button.
+ * Done or a click outside closes it, Tab stays inside it, and focus goes back to the button.
  *
  * Sorts are on size, timing and fit, never on credit or yield: with no tested edge, sorting by those
  * would read as a ranking the evidence does not support.
@@ -142,22 +143,7 @@ export function FilterSortPanel({ open, onClose, onReset, anchor, children }: { 
       window.removeEventListener("scroll", place, true);
     };
   }, [open, anchor]);
-  useEffect(() => {
-    if (!open) return;
-    box.current?.focus({ preventScroll: true });
-    const button = anchor.current;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      button?.focus({ preventScroll: true });
-    };
-  }, [open, onClose, anchor]);
+  useModalDialog(box, onClose, { active: open, returnTo: anchor });
   if (!open) return null;
   return createPortal(
     <div className="fs-wrap">

@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useModalDialog } from "../lib/useModalDialog";
 
 /**
  * A card's help (2026-11-06, the suite's card-help pattern): the card's explanation (where its figures
@@ -9,7 +10,7 @@ import { createPortal } from "react-dom";
  * not be missed keeps a small amber flag beside the ? (`CardFlag`), which opens the same box.
  *
  * The box is about 480 px wide and sized to its text; on a phone it rises as a sheet from the bottom.
- * Esc, the close button or a click outside closes it, and focus goes back to the ?.
+ * Esc, the close button or a click outside closes it, Tab stays inside it, and focus goes back to the ?.
  */
 
 export interface CardHelpContent {
@@ -41,21 +42,7 @@ export function HelpSection({ title, children }: { title: string; children: Reac
 
 function HelpBox({ cardTitle, help, onClose, labelId }: { cardTitle: string; help: CardHelpContent; onClose: () => void; labelId: string }) {
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    box.current?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      before?.focus({ preventScroll: true });
-    };
-  }, [onClose]);
+  useModalDialog(box, onClose);
   return createPortal(
     <div className="help-wrap">
       <button type="button" className="help-scrim" aria-label="Close" tabIndex={-1} onClick={onClose} />

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type TouchEvent } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { useModalDialog } from "../../lib/useModalDialog";
 
 /**
  * The Backtest page's lightbox (2026-11-03): every tab's cards open one. A fixed head (kicker, title,
@@ -130,14 +131,12 @@ export function CardLightbox({
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
+  useModalDialog(panel, onClose);
   useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    panel.current?.focus({ preventScroll: true });
     return () => {
       document.body.style.overflow = overflow;
-      before?.focus({ preventScroll: true });
     };
   }, []);
   useEffect(() => {
@@ -145,10 +144,10 @@ export function CardLightbox({
   }, [index]);
   const step = (d: number) => onStep((index + d + count) % count);
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      onClose();
-    } else if (e.key === "ArrowRight") {
+    // A key from a box portalled out of this panel (a card's ? help) still bubbles here through the
+    // React tree; it is that box's key, not a step.
+    if (!(e.target instanceof Node) || !panel.current?.contains(e.target)) return;
+    if (e.key === "ArrowRight") {
       e.preventDefault();
       step(1);
     } else if (e.key === "ArrowLeft") {
