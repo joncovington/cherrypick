@@ -51,6 +51,16 @@ function useLatest(onClose: () => void, returnTo: RefObject<HTMLElement | null> 
   return { close, back };
 }
 
+/**
+ * Is anything open over the page: a dialog or popover on the stack, or a native modal `<dialog>`? The
+ * global shortcuts (`useKeyboardNav`) stand aside while one is, so j/k don't step the tabs behind a
+ * lightbox.
+ */
+export function layerOpen(): boolean {
+  // `:modal` and not `[open]`: a <dialog> shown inline with show() is part of the page, not over it.
+  return layers.top() !== undefined || document.querySelector("dialog:modal") !== null;
+}
+
 export function useModalDialog(
   box: RefObject<HTMLElement | null>,
   onClose: () => void,
