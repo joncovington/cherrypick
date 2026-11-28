@@ -33,6 +33,9 @@ export interface KeyEvent {
   /** Focus is in a text field — every key belongs to it, including `g` and the digits. */
   editable: boolean;
   modified: boolean;
+  /** A dialog or popover is open over the page: its keys are its own, and j/k/g/digits would move
+   *  the page behind it. Optional so a caller that predates it reads as nothing open. */
+  layerOpen?: boolean;
   slides: string[];
   slide: string | null;
   /** What the suite has turned on: the digits name the VISIBLE modules, in the menu's order, and
@@ -43,8 +46,9 @@ export interface KeyEvent {
 export function reduceKey(state: KeyState, ev: KeyEvent): { state: KeyState; action: KeyAction } {
   const idle: KeyState = { pendingG: null };
 
-  // Typing a symbol into a search box must not navigate, and neither should Ctrl+R.
-  if (ev.editable || ev.modified) return { state: idle, action: null };
+  // Typing a symbol into a search box must not navigate, and neither should Ctrl+R, or a key pressed
+  // while a lightbox, sheet or menu is open over the page.
+  if (ev.editable || ev.modified || ev.layerOpen === true) return { state: idle, action: null };
 
   // Inside the chord window, this key completes `g …`. Outside it, a stale `g` from a minute ago
   // must not turn an `o` into a navigation.

@@ -4,6 +4,7 @@ import { isModuleId } from "../lightbox/moduleOrder";
 import { NAV_DECL, resolveSlide, viewSlides } from "../lightbox/navGroups";
 import { readViewMode } from "./viewMode";
 import { reduceKey, type KeyState } from "./keyboardNav";
+import { layerOpen } from "./useModalDialog";
 import { useFeatures } from "./useFeatures";
 import { isSlideVisible } from "./visibility";
 import { useLiveLoopsInUse } from "./useLiveToday";
@@ -22,8 +23,9 @@ function isEditable(target: EventTarget | null): boolean {
 /**
  * Mounted once, in the Shell. Listens, asks `reduceKey` what the key means, and navigates.
  *
- * Escape is deliberately not handled here: the detail sheet and the header menu own their own,
- * and a second listener racing them is how a single Escape closes two things.
+ * Escape is deliberately not handled here: the dialogs and popovers own it (`useModalDialog`,
+ * `usePopover`), and a second listener racing them is how a single Escape closes two things. While
+ * one of them is open, no key here is a shortcut.
  */
 export function useKeyboardNav() {
   const navigate = useNavigate();
@@ -52,6 +54,7 @@ export function useKeyboardNav() {
         now: Date.now(),
         editable: isEditable(e.target),
         modified: e.ctrlKey || e.metaKey || e.altKey,
+        layerOpen: layerOpen(),
         slides,
         slide,
         features,

@@ -138,8 +138,16 @@ describe("what must never steal a keystroke", () => {
     expect(press(IDLE, "1", { modified: true }).action).toBeNull();
   });
 
+  it("a key pressed while a lightbox, sheet or menu is open over the page", () => {
+    for (const key of ["g", "j", "k", "2"]) {
+      expect(press(IDLE, key, { layerOpen: true }).action).toBeNull();
+    }
+    expect(press(IDLE, "j", { layerOpen: false }).action).not.toBeNull();
+  });
+
   it("and a pending chord does not survive any of them", () => {
     const first = press(IDLE, "g");
     expect(press(first.state, "o", { editable: true }).state.pendingG).toBeNull();
+    expect(press(first.state, "o", { layerOpen: true }).state.pendingG).toBeNull();
   });
 });
