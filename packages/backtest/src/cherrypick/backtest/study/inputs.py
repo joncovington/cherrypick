@@ -7,7 +7,7 @@ study on the kit reads through `Inputs`, built from its own requests file (the p
 `fetch-chain-paths`' input): a path it did not request is refused, and a session outside a requested
 path's dates is not read.
 
-`fingerprint` records what the study read, as counts and a hash of them (never a price), so a
+`fingerprint` records what the study can read, as counts and a hash of them (never a price), so a
 result says which inputs it rests on and the reproduce step can tell "the inputs changed" from "the
 code changed": a study writes it into its result as `inputs`.
 """
@@ -34,6 +34,12 @@ def _trading_day(session: str) -> bool:
         return cal.is_trading_day(date.fromisoformat(session[:10]))
     except ValueError:
         return True
+
+
+#: How `fingerprint` counts, written into it as `method`. A result whose fingerprint has no method
+#: counted from the path records, which another study's fetch could move the study past unseen; the
+#: reproduce step does not compare the two.
+FINGERPRINT_METHOD = "read"
 
 
 class Undeclared(KeyError):
@@ -88,19 +94,35 @@ class Inputs:
         return Chain(rows, session, expiry[:10]) if rows else None
 
     def fingerprint(self, conn: sqlite3.Connection) -> dict:
-        """What the declared paths hold now: per path its recorded status, sessions and rows (from
-        `eod_chain_paths`), summed, and a hash of the per-path tuples. Counts only. These are the
-        fetch's own counts: a stored non-trading day is counted here though `sessions` leaves it out."""
+        """What the declared paths hold now: per path its recorded status (from `eod_chain_paths`,
+        `missing` when this key was never fetched) and the sessions and quote rows the study can read
+        there (the trading days `sessions` returns, and the rows `chain` reads on them), summed, and a
+        hash of the per-path tuples. Counts only.
+
+        The counts are read from the quotes, not from the path record, because the store is shared:
+        another study's fetch of an overlapping path writes sessions inside this study's dates that
+        its own path record never counts (the reproduce run found item 70 moving that way). A change
+        that keeps every count (a re-fetch that rewrites prices in place) does not move it."""
         per = []
         for sym, exp, start, through in self.keys:
             r = conn.execute(
-                "SELECT status, sessions, rows FROM eod_chain_paths WHERE symbol = ? AND expiration = ? "
+                "SELECT status FROM eod_chain_paths WHERE symbol = ? AND expiration = ? "
                 "AND start = ? AND through = ?",
                 (sym, exp, start, through),
             ).fetchone()
-            per.append([sym, exp, start, through, *(r if r else ("missing", 0, 0))])
+            held = [
+                n
+                for session, n in conn.execute(
+                    "SELECT session, COUNT(*) FROM eod_chain_quotes WHERE symbol = ? AND expiration = ? "
+                    "AND session BETWEEN ? AND ? GROUP BY session",
+                    (sym, exp, start, through),
+                )
+                if _trading_day(session)
+            ]
+            per.append([sym, exp, start, through, r[0] if r else "missing", len(held), sum(held)])
         digest = hashlib.sha256(json.dumps(per, separators=(",", ":")).encode()).hexdigest()
         return {
+            "method": FINGERPRINT_METHOD,
             "requests": self.file.name,
             "paths": len(per),
             "complete": sum(1 for p in per if p[4] == "complete"),

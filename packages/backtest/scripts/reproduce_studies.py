@@ -16,7 +16,9 @@ A study is `identical`, `differs` (with the JSON paths that moved, never their v
 (it differs, and its script's correction log grew since the recorded run: the stamp says which
 version wrote the result), `inputs_changed` (it differs, and its own `inputs` fingerprint moved: the
 paths it declared hold other data now, so its code is not what changed; the study kit's `Inputs`),
-`failed` (its run exited non-zero, with its last line) or `skipped` (why).
+`failed` (its run exited non-zero, with its last line) or `skipped` (why). A result recorded with
+an older fingerprint method (`Inputs.FINGERPRINT_METHOD`) is compared without its `inputs` and
+listed in `older_fingerprint`, since the two methods count differently.
 The report goes under the backtest results directory, like every result here, and the script exits
 1 when any study differs or failed, so a research-queue row notifies.
 
@@ -135,21 +137,43 @@ def _load(p: Path):
         return None
 
 
+def _older_fingerprint(recorded, now) -> bool:
+    """Whether a recorded result's `inputs` fingerprint was taken by an older method than the re-run's:
+    the two cannot be compared, so neither says whether the inputs moved."""
+    from cherrypick.backtest.study.inputs import FINGERPRINT_METHOD
+
+    def method(doc):
+        inputs = doc.get("inputs") if isinstance(doc, dict) else None
+        return inputs.get("method") if isinstance(inputs, dict) and "sha256" in inputs else FINGERPRINT_METHOD
+
+    return method(now) == FINGERPRINT_METHOD and method(recorded) != FINGERPRINT_METHOD
+
+
 def compare_folders(before: Path, after: Path, since: float) -> dict:
-    """Compare the JSON files the run wrote (modified at or after `since`) with their recorded copies."""
+    """Compare the JSON files the run wrote (modified at or after `since`) with their recorded copies.
+    A file whose recorded `inputs` fingerprint is an older method has its `inputs` left out, and is
+    listed in `older_fingerprint`."""
     written = {k: p for k, p in _json_files(after).items() if p.stat().st_mtime >= since}
     if not written:
         return {"status": "skipped", "why": "the run wrote no JSON file"}
     moved: dict[str, list[str]] = {}
+    older: list[str] = []
     for name, p in written.items():
         old = before / name
         if not old.is_file():
             moved[name] = ["(new file)"]
             continue
-        d = diff_paths(_load(old), _load(p))
+        recorded, now = _load(old), _load(p)
+        d = diff_paths(recorded, now)
+        if _older_fingerprint(recorded, now):
+            older.append(name)
+            d = [x for x in d if x != "inputs" and not x.startswith("inputs.")]
         if d:
             moved[name] = d[:MAX_PATHS] + ([f"... {len(d) - MAX_PATHS} more"] if len(d) > MAX_PATHS else [])
-    return {"status": "differs" if moved else "identical", "files": sorted(written), "moved": moved}
+    out = {"status": "differs" if moved else "identical", "files": sorted(written), "moved": moved}
+    if older:
+        out["older_fingerprint"] = sorted(older)
+    return out
 
 
 def _corrections(script: Path) -> int | None:
@@ -211,6 +235,11 @@ def reproduce(
                 # The study's own `inputs` fingerprint (the kit's `Inputs`) moved: its declared paths
                 # hold more or other data than when it ran, so the code is not what changed.
                 out.update(status="inputs_changed", why="the inputs it declared hold different data now")
+        if out.get("older_fingerprint") and not out.get("why"):
+            out["why"] = (
+                "its recorded inputs fingerprint is an older method, so whether its inputs moved is not "
+                "known until a run records the current one"
+            )
         dest = out_root / study
         dest.mkdir(parents=True, exist_ok=True)
         for name in out.get("files", []):

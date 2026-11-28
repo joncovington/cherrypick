@@ -91,16 +91,49 @@ def test_a_declared_session_the_store_lacks_is_none(store, inputs):
     assert inputs.chain(store, "AAA", "2024-02-05", "2024-03-15") is None
 
 
-def test_the_fingerprint_counts_what_was_declared_and_moves_when_it_does(store, inputs):
+def _quote(conn, sym, session, strike=100.0, exp="2024-03-15"):
+    conn.execute(
+        "INSERT INTO eod_chain_quotes (symbol, session, expiration, strike, right, bid, ask) "
+        "VALUES (?, ?, ?, ?, 'CALL', 2.0, 2.2)",
+        (sym, session, exp, strike),
+    )
+
+
+def test_the_fingerprint_counts_what_the_study_can_read(store, inputs):
     fp = inputs.fingerprint(store)
     assert fp == {**fp, "paths": 1, "complete": 1, "sessions": 2, "rows": 4, "requests": "path_requests.json"}
-    store.execute("UPDATE eod_chain_paths SET sessions = 3, rows = 6")
-    assert inputs.fingerprint(store)["sha256"] != fp["sha256"]
+    # Outside the declared dates, another name, a stored weekend: none is read, none moves it.
+    _quote(store, "AAA", "2024-03-01", strike=110.0)
+    _quote(store, "BBB", "2024-02-02")
+    _quote(store, "AAA", "2024-02-03")
+    assert inputs.fingerprint(store) == fp
+    # A strike more on a declared session is a row the study reads.
+    _quote(store, "AAA", "2024-02-02", strike=105.0)
+    moved = inputs.fingerprint(store)
+    assert moved["rows"] == 5 and moved["sha256"] != fp["sha256"]
 
 
-def test_a_path_never_fetched_reads_missing(tmp_path, store):
+def test_another_studys_fetch_inside_the_declared_dates_moves_it(store, inputs):
+    # The path record still says 2 sessions; a fetch of an overlapping path under another key wrote a
+    # third session inside this study's dates, which the study now reads.
+    fp = inputs.fingerprint(store)
+    store.execute(
+        "INSERT INTO eod_chain_paths VALUES (?, ?, ?, ?, 'complete', 1, 1, NULL, 0)",
+        ("AAA", "2024-03-15", "2024-02-05", "2024-03-15"),
+    )
+    _quote(store, "AAA", "2024-02-05")
+    assert inputs.sessions(store, "AAA", "2024-03-15") == ["2024-02-01", "2024-02-02", "2024-02-05"]
+    moved = inputs.fingerprint(store)
+    assert moved["sessions"] == 3 and moved["sha256"] != fp["sha256"]
+
+
+def test_a_path_never_fetched_reads_missing_and_counts_what_others_stored(tmp_path, store):
     p = tmp_path / "r.json"
     req = {"symbol": "CCC", "expiration": "2024-03-15", "start": "2024-02-01", "through": "2024-02-29"}
     p.write_text(json.dumps({"requests": [req]}), encoding="utf-8")
     fp = Inputs(p).fingerprint(store)
     assert fp["complete"] == 0 and fp["sessions"] == 0
+    _quote(store, "CCC", "2024-02-01")
+    moved = Inputs(p).fingerprint(store)
+    assert (moved["complete"], moved["sessions"], moved["rows"]) == (0, 1, 1)
+    assert moved["sha256"] != fp["sha256"]

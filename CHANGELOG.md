@@ -74,6 +74,12 @@ beyond the latest release.
   empty arm of a full study, still fails. Item 104's smoke names its four gated arms and refuses
   when its ungated arms open nothing. Item 76's re-plan keeps the recorded holdout end. Nothing to
   do.
+- **A study's inputs fingerprint counts what it can read.** It used to count each declared path's
+  own fetch record, so quotes another study's fetch stored inside a study's dates moved its result
+  while the fingerprint stayed put (item 70's reproduce `differs`). It now counts the trading-day
+  sessions and quote rows inside each declared path, and says `method: read`. The reproduce step
+  compares a result fingerprinted the older way without its `inputs` and lists it in
+  `older_fingerprint`. Nothing to do.
 - **Item 104 requests each year-long call through its expiry.** A close with a leg unquoted waits a
   session and tries again until the expiry settles it, and those sessions were read undeclared, as no
   chain. The plan now covers them, and the script carries a correction entry. Nothing to do.
