@@ -16,10 +16,3 @@ export function nextFocus(count: number, current: number, shift: boolean): numbe
   if (!shift && current === count - 1) return 0;
   return null;
 }
-
-/**
- * What counts as a control Tab can land on. The hook also leaves out one with no layout box or a
- * negative tabIndex (a `tabindex="-1"` button matches this selector but is skipped by the browser).
- */
-export const TABBABLE =
-  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';

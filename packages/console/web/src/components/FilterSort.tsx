@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useModalDialog } from "../lib/useModalDialog";
 import { getPref, usePrefsVersion, writePref } from "../lib/prefs";
@@ -155,7 +155,9 @@ export function FilterSortPanel({ open, onClose, onReset, anchor, children }: { 
         aria-modal="true"
         aria-labelledby={labelId}
         tabIndex={-1}
-        style={pos ? { top: pos.top, left: pos.left, maxHeight: pos.maxHeight } : { visibility: "hidden" }}
+        // Placed in a layout effect before the first paint, so the unplaced frame is never seen; it is not
+        // hidden, because a hidden box can't take focus when it opens.
+        style={pos ? { top: pos.top, left: pos.left, maxHeight: pos.maxHeight } : undefined}
       >
         <div className="fs-head">
           <b id={labelId}>Filter and sort</b>

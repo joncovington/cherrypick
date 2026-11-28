@@ -6,11 +6,8 @@ import { useSyncExternalStore } from "react";
  * can be pushed from anywhere (an action's onSuccess, a background poll) without threading a
  * dispatcher through props.
  *
- * At most `MAX_TOASTS` show at once. A new one past that pushes out the oldest that isn't a warning,
- * so a burst of trade events can't bury "Arming did not finish cleanly". While the pointer is over
- * the stack or focus is in it, every timer stops (`pauseToasts`), and each one resumes with the time
- * it had left, so no toast runs out while it is being read. The cap still holds while paused: a
- * fifth arriving then pushes one out.
+ * At most `MAX_TOASTS` show; a new one past that pushes out the oldest that isn't a warning, so a burst
+ * of trade events can't bury "Arming did not finish cleanly".
  */
 
 export type ToastTone = "entry" | "exit" | "warn" | "info";
@@ -29,34 +26,26 @@ let toasts: Toast[] = [];
 let nextId = 1;
 let paused = false;
 const listeners = new Set<() => void>();
-const timers = new Map<number, ReturnType<typeof setTimeout>>();
-/** Each toast's time left: while running, measured from `started`; while paused, as it stands. */
-const left = new Map<number, { ms: number; started: number }>();
+/** Each toast's time left, measured from `started` while its timer runs. */
+const clocks = new Map<number, { ms: number; started: number; timer?: ReturnType<typeof setTimeout> }>();
 
 function notify(): void {
   for (const l of listeners) l();
 }
 
-function start(id: number): void {
-  const t = left.get(id);
-  if (t === undefined) return;
-  t.started = Date.now();
-  timers.set(
-    id,
-    setTimeout(() => dismissToast(id), t.ms),
-  );
+function remove(id: number): void {
+  clearTimeout(clocks.get(id)?.timer);
+  clocks.delete(id);
+  toasts = toasts.filter((x) => x.id !== id);
 }
 
-function stop(id: number): void {
-  const timer = timers.get(id);
-  if (timer !== undefined) clearTimeout(timer);
-  timers.delete(id);
+function run(id: number, c: { ms: number; started: number; timer?: ReturnType<typeof setTimeout> }): void {
+  c.started = Date.now();
+  c.timer = setTimeout(() => dismissToast(id), c.ms);
 }
 
 export function dismissToast(id: number): void {
-  stop(id);
-  left.delete(id);
-  toasts = toasts.filter((x) => x.id !== id);
+  remove(id);
   // The stack unmounts when the last toast goes, so no mouseleave or blur will come to resume it.
   if (toasts.length === 0) paused = false;
   notify();
@@ -65,32 +54,26 @@ export function dismissToast(id: number): void {
 /** Default 6s -- long enough to actually read a P&L line, matching what a trade event carries. */
 export function pushToast(t: { tone: ToastTone; title: string; message?: string; ttlMs?: number }): void {
   const toast: Toast = { id: nextId++, message: "", ttlMs: 6000, ...t };
-  if (toasts.length >= MAX_TOASTS) {
-    const out = toasts.find((x) => x.tone !== "warn") ?? toasts[0];
-    if (out !== undefined) {
-      stop(out.id);
-      left.delete(out.id);
-      toasts = toasts.filter((x) => x.id !== out.id);
-    }
-  }
+  if (toasts.length >= MAX_TOASTS) remove((toasts.find((x) => x.tone !== "warn") ?? toasts[0]!).id);
   toasts = [...toasts, toast];
   // Auto-dismiss regardless of prefers-reduced-motion -- that setting turns off the slide/fade
   // animation (styles.css), not the toast's own lifetime; a reduced-motion viewer still wants it
   // to go away on its own.
-  left.set(toast.id, { ms: toast.ttlMs, started: Date.now() });
-  if (!paused) start(toast.id);
+  const c = { ms: toast.ttlMs, started: Date.now() };
+  clocks.set(toast.id, c);
+  if (!paused) run(toast.id, c);
   notify();
 }
 
-/** The pointer or focus came into the stack: hold every toast where it is. */
+/** The pointer or focus came into the stack: hold every toast where it is. The cap still holds. */
 export function pauseToasts(): void {
   if (paused) return;
   paused = true;
   const now = Date.now();
-  for (const [id, t] of left) {
-    if (!timers.has(id)) continue;
-    stop(id);
-    t.ms = Math.max(0, t.ms - (now - t.started));
+  for (const c of clocks.values()) {
+    clearTimeout(c.timer);
+    c.timer = undefined;
+    c.ms = Math.max(0, c.ms - (now - c.started));
   }
 }
 
@@ -98,7 +81,7 @@ export function pauseToasts(): void {
 export function resumeToasts(): void {
   if (!paused) return;
   paused = false;
-  for (const id of left.keys()) start(id);
+  for (const [id, c] of clocks) run(id, c);
 }
 
 const EMPTY: Toast[] = [];
