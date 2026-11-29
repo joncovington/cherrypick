@@ -161,18 +161,28 @@ function ArmProgress({ a }: { a: ArmAttempt }) {
  * re-read), so it is one dialog to the hook and to a keyboard: focus goes in once, and back to the
  * switch once. A `Sheet` inside a frame draws only its head, body and foot; one on its own (the
  * disarm confirm, a test's server render) brings its own frame.
+ *
+ * While a sheet's request is in flight (`held`: "Arming…", "Switching off…") the frame does not
+ * close: Esc and the scrim do nothing, so the dialog stays until the server answers. Otherwise a
+ * refusal or an error would have nowhere to show.
  */
-const Frame = createContext<{ labelId: string; box: React.RefObject<HTMLDivElement | null> } | null>(null);
+type FrameValue = { labelId: string; box: React.RefObject<HTMLDivElement | null>; hold: (held: boolean) => void };
+const Frame = createContext<FrameValue | null>(null);
 
-function SheetFrame({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
+function SheetFrame({ onClose, held = false, children }: { onClose: () => void; held?: boolean; children: React.ReactNode }) {
   const labelId = useId();
   const box = useRef<HTMLDivElement>(null);
-  useModalDialog(box, onClose);
+  const [inner, setInner] = useState(false);
+  const busy = held || inner;
+  const close = () => {
+    if (!busy) onClose();
+  };
+  useModalDialog(box, close);
   const frame = (
     <div className="live-arm-wrap">
-      <button type="button" className="live-arm-scrim" aria-label="Close" tabIndex={-1} onClick={onClose} />
-      <div ref={box} className="live-arm-box" role="dialog" aria-modal="true" aria-labelledby={labelId} tabIndex={-1}>
-        <Frame.Provider value={{ labelId, box }}>{children}</Frame.Provider>
+      <button type="button" className="live-arm-scrim" aria-label="Close" tabIndex={-1} onClick={close} />
+      <div ref={box} className="live-arm-box" role="dialog" aria-modal="true" aria-labelledby={labelId} aria-busy={busy ? true : undefined} tabIndex={-1}>
+        <Frame.Provider value={{ labelId, box, hold: setInner }}>{children}</Frame.Provider>
       </div>
     </div>
   );
@@ -180,13 +190,13 @@ function SheetFrame({ onClose, children }: { onClose: () => void; children: Reac
   return typeof document === "undefined" ? frame : createPortal(frame, document.body);
 }
 
-type SheetProps = { title: string; kick: string; sub?: string; onClose: () => void; children: React.ReactNode; foot: React.ReactNode };
+type SheetProps = { title: string; kick: string; sub?: string; held?: boolean; onClose: () => void; children: React.ReactNode; foot: React.ReactNode };
 
 function Sheet(props: SheetProps) {
   const frame = useContext(Frame);
   if (frame !== null) return <SheetContent {...props} />;
   return (
-    <SheetFrame onClose={props.onClose}>
+    <SheetFrame onClose={props.onClose} held={props.held}>
       <SheetContent {...props} />
     </SheetFrame>
   );
@@ -197,12 +207,16 @@ function Sheet(props: SheetProps) {
  * focus went with the old one (a button that is no longer there), focus is lost to the page body:
  * the box takes it back. Focus that is anywhere else is left where it is.
  */
-function SheetContent({ title, kick, sub, children, foot }: SheetProps) {
-  const { labelId, box } = useContext(Frame)!;
+function SheetContent({ title, kick, sub, held = false, children, foot }: SheetProps) {
+  const { labelId, box, hold } = useContext(Frame)!;
   useEffect(() => {
     const lost = document.activeElement === null || document.activeElement === document.body;
     if (lost) box.current?.focus({ preventScroll: true });
   }, [box]);
+  useEffect(() => {
+    hold(held);
+    return () => hold(false);
+  }, [hold, held]);
   return (
     <>
       <div className="live-arm-head">
@@ -366,10 +380,11 @@ export function ConfirmDialog({
       kick="Step 1 of 2 · read this, then confirm"
       title={`Arm ${r.title} for today`}
       sub={`${live ? "Real money, in the real account." : "Dry-run: the loop reads the broker and places nothing."} Arms ${r.session ?? "today"} only; tomorrow needs a fresh confirmation.`}
+      held={busy}
       onClose={onClose}
       foot={
         <>
-          <button type="button" className="live-arm-btn" onClick={onClose}>
+          <button type="button" className="live-arm-btn" disabled={busy} onClick={onClose}>
             No, cancel
           </button>
           <button type="button" className="live-arm-btn live-arm-btn-go" disabled={!exact || busy} onClick={() => void go()}>
@@ -473,10 +488,11 @@ export function DisarmDialog({ loop, onClose }: { loop: string; onClose: () => v
       kick="Switch off"
       title={`Switch ${loop} off for today?`}
       sub="Disarming stops new entries. It places no order."
+      held={busy}
       onClose={onClose}
       foot={
         <>
-          <button type="button" className="live-arm-btn" onClick={onClose}>
+          <button type="button" className="live-arm-btn" disabled={busy} onClick={onClose}>
             No, keep it armed
           </button>
           <button type="button" className="live-arm-btn live-arm-btn-stop" disabled={busy} onClick={() => void go()}>
