@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { useModalDialog } from "../../lib/useModalDialog";
+import { ModalShell } from "../../components/ModalShell";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ArmAttempt, LiveArmReadout, LiveLoopSwitch, LiveTodayLoop } from "@console/shared";
 import { etClock } from "../../lib/etTime";
@@ -156,7 +155,7 @@ function ArmProgress({ a }: { a: ArmAttempt }) {
 // ------------------------------------------------------------------------------ the dialog shell
 
 /**
- * The frame a sheet sits in: portal, scrim, box and the modal hook. The arm dialog keeps one frame
+ * The frame a sheet sits in: the console's `ModalShell`, with the close guard below. The arm dialog keeps one frame
  * mounted while its content moves from "Reading the loop" to the confirmation (or a refusal, or a
  * re-read), so it is one dialog to the hook and to a keyboard: focus goes in once, and back to the
  * switch once. A `Sheet` inside a frame draws only its head, body and foot; one on its own (the
@@ -184,17 +183,11 @@ function SheetFrame({ onClose, held = false, children }: { onClose: () => void; 
   const close = () => {
     if (!held && !holding.current) onClose();
   };
-  useModalDialog(box, close);
-  const frame = (
-    <div className="live-arm-wrap">
-      <button type="button" className="live-arm-scrim" aria-label="Close" tabIndex={-1} onClick={close} />
-      <div ref={box} className="live-arm-box" role="dialog" aria-modal="true" aria-labelledby={labelId} aria-busy={busy ? true : undefined} tabIndex={-1}>
-        <Frame.Provider value={{ labelId, box, hold }}>{children}</Frame.Provider>
-      </div>
-    </div>
+  return (
+    <ModalShell wrap="live-arm-wrap" scrim="live-arm-scrim" className="live-arm-box" labelledBy={labelId} onClose={close} boxRef={box} aria-busy={busy ? true : undefined}>
+      <Frame.Provider value={{ labelId, box, hold }}>{children}</Frame.Provider>
+    </ModalShell>
   );
-  // Portalled to the body in the browser; inline where there is no document (a server render, a test).
-  return typeof document === "undefined" ? frame : createPortal(frame, document.body);
 }
 
 type SheetProps = { title: string; kick: string; sub?: string; held?: boolean; onClose: () => void; children: React.ReactNode; foot: React.ReactNode };
