@@ -101,10 +101,12 @@ merely failing. Proving the code equals itself is worthless; the failures worth 
 differences (the earnings reader does no SQL date pushdown, which would report every closed trade as
 settling today). Run it after any change to a collector and after any module changes its schema.
 
-Every reviewed schema has its own independent query, bwb, curve, contango, weeklyput, automations and ladder included. It checks the closed count, gross and cost, and for
-each multi-day module the carried count (`carried_overnight.positions`: entered on the session and held
-past its close), each by its own SQL; a set written before the carried block is unchecked on it. A session
-still trading is left out and named in `skipped`, because the status digest refreshes today's
+Every reviewed schema has its own independent query, bwb, curve, contango, weeklyput, automations and
+ladder included. It checks the closed count, gross and cost, and for each multi-day module the carried
+count (`carried_overnight.positions`), each by its own SQL. Carried is the as-of rule in `core.ledgers`'
+docstring, restricted to rows entered on the session: on the book by the schema's own status rule, and
+exited on a later session or not yet. A test holds each table's count equal to `OPEN_AS_OF_READERS`'. A
+set written before the carried block is unchecked on it. A session still trading is left out and named in `skipped`, because the status digest refreshes today's
 provisional set through the day; every closed session is checked.
 
 **`reconcile --rebuild`** is what the 10:15 `review-final` pass runs. A ledger correction to a past

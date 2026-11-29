@@ -603,22 +603,36 @@ def test_a_set_written_before_the_carried_block_is_unchecked_on_it(store, tmp_pa
     assert reconcile.check_session("2026-10-23")["ok"] is True
 
 
-def test_the_carried_count_is_its_own_sql_on_a_session_table(tmp_path, monkeypatch):
-    """The table schemas' route: entered on the session, not cancelled, and exited later or not yet. A
-    row settled on the session, one entered the day before, a cancelled entry and a closed row that
-    never recorded its exit session are not carried."""
+#: Every column a table schema's as-of reader or reconcile query reads, beside the entry and exit ones.
+_CARRIED_FIXTURE_COLUMNS = (
+    "arm TEXT, symbol TEXT, quantity INTEGER, strike REAL, shares REAL, entry_mid REAL, entry_max_loss REAL,"
+    " capital REAL, entry_value REAL, structure TEXT, entry_debit REAL, net_debit REAL,"
+    " gross_pnl REAL, fees REAL, settlement REAL, slippage REAL"
+)
+
+
+@pytest.mark.parametrize("module", sorted(reconcile._CARRIED_TABLES))
+def test_the_carried_sql_agrees_with_the_as_of_reader_on_every_table_schema(module, tmp_path, monkeypatch):
+    """Each table schema's route: entered on the session, on its book, and exited later or not yet. A row
+    settled on the session, one entered the day before, a cancelled entry and a closed row that never
+    recorded its exit session are not carried. A status the schema does not write (`short_settled` on a
+    schema that writes only open and closed) is carried only where the reader says so. The count must
+    equal the as-of reader's, which also catches a table or column misspelled in `_CARRIED_TABLES`."""
+    table, entry, exit_, on_book = reconcile._CARRIED_TABLES[module]
     db = tmp_path / "paper_trades.db"
     conn = sqlite3.connect(db)
     conn.execute(
-        "CREATE TABLE weeklyput_positions (status TEXT, entry_session TEXT, settle_session TEXT,"
-        " gross_pnl REAL, fees REAL, settlement REAL, slippage REAL,"
-        " arm TEXT, symbol TEXT, strike REAL, quantity INTEGER)"
+        f"CREATE TABLE {table} (status TEXT, {entry} TEXT, {exit_} TEXT, {_CARRIED_FIXTURE_COLUMNS})"
     )
     conn.executemany(
-        "INSERT INTO weeklyput_positions VALUES (?, ?, ?, 0, 0, 0, 0, 'unhedged', 'SPY', 600, 1)",
+        f"INSERT INTO {table} (status, {entry}, {exit_}, arm, symbol, quantity, strike, shares, entry_mid,"
+        " entry_max_loss, capital, entry_value, structure, entry_debit, net_debit, gross_pnl, fees,"
+        " settlement, slippage)"
+        " VALUES (?, ?, ?, 'a', 'SPY', 1, 600, 10, 1, 100, 100, 100, 's', 1, 1, 0, 0, 0, 0)",
         [
             ("closed", "2026-10-23", "2026-10-30"),  # held past the close, settled since
             ("open", "2026-10-23", None),  # held and still open
+            ("short_settled", "2026-10-23", None),  # on the book where the schema writes it
             ("closed", "2026-10-23", "2026-10-23"),  # gone by the close
             ("open", "2026-10-22", None),  # carried by the 22nd, not the 23rd
             ("cancelled", "2026-10-23", None),  # never a position
@@ -628,14 +642,15 @@ def test_the_carried_count_is_its_own_sql_on_a_session_table(tmp_path, monkeypat
     conn.commit()
     conn.close()
     monkeypatch.setattr(reconcile._paths, "module_db", lambda module, filename="paper_trades.db": db)
-    assert reconcile._independent_totals("weeklyput", "2026-10-23")["carried"] == 2
-    # The same answer as the as-of reader the fact set uses, by a different route.
+
     ro = _ledgers.connect_ro(db)
     try:
-        held = [r for r in _ledgers.OPEN_AS_OF_READERS["weeklyput_put"](ro, "2026-10-23")]
+        held = _ledgers.OPEN_AS_OF_READERS[facts.MODULES[module]["schema"]](ro, "2026-10-23")
     finally:
         ro.close()
-    assert len([r for r in held if r["session"] == "2026-10-23"]) == 2
+    expected = 3 if on_book == reconcile._ANY_BUT_CANCELLED else 2
+    assert len([r for r in held if r["session"] == "2026-10-23"]) == expected
+    assert reconcile._independent_totals(module, "2026-10-23")["carried"] == expected
 
 
 def test_reconcile_says_so_when_there_is_no_fact_set(store):

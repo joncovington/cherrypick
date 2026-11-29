@@ -81,25 +81,29 @@ _INDEPENDENT = {
 _VOID = {"flies": ("fly_positions", "void_reason", " AND void_reason IS NULL")}
 
 # Independent SQL for `carried_overnight.positions`: what the session put on and still held at its
-# close. Each takes (session, session). Entered on the session, never cancelled, and either exited on a
-# later session or not exited and not marked closed. Spelled per table here, not through
-# `core.ledgers`' as-of readers, for the reason above. meic and flies settle intraday and carry nothing.
+# close. Each takes (session, session). Entered on the session, a status the ledger puts on its book,
+# and either exited on a later session or not exited and not marked closed. The status rule is each
+# schema's own: the four that write only open and closed count those two, the rest anything not
+# cancelled. Spelled per table here, not through `core.ledgers`' as-of readers, for the reason above.
+# meic and flies settle intraday and carry nothing.
+_ANY_BUT_CANCELLED = "COALESCE(status, '') != 'cancelled'"
+_OPEN_OR_CLOSED = "status IN ('open', 'closed')"
 _CARRIED_TABLES = {
-    "calendars": ("dc_positions", "entry_session", "closed_session"),
-    "pmcc": ("pmcc_positions", "entry_session", "closed_session"),
-    "bwb": ("bwb_positions", "entry_session", "closed_session"),
-    "curve": ("curve_positions", "entry_session", "closed_session"),
-    "contango": ("contango_positions", "entry_session", "exit_session"),
-    "weeklyput": ("weeklyput_positions", "entry_session", "settle_session"),
-    "automations": ("automations_positions", "entry_session", "exit_session"),
-    "ladder": ("ladder_positions", "buy_session", "sell_session"),
+    "calendars": ("dc_positions", "entry_session", "closed_session", _ANY_BUT_CANCELLED),
+    "pmcc": ("pmcc_positions", "entry_session", "closed_session", _ANY_BUT_CANCELLED),
+    "bwb": ("bwb_positions", "entry_session", "closed_session", _ANY_BUT_CANCELLED),
+    "curve": ("curve_positions", "entry_session", "closed_session", _ANY_BUT_CANCELLED),
+    "contango": ("contango_positions", "entry_session", "exit_session", _OPEN_OR_CLOSED),
+    "weeklyput": ("weeklyput_positions", "entry_session", "settle_session", _OPEN_OR_CLOSED),
+    "automations": ("automations_positions", "entry_session", "exit_session", _OPEN_OR_CLOSED),
+    "ladder": ("ladder_positions", "buy_session", "sell_session", _OPEN_OR_CLOSED),
 }
 _CARRIED = {
     module: (
-        f"SELECT COUNT(*) n FROM {table} WHERE {entry} = ? AND COALESCE(status, '') != 'cancelled' "
+        f"SELECT COUNT(*) n FROM {table} WHERE {entry} = ? AND {on_book} "
         f"AND ({exit_} > ? OR ({exit_} IS NULL AND COALESCE(status, '') != 'closed'))"
     )
-    for module, (table, entry, exit_) in _CARRIED_TABLES.items()
+    for module, (table, entry, exit_, on_book) in _CARRIED_TABLES.items()
 }
 # Earnings stores epochs; the session is the local calendar day, as its closed query above reads it.
 _CARRIED["earnings"] = (
