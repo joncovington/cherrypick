@@ -679,7 +679,7 @@ export interface IdeaSearchBrief {
   held_out_used: number;
   /** How often this result spent it. */
   held_out_used_here: number;
-  held_out_by_tool: { ideas: number; grid: number };
+  held_out_by_tool: { ideas: number; grid: number; variants: number };
   /** Result files that could not be read; while above 0 the count is a floor. */
   held_out_unreadable: number;
 }
@@ -775,7 +775,7 @@ export interface GridBrief {
   held_out_used: number;
   /** How often this result spent it. */
   held_out_used_here: number;
-  held_out_by_tool: { ideas: number; grid: number };
+  held_out_by_tool: { ideas: number; grid: number; variants: number };
   /** Result files that could not be read; while above 0 the count is a floor. */
   held_out_unreadable: number;
 }

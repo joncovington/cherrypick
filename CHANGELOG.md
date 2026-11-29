@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### What's new
 
+- **A surviving advisor variant can be declared and tested once on the held-out sessions.** This is the
+  third part of the advisor's new job (#1548), and the console does not show it yet. A variant's
+  test spends the same held-out part as the idea search and the settings grid on that run, and the
+  Builder's count of how often that part was used now includes variant batches. A pass is a reason
+  to try the variant in paper, never a verdict. Nothing to do.
 - **The backtest can replay the advisor's variants of a saved automation and judge them by the settings
   grid's rules.** This is the second part of the advisor's new job (#1548), and nothing queues it yet. A
   sealed batch is replayed over the Builder run its brief named, only if it is unedited, was made

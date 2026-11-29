@@ -1,10 +1,11 @@
 """How often one Builder run's held-out part has been spent, across every tool that reads it (#1548).
 
-The idea search and the settings grid each fix the same split for a run (`ideafiles.plan`), so the
-sessions after it are one held-out part, shared. Each result logs its own uses (`held_out_uses`); a
-reader of one result must still see the uses every other result on that run made, or a part tested
-by ten ideas looks fresh. This counts them, by reading the results that already log them: no ledger
-of its own, so nothing to migrate and nothing to drift. Pure over the files.
+The idea search, the settings grid and the advisor's variants each fix the same split for a run
+(`ideafiles.run_split`), so the sessions after it are one held-out part, shared. Each result logs
+its own uses (`held_out_uses`); a reader of one result must still see the uses every other result on
+that run made, or a part tested by ten ideas looks fresh. This counts them, by reading the results
+that already log them: no ledger of its own, so nothing to migrate and nothing to drift. Pure over
+the files.
 
 - **A use** is one entry of a result's `held_out_uses`, with the tool, the result and what was tested.
 - **Same run** means the result's `run` names it (a run's name carries its automation's). Every tool
@@ -25,6 +26,7 @@ from . import paths
 TOOLS: dict[str, tuple[str, str]] = {
     "ideas": ("ideas-", "idea"),
     "grid": ("grid-", "setting"),
+    "variants": ("variants-", "variant"),
 }
 
 

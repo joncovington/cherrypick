@@ -29,7 +29,7 @@ export function heldOutUsed(
 ): string {
   if (r.held_out_used === 0 && r.held_out_unreadable === 0) return "";
   const floor = r.held_out_unreadable > 0 ? "at least " : "";
-  return `; this run's held-out part has been used ${floor}${r.held_out_used}× by its searches and grids, ${r.held_out_used_here} by this ${self}`;
+  return `; this run's held-out part has been used ${floor}${r.held_out_used}× by its searches, grids and variant batches, ${r.held_out_used_here} by this ${self}`;
 }
 
 export function failedChecks(row: IdeaRow): string[] {

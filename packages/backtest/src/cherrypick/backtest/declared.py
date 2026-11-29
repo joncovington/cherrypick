@@ -1,6 +1,7 @@
-"""Every declared idea and setting, with its one held-out test or none yet: `read declared`.
+"""Every declared idea, setting and variant, with its one held-out test or none yet: `read declared`.
 
-The idea search (`ideafiles`) and the settings grid (`gridfiles`) each let a person declare a
+The idea search (`ideafiles`), the settings grid (`gridfiles`) and the advisor's variants
+(`variantfiles`) each let a person declare a
 surviving item, which drafts its register row into the result, and then spend the run's held-out
 sessions on it once. This lists every declared item across every automation's results, for
 `core.changes`, which reads one waiting on its test as `waiting` and one tested as `closed` with its
@@ -18,15 +19,17 @@ from typing import Any
 from . import paths
 
 #: Result file prefix, its kind, and the key a declared item names itself by.
-KINDS = (("ideas-", "idea", "idea"), ("grid-", "setting", "setting"))
+KINDS = (("ideas-", "idea", "idea"), ("grid-", "setting", "setting"), ("variants-", "variant", "variant"))
 
 
 def _docs() -> list[tuple[str, str, dict, bool]]:
     out = []
+    seen: set = set()
     for licensed in (False, True):
         d = paths.automations_dir(licensed)
-        if not d.is_dir():
+        if not d.is_dir() or d.resolve() in seen:
             continue
+        seen.add(d.resolve())
         for prefix, kind, key in KINDS:
             for p in sorted(d.glob(f"{prefix}*.json")):
                 try:

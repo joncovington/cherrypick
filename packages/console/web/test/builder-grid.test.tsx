@@ -54,7 +54,7 @@ const GRID: GridResult = {
   declared: [],
   held_out_used: 0,
   held_out_used_here: 0,
-  held_out_by_tool: { ideas: 0, grid: 0 },
+  held_out_by_tool: { ideas: 0, grid: 0, variants: 0 },
   held_out_unreadable: 0,
   draws: 2000,
   null_max_median: 2.6,

@@ -101,58 +101,93 @@ def grid_result(name: str, rid: str) -> dict[str, Any]:
     return {"ok": True, **_view(doc, licensed, rows=True)}
 
 
+def declare_item(
+    found: tuple[Path, dict, bool] | None,
+    name: str,
+    rid: str,
+    item: str,
+    *,
+    key: str,
+    noun: str,
+    draft,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Draft the register row of one surviving item the held-out part can test, into its result: a
+    grid's setting or a batch's variant, named under `key` (`draft(doc, item, result_path=...)`)."""
+    if found is None:
+        return _err(f"no {noun} {rid!r} for {name}")
+    path, doc, _licensed = found
+    row = next((r for r in doc.get("rows") or [] if r.get("id") == item), None)
+    if row is None:
+        return _err(f"no {key} {item!r} in {rid}")
+    if not row.get("survives"):
+        return _err(f"only a {key} that survived every check can be declared")
+    if not (row.get("held_out") or {}).get("testable"):
+        return _err(f"the held-out part cannot detect this {key}'s effect: not testable on our history")
+    declared = doc.setdefault("declared", [])
+    if any(d.get(key) == item for d in declared):
+        return _err(f"this {key} is declared already")
+    row_draft = draft(doc, item, result_path=ideafiles.home_path(path))
+    stamp = (now or datetime.now(ET)).isoformat(timespec="seconds")
+    declared.append({key: item, "at": stamp, "row": row_draft})
+    jsonio.write_json_atomic(path, doc)
+    return {"ok": True, "name": name, "id": rid, key: item, "declared_at": stamp, "row": row_draft}
+
+
+def holdout_item(
+    found: tuple[Path, dict, bool] | None,
+    name: str,
+    rid: str,
+    item: str,
+    settings: dict,
+    *,
+    key: str,
+    noun: str,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """The one held-out test of a declared item (`exitgrid.holdout`), logged on its result. Refused a
+    second time."""
+    if found is None:
+        return _err(f"no {noun} {rid!r} for {name}")
+    path, doc, licensed = found
+    if not any(d.get(key) == item for d in doc.get("declared") or []):
+        return _err(f"declare the {key} before its held-out test")
+    uses = doc.setdefault("held_out_uses", [])
+    if any(u.get(key) == item for u in uses):
+        return _err(f"this {key} has had its one held-out test")
+    if licensed and not licensing.status(settings)["active"]:
+        return _err("the licence does not allow new work on this licensed result")
+    trades = doc.get("trades") or {}
+    if item not in trades or "base" not in trades:
+        return _err(f"the result holds no trades for {item!r}")
+    read = exitgrid.holdout(trades["base"], trades[item], doc.get("replayed_sessions") or [], doc["split"])
+    stamp = (now or datetime.now(ET)).isoformat(timespec="seconds")
+    uses.append({key: item, "at": stamp, "use": len(uses) + 1, **read})
+    jsonio.write_json_atomic(path, doc)
+    return {
+        "ok": True,
+        "name": name,
+        "id": rid,
+        key: item,
+        "tested_at": stamp,
+        "uses": len(uses),
+        "run_uses": heldout.count(str(doc.get("run") or ""))["total"],
+        **read,
+    }
+
+
 def declare(name: str, rid: str, setting: str, *, now: datetime | None = None) -> dict[str, Any]:
     """Draft the register row of one surviving setting that the held-out part can test, into its result."""
-    found = _find(name, rid)
-    if found is None:
-        return _err(f"no settings grid {rid!r} for {name}")
-    path, doc, _licensed = found
-    row = next((r for r in doc.get("rows") or [] if r.get("id") == setting), None)
-    if row is None:
-        return _err(f"no setting {setting!r} in {rid}")
-    if not row.get("survives"):
-        return _err("only a setting that survived every check can be declared")
-    if not (row.get("held_out") or {}).get("testable"):
-        return _err("the held-out part cannot detect this setting's effect: not testable on our history")
-    declared = doc.setdefault("declared", [])
-    if any(d.get("setting") == setting for d in declared):
-        return _err("this setting is declared already")
-    draft = exitgrid.declaration(doc, setting, result_path=ideafiles.home_path(path))
-    stamp = (now or datetime.now(ET)).isoformat(timespec="seconds")
-    declared.append({"setting": setting, "at": stamp, "row": draft})
-    jsonio.write_json_atomic(path, doc)
-    return {"ok": True, "name": name, "id": rid, "setting": setting, "declared_at": stamp, "row": draft}
+    return declare_item(
+        _find(name, rid), name, rid, setting, key="setting", noun="settings grid", draft=exitgrid.declaration,
+        now=now,
+    )  # fmt: skip
 
 
 def holdout(
     name: str, rid: str, setting: str, settings: dict, *, now: datetime | None = None
 ) -> dict[str, Any]:
     """The one held-out test of a declared setting, logged on its result. Refused a second time."""
-    found = _find(name, rid)
-    if found is None:
-        return _err(f"no settings grid {rid!r} for {name}")
-    path, doc, licensed = found
-    if not any(d.get("setting") == setting for d in doc.get("declared") or []):
-        return _err("declare the setting before its held-out test")
-    uses = doc.setdefault("held_out_uses", [])
-    if any(u.get("setting") == setting for u in uses):
-        return _err("this setting has had its one held-out test")
-    if licensed and not licensing.status(settings)["active"]:
-        return _err("the licence does not allow new work on this licensed result")
-    trades = doc.get("trades") or {}
-    if setting not in trades or "base" not in trades:
-        return _err(f"the result holds no trades for {setting!r}")
-    read = exitgrid.holdout(trades["base"], trades[setting], doc.get("replayed_sessions") or [], doc["split"])
-    stamp = (now or datetime.now(ET)).isoformat(timespec="seconds")
-    uses.append({"setting": setting, "at": stamp, "use": len(uses) + 1, **read})
-    jsonio.write_json_atomic(path, doc)
-    return {
-        "ok": True,
-        "name": name,
-        "id": rid,
-        "setting": setting,
-        "tested_at": stamp,
-        "uses": len(uses),
-        "run_uses": heldout.count(str(doc.get("run") or ""))["total"],
-        **read,
-    }
+    return holdout_item(
+        _find(name, rid), name, rid, setting, settings, key="setting", noun="settings grid", now=now
+    )
