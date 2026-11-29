@@ -49,7 +49,7 @@ def check(
     for step in steps:
         try:
             step(config)
-        except Exception as exc:  # anything the loop's tick would also die on
+        except (SystemExit, Exception) as exc:  # anything the loop's tick would also die on
             return refused(f"{type(exc).__name__}: {exc}")
     return {**answer, "ok": True}
 

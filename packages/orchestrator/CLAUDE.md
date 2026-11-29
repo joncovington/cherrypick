@@ -165,8 +165,9 @@ by design; for the others the check catches what would stop a tick (a file that 
 the wrong type), not a misspelt key, which their loaders let fall through to a default. The watchdog
 runs it on any day at any hour, once for each change to one of those files' mtimes and once a new day (a
 group `start` or a dated budget change can begin to apply later), caching the answer in
-`state/config_check.json`, so a quiet tick is a few file stats. A refusal is a WARN naming the file and the module's message, never a restart; a check
-that cannot run says nothing. `"config_check_argv": []` turns it off.
+`state/config_check.json`, so a quiet tick is a few file stats. A refusal is a WARN naming the file and
+the module's message, never a restart; a check that cannot run says nothing, and keeps watching the
+files the last answer named. `"config_check_argv": []` turns it off.
 
 **Recording coverage** (`_check_recording_coverage`). Once per finished session (15
 minutes after the calendar's close), the watchdog runs the gex recorder's `run.py coverage --session

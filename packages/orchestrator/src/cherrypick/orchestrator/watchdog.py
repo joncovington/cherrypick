@@ -1958,9 +1958,12 @@ def _check_config_loads(name: str, mcfg: dict[str, Any], now_et: datetime) -> li
         ]
 
     result = entry.get("result") if isinstance(entry.get("result"), dict) else None
+    # The files the fingerprint watches: the last answer's `path` and `reads`, kept across a run that
+    # gave no answer, so an edit to MEIC's registry after a timed-out check is still seen.
+    basis = entry.get("basis") if isinstance(entry.get("basis"), dict) else result
     # An entry with no result is a run that gave no answer: kept for the day and the file's version,
     # so a check that hangs or crashes costs one run, not one per tick.
-    if not (entry and entry.get("day") == day and entry.get("fingerprint") == fingerprint(result)):
+    if not (entry and entry.get("day") == day and entry.get("fingerprint") == fingerprint(basis)):
         try:
             r = _run_module(cfgmod.module_root(mcfg, name), argv, timeout=30)
             result = first_json(r.stdout) if r.returncode == 0 else None
@@ -1968,9 +1971,12 @@ def _check_config_loads(name: str, mcfg: dict[str, Any], now_et: datetime) -> li
             result = None
         if not isinstance(result, dict) or not isinstance(result.get("ok"), bool):
             result = None
+        if result is not None:
+            basis = {"path": result.get("path"), "reads": result.get("reads") or []}
         state[name] = {
             "day": day,
-            "fingerprint": fingerprint(result),
+            "fingerprint": fingerprint(basis),
+            "basis": basis,
             "result": result,
         }
         try:

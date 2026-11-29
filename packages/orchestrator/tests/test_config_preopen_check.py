@@ -202,6 +202,33 @@ def test_an_edit_to_a_file_the_answer_reads_is_checked_again(home, monkeypatch):
     assert len(runs) == 2
 
 
+def test_after_a_check_that_gave_no_answer_the_registry_is_still_watched(home, monkeypatch):
+    """A timed-out run caches no result; an edit to a file the last answer read must still ask again."""
+    registry = home.parent / "meic.risk.json"
+    touch(registry, "{}")
+    answers = [{"ok": True, "path": str(home), "reads": [str(registry)]}, None, None]
+
+    def run(root, argv, timeout=25):
+        answer = answers.pop(0)
+
+        class R:
+            returncode = 0 if answer else 1
+            stdout = json.dumps(answer) if answer else ""
+
+        return R()
+
+    monkeypatch.setattr(wd, "_run_module", run)
+    monkeypatch.setattr(wd.cfgmod, "module_root", lambda *a, **k: home.parent)
+    wd._check_config_loads("meic", MCFG, EVENING)  # answers
+    touch(home, GOOD)
+    assert wd._check_config_loads("meic", MCFG, EVENING) == []  # the home changed; no answer this time
+    wd._check_config_loads("meic", MCFG, EVENING)
+    assert len(answers) == 1  # a quiet tick after a no-answer does not ask again
+    touch(registry, '{"profiles": {}}')
+    wd._check_config_loads("meic", MCFG, EVENING)
+    assert answers == []  # the registry edit asked again
+
+
 def test_a_watchdog_tick_runs_the_check_on_a_weekend_evening(module, home, monkeypatch, tmp_path):
     """The check is wired into `run`, for any enabled module, with no trading-day or session gate."""
     for attr in [a for a in dir(wd) if a.startswith("_check_") and a != "_check_config_loads"]:

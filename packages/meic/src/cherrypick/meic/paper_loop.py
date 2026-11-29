@@ -199,10 +199,11 @@ def _symbols(cfg):
 
 
 def config_steps(cfg: dict) -> None:
-    """The reads of the config and the arm registry every iteration makes before it trades, run at once
-    so `cli check` can say ahead of the open whether an iteration would stop on them: its symbols, the
-    registry, and each symbol's candidate menu merged over every arm. Kept here, beside
-    `run_iteration`: a config read added there belongs here too."""
+    """The config reads an iteration makes before it trades, run at once so `cli check` can say ahead of
+    the open whether an iteration would stop on them: its symbols, the arm registry, and each symbol's
+    candidate menu merged over every arm. Not every read `run_iteration` makes is here (the per-symbol
+    settlement and window settings are read deeper in), so this covers the file and the arm merge, not
+    each key. Kept beside `run_iteration`: a read added at its start belongs here too."""
     try:
         profiles = paper.load_profiles()
     except (OSError, ValueError) as exc:
