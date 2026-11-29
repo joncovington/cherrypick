@@ -407,7 +407,8 @@ def change_words(diff: Mapping[str, Any] | None) -> str:
             noun = ("leg" if len(v) == 1 else "legs") if key == "legs" else "items"
             parts.append(f"{key}: {len(v)} {noun}, replaced whole")
         elif isinstance(v, Mapping):
-            parts.append(f"{key}: " + ", ".join(f"{k} {value(x)}" for k, x in v.items()))
+            inner = ", ".join(f"{k} {value(x)}" for k, x in v.items())
+            parts.append(f"{key}: {inner or 'no change'}")
         else:
             parts.append(f"{key}: {value(v)}")
     return "; ".join(parts)

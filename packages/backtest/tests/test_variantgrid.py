@@ -448,3 +448,4 @@ def test_a_change_is_worded_as_the_merge_patch_applies_it():
     )
     assert vg.change_words({"weekdays": [1, 3]}) == "weekdays: 2 items, replaced whole"
     assert vg.change_words(None) == "no change recorded"
+    assert vg.change_words({"exit": {}}) == "exit: no change", "never a dangling label"

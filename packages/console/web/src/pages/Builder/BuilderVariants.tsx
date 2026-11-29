@@ -5,8 +5,8 @@ import { builderSuggestVariants, useVariantBatch, useVariantBatches, variantDecl
 import { fmtMoney } from "../../lib/format";
 import { useFeatures } from "../../lib/useFeatures";
 import { variantsOffReason } from "../../lib/visibility";
-import { heldOutUsed } from "./BuilderIdeas";
-import { RowAction, gridRowState, plateauWords, useBuilderAct } from "./BuilderGrid";
+import { heldOutUsed, useBuilderAct } from "./BuilderResult";
+import { RowAction, gridRowState, plateauWords } from "./BuilderGrid";
 
 /**
  * The advisor's variants (#1548): up to five changes to one saved automation, proposed by a model that
@@ -44,8 +44,15 @@ export function VariantList({ data, onOpen }: { data: VariantBatches; onOpen: (i
           <button type="button" className="link-button" onClick={() => onOpen(b.name)}>
             {b.name.slice(-10)}
           </button>{" "}
-          · {b.tried - b.family} variants scored before {b.split}, {b.survivors} survive{b.survivors === 1 ? "s" : ""}
-          {b.refused > 0 ? ` · ${b.refused} refused` : ""}
+          {b.base_matches_run === null ? (
+            <> · all {b.refused} refused before the replay, nothing replayed</>
+          ) : (
+            <>
+              {" "}
+              · {b.tried - b.family} variants scored before {b.split}, {b.survivors} survive{b.survivors === 1 ? "s" : ""}
+              {b.refused > 0 ? ` · ${b.refused} refused` : ""}
+            </>
+          )}
           {b.family > 0 ? ` · ${b.family} earlier on this run counted too` : ""}
         </p>
       ))}

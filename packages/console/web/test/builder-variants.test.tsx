@@ -132,6 +132,13 @@ describe("the batch list", () => {
     expect(out).toContain("1 licensed batch(es) not shown");
   });
 
+  it("says plainly when every variant was refused and nothing was replayed", () => {
+    const refusedAll = { ...data, tasks: [], batches: [{ ...BATCH, refused: 5, tried: 4, survivors: 0, base_matches_run: null }] };
+    const out = html(<VariantList data={refusedAll} onOpen={() => {}} />);
+    expect(out).toContain("all 5 refused before the replay, nothing replayed");
+    expect(out).not.toContain("variants scored");
+  });
+
   it("says nothing was asked yet on an automation with no batch", () => {
     const empty = { ...data, tasks: [], batches: [], withheld: 0 };
     expect(html(<VariantList data={empty} onOpen={() => {}} />)).toContain("No variants asked for yet");

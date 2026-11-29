@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useBuilderAct } from "./BuilderGrid";
+import { heldOutUsed, useBuilderAct } from "./BuilderResult";
 import { useQueryClient } from "@tanstack/react-query";
 import type { IdeaGate, IdeaRow, IdeaSearch, IdeaSearches } from "@console/shared";
 import { builderFindIdeas, ideaDeclare, ideaHoldout, useIdeaSearch, useIdeaSearches } from "../../lib/api";
@@ -22,16 +22,7 @@ export const GATE_WORDS: Record<IdeaGate, string> = {
   pays_at_1_5x: "the rest does not pay at 1.5x costs",
 };
 
-/** How often the run's held-out part has been spent, by every search and grid on the run, and by this one.
- * An unreadable result elsewhere makes the total a floor. Empty while nothing has spent it. */
-export function heldOutUsed(
-  r: { held_out_used: number; held_out_used_here: number; held_out_unreadable: number },
-  self: "search" | "grid" | "batch",
-): string {
-  if (r.held_out_used === 0 && r.held_out_unreadable === 0) return "";
-  const floor = r.held_out_unreadable > 0 ? "at least " : "";
-  return `; this run's held-out part has been used ${floor}${r.held_out_used}× by its searches, grids and variant batches, ${r.held_out_used_here} by this ${self}`;
-}
+
 
 export function failedChecks(row: IdeaRow): string[] {
   return (Object.keys(GATE_WORDS) as IdeaGate[]).filter((g) => row.gates[g] === false).map((g) => GATE_WORDS[g]);

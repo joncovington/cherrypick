@@ -34,15 +34,15 @@ import type {
   BuilderRunCard,
   BuilderRuns,
   GridActionResult,
-  VariantActionResult,
-  VariantBatch,
-  VariantBatches,
   GridResult,
   Grids,
   IdeaActionResult,
   IdeaSearch,
   IdeaSearches,
   BuilderSaveResult,
+  VariantActionResult,
+  VariantBatch,
+  VariantBatches,
   BuilderReferenceResult,
   AutomationEntries,
   AutomationConditions,
@@ -1617,7 +1617,6 @@ export function fullSetPlan(symbol: string): Promise<FullSetPlan> {
 export function fullSetAdd(name: string, symbol: string): Promise<FullSetAdded> {
   return builderPost<FullSetAdded>("/api/automations/builder/fullset-add", { name, symbol });
 }
-
 
 /** A Builder result list's refetch: every 10 s while one of its queue rows is queued or running, else not. */
 function pollWhileLive(q: { state: { data?: { tasks: { status: string }[] } } }): number | false {

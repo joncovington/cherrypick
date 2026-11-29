@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import type { GridGate, GridHeldOutRead, GridResult, GridRow, Grids } from "@console/shared";
 import { builderTrySettings, gridDeclare, gridHoldout, useGridResult, useGrids } from "../../lib/api";
 import { fmtMoney } from "../../lib/format";
-import { heldOutUsed } from "./BuilderIdeas";
+import { heldOutUsed, useBuilderAct } from "./BuilderResult";
 
 /**
  * The settings grid (#1294): exit and width settings for one saved automation, each replayed beside the
@@ -70,28 +70,6 @@ export function GridList({ data, onOpen }: { data: Grids; onOpen: (id: string) =
   );
 }
 
-/** A result panel's one write at a time (Declare, the held-out test): busy while it runs, its refusal or
- *  error kept, and the result and its list refetched after, so the row shows what the module now holds.
- *  The idea search's, the grid's and the variants' panels share it. */
-export function useBuilderAct(keys: QueryKey[]) {
-  const qc = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const act = async (f: () => Promise<{ ok: boolean; error?: string }>) => {
-    setBusy(true);
-    setError(null);
-    try {
-      const out = await f();
-      if (!out.ok) setError(out.error ?? "refused");
-      await Promise.all(keys.map((queryKey) => qc.invalidateQueries({ queryKey })));
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return { busy, error, act };
-}
 
 /** A row's one action, or why it has none: Declare, the one held-out test, its verdict, or the checks it missed. */
 export function RowAction({
