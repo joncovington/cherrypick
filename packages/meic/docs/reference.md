@@ -33,6 +33,11 @@ Other facts about the data:
   zero intrinsic (full credit). `CURRENT_ERA` excludes them; settlement without a price is refused now.
 - Max favourable excursion is not stored, and the quote-history recorder only holds SPX chain quotes from
   2026-10-13 (every leg MEIC has traded since 2026-09-01); nothing before is recoverable.
+- A modelled close (the loop's stop, a resting stop the market ran through, a force-close) is held to the
+  side's wing, the most the spread can be worth (`paper._at_most_wing`). Paper rows and stored replays
+  before 2026-11-29 charged the quote as read, so a minute quoting a side above its wing booked more than
+  its max loss. Such a row is a recording error that overstates its loss; a re-run replay is held to the
+  wing.
 - Live fill improvement: a live row's stop and expiry P&L read the per-side credits split from the fill,
   so the sides add up to the row's net (`entry_fill_credits`, from 2026-10-12). Earlier live rows used the
   quote-time modelled sides.

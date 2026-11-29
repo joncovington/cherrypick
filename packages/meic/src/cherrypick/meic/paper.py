@@ -1643,6 +1643,17 @@ def _settlement_value(strike, underlying, wing_width, side) -> float:
     return round(min(max(intrinsic, 0.0), wing_width or 0.0), 4)
 
 
+def _at_most_wing(cost: float, wing: float | None) -> float:
+    """A vertical's cost to close, held to its wing: the most a defined-risk spread can be worth.
+    A minute whose quotes put a side above its wing (a stale long bid, a wide short ask) is a feed
+    artifact, and charging it booked a loss larger than the spread's max loss. No wing on record
+    leaves the cost as quoted. Live books the broker's own fill, and its resting stop's limit is
+    capped at the wing the same way (`live_orders.resting_stop_spec`)."""
+    if wing is None or wing <= 0:
+        return cost
+    return min(cost, float(wing))
+
+
 #: A resting stop's limit above its trigger, as a fraction of the trigger (live's default too:
 #: `live_loop.RESTING_STOP_DEFAULT_OFFSET_FRAC`).
 RESTING_STOP_LIMIT_FRAC = 0.10
@@ -1672,7 +1683,7 @@ def _resting_stop_fill(
     if wing:
         limit = min(limit, float(wing))
     if natural > limit:
-        return natural
+        return _at_most_wing(natural, wing)
     if params.get("stop_resting_fill", "tick") == "trigger":
         return trigger
     return max(natural, trigger)
@@ -1780,8 +1791,16 @@ def evaluate_open_trade(
     call_slip = round(slippage_frac * (_leg_spread(cq) + _leg_spread(lcq)) * 100, 4)
 
     if force_close:
-        put_exit = max(_close_cost(sq, lpq, slippage_frac), 0) if put_open else None
-        call_exit = max(_close_cost(cq, lcq, slippage_frac), 0) if call_open else None
+        put_exit = (
+            max(_at_most_wing(_close_cost(sq, lpq, slippage_frac), side_wing(trade, "put")), 0)
+            if put_open
+            else None
+        )
+        call_exit = (
+            max(_at_most_wing(_close_cost(cq, lcq, slippage_frac), side_wing(trade, "call")), 0)
+            if call_open
+            else None
+        )
         friction_applied = False
         pin_applied = False
         if not is_cash_settled:
@@ -1866,8 +1885,8 @@ def evaluate_open_trade(
     # CONSTANT bias, and leaving it in means the recorded overshoot mixes a model artifact with the
     # real quantity of interest, which is how far the mid jumps between 2-minute evaluations. With
     # the bases matched, overshoot measures loop cadence alone.
-    call_cost = _close_cost(cq, lcq, slippage_frac)
-    put_cost = _close_cost(sq, lpq, slippage_frac)
+    call_cost = _at_most_wing(_close_cost(cq, lcq, slippage_frac), side_wing(trade, "call"))
+    put_cost = _at_most_wing(_close_cost(sq, lpq, slippage_frac), side_wing(trade, "put"))
 
     # per_side_stop_management: false disables per-side stops entirely (a hold-to-expiry
     # cell), so the IC is only ever closed by a force-close or settlement -- held to expiry.
