@@ -34,6 +34,7 @@ from . import (
     ideaqueue,
     livearm,
     liveops,
+    variantqueue,
 )
 from . import config as cfgmod
 
@@ -234,6 +235,22 @@ def handle(req: dict[str, Any]) -> dict[str, Any]:
     if op == "automation_grid_holdout":
         # A declared setting's one held-out test, logged on its result. No config write.
         return gridqueue.holdout(cfg, req)
+    if op == "automation_variants":
+        # The advisor's variants (#1548): two research-queue rows, the model's call and the replay
+        # after it. No config write; nothing is turned on.
+        return variantqueue.queue(cfg, req)
+    if op == "automation_variant_batches":
+        # That automation's variant batches: queue rows and results in brief. Reads only.
+        return variantqueue.batches(cfg, req)
+    if op == "automation_variant_batch":
+        # One batch's rows, refusals and ideas, never its trades. Reads only.
+        return variantqueue.batch(cfg, req)
+    if op == "automation_variant_declare":
+        # Draft one surviving variant's register row into its result. No config or register write.
+        return variantqueue.declare(cfg, req)
+    if op == "automation_variant_holdout":
+        # A declared variant's one held-out test, logged on its result. No config write.
+        return variantqueue.holdout(cfg, req)
     if op == "live_arm_options":
         # Which arm MEIC's live loop runs, the arms it may run (each with its paper twin) and why a change
         # is refused right now. Read-only: the module's own `--status`, files only.

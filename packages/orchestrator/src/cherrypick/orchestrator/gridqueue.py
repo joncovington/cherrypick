@@ -27,7 +27,18 @@ from typing import Any
 from cherrypick.core.clock import ET
 
 from . import researchqueue
-from .ideaqueue import LIVE, Backtest, _backtest, _err, _name, _step
+from .ideaqueue import (
+    LIVE,
+    Backtest,
+    Results,
+    _backtest,
+    _err,
+    _name,
+    _step,
+    item_verb,
+    read_result,
+    stamp_of,
+)
 
 STUDY = "grid"
 DRIVER = "packages/backtest/scripts/exit_grid.py"
@@ -36,7 +47,7 @@ SETTING = re.compile(r"^[a-z_]+=(off|x?\d+(\.\d+)?)$")
 
 
 def result_name(name: str, now: datetime) -> str:
-    return f"{STUDY}-{name}-{now.astimezone(ET):%y%m%d%H%M}"
+    return f"{STUDY}-{name}-{stamp_of(now)}"
 
 
 def queue(
@@ -112,45 +123,19 @@ def grids(
     }
 
 
-def _one(req: dict[str, Any]) -> tuple[str, str] | dict[str, Any]:
-    name = _name(req)
-    rid = req.get("id")
-    if name is None:
-        return _err("needs an automation's 'name'")
-    if not isinstance(rid, str) or not re.fullmatch(re.escape(f"{STUDY}-{name}-") + r"\d{10}", rid):
-        return _err("needs one of its settings grids as 'id'")
-    return name, rid
+RESULTS = Results(STUDY, "settings grids", "grid", "settings-grid", "grid", "setting", SETTING)
 
 
 def grid(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _backtest) -> dict[str, Any]:
     """One settings grid's rows (never its trades)."""
-    one = _one(req)
-    if isinstance(one, dict):
-        return one
-    out = backtest(["read", "settings-grid", "--name", one[0], "--id", one[1]])
-    if out is None:
-        return _err("the backtest package could not be asked (is it installed?)", "unavailable")
-    return out if out.get("ok") else _err(str(out.get("error") or "no such grid"), "not_found")
-
-
-def _verb(verb: str, req: dict[str, Any], backtest: Backtest) -> dict[str, Any]:
-    one = _one(req)
-    if isinstance(one, dict):
-        return one
-    setting = req.get("setting")
-    if not isinstance(setting, str) or not SETTING.match(setting):
-        return _err("needs one setting of that grid as 'setting'")
-    out = backtest(["grid", verb, "--name", one[0], "--id", one[1], "--setting", setting])
-    if out is None:
-        return _err("the backtest package could not be asked (is it installed?)", "unavailable")
-    return out if out.get("ok") else _err(str(out.get("error") or "refused"), "invalid")
+    return read_result(RESULTS, req, backtest)
 
 
 def declare(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _backtest) -> dict[str, Any]:
     """Draft one surviving setting's register row into its result, the split already fixed."""
-    return _verb("declare", req, backtest)
+    return item_verb(RESULTS, "declare", req, backtest)
 
 
 def holdout(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _backtest) -> dict[str, Any]:
     """A declared setting's one held-out test, logged on its result."""
-    return _verb("holdout", req, backtest)
+    return item_verb(RESULTS, "holdout", req, backtest)

@@ -437,7 +437,17 @@ filename; override with `paper.sla_state_prefix`.
   `automation_grid_result`, `automation_grid_declare` and `automation_grid_holdout` (`gridqueue.py`)
   are its settings grid, the same shape: `backtest grid plan` (the idea search's plan), then one
   `script` row, study `grid`, running `exit_grid.py run`; Declare and the held-out test are `backtest
-  grid declare|holdout` by name, grid and setting. A run may also wait `after` an addition to the full set
+  grid declare|holdout` by name, grid and setting. `automation_variants`, `automation_variant_batches`,
+  `automation_variant_batch`, `automation_variant_declare` and `automation_variant_holdout`
+  (`variantqueue.py`, #1548) are the advisor's variants, the same shape again with two rows: refused
+  without the `claude` capability, `backtest ideas plan` names the run and split, then one `script`
+  row, study `variants`, step `<name>-<YYMMDDHHMM>-ask`, runs `scripts/advisor_variants.py` (the model's
+  call, the advisor's `deep_model` on argv), and a second, step `<name>-<YYMMDDHHMM>`, `after` it, runs
+  `variant_replay.py run` with the brief and batch named by path (`core.advisorfiles`, the advisor's
+  own names). The two are queued whole or not at all (`studychain.queue_rows`), and a failed call holds the
+  replay, which the next request cancels rather than counting it live. One live batch per automation
+  (and one stamp a minute); Declare and the held-out test are `backtest variants
+  declare|holdout` by name, batch and variant. A run may also wait `after` an addition to the full set
   (`fullset/add-...` only); it then queues without `possible` and without a source, the driver
   choosing by coverage once the data is in. `fullset_plan` and `fullset_add` (`fullsetadd.py`) add an
   underlying to the full set: the backtest script's `add SYM --dry-run` sizes it, `add` refuses
