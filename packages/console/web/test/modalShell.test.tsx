@@ -24,6 +24,8 @@ describe("guard: the modal shell draws one labelled, focusable dialog behind a s
   });
 
   it("passes the box's own extras through, and they cannot override the dialog's attributes", () => {
+    // The props' type refuses these; they are slipped past it to pin the order at run time too (the
+    // test folder is not typechecked, so a type assertion here would guard nothing).
     const extras = { role: "region", tabIndex: 0 } as unknown as Record<string, never>;
     const html = renderToString(
       <ModalShell wrap="w" scrim="s" className="b" labelledBy="t" onClose={noop} aria-busy style={{ top: 4 }} {...extras}>

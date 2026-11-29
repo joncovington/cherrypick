@@ -19,10 +19,8 @@ import type { MorningPayload, ReviewPayload } from "@console/shared";
  * not a render test.
  *
  * **Renders `MorningPage`/`ReviewPage` directly, not through `ReportsLightbox`** (2026-09): the
- * lightbox portals to `document.body` via `createPortal`, which has nowhere to mount under
- * `renderToString` and deliberately renders null there (see `LightboxFrame`'s own comment) — a
- * real render crash inside the report content would be invisible if this test went through that
- * wrapper. `routes.test.tsx` covers that the `/reports` route itself resolves; this file covers
+ * wrapper's slide frame is not what this file tests, and rendering the pages themselves puts a
+ * crash in the report content straight in front of it. `routes.test.tsx` covers that the `/reports` route itself resolves; this file covers
  * that the actual report content survives every shape of missing data, which is the crash class
  * this file exists for.
  */
