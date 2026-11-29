@@ -13,6 +13,14 @@ beyond the latest release.
 
 ### What's new
 
+- **The backtest can replay the advisor's variants of a saved automation and judge them by the settings
+  grid's rules.** This is the second part of the advisor's new job (#1548), and nothing queues it yet. A
+  sealed batch is replayed over the Builder run its brief named, only if it is unedited, was made
+  for that run and split, and has not been replayed before. Each variant keeps the run's size, caps
+  and budget. A variant that repeats the automation, a grid setting or an earlier variant is refused,
+  as is one that needs history the run did not read. Every variant already tried on the run counts
+  against the next batch, so asking again and again cannot fish for a lucky one. A change to one
+  number or time is also replayed a step either side, and must not be a lone peak. Nothing to do.
 - **The advisor can write a brief for variants of a saved automation, and turn a reply into a batch.**
   This is the first part of the advisor's new job (#1548). Nothing calls it yet. The brief is built by
   whitelist, so no figure from any run can reach the model. A batch holds at most five proposed changes,

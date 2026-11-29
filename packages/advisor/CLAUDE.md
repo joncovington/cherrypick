@@ -39,7 +39,8 @@ The advisor reads live facts (context a competent observer would want) but canno
 ## Variants of a saved automation (#1548)
 
 The advisor takes one saved automation and proposes variants of it, for the backtest's replay to
-test (the replay and the script that calls the model are open work in #1548). The paper-experiment
+test (`packages/backtest/scripts/variant_replay.py`; the script that calls the model is open work in
+#1548). The paper-experiment
 loop below is paused and superseded by it. This package holds
 the deterministic half (`variants.py`, pure); the model is called by a script outside every package.
 
@@ -69,7 +70,10 @@ the deterministic half (`variants.py`, pure); the model is called by a script ou
   `proposals` re-exports, so this path depends on nothing of that loop.
 - **Not here:** the module's own check, refusing duplicates of the base, a grid setting or an earlier
   batch, the replay, the judging and the trial count. Those are the backtest's, at replay, as the
-  settings grid does them. This package imports only core.
+  settings grid does them (`backtest.variantgrid`). This package imports only core. The two sides
+  share one sample inputs document, reply, brief and batch
+  (`packages/backtest/tests/fixtures/advisor_variants/`): a test here holds that this package still
+  makes that brief and batch, and the backtest's tests replay them.
 - `advisor.paused` does not apply to variants: it governs the experiment loop only.
 
 ## Experiments

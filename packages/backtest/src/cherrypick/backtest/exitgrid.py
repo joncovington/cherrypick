@@ -318,6 +318,7 @@ def score(
     *,
     plateau_of: Callable[[str, Mapping[str, float | None]], dict],
     rules_doc: Mapping,
+    family: Mapping[str, Mapping[str, float]] | None = None,
     draws: int = DRAWS,
     seed: int = SEED,
     tick=None,
@@ -325,11 +326,20 @@ def score(
     """Any menu of changes to one automation, each a replay beside the base, read by the grid's rules
     over the design sessions: the menu's ids map to `axis` and `words`, `settings` to each id's trades,
     and `plateau_of(id, means)` reads an id's neighbours, the one part that depends on how the menu was
-    made. `rules_doc` is stored with the result."""
+    made. `rules_doc` is stored with the result.
+
+    `family` is the changes already tried on this run before this menu, each its per-session change
+    against its own base (ids of their own, none shared with the menu). They join the placebo, under
+    the same sign flips, and the Holm and BH count, so a later menu must beat every earlier try as
+    well as its own; only the menu gets rows. The result then carries `family`, how many of them
+    were scored."""
     design = [s for s in sessions if s < split]
     held = [s for s in sessions if s >= split]
     diffs = {k: changes(base, settings.get(k) or [], design) for k in menu}
-    moved = {k: d for k, d in diffs.items() if sum(1 for v in d.values() if v) >= MIN_MOVED}
+    if family is not None and set(family) & set(menu):
+        raise ValueError("a family member shares an id with the menu")
+    pool = {**diffs, **{k: {s: d.get(s, 0.0) for s in design} for k, d in (family or {}).items()}}
+    moved = {k: d for k, d in pool.items() if sum(1 for v in d.values() if v) >= MIN_MOVED}
     placebo = stats.setting_placebo(moved, draws=draws, seed=seed, tick=tick)
     ranked = placebo["candidates"]
     pvals = {k: v["p"] for k, v in ranked.items() if v.get("p") is not None}
@@ -419,7 +429,7 @@ def score(
             else (2, 0, r["id"])
         )
     )
-    return {
+    out = {
         "split": split,
         "base": {
             "sessions": n,
@@ -436,6 +446,9 @@ def score(
         "rules": copy.deepcopy(dict(rules_doc)),
         "rows": rows,
     }
+    if family is not None:
+        out["family"] = sum(1 for k in family if k in moved)
+    return out
 
 
 def rules() -> dict:

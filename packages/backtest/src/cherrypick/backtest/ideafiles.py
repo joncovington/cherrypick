@@ -32,7 +32,7 @@ from cherrypick.core.clock import ET
 from . import heldout, ideasearch, licensing, paths
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{1,47}$")
-RESULT = "ideas-{name}-"
+PREFIX = "ideas-"
 #: Fewest sessions with an entry a run needs before it is worth searching.
 MIN_SESSIONS = 120
 
@@ -56,6 +56,20 @@ def _entry_sessions(doc: dict) -> list[str]:
     return sorted({str(t.get("session") or "")[:10] for t in doc.get("trades") or [] if t.get("session")})
 
 
+def run_span(doc: dict) -> list[str]:
+    """A run's span, first and last session, as the split is fixed from it (empty for a run with none)."""
+    if doc.get("sessions"):
+        return doc["sessions"]
+    sessions = _entry_sessions(doc)
+    return [sessions[0], sessions[-1]] if sessions else []
+
+
+def run_split(doc: dict) -> str | None:
+    """The split every search, grid and variant batch on this run takes: two thirds through its span."""
+    span = run_span(doc)
+    return ideasearch.split_date(span[0], span[-1]) if span else None
+
+
 def plan(name: str) -> dict[str, Any]:
     """The run a search of automation `name` would read, and the split fixed for it."""
     if not NAME.match(name or ""):
@@ -64,15 +78,14 @@ def plan(name: str) -> dict[str, Any]:
     for doc, licensed in reversed(docs):
         sessions = _entry_sessions(doc)
         if len(sessions) >= MIN_SESSIONS:
-            span = doc.get("sessions") or [sessions[0], sessions[-1]]
             return {
                 "ok": True,
                 "name": name,
                 "run": doc["name"],
                 "licensed": licensed,
-                "sessions": span,
+                "sessions": run_span(doc),
                 "entry_sessions": len(sessions),
-                "split": ideasearch.split_date(span[0], span[-1]),
+                "split": run_split(doc),
             }
     return _err(
         f"no Builder run of {name} has {MIN_SESSIONS} sessions with an entry yet; "
@@ -92,14 +105,16 @@ def home_path(p: Path) -> str:
         return p.as_posix()
 
 
-def _results(name: str) -> list[tuple[Path, dict, bool]]:
-    pattern = re.compile(re.escape(RESULT.format(name=name)) + r"\d{10}\.json$")
+def named_results(prefix: str, name: str) -> list[tuple[Path, dict, bool]]:
+    """Every result `<prefix><name>-<YYMMDDHHMM>.json` beside the Builder runs, licensed or not, oldest
+    first: (path, document, licensed). The idea search's, the grid's and the variants' alike."""
+    pattern = re.compile(re.escape(f"{prefix}{name}-") + r"\d{10}\.json$")
     out = []
     for licensed in (False, True):
         d = paths.automations_dir(licensed)
         if not d.is_dir():
             continue
-        for p in sorted(d.glob("ideas-*.json")):
+        for p in sorted(d.glob(f"{prefix}*.json")):
             if not pattern.fullmatch(p.name):
                 continue
             try:
@@ -110,6 +125,10 @@ def _results(name: str) -> list[tuple[Path, dict, bool]]:
                 out.append((p, doc, bool(doc.get("licensed")) or licensed))
     out.sort(key=lambda r: str(r[1].get("generated_at") or ""))
     return out
+
+
+def _results(name: str) -> list[tuple[Path, dict, bool]]:
+    return named_results(PREFIX, name)
 
 
 def _find(name: str, rid: str) -> tuple[Path, dict, bool] | None:

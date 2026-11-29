@@ -18,8 +18,6 @@ A licensed result is read for new work only while the licence allows it (`licens
 
 from __future__ import annotations
 
-import json
-import re
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -27,10 +25,10 @@ from typing import Any
 from cherrypick.core import jsonio
 from cherrypick.core.clock import ET
 
-from . import exitgrid, heldout, ideafiles, licensing, paths
+from . import exitgrid, heldout, ideafiles, licensing
 
 NAME = ideafiles.NAME
-RESULT = "grid-{name}-"
+PREFIX = "grid-"
 
 
 def _err(message: str) -> dict[str, Any]:
@@ -38,23 +36,7 @@ def _err(message: str) -> dict[str, Any]:
 
 
 def _results(name: str) -> list[tuple[Path, dict, bool]]:
-    pattern = re.compile(re.escape(RESULT.format(name=name)) + r"\d{10}\.json$")
-    out = []
-    for licensed in (False, True):
-        d = paths.automations_dir(licensed)
-        if not d.is_dir():
-            continue
-        for p in sorted(d.glob("grid-*.json")):
-            if not pattern.fullmatch(p.name):
-                continue
-            try:
-                doc = json.loads(p.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            if isinstance(doc, dict) and isinstance(doc.get("name"), str):
-                out.append((p, doc, bool(doc.get("licensed")) or licensed))
-    out.sort(key=lambda r: str(r[1].get("generated_at") or ""))
-    return out
+    return ideafiles.named_results(PREFIX, name)
 
 
 def _find(name: str, rid: str) -> tuple[Path, dict, bool] | None:
