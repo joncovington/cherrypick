@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### What's new
 
+- **The orchestrator can queue a batch of the advisor's variants.** This is the fifth part of the
+  advisor's new job (#1548), and the console's button for it comes next. One request queues the
+  model's call and, after it, the replay that judges its variants, on the research queue. It needs
+  the `claude` capability, and a failed call never runs its replay. Nothing to do.
 - **The advisor can ask a model for variants of a saved automation.** This is the fourth part of
   the advisor's new job (#1548), and nothing queues it yet. `scripts/advisor_variants.py` gathers
   what the automation's Builder run stored and what was already tried, builds the brief, gives it
