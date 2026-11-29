@@ -11,6 +11,7 @@ import { ShapeZoom, usePayoff } from "./TradeShape";
 import { ExploreRunsList, RunCardPanel } from "./BuilderRunCard";
 import { GridsPanel } from "./BuilderGrid";
 import { IdeasPanel } from "./BuilderIdeas";
+import { VariantsPanel } from "./BuilderVariants";
 import { TodayView } from "./BuilderToday";
 import { CardHelpButton } from "../../components/CardHelp";
 import { SECTION_HELP } from "./BuilderHelp";
@@ -642,6 +643,13 @@ export function Workspace({
                 <CardHelpButton cardTitle="Settings" help={SECTION_HELP["grid"]!} />
               </div>
               <GridsPanel name={mode.name} />
+            </div>
+            <div className="builder-section b-variants">
+              <div className="builder-run-section-head">
+                <h4>Variants · changes a model proposes</h4>
+                <CardHelpButton cardTitle="Variants" help={SECTION_HELP["variants"]!} />
+              </div>
+              <VariantsPanel name={mode.name} />
             </div>
           </div>
         </>

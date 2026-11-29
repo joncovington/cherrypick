@@ -13,6 +13,13 @@ beyond the latest release.
 
 ### What's new
 
+- **The Builder can ask a model for variants of a saved automation.** A new Variants section under
+  Settings has a Suggest variants button. The model reads only the automation's rules and what was
+  already tried, proposes up to five changes, and each is replayed and scored the way the settings
+  grid scores a setting, with every earlier variant on the same run counted. Each row shows the
+  change, the model's reason, the scores, and Declare or Test once. A pass is a reason to try the
+  variant in paper, never a verdict. It needs the Claude CLI on this machine. The Builder's panels
+  also fit a phone now: they ran off the screen below 22rem.
 - **The orchestrator can queue a batch of the advisor's variants.** This is the fifth part of the
   advisor's new job (#1548), and the console's button for it comes next. One request queues the
   model's call and, after it, the replay that judges its variants, on the research queue. It needs

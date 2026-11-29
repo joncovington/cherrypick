@@ -151,7 +151,7 @@ export interface OffReason {
   /** One line for the turned-off card: why this page is not shown. */
   reason: string;
   /** What would bring it back, where a card offers steps: the capability it lacks. */
-  needs?: "dolt";
+  needs?: "dolt" | "claude";
 }
 
 const CAPABILITY_LABEL: Record<string, string> = { dolt: "Dolt", claude: "Claude Code" };
@@ -192,4 +192,11 @@ export function screenerOffReason(slide: string, f: Features): OffReason | null 
     return { reason: "It is built from the local Dolt market data, which this machine does not have set up.", needs: "dolt" };
   }
   return { reason: "The technicals engines that build it are switched off in the suite config (technicals.enabled)." };
+}
+
+/** Why the Builder cannot ask a model for variants, or null when it can (or when that is unknown: the
+ *  orchestrator refuses without the capability anyway, so loading or a failed bridge leaves the button). */
+export function variantsOffReason(f: Features): OffReason | null {
+  if (!known(f) || f.capabilities["claude"] === true) return null;
+  return { reason: "Asking a model needs the Claude CLI, which this machine does not have set up.", needs: "claude" };
 }

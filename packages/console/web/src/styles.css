@@ -12480,6 +12480,31 @@ svg.vol-curve text {
 .builder-idea-figs .num {
   font-family: var(--num-face);
 }
+/* The advisor's variants: the change and the model's reason under each name, wrapping on a phone. */
+.builder-variant-words {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  margin-top: 0.2rem;
+  overflow-wrap: anywhere;
+}
+.b-panels > .b-variants {
+  grid-column: 1 / -1;
+}
+.builder-variant-change {
+  font-family: var(--num-face);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+.builder-variant-refused ul,
+.builder-variant-ideas ul {
+  margin: 0.2rem 0 0;
+  padding-left: 1.1rem;
+  overflow-wrap: anywhere;
+}
+.builder-variant-hindsight {
+  margin-top: 0.6rem;
+}
 .builder-idea-verdict {
   font-size: 0.75rem;
   padding: 1px 6px;
@@ -14382,7 +14407,8 @@ select.ctl {
 }
 .b-panels {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+  /* min(…, 100%): a phone's column is narrower than 22rem, and a fixed minimum ran every panel off it. */
+  grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
   gap: 0.8rem;
   margin-top: 0.8rem;
 }

@@ -31,6 +31,14 @@ PREFIX = "variants-"
 VARIANT_KEYS = ("name", "diff", "hypothesis")
 
 
+def _words(variant: dict) -> dict[str, Any]:
+    """What a person reads of one variant: its name, change and hypothesis, and the change in words."""
+    return {
+        **{k: variant.get(k) for k in VARIANT_KEYS},
+        "change_words": variantgrid.change_words(variant.get("diff")),
+    }
+
+
 def _err(message: str) -> dict[str, Any]:
     return {"ok": False, "error": message}
 
@@ -61,13 +69,8 @@ def _view(doc: dict, licensed: bool, *, rows: bool, idx: dict | None = None) -> 
     out.update(model_id=batch.get("model_id"), proposed_at=batch.get("created_at"), refused=len(refused))
     if rows:
         variants = doc.get("variants") or {}
-        out["refused"] = [
-            {"id": vid, **{k: r.get(k) for k in VARIANT_KEYS}, "reason": r.get("reason")}
-            for vid, r in refused.items()
-        ]
-        out["rows"] = [
-            {**r, **{k: (variants.get(r["id"]) or {}).get(k) for k in VARIANT_KEYS}} for r in out["rows"]
-        ]
+        out["refused"] = [{"id": vid, **_words(r), "reason": r.get("reason")} for vid, r in refused.items()]
+        out["rows"] = [{**r, **_words(variants.get(r["id"]) or {})} for r in out["rows"]]
     return out
 
 

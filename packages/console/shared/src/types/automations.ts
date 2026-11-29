@@ -824,6 +824,84 @@ export interface GridActionResult {
   verdict?: GridHeldOutRead["verdict"];
 }
 
+/** The advisor's variants (#1548): up to five changes to one saved automation a model proposed from its
+ *  rules alone, each replayed beside the automation over one Builder run and scored by the grid's own
+ *  rules, every earlier variant on the run in the count. Hypotheses only; a survivor is declared, then
+ *  tested once, and a pass is a reason to paper-test it, never a verdict. */
+export interface VariantHeldOutRead extends Omit<GridHeldOutRead, "setting"> {
+  variant: string;
+}
+
+/** One proposed change: the model's name for it, the change (a merge patch over the automation's
+ *  settings) and its one-line hypothesis. Words and settings, never a figure from a run. */
+export interface VariantWords {
+  name: string | null;
+  diff: Record<string, unknown> | null;
+  /** The change in words, the backtest's (`variantgrid.change_words`): the page prints it as it is. */
+  change_words: string;
+  hypothesis: string | null;
+}
+
+export interface VariantRow extends Omit<GridRow, "held_out_read">, VariantWords {
+  held_out_read: VariantHeldOutRead | null;
+}
+
+export interface VariantRefusal extends VariantWords {
+  id: string;
+  reason: string;
+}
+
+export interface VariantBrief extends Omit<GridBrief, "base_matches_run"> {
+  /** Null when nothing was replayed (every variant refused). */
+  base_matches_run: boolean | null;
+  /** Earlier variants on this run counted with this batch's. */
+  family: number;
+  model_id: string | null;
+  proposed_at: string | null;
+  /** Variants refused before the replay. */
+  refused: number;
+}
+
+export interface VariantBatch extends Omit<VariantBrief, "refused"> {
+  draws: number;
+  null_max_median: number | null;
+  refused: VariantRefusal[];
+  /** Changes the schema cannot express, kept as text for a person; never tested. */
+  ideas: { title: string; text: string }[];
+  rows: VariantRow[];
+  held_out_uses: VariantHeldOutRead[];
+}
+
+export interface VariantTask {
+  id: number | null;
+  batch: string;
+  /** The model's call (`ask`) or the replay after it. */
+  part: "ask" | "replay";
+  status: string;
+  queued_at: string | null;
+  finished_at: string | null;
+  note: string | null;
+}
+
+export interface VariantBatches {
+  name: string;
+  tasks: VariantTask[];
+  batches: VariantBrief[];
+  withheld: number;
+  results_unavailable: boolean;
+}
+
+export interface VariantActionResult {
+  ok: boolean;
+  error?: string;
+  code?: string;
+  batch?: string;
+  tasks?: (number | null)[];
+  split?: string;
+  row?: Record<string, unknown>;
+  verdict?: VariantHeldOutRead["verdict"];
+}
+
 export interface IdeaActionResult {
   ok: boolean;
   error?: string;

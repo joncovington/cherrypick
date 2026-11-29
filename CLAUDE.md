@@ -37,7 +37,9 @@ Packages: `packages/orchestrator`, `packages/meic`, `packages/earnings`, `packag
   queue by the orchestrator, its Declare (one surviving idea's register row drafted into the search's
   result) and one held-out test per declared idea, logged there, and its settings grid the same way
   (one replay of that run's automation and each exit and width setting beside it, its Declare and one
-  held-out test per declared setting), and the Builder's pin of one of an automation's own Builder
+  held-out test per declared setting), and its advisor variants the same way (one batch of a model's
+  proposed changes and its replay, queued together, needing the `claude` capability, its Declare and
+  one held-out test per declared variant), and the Builder's pin of one of an automation's own Builder
   runs as its backtest reference (the config's `references` block alone, through the same editor
   after the automations module's check). The
   Automations › Groups tab writes the automation groups (each group's switch, start, allocation, cap

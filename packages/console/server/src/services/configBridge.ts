@@ -68,6 +68,11 @@ export type BridgeRequest =
   | { op: "automation_grid_result"; name: string; id: string }
   | { op: "automation_grid_declare"; name: string; id: string; setting: string }
   | { op: "automation_grid_holdout"; name: string; id: string; setting: string }
+  | { op: "automation_variants"; name: string }
+  | { op: "automation_variant_batches"; name: string }
+  | { op: "automation_variant_batch"; name: string; id: string }
+  | { op: "automation_variant_declare"; name: string; id: string; variant: string }
+  | { op: "automation_variant_holdout"; name: string; id: string; variant: string }
   | { op: "automation_draft"; name: string; automation?: Record<string, unknown> }
   | { op: "automation_today"; name: string; automation?: Record<string, unknown> }
   | { op: "automation_payoff"; name: string; automation?: Record<string, unknown> }
