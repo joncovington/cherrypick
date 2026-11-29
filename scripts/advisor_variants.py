@@ -75,10 +75,6 @@ def _envelope(payload: dict) -> int:
     return 0 if payload.get("ok") else 1
 
 
-def _stamp_now() -> str:
-    return datetime.now(ET).strftime("%y%m%d%H%M")
-
-
 def _inputs(name: str, run: str) -> tuple[dict | None, str | None]:
     """The inputs document: the backtest's part, with the register's rows for the automation."""
     doc, error = _common.run_json(
@@ -107,6 +103,43 @@ def _advisor(*argv: str) -> tuple[dict | None, str | None]:
     return doc, None
 
 
+def _attempt(args, stamp: str, inputs: dict, tmp: Path) -> dict:
+    """Brief, model, batch: the envelope's fields, `error` set at the first step that failed."""
+    out: dict = {}
+    inputs_path = tmp / "inputs.json"
+    inputs_path.write_text(json.dumps(inputs), encoding="utf-8")
+    built, error = _advisor("variant-brief", "--inputs", str(inputs_path), "--stamp", stamp)
+    if error:
+        return {"error": error}
+    out["brief"] = built["brief"]
+    try:
+        brief_text = Path(built["brief"]).read_text(encoding="utf-8")
+    except OSError as exc:
+        return {**out, "error": f"brief unreadable: {type(exc).__name__}: {exc}"}
+    reply, model_id, error = _common.run_claude_json(
+        brief_text, prompt=PROMPT, model=args.model, timeout=args.timeout
+    )
+    out["model_id"] = model_id
+    if reply is None:
+        return {**out, "error": error or "claude produced nothing"}
+    raw_path = tmp / "reply.txt"
+    raw_path.write_text(reply, encoding="utf-8")
+    admit = ["variant-admit", "--automation", args.name, "--stamp", stamp, "--raw", str(raw_path)]
+    if args.model:
+        admit += ["--model", args.model]
+    if model_id:
+        admit += ["--model-id", model_id]
+    admitted, error = _advisor(*admit)
+    if admitted is not None:
+        out.update(
+            batch=admitted.get("batch"),
+            proposals=admitted.get("proposals") or [],
+            refused=admitted.get("refused") or [],
+            ideas=admitted.get("ideas") or 0,
+        )
+    return {**out, "error": error} if error else out
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--name", required=True, help="the saved automation")
@@ -116,53 +149,17 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--timeout", type=int, default=TIMEOUT_SECONDS)
     ap.add_argument("--dry-run", action="store_true", help="print the inputs and the prompt; write nothing")
     args = ap.parse_args(argv)
-    stamp = args.stamp or _stamp_now()
+    stamp = args.stamp or datetime.now(ET).strftime("%y%m%d%H%M")
     result: dict = {"ok": True, "automation": args.name, "run": args.run, "stamp": stamp, "model": args.model}
-
     inputs, error = _inputs(args.name, args.run)
     if error:
         return _envelope({**result, "ok": False, "error": error})
     if args.dry_run:
         print(f"--- prompt ---\n{PROMPT}\n--- inputs ---\n{json.dumps(inputs, indent=2)}")
         return 0
-
     with tempfile.TemporaryDirectory(prefix="advisor-variants-") as tmp:
-        inputs_path = Path(tmp) / "inputs.json"
-        inputs_path.write_text(json.dumps(inputs), encoding="utf-8")
-        built, error = _advisor("variant-brief", "--inputs", str(inputs_path), "--stamp", stamp)
-        if error:
-            return _envelope({**result, "ok": False, "error": error})
-        result["brief"] = built["brief"]
-        try:
-            brief_text = Path(built["brief"]).read_text(encoding="utf-8")
-        except OSError as exc:
-            return _envelope({**result, "ok": False, "error": f"brief unreadable: {type(exc).__name__}: {exc}"})
-
-        reply, model_id, error = _common.run_claude_json(
-            brief_text, prompt=PROMPT, model=args.model, timeout=args.timeout
-        )
-        result["model_id"] = model_id
-        if reply is None:
-            return _envelope({**result, "ok": False, "error": error or "claude produced nothing"})
-
-        raw_path = Path(tmp) / "reply.txt"
-        raw_path.write_text(reply, encoding="utf-8")
-        admit = ["variant-admit", "--automation", args.name, "--stamp", stamp, "--raw", str(raw_path)]
-        if args.model:
-            admit += ["--model", args.model]
-        if model_id:
-            admit += ["--model-id", model_id]
-        admitted, error = _advisor(*admit)
-    if admitted is not None:
-        result.update(
-            batch=admitted.get("batch"),
-            proposals=admitted.get("proposals") or [],
-            refused=admitted.get("refused") or [],
-            ideas=admitted.get("ideas") or 0,
-        )
-    if error:
-        return _envelope({**result, "ok": False, "error": error})
-    return _envelope(result)
+        result.update(_attempt(args, stamp, inputs, Path(tmp)))
+    return _envelope({**result, "ok": "error" not in result})
 
 
 if __name__ == "__main__":

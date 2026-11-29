@@ -668,6 +668,20 @@ def false_passes(reg: dict, *, alpha: float, by: str = "structure") -> dict:
     }
 
 
+#: What `rows_for_setup` serves of a row: what it tried and how it ended, never its outcome text, sample
+#: or figures. The advisor's brief whitelists the same five (`advisor.variants.REGISTER_KEYS`), held equal
+#: by `tests/test_register_rows.py`.
+REGISTER_ROW_KEYS = ("title", "status", "side", "structure", "mechanism")
+
+
+def rows_for_setup(reg: dict, setup: str) -> list[dict]:
+    """The rows whose `setup` is `setup` (an automation's name, which the settings grid's, the idea
+    search's and the advisor's declarations set), each cut to `REGISTER_ROW_KEYS`."""
+    return [
+        {k: r.get(k) for k in REGISTER_ROW_KEYS} for r in reg.get("hypotheses", []) if r.get("setup") == setup
+    ]
+
+
 def similar(reg: dict, proposal: dict) -> list[dict]:
     """Rejected rows matching `proposal` on every tag it states (setup, side, structure, window)."""
     keys = [k for k in MATCH_ON if proposal.get(k)]

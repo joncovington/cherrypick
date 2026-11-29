@@ -11,6 +11,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import os
 import sys
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -64,9 +65,7 @@ def script(tmp_home, tmp_path, monkeypatch):
 def _main(module, tmp_path, monkeypatch, shim: str | None = "good", *extra: str) -> tuple[int, dict | str]:
     if shim:
         _shim(tmp_path / "bin", BODIES[shim])
-        monkeypatch.setenv(
-            "PATH", f"{tmp_path / 'bin'}{__import__('os').pathsep}{__import__('os').environ['PATH']}"
-        )
+        monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}")
     else:
         monkeypatch.setenv("PATH", str(Path(sys.executable).parent))
     buf = io.StringIO()

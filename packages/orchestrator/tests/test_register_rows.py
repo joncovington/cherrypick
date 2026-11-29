@@ -3,7 +3,9 @@ to what the advisor's brief may show. Read only."""
 
 from __future__ import annotations
 
+import ast
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -31,7 +33,7 @@ def _rows(monkeypatch, capsys, setup):
 def test_only_the_automations_rows_and_only_the_five_fields(monkeypatch, capsys):
     out = _rows(monkeypatch, capsys, "fly")
     assert out["ok"] and [r["title"] for r in out["rows"]] == ["fly: a stop at 3x", "fly: later-entry"]
-    assert all(set(r) == set(cli.REGISTER_ROW_KEYS) for r in out["rows"])
+    assert all(set(r) == set(cli.hypotheses.REGISTER_ROW_KEYS) for r in out["rows"])
     text = json.dumps(out)
     assert "41.20" not in text and "outcome" not in text and "sample" not in text, "no outcome or figure"
 
@@ -40,3 +42,17 @@ def test_no_setup_is_refused(monkeypatch, capsys):
     with pytest.raises(SystemExit) as exc:
         _rows(monkeypatch, capsys, None)
     assert exc.value.code == 2
+
+
+ADVISOR = Path(__file__).resolve().parents[2] / "advisor" / "src" / "cherrypick" / "advisor" / "variants.py"
+
+
+def test_the_fields_served_are_the_ones_the_advisors_brief_keeps():
+    """Read from the advisor's source: this package's CI job does not install the advisor."""
+    tree = ast.parse(ADVISOR.read_text(encoding="utf-8"))
+    keys = next(
+        ast.literal_eval(n.value)
+        for n in tree.body
+        if isinstance(n, ast.Assign) and any(getattr(t, "id", None) == "REGISTER_KEYS" for t in n.targets)
+    )
+    assert cli.hypotheses.REGISTER_ROW_KEYS == keys

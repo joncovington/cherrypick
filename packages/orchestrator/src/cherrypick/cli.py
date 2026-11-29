@@ -2466,20 +2466,13 @@ def cmd_study_times() -> None:
     _emit(studytimes.report(reg, history, dates, _queue_rows(), plan_dates=plan_dates))
 
 
-#: The register fields `register-rows` serves: what a row tried and how it ended, never its outcome
-#: text, sample or figures (the advisor's brief whitelists the same five).
-REGISTER_ROW_KEYS = ("title", "status", "side", "structure", "mechanism")
-
-
 def cmd_register_rows(args) -> None:
-    """#1548: the register's rows whose `setup` is `--setup` (an automation's name, which the settings
-    grid's, the idea search's and the advisor's declarations set), cut to `REGISTER_ROW_KEYS`. Read only;
-    the advisor's variants script asks for them so a brief says what was already tried."""
+    """#1548: the register's rows for one automation (`hypotheses.rows_for_setup`). Read only; the
+    advisor's variants script asks for them so a brief says what was already tried."""
     if not args.setup:
         _emit({"ok": False, "error": "--setup is required"})
         sys.exit(2)
-    rows = [r for r in hypotheses.load().get("hypotheses", []) if r.get("setup") == args.setup]
-    _emit({"ok": True, "setup": args.setup, "rows": [{k: r.get(k) for k in REGISTER_ROW_KEYS} for r in rows]})
+    _emit({"ok": True, "setup": args.setup, "rows": hypotheses.rows_for_setup(hypotheses.load(), args.setup)})
 
 
 def cmd_draft_verdict(args) -> None:

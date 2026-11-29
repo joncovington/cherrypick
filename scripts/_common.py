@@ -40,42 +40,15 @@ def tool_fence(allowed: list[str]) -> list[str]:
     ]
 
 
-def run_claude(payload: str, *, prompt: str, tools: list[str], timeout: int) -> tuple[str | None, str | None]:
-    """`claude -p <prompt>` over `payload` on stdin, with only `tools` available (`tool_fence`).
-    Returns (text, None) or (None, why); never raises -- a narrative is never worth raising over."""
-    exe = shutil.which("claude")
-    if not exe:
-        return None, "claude not on PATH"
-    try:
-        proc = subprocess.run(
-            [exe, "-p", prompt, *tool_fence(tools)],
-            input=payload,
-            capture_output=True,
-            text=True,
-            # UTF-8 explicitly. `text=True` alone decodes with the LOCALE encoding, which is cp1252
-            # on Windows -- so every em dash the model emits came back as mojibake and was then
-            # written out faithfully as UTF-8, baking the corruption into the note.
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            creationflags=CREATE_NO_WINDOW,
-        )
-    except subprocess.TimeoutExpired:
-        return None, f"claude timed out after {timeout}s"
-    except Exception as exc:  # noqa: BLE001 -- a note is never worth raising over
-        return None, f"{type(exc).__name__}: {exc}"
-    if proc.returncode != 0:
-        return None, (proc.stderr or "")[:500] or f"claude exited {proc.returncode}"
-    text = (proc.stdout or "").strip()
-    return (text, None) if text else (None, "claude returned nothing")
-
-
-def run_json(argv: list[str], *, label: str, timeout: int) -> tuple[dict | None, str | None]:
-    """Run one command that answers with a single JSON object: (that object, None) or (None, why).
-    Never raises. `label` names the command in the why."""
+def _spawn(argv: list[str], *, label: str, timeout: int, payload: str | None = None):
+    """Run `argv` headless with `payload` on stdin: (the finished process, None) or (None, why). Never
+    raises. UTF-8 explicitly: `text=True` alone decodes with the LOCALE encoding, which is cp1252 on
+    Windows -- so every em dash a model emits came back as mojibake and was then written out
+    faithfully as UTF-8, baking the corruption into the note."""
     try:
         proc = subprocess.run(
             argv,
+            input=payload,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -85,8 +58,41 @@ def run_json(argv: list[str], *, label: str, timeout: int) -> tuple[dict | None,
         )
     except subprocess.TimeoutExpired:
         return None, f"{label} timed out after {timeout}s"
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001 -- a note is never worth raising over
         return None, f"{type(exc).__name__}: {exc}"
+    return proc, None
+
+
+def _claude(argv_for, payload: str, timeout: int) -> tuple[str | None, str | None]:
+    """`claude` with the argv `argv_for(exe)` builds: (its stdout, None) or (None, why)."""
+    exe = shutil.which("claude")
+    if not exe:
+        return None, "claude not on PATH"
+    proc, error = _spawn(argv_for(exe), label="claude", timeout=timeout, payload=payload)
+    if error:
+        return None, error
+    if proc.returncode != 0:
+        return None, (proc.stderr or "")[:500] or f"claude exited {proc.returncode}"
+    return proc.stdout, None
+
+
+def run_claude(payload: str, *, prompt: str, tools: list[str], timeout: int) -> tuple[str | None, str | None]:
+    """`claude -p <prompt>` over `payload` on stdin, with only `tools` available (`tool_fence`).
+    Returns (text, None) or (None, why); never raises -- a narrative is never worth raising over."""
+    out, error = _claude(lambda exe: [exe, "-p", prompt, *tool_fence(tools)], payload, timeout)
+    if error:
+        return None, error
+    text = (out or "").strip()
+    return (text, None) if text else (None, "claude returned nothing")
+
+
+def run_json(argv: list[str], *, label: str, timeout: int) -> tuple[dict | None, str | None]:
+    """Run one command that answers with a single JSON object: (that object, None) or (None, why).
+    Never raises. `label` names the command in the why. A command that exits non-zero is still read:
+    the suite's verbs answer a refusal as JSON with `ok` false."""
+    proc, error = _spawn(argv, label=label, timeout=timeout)
+    if error:
+        return None, error
     try:
         doc = json.loads(proc.stdout or "{}")
     except ValueError:
@@ -137,29 +143,10 @@ def run_claude_json(
 ) -> tuple[str | None, str | None, str | None]:
     """`claude_json_argv` over `payload` on stdin: (reply, resolved model id, error), exactly one of
     reply and error set. Never raises: a model's answer is never worth raising over."""
-    exe = shutil.which("claude")
-    if not exe:
-        return None, None, "claude not on PATH"
-    try:
-        proc = subprocess.run(
-            claude_json_argv(exe, prompt, model),
-            input=payload,
-            capture_output=True,
-            text=True,
-            # UTF-8 explicitly: `text=True` alone decodes with the locale encoding (cp1252 on
-            # Windows), which turns every em dash the model emits into mojibake.
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            creationflags=CREATE_NO_WINDOW,
-        )
-    except subprocess.TimeoutExpired:
-        return None, None, f"claude timed out after {timeout}s"
-    except Exception as exc:  # noqa: BLE001
-        return None, None, f"{type(exc).__name__}: {exc}"
-    if proc.returncode != 0:
-        return None, None, (proc.stderr or "")[:500] or f"claude exited {proc.returncode}"
-    reply, model_id = parse_claude_json(proc.stdout)
+    out, error = _claude(lambda exe: claude_json_argv(exe, prompt, model), payload, timeout)
+    if error:
+        return None, None, error
+    reply, model_id = parse_claude_json(out)
     if reply is None:
         return None, model_id, "claude returned nothing"
     return reply, model_id, None
