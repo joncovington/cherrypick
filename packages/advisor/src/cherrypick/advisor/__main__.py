@@ -30,7 +30,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from cherrypick.core.jsonio import write_json_atomic
+from cherrypick.core.jsonio import write_json_atomic, write_text_atomic
 
 from cherrypick.advisor import clock as _clock
 from cherrypick.advisor import enact as _enact
@@ -351,28 +351,22 @@ def cmd_status(args) -> dict[str, Any]:
     }
 
 
-def _variant_names(automation: str, stamp: str) -> str | None:
-    if not _variants.NAME.match(automation or ""):
-        return "automation must be an automation's name"
-    if not _variants.STAMP.match(stamp or ""):
-        return "stamp must be YYMMDDHHMM"
-    return None
+def _bad_stamp(stamp: str) -> dict[str, Any] | None:
+    return None if _variants.STAMP.match(stamp or "") else {"ok": False, "error": "stamp must be YYMMDDHHMM"}
 
 
 def cmd_variant_brief(args) -> dict[str, Any]:
     """Build one batch's brief from an inputs document and keep it, write-once: it is what the model saw."""
+    if bad := _bad_stamp(args.stamp):
+        return bad
     inputs = json.loads(Path(args.inputs).read_text(encoding="utf-8"))
     try:
         doc = _variants.brief(inputs)
     except _variants.InputsError as exc:
         return {"ok": False, "error": str(exc)}
-    bad = _variant_names(doc["automation"], args.stamp)
-    if bad:
-        return {"ok": False, "error": bad}
     path = _paths.variant_path(doc["automation"], args.stamp, "brief")
     if path.exists():
         return {"ok": False, "error": f"{path.name} is written already: a brief is write-once"}
-    path.parent.mkdir(parents=True, exist_ok=True)
     write_json_atomic(path, doc)
     return {
         "ok": True,
@@ -386,10 +380,12 @@ def cmd_variant_brief(args) -> dict[str, Any]:
 
 def cmd_variant_admit(args) -> dict[str, Any]:
     """Turn the model's reply to a brief into its batch, write-once. A reply with nothing readable is
-    still written, with its error, so a failed call is on the record as one."""
-    bad = _variant_names(args.automation, args.stamp)
-    if bad:
-        return {"ok": False, "error": bad}
+    still written, with its error, so a failed call is on the record as one. The raw reply is kept
+    beside it, and the batch records its hash."""
+    if bad := _bad_stamp(args.stamp):
+        return bad
+    if not _variants.NAME.match(args.automation or ""):
+        return {"ok": False, "error": "automation must be an automation's name"}
     brief_path = _paths.variant_path(args.automation, args.stamp, "brief")
     batch_path = _paths.variant_path(args.automation, args.stamp, "batch")
     if not brief_path.exists():
@@ -397,9 +393,8 @@ def cmd_variant_admit(args) -> dict[str, Any]:
     if batch_path.exists():
         return {"ok": False, "error": f"{batch_path.name} is written already: a batch is write-once"}
     raw = Path(args.raw).read_text(encoding="utf-8", errors="replace")
-    raw_path = _paths.variant_path(args.automation, args.stamp, "raw")
-    if not raw_path.exists():
-        raw_path.write_text(raw, encoding="utf-8")
+    # Rewritten while no batch exists, so the raw kept is always the one the batch was built from.
+    write_text_atomic(_paths.variant_path(args.automation, args.stamp, "raw"), raw)
     brief_doc = json.loads(brief_path.read_text(encoding="utf-8"))
     at = _clock.now_et().isoformat(timespec="seconds")
     batch = _variants.admit(raw, brief_doc, model=args.model, model_id=args.model_id, at=at)

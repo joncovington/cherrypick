@@ -5,13 +5,16 @@ exposure is refused."""
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 import subprocess
 import sys
 from pathlib import Path
 
+import fakes
 import pytest
 
+from cherrypick.advisor import __main__ as cli
 from cherrypick.advisor import paths, variants
 
 ARMS_SOURCE = (
@@ -244,56 +247,66 @@ def test_every_automation_key_is_either_patchable_or_protected():
 
 
 # --------------------------------------------------------------------------- the CLI
-def _cli(*argv: str) -> tuple[int, dict]:
-    proc = subprocess.run(
-        [sys.executable, "-m", "cherrypick.advisor", *argv],
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-    )  # fmt: skip
-    return proc.returncode, json.loads(proc.stdout)
+STAMP = "2611291000"
 
 
-def _snapshot(root: Path) -> dict[str, tuple[int, int]]:
-    return {
-        str(p.relative_to(root)): (p.stat().st_size, p.stat().st_mtime_ns)
-        for p in root.rglob("*")
-        if p.is_file()
-    }
+def _cli(capsys, *argv: str) -> tuple[int, dict]:
+    code = cli.main(list(argv))
+    return code, json.loads(capsys.readouterr().out)
 
 
-def test_the_cli_writes_brief_raw_and_batch_once_each_and_only_in_its_own_store(tmp_home):
+def test_the_cli_writes_brief_raw_and_batch_once_each_and_only_in_its_own_store(tmp_home, capsys):
     inputs = tmp_home / "inputs.json"
     inputs.write_text(json.dumps(_inputs()), encoding="utf-8")
     raw = tmp_home / "reply.txt"
     raw.write_text(_reply([_v("later-entry", {"entry": {"at": "11:00"}})]), encoding="utf-8")
-    before = _snapshot(tmp_home)
 
-    code, out = _cli("variant-admit", "--automation", "fly-1000", "--stamp", "2611291000", "--raw", str(raw))
+    def brief(stamp=STAMP):
+        return _cli(capsys, "variant-brief", "--inputs", str(inputs), "--stamp", stamp)
+
+    def admit(*extra):
+        return _cli(
+            capsys, "variant-admit", "--automation", "fly-1000", "--stamp", STAMP, "--raw", str(raw), *extra
+        )
+
+    before = fakes.snapshot(tmp_home)
+    code, out = admit()
     assert code == 1 and "build it first" in out["error"]
-    code, out = _cli("variant-brief", "--inputs", str(inputs), "--stamp", "2611291000")
-    assert code == 0 and Path(out["brief"]).name == "variants-fly-1000-2611291000.brief.json"
+    code, out = brief()
+    assert code == 0 and Path(out["brief"]).name == f"variants-fly-1000-{STAMP}.brief.json"
     assert "98765" not in Path(out["brief"]).read_text(encoding="utf-8")
-    assert _cli("variant-brief", "--inputs", str(inputs), "--stamp", "2611291000")[1]["error"].endswith(
-        "write-once"
-    )
-    code, out = _cli("variant-admit", "--automation", "fly-1000", "--stamp", "2611291000", "--raw", str(raw),
-                     "--model", "strong", "--model-id", "m-1")  # fmt: skip
+    assert brief()[1]["error"].endswith("write-once")
+    assert brief("26112910")[1]["error"] == "stamp must be YYMMDDHHMM"
+    code, out = admit("--model", "strong", "--model-id", "m-1")
     assert code == 0 and out["proposals"] == [{"id": "v1", "name": "later-entry"}]
-    again = _cli("variant-admit", "--automation", "fly-1000", "--stamp", "2611291000", "--raw", str(raw))[1]
-    assert again["error"].endswith("write-once")
-    assert (
-        _cli("variant-brief", "--inputs", str(inputs), "--stamp", "26112910")[1]["error"]
-        == "stamp must be YYMMDDHHMM"
-    )
+    assert admit()[1]["error"].endswith("write-once")
 
-    batch = json.loads(paths.variant_path("fly-1000", "2611291000", "batch").read_text(encoding="utf-8"))
-    assert (
-        batch["model_id"] == "m-1"
-        and batch["run"] == "builder-fly-1000-2611161730"
-        and variants.batch_intact(batch)
+    batch = json.loads(paths.variant_path("fly-1000", STAMP, "batch").read_text(encoding="utf-8"))
+    kept = paths.variant_path("fly-1000", STAMP, "raw").read_text(encoding="utf-8")
+    assert batch["model_id"] == "m-1" and batch["run"] == "builder-fly-1000-2611161730"
+    assert variants.batch_intact(batch) and kept == raw.read_text(encoding="utf-8")
+    assert batch["raw_sha256"] == hashlib.sha256(kept.encode("utf-8")).hexdigest(), (
+        "the raw kept is the one admitted"
     )
-    assert paths.variant_path("fly-1000", "2611291000", "raw").read_text(encoding="utf-8") == raw.read_text(
-        encoding="utf-8"
-    )
-    after = _snapshot(tmp_home)
+    after = fakes.snapshot(tmp_home)
     touched = {r for r in after if before.get(r) != after[r]}
     assert touched and all(Path(r).parts[:3] == ("data", "advisor", "variants") for r in touched), touched
+
+
+def test_a_verb_prints_one_json_object_and_nothing_else(tmp_home):
+    """One real process: the script that calls these verbs parses stdout whole."""
+    argv = [
+        sys.executable,
+        "-m",
+        "cherrypick.advisor",
+        "variant-brief",
+        "--inputs",
+        "nowhere.json",
+        "--stamp",
+        "1",
+    ]
+    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    assert proc.returncode == 1 and json.loads(proc.stdout) == {
+        "ok": False,
+        "error": "stamp must be YYMMDDHHMM",
+    }

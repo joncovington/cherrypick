@@ -1,4 +1,4 @@
-"""cherrypick.core.jsonio — the suite's one atomic JSON writer.
+"""cherrypick.core.jsonio — the suite's one atomic JSON writer, and its canonical form and hash.
 
 A reader of a JSON artifact (a loop reading its advice, the producer reading request files, the
 console reading a fact set) must never see a half-written document. Every writer of one used to
@@ -9,6 +9,7 @@ formatting differences that change the bytes on disk.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import time
@@ -78,4 +79,23 @@ def write_text_atomic(path: Path | str, text: str) -> Path:
     return target
 
 
-__all__ = ["replace_with_retry", "write_json_atomic", "write_text_atomic"]
+def canonical_json(value: Any) -> str:
+    """One spelling of a JSON value whatever order its keys were built in: sorted keys, no spaces,
+    non-ASCII kept as is. Two documents equal as data give the same text, so it compares and
+    hashes them."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def canonical_sha256(value: Any) -> str:
+    """The SHA-256 of `canonical_json(value)`, in full hex: what a writer records so a later reader,
+    in any package, can tell whether a document is the one written."""
+    return hashlib.sha256(canonical_json(value).encode("utf-8")).hexdigest()
+
+
+__all__ = [
+    "canonical_json",
+    "canonical_sha256",
+    "replace_with_retry",
+    "write_json_atomic",
+    "write_text_atomic",
+]

@@ -55,8 +55,11 @@ the deterministic half (`variants.py`, pure); the model is called by a script ou
   automations schema is one or the other, checked from both packages' tests.
 - **A batch is write-once** (`variant-admit`): at most `BATCH_SIZE` (5) proposals, each with a stable
   id, every refusal with its reason, ideas the schema cannot express kept as text for a person, the
-  run and split it was handed, the brief's hash and its own (`batch_intact`). A reply with nothing
-  readable is still written, with its error. Files live in `data/advisor/variants/`.
+  run and split it was handed, and the hashes of the brief, the base, the raw reply kept beside it
+  and itself (`batch_intact`; `core.jsonio.canonical_sha256`, so the backtest checks the same
+  hash). A reply with nothing readable is still written, with its error. Files live in
+  `data/advisor/variants/`. Replies are read by `reply.locate_json`, which the old loop's
+  `proposals` re-exports, so retiring that loop takes nothing from this path.
 - **Not here:** the module's own check, refusing duplicates of the base, a grid setting or an earlier
   batch, the replay, the judging and the trial count. Those are the backtest's, at replay, as the
   settings grid does them. This package imports only core.
