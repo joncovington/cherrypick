@@ -66,3 +66,13 @@ def test_the_check_writes_nothing_in_the_home(managed_home, capsys, monkeypatch)
     before = _tree(managed_home)
     assert _answer(capsys)["ok"] is True
     assert _tree(managed_home) == before
+
+
+def test_an_arm_whose_quote_age_is_not_a_number_is_refused(managed_home, capsys):
+    """Each arm's entry reads its own `max_quote_age_seconds` as a number."""
+    doc = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    arm = next(a for a in doc["arms"] if not a.startswith("_"))
+    doc["arms"][arm] = {**(doc["arms"][arm] or {}), "max_quote_age_seconds": "soon"}
+    _write(managed_home, json.dumps(doc))
+    out = _answer(capsys)
+    assert out["ok"] is False and out["error"].startswith("ValueError")

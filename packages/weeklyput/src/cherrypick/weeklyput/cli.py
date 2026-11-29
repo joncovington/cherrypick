@@ -92,23 +92,13 @@ def cmd_check(args) -> int:
     nothing (`core.configcheck`). Exit 0 with the answer either way: the answer is the verdict."""
     from cherrypick.core import configcheck
 
-    from cherrypick.weeklyput import clock, paper_loop, stream_request
+    from cherrypick.weeklyput import paper_loop
 
-    def arms(config: dict) -> None:
-        for arm in paper_loop.enabled_arms(config):
-            paper_loop.merged_params(config, arm)
-
-    steps = [
-        paper_loop.defaults,
-        arms,
-        stream_request.names,
-        lambda config: clock.decision_window(clock.now_et().date(), paper_loop.defaults(config)),
-    ]
     with configcheck.silenced(paper_loop):
         answer = configcheck.check(
             _core_home.module_config_source("weeklyput", _PKG_ROOT, args.config),
             lambda: load_config(args.config),
-            steps,
+            [paper_loop.config_steps],
         )
     return _print(answer)
 

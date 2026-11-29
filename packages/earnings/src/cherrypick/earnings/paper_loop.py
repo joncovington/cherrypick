@@ -175,6 +175,16 @@ def _exec_window_minutes(config: dict) -> int:
     return hour * 60 + minute
 
 
+def config_steps(config: dict) -> None:
+    """Every read of the config `phase_for` makes, run at once, so `check` can say ahead of the open
+    whether a tick would stop on it: `phase_for` reaches each only at its own minute. Kept here, beside
+    it: a config read added to the phase belongs here too."""
+    _entry_minutes(config)
+    _entry_deadline_minutes(config)
+    _forward_scan_settings(config)
+    _exec_window_minutes(config)  # reads the `management` policy
+
+
 # --------------------------------------------------------------------------- the single-writer lock
 @dataclass
 class Lock:
@@ -879,17 +889,13 @@ def cmd_once(args) -> dict:
 
 def cmd_check(args) -> dict:
     """Would a tick stop on the config? The tick's own config steps, ahead of the open: the load that
-    merges `strategy_defaults` and the screen levels into each strategy, and the session times its
-    phase is read from. Writes nothing (`core.configcheck`); the answer is the verdict."""
+    merges `strategy_defaults` and the screen levels into each strategy, and `config_steps`. Writes
+    nothing (`core.configcheck`); the answer is the verdict."""
     from cherrypick.core import configcheck
 
     from cherrypick.earnings import paths as _paths
 
-    return configcheck.check(
-        _paths.config_path(),
-        scanner._load_config,
-        [_entry_minutes, _entry_deadline_minutes, _forward_scan_settings],
-    )
+    return configcheck.check(_paths.config_path(), scanner._load_config, [config_steps])
 
 
 def cmd_status(args) -> dict:

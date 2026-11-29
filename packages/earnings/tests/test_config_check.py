@@ -61,3 +61,12 @@ def test_the_check_writes_nothing_in_the_home(_isolated_home, capsys, monkeypatc
     before = _tree(_isolated_home)
     assert _answer(capsys, monkeypatch)["ok"] is True
     assert _tree(_isolated_home) == before
+
+
+def test_a_management_block_that_is_not_an_object_is_refused(_isolated_home, capsys, monkeypatch):
+    """The phase reads the management policy for its execution window, at its own minute of the day."""
+    doc = json.loads(_example().read_text(encoding="utf-8"))
+    doc["management"] = ["exec_window_start"]
+    _write(_isolated_home, json.dumps(doc))
+    out = _answer(capsys, monkeypatch)
+    assert out["ok"] is False and out["error"].startswith("AttributeError")

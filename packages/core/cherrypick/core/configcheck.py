@@ -32,21 +32,25 @@ def check(
         "path": str(path) if path is not None else None,
         "reads": [str(r) for r in reads],
     }
+
+    def refused(error: str) -> dict:
+        return {**answer, "ok": False, "error": error}
+
     try:
         config = load()
-    except SystemExit as exc:  # core.home's "no config found"
-        return {**answer, "ok": False, "error": f"config: {exc}"}
-    except (OSError, ValueError) as exc:  # a JSON decode error is a ValueError
-        return {**answer, "ok": False, "error": f"config: {exc}"}
-    except Exception as exc:  # a load that also merges (earnings) dies on a wrong-shaped block
-        return {**answer, "ok": False, "error": f"config: {type(exc).__name__}: {exc}"}
+    except (SystemExit, Exception) as exc:
+        # A missing file (core.home's SystemExit), an unreadable one and a JSON decode error (a
+        # ValueError) say what is wrong in their own words; anything else, from a load that also merges
+        # (earnings), is named by its type.
+        known = isinstance(exc, SystemExit | OSError | ValueError)
+        return refused(f"config: {exc}" if known else f"config: {type(exc).__name__}: {exc}")
     if not isinstance(config, dict):
-        return {**answer, "ok": False, "error": "config: the file must hold a JSON object"}
+        return refused("config: the file must hold a JSON object")
     for step in steps:
         try:
             step(config)
         except Exception as exc:  # anything the loop's tick would also die on
-            return {**answer, "ok": False, "error": f"{type(exc).__name__}: {exc}"}
+            return refused(f"{type(exc).__name__}: {exc}")
     return {**answer, "ok": True}
 
 

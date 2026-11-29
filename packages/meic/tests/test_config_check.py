@@ -7,6 +7,8 @@ answer names the registry in `reads` so the watchdog checks again when it change
 import json
 import pathlib
 
+import pytest
+
 from cherrypick.meic import cli
 from cherrypick.meic import paths as _paths
 
@@ -28,42 +30,43 @@ def _home(home: pathlib.Path, config: str, risk: str | None = None) -> tuple[pat
     return cfg, reg
 
 
+@pytest.fixture(autouse=True)
+def _home_registry(monkeypatch):
+    """The suite's conftest points `MEIC_RISK_CONFIG` at a fixture registry; these tests read the home's."""
+    monkeypatch.delenv("MEIC_RISK_CONFIG", raising=False)
+
+
 def _tree(root: pathlib.Path) -> dict:
     return {str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
 
 
-def test_the_shipped_configs_load_and_the_registry_is_named(_isolated_home, capsys, monkeypatch):
-    monkeypatch.delenv("MEIC_RISK_CONFIG", raising=False)
+def test_the_shipped_configs_load_and_the_registry_is_named(_isolated_home, capsys):
     cfg, reg = _home(_isolated_home, EXAMPLE.read_text(encoding="utf-8"))
     out = _answer(capsys)
     assert out["ok"] is True
     assert out["path"] == str(cfg) and out["reads"] == [str(reg)]
 
 
-def test_a_base_config_that_is_not_json_is_refused_naming_it(_isolated_home, capsys, monkeypatch):
-    monkeypatch.delenv("MEIC_RISK_CONFIG", raising=False)
+def test_a_base_config_that_is_not_json_is_refused_naming_it(_isolated_home, capsys):
     cfg, _ = _home(_isolated_home, "{ nope")
     out = _answer(capsys)
     assert out["ok"] is False and out["error"].startswith("config:")
     assert out["path"] == str(cfg)
 
 
-def test_a_registry_that_is_not_json_is_refused_naming_it(_isolated_home, capsys, monkeypatch):
-    monkeypatch.delenv("MEIC_RISK_CONFIG", raising=False)
+def test_a_registry_that_is_not_json_is_refused_naming_it(_isolated_home, capsys):
     _, reg = _home(_isolated_home, EXAMPLE.read_text(encoding="utf-8"), risk="{ nope")
     out = _answer(capsys)
     assert out["ok"] is False and str(reg) in out["error"]
 
 
-def test_a_base_config_that_is_a_list_is_refused(_isolated_home, capsys, monkeypatch):
-    monkeypatch.delenv("MEIC_RISK_CONFIG", raising=False)
+def test_a_base_config_that_is_a_list_is_refused(_isolated_home, capsys):
     _home(_isolated_home, "[]")
     assert "JSON object" in _answer(capsys)["error"]
 
 
-def test_an_arm_the_candidate_menu_cannot_merge_is_refused(_isolated_home, capsys, monkeypatch):
+def test_an_arm_the_candidate_menu_cannot_merge_is_refused(_isolated_home, capsys):
     """An arm whose widths are not a list stops `union_widths_for_symbol`, which every iteration runs."""
-    monkeypatch.delenv("MEIC_RISK_CONFIG", raising=False)
     risk = json.loads(RISK_EXAMPLE.read_text(encoding="utf-8"))
     name = next(n for n in risk["profiles"] if not n.startswith("_"))
     risk["profiles"][name] = {**risk["profiles"][name], "wing_widths_by_symbol": 5}
@@ -72,8 +75,7 @@ def test_an_arm_the_candidate_menu_cannot_merge_is_refused(_isolated_home, capsy
     assert out["ok"] is False and out["error"].startswith(("AttributeError", "TypeError"))
 
 
-def test_the_check_writes_nothing_in_the_home(_isolated_home, capsys, monkeypatch):
-    monkeypatch.delenv("MEIC_RISK_CONFIG", raising=False)
+def test_the_check_writes_nothing_in_the_home(_isolated_home, capsys):
     _home(_isolated_home, EXAMPLE.read_text(encoding="utf-8"))
     before = _tree(_isolated_home)
     assert _answer(capsys)["ok"] is True

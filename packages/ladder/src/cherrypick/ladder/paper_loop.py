@@ -91,6 +91,19 @@ def arms(config: dict) -> dict[str, dict]:
     return out
 
 
+def config_steps(config: dict) -> None:
+    """Every read of the config a tick makes, run at once, so `cli check` can say ahead of the open
+    whether a tick would stop on it. Kept here, beside `run_once`: a config read added to the tick
+    belongs here too. Raises what the tick would raise; logs through `_log` as the tick does."""
+    base = defaults(config)
+    in_hours(now_et(), base)
+    float(base["max_quote_age_seconds"])
+    armset = arms(config)
+    for spec in stream_request.names(config).values():
+        for params in armset.values():
+            name_params(params, spec)
+
+
 def name_params(params: dict, spec: dict) -> dict:
     """An arm's params with the fund's own overrides (lot size, cap) laid over them."""
     return {

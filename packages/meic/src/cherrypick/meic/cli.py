@@ -222,25 +222,17 @@ def cmd_check(args) -> int:
     edit to it is checked too. Exit 0 with the answer either way: the answer is the verdict."""
     from cherrypick.core import configcheck
 
-    from cherrypick.meic import paper, paper_loop
+    from cherrypick.meic import paper_loop
     from cherrypick.meic import paths as _paths
 
-    risk = _paths.risk_profiles_path()
-
-    def menus(config: dict) -> None:
-        try:
-            profiles = paper.load_profiles()
-        except (OSError, ValueError) as exc:
-            raise ValueError(f"the arm registry {risk}: {exc}") from None
-        for symbol in paper_loop._symbols(config):
-            paper.union_widths_for_symbol(symbol, config, profiles)
-            paper.union_short_deltas_for_symbol(symbol, config, profiles)
-
-    def load() -> dict:
-        with open(_paths.config_path(), encoding="utf-8") as f:
-            return json.load(f)
-
-    return _emit(configcheck.check(_paths.config_path(), load, [menus], reads=[risk]))
+    return _emit(
+        configcheck.check(
+            _paths.config_path(),
+            paper_loop._load_config,
+            [paper_loop.config_steps],
+            reads=[_paths.risk_profiles_path()],
+        )
+    )
 
 
 def _add_scope(parser, *, symbol=True) -> None:

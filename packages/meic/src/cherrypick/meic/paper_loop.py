@@ -198,6 +198,20 @@ def _symbols(cfg):
     return ["XSP"]
 
 
+def config_steps(cfg: dict) -> None:
+    """The reads of the config and the arm registry every iteration makes before it trades, run at once
+    so `cli check` can say ahead of the open whether an iteration would stop on them: its symbols, the
+    registry, and each symbol's candidate menu merged over every arm. Kept here, beside
+    `run_iteration`: a config read added there belongs here too."""
+    try:
+        profiles = paper.load_profiles()
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"the arm registry {_paths.risk_profiles_path()}: {exc}") from None
+    for symbol in _symbols(cfg):
+        paper.union_widths_for_symbol(symbol, cfg, profiles)
+        paper.union_short_deltas_for_symbol(symbol, cfg, profiles)
+
+
 # ---------------------------------------------------------------------------
 # Market-data → snapshot
 # ---------------------------------------------------------------------------

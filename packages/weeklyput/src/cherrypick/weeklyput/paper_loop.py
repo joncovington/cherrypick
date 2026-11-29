@@ -88,6 +88,18 @@ def enabled_arms(config: dict) -> list[str]:
     return [a for a, block in declared.items() if (block or {}).get("enabled", True)]
 
 
+def config_steps(config: dict) -> None:
+    """Every read of the config a tick makes, run at once, so `cli check` can say ahead of the open
+    whether a tick would stop on it. Kept here, beside the tick: a config read added to the tick belongs
+    here too. Raises what the tick would raise; logs through `_log` as the tick does."""
+    base = defaults(config)
+    float(base["max_quote_age_seconds"])  # the marks and the settle read
+    clock.decision_window(clock.now_et().date(), base)
+    stream_request.names(config)
+    for arm in enabled_arms(config):
+        float(merged_params(config, arm)["max_quote_age_seconds"])  # each arm's entry
+
+
 # --------------------------------------------------------------------------- settle
 def _settle_one(conn, pos: dict, price: float, source: str, *, today: date) -> dict:
     res = engine.settle(pos, price, pos["settlement_style"])

@@ -97,24 +97,13 @@ def cmd_check(args) -> int:
     nothing (`core.configcheck`). Exit 0 with the answer either way: the answer is the verdict."""
     from cherrypick.core import configcheck
 
-    from cherrypick.ladder import paper_loop, stream_request
-
-    def hours(config: dict) -> None:
-        base = paper_loop.defaults(config)
-        paper_loop.in_hours(paper_loop.now_et(), base)
-        float(base["max_quote_age_seconds"])
-
-    def names(config: dict) -> None:
-        armset = paper_loop.arms(config)
-        for spec in stream_request.names(config).values():
-            for params in armset.values():
-                paper_loop.name_params(params, spec)
+    from cherrypick.ladder import paper_loop
 
     with configcheck.silenced(paper_loop):
         answer = configcheck.check(
             _core_home.module_config_source("ladder", _PKG_ROOT, args.config),
             lambda: load_config(args.config),
-            [hours, names],
+            [paper_loop.config_steps],
         )
     return _print(answer)
 
