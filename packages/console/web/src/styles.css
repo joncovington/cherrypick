@@ -12480,6 +12480,27 @@ svg.vol-curve text {
 .builder-idea-figs .num {
   font-family: var(--num-face);
 }
+/* The advisor's variants: the change and the model's reason under each name, wrapping on a phone. */
+.builder-variant-words {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  margin-top: 0.2rem;
+  overflow-wrap: anywhere;
+}
+.builder-variant-change {
+  font-family: var(--num-face);
+  font-size: 0.8rem;
+}
+.builder-variant-refused ul,
+.builder-variant-ideas ul {
+  margin: 0.2rem 0 0;
+  padding-left: 1.1rem;
+  overflow-wrap: anywhere;
+}
+.builder-variant-hindsight {
+  margin-top: 0.6rem;
+}
 .builder-idea-verdict {
   font-size: 0.75rem;
   padding: 1px 6px;

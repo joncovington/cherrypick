@@ -88,6 +88,9 @@ export const IDEA_ID = /^[A-Za-z_:-]+:(bin|below|above):\d(&[A-Za-z_:-]+:(bin|be
 /** A settings grid's result name, and one setting's id in it (`axis=value`, `width=x1.5`, `axis=off`). */
 export const GRID = /^grid-[a-z0-9][a-z0-9-]{1,47}-\d{10}$/;
 export const SETTING_ID = /^[a-z_]+=(off|x?\d+(\.\d+)?)$/;
+/** A variant batch's result name, and one variant's id in it, as the advisor numbers them. */
+export const VARIANT_BATCH = /^variants-[a-z0-9][a-z0-9-]{1,47}-\d{10}$/;
+export const VARIANT_ID = /^v[1-9]\d{0,2}$/;
 /** A trade a person may answer for, as the orchestrator's `intentedit` takes one: a stable trade ID
  *  (`XYZ-261001-1`) or a call's long contract (`XYZ 280121C00040000`). Checked by shape here, judged there. */
 export const INTENT_TRADE = /^[A-Z][A-Z0-9]{0,9}(?:[./][A-Z0-9]{1,3})?(?:-\d{6}-\d{1,4}| *\d{6}C\d{8})$/;
@@ -805,6 +808,91 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
       const result = sendBridgeFailure(reply, await callConfigCli({ op, name: parsed.name, id, setting }));
       if (result === null) return reply;
       app.log.info(`${op === "automation_grid_declare" ? "setting declared" : "held-out test read"} from the builder: ${parsed.name} ${id} ${setting}`);
+      const { ok: _ok, ...out } = result;
+      return { ok: true, ...out };
+    });
+  }
+
+  /**
+   * The advisor's variants (#1548): "Suggest variants" queues the model's call and the replay after it
+   * (`variantqueue.queue`, two `script` rows; the run and the split are the backtest package's, the
+   * model's name the advisor's config), and the page reads the batches back, never their trades or a
+   * variant's automation. Declare and the held-out test are the grid's, by variant. A licensed batch is
+   * shown, declared from or tested only while licensed results may be shown; fail closed.
+   */
+  app.post("/api/automations/builder/variants", async (req, reply) => {
+    const parsed = automationBody((req.body ?? {}) as Record<string, unknown>);
+    if (typeof parsed === "string") return reply.code(400).send({ error: parsed });
+    const result = sendBridgeFailure(reply, await callConfigCli({ op: "automation_variants", name: parsed.name }));
+    if (result === null) return reply;
+    app.log.info(`variants asked for from the builder: ${parsed.name} (${String(result["batch"] ?? "?")})`);
+    return {
+      ok: true,
+      name: parsed.name,
+      batch: result["batch"] ?? null,
+      tasks: Array.isArray(result["tasks"]) ? result["tasks"] : [],
+      run: result["run"] ?? null,
+      split: result["split"] ?? null,
+    };
+  });
+
+  app.get("/api/automations/builder/variant-batches", async (req, reply) => {
+    const name = String(((req.query ?? {}) as Record<string, unknown>)["name"] ?? "");
+    if (name === "" || name.length > 48) return reply.code(400).send({ error: "name (up to 48 characters) required" });
+    const result = sendBridgeFailure(reply, await callConfigCli({ op: "automation_variant_batches", name }));
+    if (result === null) return reply;
+    const open = backtestResultsOn(await getFeatures());
+    const all = Array.isArray(result["batches"]) ? (result["batches"] as Array<Record<string, unknown>>) : [];
+    const batches = all.filter((b) => open || b["licensed"] === false);
+    return {
+      name,
+      tasks: Array.isArray(result["tasks"]) ? result["tasks"] : [],
+      batches,
+      withheld: all.length - batches.length,
+      results_unavailable: result["results_unavailable"] === true,
+    };
+  });
+
+  /** One batch read whole, or a reply already sent: refused when it is licensed and those are withheld. */
+  const variantBatch = async (reply: FastifyReply, name: string, id: string): Promise<BridgeOk | null> => {
+    const result = sendBridgeFailure(reply, await callConfigCli({ op: "automation_variant_batch", name, id }));
+    if (result === null) return null;
+    if (result["licensed"] !== false && !backtestResultsOn(await getFeatures())) {
+      reply.code(403).send({ error: "a licensed result, not shown while licensed results are withheld", code: "withheld" });
+      return null;
+    }
+    return result;
+  };
+
+  app.get("/api/automations/builder/variant-batch", async (req, reply) => {
+    const q = (req.query ?? {}) as Record<string, unknown>;
+    const name = String(q["name"] ?? "");
+    const id = String(q["id"] ?? "");
+    if (!VARIANT_BATCH.test(id) || name === "" || name.length > 48) return reply.code(400).send({ error: "name and id required" });
+    const result = await variantBatch(reply, name, id);
+    if (result === null) return reply;
+    const { ok: _ok, ...batch } = result;
+    return batch;
+  });
+
+  for (const [path, op] of [
+    ["/api/automations/builder/variant-declare", "automation_variant_declare"],
+    ["/api/automations/builder/variant-holdout", "automation_variant_holdout"],
+  ] as const) {
+    app.post(path, async (req, reply) => {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const parsed = automationBody(body);
+      if (typeof parsed === "string") return reply.code(400).send({ error: parsed });
+      const id = body["id"];
+      const variant = body["variant"];
+      if (typeof id !== "string" || !VARIANT_BATCH.test(id) || typeof variant !== "string" || !VARIANT_ID.test(variant)) {
+        return reply.code(400).send({ error: "id is one of its variant batches and variant one variant in it" });
+      }
+      // Read first: a licensed batch withheld from view is neither declared from nor spent.
+      if ((await variantBatch(reply, parsed.name, id)) === null) return reply;
+      const result = sendBridgeFailure(reply, await callConfigCli({ op, name: parsed.name, id, variant }));
+      if (result === null) return reply;
+      app.log.info(`${op === "automation_variant_declare" ? "variant declared" : "held-out test read"} from the builder: ${parsed.name} ${id} ${variant}`);
       const { ok: _ok, ...out } = result;
       return { ok: true, ...out };
     });

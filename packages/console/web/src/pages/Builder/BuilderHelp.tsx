@@ -274,4 +274,33 @@ export const SECTION_HELP: Record<string, CardHelpContent> = {
       </>
     ),
   },
+  variants: {
+    title: "Variants",
+    body: (
+      <>
+        <HelpSection title="What a batch is">
+          <p>
+            Suggest variants asks a model for up to five changes to this automation that its settings can express: a different
+            entry time, expiry, exit, gate or legs. The model reads the automation's rules, what the settings grid and the idea
+            search already try, and what was tried on it before, and never a figure from any backtest. Its batch is sealed before
+            anything is replayed, then each variant is replayed beside the automation as its newest long Builder run did.
+          </p>
+        </HelpSection>
+        <HelpSection title="How a variant is scored">
+          <p>
+            As a setting of the grid is, by what it changes, and with every variant already tried on this run counted, so asking
+            again and again makes each new one harder to pass. A variant that changes one number or one time is also replayed a step
+            either side and must not be a lone peak. One that repeats the automation, a setting of the grid or an earlier variant,
+            changes its size or caps, or needs history the run did not read is refused, with the reason.
+          </p>
+        </HelpSection>
+        <HelpWarn title="A pass is a reason to paper-test">
+          <p>
+            Declare and Test once work as the grid's do, on the same held-out part. A variant that passes is worth trying in paper,
+            saved as an automation and switched off, never a verdict. Ideas the settings cannot express are kept as words, untested.
+          </p>
+        </HelpWarn>
+      </>
+    ),
+  },
 };

@@ -34,6 +34,9 @@ import type {
   BuilderRunCard,
   BuilderRuns,
   GridActionResult,
+  VariantActionResult,
+  VariantBatch,
+  VariantBatches,
   GridResult,
   Grids,
   IdeaActionResult,
@@ -1681,6 +1684,40 @@ export function useGridResult(name: string, id: string) {
   return useQuery<GridResult>({
     queryKey: ["automations-builder-grid", name, id],
     queryFn: () => getJson<GridResult>(`/api/automations/builder/grid-result?name=${encodeURIComponent(name)}&id=${encodeURIComponent(id)}`),
+    staleTime: 60_000,
+  });
+}
+
+/** Ask the model for variants of a saved automation: its call, then the replay after it, both queued. */
+export function builderSuggestVariants(name: string): Promise<VariantActionResult> {
+  return builderPost<VariantActionResult>("/api/automations/builder/variants", { name });
+}
+
+/** Draft one surviving variant's register row into its batch, the split already fixed. */
+export function variantDeclare(name: string, id: string, variant: string): Promise<VariantActionResult> {
+  return builderPost<VariantActionResult>("/api/automations/builder/variant-declare", { name, id, variant });
+}
+
+/** A declared variant's one held-out test. It cannot be repeated. */
+export function variantHoldout(name: string, id: string, variant: string): Promise<VariantActionResult> {
+  return builderPost<VariantActionResult>("/api/automations/builder/variant-holdout", { name, id, variant });
+}
+
+/** One automation's variant batches: queued and finished. Polled while one is live. */
+export function useVariantBatches(name: string) {
+  return useQuery<VariantBatches>({
+    queryKey: ["automations-builder-variants", name],
+    queryFn: () => getJson<VariantBatches>(`/api/automations/builder/variant-batches?name=${encodeURIComponent(name)}`),
+    staleTime: 5_000,
+    refetchInterval: (q) => (q.state.data?.tasks.some((t) => t.status === "queued" || t.status === "running") ? 10_000 : false),
+  });
+}
+
+/** One batch's rows. Declare and the held-out test change it, so it is refetched after either. */
+export function useVariantBatch(name: string, id: string) {
+  return useQuery<VariantBatch>({
+    queryKey: ["automations-builder-variant", name, id],
+    queryFn: () => getJson<VariantBatch>(`/api/automations/builder/variant-batch?name=${encodeURIComponent(name)}&id=${encodeURIComponent(id)}`),
     staleTime: 60_000,
   });
 }

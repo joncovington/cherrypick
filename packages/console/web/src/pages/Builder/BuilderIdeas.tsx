@@ -25,7 +25,7 @@ export const GATE_WORDS: Record<IdeaGate, string> = {
  * An unreadable result elsewhere makes the total a floor. Empty while nothing has spent it. */
 export function heldOutUsed(
   r: { held_out_used: number; held_out_used_here: number; held_out_unreadable: number },
-  self: "search" | "grid",
+  self: "search" | "grid" | "batch",
 ): string {
   if (r.held_out_used === 0 && r.held_out_unreadable === 0) return "";
   const floor = r.held_out_unreadable > 0 ? "at least " : "";

@@ -22,12 +22,17 @@ export const GRID_GATE_WORDS: Record<GridGate, string> = {
   pays_at_1_5x: "the gain is gone at 1.5x costs",
 };
 
-export function gridFailedChecks(row: GridRow): string[] {
+/** What a row's verdict and its button read: a grid's setting or a batch's variant alike. */
+export type ScoredRow = Pick<GridRow, "id" | "scored" | "why" | "gates" | "survives" | "declaration" | "held_out"> & {
+  held_out_read: { verdict: "passed" | "failed" | "no_verdict"; moved: number; gain: number } | null;
+};
+
+export function gridFailedChecks(row: ScoredRow): string[] {
   if (!row.scored) return [row.why ?? "not scored"];
   return (Object.keys(GRID_GATE_WORDS) as GridGate[]).filter((g) => row.gates?.[g] === false).map((g) => GRID_GATE_WORDS[g]);
 }
 
-export function gridRowState(row: GridRow): "declare" | "test" | "tested" | "untestable" | "failed" {
+export function gridRowState(row: ScoredRow): "declare" | "test" | "tested" | "untestable" | "failed" {
   if (row.held_out_read) return "tested";
   if (row.declaration) return "test";
   if (!row.survives) return "failed";
@@ -65,7 +70,18 @@ export function GridList({ data, onOpen }: { data: Grids; onOpen: (id: string) =
   );
 }
 
-function Action({ row, busy, onDeclare, onTest }: { row: GridRow; busy: boolean; onDeclare: (id: string) => void; onTest: (id: string) => void }) {
+/** A row's one action, or why it has none: Declare, the one held-out test, its verdict, or the checks it missed. */
+export function RowAction({
+  row,
+  busy,
+  onDeclare,
+  onTest,
+}: {
+  row: ScoredRow;
+  busy: boolean;
+  onDeclare: (id: string) => void;
+  onTest: (id: string) => void;
+}) {
   const state = gridRowState(row);
   if (state === "declare") {
     return (
@@ -94,7 +110,7 @@ function Action({ row, busy, onDeclare, onTest }: { row: GridRow; busy: boolean;
   return <span className="muted">{gridFailedChecks(row).join("; ")}</span>;
 }
 
-function plateauWords(v: string | undefined): string {
+export function plateauWords(v: string | undefined): string {
   return v === "lone_peak" ? "lone peak" : v === "plateau" ? "plateau" : "no neighbours";
 }
 
@@ -129,7 +145,7 @@ export function GridView({
           <li key={r.id} data-state={gridRowState(r)} className={r.survives ? "builder-idea survives" : "builder-idea"}>
             <div className="builder-idea-head">
               <span className="builder-idea-name">{r.setting}</span>
-              <Action row={r} busy={busy} onDeclare={onDeclare} onTest={onTest} />
+              <RowAction row={r} busy={busy} onDeclare={onDeclare} onTest={onTest} />
             </div>
             <div className="builder-idea-figs">
               <span>
