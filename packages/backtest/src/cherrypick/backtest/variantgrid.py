@@ -32,6 +32,7 @@ pass over the Builder run's span, as the grid does; this module holds the rules 
 from __future__ import annotations
 
 import copy
+import json
 import re
 import statistics
 from collections.abc import Callable, Mapping, Sequence
@@ -387,6 +388,29 @@ def search(
         draws=draws,
         tick=tick,
     )
+
+
+def change_words(diff: Mapping[str, Any] | None) -> str:
+    """A variant's change in words, key by key, as the merge patch applies it: an object merges key by key,
+    null removes a key, and a list (`legs`) is replaced whole. The Builder prints it as it is."""
+    if not diff:
+        return "no change recorded"
+
+    def value(v: Any) -> str:
+        return "removed" if v is None else json.dumps(v)
+
+    parts = []
+    for key, v in diff.items():
+        if v is None:
+            parts.append(f"{key}: removed")
+        elif isinstance(v, list):
+            noun = ("leg" if len(v) == 1 else "legs") if key == "legs" else "items"
+            parts.append(f"{key}: {len(v)} {noun}, replaced whole")
+        elif isinstance(v, Mapping):
+            parts.append(f"{key}: " + ", ".join(f"{k} {value(x)}" for k, x in v.items()))
+        else:
+            parts.append(f"{key}: {value(v)}")
+    return "; ".join(parts)
 
 
 def verdict(result: Mapping[str, Any], vid: str) -> str:

@@ -39,9 +39,13 @@ def test_a_read_serves_rows_and_words_and_never_trades_or_automations(world):  #
     assert {r["id"] for r in full["rows"]} == {"v1", "v2", "v3"}
     take_forty = next(r for r in full["rows"] if r["id"] == "v2")
     assert take_forty["name"] == "take-forty" and take_forty["diff"] == {"exit": {"profit_target_pct": 40}}
+    assert take_forty["change_words"] == "exit: profit_target_pct 40", (
+        "the module words the change; the page prints it"
+    )
     assert full["refused"] == [
         {"id": "v4", "name": "grid-stop", "diff": {"exit": {"stop_credit_multiple": 3.0}},
-         "hypothesis": "a looser stop", "reason": "the same as the grid's stop_credit_multiple=3"},
+         "hypothesis": "a looser stop", "change_words": "exit: stop_credit_multiple 3.0",
+         "reason": "the same as the grid's stop_credit_multiple=3"},
     ]  # fmt: skip
     text = json.dumps(full)
     assert "trades" not in full and '"session"' not in text, "no trade rows"

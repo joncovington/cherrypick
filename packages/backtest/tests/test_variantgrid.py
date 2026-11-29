@@ -436,3 +436,15 @@ def test_the_inputs_have_the_shape_the_advisor_reads(world):
 def test_the_result_hashes_what_the_advisor_sealed():
     assert jsonio.canonical_sha256(BRIEF) == BATCH["brief_sha256"]
     assert vg.sealed(BATCH) == BATCH["sha256"] and vg.sealed(BRIEF) == BRIEF["sha256"]
+
+
+def test_a_change_is_worded_as_the_merge_patch_applies_it():
+    assert vg.change_words({"exit": {"profit_target_pct": 40}}) == "exit: profit_target_pct 40"
+    assert vg.change_words({"entry": {"at": "10:30"}, "legs": [{}, {}, {}, {}]}) == (
+        'entry: at "10:30"; legs: 4 legs, replaced whole'
+    )
+    assert vg.change_words({"far_expiry": None, "exit": {"close_at_dte": None}}) == (
+        "far_expiry: removed; exit: close_at_dte removed"
+    )
+    assert vg.change_words({"weekdays": [1, 3]}) == "weekdays: 2 items, replaced whole"
+    assert vg.change_words(None) == "no change recorded"

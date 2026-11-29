@@ -347,7 +347,8 @@ alone):
     without the `claude` capability (the button says so while the capability is known to be off).
     Declare and the held-out test send the name, the batch's id (`VARIANT_BATCH`) and one variant's id
     (`VARIANT_ID`, `v1`..), checked by shape, and read the batch first, so a withheld licensed batch is
-    never declared from or spent. A batch's read serves each variant's name, change and the model's
+    never declared from or spent. A batch's read serves each variant's name, change (worded by the backtest,
+    `change_words`, which the page prints as it is) and the model's
     hypothesis with the grid's scores, its refusals and its ideas, never a trade or a variant's
     automation. The page says a held-out pass is a reason to paper-test, never a verdict.
   - **Adding an underlying to the full set queues fetches; it writes no config**

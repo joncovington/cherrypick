@@ -837,6 +837,8 @@ export interface VariantHeldOutRead extends Omit<GridHeldOutRead, "setting"> {
 export interface VariantWords {
   name: string | null;
   diff: Record<string, unknown> | null;
+  /** The change in words, the backtest's (`variantgrid.change_words`): the page prints it as it is. */
+  change_words: string;
   hypothesis: string | null;
 }
 

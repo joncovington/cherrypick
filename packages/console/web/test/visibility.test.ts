@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { LiveAttentionItem, LiveTodayLoop, LiveTodayPayload, SuiteFeatures, SuiteFeaturesOk } from "@console/shared";
-import { isBacktestResultsOn, isFeatureOn, isHiddenAsUnknown, isModuleVisible, isSlideVisible, liveLoopsInUse, offReason, screenerOffReason } from "../src/lib/visibility";
+import { isBacktestResultsOn, isFeatureOn, isHiddenAsUnknown, isModuleVisible, isSlideVisible, liveLoopsInUse, offReason, screenerOffReason, variantsOffReason } from "../src/lib/visibility";
 import { visibleNavLinks } from "../src/components/shell/navLinks";
 
 /**
@@ -275,5 +275,16 @@ describe("a Dolt-backed screener tab", () => {
     expect(screenerOffReason("short-puts", noDolt)).toBeNull();
     expect(screenerOffReason("earnings", undefined)).toBeNull();
     expect(screenerOffReason("earnings", { ok: false, error: "bridge down" } as SuiteFeatures)).toBeNull();
+  });
+});
+
+describe("asking a model for variants", () => {
+  it("is off only when the claude capability is known to be off, with its reason", () => {
+    const noClaude = withOff({ capabilities: { claude: false, dolt: true } });
+    expect(variantsOffReason(noClaude)).toMatchObject({ needs: "claude" });
+    expect(variantsOffReason(noClaude)?.reason).toContain("Claude CLI");
+    expect(variantsOffReason(ALL_ON)).toBeNull();
+    expect(variantsOffReason(undefined)).toBeNull();
+    expect(variantsOffReason({ ok: false, error: "bridge down" } as SuiteFeatures)).toBeNull();
   });
 });

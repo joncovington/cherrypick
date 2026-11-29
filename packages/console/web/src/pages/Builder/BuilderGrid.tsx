@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import type { GridGate, GridResult, GridRow, Grids } from "@console/shared";
+import { useQueryClient, type QueryKey } from "@tanstack/react-query";
+import type { GridGate, GridHeldOutRead, GridResult, GridRow, Grids } from "@console/shared";
 import { builderTrySettings, gridDeclare, gridHoldout, useGridResult, useGrids } from "../../lib/api";
 import { fmtMoney } from "../../lib/format";
 import { heldOutUsed } from "./BuilderIdeas";
@@ -24,7 +24,7 @@ export const GRID_GATE_WORDS: Record<GridGate, string> = {
 
 /** What a row's verdict and its button read: a grid's setting or a batch's variant alike. */
 export type ScoredRow = Pick<GridRow, "id" | "scored" | "why" | "gates" | "survives" | "declaration" | "held_out"> & {
-  held_out_read: { verdict: "passed" | "failed" | "no_verdict"; moved: number; gain: number } | null;
+  held_out_read: Pick<GridHeldOutRead, "verdict" | "moved" | "gain"> | null;
 };
 
 export function gridFailedChecks(row: ScoredRow): string[] {
@@ -68,6 +68,29 @@ export function GridList({ data, onOpen }: { data: Grids; onOpen: (id: string) =
       {data.results_unavailable && <p className="error">The grids could not be read.</p>}
     </div>
   );
+}
+
+/** A result panel's one write at a time (Declare, the held-out test): busy while it runs, its refusal or
+ *  error kept, and the result and its list refetched after, so the row shows what the module now holds.
+ *  The idea search's, the grid's and the variants' panels share it. */
+export function useBuilderAct(keys: QueryKey[]) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const act = async (f: () => Promise<{ ok: boolean; error?: string }>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const out = await f();
+      if (!out.ok) setError(out.error ?? "refused");
+      await Promise.all(keys.map((queryKey) => qc.invalidateQueries({ queryKey })));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, error, act };
 }
 
 /** A row's one action, or why it has none: Declare, the one held-out test, its verdict, or the checks it missed. */
@@ -192,24 +215,8 @@ export function GridView({
 }
 
 function GridPanel({ name, id, onClose }: { name: string; id: string; onClose: () => void }) {
-  const qc = useQueryClient();
   const q = useGridResult(name, id);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const act = async (f: () => Promise<{ ok: boolean; error?: string }>) => {
-    setBusy(true);
-    setError(null);
-    try {
-      const out = await f();
-      if (!out.ok) setError(out.error ?? "refused");
-      await qc.invalidateQueries({ queryKey: ["automations-builder-grid", name, id] });
-      await qc.invalidateQueries({ queryKey: ["automations-builder-grids", name] });
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { busy, error, act } = useBuilderAct([["automations-builder-grid", name, id], ["automations-builder-grids", name]]);
   return (
     <div>
       <button type="button" className="link-button" onClick={onClose}>

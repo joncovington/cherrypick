@@ -1618,6 +1618,12 @@ export function fullSetAdd(name: string, symbol: string): Promise<FullSetAdded> 
   return builderPost<FullSetAdded>("/api/automations/builder/fullset-add", { name, symbol });
 }
 
+
+/** A Builder result list's refetch: every 10 s while one of its queue rows is queued or running, else not. */
+function pollWhileLive(q: { state: { data?: { tasks: { status: string }[] } } }): number | false {
+  return q.state.data?.tasks.some((t) => t.status === "queued" || t.status === "running") ? 10_000 : false;
+}
+
 /** One automation's run card: its queued backtests and their results. Polled while one is live. */
 export function useBuilderRuns(name: string, enabled: boolean) {
   return useQuery<BuilderRuns>({
@@ -1625,7 +1631,7 @@ export function useBuilderRuns(name: string, enabled: boolean) {
     queryFn: () => getJson<BuilderRuns>(`/api/automations/builder/runs?name=${encodeURIComponent(name)}`),
     enabled,
     staleTime: 5_000,
-    refetchInterval: (q) => (q.state.data?.tasks.some((t) => t.status === "queued" || t.status === "running") ? 10_000 : false),
+    refetchInterval: pollWhileLive,
   });
 }
 
@@ -1650,7 +1656,7 @@ export function useIdeaSearches(name: string) {
     queryKey: ["automations-builder-ideas", name],
     queryFn: () => getJson<IdeaSearches>(`/api/automations/builder/ideas?name=${encodeURIComponent(name)}`),
     staleTime: 5_000,
-    refetchInterval: (q) => (q.state.data?.tasks.some((t) => t.status === "queued" || t.status === "running") ? 10_000 : false),
+    refetchInterval: pollWhileLive,
   });
 }
 
@@ -1675,7 +1681,7 @@ export function useGrids(name: string) {
     queryKey: ["automations-builder-grids", name],
     queryFn: () => getJson<Grids>(`/api/automations/builder/grids?name=${encodeURIComponent(name)}`),
     staleTime: 5_000,
-    refetchInterval: (q) => (q.state.data?.tasks.some((t) => t.status === "queued" || t.status === "running") ? 10_000 : false),
+    refetchInterval: pollWhileLive,
   });
 }
 
@@ -1709,7 +1715,7 @@ export function useVariantBatches(name: string) {
     queryKey: ["automations-builder-variants", name],
     queryFn: () => getJson<VariantBatches>(`/api/automations/builder/variant-batches?name=${encodeURIComponent(name)}`),
     staleTime: 5_000,
-    refetchInterval: (q) => (q.state.data?.tasks.some((t) => t.status === "queued" || t.status === "running") ? 10_000 : false),
+    refetchInterval: pollWhileLive,
   });
 }
 

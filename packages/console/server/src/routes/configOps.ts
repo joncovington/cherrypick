@@ -643,6 +643,61 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
   });
 
   /**
+   * One Builder result (an idea search, a settings grid, a variant batch) read whole, or a reply already
+   * sent: refused when it is licensed and licensed results are withheld. Fail closed: anything not plainly
+   * unlicensed is withheld.
+   */
+  const readLicensed = async (
+    reply: FastifyReply,
+    op: "automation_idea_search" | "automation_grid_result" | "automation_variant_batch",
+    name: string,
+    id: string,
+  ): Promise<BridgeOk | null> => {
+    const result = sendBridgeFailure(reply, await callConfigCli({ op, name, id }));
+    if (result === null) return null;
+    if (result["licensed"] !== false && !backtestResultsOn(await getFeatures())) {
+      reply.code(403).send({ error: "a licensed result, not shown while licensed results are withheld", code: "withheld" });
+      return null;
+    }
+    return result;
+  };
+
+  /**
+   * A Builder result's Declare and its one held-out test: the name, the result's id and one item's id, each
+   * checked by shape, and the result read first, so a licensed one withheld from view is neither declared
+   * from nor spent. The idea search's, the grid's and the variants' alike.
+   */
+  const rowActions = (spec: {
+    paths: readonly [string, string];
+    ops: readonly [string, string];
+    read: (reply: FastifyReply, name: string, id: string) => Promise<BridgeOk | null>;
+    idPattern: RegExp;
+    key: "idea" | "setting" | "variant";
+    itemPattern: RegExp;
+    plural: string;
+  }) => {
+    spec.paths.forEach((path, i) => {
+      const op = spec.ops[i]!;
+      app.post(path, async (req, reply) => {
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        const parsed = automationBody(body);
+        if (typeof parsed === "string") return reply.code(400).send({ error: parsed });
+        const id = body["id"];
+        const item = body[spec.key];
+        if (typeof id !== "string" || !spec.idPattern.test(id) || typeof item !== "string" || !spec.itemPattern.test(item)) {
+          return reply.code(400).send({ error: `id is one of its ${spec.plural} and ${spec.key} one ${spec.key} in it` });
+        }
+        if ((await spec.read(reply, parsed.name, id)) === null) return reply;
+        const result = sendBridgeFailure(reply, await callConfigCli({ op, name: parsed.name, id, [spec.key]: item } as BridgeRequest));
+        if (result === null) return reply;
+        app.log.info(`${i === 0 ? `${spec.key} declared` : "held-out test read"} from the builder: ${parsed.name} ${id} ${item}`);
+        const { ok: _ok, ...out } = result;
+        return { ok: true, ...out };
+      });
+    });
+  };
+
+  /**
    * The idea search (#1294): "Find ideas" queues one search of the automation's newest long enough
    * Builder run (`ideaqueue.queue`, a `script` row; the run and the split are the backtest package's),
    * and the page reads the searches back. Declare drafts one surviving idea's register row into its
@@ -683,16 +738,7 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     };
   });
 
-  /** One search read whole, or a reply already sent: refused when it is licensed and those are withheld. */
-  const ideaSearch = async (reply: FastifyReply, name: string, id: string): Promise<BridgeOk | null> => {
-    const result = sendBridgeFailure(reply, await callConfigCli({ op: "automation_idea_search", name, id }));
-    if (result === null) return null;
-    if (result["licensed"] !== false && !backtestResultsOn(await getFeatures())) {
-      reply.code(403).send({ error: "a licensed result, not shown while licensed results are withheld", code: "withheld" });
-      return null;
-    }
-    return result;
-  };
+  const ideaSearch = (reply: FastifyReply, name: string, id: string) => readLicensed(reply, "automation_idea_search", name, id);
 
   app.get("/api/automations/builder/idea-search", async (req, reply) => {
     const q = (req.query ?? {}) as Record<string, unknown>;
@@ -705,28 +751,15 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     return search;
   });
 
-  for (const [path, op] of [
-    ["/api/automations/builder/idea-declare", "automation_idea_declare"],
-    ["/api/automations/builder/idea-holdout", "automation_idea_holdout"],
-  ] as const) {
-    app.post(path, async (req, reply) => {
-      const body = (req.body ?? {}) as Record<string, unknown>;
-      const parsed = automationBody(body);
-      if (typeof parsed === "string") return reply.code(400).send({ error: parsed });
-      const id = body["id"];
-      const idea = body["idea"];
-      if (typeof id !== "string" || !IDEA_SEARCH.test(id) || typeof idea !== "string" || !IDEA_ID.test(idea)) {
-        return reply.code(400).send({ error: "id is one of its idea searches and idea one idea in it" });
-      }
-      // Read first: a licensed search withheld from view is neither declared from nor spent.
-      if ((await ideaSearch(reply, parsed.name, id)) === null) return reply;
-      const result = sendBridgeFailure(reply, await callConfigCli({ op, name: parsed.name, id, idea }));
-      if (result === null) return reply;
-      app.log.info(`${op === "automation_idea_declare" ? "idea declared" : "held-out test read"} from the builder: ${parsed.name} ${id} ${idea}`);
-      const { ok: _ok, ...out } = result;
-      return { ok: true, ...out };
-    });
-  }
+  rowActions({
+    paths: ["/api/automations/builder/idea-declare", "/api/automations/builder/idea-holdout"],
+    ops: ["automation_idea_declare", "automation_idea_holdout"],
+    read: ideaSearch,
+    idPattern: IDEA_SEARCH,
+    key: "idea",
+    itemPattern: IDEA_ID,
+    plural: "idea searches",
+  });
 
   /**
    * The settings grid (#1294): "Try settings" queues one replay of the automation and every exit and
@@ -768,16 +801,7 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     };
   });
 
-  /** One grid read whole, or a reply already sent: refused when it is licensed and those are withheld. */
-  const gridResult = async (reply: FastifyReply, name: string, id: string): Promise<BridgeOk | null> => {
-    const result = sendBridgeFailure(reply, await callConfigCli({ op: "automation_grid_result", name, id }));
-    if (result === null) return null;
-    if (result["licensed"] !== false && !backtestResultsOn(await getFeatures())) {
-      reply.code(403).send({ error: "a licensed result, not shown while licensed results are withheld", code: "withheld" });
-      return null;
-    }
-    return result;
-  };
+  const gridResult = (reply: FastifyReply, name: string, id: string) => readLicensed(reply, "automation_grid_result", name, id);
 
   app.get("/api/automations/builder/grid-result", async (req, reply) => {
     const q = (req.query ?? {}) as Record<string, unknown>;
@@ -790,28 +814,15 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     return grid;
   });
 
-  for (const [path, op] of [
-    ["/api/automations/builder/grid-declare", "automation_grid_declare"],
-    ["/api/automations/builder/grid-holdout", "automation_grid_holdout"],
-  ] as const) {
-    app.post(path, async (req, reply) => {
-      const body = (req.body ?? {}) as Record<string, unknown>;
-      const parsed = automationBody(body);
-      if (typeof parsed === "string") return reply.code(400).send({ error: parsed });
-      const id = body["id"];
-      const setting = body["setting"];
-      if (typeof id !== "string" || !GRID.test(id) || typeof setting !== "string" || !SETTING_ID.test(setting)) {
-        return reply.code(400).send({ error: "id is one of its settings grids and setting one setting in it" });
-      }
-      // Read first: a licensed grid withheld from view is neither declared from nor spent.
-      if ((await gridResult(reply, parsed.name, id)) === null) return reply;
-      const result = sendBridgeFailure(reply, await callConfigCli({ op, name: parsed.name, id, setting }));
-      if (result === null) return reply;
-      app.log.info(`${op === "automation_grid_declare" ? "setting declared" : "held-out test read"} from the builder: ${parsed.name} ${id} ${setting}`);
-      const { ok: _ok, ...out } = result;
-      return { ok: true, ...out };
-    });
-  }
+  rowActions({
+    paths: ["/api/automations/builder/grid-declare", "/api/automations/builder/grid-holdout"],
+    ops: ["automation_grid_declare", "automation_grid_holdout"],
+    read: gridResult,
+    idPattern: GRID,
+    key: "setting",
+    itemPattern: SETTING_ID,
+    plural: "settings grids",
+  });
 
   /**
    * The advisor's variants (#1548): "Suggest variants" queues the model's call and the replay after it
@@ -853,16 +864,7 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     };
   });
 
-  /** One batch read whole, or a reply already sent: refused when it is licensed and those are withheld. */
-  const variantBatch = async (reply: FastifyReply, name: string, id: string): Promise<BridgeOk | null> => {
-    const result = sendBridgeFailure(reply, await callConfigCli({ op: "automation_variant_batch", name, id }));
-    if (result === null) return null;
-    if (result["licensed"] !== false && !backtestResultsOn(await getFeatures())) {
-      reply.code(403).send({ error: "a licensed result, not shown while licensed results are withheld", code: "withheld" });
-      return null;
-    }
-    return result;
-  };
+  const variantBatch = (reply: FastifyReply, name: string, id: string) => readLicensed(reply, "automation_variant_batch", name, id);
 
   app.get("/api/automations/builder/variant-batch", async (req, reply) => {
     const q = (req.query ?? {}) as Record<string, unknown>;
@@ -875,28 +877,15 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     return batch;
   });
 
-  for (const [path, op] of [
-    ["/api/automations/builder/variant-declare", "automation_variant_declare"],
-    ["/api/automations/builder/variant-holdout", "automation_variant_holdout"],
-  ] as const) {
-    app.post(path, async (req, reply) => {
-      const body = (req.body ?? {}) as Record<string, unknown>;
-      const parsed = automationBody(body);
-      if (typeof parsed === "string") return reply.code(400).send({ error: parsed });
-      const id = body["id"];
-      const variant = body["variant"];
-      if (typeof id !== "string" || !VARIANT_BATCH.test(id) || typeof variant !== "string" || !VARIANT_ID.test(variant)) {
-        return reply.code(400).send({ error: "id is one of its variant batches and variant one variant in it" });
-      }
-      // Read first: a licensed batch withheld from view is neither declared from nor spent.
-      if ((await variantBatch(reply, parsed.name, id)) === null) return reply;
-      const result = sendBridgeFailure(reply, await callConfigCli({ op, name: parsed.name, id, variant }));
-      if (result === null) return reply;
-      app.log.info(`${op === "automation_variant_declare" ? "variant declared" : "held-out test read"} from the builder: ${parsed.name} ${id} ${variant}`);
-      const { ok: _ok, ...out } = result;
-      return { ok: true, ...out };
-    });
-  }
+  rowActions({
+    paths: ["/api/automations/builder/variant-declare", "/api/automations/builder/variant-holdout"],
+    ops: ["automation_variant_declare", "automation_variant_holdout"],
+    read: variantBatch,
+    idPattern: VARIANT_BATCH,
+    key: "variant",
+    itemPattern: VARIANT_ID,
+    plural: "variant batches",
+  });
 
   // The console's own display preferences: its own store, no blast radius, so they save on change
   // rather than through a staged section.

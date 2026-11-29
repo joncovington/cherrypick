@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import type { VariantBatch, VariantBatches, VariantRow } from "@console/shared";
-import { VariantList, VariantView, changeWords } from "../src/pages/Builder/BuilderVariants";
+import { VariantList, VariantView } from "../src/pages/Builder/BuilderVariants";
 
 const html = (el: React.ReactElement) => renderToString(el).replace(/<!-- -->/g, "");
 
@@ -14,6 +14,7 @@ function row(over: Partial<VariantRow> = {}): VariantRow {
     setting: "take-forty",
     name: "take-forty",
     diff: { exit: { profit_target_pct: 40 } },
+    change_words: "exit: profit_target_pct 40",
     hypothesis: "bank the decay early",
     moved: 80,
     scored: true,
@@ -63,21 +64,19 @@ const BATCH: VariantBatch = {
   draws: 2000,
   null_max_median: 2.6,
   refused: [
-    { id: "v4", name: "grid-stop", diff: { exit: { stop_credit_multiple: 3 } }, hypothesis: "a looser stop", reason: "the same as the grid's stop_credit_multiple=3" },
+    {
+      id: "v4",
+      name: "grid-stop",
+      diff: { exit: { stop_credit_multiple: 3 } },
+      change_words: "exit: stop_credit_multiple 3.0",
+      hypothesis: "a looser stop",
+      reason: "the same as the grid's stop_credit_multiple=3",
+    },
   ],
   ideas: [{ title: "skip after a gap", text: "a rule the schema cannot write" }],
-  rows: [row(), row({ id: "v1", name: "later-entry", setting: "later-entry", diff: { entry: { at: "10:30" } }, survives: false, gates: { ...GATES, plateau: false } })],
+  rows: [row(), row({ id: "v1", name: "later-entry", setting: "later-entry", diff: { entry: { at: "10:30" } }, change_words: 'entry: at "10:30"', survives: false, gates: { ...GATES, plateau: false } })],
   held_out_uses: [],
 };
-
-describe("a change in words", () => {
-  it("reads key by key, a list replaced whole, a removal said", () => {
-    expect(changeWords({ exit: { profit_target_pct: 40 } })).toBe("exit: profit_target_pct 40");
-    expect(changeWords({ entry: { at: "10:30" }, legs: [{}, {}, {}, {}] })).toBe('entry: at "10:30"; legs: 4 legs, replaced whole');
-    expect(changeWords({ far_expiry: null, exit: { close_at_dte: null } })).toBe("far_expiry: removed; exit: close_at_dte removed");
-    expect(changeWords(null)).toBe("no change recorded");
-  });
-});
 
 describe("a batch read", () => {
   it("says who proposed it, from what, and every try it had to beat", () => {
@@ -86,6 +85,7 @@ describe("a batch read", () => {
     expect(out).toContain("the luck of 3 variants here and 4 tried on this run before");
     expect(out).toContain("Proposed because: bank the decay early");
     expect(out).toContain("exit: profit_target_pct 40");
+    expect(out).toContain("entry: at &quot;10:30&quot;");
   });
 
   it("offers Declare on a testable survivor and says why the other failed", () => {

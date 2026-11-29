@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useBuilderAct } from "./BuilderGrid";
 import { useQueryClient } from "@tanstack/react-query";
 import type { IdeaGate, IdeaRow, IdeaSearch, IdeaSearches } from "@console/shared";
 import { builderFindIdeas, ideaDeclare, ideaHoldout, useIdeaSearch, useIdeaSearches } from "../../lib/api";
@@ -186,24 +187,8 @@ export function IdeaSearchView({
 }
 
 function SearchPanel({ name, id, onClose }: { name: string; id: string; onClose: () => void }) {
-  const qc = useQueryClient();
   const q = useIdeaSearch(name, id);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const act = async (f: () => Promise<{ ok: boolean; error?: string }>) => {
-    setBusy(true);
-    setError(null);
-    try {
-      const out = await f();
-      if (!out.ok) setError(out.error ?? "refused");
-      await qc.invalidateQueries({ queryKey: ["automations-builder-idea-search", name, id] });
-      await qc.invalidateQueries({ queryKey: ["automations-builder-ideas", name] });
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { busy, error, act } = useBuilderAct([["automations-builder-idea-search", name, id], ["automations-builder-ideas", name]]);
   return (
     <div>
       <button type="button" className="link-button" onClick={onClose}>

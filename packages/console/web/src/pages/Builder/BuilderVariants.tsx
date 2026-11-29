@@ -4,8 +4,9 @@ import type { VariantBatch, VariantBatches, VariantRow } from "@console/shared";
 import { builderSuggestVariants, useVariantBatch, useVariantBatches, variantDeclare, variantHoldout } from "../../lib/api";
 import { fmtMoney } from "../../lib/format";
 import { useFeatures } from "../../lib/useFeatures";
+import { variantsOffReason } from "../../lib/visibility";
 import { heldOutUsed } from "./BuilderIdeas";
-import { RowAction, gridRowState, plateauWords } from "./BuilderGrid";
+import { RowAction, gridRowState, plateauWords, useBuilderAct } from "./BuilderGrid";
 
 /**
  * The advisor's variants (#1548): up to five changes to one saved automation, proposed by a model that
@@ -16,22 +17,6 @@ import { RowAction, gridRowState, plateauWords } from "./BuilderGrid";
  * page shows the model's words and the module's scores, and writes nothing but the two the grid has.
  * It shares the grid's layout, classes and row actions.
  */
-
-/** A change in words, key by key: a merge patch over the automation's settings, a list replaced whole. */
-export function changeWords(diff: Record<string, unknown> | null): string {
-  if (!diff) return "no change recorded";
-  return Object.entries(diff)
-    .map(([key, value]) => {
-      if (value === null) return `${key}: removed`;
-      if (Array.isArray(value)) return `${key}: ${value.length} ${key === "legs" ? (value.length === 1 ? "leg" : "legs") : "items"}, replaced whole`;
-      if (typeof value === "object") {
-        const parts = Object.entries(value as Record<string, unknown>).map(([k, v]) => `${k} ${v === null ? "removed" : JSON.stringify(v)}`);
-        return `${key}: ${parts.join(", ")}`;
-      }
-      return `${key}: ${JSON.stringify(value)}`;
-    })
-    .join("; ");
-}
 
 /** The two rows a batch runs as, said plainly: the model's call, then the replay that waits on it. */
 function taskWords(part: "ask" | "replay", status: string): string {
@@ -75,11 +60,11 @@ function VariantItem({ r, busy, onDeclare, onTest }: { r: VariantRow; busy: bool
   return (
     <li data-state={gridRowState(r)} className={r.survives ? "builder-idea survives" : "builder-idea"}>
       <div className="builder-idea-head">
-        <span className="builder-idea-name">{r.name ?? r.setting}</span>
+        <span className="builder-idea-name">{r.name ?? r.id}</span>
         <RowAction row={r} busy={busy} onDeclare={onDeclare} onTest={onTest} />
       </div>
       <div className="builder-variant-words">
-        <span className="builder-variant-change">{changeWords(r.diff)}</span>
+        <span className="builder-variant-change">{r.change_words}</span>
         {r.hypothesis && <span className="muted builder-variant-why">Proposed because: {r.hypothesis}</span>}
       </div>
       {r.scored ? (
@@ -148,7 +133,7 @@ export function VariantView({
           <ul>
             {batch.refused.map((r) => (
               <li key={r.id} className="muted">
-                <span className="builder-idea-name">{r.name ?? r.id}</span> · {changeWords(r.diff)} · {r.reason}
+                <span className="builder-idea-name">{r.name ?? r.id}</span> · {r.change_words} · {r.reason}
               </li>
             ))}
           </ul>
@@ -185,24 +170,8 @@ export function VariantView({
 }
 
 function BatchPanel({ name, id, onClose }: { name: string; id: string; onClose: () => void }) {
-  const qc = useQueryClient();
   const q = useVariantBatch(name, id);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const act = async (f: () => Promise<{ ok: boolean; error?: string }>) => {
-    setBusy(true);
-    setError(null);
-    try {
-      const out = await f();
-      if (!out.ok) setError(out.error ?? "refused");
-      await qc.invalidateQueries({ queryKey: ["automations-builder-variant", name, id] });
-      await qc.invalidateQueries({ queryKey: ["automations-builder-variants", name] });
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { busy, error, act } = useBuilderAct([["automations-builder-variant", name, id], ["automations-builder-variants", name]]);
   return (
     <div>
       <button type="button" className="link-button" onClick={onClose}>
@@ -236,8 +205,7 @@ export function VariantsPanel({ name }: { name: string }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   if (open !== null) return <BatchPanel name={name} id={open} onClose={() => setOpen(null)} />;
-  // Known and off only: while it is unknown the button stays, and the orchestrator refuses without it.
-  const noModel = features !== undefined && features.ok && features.capabilities["claude"] !== true;
+  const off = variantsOffReason(features);
   const run = async () => {
     setBusy(true);
     setNote(null);
@@ -257,10 +225,10 @@ export function VariantsPanel({ name }: { name: string }) {
   };
   return (
     <div>
-      <button type="button" className="btn" disabled={busy || noModel} onClick={() => void run()} title={noModel ? "Needs the Claude CLI, which this machine does not have set up" : undefined}>
+      <button type="button" className="btn" disabled={busy || off !== null} onClick={() => void run()} title={off?.reason}>
         {busy ? "Queuing…" : "Suggest variants"}
       </button>
-      {noModel && <p className="muted builder-check">Asking a model needs the Claude CLI, which this machine does not have set up.</p>}
+      {off && <p className="muted builder-check">{off.reason}</p>}
       {note && <p className="builder-check">{note}</p>}
       {q.isLoading && <div className="muted">Reading the batches…</div>}
       {q.error && <div className="error">Could not read the batches.</div>}
