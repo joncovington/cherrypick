@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import copy
 import statistics
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
 from cherrypick.core import robustness, stats, structures
@@ -295,9 +295,40 @@ def search(
     """The grid read over its design sessions (every session the run replayed before `split`). `base`
     and `settings` are the replay's trades, the base's and each setting's; the held-out sessions are
     counted by name only. `grid` is `variants`' answer for `arm`."""
+    return score(
+        base,
+        settings,
+        grid,
+        sessions,
+        split,
+        plateau_of=lambda k, means: plateau(k, grid, means, arm),
+        rules_doc=rules(),
+        draws=draws,
+        seed=seed,
+        tick=tick,
+    )
+
+
+def score(
+    base: Sequence[Mapping],
+    settings: Mapping[str, Sequence[Mapping]],
+    menu: Mapping[str, Mapping],
+    sessions: Sequence[str],
+    split: str,
+    *,
+    plateau_of: Callable[[str, Mapping[str, float | None]], dict],
+    rules_doc: Mapping,
+    draws: int = DRAWS,
+    seed: int = SEED,
+    tick=None,
+) -> dict:
+    """Any menu of changes to one automation, each a replay beside the base, read by the grid's rules
+    over the design sessions: the menu's ids map to `axis` and `words`, `settings` to each id's trades,
+    and `plateau_of(id, means)` reads an id's neighbours, the one part that depends on how the menu was
+    made. `rules_doc` is stored with the result."""
     design = [s for s in sessions if s < split]
     held = [s for s in sessions if s >= split]
-    diffs = {k: changes(base, settings.get(k) or [], design) for k in grid}
+    diffs = {k: changes(base, settings.get(k) or [], design) for k in menu}
     moved = {k: d for k, d in diffs.items() if sum(1 for v in d.values() if v) >= MIN_MOVED}
     placebo = stats.setting_placebo(moved, draws=draws, seed=seed, tick=tick)
     ranked = placebo["candidates"]
@@ -312,7 +343,7 @@ def search(
     }
     base_nets = session_nets(base)
     rows = []
-    for k, row in grid.items():
+    for k, row in menu.items():
         d = diffs[k]
         read = ranked.get(k) or {}
         moved_n = sum(1 for v in d.values() if v)
@@ -346,7 +377,7 @@ def search(
         testable = (
             mde.get("mde") is not None and len(held) >= HELD_MIN and effect > 0 and mde["mde"] <= effect
         )
-        plat = plateau(k, grid, means, arm)
+        plat = plateau_of(k, means)
         stab = stability(d, design)
         gates = {
             "gains": ci is not None and ci[0] > 0,
@@ -402,7 +433,7 @@ def search(
         "survivors": sum(1 for r in rows if r["survives"]),
         "holm_survivors": sum(1 for r in rows if r.get("holm")),
         "bh_survivors": sum(1 for r in rows if r.get("bh")),
-        "rules": rules(),
+        "rules": dict(rules_doc),
         "rows": rows,
     }
 
