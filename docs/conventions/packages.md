@@ -164,8 +164,8 @@ what it may write. The package's own CLAUDE.md holds the detail.
   `scripts/advisor_checkpoint.py`). Read-only over every other package; its one output toward a loop is
   a bounded, expiring paper advice artifact (`cherrypick.core.advice`) applied to a synthetic
   `advised:<experiment name>` book. Off by default twice over: the suite must schedule it and each
-  module must declare its own `advice` bounds. That loop is paused and retiring (#1548). The
-  advisor's new job is variants of one saved automation: a brief built by whitelist, so no run
+  module must declare its own `advice` bounds. That loop is paused and superseded. The
+  advisor's job is variants of one saved automation: a brief built by whitelist, so no run
   figure reaches the model, and a write-once batch of proposed changes, written only under
   `data/advisor/variants/`. It writes no config and tests nothing itself.
 - **packages/backtest** — the suite's own rules replayed over **licensed vendor history** (ThetaData).

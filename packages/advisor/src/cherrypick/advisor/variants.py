@@ -17,10 +17,11 @@ and what of its reply survives, is here.
   the judge scores the net, so it would pass every check while proving nothing.
 - **A batch is write-once** (`admit`): its proposals, each with a stable id (`v1`..), the run and
   split it was handed, and the hashes of the brief, the base, the raw reply and itself
-  (`core.jsonio.canonical_sha256`), so the replay can refuse a batch that was edited. Refusals are kept with their reason. Ideas the schema cannot express are kept as text for
-  a person, never tested.
+  (`core.jsonio.canonical_sha256`), so the replay can refuse a batch that was edited. Refusals are
+  kept with their reason. Ideas the schema cannot express are kept as text for a person, never
+  tested. The brief is sealed the same way and checked before a reply is admitted against it.
 - **What is not here.** The module's own check, duplicates of the base, of a grid setting or of an
-  earlier batch, the replay and the trial count are the backtest's, at replay (PR 3 of #1548), as the
+  earlier batch, the replay and the trial count are the backtest's, at replay, as the
   settings grid does it: this package imports only core.
 """
 
@@ -50,9 +51,25 @@ IDEAS_MAX = 10
 IDEA_TITLE_MAX = 120
 IDEA_TEXT_MAX = 1000
 REGISTER_TEXT_MAX = 500
+MENU_TEXT_MAX = 200
+MENU_ITEMS_MAX = 20
 
 #: The keys a variant may change.
 PATCHABLE = ("expiry", "far_expiry", "entry", "weekdays", "skip_events", "legs", "gates", "exit")
+#: The patchable keys an automation cannot run without (a null in a patch removes a key), and the
+#: type each patchable key holds. Only the top level is checked here: the module's own check runs
+#: on every variant at replay, before anything is replayed.
+REQUIRED = ("expiry", "entry", "weekdays", "legs")
+SHAPES = {
+    "expiry": dict,
+    "far_expiry": dict,
+    "entry": dict,
+    "skip_events": dict,
+    "exit": dict,
+    "weekdays": list,
+    "legs": list,
+    "gates": list,
+}
 #: The keys a variant may not change, each with the reason a refusal gives.
 PROTECTED = {
     "name": "a variant is replayed under its own name",
@@ -140,15 +157,39 @@ def _schema(schema: Any) -> dict[str, str]:
     return {k: v for k, v in fields.items() if k in ARM_KEYS and isinstance(v, str)}
 
 
-def _named(first: str):
-    return lambda row: row if isinstance(row.get(first), str) else None
+def _menu(first: str, listed: str, item_ok):
+    """A covered row's shaper: its name and words as short text, its list kept only while every item
+    is a menu entry (`item_ok`) and the list is short; anything else under it is dropped whole."""
+
+    def shape(row: dict[str, Any]) -> dict[str, Any] | None:
+        name = _words(row.get(first), MENU_TEXT_MAX)
+        if name is None:
+            return None
+        out = {first: name}
+        if (words := _words(row.get("words"), MENU_TEXT_MAX)) is not None:
+            out["words"] = words
+        items = row.get(listed)
+        if isinstance(items, list) and len(items) <= MENU_ITEMS_MAX and all(item_ok(x) for x in items):
+            out[listed] = items
+        return out
+
+    return shape
+
+
+def _setting_value(x: Any) -> bool:
+    """A grid axis value is a setting the code fixed (a stop multiple, a minutes count), never a result."""
+    return x is None or isinstance(x, (bool, str)) or (isinstance(x, (int, float)) and abs(x) < 10_000)
+
+
+def _bin_name(x: Any) -> bool:
+    return isinstance(x, str) and len(x) <= MENU_TEXT_MAX
 
 
 def _covered(covered: Any) -> dict[str, list[dict[str, Any]]]:
     covered = covered if isinstance(covered, Mapping) else {}
     return {
-        "grid": _rows(covered.get("grid"), COVERED_GRID_KEYS, _named("axis")),
-        "ideas": _rows(covered.get("ideas"), COVERED_IDEA_KEYS, _named("dim")),
+        "grid": _rows(covered.get("grid"), COVERED_GRID_KEYS, _menu("axis", "values", _setting_value)),
+        "ideas": _rows(covered.get("ideas"), COVERED_IDEA_KEYS, _menu("dim", "bins", _bin_name)),
     }
 
 
@@ -185,7 +226,7 @@ def brief(inputs: Mapping[str, Any]) -> dict[str, Any]:
     arm = _arm(inputs.get("arm"))
     if arm["name"] != automation:
         raise InputsError("inputs.arm is not the automation named")
-    return {
+    doc = {
         "kind": KIND_BRIEF,
         "version": VERSION,
         "automation": automation,
@@ -202,6 +243,8 @@ def brief(inputs: Mapping[str, Any]) -> dict[str, Any]:
         },
         "reply": REPLY_CONTRACT,
     }
+    doc["sha256"] = _sealed(doc)
+    return doc
 
 
 def merge_patch(target: Any, patch: Any) -> Any:
@@ -222,22 +265,30 @@ def merge_patch(target: Any, patch: Any) -> Any:
     return merge(copy.deepcopy(target), patch)
 
 
+def _contracts(leg: Any) -> int | None:
+    """A leg's contracts in either spelling: `qty` (the Builder's), or the signed `side` (the older)."""
+    if not isinstance(leg, Mapping):
+        return None
+    for key, value in (("qty", leg.get("qty")), ("side", leg.get("side"))):
+        if isinstance(value, int) and not isinstance(value, bool) and value != 0:
+            return abs(value) if key == "side" else value
+    return 1 if "qty" not in leg else None
+
+
 def _scales_exposure(base: Mapping, patched: Mapping) -> bool:
-    """Every leg the same but its quantity, all by one multiple: the same trade, more of it."""
+    """Every leg's contracts multiplied by one factor other than 1, whatever else the variant changes:
+    more of a trade scores more net and proves nothing, so a variant may change the ratio between
+    legs but never the size of them all."""
     a, b = base.get("legs"), patched.get("legs")
-    if not (isinstance(a, list) and isinstance(b, list) and len(a) == len(b) and a != b):
+    if not (isinstance(a, list) and isinstance(b, list) and a and len(a) == len(b)):
         return False
     ratios = set()
     for x, y in zip(a, b, strict=True):
-        if not (isinstance(x, Mapping) and isinstance(y, Mapping)):
-            return False
-        if {k: v for k, v in x.items() if k != "qty"} != {k: v for k, v in y.items() if k != "qty"}:
-            return False
-        qx, qy = x.get("qty", 1), y.get("qty", 1)
-        if not all(isinstance(q, int) and not isinstance(q, bool) and q > 0 for q in (qx, qy)):
+        qx, qy = _contracts(x), _contracts(y)
+        if not (qx and qy and qx > 0 and qy > 0):
             return False
         ratios.add(qy / qx)
-    return len(ratios) == 1
+    return len(ratios) == 1 and ratios != {1.0}
 
 
 def _checked(variant: Any, name: str | None, base: Mapping, base_key: str, seen_names: set, seen_arms: set):
@@ -262,6 +313,13 @@ def _checked(variant: Any, name: str | None, base: Mapping, base_key: str, seen_
         if k not in PATCHABLE:
             return f"unknown_key:{k}", None, None
     patched = merge_patch(base, diff)
+    for k in diff:
+        if k in REQUIRED and k not in patched:
+            return f"removes_required:{k}", None, None
+        if k in patched and not isinstance(patched[k], SHAPES[k]):
+            return f"bad_shape:{k}", None, None
+    if not (patched.get("legs") and all(isinstance(leg, Mapping) for leg in patched["legs"])):
+        return "bad_shape:legs", None, None
     key = canonical(patched)
     if key == base_key:
         return "no_change", None, None
@@ -340,6 +398,6 @@ def admit(
     return out
 
 
-def batch_intact(batch: Mapping[str, Any]) -> bool:
-    """Whether a batch is as `admit` wrote it: its own hash still matches."""
-    return batch.get("sha256") == _sealed(batch)
+def intact(doc: Mapping[str, Any]) -> bool:
+    """Whether a brief or a batch is as it was built: its own hash still matches."""
+    return doc.get("sha256") == _sealed(doc)

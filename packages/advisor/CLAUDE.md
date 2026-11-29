@@ -38,8 +38,9 @@ The advisor reads live facts (context a competent observer would want) but canno
 
 ## Variants of a saved automation (#1548)
 
-The advisor's job is being re-scoped. It takes one saved automation and proposes variants of it,
-which the Builder's replay tests. The paper-experiment loop below is retiring (#1548). This package holds
+The advisor takes one saved automation and proposes variants of it, for the backtest's replay to
+test (the replay and the script that calls the model are open work in #1548). The paper-experiment
+loop below is paused and superseded by it. This package holds
 the deterministic half (`variants.py`, pure); the model is called by a script outside every package.
 
 - **The brief is built by whitelist** (`variant-brief`): from an inputs document, only named keys at
@@ -50,16 +51,22 @@ the deterministic half (`variants.py`, pure); the model is called by a script ou
   the inputs carry: Builder runs are licensed-data-derived, and a proposal made before any result is
   read keeps the trial count honest.
 - **A variant is a JSON merge patch** over the automation, touching only `PATCHABLE` keys. `PROTECTED`
-  keys are refused with their reason, as is a uniform multiple of every leg's quantity: a change that
-  only scales exposure would raise the net while proving nothing. Every `TOP_KEYS` key of the
-  automations schema is one or the other, checked from both packages' tests.
-- **A batch is write-once** (`variant-admit`): at most `BATCH_SIZE` (5) proposals, each with a stable
+  keys are refused with their reason, as is a variant whose every leg's contracts are one multiple
+  (other than 1) of the base's, whatever else it changes: more of a trade raises the net while
+  proving nothing, so a variant may change the ratio between legs, never the size of them all. A
+  patch that removes a key the automation needs (`REQUIRED`) or gives a key the wrong type
+  (`SHAPES`) is refused too; the module's own check runs on the rest at replay. Every `TOP_KEYS` key
+  of the automations schema is one or the other, checked from both packages' tests.
+- **The brief is sealed** with its own hash, and a reply is admitted only against a brief still
+  intact.
+- **A batch is write-once** (`variant-admit`): placed by an exclusive create, so two calls racing
+  for one stamp cannot both win, and only the winner keeps its raw reply. At most `BATCH_SIZE` (5) proposals, each with a stable
   id, every refusal with its reason, ideas the schema cannot express kept as text for a person, the
   run and split it was handed, and the hashes of the brief, the base, the raw reply kept beside it
-  and itself (`batch_intact`; `core.jsonio.canonical_sha256`, so the backtest checks the same
+  and itself (`intact`; `core.jsonio.canonical_sha256`, so the backtest checks the same
   hash). A reply with nothing readable is still written, with its error. Files live in
   `data/advisor/variants/`. Replies are read by `reply.locate_json`, which the old loop's
-  `proposals` re-exports, so retiring that loop takes nothing from this path.
+  `proposals` re-exports, so this path depends on nothing of that loop.
 - **Not here:** the module's own check, refusing duplicates of the base, a grid setting or an earlier
   batch, the replay, the judging and the trial count. Those are the backtest's, at replay, as the
   settings grid does them. This package imports only core.
@@ -67,8 +74,8 @@ the deterministic half (`variants.py`, pure); the model is called by a script ou
 
 ## Experiments
 
-**Paused, and retiring.** `advisor.paused` admits new experiments `queued` and activates nothing new,
-while active ones run to their end. It stays on until the loop is removed (#1548). Any truthy value
+**Paused, and superseded by variants.** `advisor.paused` admits new experiments `queued` and activates nothing new,
+while active ones run to their end. It stays on; removing the loop is open work in #1548. Any truthy value
 counts as paused, a malformed one included. While paused:
 
 - **The model cannot change or end a running experiment.** A `tune` is rejected `advisor_paused`; a

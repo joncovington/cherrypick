@@ -1,7 +1,7 @@
 """Reading a model's reply: the JSON object in it, and nothing else.
 
 Shared by every path that admits a reply (the variants batch, and the paper-experiment loop's
-`proposals` while it lasts), so retiring that loop takes nothing from the variants path.
+`proposals`), so the variants path depends on nothing of that loop.
 """
 
 from __future__ import annotations

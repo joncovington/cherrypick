@@ -2,10 +2,9 @@
 
 The deterministic half of the suite's AI advisor: fact packs in, bounded paper experiments out.
 
-**Status: being re-scoped (#1548).** The advisor's new job is proposing variants of one saved
-automation for the Builder's replay to test; the brief and the batch it builds are in place
-(`variant-brief`, `variant-admit`). The paper-experiment loop described below is paused and
-retiring: new experiments are admitted `queued`, nothing new is activated, and running ones finish.
+**Status:** the advisor proposes variants of one saved automation (`variant-brief`,
+`variant-admit`); the backtest replay that tests them is open work in #1548. The
+paper-experiment loop described below is paused and superseded: new experiments are admitted `queued`, nothing new is activated, and running ones finish.
 See [CLAUDE.md](CLAUDE.md).
 
 After each close a scheduled script shows an AI model a **fact pack**: a deterministic,

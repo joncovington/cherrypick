@@ -67,7 +67,8 @@ def _inputs(**over):
                     "values": [25, 50, 75],
                     "words": "profit target",
                     "mean": FIGURE,
-                }
+                },
+                {"axis": "stop_credit_multiple", "values": [1, FIGURE], "words": "credit stop"},
             ],
             "ideas": [
                 {
@@ -75,7 +76,8 @@ def _inputs(**over):
                     "bins": ["under 15", "15-20"],
                     "words": "VIX at the prior close",
                     "uplift": FIGURE,
-                }
+                },
+                {"dim": "gap", "bins": ["down 1%", FIGURE], "words": "the opening gap"},
             ],
         },
         "register": [
@@ -136,8 +138,10 @@ def test_the_brief_keeps_the_settings_the_menus_and_what_was_tried():
     assert not {"note", "register", "group", "enabled", "budget"} & set(b["arm"])
     assert b["schema"] == {"exit": "profit target, stops, time exit"}
     assert b["covered"]["grid"] == [
-        {"axis": "profit_target_pct", "words": "profit target", "values": [25, 50, 75]}
-    ]
+        {"axis": "profit_target_pct", "words": "profit target", "values": [25, 50, 75]},
+        {"axis": "stop_credit_multiple", "words": "credit stop"},
+    ], "a list holding anything but menu entries is dropped whole"
+    assert b["covered"]["ideas"][1] == {"dim": "gap", "words": "the opening gap"}, "bins are names only"
     assert [r["title"] for r in b["tried"]["register"]] == ["fly-1000: stop 2x"]
     assert set(b["tried"]["register"][0]) == {"title", "status", "side", "mechanism"}
     earlier = b["tried"]["earlier"]
@@ -198,7 +202,58 @@ def test_each_variant_is_admitted_with_a_stable_id_or_refused_with_its_reason():
         "Bad Name": "bad_name",
         "silent": "no_hypothesis",
     }
-    assert batch["error"] is None and variants.batch_intact(batch)
+    assert batch["error"] is None and variants.intact(batch)
+
+
+def test_more_of_every_leg_is_refused_whatever_else_changes_and_in_either_spelling():
+    doubled = [{**leg, "qty": 2} for leg in ARM["legs"]]
+    batch = _admit(
+        _reply(
+            [
+                _v("twice-later", {"legs": doubled, "entry": {"at": "11:00"}}),
+                _v(
+                    "twice-wider",
+                    {"legs": [{**doubled[0], "strike": {"rule": "prev_close", "points": 5}}, *doubled[1:]]},
+                ),
+                _v("same-qty", {"legs": [{**leg, "qty": 1} for leg in ARM["legs"]], "weekdays": [1]}),
+            ]
+        )
+    )
+    assert {r["name"]: r["reason"] for r in batch["refused"]} == {
+        "twice-later": "scales_exposure",
+        "twice-wider": "scales_exposure",
+    }
+    assert [p["name"] for p in batch["proposals"]] == ["same-qty"], "a multiple of 1 is no scaling"
+    older = {
+        "legs": [
+            {"name": "p", "right": "P", "side": -1, "strike": {}},
+            {"name": "c", "right": "C", "side": 1, "strike": {}},
+        ]
+    }
+    scaled = {"legs": [{**older["legs"][0], "side": -3}, {**older["legs"][1], "side": 3}]}
+    assert variants._scales_exposure(older, scaled) and not variants._scales_exposure(older, older)
+
+
+@pytest.mark.parametrize(
+    "diff, reason",
+    [
+        ({"legs": None}, "removes_required:legs"),
+        ({"entry": None}, "removes_required:entry"),
+        ({"legs": "x"}, "bad_shape:legs"),
+        ({"legs": []}, "bad_shape:legs"),
+        ({"weekdays": {"mon": True}}, "bad_shape:weekdays"),
+        ({"exit": 3}, "bad_shape:exit"),
+    ],
+)
+def test_a_change_that_leaves_the_automation_unable_to_run_is_refused(diff, reason):
+    batch = _admit(_reply([_v("broken", diff)]))
+    assert batch["refused"] == [{"index": 0, "name": "broken", "reason": reason}] and not batch["proposals"]
+
+
+def test_every_patchable_key_has_a_shape():
+    assert set(variants.SHAPES) == set(variants.PATCHABLE) and set(variants.REQUIRED) <= set(
+        variants.PATCHABLE
+    )
 
 
 def test_a_batch_admits_at_most_its_size_and_says_so_of_the_rest():
@@ -223,13 +278,13 @@ def test_ideas_are_kept_as_text_and_an_unreadable_reply_is_a_batch_with_its_erro
     assert batch["ideas"] == [{"title": "a put hedge", "text": "add a far put"}] and not batch["proposals"]
     broken = _admit("I could not think of any.")
     assert broken["error"].startswith("no readable reply") and not broken["proposals"]
-    assert variants.batch_intact(broken)
+    assert variants.intact(broken)
 
 
 def test_an_edited_batch_is_no_longer_intact():
     batch = _admit(_reply([_v("later-entry", {"entry": {"at": "11:00"}})]))
     batch["proposals"][0]["arm"]["entry"]["at"] = "12:00"
-    assert not variants.batch_intact(batch)
+    assert not variants.intact(batch)
 
 
 def test_every_automation_key_is_either_patchable_or_protected():
@@ -260,13 +315,15 @@ def test_the_cli_writes_brief_raw_and_batch_once_each_and_only_in_its_own_store(
     inputs.write_text(json.dumps(_inputs()), encoding="utf-8")
     raw = tmp_home / "reply.txt"
     raw.write_text(_reply([_v("later-entry", {"entry": {"at": "11:00"}})]), encoding="utf-8")
+    other = tmp_home / "other-reply.txt"
+    other.write_text(_reply([_v("other", {"weekdays": [1]})]), encoding="utf-8")
 
     def brief(stamp=STAMP):
         return _cli(capsys, "variant-brief", "--inputs", str(inputs), "--stamp", stamp)
 
-    def admit(*extra):
+    def admit(*extra, reply=raw):
         return _cli(
-            capsys, "variant-admit", "--automation", "fly-1000", "--stamp", STAMP, "--raw", str(raw), *extra
+            capsys, "variant-admit", "--automation", "fly-1000", "--stamp", STAMP, "--raw", str(reply), *extra
         )
 
     before = fakes.snapshot(tmp_home)
@@ -279,18 +336,45 @@ def test_the_cli_writes_brief_raw_and_batch_once_each_and_only_in_its_own_store(
     assert brief("26112910")[1]["error"] == "stamp must be YYMMDDHHMM"
     code, out = admit("--model", "strong", "--model-id", "m-1")
     assert code == 0 and out["proposals"] == [{"id": "v1", "name": "later-entry"}]
-    assert admit()[1]["error"].endswith("write-once")
+    first = raw.read_text(encoding="utf-8")
+    assert admit(reply=other)[1]["error"].endswith("write-once")
 
     batch = json.loads(paths.variant_path("fly-1000", STAMP, "batch").read_text(encoding="utf-8"))
     kept = paths.variant_path("fly-1000", STAMP, "raw").read_text(encoding="utf-8")
     assert batch["model_id"] == "m-1" and batch["run"] == "builder-fly-1000-2611161730"
-    assert variants.batch_intact(batch) and kept == raw.read_text(encoding="utf-8")
+    assert variants.intact(batch) and kept == first, "a refused second admit leaves the kept reply alone"
     assert batch["raw_sha256"] == hashlib.sha256(kept.encode("utf-8")).hexdigest(), (
         "the raw kept is the one admitted"
     )
     after = fakes.snapshot(tmp_home)
     touched = {r for r in after if before.get(r) != after[r]}
     assert touched and all(Path(r).parts[:3] == ("data", "advisor", "variants") for r in touched), touched
+    assert not [r for r in after if r.endswith(".tmp")], "no temporary file is left behind"
+
+
+def test_write_once_loses_to_a_file_already_there_and_leaves_no_temporary(tmp_path):
+    """The exists check in each verb is only a fast answer: two calls that pass it together still
+    race for the name, and only one may place its file."""
+    target = tmp_path / "variants" / "x.json"
+    assert cli._write_once(target, {"a": 1}) is True
+    assert cli._write_once(target, {"a": 2}) is False
+    assert json.loads(target.read_text(encoding="utf-8")) == {"a": 1}
+    assert [p.name for p in target.parent.iterdir()] == ["x.json"]
+
+
+def test_a_brief_changed_after_it_was_built_is_refused_at_admit(tmp_home, capsys):
+    inputs = tmp_home / "inputs.json"
+    inputs.write_text(json.dumps(_inputs()), encoding="utf-8")
+    raw = tmp_home / "reply.txt"
+    raw.write_text(_reply([_v("later-entry", {"entry": {"at": "11:00"}})]), encoding="utf-8")
+    assert _cli(capsys, "variant-brief", "--inputs", str(inputs), "--stamp", STAMP)[0] == 0
+    path = paths.variant_path("fly-1000", STAMP, "brief")
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["arm"]["weekdays"] = [3]
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    code, out = _cli(capsys, "variant-admit", "--automation", "fly-1000", "--stamp", STAMP, "--raw", str(raw))
+    assert code == 1 and out["error"].endswith("was changed after it was built")
+    assert not paths.variant_path("fly-1000", STAMP, "batch").exists()
 
 
 def test_a_verb_prints_one_json_object_and_nothing_else(tmp_home):

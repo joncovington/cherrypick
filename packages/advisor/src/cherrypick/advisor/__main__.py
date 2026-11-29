@@ -26,11 +26,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
 
-from cherrypick.core.jsonio import write_json_atomic, write_text_atomic
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.advisor import clock as _clock
 from cherrypick.advisor import enact as _enact
@@ -355,6 +356,22 @@ def _bad_stamp(stamp: str) -> dict[str, Any] | None:
     return None if _variants.STAMP.match(stamp or "") else {"ok": False, "error": "stamp must be YYMMDDHHMM"}
 
 
+def _write_once(path: Path, doc: dict[str, Any]) -> bool:
+    """Place `doc` at `path` only if nothing is there: written whole beside it, then hard-linked into
+    place, which fails when the name is taken, so two calls racing for one stamp cannot both win.
+    False when it was taken."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(doc, indent=2, default=str), encoding="utf-8")
+    try:
+        os.link(tmp, path)
+        return True
+    except FileExistsError:
+        return False
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def cmd_variant_brief(args) -> dict[str, Any]:
     """Build one batch's brief from an inputs document and keep it, write-once: it is what the model saw."""
     if bad := _bad_stamp(args.stamp):
@@ -365,15 +382,14 @@ def cmd_variant_brief(args) -> dict[str, Any]:
     except _variants.InputsError as exc:
         return {"ok": False, "error": str(exc)}
     path = _paths.variant_path(doc["automation"], args.stamp, "brief")
-    if path.exists():
+    if not _write_once(path, doc):
         return {"ok": False, "error": f"{path.name} is written already: a brief is write-once"}
-    write_json_atomic(path, doc)
     return {
         "ok": True,
         "automation": doc["automation"],
         "stamp": args.stamp,
         "brief": str(path),
-        "sha256": _variants.sha256(doc),
+        "sha256": doc["sha256"],
         "bytes": path.stat().st_size,
     }
 
@@ -392,13 +408,16 @@ def cmd_variant_admit(args) -> dict[str, Any]:
         return {"ok": False, "error": f"no brief {brief_path.name}: build it first"}
     if batch_path.exists():
         return {"ok": False, "error": f"{batch_path.name} is written already: a batch is write-once"}
-    raw = Path(args.raw).read_text(encoding="utf-8", errors="replace")
-    # Rewritten while no batch exists, so the raw kept is always the one the batch was built from.
-    write_text_atomic(_paths.variant_path(args.automation, args.stamp, "raw"), raw)
     brief_doc = json.loads(brief_path.read_text(encoding="utf-8"))
+    if not _variants.intact(brief_doc):
+        return {"ok": False, "error": f"{brief_path.name} was changed after it was built"}
+    raw = Path(args.raw).read_text(encoding="utf-8", errors="replace")
     at = _clock.now_et().isoformat(timespec="seconds")
     batch = _variants.admit(raw, brief_doc, model=args.model, model_id=args.model_id, at=at)
-    write_json_atomic(batch_path, batch)
+    if not _write_once(batch_path, batch):
+        return {"ok": False, "error": f"{batch_path.name} is written already: a batch is write-once"}
+    # Only the call that placed the batch keeps its raw reply, so the two always match (`raw_sha256`).
+    write_text_atomic(_paths.variant_path(args.automation, args.stamp, "raw"), raw)
     return {
         "ok": batch["error"] is None,
         "automation": args.automation,
