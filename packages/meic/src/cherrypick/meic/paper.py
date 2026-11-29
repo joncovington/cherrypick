@@ -1643,6 +1643,17 @@ def _settlement_value(strike, underlying, wing_width, side) -> float:
     return round(min(max(intrinsic, 0.0), wing_width or 0.0), 4)
 
 
+def _at_most_wing(cost: float, wing: float | None) -> float:
+    """A vertical's cost to close, held to its wing: the most a defined-risk spread can be worth.
+    A minute whose quotes put a side above its wing (a stale long bid, a wide short ask) is a feed
+    artifact, and charging it booked a loss larger than the spread's max loss. No wing on record
+    leaves the cost as quoted. Live books the broker's own fill, and its resting stop's limit is
+    capped at the wing the same way (`live_orders.resting_stop_spec`)."""
+    if not wing:  # the same test as the resting stop's limit cap
+        return cost
+    return min(cost, float(wing))
+
+
 #: A resting stop's limit above its trigger, as a fraction of the trigger (live's default too:
 #: `live_loop.RESTING_STOP_DEFAULT_OFFSET_FRAC`).
 RESTING_STOP_LIMIT_FRAC = 0.10
@@ -1672,7 +1683,7 @@ def _resting_stop_fill(
     if wing:
         limit = min(limit, float(wing))
     if natural > limit:
-        return natural
+        return _at_most_wing(natural, wing)
     if params.get("stop_resting_fill", "tick") == "trigger":
         return trigger
     return max(natural, trigger)
@@ -1780,15 +1791,25 @@ def evaluate_open_trade(
     call_slip = round(slippage_frac * (_leg_spread(cq) + _leg_spread(lcq)) * 100, 4)
 
     if force_close:
-        put_exit = max(_close_cost(sq, lpq, slippage_frac), 0) if put_open else None
-        call_exit = max(_close_cost(cq, lcq, slippage_frac), 0) if call_open else None
+        put_exit = (
+            max(_at_most_wing(_close_cost(sq, lpq, slippage_frac), side_wing(trade, "put")), 0)
+            if put_open
+            else None
+        )
+        call_exit = (
+            max(_at_most_wing(_close_cost(cq, lcq, slippage_frac), side_wing(trade, "call")), 0)
+            if call_open
+            else None
+        )
         friction_applied = False
         pin_applied = False
         if not is_cash_settled:
             # Physically-settled symbols pay a modeled friction on the force-close (wider
             # spreads near the bell + assignment/pin risk) so paper doesn't overstate their
             # safety vs. cash-settled index products. Added to the cost-to-close, so P&L
-            # (credit − exit_price) moves the right (worse) direction.
+            # (credit − exit_price) moves the right (worse) direction. They go on top of the
+            # wing-held cost on purpose: assignment and pin risk are what a physically settled
+            # side can lose beyond the spread's own value.
             friction = params.get("physical_settlement_exit_friction", 0.05)
             if put_open:
                 put_pin = _pin_penalty(
@@ -1868,38 +1889,33 @@ def evaluate_open_trade(
     # the bases matched, overshoot measures loop cadence alone.
     call_cost = _close_cost(cq, lcq, slippage_frac)
     put_cost = _close_cost(sq, lpq, slippage_frac)
+    call_wing, put_wing = side_wing(trade, "call"), side_wing(trade, "put")
 
     # per_side_stop_management: false disables per-side stops entirely (a hold-to-expiry
     # cell), so the IC is only ever closed by a force-close or settlement -- held to expiry.
+    # The trigger reads the cost as quoted; only what a close is charged, and the mark, are held
+    # to the wing, so when a stop fires is unchanged.
     stops_on = params.get("per_side_stop_management", True)
     call_trigger = stops_on and call_open and call_cost >= stop_trigger * net_credit
     put_trigger = stops_on and put_open and put_cost >= stop_trigger * net_credit
-    call_exit, put_exit = call_cost, put_cost
+    call_exit, put_exit = _at_most_wing(call_cost, call_wing), _at_most_wing(put_cost, put_wing)
     if stops_on and params.get("stop_resting"):
         # A stop-limit resting at the broker instead (`stop_resting`, 2026-11-02): see
         # `_resting_stop_fill`. Opt-in per arm; an arm without it is priced exactly as before.
         level = stop_trigger * net_credit
-        call_fill = (
-            _resting_stop_fill(cq, lcq, call_cost, level, side_wing(trade, "call"), params)
-            if call_open
-            else None
-        )
-        put_fill = (
-            _resting_stop_fill(sq, lpq, put_cost, level, side_wing(trade, "put"), params)
-            if put_open
-            else None
-        )
+        call_fill = _resting_stop_fill(cq, lcq, call_cost, level, call_wing, params) if call_open else None
+        put_fill = _resting_stop_fill(sq, lpq, put_cost, level, put_wing, params) if put_open else None
         call_trigger, put_trigger = call_fill is not None, put_fill is not None
-        call_exit = call_fill if call_fill is not None else call_cost
-        put_exit = put_fill if put_fill is not None else put_cost
+        call_exit = call_fill if call_fill is not None else call_exit
+        put_exit = put_fill if put_fill is not None else put_exit
 
     # Every return carries the per-side cost-to-close observed this iteration, including "hold", so
     # the caller can keep a running maximum. Without it nothing records how far a side ran, and no
     # alternative stop threshold can ever be evaluated after the fact — the same instrumentation gap
     # that made the GEX gates unmeasurable.
     marks = {
-        "put_cost_now": round(put_cost, 4) if put_open else None,
-        "call_cost_now": round(call_cost, 4) if call_open else None,
+        "put_cost_now": round(_at_most_wing(put_cost, put_wing), 4) if put_open else None,
+        "call_cost_now": round(_at_most_wing(call_cost, call_wing), 4) if call_open else None,
         **touch_updates,
     }
 
