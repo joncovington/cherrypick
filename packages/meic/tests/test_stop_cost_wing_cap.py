@@ -73,6 +73,29 @@ def test_a_side_inside_its_wing_is_priced_as_quoted():
     assert d["call_exit_price"] == pytest.approx(5.80 + 0.125 * (0.20 + 0.20))
 
 
+def test_the_put_side_and_both_sides_at_once_are_held_to_their_wings():
+    quotes = {
+        "SP": {"bid": 12.00, "ask": 12.60, "mid": 12.30},
+        "LP": {"bid": 0.10, "ask": 0.30, "mid": 0.20},
+        "SC": PAST_THE_WING["SC"],
+        "LC": PAST_THE_WING["LC"],
+    }
+    d = paper.evaluate_open_trade({**TRADE, "put_wing": 5.0}, quotes, _params(MODERATE), force_close=False)
+    assert d["action"] == "stop_both"
+    assert d["put_exit_price"] == pytest.approx(5.0), "a side's own wing outranks the row's"
+    assert d["call_exit_price"] == pytest.approx(10.0)
+
+
+def test_the_trigger_still_reads_the_cost_as_quoted():
+    """A stop level above the wing (2x a 6.00 credit on a 10-wide side) fires only when the quote
+    reaches it, as before; the cap moves what it is charged, never when it fires."""
+    trade = {**TRADE, "net_credit": 6.0, "put_credit": 3.0, "call_credit": 3.0}
+    d = paper.evaluate_open_trade(trade, PAST_THE_WING, _params(MODERATE), force_close=False)
+    assert d["action"] == "stop_call" and d["call_exit_price"] == pytest.approx(10.0)
+    quotes = {**PAST_THE_WING, "SC": {"bid": 10.90, "ask": 11.10, "mid": 11.00}}
+    assert paper.evaluate_open_trade(trade, quotes, _params(MODERATE), force_close=False)["action"] == "hold"
+
+
 def test_a_trade_with_no_wing_on_record_is_priced_as_quoted():
     trade = {k: v for k, v in TRADE.items() if k != "wing_width"}
     d = paper.evaluate_open_trade(trade, PAST_THE_WING, _params(MODERATE), force_close=False)
