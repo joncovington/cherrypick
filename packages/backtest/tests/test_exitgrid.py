@@ -4,10 +4,12 @@ whole grid; the held-out part is read once per declared setting. Synthetic trade
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import random
 import sys
+import zlib
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -134,7 +136,7 @@ def _world(gain=25.0, noise=40):
     }
     settings = {}
     for k in grid:
-        r = random.Random(hash(k) % 1000)
+        r = random.Random(zlib.crc32(k.encode()) % 1000)  # stable across processes, unlike hash()
         settings[k] = _trades(
             sessions, [b + (r.gauss(0, 30) if r.random() < 0.4 else 0.0) for b in base_nets]
         )
@@ -163,6 +165,41 @@ def test_a_planted_gain_survives_and_noise_settings_do_not():
     assert out["tried"] == len(grid)
     assert out["base"]["held_out_sessions"] == len([s for s in sessions if s >= split])
     assert rows["good"]["gain_shrunk"] < rows["good"]["gain"], "the claim is shrunk by the grid's luck"
+
+
+#: The grid's whole answer on `_world()`, hashed. Moving its scoring into `score` (shared with any
+#: other menu of changes) changed none of it; a change to how the grid is read changes this. The
+#: scoring is pure Python (seeded `random`, `statistics`; no numpy), so the hash is the same on every
+#: platform. The answer's headline is pinned beside it, so a mismatch says what moved.
+SEARCH_SHA256 = "4f02672e03c3aa0711fc72acc9b7bfb391a84923ae55b87e031014233c78cabd"
+
+
+def test_the_grid_reads_as_it_did_before_its_scoring_was_shared():
+    sessions, base, settings, grid = _world()
+    split = ideasearch.split_date(sessions[0], sessions[-1])
+    out = exitgrid.search(base, settings, grid, FLY, sessions, split, draws=300)
+    headline = {k: out[k] for k in ("tried", "survivors", "holm_survivors", "bh_survivors")}
+    survivors = [r["id"] for r in out["rows"] if r["survives"]]
+    text = json.dumps(out, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    assert hashlib.sha256(text.encode("utf-8")).hexdigest() == SEARCH_SHA256, (headline, survivors)
+
+
+def test_any_menu_is_scored_by_the_grids_rules_with_its_own_plateau():
+    sessions, base, settings, grid = _world(noise=4)
+    menu = {k: {"axis": "variant", "words": f"variant {k}"} for k in grid}
+    split = ideasearch.split_date(sessions[0], sessions[-1])
+    asked = []
+
+    def plateau_of(k, means):
+        asked.append(k)
+        return {"verdict": "no_neighbours", "rows": []}
+
+    out = exitgrid.score(
+        base, settings, menu, sessions, split, plateau_of=plateau_of, rules_doc={"menu": "mine"}, draws=200
+    )
+    rows = {r["id"]: r for r in out["rows"]}
+    assert rows["good"]["survives"] and rows["good"]["setting"] == "variant good"
+    assert out["rules"] == {"menu": "mine"} and set(asked) == {r["id"] for r in out["rows"] if r["scored"]}
 
 
 def test_the_search_never_reads_the_held_out_part():
