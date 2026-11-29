@@ -400,6 +400,7 @@ def test_a_verb_prints_one_json_object_and_nothing_else(tmp_home):
 SHARED = Path(__file__).resolve().parents[2] / "backtest" / "tests" / "fixtures" / "advisor_variants"
 
 
+@pytest.mark.skipif(not SHARED.is_dir(), reason="the backtest's shared fixture is not in this checkout")
 def test_the_advisor_still_makes_the_brief_and_batch_the_backtest_replays():
     """The backtest's replay is tested on this brief and batch (`backtest/tests/test_variantgrid.py`);
     a change to either shape fails here first."""

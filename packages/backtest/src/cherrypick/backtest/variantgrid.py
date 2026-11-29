@@ -22,10 +22,10 @@ pass over the Builder run's span, as the grid does; this module holds the rules 
   and the held-out part's power. **Every variant already replayed on this run is in the count**
   (`family`): its change joins the placebo and Holm, so each later batch must beat every earlier try,
   and a stream of batches cannot fish for a lucky one.
-- **The plateau** (`neighbours`): a variant that changes one number, or one `HH:MM` time, is
+- **The plateau** (`neighbors`): a variant that changes one number, or one `HH:MM` time, is
   replayed again a step either side (`step`, fixed here before any batch ran), and must not be a lone
-  peak among them, the base at 0 among them where its value is on the same scale. Neighbours are
-  robustness checks, never candidates or trials. Any other variant has no neighbours and reads
+  peak among them, the base at 0 among them where its value is on the same scale. Neighbors are
+  robustness checks, never candidates or trials. Any other variant has no neighbors and reads
   `no_neighbours`, as an `off` setting does in the grid.
 """
 
@@ -48,6 +48,10 @@ TIME_STEP = 15
 #: A number's step: this share of the larger of its value and its change, at least 1 for a whole number.
 STEP_SHARE = 0.25
 LOWER, UPPER = "-", "+"
+#: The advisor's own rules for a batch (`advisor.variants.PATCHABLE`, `BATCH_SIZE`), held to its source
+#: by `tests/test_variantgrid.py`: a sealed batch proves it was not edited, not that the advisor made it.
+PATCHABLE = ("expiry", "far_expiry", "entry", "weekdays", "skip_events", "legs", "gates", "exit")
+BATCH_SIZE = 5
 
 
 def sealed(doc: Mapping[str, Any]) -> str:
@@ -80,6 +84,18 @@ def problems(
     for key, want in (("automation", automation), ("run", run), ("split", split)):
         if brief.get(key) != want or batch.get(key) != want:
             out.append(f"the batch's {key} is not {want}")
+    patchable = brief.get("patchable")
+    if not (isinstance(patchable, list) and patchable and set(patchable) <= set(PATCHABLE)):
+        out.append("the brief's patchable keys are not the advisor's")
+    proposals = batch.get("proposals")
+    if not isinstance(proposals, list) or len(proposals) > BATCH_SIZE:
+        out.append(f"the batch must hold at most {BATCH_SIZE} proposals")
+    else:
+        ids = [p.get("id") if isinstance(p, Mapping) else None for p in proposals]
+        if not all(isinstance(i, str) and i for i in ids) or len(set(ids)) != len(ids):
+            out.append("each proposal needs its own id")
+        if not all(isinstance(p, Mapping) and isinstance(p.get("arm"), Mapping) for p in proposals):
+            out.append("each proposal needs the automation it makes")
     shown = brief.get("arm")
     if not isinstance(shown, Mapping):
         return [*out, "the brief shows no automation"]
@@ -112,7 +128,7 @@ def fingerprint(arm: Mapping[str, Any], own: str) -> str:
     return jsonio.canonical_json(a)
 
 
-# --------------------------------------------------------------------------- neighbours
+# --------------------------------------------------------------------------- neighbors
 def _number(v: Any) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
@@ -182,7 +198,7 @@ def _set(doc: Any, path: tuple, v: Any) -> Any:
     return out
 
 
-def neighbours(base: Mapping[str, Any], arm: Mapping[str, Any]) -> dict[str, dict]:
+def neighbors(base: Mapping[str, Any], arm: Mapping[str, Any]) -> dict[str, dict]:
     """The variant a step either side on the one value it changes: {side: {"value", "arm"}}, each side
     left out where it lands on the base's own value (the base is that point) or the step has no room.
     Empty for a variant that changes anything else."""
@@ -207,7 +223,7 @@ def neighbours(base: Mapping[str, Any], arm: Mapping[str, Any]) -> dict[str, dic
     return out
 
 
-def neighbour_id(vid: str, side: str) -> str:
+def neighbor_id(vid: str, side: str) -> str:
     return f"{vid}{side}"
 
 
@@ -245,6 +261,7 @@ def admit(
         out["names"][key] = own["name"]
         return own
 
+    admitted: list[tuple[str, dict]] = []
     for p in batch.get("proposals") or []:
         vid = p["id"]
         about = {"name": p.get("name"), "diff": p.get("diff"), "hypothesis": p.get("hypothesis")}
@@ -257,11 +274,21 @@ def admit(
             continue
         seen[fp] = f"this batch's {vid}"
         out["variants"][vid] = {**about, "arm": take(vid, arm)}
+        admitted.append((vid, arm))
+    # Neighbors once every variant is in. One that is another variant of this batch (or a neighbor
+    # already taken) reads that replay rather than running the same automation twice under two names.
+    replayed_as = {fingerprint(arm, name): out["names"][vid] for vid, arm in admitted}
+    for vid, arm in admitted:
         sides = {}
-        for side, nb in neighbours(base, arm).items():
-            if check(nb["arm"]) is None:
-                take(neighbour_id(vid, side), nb["arm"])
-                sides[side] = nb["value"]
+        for side, nb in neighbors(base, arm).items():
+            if check(nb["arm"]) is not None:
+                continue
+            nid, nfp = neighbor_id(vid, side), fingerprint(nb["arm"], name)
+            if nfp in replayed_as:
+                out["names"][nid] = replayed_as[nfp]
+            else:
+                replayed_as[nfp] = take(nid, nb["arm"])["name"]
+            sides[side] = nb["value"]
         leaf = changed_leaf(base, arm)
         if leaf is not None:
             out["leaves"][vid] = {"path": list(leaf[0]), "base": leaf[1], "value": leaf[2], "sides": sides}
@@ -280,7 +307,7 @@ def plateau_reader(
     leaves: Mapping[str, dict],
     design: Sequence[str],
 ):
-    """`exitgrid.score`'s plateau for variants: a variant with neighbours is read among them (their
+    """`exitgrid.score`'s plateau for variants: a variant with neighbors is read among them (their
     own mean changes, from their replays; the base at 0 where it sets the value), any other reads
     `no_neighbours`. `leaves[vid]` is {"base", "value", "sides": {side: value}}."""
 
@@ -292,7 +319,7 @@ def plateau_reader(
             return {"verdict": "unmeasured", "rows": []}
         points = {_scale(leaf["value"]): means[vid]}
         for side, v in leaf["sides"].items():
-            points[_scale(v)] = _mean_change(base, settings.get(neighbour_id(vid, side)) or [], design)
+            points[_scale(v)] = _mean_change(base, settings.get(neighbor_id(vid, side)) or [], design)
         if leaf["base"] is not None:
             points.setdefault(_scale(leaf["base"]), 0.0)
         got = robustness.neighbourhood(points, _scale(leaf["value"]))
@@ -336,7 +363,7 @@ def search(
     tick=None,
 ) -> dict:
     """The batch read over its design sessions with every earlier variant on the run in the count.
-    `variants` is `admit`'s; `settings` holds each variant's trades and its neighbours'."""
+    `variants` is `admit`'s; `settings` holds each variant's trades and its neighbors'."""
     design = [s for s in sessions if s < split]
     return exitgrid.score(
         base,

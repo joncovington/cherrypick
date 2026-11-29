@@ -1,5 +1,5 @@
 """The advisor's variants, judged by the grid's rules (#1548): the batch check, the variant's automation,
-duplicates, neighbours, the running count, and the replay script, on synthetic data only.
+duplicates, neighbors, the running count, and the replay script, on synthetic data only.
 
 `fixtures/advisor_variants/` is one inputs document, a reply, and the brief and batch the advisor made
 from them; `packages/advisor/tests/test_variants.py` holds that the advisor still makes the same two, so
@@ -7,6 +7,7 @@ the shapes the two packages exchange cannot drift apart unseen."""
 
 from __future__ import annotations
 
+import ast
 import copy
 import importlib.util
 import io
@@ -62,6 +63,45 @@ def test_an_edited_brief_or_batch_is_refused_and_a_resealed_brief_breaks_the_lin
     assert "the batch was changed after it was sealed" in _ok(batch=batch)
 
 
+def _constant(tree, name):
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == name for t in node.targets):
+            return ast.literal_eval(node.value)
+    raise AssertionError(f"no {name} in the advisor's variants")
+
+
+ADVISOR = Path(__file__).resolve().parents[2] / "advisor" / "src" / "cherrypick" / "advisor" / "variants.py"
+
+
+@pytest.mark.skipif(not ADVISOR.is_file(), reason="the advisor's source is not in this checkout")
+def test_the_batch_rules_are_the_advisors_own():
+    tree = ast.parse(ADVISOR.read_text(encoding="utf-8"))
+    assert vg.PATCHABLE == _constant(tree, "PATCHABLE")
+    assert vg.BATCH_SIZE == _constant(tree, "BATCH_SIZE")
+
+
+def test_a_sealed_batch_of_the_wrong_shape_is_refused():
+    wider = _resealed({**BRIEF, "patchable": [*BRIEF["patchable"], "size"]})
+    linked = _resealed({**BATCH, "brief_sha256": jsonio.canonical_sha256(wider)})
+    assert "the brief's patchable keys are not the advisor's" in _ok(brief=wider, batch=linked)
+    many = _resealed({**BATCH, "proposals": [{**BATCH["proposals"][0], "id": f"v{i}"} for i in range(6)]})
+    assert "the batch must hold at most 5 proposals" in _ok(batch=many)
+    twice = _resealed({**BATCH, "proposals": [BATCH["proposals"][0], BATCH["proposals"][0]]})
+    assert "each proposal needs its own id" in _ok(batch=twice)
+    armless = _resealed({**BATCH, "proposals": [{"id": "v1"}]})
+    assert "each proposal needs the automation it makes" in _ok(batch=armless)
+
+
+def test_a_neighbor_that_is_another_variant_reads_its_replay():
+    later = vg.arm_of(STORED, BRIEF["patchable"], vg._set(STORED, ("entry", "at"), "10:30"))
+    latest = vg.arm_of(STORED, BRIEF["patchable"], vg._set(STORED, ("entry", "at"), "10:45"))
+    batch = {"proposals": [{"id": "v1", "name": "a", "arm": later}, {"id": "v2", "name": "b", "arm": latest}]}
+    got = vg.admit(BRIEF, batch, STORED, "fly", [], read_legs=lambda a: a["legs"], check=lambda a: None)
+    assert got["leaves"]["v1"]["sides"] == {"-": "10:15", "+": "10:45"}
+    assert got["names"]["v1+"] == "fly~v2" and got["names"]["v2-"] == "fly~v1", "the same automation, once"
+    assert set(got["chosen"]) == {"fly", "fly~v1", "fly~v1-", "fly~v2", "fly~v2+"}
+
+
 def test_a_batch_for_another_split_or_run_state_is_refused():
     assert any("split" in p for p in _ok(split="2025-09-01"))
     moved = {**STORED, "exit": {"close_before_expiry_min": 30}}
@@ -85,31 +125,31 @@ def test_two_copies_under_other_names_compare_equal_and_a_change_does_not():
     assert vg.fingerprint(other, "fly") != vg.fingerprint(STORED, "fly")
 
 
-# --------------------------------------------------------------------------- neighbours
+# --------------------------------------------------------------------------- neighbors
 def _with(path, value):
     return vg._set(STORED, path, value)
 
 
 def test_a_changed_time_number_or_new_key_gets_a_step_either_side():
-    later = vg.neighbours(STORED, _with(("entry", "at"), "10:30"))
+    later = vg.neighbors(STORED, _with(("entry", "at"), "10:30"))
     assert {s: n["value"] for s, n in later.items()} == {"-": "10:15", "+": "10:45"}
-    target = vg.neighbours(STORED, {**STORED, "exit": {**STORED["exit"], "profit_target_pct": 40}})
+    target = vg.neighbors(STORED, {**STORED, "exit": {**STORED["exit"], "profit_target_pct": 40}})
     assert {s: n["value"] for s, n in target.items()} == {"-": 30, "+": 50}
     assert target["+"]["arm"]["exit"]["profit_target_pct"] == 50
-    stop = vg.neighbours(STORED, _with(("exit", "stop_credit_multiple"), 2.5))
+    stop = vg.neighbors(STORED, _with(("exit", "stop_credit_multiple"), 2.5))
     assert {s: n["value"] for s, n in stop.items()} == {"-": 1.875, "+": 3.125}
 
 
 def test_a_step_landing_on_the_base_is_the_base_itself():
-    one = vg.neighbours(STORED, _with(("legs", 0, "strike", "points"), 1))
+    one = vg.neighbors(STORED, _with(("legs", 0, "strike", "points"), 1))
     assert {s: n["value"] for s, n in one.items()} == {"+": 2}
 
 
 def test_a_variant_changing_two_things_or_a_word_has_no_neighbours():
     two = _with(("legs", 2, "strike", "points"), -30)
     two = vg._set(two, ("legs", 3, "strike", "points"), 30)
-    assert vg.neighbours(STORED, two) == {}
-    assert vg.neighbours(STORED, _with(("legs", 0, "strike", "match"), "above")) == {}
+    assert vg.neighbors(STORED, two) == {}
+    assert vg.neighbors(STORED, _with(("legs", 0, "strike", "match"), "above")) == {}
 
 
 # --------------------------------------------------------------------------- scoring
@@ -147,7 +187,7 @@ def _leaf(base, value, lo, hi):
     return {"path": ["exit", "profit_target_pct"], "base": base, "value": value, "sides": {"-": lo, "+": hi}}
 
 
-def test_a_variant_that_is_a_lone_peak_among_its_own_neighbours_fails_the_plateau():
+def test_a_variant_that_is_a_lone_peak_among_its_own_neighbors_fails_the_plateau():
     sessions, base, shifted = _world()
     settings = {
         "v1": shifted("v1", 25.0, 0.6),
@@ -160,7 +200,7 @@ def test_a_variant_that_is_a_lone_peak_among_its_own_neighbours_fails_the_platea
     lone = vg.search(base, settings, menu, leaves, sessions, split, earlier={}, draws=200)
     row = lone["rows"][0]
     assert row["plateau"]["verdict"] == "lone_peak" and row["gates"]["plateau"] is False
-    assert lone["tried"] == 1, "neighbours are robustness checks, never candidates"
+    assert lone["tried"] == 1, "neighbors are robustness checks, never candidates"
     settings.update({"v1-": shifted("v1-", 20.0, 0.6), "v1+": shifted("v1+", 22.0, 0.6)})
     flat = vg.search(base, settings, menu, leaves, sessions, split, earlier={}, draws=200)
     assert flat["rows"][0]["plateau"]["verdict"] == "plateau"
@@ -291,7 +331,7 @@ def _run(tmp, out="variants-fly-2611291200", batch="batch.json"):
     return code, json.loads(buf.getvalue())
 
 
-def test_the_replay_runs_each_admitted_variant_and_its_neighbours_and_refuses_a_grid_setting(world):
+def test_the_replay_runs_each_admitted_variant_and_its_neighbors_and_refuses_a_grid_setting(world):
     tmp, own, seen = world
     code, said = _run(tmp)
     assert code == 0, said
@@ -299,9 +339,9 @@ def test_the_replay_runs_each_admitted_variant_and_its_neighbours_and_refuses_a_
     assert seen["prepare"] == ["fly"], "the run's own store, chosen by its base only"
     assert set(out["variants"]) == {"v1", "v2", "v3"}
     assert out["refused"]["v4"]["reason"] == "the same as the grid's stop_credit_multiple=3"
-    assert out["neighbours"]["v1"]["sides"] == {"-": "10:15", "+": "10:45"}
-    assert out["neighbours"]["v2"]["sides"] == {"-": 30, "+": 50}
-    assert "v3" not in out["neighbours"], "wider wings change two numbers"
+    assert out["neighbors"]["v1"]["sides"] == {"-": "10:15", "+": "10:45"}
+    assert out["neighbors"]["v2"]["sides"] == {"-": 30, "+": 50}
+    assert "v3" not in out["neighbors"], "wider wings change two numbers"
     assert {"fly~v1-", "fly~v1+", "fly~v2-", "fly~v2+", "fly~v3"} <= seen["arms"]
     assert out["variants"]["v3"]["arm"]["legs"][2] == {
         "name": "long_put", "right": "P", "side": 1,
@@ -342,6 +382,14 @@ def test_a_variant_needing_another_kind_of_history_than_the_run_read_is_refused(
     out = json.loads((own / "variants-fly-2611291200.json").read_text(encoding="utf-8"))
     assert out["refused"]["v1"]["reason"] == "it needs another kind of history than the run read"
     assert out["variants"] == {} and out["tried"] == 0 and "fly~v1" not in seen["arms"]
+
+
+def test_a_result_is_never_replaced(world):
+    tmp, own, seen = world
+    (own / "variants-fly-2611291200.json").write_text("{}", encoding="utf-8")
+    code, said = _run(tmp)
+    assert code == 1 and said["error"] == "variants-fly-2611291200 exists already: a result is never replaced"
+    assert "prepare" not in seen
 
 
 def test_an_edited_batch_replays_nothing(world):

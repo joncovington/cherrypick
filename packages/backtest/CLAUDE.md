@@ -514,31 +514,34 @@ read is counted (`held_out_unreadable`) and the Builder then says "at least".
 
 **The advisor's variants** (`variantgrid.py`, pure; `scripts/variant_replay.py`; #1548). The advisor
 proposes up to five variants of one saved automation as a sealed batch, from a brief that holds no
-figure from any run; this package tests them. `variant_replay.py inputs` prints what the advisor
-builds its brief from: the automation as the Builder run stored it, its schema in words from the
-automations module's own tables (`builderform.tables`), what the grid and the idea search already try, and every variant
-already replayed on the automation with its design-part word only (`variantgrid.verdict`).
-`variant_replay.py run` takes the brief and the batch by path and replays nothing until the batch
-passes `variantgrid.problems`: both still sealed (`core.jsonio.canonical_sha256`), the batch made from
-that brief, both naming this automation, run and split, and the run's own split (`ideafiles.run_split`).
-The brief must also have shown the automation as the run stored it, and the batch must not have been
-replayed on this run before. A variant is the stored automation with only its patchable keys taken
-from the proposal (`arm_of`): its size, caps, group and budget stay the run's. Its legs are read in the
-engine's spelling. A variant is refused, with why, where the module's check refuses it, where it
-needs another kind of history than the run read (same-day, intraday or end-of-day, or another volume
-symbol, `automation_backtest.history_kind`), or where it repeats the base, a grid setting or a
-variant already replayed on this run (`fingerprint`: names, budget and self-naming gates set aside).
-That admission is `variantgrid.admit`, pure, with the module's check and the legs' spelling handed
-in by the script (`exit_grid.refusal`, `arms.internal_legs`). The rest are replayed with the base in
-one pass over the run's span and store (`exit_grid`'s `the_run`, `the_store` and `replay`). They are
-scored by `exitgrid.score`, the grid's own rules, with **every variant already replayed on this run in
-the placebo and the Holm and BH count** (`family`, `<result>/<id>`), so each later batch must beat
-every earlier try; only this batch gets rows. A variant that changes one number or one `HH:MM` time is
-also replayed a step either side (`neighbours`: 15 minutes, or a quarter of the larger of the value
-and its change, at least 1 for a whole number; a step onto the base's own value is the base). It
-must not be a lone peak among them. Neighbours are never candidates or trials, and any other variant
-reads `no_neighbours`. The result, `variants-<automation>-<stamp>.json`, sits beside its run
-(licensed when the run was). It keeps each variant's name, change and hypothesis, every refusal, the
+figure from any run; this package tests them. `variant_replay.py inputs` prints what the advisor builds
+its brief from: the automation as the Builder run stored it, its schema in words from the automations
+module's own tables (`builderform.tables`), what the grid and the idea search already try, and every
+variant already replayed on the automation with its design-part word only (`variantgrid.verdict`).
+`variant_replay.py run` takes the brief and the batch by path and replays nothing until the batch passes
+`variantgrid.problems`: both still sealed (`core.jsonio.canonical_sha256`), the batch made from that
+brief, both naming this automation, run and split, and the run's own split (`ideafiles.run_split`). The
+brief must also have shown the automation as the run stored it, and the batch must not have been
+replayed on this run before. Its shape is checked too, since a seal proves only that nothing was edited:
+the brief's patchable keys are the advisor's, and at most five proposals, each with its own id. A
+variant is the stored automation with only its patchable keys taken from the proposal (`arm_of`): its
+size, caps, group and budget stay the run's. Its legs are read in the engine's spelling. A variant is
+refused, with why, where the module's check refuses it, where it needs another kind of history than the
+run read (same-day, intraday or end-of-day, or another volume symbol,
+`automation_backtest.history_kind`), or where it repeats the base, a grid setting or a variant already
+replayed on this run (`fingerprint`: names, budget and self-naming gates set aside). That admission is
+`variantgrid.admit`, pure, with the module's check and the legs' spelling handed in by the script
+(`exit_grid.refusal`, `arms.internal_legs`). The rest are replayed with the base in one pass over the
+run's span and store (`exit_grid`'s `the_run`, `the_store` and `replay`). They are scored by
+`exitgrid.score`, the grid's own rules, with **every variant already replayed on this run in the placebo
+and the Holm and BH count** (`family`, `<result>/<id>`), so each later batch must beat every earlier
+try; only this batch gets rows. A variant that changes one number or one `HH:MM` time is also replayed a
+step either side (`neighbors`: 15 minutes, or a quarter of the larger of the value and its change, at
+least 1 for a whole number; a step onto the base's own value is the base, and one that is another
+variant of the batch reads that variant's replay). It must not be a lone peak among them. Neighbors are
+never candidates or trials, and any other variant reads `no_neighbours`. The result,
+`variants-<automation>-<stamp>.json`, sits beside its run (licensed when the run was), and never
+replaces one already written. It keeps each variant's name, change and hypothesis, every refusal, the
 batch's hashes and model, and every replay's trades.
 
 **The advisor's specs** (`run-advised`, `advised.py`): the advisor queues `backtest_spec` replies it

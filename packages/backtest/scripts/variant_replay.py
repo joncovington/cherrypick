@@ -10,7 +10,7 @@ that tests what it proposed.
 The rules are `cherrypick.backtest.variantgrid`; this script reads and writes.
 
 - **`inputs`** prints the inputs document the advisor builds its brief from: the automation as the
-  run stored it, the schema in words (`automations.builderform.schema`, the tables the module's own
+  run stored it, the schema in words (`automations.builderform.tables`, the tables the module's own
   check reads), what the settings grid and the idea search already try, and every variant already
   replayed on this automation with its design-part word only (`variantgrid.verdict`). No figure from
   any run is in it; the advisor whitelists it again.
@@ -170,6 +170,9 @@ def cmd_run(args) -> int:
     if not OUT.match(args.out) or not args.out.startswith(f"{PREFIX}{args.name}-"):
         _say({"ok": False, "error": f"--out must be {PREFIX}{args.name}-YYMMDDHHMM"})
         return 1
+    if any((paths.automations_dir(lic) / f"{args.out}.json").exists() for lic in (False, True)):
+        _say({"ok": False, "error": f"{args.out} exists already: a result is never replaced"})
+        return 1
     brief, batch = _read(args.brief), _read(args.batch)
     if brief is None or batch is None:
         _say({"ok": False, "error": "the brief and the batch must be readable JSON"})
@@ -231,7 +234,7 @@ def cmd_run(args) -> int:
         "base_matches_run": eg.matches_run(base_trades, doc) if ran else None,
         "batch": {k: batch.get(k) for k in ("sha256", "brief_sha256", "model", "model_id", "created_at")},
         "variants": got["variants"],
-        "neighbours": got["leaves"],
+        "neighbors": got["leaves"],
         "refused": got["refused"],
         "ideas": batch.get("ideas") or [],
         **searched,
