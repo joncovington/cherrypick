@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import copy
 import statistics
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from cherrypick.core import jsonio, robustness
@@ -211,6 +211,63 @@ def neighbour_id(vid: str, side: str) -> str:
     return f"{vid}{side}"
 
 
+# --------------------------------------------------------------------------- admission
+def admit(
+    brief: Mapping[str, Any],
+    batch: Mapping[str, Any],
+    stored: Mapping[str, Any],
+    name: str,
+    earlier: Sequence[Mapping[str, Any]],
+    *,
+    read_legs: Callable[[dict], list],
+    check: Callable[[dict], str | None],
+) -> dict[str, dict]:
+    """What the replay takes from a batch that passed `problems`. `read_legs` gives an automation's legs
+    in the engine's spelling, and `check` why the module would refuse one or why it needs other
+    history than the run read (both the automations module's knowledge, so the driver hands them in).
+
+    Answers {"variants": {id: {name, diff, hypothesis, arm}}, "refused": {id: {..., reason}},
+    "leaves": {id: {path, base, value, sides}}, "chosen": {arm name: automation}, the base and every
+    replay switched on, and "names": {trades key: arm name}, every replay but the base's}."""
+    base = {**stored, "legs": read_legs(dict(stored))}
+    seen = {fingerprint(base, name): "the automation itself"}
+    for vid, row in exitgrid.variants(base).items():
+        seen.setdefault(fingerprint(row["arm"], row["arm"]["name"]), f"the grid's {vid}")
+    for doc in earlier:
+        for vid, v in (doc.get("variants") or {}).items():
+            seen.setdefault(fingerprint(v["arm"], v["arm"]["name"]), f"{doc.get('name')}'s {vid}")
+    out: dict[str, dict] = {"variants": {}, "refused": {}, "leaves": {}, "names": {}}
+    out["chosen"] = {name: {**stored, "enabled": True}}
+
+    def take(key: str, arm: dict) -> dict:
+        own = exitgrid._own(arm, exitgrid.variant_name(name, key), name)
+        out["chosen"][own["name"]] = {**own, "enabled": True}
+        out["names"][key] = own["name"]
+        return own
+
+    for p in batch.get("proposals") or []:
+        vid = p["id"]
+        about = {"name": p.get("name"), "diff": p.get("diff"), "hypothesis": p.get("hypothesis")}
+        arm = arm_of(stored, brief["patchable"], p.get("arm") or {})
+        arm["legs"] = read_legs(arm)
+        fp = fingerprint(arm, name)
+        why = check(arm) or (f"the same as {seen[fp]}" if fp in seen else None)
+        if why is not None:
+            out["refused"][vid] = {**about, "reason": why}
+            continue
+        seen[fp] = f"this batch's {vid}"
+        out["variants"][vid] = {**about, "arm": take(vid, arm)}
+        sides = {}
+        for side, nb in neighbours(base, arm).items():
+            if check(nb["arm"]) is None:
+                take(neighbour_id(vid, side), nb["arm"])
+                sides[side] = nb["value"]
+        leaf = changed_leaf(base, arm)
+        if leaf is not None:
+            out["leaves"][vid] = {"path": list(leaf[0]), "base": leaf[1], "value": leaf[2], "sides": sides}
+    return out
+
+
 # --------------------------------------------------------------------------- scoring
 def _mean_change(base: Sequence[Mapping], trades: Sequence[Mapping], design: Sequence[str]) -> float | None:
     d = exitgrid.changes(base, trades, design)
@@ -269,30 +326,28 @@ def rules() -> dict:
 def search(
     base: Sequence[Mapping],
     settings: Mapping[str, Sequence[Mapping]],
-    menu: Mapping[str, Mapping],
+    variants: Mapping[str, Mapping],
     leaves: Mapping[str, dict],
     sessions: Sequence[str],
     split: str,
     *,
     earlier: Mapping[str, Mapping[str, float]],
     draws: int = exitgrid.DRAWS,
-    seed: int = exitgrid.SEED,
     tick=None,
 ) -> dict:
     """The batch read over its design sessions with every earlier variant on the run in the count.
-    `menu` maps each variant's id to {"axis", "words"}; `settings` holds its trades and its neighbours'."""
+    `variants` is `admit`'s; `settings` holds each variant's trades and its neighbours'."""
     design = [s for s in sessions if s < split]
     return exitgrid.score(
         base,
         settings,
-        menu,
+        {vid: {"axis": AXIS, "words": v.get("name")} for vid, v in variants.items()},
         sessions,
         split,
         plateau_of=plateau_reader(base, settings, leaves, design),
         rules_doc=rules(),
         family=earlier,
         draws=draws,
-        seed=seed,
         tick=tick,
     )
 

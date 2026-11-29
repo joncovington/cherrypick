@@ -176,6 +176,14 @@ def volume_symbols(arms: dict) -> set[str]:
     return {s for a in arms.values() for s in ens_arms.volume_symbols(a)}
 
 
+def history_kind(arm: dict) -> tuple:
+    """What `prepare` chooses a store and history by, for one automation: same-day, intraday on a later
+    expiry, or end-of-day, and the volume symbols it reads. Two automations with the same kind replay
+    on one store."""
+    one = {"_": {**arm, "enabled": True}}
+    return same_day(one), intraday(one), tuple(sorted(volume_symbols(one)))
+
+
 def check_volume(symbols, start, end, *, inv: dict, min_density: float) -> None:
     """Refuse a run whose declared volume symbols the recorded one-minute bars (`profile-bars`) do not
     cover: a session without them would only count `no_volume`."""

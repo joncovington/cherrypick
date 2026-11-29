@@ -13,6 +13,7 @@ import io
 import json
 import random
 import sys
+import types
 import zlib
 from contextlib import redirect_stdout
 from datetime import date, timedelta
@@ -240,11 +241,7 @@ def world(tmp_path, monkeypatch):
     (tmp_path / "brief.json").write_text(json.dumps(BRIEF), encoding="utf-8")
     (tmp_path / "batch.json").write_text(json.dumps(BATCH), encoding="utf-8")
 
-    class H:
-        pass
-
-    h = H()
-    h.sessions = sessions
+    h = types.SimpleNamespace(sessions=sessions)
     seen = {"arms": set()}
 
     def prepare(chosen, symbol, start, end, named, s, *, min_density):

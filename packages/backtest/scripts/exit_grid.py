@@ -45,14 +45,19 @@ from cherrypick.backtest import exitgrid, ideafiles, licensing, paths, settings 
 JOB = "exit_grid-run"
 
 
+def refusal(arm: dict) -> str | None:
+    """The module's own check of a replayed copy (its group's budget set aside): its first problem."""
+    problems = ens_arms.validate({k: v for k, v in arm.items() if k != "budget"})
+    return problems[0] if problems else None
+
+
 def checked(grid: dict[str, dict]) -> tuple[dict[str, dict], dict[str, str]]:
     """The settings the module's own check accepts, and why each other was left out."""
     kept, refused = {}, {}
     for vid, row in grid.items():
-        arm = {k: v for k, v in row["arm"].items() if k != "budget"}
-        problems = ens_arms.validate(arm)
-        if problems:
-            refused[vid] = problems[0]
+        why = refusal(row["arm"])
+        if why:
+            refused[vid] = why
         else:
             kept[vid] = row
     return kept, refused
@@ -74,10 +79,16 @@ class Stop(Exception):
         self.code = code
 
 
-def the_run(name: str, run: str, split: str, s: dict) -> tuple[dict, bool, dict]:
-    """The Builder run (its document, whether it is licensed, and the automation as it stored it),
-    refused where it is missing, licensed while the licence allows no new work, or `split` is not
-    inside its span."""
+def fail(exc: Stop) -> int:
+    """Print a refusal as the scripts answer one, and give its exit code."""
+    print(json.dumps({"ok": False, "error": str(exc)}))
+    return exc.code
+
+
+def the_run(name: str, run: str, split: str | None, s: dict) -> tuple[dict, bool, dict, str]:
+    """The Builder run (its document, whether it is licensed, the automation as it stored it, and the
+    split), refused where it is missing, licensed while the licence allows no new work, or the split is
+    not inside its span. With no `split`, the run's own (`ideafiles.run_split`)."""
     found = ideafiles._runs_by_name(name).get(run)
     if found is None:
         raise Stop(f"no Builder run {run!r} of {name}")
@@ -87,10 +98,11 @@ def the_run(name: str, run: str, split: str, s: dict) -> tuple[dict, bool, dict]
     base = (doc.get("arms") or {}).get(name)
     if not isinstance(base, dict):
         raise Stop(f"the run does not hold {name} as it ran")
+    split = split or ideafiles.run_split(doc)
     start, end = (doc.get("sessions") or [None, None])[0], (doc.get("sessions") or [None, None])[-1]
-    if not start or not start < split <= end:
+    if not start or not split or not start < split <= end:
         raise Stop(f"the split {split} is not inside the run's span")
-    return doc, licensed, base
+    return doc, licensed, base, split
 
 
 def the_store(name: str, base: dict, doc: dict, s: dict):
@@ -138,10 +150,9 @@ def matches_run(base_trades: list[dict], doc: dict) -> bool:
 def cmd_run(args) -> int:
     s = settings.load(None)
     try:
-        doc, licensed, base = the_run(args.name, args.run, args.split, s)
+        doc, licensed, base, _split = the_run(args.name, args.run, args.split, s)
     except Stop as exc:
-        print(json.dumps({"ok": False, "error": str(exc)}))
-        return exc.code
+        return fail(exc)
     symbol = str(doc["symbol"]).upper()
     start, end = doc["sessions"][0], doc["sessions"][-1]
     grid, refused = checked(exitgrid.variants(base))
@@ -153,8 +164,7 @@ def cmd_run(args) -> int:
     try:
         source, h, sessions, vix_daily, volumes = the_store(args.name, base, doc, s)
     except Stop as exc:
-        print(json.dumps({"ok": False, "error": str(exc)}))
-        return exc.code
+        return fail(exc)
     with progress.Reporter(JOB) as rep:
         by_arm = replay(chosen, h, sessions, vix_daily, volumes, symbol, rep)
         base_trades = by_arm.pop(args.name, [])

@@ -516,7 +516,7 @@ read is counted (`held_out_unreadable`) and the Builder then says "at least".
 proposes up to five variants of one saved automation as a sealed batch, from a brief that holds no
 figure from any run; this package tests them. `variant_replay.py inputs` prints what the advisor
 builds its brief from: the automation as the Builder run stored it, its schema in words from the
-automations module's own tables, what the grid and the idea search already try, and every variant
+automations module's own tables (`builderform.tables`), what the grid and the idea search already try, and every variant
 already replayed on the automation with its design-part word only (`variantgrid.verdict`).
 `variant_replay.py run` takes the brief and the batch by path and replays nothing until the batch
 passes `variantgrid.problems`: both still sealed (`core.jsonio.canonical_sha256`), the batch made from
@@ -526,8 +526,10 @@ replayed on this run before. A variant is the stored automation with only its pa
 from the proposal (`arm_of`): its size, caps, group and budget stay the run's. Its legs are read in the
 engine's spelling. A variant is refused, with why, where the module's check refuses it, where it
 needs another kind of history than the run read (same-day, intraday or end-of-day, or another volume
-symbol), or where it repeats the base, a grid setting or a variant already replayed on this run
-(`fingerprint`: names, budget and self-naming gates set aside). The rest are replayed with the base in
+symbol, `automation_backtest.history_kind`), or where it repeats the base, a grid setting or a
+variant already replayed on this run (`fingerprint`: names, budget and self-naming gates set aside).
+That admission is `variantgrid.admit`, pure, with the module's check and the legs' spelling handed
+in by the script (`exit_grid.refusal`, `arms.internal_legs`). The rest are replayed with the base in
 one pass over the run's span and store (`exit_grid`'s `the_run`, `the_store` and `replay`). They are
 scored by `exitgrid.score`, the grid's own rules, with **every variant already replayed on this run in
 the placebo and the Holm and BH count** (`family`, `<result>/<id>`), so each later batch must beat
