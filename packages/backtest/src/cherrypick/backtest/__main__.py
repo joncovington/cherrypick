@@ -677,9 +677,9 @@ def cmd_variants(args) -> int:
     from . import variantfiles
 
     if args.verb == "declare":
-        out = variantfiles.declare(args.name, args.id or "", args.variant or "")
+        out = variantfiles.declare(args.name, args.id, args.variant)
     else:
-        out = variantfiles.holdout(args.name, args.id or "", args.variant or "", settings.load(args.config))
+        out = variantfiles.holdout(args.name, args.id, args.variant, settings.load(args.config))
     _emit(out)
     return 0 if out.get("ok") else 1
 

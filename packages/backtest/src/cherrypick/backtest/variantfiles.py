@@ -53,40 +53,21 @@ FULL = ("draws", "null_max_median", "rules", "neighbors", "ideas")
 
 
 def _view(doc: dict, licensed: bool, *, rows: bool, idx: dict | None = None) -> dict[str, Any]:
-    declared = {d.get("variant"): d for d in doc.get("declared") or []}
-    uses = doc.get("held_out_uses") or []
-    out: dict[str, Any] = {k: doc.get(k) for k in BRIEF}
-    run_uses = heldout.count(str(doc.get("run") or ""), idx)
+    """The grid's read (`gridfiles.view`), with who proposed the batch and, on each row and refusal,
+    the variant's name, change and hypothesis."""
+    out = gridfiles.view(doc, licensed, key="variant", brief=BRIEF, full=FULL, rows=rows, idx=idx)
     batch = doc.get("batch") or {}
-    out.update(
-        licensed=licensed,
-        model_id=batch.get("model_id"),
-        proposed_at=batch.get("created_at"),
-        refused=len(doc.get("refused") or {}),
-        declared=list(declared),
-        held_out_used=run_uses["total"],
-        held_out_used_here=len(uses),
-        held_out_by_tool=run_uses["by_tool"],
-        held_out_unreadable=run_uses["unreadable"],
-    )
+    refused = doc.get("refused") or {}
+    out.update(model_id=batch.get("model_id"), proposed_at=batch.get("created_at"), refused=len(refused))
     if rows:
-        by_variant = {u.get("variant"): u for u in uses}
         variants = doc.get("variants") or {}
-        out.update({k: doc.get(k) for k in FULL})
         out["refused"] = [
             {"id": vid, **{k: r.get(k) for k in VARIANT_KEYS}, "reason": r.get("reason")}
-            for vid, r in (doc.get("refused") or {}).items()
+            for vid, r in refused.items()
         ]
         out["rows"] = [
-            {
-                **r,
-                **{k: (variants.get(r["id"]) or {}).get(k) for k in VARIANT_KEYS},
-                "declaration": (declared.get(r["id"]) or {}).get("row"),
-                "held_out_read": by_variant.get(r["id"]),
-            }
-            for r in doc.get("rows") or []
+            {**r, **{k: (variants.get(r["id"]) or {}).get(k) for k in VARIANT_KEYS}} for r in out["rows"]
         ]
-        out["held_out_uses"] = uses
     return out
 
 
@@ -115,7 +96,7 @@ def batch_result(name: str, rid: str) -> dict[str, Any]:
 def declare(name: str, rid: str, variant: str, *, now: datetime | None = None) -> dict[str, Any]:
     """Draft the register row of one surviving variant that the held-out part can test, into its result."""
     return gridfiles.declare_item(
-        _find(name, rid), name, rid, variant, key="variant", noun="variant batch",
+        _find(name, rid), name, rid, variant, key="variant",
         draft=variantgrid.declaration, now=now,
     )  # fmt: skip
 
@@ -124,6 +105,4 @@ def holdout(
     name: str, rid: str, variant: str, settings: dict, *, now: datetime | None = None
 ) -> dict[str, Any]:
     """The one held-out test of a declared variant, logged on its result. Refused a second time."""
-    return gridfiles.holdout_item(
-        _find(name, rid), name, rid, variant, settings, key="variant", noun="variant batch", now=now
-    )
+    return gridfiles.holdout_item(_find(name, rid), name, rid, variant, settings, key="variant", now=now)

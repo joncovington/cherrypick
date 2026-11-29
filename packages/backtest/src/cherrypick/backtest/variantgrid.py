@@ -448,11 +448,7 @@ def declaration(result: Mapping[str, Any], vid: str, *, result_path: str) -> dic
             f"one replay of {automation} and its variants over {span[0]}..{span[-1]}, split fixed at "
             f"{result.get('split')} when the Builder run was planned; the search read only sessions before it"
         ),
-        "rule": (
-            f"on the sessions from {result.get('split')}: the mean change's session-bootstrap interval "
-            f"({int(exitgrid.HELD_LEVEL * 100)}% two-sided, seed {exitgrid.SEED}) has its lower bound above "
-            f"zero; fewer than {exitgrid.HELD_MIN} changed sessions = no verdict; tested once"
-        ),
+        "rule": exitgrid.held_out_rule(result.get("split")),
         "mechanism": None,
         "rivals": rivals,
         "advisor_variant": {

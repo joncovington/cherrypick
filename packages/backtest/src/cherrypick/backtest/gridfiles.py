@@ -50,12 +50,19 @@ BRIEF = (
     "holm_survivors", "bh_survivors", "base_matches_run", "generated_at",
 )  # fmt: skip
 FULL = ("draws", "null_max_median", "rules", "grid", "refused")
+#: What a result is called in a refusal, by the key its items are named under.
+NOUNS = {"setting": "settings grid", "variant": "variant batch"}
 
 
-def _view(doc: dict, licensed: bool, *, rows: bool, idx: dict | None = None) -> dict[str, Any]:
-    declared = {d.get("setting"): d for d in doc.get("declared") or []}
+def view(
+    doc: dict, licensed: bool, *, key: str, brief: tuple, full: tuple, rows: bool, idx: dict | None = None
+) -> dict[str, Any]:
+    """A grid's or a variant batch's read, its items named under `key`: the `brief` fields, what is
+    declared and how the run's held-out part was spent; with `rows`, the `full` fields and each row with
+    its declaration and held-out read. Never the trades."""
+    declared = {d.get(key): d for d in doc.get("declared") or []}
     uses = doc.get("held_out_uses") or []
-    out: dict[str, Any] = {k: doc.get(k) for k in BRIEF}
+    out: dict[str, Any] = {k: doc.get(k) for k in brief}
     run_uses = heldout.count(str(doc.get("run") or ""), idx)
     out.update(
         licensed=licensed,
@@ -66,18 +73,22 @@ def _view(doc: dict, licensed: bool, *, rows: bool, idx: dict | None = None) -> 
         held_out_unreadable=run_uses["unreadable"],
     )
     if rows:
-        by_setting = {u.get("setting"): u for u in uses}
-        out.update({k: doc.get(k) for k in FULL})
+        by_item = {u.get(key): u for u in uses}
+        out.update({k: doc.get(k) for k in full})
         out["rows"] = [
             {
                 **r,
                 "declaration": (declared.get(r["id"]) or {}).get("row"),
-                "held_out_read": by_setting.get(r["id"]),
+                "held_out_read": by_item.get(r["id"]),
             }
             for r in doc.get("rows") or []
         ]
         out["held_out_uses"] = uses
     return out
+
+
+def _view(doc: dict, licensed: bool, *, rows: bool, idx: dict | None = None) -> dict[str, Any]:
+    return view(doc, licensed, key="setting", brief=BRIEF, full=FULL, rows=rows, idx=idx)
 
 
 def grids(name: str) -> dict[str, Any]:
@@ -108,14 +119,13 @@ def declare_item(
     item: str,
     *,
     key: str,
-    noun: str,
     draft,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Draft the register row of one surviving item the held-out part can test, into its result: a
     grid's setting or a batch's variant, named under `key` (`draft(doc, item, result_path=...)`)."""
     if found is None:
-        return _err(f"no {noun} {rid!r} for {name}")
+        return _err(f"no {NOUNS[key]} {rid!r} for {name}")
     path, doc, _licensed = found
     row = next((r for r in doc.get("rows") or [] if r.get("id") == item), None)
     if row is None:
@@ -142,13 +152,12 @@ def holdout_item(
     settings: dict,
     *,
     key: str,
-    noun: str,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """The one held-out test of a declared item (`exitgrid.holdout`), logged on its result. Refused a
     second time."""
     if found is None:
-        return _err(f"no {noun} {rid!r} for {name}")
+        return _err(f"no {NOUNS[key]} {rid!r} for {name}")
     path, doc, licensed = found
     if not any(d.get(key) == item for d in doc.get("declared") or []):
         return _err(f"declare the {key} before its held-out test")
@@ -179,7 +188,7 @@ def holdout_item(
 def declare(name: str, rid: str, setting: str, *, now: datetime | None = None) -> dict[str, Any]:
     """Draft the register row of one surviving setting that the held-out part can test, into its result."""
     return declare_item(
-        _find(name, rid), name, rid, setting, key="setting", noun="settings grid", draft=exitgrid.declaration,
+        _find(name, rid), name, rid, setting, key="setting", draft=exitgrid.declaration,
         now=now,
     )  # fmt: skip
 
@@ -188,6 +197,4 @@ def holdout(
     name: str, rid: str, setting: str, settings: dict, *, now: datetime | None = None
 ) -> dict[str, Any]:
     """The one held-out test of a declared setting, logged on its result. Refused a second time."""
-    return holdout_item(
-        _find(name, rid), name, rid, setting, settings, key="setting", noun="settings grid", now=now
-    )
+    return holdout_item(_find(name, rid), name, rid, setting, settings, key="setting", now=now)

@@ -16,20 +16,16 @@ import json
 from pathlib import Path
 from typing import Any
 
-from . import paths
+from . import heldout, paths
 
-#: Result file prefix, its kind, and the key a declared item names itself by.
-KINDS = (("ideas-", "idea", "idea"), ("grid-", "setting", "setting"), ("variants-", "variant", "variant"))
+#: Result file prefix, its kind, and the key a declared item names itself by: every tool whose
+#: held-out uses are counted (`heldout.TOOLS`), the kind being the item's own key.
+KINDS = tuple((prefix, key, key) for prefix, key in heldout.TOOLS.values())
 
 
 def _docs() -> list[tuple[str, str, dict, bool]]:
     out = []
-    seen: set = set()
-    for licensed in (False, True):
-        d = paths.automations_dir(licensed)
-        if not d.is_dir() or d.resolve() in seen:
-            continue
-        seen.add(d.resolve())
+    for licensed, d in paths.automations_dirs():
         for prefix, kind, key in KINDS:
             for p in sorted(d.glob(f"{prefix}*.json")):
                 try:

@@ -51,6 +51,18 @@ def automations_dir(licensed: bool) -> Path:
     return (results_dir() if licensed else data_dir()) / "automations"
 
 
+def automations_dirs() -> list[tuple[bool, Path]]:
+    """The result folders that exist, each once, with whether it is the licensed one: (licensed, folder).
+    The two can be one folder (a test, or a home that points both at one place), read once then."""
+    out, seen = [], set()
+    for licensed in (False, True):
+        folder = automations_dir(licensed)
+        if folder.is_dir() and folder.resolve() not in seen:
+            seen.add(folder.resolve())
+            out.append((licensed, folder))
+    return out
+
+
 def results_db() -> Path:
     return results_dir() / "backtest.db"
 

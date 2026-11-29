@@ -34,12 +34,7 @@ def index() -> dict[str, Any]:
     """Every held-out use by run (oldest first), and how many result files could not be read."""
     by_run: dict[str, list[dict[str, Any]]] = {}
     unreadable = 0
-    seen: set = set()
-    for licensed in (False, True):
-        d = paths.automations_dir(licensed)
-        if not d.is_dir() or d.resolve() in seen:
-            continue
-        seen.add(d.resolve())
+    for _licensed, d in paths.automations_dirs():
         for tool, (prefix, subject) in TOOLS.items():
             for p in sorted(d.glob(f"{prefix}*.json")):
                 try:

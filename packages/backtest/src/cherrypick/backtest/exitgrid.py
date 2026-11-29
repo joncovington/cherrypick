@@ -497,6 +497,15 @@ def holdout(
     return {**out, "ci": [round(ci[0], 2), round(ci[1], 2)], "verdict": "passed" if ci[0] > 0 else "failed"}
 
 
+def held_out_rule(split: str | None) -> str:
+    """The one held-out test's rule in a register row's words, as `holdout` applies it."""
+    return (
+        f"on the sessions from {split}: the mean change's session-bootstrap interval "
+        f"({int(HELD_LEVEL * 100)}% two-sided, seed {SEED}) has its lower bound above zero; fewer than "
+        f"{HELD_MIN} changed sessions = no verdict; tested once"
+    )
+
+
 def declaration(result: Mapping, setting: str, *, result_path: str) -> dict:
     """A register row drafted from one surviving setting, its split already fixed. No figures: the id,
     the study and the mechanism are the declarer's to write."""
@@ -523,11 +532,7 @@ def declaration(result: Mapping, setting: str, *, result_path: str) -> dict:
             f"split fixed at {result.get('split')} when the grid was queued; the search read only sessions "
             "before it"
         ),
-        "rule": (
-            f"on the sessions from {result.get('split')}: the mean change's session-bootstrap interval "
-            f"({int(HELD_LEVEL * 100)}% two-sided, seed {SEED}) has its lower bound above zero; fewer than "
-            f"{HELD_MIN} changed sessions = no verdict; tested once"
-        ),
+        "rule": held_out_rule(result.get("split")),
         "mechanism": None,
         "rivals": [
             {
