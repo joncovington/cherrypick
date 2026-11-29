@@ -339,6 +339,17 @@ alone):
     alone. Declare and the held-out test send the name, the grid's id (`GRID`) and one setting's id
     (`SETTING_ID`), checked by shape, and read the grid first, so a withheld licensed grid is never
     declared from or spent. A grid's read serves its rows, never its trades.
+  - **The Builder's variants queue, declare and test the same way; they write no config**
+    (`/api/automations/builder/variants` and `/variant-batches`, configcli `automation_variants` and
+    `automation_variant_batches`; `/variant-batch`, `/variant-declare`, `/variant-holdout`,
+    `BuilderVariants.tsx`, #1548). Suggest variants sends the name alone: the orchestrator queues the
+    model's call and the replay after it, with the model's name from the advisor's config, and refuses
+    without the `claude` capability (the button says so while the capability is known to be off).
+    Declare and the held-out test send the name, the batch's id (`VARIANT_BATCH`) and one variant's id
+    (`VARIANT_ID`, `v1`..), checked by shape, and read the batch first, so a withheld licensed batch is
+    never declared from or spent. A batch's read serves each variant's name, change and the model's
+    hypothesis with the grid's scores, its refusals and its ideas, never a trade or a variant's
+    automation. The page says a held-out pass is a reason to paper-test, never a verdict.
   - **Adding an underlying to the full set queues fetches; it writes no config**
     (`/api/automations/builder/fullset-plan`, configcli `fullset_plan`, a dry run, counts only; and
     `/api/automations/builder/fullset-add`, configcli `fullset_add`, behind the CSRF token). Offered

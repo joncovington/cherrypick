@@ -644,7 +644,7 @@ export function Workspace({
               </div>
               <GridsPanel name={mode.name} />
             </div>
-            <div className="builder-section">
+            <div className="builder-section b-variants">
               <div className="builder-run-section-head">
                 <h4>Variants · changes a model proposes</h4>
                 <CardHelpButton cardTitle="Variants" help={SECTION_HELP["variants"]!} />
