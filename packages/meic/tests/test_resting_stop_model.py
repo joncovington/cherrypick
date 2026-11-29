@@ -90,7 +90,7 @@ def test_the_limit_is_capped_at_the_wing():
     arm = {**_params(MODERATE), "stop_resting": True, "stop_resting_fill": "trigger"}
     d = paper.evaluate_open_trade(trade, _quotes(9.80, 9.95, 0.10, 0.20), arm, force_close=False)
     assert d["action"] == "stop_put" and d["put_exit_price"] == pytest.approx(9.72), "inside the 10.00 cap"
-    # An ask of 10.20 is past the 10-wide cap: the order could not have filled, so it pays the ask,
-    # where an uncapped 10.69 limit would have filled it at the trigger.
+    # An ask of 10.20 is past the 10-wide cap: the order could not have filled, so the chase pays
+    # what the spread can be worth at most, the wing, never a quote above it.
     d = paper.evaluate_open_trade(trade, _quotes(10.10, 10.30, 0.10, 0.20), arm, force_close=False)
-    assert d["action"] == "stop_put" and d["put_exit_price"] == pytest.approx(10.20)
+    assert d["action"] == "stop_put" and d["put_exit_price"] == pytest.approx(10.00)
