@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useModalDialog } from "../../lib/useModalDialog";
 import { useQueryClient } from "@tanstack/react-query";
@@ -172,17 +172,24 @@ const Frame = createContext<FrameValue | null>(null);
 function SheetFrame({ onClose, held = false, children }: { onClose: () => void; held?: boolean; children: React.ReactNode }) {
   const labelId = useId();
   const box = useRef<HTMLDivElement>(null);
+  // The guard reads a ref, set while the content's hold commits, so an Esc right after the click that
+  // started the request already finds it held; the state only drives aria-busy.
+  const holding = useRef(false);
   const [inner, setInner] = useState(false);
+  const hold = useCallback((h: boolean) => {
+    holding.current = h;
+    setInner(h);
+  }, []);
   const busy = held || inner;
   const close = () => {
-    if (!busy) onClose();
+    if (!held && !holding.current) onClose();
   };
   useModalDialog(box, close);
   const frame = (
     <div className="live-arm-wrap">
       <button type="button" className="live-arm-scrim" aria-label="Close" tabIndex={-1} onClick={close} />
       <div ref={box} className="live-arm-box" role="dialog" aria-modal="true" aria-labelledby={labelId} aria-busy={busy ? true : undefined} tabIndex={-1}>
-        <Frame.Provider value={{ labelId, box, hold: setInner }}>{children}</Frame.Provider>
+        <Frame.Provider value={{ labelId, box, hold }}>{children}</Frame.Provider>
       </div>
     </div>
   );
@@ -209,11 +216,14 @@ function Sheet(props: SheetProps) {
  */
 function SheetContent({ title, kick, sub, held = false, children, foot }: SheetProps) {
   const { labelId, box, hold } = useContext(Frame)!;
-  useEffect(() => {
-    const lost = document.activeElement === null || document.activeElement === document.body;
+  // On mount, and when a request starts or ends: the button that was pressed is disabled while it is
+  // in flight, which drops focus out of the box.
+  useLayoutEffect(() => {
+    const a = document.activeElement;
+    const lost = a === null || a === document.body || a.matches(":disabled");
     if (lost) box.current?.focus({ preventScroll: true });
-  }, [box]);
-  useEffect(() => {
+  }, [box, held]);
+  useLayoutEffect(() => {
     hold(held);
     return () => hold(false);
   }, [hold, held]);
