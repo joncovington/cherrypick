@@ -283,7 +283,8 @@ eg = vr.eg
 def world(tmp_path, monkeypatch):
     own = tmp_path / "own"
     own.mkdir()
-    monkeypatch.setattr(paths, "automations_dir", lambda licensed: own)
+    (tmp_path / "licensed").mkdir(exist_ok=True)
+    monkeypatch.setattr(paths, "automations_dir", lambda licensed: tmp_path / "licensed" if licensed else own)
     sessions = _sessions()
     run_trades = [{"arm": "fly", "session": s, "net": {"verdict": 1.0}} for s in sessions]
     doc = {"name": RUN, "symbol": "SPX", "source": "x", "sessions": [sessions[0], sessions[-1]],

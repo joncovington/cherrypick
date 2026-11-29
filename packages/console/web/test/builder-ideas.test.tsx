@@ -57,7 +57,7 @@ function search(rows: IdeaRow[]): IdeaSearch {
     declared: rows.filter((r) => r.declaration).map((r) => r.id),
     held_out_used: rows.filter((r) => r.held_out_read).length,
     held_out_used_here: rows.filter((r) => r.held_out_read).length,
-    held_out_by_tool: { ideas: rows.filter((r) => r.held_out_read).length, grid: 0 },
+    held_out_by_tool: { ideas: rows.filter((r) => r.held_out_read).length, grid: 0, variants: 0 },
     held_out_unreadable: 0,
     draws: 2000,
     null_min_median: -3.1,
@@ -95,7 +95,7 @@ describe("the idea search view", () => {
   it("counts the held-out part's uses on the whole run, this search's among them, and says when it is a floor", () => {
     const spent = { ...search([row()]), held_out_used: 3, held_out_used_here: 1 };
     expect(html(<IdeaSearchView search={spent} />)).toContain(
-      "this run&#x27;s held-out part has been used 3× by its searches and grids, 1 by this search",
+      "this run&#x27;s held-out part has been used 3× by its searches, grids and variant batches, 1 by this search",
     );
     const floor = html(<IdeaSearchView search={{ ...spent, held_out_unreadable: 1 }} />);
     expect(floor).toContain("has been used at least 3×");

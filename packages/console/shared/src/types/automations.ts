@@ -13,6 +13,13 @@ import type { RegimeCuts } from "./regimeCuts.js";
  * reads them and re-derives only the running sums a curve and a drawdown are made of.
  */
 
+/** How often a Builder run's one held-out part was used, by the tool that used it. */
+export interface HeldOutByTool {
+  ideas: number;
+  grid: number;
+  variants: number;
+}
+
 /** One leg of a structure: +1 bought, -1 sold. */
 export interface AutomationsLeg {
   role: string;
@@ -679,7 +686,7 @@ export interface IdeaSearchBrief {
   held_out_used: number;
   /** How often this result spent it. */
   held_out_used_here: number;
-  held_out_by_tool: { ideas: number; grid: number };
+  held_out_by_tool: HeldOutByTool;
   /** Result files that could not be read; while above 0 the count is a floor. */
   held_out_unreadable: number;
 }
@@ -775,7 +782,7 @@ export interface GridBrief {
   held_out_used: number;
   /** How often this result spent it. */
   held_out_used_here: number;
-  held_out_by_tool: { ideas: number; grid: number };
+  held_out_by_tool: HeldOutByTool;
   /** Result files that could not be read; while above 0 the count is a floor. */
   held_out_unreadable: number;
 }

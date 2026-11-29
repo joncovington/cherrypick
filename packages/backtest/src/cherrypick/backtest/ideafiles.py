@@ -110,10 +110,7 @@ def named_results(prefix: str, name: str) -> list[tuple[Path, dict, bool]]:
     first: (path, document, licensed). The idea search's, the grid's and the variants' alike."""
     pattern = re.compile(re.escape(f"{prefix}{name}-") + r"\d{10}\.json$")
     out = []
-    for licensed in (False, True):
-        d = paths.automations_dir(licensed)
-        if not d.is_dir():
-            continue
+    for licensed, d in paths.automations_dirs():
         for p in sorted(d.glob(f"{prefix}*.json")):
             if not pattern.fullmatch(p.name):
                 continue

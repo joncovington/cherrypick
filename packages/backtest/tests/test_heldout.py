@@ -28,7 +28,7 @@ def test_a_grid_test_is_counted_on_the_idea_searches_of_the_same_run(stored):  #
 
     same = ideafiles.search_result("fly", "ideas-fly-2611180900")
     assert same["held_out_used"] == 1 and same["held_out_used_here"] == 0
-    assert same["held_out_by_tool"] == {"ideas": 0, "grid": 1}
+    assert same["held_out_by_tool"] == {"ideas": 0, "grid": 1, "variants": 0}
     other = ideafiles.search_result("fly", "ideas-fly-2611180930")
     assert other["held_out_used"] == 0, "another run's held-out part is its own"
 
@@ -45,7 +45,11 @@ def test_an_idea_test_is_counted_on_the_grid_and_in_its_own_answer(stored):  # n
 
 
 def test_a_run_nobody_tested_reads_zero_and_an_unreadable_result_is_counted_as_such(stored):  # noqa: F811
-    assert heldout.count(RUN) == {"total": 0, "by_tool": {"ideas": 0, "grid": 0}, "unreadable": 0}
+    assert heldout.count(RUN) == {
+        "total": 0,
+        "by_tool": {"ideas": 0, "grid": 0, "variants": 0},
+        "unreadable": 0,
+    }
     (stored / "ideas-fly-2611180800.json").write_text("{not json", encoding="utf-8")
     assert heldout.count(RUN)["unreadable"] == 1, "a result it cannot read makes the count a floor"
     assert gridfiles.grid_result("fly", GRID)["held_out_unreadable"] == 1

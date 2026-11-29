@@ -397,3 +397,66 @@ def verdict(result: Mapping[str, Any], vid: str) -> str:
     if row is None or not row.get("scored"):
         return "untested"
     return "survived" if row.get("survives") else "failed"
+
+
+def declaration(result: Mapping[str, Any], vid: str, *, result_path: str) -> dict:
+    """A register row drafted from one surviving variant, its split already fixed. No figures: the id,
+    the study and the mechanism are the declarer's to write. The model's hypothesis is kept as what was
+    proposed, never as the mechanism, which a person writes after reading why it might hold."""
+    row = next((r for r in result.get("rows") or [] if r.get("id") == vid), None)
+    variant = (result.get("variants") or {}).get(vid)
+    if row is None or variant is None:
+        raise ValueError(f"no variant {vid!r} in this result")
+    span = result.get("sessions") or [None, None]
+    automation = result.get("automation")
+    batch = result.get("batch") or {}
+    plateau = (row.get("plateau") or {}).get("verdict")
+    rivals = [
+        {
+            "explanation": "chance: the best of every variant tried on this run",
+            "check": f"beat the best random change of {result.get('tried')} variants tried on this run in "
+            "the design part, every earlier batch's included, and the held-out sessions were never read "
+            "by the search",
+        },
+        {
+            "explanation": "hindsight: the model knew how such trades went",
+            "check": "the brief held the automation's rules and no figure from any run, and the variant was "
+            "sealed before the replay",
+        },
+    ]
+    if plateau == "plateau":
+        rivals.append(
+            {
+                "explanation": "a lone peak at the value it chose",
+                "check": "the replays a step either side agreed (plateau) in the design part",
+            }
+        )
+    return {
+        "id": None,
+        "study": None,
+        "title": f"{automation}: {variant.get('name')}",
+        "status": "declared",
+        "legacy": False,
+        "setup": automation,
+        "side": "variant",
+        "structure": "advisor variant of the automation",
+        "window": "held-out sessions of one replay of the automation and its variants",
+        "measure": f"per session, the net with {variant.get('name')} less the automation's own, every "
+        "session replayed",
+        "expected": "positive: the variant raises the net",
+        "sample": (
+            f"one replay of {automation} and its variants over {span[0]}..{span[-1]}, split fixed at "
+            f"{result.get('split')} when the Builder run was planned; the search read only sessions before it"
+        ),
+        "rule": exitgrid.held_out_rule(result.get("split")),
+        "mechanism": None,
+        "rivals": rivals,
+        "advisor_variant": {
+            "result": result_path,
+            "variant": vid,
+            "split": result.get("split"),
+            "change": copy.deepcopy(variant.get("diff")),
+            "proposed": variant.get("hypothesis"),
+            "model_id": batch.get("model_id"),
+        },
+    }

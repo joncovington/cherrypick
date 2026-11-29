@@ -504,12 +504,12 @@ every setting's trades over the whole span; its reads (`read settings-grids`, `r
 never serve them, and only `grid holdout` reads a declared setting's later sessions, once, logged in
 `held_out_uses`.
 
-**One held-out part per run** (`heldout.py`, pure). Every idea search and grid on a run takes the
-same split from `ideas plan`, so the run's later sessions are one part, spent by all of them. Each
-result's read says how often in all (`held_out_used`, counted from every result naming that run
-across both tools, `held_out_by_tool`) and how often by that result (`held_out_used_here`); each
-held-out test answers with the run's total (`run_uses`). Nothing is stored for it: the count is read
-from the results' own `held_out_uses`, once per listing (`heldout.index`). A result file it cannot
+**One held-out part per run** (`heldout.py`, pure). Every idea search, grid and variant batch on a run
+takes the same split (`ideafiles.run_split`), so the run's later sessions are one part, spent by all of
+them. Each result's read says how often in all (`held_out_used`, counted from every result naming that
+run across the three tools, `held_out_by_tool`) and how often by that result (`held_out_used_here`);
+each held-out test answers with the run's total (`run_uses`). Nothing is stored for it: the count is
+read from the results' own `held_out_uses`, once per listing (`heldout.index`). A result file it cannot
 read is counted (`held_out_unreadable`) and the Builder then says "at least".
 
 **The advisor's variants** (`variantgrid.py`, pure; `scripts/variant_replay.py`; #1548). The advisor
@@ -542,7 +542,16 @@ variant of the batch reads that variant's replay). It must not be a lone peak am
 never candidates or trials, and any other variant reads `no_neighbours`. The result,
 `variants-<automation>-<stamp>.json`, sits beside its run (licensed when the run was), and never
 replaces one already written. It keeps each variant's name, change and hypothesis, every refusal, the
-batch's hashes and model, and every replay's trades.
+batch's hashes and model, and every replay's trades. Its reads (`read variant-batches`, `read
+variant-batch`; `variantfiles.py`) serve the rows with each variant's name, change and hypothesis, its
+refusals and the batch's ideas, never a trade or a variant's automation. `variants declare` drafts a
+surviving, testable variant's register row into the result (`variantgrid.declaration`: `setup` the
+automation, `side` `variant`, no figures, the model's hypothesis kept as what was proposed and never as
+the mechanism), and `variants holdout` reads its later sessions once by the grid's own rule
+(`exitgrid.holdout`), logged in `held_out_uses` and counted in the run's shared part; both are the
+grid's own code (`gridfiles.declare_item`, `holdout_item`). `read declared` lists a declared variant
+beside the ideas and settings. A held-out pass is a reason to try the variant in paper, saved as an
+automation and switched off, never a verdict.
 
 **The advisor's specs** (`run-advised`, `advised.py`): the advisor queues `backtest_spec` replies it
 admitted against flies' own advice bounds (off until `advisor.backtest_proposals`); this reads the

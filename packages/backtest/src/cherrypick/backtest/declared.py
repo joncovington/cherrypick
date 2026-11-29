@@ -1,6 +1,7 @@
-"""Every declared idea and setting, with its one held-out test or none yet: `read declared`.
+"""Every declared idea, setting and variant, with its one held-out test or none yet: `read declared`.
 
-The idea search (`ideafiles`) and the settings grid (`gridfiles`) each let a person declare a
+The idea search (`ideafiles`), the settings grid (`gridfiles`) and the advisor's variants
+(`variantfiles`) each let a person declare a
 surviving item, which drafts its register row into the result, and then spend the run's held-out
 sessions on it once. This lists every declared item across every automation's results, for
 `core.changes`, which reads one waiting on its test as `waiting` and one tested as `closed` with its
@@ -15,18 +16,16 @@ import json
 from pathlib import Path
 from typing import Any
 
-from . import paths
+from . import heldout, paths
 
-#: Result file prefix, its kind, and the key a declared item names itself by.
-KINDS = (("ideas-", "idea", "idea"), ("grid-", "setting", "setting"))
+#: Result file prefix, its kind, and the key a declared item names itself by: every tool whose
+#: held-out uses are counted (`heldout.TOOLS`), the kind being the item's own key.
+KINDS = tuple((prefix, key, key) for prefix, key in heldout.TOOLS.values())
 
 
 def _docs() -> list[tuple[str, str, dict, bool]]:
     out = []
-    for licensed in (False, True):
-        d = paths.automations_dir(licensed)
-        if not d.is_dir():
-            continue
+    for licensed, d in paths.automations_dirs():
         for prefix, kind, key in KINDS:
             for p in sorted(d.glob(f"{prefix}*.json")):
                 try:

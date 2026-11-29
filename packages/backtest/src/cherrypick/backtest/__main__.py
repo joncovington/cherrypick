@@ -594,6 +594,16 @@ def cmd_read(args) -> int:
         )
         _emit(out)
         return 0 if out.get("ok") else 1
+    if args.what in ("variant-batches", "variant-batch"):
+        from . import variantfiles
+
+        out = (
+            variantfiles.batches(args.name or "")
+            if args.what == "variant-batches"
+            else variantfiles.batch_result(args.name or "", args.id or "")
+        )
+        _emit(out)
+        return 0 if out.get("ok") else 1
     if args.what == "fullset":
         from . import fullsetprogress, paths
 
@@ -656,6 +666,20 @@ def cmd_grid(args) -> int:
         out = gridfiles.declare(args.name, args.id or "", args.setting or "")
     else:
         out = gridfiles.holdout(args.name, args.id or "", args.setting or "", settings.load(args.config))
+    _emit(out)
+    return 0 if out.get("ok") else 1
+
+
+def cmd_variants(args) -> int:
+    """The advisor's variants' two verbs: `declare` (draft one surviving variant's register row into its
+    result) and `holdout` (that variant's one held-out test, logged on the result). JSON on stdout. The
+    replay is `scripts/variant_replay.py`, which needs the automations engine."""
+    from . import variantfiles
+
+    if args.verb == "declare":
+        out = variantfiles.declare(args.name, args.id, args.variant)
+    else:
+        out = variantfiles.holdout(args.name, args.id, args.variant, settings.load(args.config))
     _emit(out)
     return 0 if out.get("ok") else 1
 
@@ -839,7 +863,8 @@ def main(argv: list[str] | None = None) -> int:
             "overview", "run", "trades", "path", "stores", "summaries", "signals", "signal",
             "automation-runs", "automation-run", "automation-reference", "automation-reading", "fullset",
             "portfolio-sources", "idea-searches", "idea-search", "settings-grids", "settings-grid",
-            "declared", "arm-reading", "group-budget", "automation-readings",
+            "declared", "arm-reading", "group-budget", "automation-readings", "variant-batches",
+            "variant-batch",
         ),
     )  # fmt: skip
     rd.add_argument(
@@ -853,15 +878,15 @@ def main(argv: list[str] | None = None) -> int:
         "--name",
         default=None,
         help="with `signal`: the signal study's name; with `automation-runs`, `automation-run`, "
-        "`automation-reference`, `automation-reading`, `idea-searches`, `idea-search`, `settings-grids` "
-        "or `settings-grid`: the automation; with `declared`, only that automation's; with `arm-reading`, "
-        "the module's paper arm",
+        "`automation-reference`, `automation-reading`, `idea-searches`, `idea-search`, `settings-grids`, "
+        "`settings-grid`, `variant-batches` or `variant-batch`: the automation; with `declared`, only that "
+        "automation's; with `arm-reading`, the module's paper arm",
     )
     rd.add_argument(
         "--id",
         default=None,
         help="with `run`, `trades` or `path`: the run id; with `automation-run`, `automation-reference`, "
-        "`automation-reading`, `idea-search` or `settings-grid`: the result's name",
+        "`automation-reading`, `idea-search`, `settings-grid` or `variant-batch`: the result's name",
     )
     rd.add_argument("--arm", default=None, help="with `trades` or `path`: the arm")
     rd.add_argument(
@@ -910,6 +935,12 @@ def main(argv: list[str] | None = None) -> int:
     gx.add_argument("--id", default=None, help="with `declare` or `holdout`: the grid result's name")
     gx.add_argument("--setting", default=None, help="with `declare` or `holdout`: the setting's id there")
     gx.set_defaults(fn=cmd_grid)
+    vx = sub.add_parser("variants", help="the advisor's variants: declare one, its one held-out test")
+    vx.add_argument("verb", choices=("declare", "holdout"))
+    vx.add_argument("--name", required=True, help="the saved automation")
+    vx.add_argument("--id", required=True, help="the variant batch's result name")
+    vx.add_argument("--variant", required=True, help="the variant's id in that result")
+    vx.set_defaults(fn=cmd_variants)
     sub.add_parser(
         "inventory", help="count every store changed since its last count (the Data tab's numbers)"
     ).set_defaults(fn=cmd_inventory)
