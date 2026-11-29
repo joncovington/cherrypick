@@ -28,7 +28,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from advisor_checkpoint import CREATE_NO_WINDOW, TOOL_FENCE  # noqa: E402 -- the one shared fence
+import _common  # noqa: E402 -- the one shared fence
 from cherrypick.core import calendar as _cal  # noqa: E402
 from cherrypick.core import home as _home  # noqa: E402
 from cherrypick.core import live as _live  # noqa: E402
@@ -36,6 +36,9 @@ from cherrypick.core.db import connect_ro  # noqa: E402
 from cherrypick.flies import intraday_advice  # noqa: E402
 from cherrypick.flies.cli import load_config  # noqa: E402
 from cherrypick.flies.clock import ET  # noqa: E402
+
+CREATE_NO_WINDOW = _common.CREATE_NO_WINDOW
+TOOL_FENCE = _common.tool_fence([])
 
 PROMPT = """You review a 0DTE SPX butterfly book during the session. The JSON on stdin is everything
 you have: SPX candles and price action since the open, GEX (net gamma, zero gamma, the walls, now and

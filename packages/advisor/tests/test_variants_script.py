@@ -150,6 +150,24 @@ def test_the_inputs_join_the_register_rows_and_a_register_that_cannot_be_read_st
     assert module._inputs("fly", INPUTS["run"]) == (None, "register-rows timed out after 300s")
     answers["variant_replay inputs"] = ({"ok": False, "error": "the licence does not allow new work"}, None)
     assert module._inputs("fly", INPUTS["run"]) == (None, "the licence does not allow new work")
+    answers["variant_replay inputs"] = ({}, None)
+    assert module._inputs("fly", INPUTS["run"]) == (
+        None,
+        "variant_replay inputs gave no inputs for this automation and run",
+    ), "an empty answer is not inputs"
+
+
+def test_a_command_that_dies_saying_nothing_is_a_failure_not_an_empty_answer():
+    common = _module()._common
+    argv = [sys.executable, "-c", "import sys; sys.stderr.write('boom'); sys.exit(3)"]
+    doc, error = common.run_json(argv, label="x", timeout=60)
+    assert doc is None and error.startswith("x exited 3") and "boom" in error
+    refused = [
+        sys.executable,
+        "-c",
+        "import json, sys; print(json.dumps({'ok': False, 'error': 'no'})); sys.exit(1)",
+    ]
+    assert common.run_json(refused, label="x", timeout=60) == ({"ok": False, "error": "no"}, None)
 
 
 def test_the_model_gets_the_brief_and_no_tools(script, tmp_home, tmp_path, monkeypatch):

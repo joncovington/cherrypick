@@ -84,6 +84,8 @@ def _inputs(name: str, run: str) -> tuple[dict | None, str | None]:
     )
     if error or doc is None or doc.get("ok") is False:
         return None, error or (doc or {}).get("error") or "variant_replay inputs failed"
+    if doc.get("automation") != name or doc.get("run") != run or not isinstance(doc.get("arm"), dict):
+        return None, "variant_replay inputs gave no inputs for this automation and run"
     register, error = _common.run_json(
         [sys.executable, str(ORCHESTRATOR), "register-rows", "--setup", name],
         label="register-rows",
@@ -109,11 +111,11 @@ def _attempt(args, stamp: str, inputs: dict, tmp: Path) -> dict:
     inputs_path = tmp / "inputs.json"
     inputs_path.write_text(json.dumps(inputs), encoding="utf-8")
     built, error = _advisor("variant-brief", "--inputs", str(inputs_path), "--stamp", stamp)
-    if error:
-        return {"error": error}
+    if error or not built.get("brief"):
+        return {"error": error or "advisor variant-brief named no brief"}
     out["brief"] = built["brief"]
     try:
-        brief_text = Path(built["brief"]).read_text(encoding="utf-8")
+        brief_text = Path(out["brief"]).read_text(encoding="utf-8")
     except OSError as exc:
         return {**out, "error": f"brief unreadable: {type(exc).__name__}: {exc}"}
     reply, model_id, error = _common.run_claude_json(
@@ -147,7 +149,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--stamp", default=None, help="YYMMDDHHMM naming the batch; default now (ET)")
     ap.add_argument("--model", default=None, help="model name; comes from config, never from code")
     ap.add_argument("--timeout", type=int, default=TIMEOUT_SECONDS)
-    ap.add_argument("--dry-run", action="store_true", help="print the inputs and the prompt; write nothing")
+    ap.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="read the inputs, print them and the prompt, write nothing and ask no model",
+    )
     args = ap.parse_args(argv)
     stamp = args.stamp or datetime.now(ET).strftime("%y%m%d%H%M")
     result: dict = {"ok": True, "automation": args.name, "run": args.run, "stamp": stamp, "model": args.model}

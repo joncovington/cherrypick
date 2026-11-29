@@ -93,6 +93,8 @@ def run_json(argv: list[str], *, label: str, timeout: int) -> tuple[dict | None,
     proc, error = _spawn(argv, label=label, timeout=timeout)
     if error:
         return None, error
+    if proc.returncode != 0 and not (proc.stdout or "").strip():
+        return None, f"{label} exited {proc.returncode}: {(proc.stderr or '')[-500:]}"
     try:
         doc = json.loads(proc.stdout or "{}")
     except ValueError:
