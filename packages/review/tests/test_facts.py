@@ -565,6 +565,79 @@ def test_the_carried_block_follows_the_ledger_when_it_is_corrected(store, tmp_pa
     assert carried == {"positions": 2, "capital_at_risk": 551.0, "capital_unknown": 0}
 
 
+def test_reconcile_finds_a_carried_count_the_ledger_does_not_hold_and_a_rebuild_repairs_it(
+    store, tmp_path, monkeypatch
+):
+    """#1042: the reconcile never looked at `carried_overnight`, so the 11-13 rebuilds that turned carried
+    positions into 0 passed it, and so did 53 older sets an earlier rebuild had zeroed. The totals here
+    agree; only the carried count is wrong, and the check names it."""
+    db = _earnings_book(tmp_path, monkeypatch)
+    absent = tmp_path / "no-such-ledger.db"  # the rebuild reads every module; the rest are not found
+    monkeypatch.setattr(
+        facts._paths,
+        "module_db",
+        lambda module, filename="paper_trades.db": db if module == "earnings" else absent,
+    )
+    monkeypatch.setattr(render, "write", lambda session: None)
+    facts.write(facts.build("2026-10-23", status=facts.STATUS_FINAL, modules=["earnings"]))
+    assert reconcile.check_session("2026-10-23")["ok"] is True
+
+    stored = facts.read("2026-10-23")
+    stored["modules"]["earnings"]["carried_overnight"] = {"positions": 0, "capital_at_risk": None}
+    facts.write(stored)
+    got = reconcile.check_session("2026-10-23")
+    assert got["mismatches"] == [
+        {"module": "earnings", "field": "carried", "fact_set": 0, "ledger": 1, "delta": -1.0}
+    ]
+
+    fixed = reconcile.run(today="2026-10-30", rebuild=True)
+    assert fixed["ok"] is True and fixed["rebuilt"] == [{"session": "2026-10-23", "ok": True}]
+    assert facts.read("2026-10-23")["modules"]["earnings"]["carried_overnight"]["positions"] == 1
+
+
+def test_a_set_written_before_the_carried_block_is_unchecked_on_it(store, tmp_path, monkeypatch):
+    _earnings_book(tmp_path, monkeypatch)
+    built = facts.build("2026-10-23", status=facts.STATUS_FINAL, modules=["earnings"])
+    del built["modules"]["earnings"]["carried_overnight"]
+    facts.write(built)
+    assert reconcile.check_session("2026-10-23")["ok"] is True
+
+
+def test_the_carried_count_is_its_own_sql_on_a_session_table(tmp_path, monkeypatch):
+    """The table schemas' route: entered on the session, not cancelled, and exited later or not yet. A
+    row settled on the session, one entered the day before, a cancelled entry and a closed row that
+    never recorded its exit session are not carried."""
+    db = tmp_path / "paper_trades.db"
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "CREATE TABLE weeklyput_positions (status TEXT, entry_session TEXT, settle_session TEXT,"
+        " gross_pnl REAL, fees REAL, settlement REAL, slippage REAL,"
+        " arm TEXT, symbol TEXT, strike REAL, quantity INTEGER)"
+    )
+    conn.executemany(
+        "INSERT INTO weeklyput_positions VALUES (?, ?, ?, 0, 0, 0, 0, 'unhedged', 'SPY', 600, 1)",
+        [
+            ("closed", "2026-10-23", "2026-10-30"),  # held past the close, settled since
+            ("open", "2026-10-23", None),  # held and still open
+            ("closed", "2026-10-23", "2026-10-23"),  # gone by the close
+            ("open", "2026-10-22", None),  # carried by the 22nd, not the 23rd
+            ("cancelled", "2026-10-23", None),  # never a position
+            ("closed", "2026-10-23", None),  # closed with no exit session: cannot be placed
+        ],
+    )
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(reconcile._paths, "module_db", lambda module, filename="paper_trades.db": db)
+    assert reconcile._independent_totals("weeklyput", "2026-10-23")["carried"] == 2
+    # The same answer as the as-of reader the fact set uses, by a different route.
+    ro = _ledgers.connect_ro(db)
+    try:
+        held = [r for r in _ledgers.OPEN_AS_OF_READERS["weeklyput_put"](ro, "2026-10-23")]
+    finally:
+        ro.close()
+    assert len([r for r in held if r["session"] == "2026-10-23"]) == 2
+
+
 def test_reconcile_says_so_when_there_is_no_fact_set(store):
     assert reconcile.check_session("1999-01-01")["ok"] is False
 

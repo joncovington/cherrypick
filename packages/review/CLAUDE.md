@@ -101,7 +101,9 @@ merely failing. Proving the code equals itself is worthless; the failures worth 
 differences (the earnings reader does no SQL date pushdown, which would report every closed trade as
 settling today). Run it after any change to a collector and after any module changes its schema.
 
-Every reviewed schema has its own independent query, bwb, curve, contango, weeklyput, automations and ladder included. A session
+Every reviewed schema has its own independent query, bwb, curve, contango, weeklyput, automations and ladder included. It checks the closed count, gross and cost, and for
+each multi-day module the carried count (`carried_overnight.positions`: entered on the session and held
+past its close), each by its own SQL; a set written before the carried block is unchecked on it. A session
 still trading is left out and named in `skipped`, because the status digest refreshes today's
 provisional set through the day; every closed session is checked.
 
@@ -111,8 +113,8 @@ session leaves its final set disagreeing, so each final set that fails is rebuil
 and each rebuild is listed in `rebuilt` (with its error when it raised). A provisional set is never
 rebuilt there, and at most the 30 most recent are rebuilt in one pass. A rebuild that would leave a
 module unreadable which the stored set had read (a ledger locked at 10:15) is refused and the stored
-set stays. The stored `carried_overnight` is kept, so a correction that changed what was carried is
-not absorbed. The narrative notes are not touched: they are written once, so a rebuilt set can move
+set stays. A rebuild reads the carried block as of the session's close, so a correction that changed
+what was carried is absorbed like any other. The narrative notes are not touched: they are written once, so a rebuilt set can move
 under a note written from the old one.
 
 Package guardrail, on top of the root's:
