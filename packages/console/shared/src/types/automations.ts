@@ -13,7 +13,6 @@ import type { RegimeCuts } from "./regimeCuts.js";
  * reads them and re-derives only the running sums a curve and a drawdown are made of.
  */
 
-/** One leg of a structure: +1 bought, -1 sold. */
 /** How often a Builder run's one held-out part was used, by the tool that used it. */
 export interface HeldOutByTool {
   ideas: number;
@@ -21,6 +20,7 @@ export interface HeldOutByTool {
   variants: number;
 }
 
+/** One leg of a structure: +1 bought, -1 sold. */
 export interface AutomationsLeg {
   role: string;
   right: string;

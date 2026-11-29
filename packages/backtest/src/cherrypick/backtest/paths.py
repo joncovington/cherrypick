@@ -53,14 +53,15 @@ def automations_dir(licensed: bool) -> Path:
 
 def automations_dirs() -> list[tuple[bool, Path]]:
     """The result folders that exist, each once, with whether it is the licensed one: (licensed, folder).
-    The two can be one folder (a test, or a home that points both at one place), read once then."""
-    out, seen = [], set()
+    The two can be one folder (a test, or a home that points both at one place): it is read once then,
+    and counts as licensed, so a licence check never passes a result for sitting in the shared folder."""
+    out: dict[Path, tuple[bool, Path]] = {}
     for licensed in (False, True):
         folder = automations_dir(licensed)
-        if folder.is_dir() and folder.resolve() not in seen:
-            seen.add(folder.resolve())
-            out.append((licensed, folder))
-    return out
+        if folder.is_dir():
+            key = folder.resolve()
+            out[key] = (licensed or (key in out), folder)
+    return list(out.values())
 
 
 def results_db() -> Path:

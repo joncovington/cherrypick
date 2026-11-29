@@ -137,7 +137,10 @@ def declare_item(
     declared = doc.setdefault("declared", [])
     if any(d.get(key) == item for d in declared):
         return _err(f"this {key} is declared already")
-    row_draft = draft(doc, item, result_path=ideafiles.home_path(path))
+    try:
+        row_draft = draft(doc, item, result_path=ideafiles.home_path(path))
+    except ValueError as exc:
+        return _err(str(exc))
     stamp = (now or datetime.now(ET)).isoformat(timespec="seconds")
     declared.append({key: item, "at": stamp, "row": row_draft})
     jsonio.write_json_atomic(path, doc)

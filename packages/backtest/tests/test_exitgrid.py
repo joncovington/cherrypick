@@ -248,7 +248,8 @@ def test_the_held_out_test_reads_the_later_sessions_only():
 def stored(tmp_path, monkeypatch):
     own = tmp_path / "own"
     own.mkdir()
-    monkeypatch.setattr(paths, "automations_dir", lambda licensed: own)
+    (tmp_path / "licensed").mkdir(exist_ok=True)
+    monkeypatch.setattr(paths, "automations_dir", lambda licensed: tmp_path / "licensed" if licensed else own)
     sessions, base, settings, grid = _world()
     split = ideasearch.split_date(sessions[0], sessions[-1])
     out = exitgrid.search(base, settings, grid, FLY, sessions, split, draws=300)
@@ -283,7 +284,8 @@ def test_declare_only_a_survivor_and_test_it_once(stored):
 def test_the_driver_replays_the_run_and_every_setting_under_their_own_names(tmp_path, monkeypatch):
     own = tmp_path / "own"
     own.mkdir()
-    monkeypatch.setattr(paths, "automations_dir", lambda licensed: own)
+    (tmp_path / "licensed").mkdir(exist_ok=True)
+    monkeypatch.setattr(paths, "automations_dir", lambda licensed: tmp_path / "licensed" if licensed else own)
     sessions = _sessions(30)
     arm = {k: v for k, v in FLY.items() if k != "gates"}
     run_trades = [{"arm": "fly", "session": s, "net": {"verdict": 1.0}} for s in sessions]

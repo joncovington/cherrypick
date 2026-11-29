@@ -7,7 +7,7 @@ import json
 
 from test_variantgrid import _run, world  # noqa: F401  (the fixture)
 
-from cherrypick.backtest import declared, heldout, variantfiles
+from cherrypick.backtest import declared, heldout, paths, variantfiles
 
 RID = "variants-fly-2611291200"
 
@@ -112,3 +112,24 @@ def test_a_licensed_result_is_not_tested_while_the_licence_allows_no_new_work(wo
     monkeypatch.setattr(licensing, "status", lambda _s: {"active": False})
     got = variantfiles.holdout("fly", RID, "v2", {})
     assert got["error"] == "the licence does not allow new work on this licensed result"
+
+
+def test_one_folder_for_both_reads_once_and_counts_as_licensed(tmp_path, monkeypatch):
+    shared = tmp_path / "both"
+    shared.mkdir()
+    monkeypatch.setattr(paths, "automations_dir", lambda licensed: shared)
+    assert paths.automations_dirs() == [(True, shared)]
+    own, lic = tmp_path / "own", tmp_path / "lic"
+    own.mkdir()
+    lic.mkdir()
+    monkeypatch.setattr(paths, "automations_dir", lambda licensed: lic if licensed else own)
+    assert paths.automations_dirs() == [(False, own), (True, lic)]
+
+
+def test_a_result_whose_rows_and_variants_disagree_is_refused_not_a_crash(world):  # noqa: F811
+    path = _replayed(world)
+    _survives(path)
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    del doc["variants"]["v2"]
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    assert variantfiles.declare("fly", RID, "v2") == {"ok": False, "error": "no variant 'v2' in this result"}
