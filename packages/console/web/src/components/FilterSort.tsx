@@ -1,6 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { createPortal } from "react-dom";
-import { useModalDialog } from "../lib/useModalDialog";
+import { ModalShell } from "./ModalShell";
 import { getPref, usePrefsVersion, writePref } from "../lib/prefs";
 
 /**
@@ -143,40 +142,36 @@ export function FilterSortPanel({ open, onClose, onReset, anchor, children }: { 
       window.removeEventListener("scroll", place, true);
     };
   }, [open, anchor]);
-  useModalDialog(box, onClose, { active: open, returnTo: anchor });
-  if (!open) return null;
-  return createPortal(
-    <div className="fs-wrap">
-      <button type="button" className="fs-scrim" aria-label="Close" tabIndex={-1} onClick={onClose} />
-      <div
-        ref={box}
-        className="fs-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={labelId}
-        tabIndex={-1}
-        // Placed in a layout effect before the first paint, so the unplaced frame is never seen; it is not
-        // hidden, because a hidden box can't take focus when it opens.
-        style={pos ? { top: pos.top, left: pos.left, maxHeight: pos.maxHeight } : undefined}
-      >
-        <div className="fs-head">
-          <b id={labelId}>Filter and sort</b>
-          <button type="button" className="fs-x" aria-label="Close" onClick={onClose}>
-            ×
-          </button>
-        </div>
-        <div className="fs-body">{children}</div>
-        <div className="fs-foot">
-          <button type="button" className="fs-ghost" onClick={onReset}>
-            Reset to defaults
-          </button>
-          <button type="button" className="fs-done" onClick={onClose}>
-            Done
-          </button>
-        </div>
+  return (
+    <ModalShell
+      wrap="fs-wrap"
+      scrim="fs-scrim"
+      className="fs-panel"
+      labelledBy={labelId}
+      onClose={onClose}
+      active={open}
+      returnTo={anchor}
+      boxRef={box}
+      // Placed in a layout effect before the first paint, so the unplaced frame is never seen; it is not
+      // hidden, because a hidden box can't take focus when it opens.
+      style={pos ? { top: pos.top, left: pos.left, maxHeight: pos.maxHeight } : undefined}
+    >
+      <div className="fs-head">
+        <b id={labelId}>Filter and sort</b>
+        <button type="button" className="fs-x" aria-label="Close" onClick={onClose}>
+          ×
+        </button>
       </div>
-    </div>,
-    document.body,
+      <div className="fs-body">{children}</div>
+      <div className="fs-foot">
+        <button type="button" className="fs-ghost" onClick={onReset}>
+          Reset to defaults
+        </button>
+        <button type="button" className="fs-done" onClick={onClose}>
+          Done
+        </button>
+      </div>
+    </ModalShell>
   );
 }
 

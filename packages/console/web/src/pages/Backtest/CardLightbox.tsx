@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type TouchEvent } from "react";
-import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useModalDialog } from "../../lib/useModalDialog";
+import { ModalShell } from "../../components/ModalShell";
 
 /**
  * The Backtest page's lightbox (2026-11-03): every tab's cards open one. A fixed head (kicker, title,
@@ -131,7 +130,6 @@ export function CardLightbox({
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
-  useModalDialog(panel, onClose);
   useEffect(() => {
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -170,24 +168,20 @@ export function CardLightbox({
     if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
     else if (dy > 90 && Math.abs(dy) > Math.abs(dx) * 1.5 && (body?.scrollTop ?? 0) <= 0) onClose();
   };
-  return createPortal(
-    <div className="study-dialog-wrap">
-      <button type="button" className="study-dialog-backdrop" aria-label="Close" tabIndex={-1} onClick={onClose} />
-      <div
-        ref={panel}
-        className={wide ? "study-dialog study-dialog-wide" : "study-dialog"}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="study-dialog-title"
-        tabIndex={-1}
-        onKeyDown={onKeyDown}
-        onTouchStart={onTouchStart}
-        onTouchEnd={onTouchEnd}
-      >
-        {children({ prev: () => step(-1), next: () => step(1), position: `${String(index + 1)} of ${String(count)}` })}
-      </div>
-    </div>,
-    document.body,
+  return (
+    <ModalShell
+      wrap="study-dialog-wrap"
+      scrim="study-dialog-backdrop"
+      className={wide ? "study-dialog study-dialog-wide" : "study-dialog"}
+      labelledBy="study-dialog-title"
+      onClose={onClose}
+      boxRef={panel}
+      onKeyDown={onKeyDown}
+      onTouchStart={onTouchStart}
+      onTouchEnd={onTouchEnd}
+    >
+      {children({ prev: () => step(-1), next: () => step(1), position: `${String(index + 1)} of ${String(count)}` })}
+    </ModalShell>
   );
 }
 
