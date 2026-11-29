@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+import pytest
 from cherrypick.core.clock import ET
 
 from cherrypick.orchestrator import researchqueue
@@ -17,9 +18,20 @@ PLAN = {"ok": True, "name": "mine", "run": "builder-mine-2611161730", "licensed"
 CFG = {"capabilities": {"claude": True}, "advisor": {"deep_model": "opus"}}
 
 
+@pytest.fixture(autouse=True)
+def _own_home(tmp_path, monkeypatch):
+    """The same-minute check reads the advisor's folder: never this machine's."""
+    monkeypatch.setenv("CHERRYPICK_HOME", str(tmp_path))
+    monkeypatch.delenv("ADVISOR_DATA_DIR", raising=False)
+
+
 class _Queue:
     def __init__(self, rows=(), refuse=False):
-        self.chains, self._rows, self.refuse = [], list(rows), refuse
+        self.chains, self._rows, self.refuse, self.cancelled = [], list(rows), refuse, []
+
+    def cancel(self, task_id):
+        self.cancelled.append(task_id)
+        return {"ok": True}
 
     def rows(self, study=None):
         assert study == vq.STUDY
@@ -44,7 +56,7 @@ class _Backtest:
 
 def _queue(q, bt=None, cfg=CFG, name="mine"):
     return vq.queue(cfg, {"name": name}, backtest=bt or _Backtest(PLAN), rows=q.rows,
-                    queue_rows=q.queue_rows, now=NOW)  # fmt: skip
+                    queue_rows=q.queue_rows, cancel=q.cancel, now=NOW)  # fmt: skip
 
 
 def test_it_queues_the_models_call_then_the_replay_after_it(tmp_path, monkeypatch):
@@ -174,3 +186,36 @@ def test_configcli_routes_the_five_ops(monkeypatch):
                "automation_variant_declare", "automation_variant_holdout"):  # fmt: skip
         assert configcli.handle({"op": op, "name": "mine"})["ok"]
     assert seen == ["queue", "batches", "batch", "declare", "holdout"]
+
+
+def test_a_replay_held_behind_a_failed_call_is_cancelled_and_never_blocks_the_next_batch(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("CHERRYPICK_HOME", str(tmp_path))
+    for dead in ("failed", "stopped", "cancelled"):
+        held = [{"id": 7, "step": "mine-2611291300-ask", "status": dead},
+                {"id": 8, "step": "mine-2611291300", "status": "queued"}]  # fmt: skip
+        q = _Queue(held)
+        assert _queue(q)["ok"], dead
+        assert q.cancelled == [8], "the held replay can never run, so it goes"
+    waiting = [{"id": 7, "step": "mine-2611291300-ask", "status": "running"},
+               {"id": 8, "step": "mine-2611291300", "status": "queued"}]  # fmt: skip
+    q = _Queue(waiting)
+    assert _queue(q)["code"] == "conflict" and q.cancelled == [], "a replay waiting on a live call stays"
+
+
+def test_a_second_batch_in_the_same_minute_or_no_model_name_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setenv("CHERRYPICK_HOME", str(tmp_path))
+    monkeypatch.delenv("ADVISOR_DATA_DIR", raising=False)
+    from cherrypick.core import advisorfiles
+
+    brief = advisorfiles.variant_path("mine", "2611291400", "brief")
+    brief.parent.mkdir(parents=True)
+    brief.write_text("{}", encoding="utf-8")
+    q = _Queue()
+    out = _queue(q)
+    assert out["code"] == "conflict" and "this minute" in out["error"] and not q.chains
+    brief.unlink()
+    for model in (None, "", "  ", 3):
+        out = _queue(q, cfg={**CFG, "advisor": {"deep_model": model}})
+        assert out["code"] == "invalid" and "deep_model" in out["error"] and not q.chains

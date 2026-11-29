@@ -445,7 +445,8 @@ filename; override with `paper.sla_state_prefix`.
   call, the advisor's `deep_model` on argv), and a second, step `<name>-<YYMMDDHHMM>`, `after` it, runs
   `variant_replay.py run` with the brief and batch named by path (`core.advisorfiles`, the advisor's
   own names). The two are queued whole or not at all (`studychain.queue_rows`), and a failed call holds the
-  replay. One live batch per automation; Declare and the held-out test are `backtest variants
+  replay, which the next request cancels rather than counting it live. One live batch per automation
+  (and one stamp a minute); Declare and the held-out test are `backtest variants
   declare|holdout` by name, batch and variant. A run may also wait `after` an addition to the full set
   (`fullset/add-...` only); it then queues without `possible` and without a source, the driver
   choosing by coverage once the data is in. `fullset_plan` and `fullset_add` (`fullsetadd.py`) add an

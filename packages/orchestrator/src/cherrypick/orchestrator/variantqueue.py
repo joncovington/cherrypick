@@ -40,6 +40,8 @@ STUDY = "variants"
 ASK = "scripts/advisor_variants.py"
 REPLAY = "packages/backtest/scripts/variant_replay.py"
 ASK_SUFFIX = "-ask"
+#: A call in these states never ran to the end, so the replay held behind it never will.
+DEAD = ("failed", "stopped", "cancelled")
 #: A variant's id in a batch, as the advisor gives it.
 VARIANT = re.compile(r"^v[1-9][0-9]*$")
 
@@ -60,16 +62,29 @@ def queue(
     backtest: Backtest = _backtest,
     rows: Callable[..., list[dict]] = researchqueue.rows,
     queue_rows: Callable[..., dict] = studychain.queue_rows,
+    cancel: Callable[[int], dict] = researchqueue.cancel,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Queue one batch of variants of saved automation `req["name"]`: the model's call, then its replay,
-    both or neither (`studychain.queue_rows`, which cancels what it added when a later row is refused)."""
+    both or neither (`studychain.queue_rows`, which cancels what it added when a later row is refused).
+
+    A replay still held behind a call that failed or was cancelled can never run, so it is cancelled
+    here rather than counted as live: one failed call must not block every later batch."""
     name = _name(req)
     if name is None:
         return _err("automation_variants needs the 'name' of a saved automation")
     if cfgmod.missing_capabilities(cfg, ("claude",)):
         return _err("asking for variants needs the claude capability (run.py capabilities)", "unavailable")
-    live = [r for r in rows(study=STUDY) if _mine(r, name) and r.get("status") in LIVE]
+    mine = [r for r in rows(study=STUDY) if _mine(r, name)]
+    dead = {r["step"] for r in mine if str(r["step"]).endswith(ASK_SUFFIX) and r.get("status") in DEAD}
+    live = []
+    for r in mine:
+        if r.get("status") not in LIVE:
+            continue
+        if r.get("status") == "queued" and f"{r['step']}{ASK_SUFFIX}" in dead:
+            cancel(int(r["id"]))
+            continue
+        live.append(r)
     if live:
         return _err(f"variants of {name} are already {live[0]['status']} (task {live[0]['id']})", "conflict")
     plan = backtest(["ideas", "plan", "--name", name])
@@ -77,10 +92,14 @@ def queue(
         return _err("the backtest package could not be asked (is it installed?)", "unavailable")
     if not plan.get("ok"):
         return _err(str(plan.get("error") or "no run to replay"), "invalid")
+    model = cfgmod.advisor_settings(cfg)["deep_model"]
+    if not (isinstance(model, str) and model.strip()):
+        return _err("advisor.deep_model must name the model to ask", "invalid")
     stamp = stamp_of(now or datetime.now(ET))
+    if any(advisorfiles.variant_path(name, stamp, part).exists() for part in advisorfiles.SUFFIXES):
+        return _err(f"a batch of {name} was started this minute already; ask again in a minute", "conflict")
     run, split = str(plan["run"]), str(plan["split"])
     batch_name = f"{STUDY}-{name}-{stamp}"
-    model = str(cfgmod.advisor_settings(cfg)["deep_model"])
     ask = {"path": ASK, "args": ["--name", name, "--run", run, "--stamp", stamp, "--model", model]}
     replay = {
         "path": REPLAY,
