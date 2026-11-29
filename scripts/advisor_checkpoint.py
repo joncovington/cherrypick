@@ -39,12 +39,16 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
-import subprocess
 import sys
 from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
+
+# scripts/_common.py, beside this file (a test loading this script by path has no scripts/ on sys.path).
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+import _common  # noqa: E402
 
 ET = ZoneInfo("America/New_York")
 
@@ -56,28 +60,12 @@ STORE = Path(
     or Path(os.environ.get("CHERRYPICK_HOME") or (Path.home() / ".cherrypick")) / "data" / "advisor"
 )
 
-# The agent gets NO tools. It reads what is on stdin and returns text; the script -- never the
-# agent -- puts anything on disk. `--tools ""` removes every built-in tool; `--strict-mcp-config`
-# with an empty server list removes every MCP server the user's own settings would otherwise
-# attach; `--disable-slash-commands` removes skills. See `_claude_argv`.
-TOOL_FENCE = [
-    "--strict-mcp-config",
-    "--mcp-config",
-    '{"mcpServers": {}}',
-    "--disable-slash-commands",
-    # Last on purpose: an empty argument is the one a Windows .cmd shim could mangle, and at the
-    # end of argv a dropped value cannot swallow the flag after it.
-    "--tools",
-    "",
-]
+# The agent gets NO tools: it reads what is on stdin and returns text, and the script -- never the
+# agent -- puts anything on disk (`_common.tool_fence` with nothing allowed). See `_claude_argv`.
+TOOL_FENCE = _common.tool_fence([])
 TIMEOUT_SECONDS = 600
 LIGHT_SLOTS = ("open", "am1", "am2", "midday", "pm1", "pm2", "close")
 DEEP_SLOT = "deep"
-
-# Windows: keep every child headless. The scheduled parent is pythonw, which has no console, so a
-# console-subsystem child launched without this flag creates a brand-new VISIBLE one -- a terminal
-# flashing on the user's screen four times a day.
-CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
 _DATA_LITERACY = """
 Things about this data that will mislead you if you do not know them:
@@ -249,103 +237,23 @@ def _is_trading_day(session: str) -> bool:
 
 def _advisor(*argv: str, timeout: int = 300) -> tuple[dict | None, str | None]:
     """Run one `python -m cherrypick.advisor` verb and parse its single JSON object."""
-    try:
-        proc = subprocess.run(
-            [sys.executable, "-m", "cherrypick.advisor", *argv],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            creationflags=CREATE_NO_WINDOW,
-        )
-    except subprocess.TimeoutExpired:
-        return None, f"advisor {argv[0]} timed out after {timeout}s"
-    except Exception as exc:  # noqa: BLE001
-        return None, f"{type(exc).__name__}: {exc}"
-    try:
-        return json.loads(proc.stdout or "{}"), None
-    except ValueError:
-        detail = (proc.stderr or proc.stdout or "")[:500]
-        return None, f"advisor {argv[0]} returned no JSON: {detail}"
-
-
-def _claude_argv(exe: str, prompt: str, model: str | None) -> list[str]:
-    """The fenced invocation. The model gets the pack on stdin and NOTHING else: no built-in
-    tools at all (`--tools ""`), no MCP servers from any config (`--strict-mcp-config` with an
-    empty server list), no skills. Until 2026-09-12 this was a deny-list of seven tools, which
-    left Read/Glob/Grep and every configured MCP server available -- the prompt said "the fact
-    pack is everything you have" and nothing enforced it. `--output-format json` is what lets
-    the script record which model actually answered (see `_run_claude`)."""
-    argv = [exe, "-p", prompt]
-    if model:
-        # The model name lives in config and travels on argv. No model id is hardcoded anywhere in
-        # this suite: changing which model runs a slot must never require a code change.
-        argv += ["--model", model]
-    argv += ["--output-format", "json"]
-    argv += TOOL_FENCE
-    return argv
-
-
-def _parse_claude_output(stdout: str) -> tuple[str | None, str | None]:
-    """(reply text, resolved model id). `--output-format json` wraps the reply in one object whose
-    `result` is the text and whose `modelUsage` is keyed by the exact model id; an older CLI, or a
-    shim, may still print bare text, which is accepted as the reply with no id.
-
-    `modelUsage` also carries the CLI's own housekeeping calls (Haiku, from 2026-10-06), which can
-    out-produce the answer in output tokens on a short reply, so the id is the entry that cost the
-    most."""
-    text = (stdout or "").strip()
-    if not text:
-        return None, None
-    try:
-        obj = json.loads(text)
-    except ValueError:
-        return text, None
-    if not isinstance(obj, dict) or "result" not in obj:
-        return text, None
-    reply = obj.get("result")
-    reply = reply.strip() if isinstance(reply, str) else None
-    usage = obj.get("modelUsage")
-    model_id = (
-        max(usage, key=lambda m: float((usage[m] or {}).get("costUSD") or 0.0))
-        if isinstance(usage, dict) and usage
-        else None
+    return _common.run_json(
+        [sys.executable, "-m", "cherrypick.advisor", *argv], label=f"advisor {argv[0]}", timeout=timeout
     )
-    return (reply or None), model_id
+
+
+# The fenced call is `_common`'s, shared with `advisor_variants.py`: the pack on stdin and nothing
+# else (until 2026-09-12 a deny-list of seven tools left Read/Glob/Grep and every configured MCP
+# server available), and `--output-format json` so the exact model that answered is recorded.
+_claude_argv = _common.claude_json_argv
+_parse_claude_output = _common.parse_claude_json
 
 
 def _run_claude(
     prompt: str, payload: str, model: str | None, timeout: int
 ) -> tuple[str | None, str | None, str | None]:
     """(reply, resolved model id, error). Exactly one of reply / error is set."""
-    exe = shutil.which("claude")
-    if not exe:
-        return None, None, "claude not on PATH"
-    argv = _claude_argv(exe, prompt, model)
-    try:
-        proc = subprocess.run(
-            argv,
-            input=payload,
-            capture_output=True,
-            text=True,
-            # UTF-8 explicitly: `text=True` alone decodes with the locale encoding (cp1252 on
-            # Windows), which turns every em dash the model emits into mojibake.
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            creationflags=CREATE_NO_WINDOW,
-        )
-    except subprocess.TimeoutExpired:
-        return None, None, f"claude timed out after {timeout}s"
-    except Exception as exc:  # noqa: BLE001 -- advice is never worth raising over
-        return None, None, f"{type(exc).__name__}: {exc}"
-    if proc.returncode != 0:
-        return None, None, (proc.stderr or "")[:500] or f"claude exited {proc.returncode}"
-    reply, model_id = _parse_claude_output(proc.stdout)
-    if reply is None:
-        return None, model_id, "claude returned nothing"
-    return reply, model_id, None
+    return _common.run_claude_json(payload, prompt=prompt, model=model, timeout=timeout)
 
 
 def _warn(session: str, slot: str, error: str) -> None:

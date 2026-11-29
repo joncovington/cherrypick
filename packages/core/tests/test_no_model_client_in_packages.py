@@ -1,6 +1,7 @@
 """No package in this monorepo may import an AI client. The model is invoked by scripts outside
-every package (`scripts/advisor_checkpoint.py`, `scripts/eod_narrative.py`,
-`scripts/morning_narrative.py`), so a failed call can never reach a loop, a ledger or a report.
+every package (`scripts/advisor_checkpoint.py`, `scripts/advisor_variants.py`,
+`scripts/eod_narrative.py`, `scripts/morning_narrative.py`), so a failed call can never reach a loop,
+a ledger or a report.
 
 `packages/advisor/tests/test_guardrails.py` enforces this for the advisor alone, and the advisor
 is the package least likely to need it: the trading loops are where an SDK import would do damage.

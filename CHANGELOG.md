@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### What's new
 
+- **The advisor can ask a model for variants of a saved automation.** This is the fourth part of
+  the advisor's new job (#1548), and nothing queues it yet. `scripts/advisor_variants.py` gathers
+  what the automation's Builder run stored and what was already tried, builds the brief, gives it
+  to the model with no tools, and turns the reply into a batch for the backtest to replay. The
+  model never sees a figure from any run. Nothing to do.
 - **A surviving advisor variant can be declared and tested once on the held-out sessions.** This is the
   third part of the advisor's new job (#1548), and the console does not show it yet. A variant's
   test spends the same held-out part as the idea search and the settings grid on that run, and the

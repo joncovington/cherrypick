@@ -29,7 +29,7 @@ def tool_fence(allowed: list[str]) -> list[str]:
     every MCP server, `--disable-slash-commands` drops skills, and `--tools` names the built-ins: an
     empty value is none at all. `--tools` goes last: an empty argument is the one a Windows .cmd shim
     could mangle, and at the end of argv a dropped value cannot swallow the flag after it. Same fence
-    as `advisor_checkpoint.TOOL_FENCE`, which is this with nothing allowed."""
+    as `claude_json_argv` uses, which is this with nothing allowed."""
     return [
         "--strict-mcp-config",
         "--mcp-config",
@@ -68,6 +68,101 @@ def run_claude(payload: str, *, prompt: str, tools: list[str], timeout: int) -> 
         return None, (proc.stderr or "")[:500] or f"claude exited {proc.returncode}"
     text = (proc.stdout or "").strip()
     return (text, None) if text else (None, "claude returned nothing")
+
+
+def run_json(argv: list[str], *, label: str, timeout: int) -> tuple[dict | None, str | None]:
+    """Run one command that answers with a single JSON object: (that object, None) or (None, why).
+    Never raises. `label` names the command in the why."""
+    try:
+        proc = subprocess.run(
+            argv,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            creationflags=CREATE_NO_WINDOW,
+        )
+    except subprocess.TimeoutExpired:
+        return None, f"{label} timed out after {timeout}s"
+    except Exception as exc:  # noqa: BLE001
+        return None, f"{type(exc).__name__}: {exc}"
+    try:
+        doc = json.loads(proc.stdout or "{}")
+    except ValueError:
+        return None, f"{label} returned no JSON: {(proc.stderr or proc.stdout or '')[:500]}"
+    return (doc, None) if isinstance(doc, dict) else (None, f"{label} returned no JSON object")
+
+
+def claude_json_argv(exe: str, prompt: str, model: str | None) -> list[str]:
+    """The fenced invocation whose reply names the model that answered: no tools at all (`tool_fence`
+    with nothing allowed), the model from config when one is named (no model id is hardcoded anywhere
+    in this suite), and `--output-format json`, which wraps the reply with its `modelUsage`."""
+    argv = [exe, "-p", prompt]
+    if model:
+        argv += ["--model", model]
+    return [*argv, "--output-format", "json", *tool_fence([])]
+
+
+def parse_claude_json(stdout: str) -> tuple[str | None, str | None]:
+    """(reply text, resolved model id). `--output-format json` wraps the reply in one object whose
+    `result` is the text and whose `modelUsage` is keyed by the exact model id; an older CLI, or a
+    shim, may still print bare text, which is accepted as the reply with no id.
+
+    `modelUsage` also carries the CLI's own housekeeping calls (Haiku, from 2026-10-06), which can
+    out-produce the answer in output tokens on a short reply, so the id is the entry that cost the
+    most."""
+    text = (stdout or "").strip()
+    if not text:
+        return None, None
+    try:
+        obj = json.loads(text)
+    except ValueError:
+        return text, None
+    if not isinstance(obj, dict) or "result" not in obj:
+        return text, None
+    reply = obj.get("result")
+    reply = reply.strip() if isinstance(reply, str) else None
+    usage = obj.get("modelUsage")
+    model_id = (
+        max(usage, key=lambda m: float((usage[m] or {}).get("costUSD") or 0.0))
+        if isinstance(usage, dict) and usage
+        else None
+    )
+    return (reply or None), model_id
+
+
+def run_claude_json(
+    payload: str, *, prompt: str, model: str | None, timeout: int
+) -> tuple[str | None, str | None, str | None]:
+    """`claude_json_argv` over `payload` on stdin: (reply, resolved model id, error), exactly one of
+    reply and error set. Never raises: a model's answer is never worth raising over."""
+    exe = shutil.which("claude")
+    if not exe:
+        return None, None, "claude not on PATH"
+    try:
+        proc = subprocess.run(
+            claude_json_argv(exe, prompt, model),
+            input=payload,
+            capture_output=True,
+            text=True,
+            # UTF-8 explicitly: `text=True` alone decodes with the locale encoding (cp1252 on
+            # Windows), which turns every em dash the model emits into mojibake.
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            creationflags=CREATE_NO_WINDOW,
+        )
+    except subprocess.TimeoutExpired:
+        return None, None, f"claude timed out after {timeout}s"
+    except Exception as exc:  # noqa: BLE001
+        return None, None, f"{type(exc).__name__}: {exc}"
+    if proc.returncode != 0:
+        return None, None, (proc.stderr or "")[:500] or f"claude exited {proc.returncode}"
+    reply, model_id = parse_claude_json(proc.stdout)
+    if reply is None:
+        return None, model_id, "claude returned nothing"
+    return reply, model_id, None
 
 
 def warn(source: str, title: str, message: str) -> None:
