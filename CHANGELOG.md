@@ -13,6 +13,13 @@ beyond the latest release.
 
 ### What's new
 
+- **The advisor can write a brief for variants of a saved automation, and turn a reply into a batch.**
+  This is the first part of the advisor's new job (#1548). Nothing calls it yet. The brief is built by
+  whitelist, so no figure from any run can reach the model. A batch holds at most five proposed changes,
+  each a change the automation's schema can express. A change of size or caps, or one that only
+  multiplies every leg, is refused with its reason. Briefs and batches are written once, under
+  `data/advisor/variants/`. Nothing to do.
+
 - **The Builder counts a run's held-out part across every search on it.** The idea search and the settings
   grid share each run's later sessions, but each result used to count only its own held-out tests. Now a
   result says how often the part has been used by every idea search and grid on that run, so a part

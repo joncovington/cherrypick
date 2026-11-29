@@ -12,9 +12,13 @@
     python -m cherrypick.advisor kill <experiment_id>
     python -m cherrypick.advisor activate <experiment_id>
     python -m cherrypick.advisor dismiss <proposal_id>
+    python -m cherrypick.advisor variant-brief --inputs <path> --stamp YYMMDDHHMM
+    python -m cherrypick.advisor variant-admit --automation A --stamp YYMMDDHHMM --raw <path>
+                                               [--model NAME] [--model-id ID]
 
 Every verb prints one JSON object on stdout and nothing else: the callers are
-``scripts/advisor_checkpoint.py`` and the console, both of which parse it. Errors come back as
+``scripts/advisor_checkpoint.py``, the variants script (#1548) and the console, all of which parse
+it. Errors come back as
 ``{"ok": false, "error": ...}`` with a non-zero exit code, so a caller can branch on either.
 """
 
@@ -26,6 +30,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from cherrypick.core.jsonio import write_json_atomic
+
 from cherrypick.advisor import clock as _clock
 from cherrypick.advisor import enact as _enact
 from cherrypick.advisor import enactment as _enactment
@@ -35,6 +41,7 @@ from cherrypick.advisor import paths as _paths
 from cherrypick.advisor import proposals as _proposals
 from cherrypick.advisor import settings as _settings
 from cherrypick.advisor import store as _store
+from cherrypick.advisor import variants as _variants
 from cherrypick.advisor import verdicts as _verdicts
 
 
@@ -344,9 +351,89 @@ def cmd_status(args) -> dict[str, Any]:
     }
 
 
+def _variant_names(automation: str, stamp: str) -> str | None:
+    if not _variants.NAME.match(automation or ""):
+        return "automation must be an automation's name"
+    if not _variants.STAMP.match(stamp or ""):
+        return "stamp must be YYMMDDHHMM"
+    return None
+
+
+def cmd_variant_brief(args) -> dict[str, Any]:
+    """Build one batch's brief from an inputs document and keep it, write-once: it is what the model saw."""
+    inputs = json.loads(Path(args.inputs).read_text(encoding="utf-8"))
+    try:
+        doc = _variants.brief(inputs)
+    except _variants.InputsError as exc:
+        return {"ok": False, "error": str(exc)}
+    bad = _variant_names(doc["automation"], args.stamp)
+    if bad:
+        return {"ok": False, "error": bad}
+    path = _paths.variant_path(doc["automation"], args.stamp, "brief")
+    if path.exists():
+        return {"ok": False, "error": f"{path.name} is written already: a brief is write-once"}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_json_atomic(path, doc)
+    return {
+        "ok": True,
+        "automation": doc["automation"],
+        "stamp": args.stamp,
+        "brief": str(path),
+        "sha256": _variants.sha256(doc),
+        "bytes": path.stat().st_size,
+    }
+
+
+def cmd_variant_admit(args) -> dict[str, Any]:
+    """Turn the model's reply to a brief into its batch, write-once. A reply with nothing readable is
+    still written, with its error, so a failed call is on the record as one."""
+    bad = _variant_names(args.automation, args.stamp)
+    if bad:
+        return {"ok": False, "error": bad}
+    brief_path = _paths.variant_path(args.automation, args.stamp, "brief")
+    batch_path = _paths.variant_path(args.automation, args.stamp, "batch")
+    if not brief_path.exists():
+        return {"ok": False, "error": f"no brief {brief_path.name}: build it first"}
+    if batch_path.exists():
+        return {"ok": False, "error": f"{batch_path.name} is written already: a batch is write-once"}
+    raw = Path(args.raw).read_text(encoding="utf-8", errors="replace")
+    raw_path = _paths.variant_path(args.automation, args.stamp, "raw")
+    if not raw_path.exists():
+        raw_path.write_text(raw, encoding="utf-8")
+    brief_doc = json.loads(brief_path.read_text(encoding="utf-8"))
+    at = _clock.now_et().isoformat(timespec="seconds")
+    batch = _variants.admit(raw, brief_doc, model=args.model, model_id=args.model_id, at=at)
+    write_json_atomic(batch_path, batch)
+    return {
+        "ok": batch["error"] is None,
+        "automation": args.automation,
+        "stamp": args.stamp,
+        "batch": str(batch_path),
+        "proposals": [{"id": p["id"], "name": p["name"]} for p in batch["proposals"]],
+        "refused": batch["refused"],
+        "ideas": len(batch["ideas"]),
+        "error": batch["error"],
+    }
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="cherrypick.advisor", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
+
+    p_vbrief = sub.add_parser("variant-brief", help="build one variant batch's brief, write-once (#1548)")
+    p_vbrief.add_argument("--inputs", required=True, help="the inputs document (JSON)")
+    p_vbrief.add_argument("--stamp", required=True, help="YYMMDDHHMM, naming the batch")
+    p_vbrief.set_defaults(func=cmd_variant_brief)
+
+    p_vadmit = sub.add_parser("variant-admit", help="turn a model's reply into its variant batch, write-once")
+    p_vadmit.add_argument("--automation", required=True)
+    p_vadmit.add_argument("--stamp", required=True)
+    p_vadmit.add_argument("--raw", required=True, help="the model's raw reply")
+    p_vadmit.add_argument("--model", default=None, help="the model name the script asked for")
+    p_vadmit.add_argument(
+        "--model-id", dest="model_id", default=None, help="the exact model id that answered"
+    )
+    p_vadmit.set_defaults(func=cmd_variant_admit)
 
     p_init = sub.add_parser("init-db", help="create or migrate advisor.db (idempotent)")
     p_init.set_defaults(func=cmd_init_db)
