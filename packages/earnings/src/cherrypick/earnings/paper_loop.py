@@ -877,6 +877,21 @@ def cmd_once(args) -> dict:
         release_lock(lock)
 
 
+def cmd_check(args) -> dict:
+    """Would a tick stop on the config? The tick's own config steps, ahead of the open: the load that
+    merges `strategy_defaults` and the screen levels into each strategy, and the session times its
+    phase is read from. Writes nothing (`core.configcheck`); the answer is the verdict."""
+    from cherrypick.core import configcheck
+
+    from cherrypick.earnings import paths as _paths
+
+    return configcheck.check(
+        _paths.config_path(),
+        scanner._load_config,
+        [_entry_minutes, _entry_deadline_minutes, _forward_scan_settings],
+    )
+
+
 def cmd_status(args) -> dict:
     session = datetime.now(ET).date().isoformat()
     iterations = db_paper.cmd_get_iterations(_ns(session_date=session, limit=1))["iterations"]
@@ -995,6 +1010,7 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command")
     sub.add_parser("once")
     sub.add_parser("status")
+    sub.add_parser("check")
 
     p_break = sub.add_parser("record-break")
     p_break.add_argument("--key", required=True)
@@ -1017,6 +1033,7 @@ def main() -> None:
     dispatch = {
         "once": cmd_once,
         "status": cmd_status,
+        "check": cmd_check,
         "record-break": cmd_record_break,
         "settle-expired": cmd_settle_expired,
         "backfill-hold-days": db_paper.cmd_backfill_hold_days,

@@ -154,13 +154,18 @@ and pushes alerts through `notify/notifier.py`, with a dedup / re-notify / recov
 incident joins, never on the `renotify_minutes` clock, and posts one all-clear when the list empties.
 
 **Config loads** (`_check_config_loads`, finding `<module>.config`). A module that declares
-`paper.config_check_argv` (automations has it by default: `cli check`) is asked whether its loop would
-refuse its config, which the loop itself learns only inside the session. The command loads the config as
-the loop does and writes nothing (`paper_loop --status` opens the ledger and rewrites the stream request,
-so it cannot serve), and answers `{ok}` or `{ok: false, error, path}`. The watchdog runs it on any day at
-any hour, once for each change to the config file's mtime and once a new day (a group `start` or a dated
-budget change can begin to apply later), caching the answer in `state/config_check.json`, so a quiet tick
-is two file stats. A refusal is a WARN naming the file and the module's message, never a restart; a check
+`paper.config_check_argv` is asked whether its loop would refuse or stop on its config, which the loop
+itself learns only inside the session. automations, meic, earnings, weeklyput and ladder have one by
+default (`cli check`; earnings `paper_loop check`); the retired calendars and contango have none. The
+command loads the config as the loop does and runs the loop's own config steps, writing nothing
+(`paper_loop --status` opens the ledger and rewrites the stream request, so it cannot serve; the four
+besides automations go through `core.configcheck`), and answers `{ok}` or `{ok: false, error, path}`,
+with `reads` naming any other file it rests on (MEIC's arm registry). Only automations' loader refuses
+by design; for the others the check catches what would stop a tick (a file that is not JSON, a block of
+the wrong type), not a misspelt key, which their loaders let fall through to a default. The watchdog
+runs it on any day at any hour, once for each change to one of those files' mtimes and once a new day (a
+group `start` or a dated budget change can begin to apply later), caching the answer in
+`state/config_check.json`, so a quiet tick is a few file stats. A refusal is a WARN naming the file and the module's message, never a restart; a check
 that cannot run says nothing. `"config_check_argv": []` turns it off.
 
 **Recording coverage** (`_check_recording_coverage`). Once per finished session (15

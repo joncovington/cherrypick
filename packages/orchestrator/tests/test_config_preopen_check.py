@@ -144,8 +144,62 @@ def test_automations_is_checked_without_the_key_and_off_with_an_empty_one(module
 
 
 def test_a_module_that_names_no_check_is_left_alone(module):
-    assert wd._check_config_loads("meic", MCFG, EVENING) == []
+    assert wd._check_config_loads("calendars", MCFG, EVENING) == []
     assert module.runs == 0
+
+
+@pytest.mark.parametrize(
+    ("name", "argv"),
+    [
+        ("meic", ["-m", "cherrypick.meic.cli", "check"]),
+        ("earnings", ["-m", "cherrypick.earnings.paper_loop", "check"]),
+        ("weeklyput", ["-m", "cherrypick.weeklyput.cli", "check"]),
+        ("ladder", ["-m", "cherrypick.ladder.cli", "check"]),
+    ],
+)
+def test_the_other_paper_loops_are_checked_by_default(name, argv, home, monkeypatch):
+    """#1533: each of these loops stops on a file it cannot use, so each is asked by its own `check`."""
+    asked = []
+
+    def run(root, got, timeout=25):
+        asked.append(got)
+
+        class R:
+            returncode = 0
+            stdout = json.dumps({"ok": False, "error": "config: Expecting value", "path": str(home)})
+
+        return R()
+
+    monkeypatch.setattr(wd, "_run_module", run)
+    monkeypatch.setattr(wd.cfgmod, "module_root", lambda *a, **k: home.parent)
+    (finding,) = wd._check_config_loads(name, MCFG, EVENING)
+    assert asked == [argv]
+    assert finding.key == f"{name}.config" and finding.status == wd.WARN
+
+
+def test_an_edit_to_a_file_the_answer_reads_is_checked_again(home, monkeypatch):
+    """MEIC's answer names its arm registry in `reads`; an edit to it asks again the same day."""
+    registry = home.parent / "meic.risk.json"
+    touch(registry, "{}")
+    runs = []
+
+    def run(root, argv, timeout=25):
+        runs.append(argv)
+
+        class R:
+            returncode = 0
+            stdout = json.dumps({"ok": True, "path": str(home), "reads": [str(registry)]})
+
+        return R()
+
+    monkeypatch.setattr(wd, "_run_module", run)
+    monkeypatch.setattr(wd.cfgmod, "module_root", lambda *a, **k: home.parent)
+    for _ in range(3):
+        wd._check_config_loads("meic", MCFG, EVENING)
+    assert len(runs) == 1
+    touch(registry, '{"profiles": {}}')
+    wd._check_config_loads("meic", MCFG, EVENING)
+    assert len(runs) == 2
 
 
 def test_a_watchdog_tick_runs_the_check_on_a_weekend_evening(module, home, monkeypatch, tmp_path):

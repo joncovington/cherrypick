@@ -1908,6 +1908,10 @@ def _check_settlement(name: str, mcfg: dict[str, Any], now_et: datetime, is_trad
 #: covered too. `"config_check_argv": []` turns it off.
 _CONFIG_CHECK_DEFAULTS: dict[str, list[str]] = {
     "automations": ["-m", "cherrypick.automations.cli", "check"],
+    "meic": ["-m", "cherrypick.meic.cli", "check"],
+    "earnings": ["-m", "cherrypick.earnings.paper_loop", "check"],
+    "weeklyput": ["-m", "cherrypick.weeklyput.cli", "check"],
+    "ladder": ["-m", "cherrypick.ladder.cli", "check"],
 }
 
 
@@ -1925,12 +1929,13 @@ def _check_config_loads(name: str, mcfg: dict[str, Any], now_et: datetime) -> li
     refuse, from the evening before, and the first alert came 45 minutes after the open, after two
     arms' windows had closed. The loop loads its config only inside the session, so nothing else could.
 
-    Declared by `paper.config_check_argv` (automations has a default), a module command that loads
-    the config as the loop does and writes nothing (automations: `cli check`), answering `{ok}` or
-    `{ok: false, error, path}`. It runs on
-    any day at any hour, once for each change to the config file's mtime and once a new day (a group
-    `start` or a dated budget change can begin to apply on a later day); between those the answer is the
-    cached one, so a quiet tick costs two file stats. A refusal is a finding only, never a restart. When the
+    Declared by `paper.config_check_argv` (automations, meic, earnings, weeklyput and ladder have a
+    default), a module command that loads the config as the loop does and writes nothing (automations'
+    own loader, the others through `core.configcheck`), answering `{ok}` or `{ok: false, error, path}`,
+    with `reads` naming any other file the answer rests on (MEIC's arm registry). It runs on any day at
+    any hour, once for each change to one of those files' mtimes and once a new day (a group `start` or
+    a dated budget change can begin to apply on a later day); between those the answer is the cached
+    one, so a quiet tick costs a few file stats. A refusal is a finding only, never a restart. When the
     check gives no answer (it crashed, hung or printed nothing), nothing is said, and that no-answer is
     kept for the day and the file's version so a hung check costs one run, not one a tick."""
     paper = mcfg.get("paper") or {}
@@ -1943,17 +1948,19 @@ def _check_config_loads(name: str, mcfg: dict[str, Any], now_et: datetime) -> li
     entry = state.get(name) if isinstance(state.get(name), dict) else {}
     day = now_et.date().isoformat()
 
-    def fingerprint(path: Any) -> list[int | None]:
-        return [_mtime_ns(core_home.config_path(name)), _mtime_ns(path)]
+    def fingerprint(answer: dict | None) -> list[int | None]:
+        # The module's home config, the file the answer names, and every other file it read (MEIC's
+        # arm registry), so an edit to any of them is checked again the same tick.
+        answer = answer or {}
+        reads = answer.get("reads") if isinstance(answer.get("reads"), list) else []
+        return [_mtime_ns(core_home.config_path(name)), _mtime_ns(answer.get("path"))] + [
+            _mtime_ns(p) for p in reads
+        ]
 
     result = entry.get("result") if isinstance(entry.get("result"), dict) else None
     # An entry with no result is a run that gave no answer: kept for the day and the file's version,
     # so a check that hangs or crashes costs one run, not one per tick.
-    if not (
-        entry
-        and entry.get("day") == day
-        and entry.get("fingerprint") == fingerprint(result.get("path") if result else None)
-    ):
+    if not (entry and entry.get("day") == day and entry.get("fingerprint") == fingerprint(result)):
         try:
             r = _run_module(cfgmod.module_root(mcfg, name), argv, timeout=30)
             result = first_json(r.stdout) if r.returncode == 0 else None
@@ -1963,7 +1970,7 @@ def _check_config_loads(name: str, mcfg: dict[str, Any], now_et: datetime) -> li
             result = None
         state[name] = {
             "day": day,
-            "fingerprint": fingerprint(result.get("path") if result else None),
+            "fingerprint": fingerprint(result),
             "result": result,
         }
         try:

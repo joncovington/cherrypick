@@ -12,6 +12,8 @@ Subcommands (all read-only):
     gex-gate           what the negative-GEX entry gate refused, on the book's own rows
     ahead              one arm's next sessions: what its dated gates do there, and its record on
                        each kind of day (`core.ahead`)
+    check              would the paper loop stop on its config? (the watchdog's `config_check_argv`;
+                       loads and merges, writes nothing)
 
 This module was the last in the suite without a CLI, which is why two of the verbs above name
 questions that had been asked repeatedly and never run: `settlement-audit` (asked on five separate
@@ -213,6 +215,34 @@ def cmd_ahead(args) -> int:
     )
 
 
+def cmd_check(args) -> int:
+    """Would the paper loop stop on its config? The loop's own config steps, ahead of the open: the base
+    config it reads each iteration, its symbols, the arm registry, and each symbol's candidate menu
+    merged over every arm. Writes nothing (`core.configcheck`). `reads` names the arm registry, so an
+    edit to it is checked too. Exit 0 with the answer either way: the answer is the verdict."""
+    from cherrypick.core import configcheck
+
+    from cherrypick.meic import paper, paper_loop
+    from cherrypick.meic import paths as _paths
+
+    risk = _paths.risk_profiles_path()
+
+    def menus(config: dict) -> None:
+        try:
+            profiles = paper.load_profiles()
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"the arm registry {risk}: {exc}") from None
+        for symbol in paper_loop._symbols(config):
+            paper.union_widths_for_symbol(symbol, config, profiles)
+            paper.union_short_deltas_for_symbol(symbol, config, profiles)
+
+    def load() -> dict:
+        with open(_paths.config_path(), encoding="utf-8") as f:
+            return json.load(f)
+
+    return _emit(configcheck.check(_paths.config_path(), load, [menus], reads=[risk]))
+
+
 def _add_scope(parser, *, symbol=True) -> None:
     parser.add_argument("--start", help="ISO date, inclusive")
     parser.add_argument("--end", help="ISO date, inclusive")
@@ -268,6 +298,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("gex-gate", help="what the negative-GEX entry gate refused")
     _add_scope(p)
     p.set_defaults(func=cmd_gex_gate)
+
+    p = sub.add_parser("check", help="would the paper loop stop on its config? writes nothing")
+    p.set_defaults(func=cmd_check)
 
     p = sub.add_parser("ahead", help="one arm's next sessions and what its dated gates do there")
     p.add_argument("--arm", required=True)
