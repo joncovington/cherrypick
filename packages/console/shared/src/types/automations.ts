@@ -680,6 +680,8 @@ export interface IdeaSearchBrief {
   /** How often this result spent it. */
   held_out_used_here: number;
   held_out_by_tool: { ideas: number; grid: number };
+  /** Result files that could not be read; while above 0 the count is a floor. */
+  held_out_unreadable: number;
 }
 
 export interface IdeaSearch extends IdeaSearchBrief {
@@ -774,6 +776,8 @@ export interface GridBrief {
   /** How often this result spent it. */
   held_out_used_here: number;
   held_out_by_tool: { ideas: number; grid: number };
+  /** Result files that could not be read; while above 0 the count is a floor. */
+  held_out_unreadable: number;
 }
 
 export interface GridResult extends GridBrief {

@@ -123,17 +123,18 @@ BRIEF = (
 FULL = ("draws", "null_min_median", "rules", "menu")
 
 
-def _view(doc: dict, licensed: bool, *, rows: bool) -> dict[str, Any]:
+def _view(doc: dict, licensed: bool, *, rows: bool, idx: dict | None = None) -> dict[str, Any]:
     declared = {d.get("idea"): d for d in doc.get("declared") or []}
     uses = doc.get("held_out_uses") or []
     out: dict[str, Any] = {k: doc.get(k) for k in BRIEF}
-    run_uses = heldout.count(str(doc.get("run") or ""))
+    run_uses = heldout.count(str(doc.get("run") or ""), idx)
     out.update(
         licensed=licensed,
         declared=list(declared),
         held_out_used=run_uses["total"],
         held_out_used_here=len(uses),
         held_out_by_tool=run_uses["by_tool"],
+        held_out_unreadable=run_uses["unreadable"],
     )
     if rows:
         by_idea = {u.get("idea"): u for u in uses}
@@ -154,10 +155,11 @@ def searches(name: str) -> dict[str, Any]:
     """Every idea search of automation `name`, newest first, in brief (no rows)."""
     if not NAME.match(name or ""):
         return _err("name must be an automation's name")
+    idx = heldout.index()
     return {
         "ok": True,
         "name": name,
-        "searches": [_view(d, lic, rows=False) for _, d, lic in reversed(_results(name))],
+        "searches": [_view(d, lic, rows=False, idx=idx) for _, d, lic in reversed(_results(name))],
     }
 
 

@@ -21,6 +21,17 @@ export const GATE_WORDS: Record<IdeaGate, string> = {
   pays_at_1_5x: "the rest does not pay at 1.5x costs",
 };
 
+/** How often the run's held-out part has been spent, by every search and grid on the run, and by this one.
+ * An unreadable result elsewhere makes the total a floor. Empty while nothing has spent it. */
+export function heldOutUsed(
+  r: { held_out_used: number; held_out_used_here: number; held_out_unreadable: number },
+  self: "search" | "grid",
+): string {
+  if (r.held_out_used === 0 && r.held_out_unreadable === 0) return "";
+  const floor = r.held_out_unreadable > 0 ? "at least " : "";
+  return `; this run's held-out part has been used ${floor}${r.held_out_used}× by its searches and grids, ${r.held_out_used_here} by this ${self}`;
+}
+
 export function failedChecks(row: IdeaRow): string[] {
   return (Object.keys(GATE_WORDS) as IdeaGate[]).filter((g) => row.gates[g] === false).map((g) => GATE_WORDS[g]);
 }
@@ -124,7 +135,7 @@ export function IdeaSearchView({
       <p className="builder-ideas-lead">
         {search.tried} filters tried on {search.base.sessions} sessions before {search.split} ({search.run}). The later{" "}
         {search.base.held_out_sessions} sessions were not read. <strong>{search.survivors}</strong> survive every check
-        {search.held_out_used > 0 ? `; the held-out part has been used ${search.held_out_used}× by this run's idea searches and grids` : ""}. Holm keeps{" "}
+        {heldOutUsed(search, "search")}. Holm keeps{" "}
         {search.holm_survivors}, BH keeps {search.bh_survivors} of the {search.tried}.
       </p>
       <ol className="builder-ideas-list">

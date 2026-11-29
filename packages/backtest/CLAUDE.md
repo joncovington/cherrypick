@@ -509,7 +509,8 @@ same split from `ideas plan`, so the run's later sessions are one part, spent by
 result's read says how often in all (`held_out_used`, counted from every result naming that run
 across both tools, `held_out_by_tool`) and how often by that result (`held_out_used_here`); each
 held-out test answers with the run's total (`run_uses`). Nothing is stored for it: the count is read
-from the results' own `held_out_uses`.
+from the results' own `held_out_uses`, once per listing (`heldout.index`). A result file it cannot
+read is counted (`held_out_unreadable`) and the Builder then says "at least".
 
 **The advisor's specs** (`run-advised`, `advised.py`): the advisor queues `backtest_spec` replies it
 admitted against flies' own advice bounds (off until `advisor.backtest_proposals`); this reads the

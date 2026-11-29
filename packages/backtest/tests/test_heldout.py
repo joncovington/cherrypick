@@ -44,7 +44,20 @@ def test_an_idea_test_is_counted_on_the_grid_and_in_its_own_answer(stored):  # n
     assert gridfiles.grids("fly")["grids"][0]["held_out_used"] == 2
 
 
-def test_a_run_nobody_tested_reads_zero_and_an_unreadable_result_is_passed_over(stored):  # noqa: F811
+def test_a_run_nobody_tested_reads_zero_and_an_unreadable_result_is_counted_as_such(stored):  # noqa: F811
+    assert heldout.count(RUN) == {"total": 0, "by_tool": {"ideas": 0, "grid": 0}, "unreadable": 0}
     (stored / "ideas-fly-2611180800.json").write_text("{not json", encoding="utf-8")
-    assert heldout.count(RUN) == {"total": 0, "by_tool": {"ideas": 0, "grid": 0}}
-    assert heldout.count("") == {"total": 0, "by_tool": {"ideas": 0, "grid": 0}}
+    assert heldout.count(RUN)["unreadable"] == 1, "a result it cannot read makes the count a floor"
+    assert gridfiles.grid_result("fly", GRID)["held_out_unreadable"] == 1
+    assert heldout.count("")["total"] == 0
+
+
+def test_a_listing_reads_the_results_once_not_once_per_result(stored, monkeypatch):  # noqa: F811
+    for i in range(5):
+        _idea_result(stored, f"ideas-fly-26111809{i:02d}", RUN, [])
+    calls = []
+    real = heldout.index
+    monkeypatch.setattr(heldout, "index", lambda: calls.append(1) or real())
+    # (the fixture serves both directories from one, so each listing names every result twice)
+    assert len(ideafiles.searches("fly")["searches"]) >= 5 and len(calls) == 1
+    assert gridfiles.grids("fly")["grids"] and len(calls) == 2
