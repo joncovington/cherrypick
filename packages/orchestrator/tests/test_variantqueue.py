@@ -18,22 +18,19 @@ CFG = {"capabilities": {"claude": True}, "advisor": {"deep_model": "opus"}}
 
 
 class _Queue:
-    def __init__(self, rows=(), refuse_second=False):
-        self.added, self._rows, self.cancelled, self.refuse_second = [], list(rows), [], refuse_second
-
-    def add(self, study, kind, args, **kw):
-        if self.refuse_second and self.added:
-            raise researchqueue.Refused("variants/mine-2611291400 is already queued as task 9")
-        self.added.append((study, kind, args, kw))
-        return {"id": 600 + len(self.added)}
+    def __init__(self, rows=(), refuse=False):
+        self.chains, self._rows, self.refuse = [], list(rows), refuse
 
     def rows(self, study=None):
         assert study == vq.STUDY
         return self._rows
 
-    def cancel(self, task_id):
-        self.cancelled.append(task_id)
-        return {"ok": True}
+    def queue_rows(self, chain, study):
+        assert study == vq.STUDY
+        if self.refuse:
+            raise researchqueue.Refused("already queued or running: variants/mine-2611291400")
+        self.chains.append(chain)
+        return {"ok": True, "added": [{"id": 601 + i} for i in range(len(chain))]}
 
 
 class _Backtest:
@@ -46,8 +43,8 @@ class _Backtest:
 
 
 def _queue(q, bt=None, cfg=CFG, name="mine"):
-    return vq.queue(cfg, {"name": name}, backtest=bt or _Backtest(PLAN), add=q.add, rows=q.rows,
-                    cancel=q.cancel, now=NOW)  # fmt: skip
+    return vq.queue(cfg, {"name": name}, backtest=bt or _Backtest(PLAN), rows=q.rows,
+                    queue_rows=q.queue_rows, now=NOW)  # fmt: skip
 
 
 def test_it_queues_the_models_call_then_the_replay_after_it(tmp_path, monkeypatch):
@@ -58,18 +55,21 @@ def test_it_queues_the_models_call_then_the_replay_after_it(tmp_path, monkeypatc
     assert out == {"ok": True, "name": "mine", "batch": "variants-mine-2611291400", "tasks": [601, 602],
                    "run": "builder-mine-2611161730", "split": "2026-07-18", "licensed": False}  # fmt: skip
     assert bt.calls == [["ideas", "plan", "--name", "mine"]], "the idea search's plan: one held-out part"
-    (s1, k1, ask, kw1), (s2, k2, replay, kw2) = q.added
-    assert (s1, k1, kw1) == ("variants", "script", {"step": "mine-2611291400-ask"})
-    assert ask == {"path": "scripts/advisor_variants.py",
-                   "args": ["--name", "mine", "--run", "builder-mine-2611161730", "--stamp", "2611291400",
-                            "--model", "opus"]}  # fmt: skip
-    assert (s2, k2, kw2) == (
-        "variants",
-        "script",
-        {"step": "mine-2611291400", "after": "variants/mine-2611291400-ask"},
-    )
+    ((ask, replay),) = q.chains
+    assert {k: ask[k] for k in ("study", "step", "kind", "after")} == {
+        "study": "variants", "step": "mine-2611291400-ask", "kind": "script", "after": None,
+    }  # fmt: skip
+    assert ask["args"] == {"path": "scripts/advisor_variants.py",
+                           "args": ["--name", "mine", "--run", "builder-mine-2611161730", "--stamp",
+                                    "2611291400", "--model", "opus"]}  # fmt: skip
+    assert {k: replay[k] for k in ("study", "step", "kind", "after")} == {
+        "study": "variants",
+        "step": "mine-2611291400",
+        "kind": "script",
+        "after": "variants/mine-2611291400-ask",
+    }
     folder = tmp_path / "data" / "advisor" / "variants"
-    assert replay == {
+    assert replay["args"] == {
         "path": "packages/backtest/scripts/variant_replay.py",
         "args": [
             "run",
@@ -89,34 +89,45 @@ def test_it_queues_the_models_call_then_the_replay_after_it(tmp_path, monkeypatc
     }
 
 
-def test_the_brief_and_batch_paths_follow_the_advisors_own_override(tmp_path, monkeypatch):
+def test_the_paths_are_the_advisors_own_names_override_included(tmp_path, monkeypatch):
+    """`core.advisorfiles` is the one source of the names; the advisor's `paths` re-exports it."""
     monkeypatch.setenv("ADVISOR_DATA_DIR", str(tmp_path / "elsewhere"))
-    assert vq.advisor_file("mine", "2611291400", "batch") == tmp_path / "elsewhere" / "variants" / (
+    from cherrypick.core import advisorfiles
+
+    assert advisorfiles.variant_path("mine", "2611291400", "batch") == tmp_path / "elsewhere" / "variants" / (
         "variants-mine-2611291400.json"
+    )
+    q = _Queue()
+    _queue(q)
+    replay_args = q.chains[0][1]["args"]["args"]
+    assert replay_args[replay_args.index("--batch") + 1] == str(
+        tmp_path / "elsewhere" / "variants" / "variants-mine-2611291400.json"
     )
 
 
 def test_no_model_no_run_a_live_batch_or_a_bad_name_queues_nothing():
     q = _Queue()
     out = _queue(q, cfg={"capabilities": {}})
-    assert out["code"] == "unavailable" and "claude" in out["error"] and not q.added
+    assert out["code"] == "unavailable" and "claude" in out["error"] and not q.chains
     out = _queue(q, _Backtest({"ok": False, "error": "no Builder run of mine has 120 sessions"}))
-    assert out["code"] == "invalid" and not q.added
-    assert _queue(q, _Backtest(None))["code"] == "unavailable" and not q.added
+    assert out["code"] == "invalid" and not q.chains
+    assert _queue(q, _Backtest(None))["code"] == "unavailable" and not q.chains
     for live in ("mine-2611291300-ask", "mine-2611291300"):
-        busy = _Queue([{"id": 7, "step": live, "status": "queued"}])
-        assert _queue(busy)["code"] == "conflict" and not busy.added
+        busy, bt = _Queue([{"id": 7, "step": live, "status": "queued"}]), _Backtest(PLAN)
+        assert _queue(busy, bt)["code"] == "conflict" and not busy.chains
+        assert bt.calls == [], "a live batch is refused before the plan is asked"
     other = _Queue([{"id": 7, "step": "mine-two-2611291300-ask", "status": "queued"}])
     assert _queue(other)["ok"], "another automation's batch is not this one's"
     for bad in ("Mine", "a--b", "", None):
         assert _queue(_Queue(), name=bad)["ok"] is False
 
 
-def test_a_replay_the_queue_refuses_cancels_the_call_before_it():
-    q = _Queue(refuse_second=True)
-    out = _queue(q)
-    assert out["code"] == "invalid" and "cancelled" in out["error"]
-    assert q.cancelled == [601], "no paid call runs with no replay after it"
+def test_the_call_and_its_replay_are_queued_whole_or_not_at_all():
+    """`studychain.queue_rows` adds the chain in order and cancels what it added when a later row is
+    refused, so no paid call runs with no replay after it (its own tests show the cancel)."""
+    out = _queue(_Queue(refuse=True))
+    assert out["code"] == "invalid" and "already queued" in out["error"]
+    assert vq.queue.__kwdefaults__["queue_rows"] is vq.studychain.queue_rows
 
 
 def test_batches_lists_this_automations_rows_and_results():

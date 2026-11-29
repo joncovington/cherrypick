@@ -23,6 +23,7 @@ import re
 import subprocess
 import sys
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
@@ -62,8 +63,13 @@ def _backtest(argv: list[str]) -> dict[str, Any] | None:
 Backtest = Callable[[list[str]], "dict[str, Any] | None"]
 
 
+def stamp_of(now: datetime) -> str:
+    """A result's stamp, YYMMDDHHMM Eastern: the idea search's, the grid's and the variants'."""
+    return f"{now.astimezone(ET):%y%m%d%H%M}"
+
+
 def result_name(name: str, now: datetime) -> str:
-    return f"{STUDY}-{name}-{now.astimezone(ET):%y%m%d%H%M}"
+    return f"{STUDY}-{name}-{stamp_of(now)}"
 
 
 def _step(row: dict[str, Any], name: str) -> bool:
@@ -148,45 +154,70 @@ def searches(
     }
 
 
-def _one(req: dict[str, Any]) -> tuple[str, str] | dict[str, Any]:
+@dataclass(frozen=True)
+class Results:
+    """One Builder tool's results, as its reads and two writes name them: the queue study (and the
+    results' prefix), what the results are called (`searches`, one `search`), the backtest's read of
+    one, its verb group, and the key, pattern and flag of one item in a result."""
+
+    study: str
+    plural: str
+    one: str
+    read: str
+    group: str
+    key: str
+    item: re.Pattern
+
+
+def one_result(tool: Results, req: dict[str, Any]) -> tuple[str, str] | dict[str, Any]:
+    """(automation, result id) from a request, or the refusal."""
     name = _name(req)
     rid = req.get("id")
     if name is None:
         return _err("needs an automation's 'name'")
-    if not isinstance(rid, str) or not re.fullmatch(re.escape(f"{STUDY}-{name}-") + r"\d{10}", rid):
-        return _err("needs one of its idea searches as 'id'")
+    if not isinstance(rid, str) or not re.fullmatch(re.escape(f"{tool.study}-{name}-") + r"\d{10}", rid):
+        return _err(f"needs one of its {tool.plural} as 'id'")
     return name, rid
 
 
-def search(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _backtest) -> dict[str, Any]:
-    """One idea search's whole result."""
-    one = _one(req)
+def read_result(tool: Results, req: dict[str, Any], backtest: Backtest) -> dict[str, Any]:
+    """One result read through the backtest package."""
+    one = one_result(tool, req)
     if isinstance(one, dict):
         return one
-    out = backtest(["read", "idea-search", "--name", one[0], "--id", one[1]])
+    out = backtest(["read", tool.read, "--name", one[0], "--id", one[1]])
     if out is None:
         return _err("the backtest package could not be asked (is it installed?)", "unavailable")
-    return out if out.get("ok") else _err(str(out.get("error") or "no such search"), "not_found")
+    return out if out.get("ok") else _err(str(out.get("error") or f"no such {tool.one}"), "not_found")
 
 
-def _verb(verb: str, req: dict[str, Any], backtest: Backtest) -> dict[str, Any]:
-    one = _one(req)
+def item_verb(tool: Results, verb: str, req: dict[str, Any], backtest: Backtest) -> dict[str, Any]:
+    """`declare` or `holdout` of one item of a result, by the backtest package's own verb."""
+    one = one_result(tool, req)
     if isinstance(one, dict):
         return one
-    idea = req.get("idea")
-    if not isinstance(idea, str) or not IDEA.match(idea):
-        return _err("needs one idea of that search as 'idea'")
-    out = backtest(["ideas", verb, "--name", one[0], "--id", one[1], "--idea", idea])
+    item = req.get(tool.key)
+    if not isinstance(item, str) or not tool.item.match(item):
+        return _err(f"needs one {tool.key} of that {tool.one} as '{tool.key}'")
+    out = backtest([tool.group, verb, "--name", one[0], "--id", one[1], f"--{tool.key}", item])
     if out is None:
         return _err("the backtest package could not be asked (is it installed?)", "unavailable")
     return out if out.get("ok") else _err(str(out.get("error") or "refused"), "invalid")
 
 
+RESULTS = Results(STUDY, "idea searches", "search", "idea-search", "ideas", "idea", IDEA)
+
+
+def search(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _backtest) -> dict[str, Any]:
+    """One idea search's whole result."""
+    return read_result(RESULTS, req, backtest)
+
+
 def declare(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _backtest) -> dict[str, Any]:
     """Draft one surviving idea's register row into its result, the split already fixed."""
-    return _verb("declare", req, backtest)
+    return item_verb(RESULTS, "declare", req, backtest)
 
 
 def holdout(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _backtest) -> dict[str, Any]:
     """A declared idea's one held-out test, logged on its result."""
-    return _verb("holdout", req, backtest)
+    return item_verb(RESULTS, "holdout", req, backtest)

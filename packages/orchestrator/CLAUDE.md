@@ -443,8 +443,8 @@ filename; override with `paper.sla_state_prefix`.
   without the `claude` capability, `backtest ideas plan` names the run and split, then one `script`
   row, study `variants`, step `<name>-<YYMMDDHHMM>-ask`, runs `scripts/advisor_variants.py` (the model's
   call, the advisor's `deep_model` on argv), and a second, step `<name>-<YYMMDDHHMM>`, `after` it, runs
-  `variant_replay.py run` with the brief and batch named by path (`core.home.data_dir`, the advisor's
-  own rule). A replay the queue refuses cancels the call before it, and a failed call holds the
+  `variant_replay.py run` with the brief and batch named by path (`core.advisorfiles`, the advisor's
+  own names). The two are queued whole or not at all (`studychain.queue_rows`), and a failed call holds the
   replay. One live batch per automation; Declare and the held-out test are `backtest variants
   declare|holdout` by name, batch and variant. A run may also wait `after` an addition to the full set
   (`fullset/add-...` only); it then queues without `possible` and without a source, the driver

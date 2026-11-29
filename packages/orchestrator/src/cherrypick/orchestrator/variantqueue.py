@@ -9,7 +9,7 @@ research queue, its results, and the two writes a person makes from one.
 2. `packages/backtest/scripts/variant_replay.py run`, `after` the first: it replays that batch over the
    automation's newest long enough Builder run, judges it by the settings grid's rules with every
    earlier variant on the run in the count, and writes `variants-<name>-<stamp>.json`. Its argv names
-   the brief and the batch by path (`core.home.data_dir`, the advisor's own rule), so the replay reads
+   the brief and the batch by path (`core.advisorfiles`, the advisor's own names), so the replay reads
    nothing of the advisor's but those two files, which it checks are sealed and linked.
 
 Which run and the split come from the backtest's plan (`backtest ideas plan`, by subprocess), as the
@@ -27,15 +27,14 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
-from cherrypick.core import home as core_home
+from cherrypick.core import advisorfiles
 from cherrypick.core.clock import ET
 
 from . import config as cfgmod
-from . import researchqueue
-from .ideaqueue import LIVE, Backtest, _backtest, _err, _name
+from . import researchqueue, studychain
+from .ideaqueue import LIVE, Backtest, Results, _backtest, _err, _name, item_verb, read_result, stamp_of
 
 STUDY = "variants"
 ASK = "scripts/advisor_variants.py"
@@ -45,19 +44,8 @@ ASK_SUFFIX = "-ask"
 VARIANT = re.compile(r"^v[1-9][0-9]*$")
 
 
-def stamp_of(now: datetime) -> str:
-    return f"{now.astimezone(ET):%y%m%d%H%M}"
-
-
-def advisor_file(name: str, stamp: str, part: str) -> Path:
-    """Where the advisor writes a batch's brief or the batch (`advisor.paths.variant_path`): its data
-    folder by the same `core.home` rule, `ADVISOR_DATA_DIR` included."""
-    suffix = {"brief": ".brief.json", "batch": ".json"}[part]
-    return (
-        core_home.data_dir("advisor", env="ADVISOR_DATA_DIR")
-        / "variants"
-        / f"variants-{name}-{stamp}{suffix}"
-    )
+def _ask(name: str, stamp: str) -> str:
+    return f"{name}-{stamp}{ASK_SUFFIX}"
 
 
 def _mine(row: dict[str, Any], name: str) -> bool:
@@ -70,54 +58,54 @@ def queue(
     req: dict[str, Any],
     *,
     backtest: Backtest = _backtest,
-    add: Callable[..., dict] = researchqueue.add,
     rows: Callable[..., list[dict]] = researchqueue.rows,
-    cancel: Callable[[int], dict] = researchqueue.cancel,
+    queue_rows: Callable[..., dict] = studychain.queue_rows,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Queue one batch of variants of saved automation `req["name"]`: the model's call, then its replay.
-    A replay the queue refuses cancels the call queued before it, so no paid call runs for nothing."""
+    """Queue one batch of variants of saved automation `req["name"]`: the model's call, then its replay,
+    both or neither (`studychain.queue_rows`, which cancels what it added when a later row is refused)."""
     name = _name(req)
     if name is None:
         return _err("automation_variants needs the 'name' of a saved automation")
     if cfgmod.missing_capabilities(cfg, ("claude",)):
         return _err("asking for variants needs the claude capability (run.py capabilities)", "unavailable")
+    live = [r for r in rows(study=STUDY) if _mine(r, name) and r.get("status") in LIVE]
+    if live:
+        return _err(f"variants of {name} are already {live[0]['status']} (task {live[0]['id']})", "conflict")
     plan = backtest(["ideas", "plan", "--name", name])
     if plan is None:
         return _err("the backtest package could not be asked (is it installed?)", "unavailable")
     if not plan.get("ok"):
         return _err(str(plan.get("error") or "no run to replay"), "invalid")
-    live = [r for r in rows(study=STUDY) if _mine(r, name) and r.get("status") in LIVE]
-    if live:
-        return _err(f"variants of {name} are already {live[0]['status']} (task {live[0]['id']})", "conflict")
     stamp = stamp_of(now or datetime.now(ET))
     run, split = str(plan["run"]), str(plan["split"])
-    model = cfgmod.advisor_settings(cfg)["deep_model"]
-    ask_step, out = f"{name}-{stamp}{ASK_SUFFIX}", f"{STUDY}-{name}-{stamp}"
-    ask_args = ["--name", name, "--run", run, "--stamp", stamp, "--model", str(model)]
-    replay_args = [
-        "run", "--name", name, "--run", run, "--split", split,
-        "--brief", str(advisor_file(name, stamp, "brief")),
-        "--batch", str(advisor_file(name, stamp, "batch")),
-        "--out", out,
+    batch_name = f"{STUDY}-{name}-{stamp}"
+    model = str(cfgmod.advisor_settings(cfg)["deep_model"])
+    ask = {"path": ASK, "args": ["--name", name, "--run", run, "--stamp", stamp, "--model", model]}
+    replay = {
+        "path": REPLAY,
+        "args": [
+            "run", "--name", name, "--run", run, "--split", split,
+            "--brief", str(advisorfiles.variant_path(name, stamp, "brief")),
+            "--batch", str(advisorfiles.variant_path(name, stamp, "batch")),
+            "--out", batch_name,
+        ],
+    }  # fmt: skip
+    chain = [
+        {"study": STUDY, "step": _ask(name, stamp), "kind": "script", "args": ask, "output": None,
+         "after": None, "priority": 0},
+        {"study": STUDY, "step": f"{name}-{stamp}", "kind": "script", "args": replay, "output": None,
+         "after": f"{STUDY}/{_ask(name, stamp)}", "priority": 0},
     ]  # fmt: skip
     try:
-        ask = add(STUDY, "script", {"path": ASK, "args": ask_args}, step=ask_step)
-    except researchqueue.Refused as exc:
+        queued = queue_rows(chain, STUDY)
+    except (researchqueue.Refused, ValueError) as exc:
         return _err(str(exc), "invalid")
-    try:
-        replay = add(
-            STUDY, "script", {"path": REPLAY, "args": replay_args}, step=f"{name}-{stamp}",
-            after=f"{STUDY}/{ask_step}",
-        )  # fmt: skip
-    except researchqueue.Refused as exc:
-        cancel(int(ask["id"]))
-        return _err(f"{exc} (the model call queued for it was cancelled)", "invalid")
     return {
         "ok": True,
         "name": name,
-        "batch": out,
-        "tasks": [ask.get("id"), replay.get("id")],
+        "batch": batch_name,
+        "tasks": [t.get("id") for t in queued.get("added") or []],
         "run": run,
         "split": split,
         "licensed": bool(plan.get("licensed")),
@@ -135,19 +123,22 @@ def batches(
     name = _name(req)
     if name is None:
         return _err("automation_variant_batches needs an automation's 'name'")
-    tasks = [
-        {
-            "id": r.get("id"),
-            "batch": f"{STUDY}-{str(r['step']).removesuffix(ASK_SUFFIX)}",
-            "part": "ask" if str(r["step"]).endswith(ASK_SUFFIX) else "replay",
-            "status": r.get("status"),
-            "queued_at": r.get("created_at"),
-            "finished_at": r.get("finished_at"),
-            "note": r.get("note"),
-        }
-        for r in rows(study=STUDY)
-        if _mine(r, name)
-    ]
+    tasks = []
+    for r in rows(study=STUDY):
+        if not _mine(r, name):
+            continue
+        step = str(r["step"])
+        tasks.append(
+            {
+                "id": r.get("id"),
+                "batch": f"{STUDY}-{step.removesuffix(ASK_SUFFIX)}",
+                "part": "ask" if step.endswith(ASK_SUFFIX) else "replay",
+                "status": r.get("status"),
+                "queued_at": r.get("created_at"),
+                "finished_at": r.get("finished_at"),
+                "note": r.get("note"),
+            }
+        )
     read = backtest(["read", "variant-batches", "--name", name])
     return {
         "ok": True,
@@ -158,45 +149,19 @@ def batches(
     }
 
 
-def _one(req: dict[str, Any]) -> tuple[str, str] | dict[str, Any]:
-    name = _name(req)
-    rid = req.get("id")
-    if name is None:
-        return _err("needs an automation's 'name'")
-    if not isinstance(rid, str) or not re.fullmatch(re.escape(f"{STUDY}-{name}-") + r"\d{10}", rid):
-        return _err("needs one of its variant batches as 'id'")
-    return name, rid
+RESULTS = Results(STUDY, "variant batches", "batch", "variant-batch", "variants", "variant", VARIANT)
 
 
 def batch(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _backtest) -> dict[str, Any]:
     """One batch's rows, refusals and ideas (never its trades or its variants' automations)."""
-    one = _one(req)
-    if isinstance(one, dict):
-        return one
-    out = backtest(["read", "variant-batch", "--name", one[0], "--id", one[1]])
-    if out is None:
-        return _err("the backtest package could not be asked (is it installed?)", "unavailable")
-    return out if out.get("ok") else _err(str(out.get("error") or "no such batch"), "not_found")
-
-
-def _verb(verb: str, req: dict[str, Any], backtest: Backtest) -> dict[str, Any]:
-    one = _one(req)
-    if isinstance(one, dict):
-        return one
-    variant = req.get("variant")
-    if not isinstance(variant, str) or not VARIANT.match(variant):
-        return _err("needs one variant of that batch as 'variant'")
-    out = backtest(["variants", verb, "--name", one[0], "--id", one[1], "--variant", variant])
-    if out is None:
-        return _err("the backtest package could not be asked (is it installed?)", "unavailable")
-    return out if out.get("ok") else _err(str(out.get("error") or "refused"), "invalid")
+    return read_result(RESULTS, req, backtest)
 
 
 def declare(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _backtest) -> dict[str, Any]:
     """Draft one surviving variant's register row into its result, the split already fixed."""
-    return _verb("declare", req, backtest)
+    return item_verb(RESULTS, "declare", req, backtest)
 
 
 def holdout(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _backtest) -> dict[str, Any]:
     """A declared variant's one held-out test, logged on its result."""
-    return _verb("holdout", req, backtest)
+    return item_verb(RESULTS, "holdout", req, backtest)

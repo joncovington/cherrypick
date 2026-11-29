@@ -14,6 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from cherrypick.core import advice as _advice
+from cherrypick.core import advisorfiles as _advisorfiles
 from cherrypick.core import home as _home
 
 PACKAGE = "advisor"
@@ -80,12 +81,8 @@ def module_config_path(module: str) -> Path:
     return _home.config_path(module)
 
 
-def variants_dir() -> Path:
-    """Variant batches (#1548): each batch's brief, the model's raw reply and the batch, write-once."""
-    return data_dir() / "variants"
-
-
-def variant_path(automation: str, stamp: str, part: str) -> Path:
-    """`variants-<automation>-<stamp>` and its part: `.brief.json`, `.raw.txt` or the batch, `.json`."""
-    suffix = {"brief": ".brief.json", "raw": ".raw.txt", "batch": ".json"}[part]
-    return variants_dir() / f"variants-{automation}-{stamp}{suffix}"
+# Variant batches (#1548): each batch's brief, the model's raw reply and the batch, write-once. Named in
+# core (`core.advisorfiles`), so the orchestrator, which names them on the replay's command line, reads
+# the same names.
+variants_dir = _advisorfiles.variants_dir
+variant_path = _advisorfiles.variant_path
