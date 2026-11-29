@@ -168,7 +168,9 @@ def test_a_planted_gain_survives_and_noise_settings_do_not():
 
 
 #: The grid's whole answer on `_world()`, hashed. Moving its scoring into `score` (shared with any
-#: other menu of changes) changed none of it; a change to how the grid is read changes this.
+#: other menu of changes) changed none of it; a change to how the grid is read changes this. The
+#: scoring is pure Python (seeded `random`, `statistics`; no numpy), so the hash is the same on every
+#: platform. The answer's headline is pinned beside it, so a mismatch says what moved.
 SEARCH_SHA256 = "4f02672e03c3aa0711fc72acc9b7bfb391a84923ae55b87e031014233c78cabd"
 
 
@@ -176,8 +178,10 @@ def test_the_grid_reads_as_it_did_before_its_scoring_was_shared():
     sessions, base, settings, grid = _world()
     split = ideasearch.split_date(sessions[0], sessions[-1])
     out = exitgrid.search(base, settings, grid, FLY, sessions, split, draws=300)
+    headline = {k: out[k] for k in ("tried", "survivors", "holm_survivors", "bh_survivors")}
+    survivors = [r["id"] for r in out["rows"] if r["survives"]]
     text = json.dumps(out, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    assert hashlib.sha256(text.encode("utf-8")).hexdigest() == SEARCH_SHA256
+    assert hashlib.sha256(text.encode("utf-8")).hexdigest() == SEARCH_SHA256, (headline, survivors)
 
 
 def test_any_menu_is_scored_by_the_grids_rules_with_its_own_plateau():

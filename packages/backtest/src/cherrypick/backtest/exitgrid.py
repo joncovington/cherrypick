@@ -433,7 +433,7 @@ def score(
         "survivors": sum(1 for r in rows if r["survives"]),
         "holm_survivors": sum(1 for r in rows if r.get("holm")),
         "bh_survivors": sum(1 for r in rows if r.get("bh")),
-        "rules": dict(rules_doc),
+        "rules": copy.deepcopy(dict(rules_doc)),
         "rows": rows,
     }
 
