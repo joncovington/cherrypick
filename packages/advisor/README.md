@@ -2,9 +2,10 @@
 
 The deterministic half of the suite's AI advisor: fact packs in, bounded paper experiments out.
 
-**Status: paused until the redesign.** New experiments are admitted `queued` and nothing
-new is activated; running ones finish. It stays paused until the redesign (issue #995) lands (qualification on net, not
-enactment). See [CLAUDE.md](CLAUDE.md) for what pausing does.
+**Status:** the advisor proposes variants of one saved automation (`variant-brief`,
+`variant-admit`); the backtest replay that tests them is open work in #1548. The
+paper-experiment loop described below is paused and superseded: new experiments are admitted `queued`, nothing new is activated, and running ones finish.
+See [CLAUDE.md](CLAUDE.md).
 
 After each close a scheduled script shows an AI model a **fact pack**: a deterministic,
 aggregate-only snapshot of what the paper arms did today (plus clearly labelled read-only live

@@ -44,14 +44,6 @@ ADMITTED_REPLY = {
 }
 
 
-def _snapshot(root: Path) -> dict[str, tuple[int, float]]:
-    return {
-        str(p.relative_to(root)): (p.stat().st_size, p.stat().st_mtime_ns)
-        for p in root.rglob("*")
-        if p.is_file()
-    }
-
-
 def _seed_home(home: Path) -> Path:
     """A home that looks like a machine which has been trading: real ledgers with rows in them, a
     module that accepts advice, live ledgers beside the paper ones, and orchestrator state."""
@@ -115,11 +107,11 @@ def _allowed(rel: str) -> bool:
 
 def test_nothing_outside_the_advisors_own_two_places_is_touched(tmp_home):
     raw = _seed_home(tmp_home)
-    before = _snapshot(tmp_home)
+    before = fakes.snapshot(tmp_home)
 
     artifact = _run_everything(raw)
 
-    after = _snapshot(tmp_home)
+    after = fakes.snapshot(tmp_home)
     changed = [rel for rel, stat in after.items() if before.get(rel) not in (None, stat)]
     created = [rel for rel in after if rel not in before]
     offenders = sorted({rel for rel in changed + created if not _allowed(rel)})
@@ -138,6 +130,6 @@ def test_nothing_outside_the_advisors_own_two_places_is_touched(tmp_home):
 
 def test_deleting_nothing_is_also_part_of_read_only(tmp_home):
     raw = _seed_home(tmp_home)
-    before = set(_snapshot(tmp_home))
+    before = set(fakes.snapshot(tmp_home))
     _run_everything(raw)
-    assert before <= set(_snapshot(tmp_home)), "a file the advisor does not own disappeared"
+    assert before <= set(fakes.snapshot(tmp_home)), "a file the advisor does not own disappeared"

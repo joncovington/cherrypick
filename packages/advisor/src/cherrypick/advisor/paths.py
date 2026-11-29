@@ -78,3 +78,14 @@ def module_config_path(module: str) -> Path:
     """A module's deployed config (``~/.cherrypick/config/<module>.json``). Read-only from here: the
     advisor reads its ``advice`` block for bounds and never writes a config."""
     return _home.config_path(module)
+
+
+def variants_dir() -> Path:
+    """Variant batches (#1548): each batch's brief, the model's raw reply and the batch, write-once."""
+    return data_dir() / "variants"
+
+
+def variant_path(automation: str, stamp: str, part: str) -> Path:
+    """`variants-<automation>-<stamp>` and its part: `.brief.json`, `.raw.txt` or the batch, `.json`."""
+    suffix = {"brief": ".brief.json", "raw": ".raw.txt", "batch": ".json"}[part]
+    return variants_dir() / f"variants-{automation}-{stamp}{suffix}"

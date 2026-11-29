@@ -36,12 +36,47 @@ The advisor reads live facts (context a competent observer would want) but canno
 - **It tunes only its own experiments.** A `tune` proposal naming a control arm, a human-configured
   arm, or an unknown id is rejected `not_an_advisor_experiment`.
 
+## Variants of a saved automation (#1548)
+
+The advisor takes one saved automation and proposes variants of it, for the backtest's replay to
+test (the replay and the script that calls the model are open work in #1548). The paper-experiment
+loop below is paused and superseded by it. This package holds
+the deterministic half (`variants.py`, pure); the model is called by a script outside every package.
+
+- **The brief is built by whitelist** (`variant-brief`): from an inputs document, only named keys at
+  every level reach it. These are the automation's settings (never its note, register entry, group or
+  budget), the schema in words, what the settings grid and idea search already cover, and what was
+  tried on it: each register row's status, title, side, structure and mechanism, and each earlier
+  variant's change, hypothesis and verdict word. No figure from any run reaches the model, whatever
+  the inputs carry: Builder runs are licensed-data-derived, and a proposal made before any result is
+  read keeps the trial count honest.
+- **A variant is a JSON merge patch** over the automation, touching only `PATCHABLE` keys. `PROTECTED`
+  keys are refused with their reason, as is a variant whose every leg's contracts are one multiple
+  (other than 1) of the base's, whatever else it changes: more of a trade raises the net while
+  proving nothing, so a variant may change the ratio between legs, never the size of them all. A
+  patch that removes a key the automation needs (`REQUIRED`) or gives a key the wrong type
+  (`SHAPES`) is refused too; the module's own check runs on the rest at replay. Every `TOP_KEYS` key
+  of the automations schema is one or the other, checked from both packages' tests.
+- **The brief is sealed** with its own hash, and a reply is admitted only against a brief still
+  intact.
+- **A batch is write-once** (`variant-admit`): placed by an exclusive create, so two calls racing
+  for one stamp cannot both win, and only the winner keeps its raw reply. At most `BATCH_SIZE` (5) proposals, each with a stable
+  id, every refusal with its reason, ideas the schema cannot express kept as text for a person, the
+  run and split it was handed, and the hashes of the brief, the base, the raw reply kept beside it
+  and itself (`intact`; `core.jsonio.canonical_sha256`, so the backtest checks the same
+  hash). A reply with nothing readable is still written, with its error. Files live in
+  `data/advisor/variants/`. Replies are read by `reply.locate_json`, which the old loop's
+  `proposals` re-exports, so this path depends on nothing of that loop.
+- **Not here:** the module's own check, refusing duplicates of the base, a grid setting or an earlier
+  batch, the replay, the judging and the trial count. Those are the backtest's, at replay, as the
+  settings grid does them. This package imports only core.
+- `advisor.paused` does not apply to variants: it governs the experiment loop only.
+
 ## Experiments
 
-**Paused.** `advisor.paused` admits new experiments `queued` and activates nothing new,
-while active ones run to their end. It stays on until the redesign (issue #995) lands: qualification on net, not
-win rate; an MDE at admission; the hypothesis register in the prompt; and multiplicity. Any truthy
-value counts as paused, a malformed one included. While paused:
+**Paused, and superseded by variants.** `advisor.paused` admits new experiments `queued` and activates nothing new,
+while active ones run to their end. It stays on; removing the loop is open work in #1548. Any truthy value
+counts as paused, a malformed one included. While paused:
 
 - **The model cannot change or end a running experiment.** A `tune` is rejected `advisor_paused`; a
   model `kill` verdict is recorded and not actioned (journaled `not_actioned_because: paused`), as with
@@ -282,6 +317,8 @@ Package guardrails, on top of the root's:
 | `python -m cherrypick.advisor status [--session D]` | Checkpoints, experiments, apply status per module. |
 | `python -m cherrypick.advisor kill <experiment_id>` | Stop an experiment now. Journaled; a queued experiment activates and the next artifact is re-issued for it (retracted when nothing is queued). A model `kill` verdict runs this same path. |
 | `python -m cherrypick.advisor activate <experiment_id>` | Release a queued experiment the pause held into the ordinary queue; it activates now if the cap allows, else FIFO. Refused while `advisor.paused` is on. The only way a held experiment runs. |
+| `python -m cherrypick.advisor variant-brief --inputs <path> --stamp YYMMDDHHMM` | Build one variant batch's brief from an inputs document, by whitelist, and keep it as `data/advisor/variants/variants-<automation>-<stamp>.brief.json`. Write-once. |
+| `python -m cherrypick.advisor variant-admit --automation A --stamp S --raw <path> [--model A] [--model-id M]` | Turn the model's reply to that brief into the batch (`variants-<automation>-<stamp>.json`), keeping the raw reply beside it. Write-once; an unreadable reply is written with its error. |
 | `python -m cherrypick.advisor dismiss <proposal_id>` | Mark a proposal dismissed. Fed back to the model so it stops re-proposing it. |
 | `python -m cherrypick.advisor backtest-requests [--status queued\|done\|refused]` | The admitted `backtest_spec` replies (queued by default), which packages/backtest's `run-advised` reads. |
 | `python -m cherrypick.advisor backtest-result --id ID --status done\|refused [--run-id R] --result-file PATH` | Record a spec's design-window result; written by `run-advised`, never by hand. |
