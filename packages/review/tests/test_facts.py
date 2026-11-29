@@ -565,6 +565,94 @@ def test_the_carried_block_follows_the_ledger_when_it_is_corrected(store, tmp_pa
     assert carried == {"positions": 2, "capital_at_risk": 551.0, "capital_unknown": 0}
 
 
+def test_reconcile_finds_a_carried_count_the_ledger_does_not_hold_and_a_rebuild_repairs_it(
+    store, tmp_path, monkeypatch
+):
+    """#1042: the reconcile never looked at `carried_overnight`, so the 11-13 rebuilds that turned carried
+    positions into 0 passed it, and so did 53 older sets an earlier rebuild had zeroed. The totals here
+    agree; only the carried count is wrong, and the check names it."""
+    db = _earnings_book(tmp_path, monkeypatch)
+    absent = tmp_path / "no-such-ledger.db"  # the rebuild reads every module; the rest are not found
+    monkeypatch.setattr(
+        facts._paths,
+        "module_db",
+        lambda module, filename="paper_trades.db": db if module == "earnings" else absent,
+    )
+    monkeypatch.setattr(render, "write", lambda session: None)
+    facts.write(facts.build("2026-10-23", status=facts.STATUS_FINAL, modules=["earnings"]))
+    assert reconcile.check_session("2026-10-23")["ok"] is True
+
+    stored = facts.read("2026-10-23")
+    stored["modules"]["earnings"]["carried_overnight"] = {"positions": 0, "capital_at_risk": None}
+    facts.write(stored)
+    got = reconcile.check_session("2026-10-23")
+    assert got["mismatches"] == [
+        {"module": "earnings", "field": "carried", "fact_set": 0, "ledger": 1, "delta": -1.0}
+    ]
+
+    fixed = reconcile.run(today="2026-10-30", rebuild=True)
+    assert fixed["ok"] is True and fixed["rebuilt"] == [{"session": "2026-10-23", "ok": True}]
+    assert facts.read("2026-10-23")["modules"]["earnings"]["carried_overnight"]["positions"] == 1
+
+
+def test_a_set_written_before_the_carried_block_is_unchecked_on_it(store, tmp_path, monkeypatch):
+    _earnings_book(tmp_path, monkeypatch)
+    built = facts.build("2026-10-23", status=facts.STATUS_FINAL, modules=["earnings"])
+    del built["modules"]["earnings"]["carried_overnight"]
+    facts.write(built)
+    assert reconcile.check_session("2026-10-23")["ok"] is True
+
+
+#: Every column a table schema's as-of reader or reconcile query reads, beside the entry and exit ones.
+_CARRIED_FIXTURE_COLUMNS = (
+    "arm TEXT, symbol TEXT, quantity INTEGER, strike REAL, shares REAL, entry_mid REAL, entry_max_loss REAL,"
+    " capital REAL, entry_value REAL, structure TEXT, entry_debit REAL, net_debit REAL,"
+    " gross_pnl REAL, fees REAL, settlement REAL, slippage REAL"
+)
+
+
+@pytest.mark.parametrize("module", sorted(reconcile._CARRIED_TABLES))
+def test_the_carried_sql_agrees_with_the_as_of_reader_on_every_table_schema(module, tmp_path, monkeypatch):
+    """Each table schema's route: entered on the session, on its book, and exited later or not yet. A row
+    settled on the session, one entered the day before, a cancelled entry and a closed row that never
+    recorded its exit session are not carried. A status the schema does not write (`short_settled` on a
+    schema that writes only open and closed) is carried only where the reader says so. The count must
+    equal the as-of reader's, which also catches a table or column misspelled in `_CARRIED_TABLES`."""
+    table, entry, exit_, on_book = reconcile._CARRIED_TABLES[module]
+    db = tmp_path / "paper_trades.db"
+    conn = sqlite3.connect(db)
+    conn.execute(
+        f"CREATE TABLE {table} (status TEXT, {entry} TEXT, {exit_} TEXT, {_CARRIED_FIXTURE_COLUMNS})"
+    )
+    conn.executemany(
+        f"INSERT INTO {table} (status, {entry}, {exit_}, arm, symbol, quantity, strike, shares, entry_mid,"
+        " entry_max_loss, capital, entry_value, structure, entry_debit, net_debit, gross_pnl, fees,"
+        " settlement, slippage)"
+        " VALUES (?, ?, ?, 'a', 'SPY', 1, 600, 10, 1, 100, 100, 100, 's', 1, 1, 0, 0, 0, 0)",
+        [
+            ("closed", "2026-10-23", "2026-10-30"),  # held past the close, settled since
+            ("open", "2026-10-23", None),  # held and still open
+            ("short_settled", "2026-10-23", None),  # on the book where the schema writes it
+            ("closed", "2026-10-23", "2026-10-23"),  # gone by the close
+            ("open", "2026-10-22", None),  # carried by the 22nd, not the 23rd
+            ("cancelled", "2026-10-23", None),  # never a position
+            ("closed", "2026-10-23", None),  # closed with no exit session: cannot be placed
+        ],
+    )
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(reconcile._paths, "module_db", lambda module, filename="paper_trades.db": db)
+
+    ro = _ledgers.connect_ro(db)
+    try:
+        held = _ledgers.OPEN_AS_OF_READERS[facts.MODULES[module]["schema"]](ro, "2026-10-23")
+    finally:
+        ro.close()
+    expected = 3 if on_book == reconcile._ANY_BUT_CANCELLED else 2
+    assert len([r for r in held if r["session"] == "2026-10-23"]) == expected
+    assert reconcile._independent_totals(module, "2026-10-23")["carried"] == expected
+
+
 def test_reconcile_says_so_when_there_is_no_fact_set(store):
     assert reconcile.check_session("1999-01-01")["ok"] is False
 

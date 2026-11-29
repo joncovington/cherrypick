@@ -65,6 +65,10 @@ beyond the latest release.
   from today's book (which dropped every position closed since) or from a stored copy. The stored-block
   stopgap and its `carried_overnight_kept_from` stamp are gone. A rebuild of a past session can change
   its carried figures, correcting numbers that were wrong. Nothing to do.
+- **Review's reconcile checks what each session carried overnight.** Beside the closed count, gross
+  and cost, it now counts each module's carried positions with its own SQL and compares the stored
+  `carried_overnight.positions`. The 10:15 `review-final` pass rebuilds a final set that disagrees, so
+  the past sessions whose carried block an older rebuild zeroed are repaired, 30 a day. Nothing to do.
 - **`account --set` and `--clear` refuse while a live loop is armed or holds a book.** The designated
   account cannot change under a live loop that is armed for today, or under one that holds a position or
   a working order (MEIC's main account manages its book even when it is not armed). The refusal is in
