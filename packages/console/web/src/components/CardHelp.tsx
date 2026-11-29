@@ -1,6 +1,5 @@
-import { useId, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
-import { useModalDialog } from "../lib/useModalDialog";
+import { useId, useState, type ReactNode } from "react";
+import { ModalShell } from "./ModalShell";
 
 /**
  * A card's help (2026-11-06, the suite's card-help pattern): the card's explanation (where its figures
@@ -41,28 +40,22 @@ export function HelpSection({ title, children }: { title: string; children: Reac
 }
 
 function HelpBox({ cardTitle, help, onClose, labelId }: { cardTitle: string; help: CardHelpContent; onClose: () => void; labelId: string }) {
-  const box = useRef<HTMLDivElement>(null);
-  useModalDialog(box, onClose);
-  return createPortal(
-    <div className="help-wrap">
-      <button type="button" className="help-scrim" aria-label="Close" tabIndex={-1} onClick={onClose} />
-      <div ref={box} className="help-box" role="dialog" aria-modal="true" aria-labelledby={labelId} tabIndex={-1}>
-        <div className="help-head">
-          <div>
-            <div className="help-kick">{cardTitle} · about this card</div>
-            <h3 id={labelId} className="help-title">
-              {help.title}
-            </h3>
-          </div>
-          <button type="button" className="help-x" aria-label="Close" onClick={onClose}>
-            ×
-          </button>
+  return (
+    <ModalShell wrap="help-wrap" scrim="help-scrim" className="help-box" labelledBy={labelId} onClose={onClose}>
+      <div className="help-head">
+        <div>
+          <div className="help-kick">{cardTitle} · about this card</div>
+          <h3 id={labelId} className="help-title">
+            {help.title}
+          </h3>
         </div>
-        <div className="help-body">{help.body}</div>
-        <div className="help-foot">Esc closes</div>
+        <button type="button" className="help-x" aria-label="Close" onClick={onClose}>
+          ×
+        </button>
       </div>
-    </div>,
-    document.body,
+      <div className="help-body">{help.body}</div>
+      <div className="help-foot">Esc closes</div>
+    </ModalShell>
   );
 }
 
