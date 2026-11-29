@@ -504,6 +504,13 @@ every setting's trades over the whole span; its reads (`read settings-grids`, `r
 never serve them, and only `grid holdout` reads a declared setting's later sessions, once, logged in
 `held_out_uses`.
 
+**One held-out part per run** (`heldout.py`, pure). Every idea search and grid on a run takes the
+same split from `ideas plan`, so the run's later sessions are one part, spent by all of them. Each
+result's read says how often in all (`held_out_used`, counted from every result naming that run
+across both tools, `held_out_by_tool`) and how often by that result (`held_out_used_here`); each
+held-out test answers with the run's total (`run_uses`). Nothing is stored for it: the count is read
+from the results' own `held_out_uses`.
+
 **The advisor's specs** (`run-advised`, `advised.py`): the advisor queues `backtest_spec` replies it
 admitted against flies' own advice bounds (off until `advisor.backtest_proposals`); this reads the
 queue by subprocess, turns each into a config-defined arm `advised:<name>-<id>` (the base arm's params

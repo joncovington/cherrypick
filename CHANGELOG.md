@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### What's new
 
+- **The Builder counts a run's held-out part across every search on it.** The idea search and the settings
+  grid share each run's later sessions, but each result used to count only its own held-out tests. Now a
+  result says how often the part has been used by every idea search and grid on that run, so a part
+  already tested elsewhere no longer looks fresh. Nothing to do.
 - **The console says more about what a page is showing.** Live > today now shows a dry run, live or unknown chip on
   MEIC's and the ladder's cards, armed or not, with a ? that explains a dry run; the value is each loop's own status, and
   an unreadable status reads unknown, never dry run. The MEIC summary calls an open trade on a past day "still open"

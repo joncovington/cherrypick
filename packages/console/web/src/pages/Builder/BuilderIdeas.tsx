@@ -124,7 +124,7 @@ export function IdeaSearchView({
       <p className="builder-ideas-lead">
         {search.tried} filters tried on {search.base.sessions} sessions before {search.split} ({search.run}). The later{" "}
         {search.base.held_out_sessions} sessions were not read. <strong>{search.survivors}</strong> survive every check
-        {search.held_out_used > 0 ? `; the held-out part has been used ${search.held_out_used}×` : ""}. Holm keeps{" "}
+        {search.held_out_used > 0 ? `; the held-out part has been used ${search.held_out_used}× by this run's idea searches and grids` : ""}. Holm keeps{" "}
         {search.holm_survivors}, BH keeps {search.bh_survivors} of the {search.tried}.
       </p>
       <ol className="builder-ideas-list">

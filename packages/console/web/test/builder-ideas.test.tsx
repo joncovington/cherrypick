@@ -56,6 +56,8 @@ function search(rows: IdeaRow[]): IdeaSearch {
     licensed: false,
     declared: rows.filter((r) => r.declaration).map((r) => r.id),
     held_out_used: rows.filter((r) => r.held_out_read).length,
+    held_out_used_here: rows.filter((r) => r.held_out_read).length,
+    held_out_by_tool: { ideas: rows.filter((r) => r.held_out_read).length, grid: 0 },
     draws: 2000,
     null_min_median: -3.1,
     rules: {},

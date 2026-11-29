@@ -117,7 +117,7 @@ export function GridView({
       <p className="builder-ideas-lead">
         {grid.tried} settings scored on {grid.base.sessions} sessions before {grid.split} ({grid.run}), each against the
         automation's own replay. The later {grid.base.held_out_sessions} sessions were not read. <strong>{grid.survivors}</strong>{" "}
-        survive every check{grid.held_out_used > 0 ? `; the held-out part has been used ${grid.held_out_used}×` : ""}. Holm keeps{" "}
+        survive every check{grid.held_out_used > 0 ? `; the held-out part has been used ${grid.held_out_used}× by this run's grids and idea searches` : ""}. Holm keeps{" "}
         {grid.holm_survivors}, BH keeps {grid.bh_survivors} of the {grid.tried}.
       </p>
       {!grid.base_matches_run && (
