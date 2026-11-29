@@ -107,35 +107,20 @@ def _event_about(today: date) -> dict:
     return out
 
 
-def schema(today: date | None = None) -> dict:
-    """Every choice the Builder's form offers, from the engine's tables. `today` (Eastern unless given)
-    dates each event label's next day."""
-    today = today or datetime.now(ZoneInfo("America/New_York")).date()
+def tables() -> dict:
+    """The rule tables an automation's settings are checked against, with no dated lookup: the entry
+    kinds, the expiry rules (near and far), the event labels, the strike rules with their match modes,
+    the gates with their parameters, and the exits. `schema` serves them to the Builder; the advisor's
+    variants describe the same tables in words (`backtest/scripts/variant_replay.py`)."""
     return {
-        "ok": True,
-        "blocks": {b: list(keys) for b, keys in enrolment.BLOCKS.items()},
         "entry": {k: dict(v) for k, v in ENTRY_KINDS.items()},
-        "orb_directions": list(ORB_DIRECTIONS),
-        "trigger_forms": {k: dict(v) for k, v in TRIGGER_FORMS.items()},
-        "signals": {
-            k: sorted({*kind.params, *signals.OPTIONAL.get(k, {})})
-            for k, kind in sorted(signals.KINDS.items())
-        },
-        "signal_rules": sorted(signals._RULES),
-        # The indicators a signal's `a` or `b` can be, and each one's keys (`core.signals`).
-        "sources": {k: list(v) for k, v in signals._SOURCES.items()},
-        "weekdays": [0, 1, 2, 3, 4],
         "event_labels": sorted({*events.RULE_LABELS, *events.STORE_LABELS, *events.SYMBOL_LABELS}),
-        "event_about": _event_about(today),
-        "types": fieldtypes.types(sorted({*events.RULE_LABELS, *events.STORE_LABELS, *events.SYMBOL_LABELS})),
         "expiry": {k: dict(v) for k, v in arms_mod.EXPIRY_KEYS.items()},
         # The far expiry's rules: every expiry rule, and after_near (`arms.AFTER_NEAR_KEYS`).
         "far_expiry": {
             **{k: dict(v) for k, v in arms_mod.EXPIRY_KEYS.items()},
             "after_near": dict(arms_mod.AFTER_NEAR_KEYS),
         },
-        "leg_expiries": list(arms_mod.LEG_EXPIRIES),
-        "expiry_flags": list(arms_mod.EXPIRY_FLAGS),
         "strike_rules": {
             k: {
                 "keys": dict(v),
@@ -148,6 +133,38 @@ def schema(today: date | None = None) -> dict:
         },  # fmt: skip
         "gates": [_gate(n, fn) for n, (_, fn) in gates.REGISTRY.items()],
         "exits": sorted(arms_mod.EXIT_KEYS),
+    }
+
+
+def schema(today: date | None = None) -> dict:
+    """Every choice the Builder's form offers, from the engine's tables (`tables`, and the rest here).
+    `today` (Eastern unless given) dates each event label's next day."""
+    today = today or datetime.now(ZoneInfo("America/New_York")).date()
+    t = tables()
+    return {
+        "ok": True,
+        "blocks": {b: list(keys) for b, keys in enrolment.BLOCKS.items()},
+        "entry": t["entry"],
+        "orb_directions": list(ORB_DIRECTIONS),
+        "trigger_forms": {k: dict(v) for k, v in TRIGGER_FORMS.items()},
+        "signals": {
+            k: sorted({*kind.params, *signals.OPTIONAL.get(k, {})})
+            for k, kind in sorted(signals.KINDS.items())
+        },
+        "signal_rules": sorted(signals._RULES),
+        # The indicators a signal's `a` or `b` can be, and each one's keys (`core.signals`).
+        "sources": {k: list(v) for k, v in signals._SOURCES.items()},
+        "weekdays": [0, 1, 2, 3, 4],
+        "event_labels": t["event_labels"],
+        "event_about": _event_about(today),
+        "types": fieldtypes.types(t["event_labels"]),
+        "expiry": t["expiry"],
+        "far_expiry": t["far_expiry"],
+        "leg_expiries": list(arms_mod.LEG_EXPIRIES),
+        "expiry_flags": list(arms_mod.EXPIRY_FLAGS),
+        "strike_rules": t["strike_rules"],
+        "gates": t["gates"],
+        "exits": t["exits"],
         "limits": sorted(arms_mod.LIMIT_KEYS),
         "sizes": {k: sorted(v) for k, v in sizing.SIZE_KEYS.items()},
         "progression": sorted(sizing.PROGRESSION_KEYS),

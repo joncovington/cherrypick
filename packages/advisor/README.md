@@ -3,7 +3,8 @@
 The deterministic half of the suite's AI advisor: fact packs in, bounded paper experiments out.
 
 **Status:** the advisor proposes variants of one saved automation (`variant-brief`,
-`variant-admit`); the backtest replay that tests them is open work in #1548. The
+`variant-admit`), and the backtest replays them (`variant_replay.py`); the script that calls the
+model is open work in #1548. The
 paper-experiment loop described below is paused and superseded: new experiments are admitted `queued`, nothing new is activated, and running ones finish.
 See [CLAUDE.md](CLAUDE.md).
 

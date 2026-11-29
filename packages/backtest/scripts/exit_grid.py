@@ -45,14 +45,19 @@ from cherrypick.backtest import exitgrid, ideafiles, licensing, paths, settings 
 JOB = "exit_grid-run"
 
 
+def refusal(arm: dict) -> str | None:
+    """The module's own check of a replayed copy (its group's budget set aside): its first problem."""
+    problems = ens_arms.validate({k: v for k, v in arm.items() if k != "budget"})
+    return problems[0] if problems else None
+
+
 def checked(grid: dict[str, dict]) -> tuple[dict[str, dict], dict[str, str]]:
     """The settings the module's own check accepts, and why each other was left out."""
     kept, refused = {}, {}
     for vid, row in grid.items():
-        arm = {k: v for k, v in row["arm"].items() if k != "budget"}
-        problems = ens_arms.validate(arm)
-        if problems:
-            refused[vid] = problems[0]
+        why = refusal(row["arm"])
+        if why:
+            refused[vid] = why
         else:
             kept[vid] = row
     return kept, refused
@@ -66,25 +71,90 @@ def _trade_key(t: dict) -> tuple:
     )
 
 
-def cmd_run(args) -> int:
-    s = settings.load(None)
-    found = ideafiles._runs_by_name(args.name).get(args.run)
+class Stop(Exception):
+    """A run refused before anything is replayed: its message and the exit code."""
+
+    def __init__(self, error: str, code: int = 1):
+        super().__init__(error)
+        self.code = code
+
+
+def fail(exc: Stop) -> int:
+    """Print a refusal as the scripts answer one, and give its exit code."""
+    print(json.dumps({"ok": False, "error": str(exc)}))
+    return exc.code
+
+
+def the_run(name: str, run: str, split: str | None, s: dict) -> tuple[dict, bool, dict, str]:
+    """The Builder run (its document, whether it is licensed, the automation as it stored it, and the
+    split), refused where it is missing, licensed while the licence allows no new work, or the split is
+    not inside its span. With no `split`, the run's own (`ideafiles.run_split`)."""
+    found = ideafiles._runs_by_name(name).get(run)
     if found is None:
-        print(json.dumps({"ok": False, "error": f"no Builder run {args.run!r} of {args.name}"}))
-        return 1
+        raise Stop(f"no Builder run {run!r} of {name}")
     doc, licensed = found
     if licensed and not licensing.status(s)["active"]:
-        print(json.dumps({"ok": False, "error": "the licence does not allow new work on this licensed run"}))
-        return 2
-    base = (doc.get("arms") or {}).get(args.name)
+        raise Stop("the licence does not allow new work on this licensed run", 2)
+    base = (doc.get("arms") or {}).get(name)
     if not isinstance(base, dict):
-        print(json.dumps({"ok": False, "error": f"the run does not hold {args.name} as it ran"}))
-        return 1
-    symbol = str(doc["symbol"]).upper()
+        raise Stop(f"the run does not hold {name} as it ran")
+    split = split or ideafiles.run_split(doc)
     start, end = (doc.get("sessions") or [None, None])[0], (doc.get("sessions") or [None, None])[-1]
-    if not start or not start < args.split <= end:
-        print(json.dumps({"ok": False, "error": f"the split {args.split} is not inside the run's span"}))
-        return 1
+    if not start or not split or not start < split <= end:
+        raise Stop(f"the split {split} is not inside the run's span")
+    return doc, licensed, base, split
+
+
+def the_store(name: str, base: dict, doc: dict, s: dict):
+    """The run's own store and history over its span: (source, history, sessions, VIX closes, volumes)."""
+    start, end = doc["sessions"][0], doc["sessions"][-1]
+    try:
+        source, _store, h, vix_daily, volumes = ab.prepare(
+            {name: {**base, "enabled": True}}, str(doc["symbol"]).upper(), start, end, doc.get("source"), s,
+            min_density=0.0,
+        )  # fmt: skip
+    except ab.Refused as exc:
+        raise Stop(str(exc), 2) from exc
+    return source, h, [d for d in h.sessions if start <= d <= end], vix_daily, volumes
+
+
+def replay(chosen: dict[str, dict], h, sessions: list[str], vix_daily, volumes, symbol: str, rep):
+    """Every automation of `chosen` in one pass of the driver over `sessions`: its trades by name."""
+    cfg = ens_config.load_config()
+    calendar = events.load_calendar((cfg.get("events") or {}).get("path"))
+    book = driver.Book()
+    rep.split("sessions", [symbol] * len(sessions), unit="days")
+    for session in sessions:
+        book = driver.run(
+            chosen,
+            h,
+            [session],
+            events=calendar,
+            costs=cfg,
+            vix_daily=vix_daily,
+            volumes=volumes,
+            book=book,
+        )
+        rep.advance("sessions", key=symbol, current=session)
+    by_arm: dict[str, list[dict]] = {n: [] for n in chosen}
+    for t in book.trades:
+        by_arm.setdefault(t["arm"], []).append(t)
+    return by_arm
+
+
+def matches_run(base_trades: list[dict], doc: dict) -> bool:
+    """Whether the replayed base gave the run's own trades again."""
+    return sorted(map(_trade_key, base_trades)) == sorted(map(_trade_key, doc.get("trades") or []))
+
+
+def cmd_run(args) -> int:
+    s = settings.load(None)
+    try:
+        doc, licensed, base, _split = the_run(args.name, args.run, args.split, s)
+    except Stop as exc:
+        return fail(exc)
+    symbol = str(doc["symbol"]).upper()
+    start, end = doc["sessions"][0], doc["sessions"][-1]
     grid, refused = checked(exitgrid.variants(base))
     if not grid:
         print(json.dumps({"ok": False, "error": "no setting of the grid applies to this automation"}))
@@ -92,33 +162,11 @@ def cmd_run(args) -> int:
     chosen = {args.name: {**base, "enabled": True}}
     chosen.update({row["arm"]["name"]: {**row["arm"], "enabled": True} for row in grid.values()})
     try:
-        source, _store, h, vix_daily, volumes = ab.prepare(
-            {args.name: chosen[args.name]}, symbol, start, end, doc.get("source"), s, min_density=0.0
-        )
-    except ab.Refused as exc:
-        print(json.dumps({"ok": False, "error": str(exc)}))
-        return 2
-    cfg = ens_config.load_config()
-    calendar = events.load_calendar((cfg.get("events") or {}).get("path"))
-    sessions = [d for d in h.sessions if start <= d <= end]
-    book = driver.Book()
+        source, h, sessions, vix_daily, volumes = the_store(args.name, base, doc, s)
+    except Stop as exc:
+        return fail(exc)
     with progress.Reporter(JOB) as rep:
-        rep.split("sessions", [symbol] * len(sessions), unit="days")
-        for session in sessions:
-            book = driver.run(
-                chosen,
-                h,
-                [session],
-                events=calendar,
-                costs=cfg,
-                vix_daily=vix_daily,
-                volumes=volumes,
-                book=book,
-            )
-            rep.advance("sessions", key=symbol, current=session)
-        by_arm: dict[str, list[dict]] = {n: [] for n in chosen}
-        for t in book.trades:
-            by_arm.setdefault(t["arm"], []).append(t)
+        by_arm = replay(chosen, h, sessions, vix_daily, volumes, symbol, rep)
         base_trades = by_arm.pop(args.name, [])
         settings_trades = {vid: by_arm.get(row["arm"]["name"], []) for vid, row in grid.items()}
         rep.split("draws", [symbol] * args.draws, unit="draws")
@@ -132,7 +180,7 @@ def cmd_run(args) -> int:
             draws=args.draws,
             tick=lambda _done: rep.advance("draws", key=symbol),
         )
-    matches = sorted(map(_trade_key, base_trades)) == sorted(map(_trade_key, doc.get("trades") or []))
+    matches = matches_run(base_trades, doc)
     result = {
         "name": args.out,
         "kind": "settings_grid",

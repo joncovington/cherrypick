@@ -1,0 +1,99 @@
+{
+  "variants": [
+    {
+      "name": "later-entry",
+      "diff": {
+        "entry": {
+          "at": "10:30"
+        }
+      },
+      "hypothesis": "the morning range settles"
+    },
+    {
+      "name": "take-forty",
+      "diff": {
+        "exit": {
+          "profit_target_pct": 40
+        }
+      },
+      "hypothesis": "bank the decay early"
+    },
+    {
+      "name": "wider-wings",
+      "diff": {
+        "legs": [
+          {
+            "name": "short_put",
+            "action": "STO",
+            "qty": 1,
+            "side": "put",
+            "strike": {
+              "rule": "spot",
+              "points": 0,
+              "match": "nearest"
+            }
+          },
+          {
+            "name": "short_call",
+            "action": "STO",
+            "qty": 1,
+            "side": "call",
+            "strike": {
+              "rule": "same_as",
+              "leg": "short_put"
+            }
+          },
+          {
+            "name": "long_put",
+            "action": "BTO",
+            "qty": 1,
+            "side": "put",
+            "strike": {
+              "rule": "from_leg",
+              "leg": "short_put",
+              "points": -30,
+              "match": "nearest"
+            }
+          },
+          {
+            "name": "long_call",
+            "action": "BTO",
+            "qty": 1,
+            "side": "call",
+            "strike": {
+              "rule": "from_leg",
+              "leg": "short_call",
+              "points": 30,
+              "match": "nearest"
+            }
+          }
+        ]
+      },
+      "hypothesis": "wider wings cut the losses a pin leaves"
+    },
+    {
+      "name": "grid-stop",
+      "diff": {
+        "exit": {
+          "stop_credit_multiple": 3.0
+        }
+      },
+      "hypothesis": "a looser stop"
+    },
+    {
+      "name": "bigger",
+      "diff": {
+        "size": {
+          "contracts": 2
+        }
+      },
+      "hypothesis": "more of it"
+    }
+  ],
+  "ideas": [
+    {
+      "title": "skip after a gap",
+      "text": "a rule the schema cannot write"
+    }
+  ]
+}

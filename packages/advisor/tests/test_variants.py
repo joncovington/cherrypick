@@ -394,3 +394,18 @@ def test_a_verb_prints_one_json_object_and_nothing_else(tmp_home):
         "ok": False,
         "error": "stamp must be YYMMDDHHMM",
     }
+
+
+# --------------------------------------------------------------------------- the backtest's side
+SHARED = Path(__file__).resolve().parents[2] / "backtest" / "tests" / "fixtures" / "advisor_variants"
+
+
+def test_the_advisor_still_makes_the_brief_and_batch_the_backtest_replays():
+    """The backtest's replay is tested on this brief and batch (`backtest/tests/test_variantgrid.py`);
+    a change to either shape fails here first."""
+    inputs = json.loads((SHARED / "inputs.json").read_text(encoding="utf-8"))
+    brief = variants.brief(inputs)
+    assert brief == json.loads((SHARED / "brief.json").read_text(encoding="utf-8"))
+    raw = (SHARED / "reply.txt").read_text(encoding="utf-8").removesuffix("\n")
+    batch = variants.admit(raw, brief, model="opus", model_id="claude-test", at="2026-11-29T12:00:00-05:00")
+    assert batch == json.loads((SHARED / "batch.json").read_text(encoding="utf-8"))

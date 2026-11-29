@@ -1,0 +1,126 @@
+{
+  "automation": "fly",
+  "run": "builder-fly-2611161730",
+  "split": "2025-08-13",
+  "arm": {
+    "name": "fly",
+    "symbol": "SPX",
+    "enabled": false,
+    "group": "g",
+    "note": "a synthetic fly for the variants' tests",
+    "expiry": {
+      "kind": "dte",
+      "days": 0
+    },
+    "entry": {
+      "kind": "time",
+      "at": "10:00",
+      "window": 5
+    },
+    "weekdays": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "legs": [
+      {
+        "name": "short_put",
+        "right": "P",
+        "side": -1,
+        "strike": {
+          "rule": "spot",
+          "points": 0,
+          "match": "nearest"
+        }
+      },
+      {
+        "name": "short_call",
+        "right": "C",
+        "side": -1,
+        "strike": {
+          "rule": "same_as",
+          "leg": "short_put"
+        }
+      },
+      {
+        "name": "long_put",
+        "right": "P",
+        "side": 1,
+        "strike": {
+          "rule": "from_leg",
+          "leg": "short_put",
+          "points": -20,
+          "match": "nearest"
+        }
+      },
+      {
+        "name": "long_call",
+        "right": "C",
+        "side": 1,
+        "strike": {
+          "rule": "from_leg",
+          "leg": "short_call",
+          "points": 20,
+          "match": "nearest"
+        }
+      }
+    ],
+    "size": {
+      "contracts": 1
+    },
+    "limits": {
+      "max_open": 1,
+      "per_day": 1
+    },
+    "exit": {
+      "close_before_expiry_min": 60,
+      "stop_credit_multiple": 2.0
+    },
+    "gates": [
+      {
+        "gate": "no_position_today",
+        "arm": "fly"
+      }
+    ],
+    "budget": {
+      "group": "g",
+      "members": [
+        "fly",
+        "other"
+      ],
+      "group_max_risk": 1000
+    }
+  },
+  "schema": {
+    "fields": {
+      "exit": "an object of exit rules",
+      "legs": "a list, replaced whole"
+    }
+  },
+  "covered": {
+    "grid": [
+      {
+        "axis": "profit_target_pct",
+        "words": "a profit target at N% of max profit",
+        "values": [
+          25,
+          50,
+          75
+        ]
+      }
+    ],
+    "ideas": [
+      {
+        "dim": "vix",
+        "words": "VIX at the prior close",
+        "bins": [
+          "under 15",
+          "15-20"
+        ]
+      }
+    ]
+  },
+  "earlier": []
+}
