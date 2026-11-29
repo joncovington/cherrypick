@@ -51,5 +51,16 @@ def test_a_replace_held_for_a_moment_is_retried_and_one_held_for_good_raises(mon
         jsonio.write_json_atomic(tmp_path / "y.json", {"a": 1})
 
 
+def test_the_canonical_form_ignores_key_order_and_the_hash_tells_one_change():
+    a = {"b": [1, {"y": 2, "x": "é"}], "a": None}
+    b = {"a": None, "b": [1, {"x": "é", "y": 2}]}
+    assert jsonio.canonical_json(a) == jsonio.canonical_json(b) == '{"a":null,"b":[1,{"x":"é","y":2}]}'
+    assert jsonio.canonical_sha256(a) == jsonio.canonical_sha256(b) and len(jsonio.canonical_sha256(a)) == 64
+    assert jsonio.canonical_sha256({**a, "a": 0}) != jsonio.canonical_sha256(a)
+    assert jsonio.canonical_sha256({"b": [{"y": 2, "x": "é"}, 1], "a": None}) != jsonio.canonical_sha256(a), (
+        "a list's order is part of its value"
+    )
+
+
 def test_regimecuts_still_exports_the_same_function():
     assert regimecuts.write_json_atomic is jsonio.write_json_atomic

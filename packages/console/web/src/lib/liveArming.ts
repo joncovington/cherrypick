@@ -69,6 +69,30 @@ async function readBody<T>(res: Response): Promise<T> {
   return (await res.json().catch(() => ({}))) as T;
 }
 
+/**
+ * How long the arm dialog waits for the server's answer to a confirm or a disarm before it gives up
+ * waiting. The dialog cannot be closed while it waits, so the wait has an end. The server runs each
+ * module command for at most 120 s, so an answer later than this is not coming.
+ */
+export const ANSWER_WAIT_MS = 150_000;
+
+/** A POST that stops waiting after `ANSWER_WAIT_MS`, with a message that says what that means. */
+async function postWithin(url: string, body: unknown, what: string): Promise<Response> {
+  try {
+    return await csrfFetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(ANSWER_WAIT_MS),
+    });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "TimeoutError") {
+      throw new Error(`No answer from the server after ${String(ANSWER_WAIT_MS / 1000)} s. The ${what} may still have run: check the switch before trying again.`);
+    }
+    throw e;
+  }
+}
+
 export async function fetchReadout(loop: string): Promise<LiveArmReadout> {
   const res = await fetch(`/api/live/arming/${encodeURIComponent(loop)}/readout`);
   const body = await readBody<LiveArmReadout & Partial<LiveArmRefusal>>(res);
@@ -83,11 +107,7 @@ export type ArmReply =
 
 /** Post the person's confirmation. `typed` is exactly what is in the box: nothing is trimmed or defaulted. */
 export async function postArm(loop: string, dialogId: string, typed: string): Promise<ArmReply> {
-  const res = await csrfFetch(`/api/live/arming/${encodeURIComponent(loop)}/arm`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ confirm: typed, dialogId }),
-  });
+  const res = await postWithin(`/api/live/arming/${encodeURIComponent(loop)}/arm`, { confirm: typed, dialogId }, "arm");
   const body = await readBody<{ attempt?: ArmAttempt } & Partial<LiveArmRefusal>>(res);
   if (res.status === 202 && body.attempt !== undefined) return { kind: "started", attempt: body.attempt };
   const refusal: LiveArmRefusal = { error: body.error ?? `HTTP ${String(res.status)}`, code: body.code ?? "error", ...(body.blockers ? { blockers: body.blockers } : {}), ...(body.readout ? { readout: body.readout } : {}) };
@@ -95,11 +115,7 @@ export async function postArm(loop: string, dialogId: string, typed: string): Pr
 }
 
 export async function postDisarm(loop: string): Promise<{ ok: boolean; detail: string }> {
-  const res = await csrfFetch(`/api/live/arming/${encodeURIComponent(loop)}/disarm`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ disarm: true }),
-  });
+  const res = await postWithin(`/api/live/arming/${encodeURIComponent(loop)}/disarm`, { disarm: true }, "disarm");
   const body = await readBody<{ detail?: string; error?: string }>(res);
   return { ok: res.ok, detail: body.detail ?? body.error ?? `HTTP ${String(res.status)}` };
 }
