@@ -3,8 +3,8 @@
 The deterministic half of the suite's AI advisor: fact packs in, bounded paper experiments out.
 
 **Status:** the advisor proposes variants of one saved automation (`variant-brief`,
-`variant-admit`), and the backtest replays them (`variant_replay.py`); the script that calls the
-model is open work in #1548. The
+`variant-admit`), `scripts/advisor_variants.py` asks the model for them, and the backtest replays
+them (`variant_replay.py`). The
 paper-experiment loop described below is paused and superseded: new experiments are admitted `queued`, nothing new is activated, and running ones finish.
 See [CLAUDE.md](CLAUDE.md).
 
@@ -16,8 +16,8 @@ supported but none are scheduled by default; list their times in `advisor.checkp
 them back.
 
 This package builds those packs, validates every reply, and runs the resulting proposals as paper
-A/B experiments. It contains **no AI**: the model is invoked by `scripts/advisor_checkpoint.py`,
-outside every package, so no suite package acquires an API key, a network dependency, or a reason to
+A/B experiments. It contains **no AI**: the model is invoked by `scripts/advisor_checkpoint.py` and
+`scripts/advisor_variants.py`, outside every package, so no suite package acquires an API key, a network dependency, or a reason to
 be imported by a loop.
 
 ## What it can and cannot do

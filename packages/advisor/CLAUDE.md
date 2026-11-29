@@ -10,9 +10,11 @@ reply, the experiment lifecycle, and the nightly issuing of bounded advice artif
 
 ## The fence
 
-**This package never invokes AI, holds no API key, and opens no socket.** The one AI touchpoint is
-`scripts/advisor_checkpoint.py`, outside every package (the `eod_narrative.py` fence): a script the
-scheduler runs can never be imported by a loop. Deleting it costs the advice and nothing else; the
+**This package never invokes AI, holds no API key, and opens no socket.** The AI touchpoints are
+two scripts outside every package (the `eod_narrative.py` fence), `scripts/advisor_checkpoint.py`
+for the experiment loop and `scripts/advisor_variants.py` for variants: a script the scheduler or
+the research queue runs can never be imported by a loop. Both call the model through
+`scripts/_common.py` (`run_claude_json`), one fence for both. Deleting it costs the advice and nothing else; the
 loops run on baseline, which is what `core.advice` guarantees when advice is absent.
 
 One channel in, one out. In: a fact pack on **stdin**, with **no tools at all** — `--tools ""`,
@@ -39,8 +41,8 @@ The advisor reads live facts (context a competent observer would want) but canno
 ## Variants of a saved automation (#1548)
 
 The advisor takes one saved automation and proposes variants of it, for the backtest's replay to
-test (`packages/backtest/scripts/variant_replay.py`; the script that calls the model is open work in
-#1548). The paper-experiment
+test (`packages/backtest/scripts/variant_replay.py`). The model is called by
+`scripts/advisor_variants.py`. The paper-experiment
 loop below is paused and superseded by it. This package holds
 the deterministic half (`variants.py`, pure); the model is called by a script outside every package.
 
@@ -74,6 +76,13 @@ the deterministic half (`variants.py`, pure); the model is called by a script ou
   share one sample inputs document, reply, brief and batch
   (`packages/backtest/tests/fixtures/advisor_variants/`): a test here holds that this package still
   makes that brief and batch, and the backtest's tests replay them.
+- **The script** (`scripts/advisor_variants.py --name A --run R`) gathers the inputs by subprocess
+  (the backtest's `variant_replay.py inputs`, and the orchestrator's `run.py register-rows --setup A`
+  for the register's rows), builds the brief with `variant-brief`, hands the brief to the model on
+  stdin with no tools, and admits the reply with `variant-admit`, the exact model id beside the
+  configured name. It writes nothing of its own but temporary copies the verbs read. Every failure
+  is a JSON envelope with `ok` false and exit 1, so the replay queued after it does not start;
+  `--dry-run` prints the prompt and the inputs and writes nothing.
 - `advisor.paused` does not apply to variants: it governs the experiment loop only.
 
 ## Experiments

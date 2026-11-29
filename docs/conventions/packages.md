@@ -161,7 +161,7 @@ what it may write. The package's own CLAUDE.md holds the detail.
   `manage.enabled`.
 - **packages/advisor** — the deterministic half of the AI advisor: fact packs, validation of replies,
   and the paper A/B experiments. **It contains no AI** (the model is invoked by
-  `scripts/advisor_checkpoint.py`). Read-only over every other package; its one output toward a loop is
+  `scripts/advisor_checkpoint.py` and `scripts/advisor_variants.py`). Read-only over every other package; its one output toward a loop is
   a bounded, expiring paper advice artifact (`cherrypick.core.advice`) applied to a synthetic
   `advised:<experiment name>` book. Off by default twice over: the suite must schedule it and each
   module must declare its own `advice` bounds. That loop is paused and superseded. The

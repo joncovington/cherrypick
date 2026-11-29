@@ -2466,6 +2466,15 @@ def cmd_study_times() -> None:
     _emit(studytimes.report(reg, history, dates, _queue_rows(), plan_dates=plan_dates))
 
 
+def cmd_register_rows(args) -> None:
+    """#1548: the register's rows for one automation (`hypotheses.rows_for_setup`). Read only; the
+    advisor's variants script asks for them so a brief says what was already tried."""
+    if not args.setup:
+        _emit({"ok": False, "error": "--setup is required"})
+        sys.exit(2)
+    _emit({"ok": True, "setup": args.setup, "rows": hypotheses.rows_for_setup(hypotheses.load(), args.setup)})
+
+
 def cmd_draft_verdict(args) -> None:
     """#1074: draft a kit study's Result paragraph and register outcome from its verdict block.
     Prints the draft; writes nothing. Refuses a draft that would carry a study figure."""
@@ -3015,6 +3024,7 @@ def build_parser() -> argparse.ArgumentParser:
             "hypotheses-board",
             "study-times",
             "draft-verdict",
+            "register-rows",
             "forward-checks",
             "scorecard",
             "study-report",
@@ -3356,6 +3366,11 @@ def build_parser() -> argparse.ArgumentParser:
         'or {"path": "scripts/x.py", "args": ["--item", "17"]}',
     )
     parser.add_argument(
+        "--setup",
+        default=None,
+        help="For register-rows: the register rows whose setup is this (an automation's name)",
+    )
+    parser.add_argument(
         "--study",
         default=None,
         help="For queue-add: the study a task belongs to, a slug (item17); queue-list narrows to it",
@@ -3496,6 +3511,7 @@ def main() -> None:
         "hypotheses-board": cmd_hypotheses_board,
         "study-times": cmd_study_times,
         "draft-verdict": lambda: cmd_draft_verdict(args),
+        "register-rows": lambda: cmd_register_rows(args),
         "forward-checks": lambda: cmd_forward_checks(cfg),
         "scorecard": lambda: cmd_scorecard(cfg),
         "study-report": lambda: cmd_study_report(args),
