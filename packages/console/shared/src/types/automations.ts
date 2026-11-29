@@ -675,7 +675,13 @@ export interface IdeaSearchBrief {
   generated_at: string;
   licensed: boolean;
   declared: string[];
+  /** How often the run's held-out part has been spent, by every idea search and grid on that run. */
   held_out_used: number;
+  /** How often this result spent it. */
+  held_out_used_here: number;
+  held_out_by_tool: { ideas: number; grid: number };
+  /** Result files that could not be read; while above 0 the count is a floor. */
+  held_out_unreadable: number;
 }
 
 export interface IdeaSearch extends IdeaSearchBrief {
@@ -765,7 +771,13 @@ export interface GridBrief {
   generated_at: string;
   licensed: boolean;
   declared: string[];
+  /** How often the run's held-out part has been spent, by every idea search and grid on that run. */
   held_out_used: number;
+  /** How often this result spent it. */
+  held_out_used_here: number;
+  held_out_by_tool: { ideas: number; grid: number };
+  /** Result files that could not be read; while above 0 the count is a floor. */
+  held_out_unreadable: number;
 }
 
 export interface GridResult extends GridBrief {

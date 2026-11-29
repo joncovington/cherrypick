@@ -10,8 +10,10 @@ makes from one, Declare and the one held-out test.
 - **Declare** (`declare`) writes a surviving, testable idea's register row draft into its result, the
   split already fixed. The row is added to the register on this machine by hand, with its mechanism.
 - **The held-out test** (`holdout`) reads the run's later sessions for one declared idea, once: a
-  second test of the same idea is refused, and every use is logged on the result (`held_out_uses`),
-  so a reader sees how many ideas have spent that part.
+  second test of the same idea is refused, and every use is logged on the result (`held_out_uses`).
+  The part is the run's, shared with every other search and settings grid on that run, so a read
+  says how often it has been spent in all (`held_out_used`, by `heldout.count`) as well as here
+  (`held_out_used_here`).
 
 A licensed run is read for new work only while the licence allows it (`licensing.status`).
 """
@@ -27,7 +29,7 @@ from typing import Any
 from cherrypick.core import home, jsonio
 from cherrypick.core.clock import ET
 
-from . import ideasearch, licensing, paths
+from . import heldout, ideasearch, licensing, paths
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{1,47}$")
 RESULT = "ideas-{name}-"
@@ -121,11 +123,19 @@ BRIEF = (
 FULL = ("draws", "null_min_median", "rules", "menu")
 
 
-def _view(doc: dict, licensed: bool, *, rows: bool) -> dict[str, Any]:
+def _view(doc: dict, licensed: bool, *, rows: bool, idx: dict | None = None) -> dict[str, Any]:
     declared = {d.get("idea"): d for d in doc.get("declared") or []}
     uses = doc.get("held_out_uses") or []
     out: dict[str, Any] = {k: doc.get(k) for k in BRIEF}
-    out.update(licensed=licensed, declared=list(declared), held_out_used=len(uses))
+    run_uses = heldout.count(str(doc.get("run") or ""), idx)
+    out.update(
+        licensed=licensed,
+        declared=list(declared),
+        held_out_used=run_uses["total"],
+        held_out_used_here=len(uses),
+        held_out_by_tool=run_uses["by_tool"],
+        held_out_unreadable=run_uses["unreadable"],
+    )
     if rows:
         by_idea = {u.get("idea"): u for u in uses}
         out.update({k: doc.get(k) for k in FULL})
@@ -145,10 +155,11 @@ def searches(name: str) -> dict[str, Any]:
     """Every idea search of automation `name`, newest first, in brief (no rows)."""
     if not NAME.match(name or ""):
         return _err("name must be an automation's name")
+    idx = heldout.index()
     return {
         "ok": True,
         "name": name,
-        "searches": [_view(d, lic, rows=False) for _, d, lic in reversed(_results(name))],
+        "searches": [_view(d, lic, rows=False, idx=idx) for _, d, lic in reversed(_results(name))],
     }
 
 
@@ -204,4 +215,13 @@ def holdout(name: str, rid: str, idea: str, settings: dict, *, now: datetime | N
     stamp = (now or datetime.now(ET)).isoformat(timespec="seconds")
     uses.append({"idea": idea, "at": stamp, "use": len(uses) + 1, **read})
     jsonio.write_json_atomic(path, doc)
-    return {"ok": True, "name": name, "id": rid, "idea": idea, "tested_at": stamp, "uses": len(uses), **read}
+    return {
+        "ok": True,
+        "name": name,
+        "id": rid,
+        "idea": idea,
+        "tested_at": stamp,
+        "uses": len(uses),
+        "run_uses": heldout.count(str(doc.get("run") or ""))["total"],
+        **read,
+    }

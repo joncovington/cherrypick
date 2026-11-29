@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { GridGate, GridResult, GridRow, Grids } from "@console/shared";
 import { builderTrySettings, gridDeclare, gridHoldout, useGridResult, useGrids } from "../../lib/api";
 import { fmtMoney } from "../../lib/format";
+import { heldOutUsed } from "./BuilderIdeas";
 
 /**
  * The settings grid (#1294): exit and width settings for one saved automation, each replayed beside the
@@ -117,7 +118,7 @@ export function GridView({
       <p className="builder-ideas-lead">
         {grid.tried} settings scored on {grid.base.sessions} sessions before {grid.split} ({grid.run}), each against the
         automation's own replay. The later {grid.base.held_out_sessions} sessions were not read. <strong>{grid.survivors}</strong>{" "}
-        survive every check{grid.held_out_used > 0 ? `; the held-out part has been used ${grid.held_out_used}×` : ""}. Holm keeps{" "}
+        survive every check{heldOutUsed(grid, "grid")}. Holm keeps{" "}
         {grid.holm_survivors}, BH keeps {grid.bh_survivors} of the {grid.tried}.
       </p>
       {!grid.base_matches_run && (

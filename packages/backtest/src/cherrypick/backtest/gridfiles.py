@@ -9,7 +9,9 @@ and the one held-out test. Which run a grid replays, and its split, are the idea
   already fixed. The row is added to the register on this machine by hand, with its mechanism.
 - **The held-out test** (`holdout`) reads the stored trades of the base and one declared setting on the
   sessions from the split, once: a second test of the same setting is refused, and every use is logged
-  on the result (`held_out_uses`).
+  on the result (`held_out_uses`). The part is the run's, shared with the idea search and every other
+  grid on it, so a read says how often it has been spent in all (`held_out_used`, by `heldout.count`)
+  as well as here (`held_out_used_here`).
 
 A licensed result is read for new work only while the licence allows it (`licensing.status`).
 """
@@ -25,7 +27,7 @@ from typing import Any
 from cherrypick.core import jsonio
 from cherrypick.core.clock import ET
 
-from . import exitgrid, ideafiles, licensing, paths
+from . import exitgrid, heldout, ideafiles, licensing, paths
 
 NAME = ideafiles.NAME
 RESULT = "grid-{name}-"
@@ -68,11 +70,19 @@ BRIEF = (
 FULL = ("draws", "null_max_median", "rules", "grid", "refused")
 
 
-def _view(doc: dict, licensed: bool, *, rows: bool) -> dict[str, Any]:
+def _view(doc: dict, licensed: bool, *, rows: bool, idx: dict | None = None) -> dict[str, Any]:
     declared = {d.get("setting"): d for d in doc.get("declared") or []}
     uses = doc.get("held_out_uses") or []
     out: dict[str, Any] = {k: doc.get(k) for k in BRIEF}
-    out.update(licensed=licensed, declared=list(declared), held_out_used=len(uses))
+    run_uses = heldout.count(str(doc.get("run") or ""), idx)
+    out.update(
+        licensed=licensed,
+        declared=list(declared),
+        held_out_used=run_uses["total"],
+        held_out_used_here=len(uses),
+        held_out_by_tool=run_uses["by_tool"],
+        held_out_unreadable=run_uses["unreadable"],
+    )
     if rows:
         by_setting = {u.get("setting"): u for u in uses}
         out.update({k: doc.get(k) for k in FULL})
@@ -92,10 +102,11 @@ def grids(name: str) -> dict[str, Any]:
     """Every settings grid of automation `name`, newest first, in brief (no rows)."""
     if not NAME.match(name or ""):
         return _err("name must be an automation's name")
+    idx = heldout.index()
     return {
         "ok": True,
         "name": name,
-        "grids": [_view(d, lic, rows=False) for _, d, lic in reversed(_results(name))],
+        "grids": [_view(d, lic, rows=False, idx=idx) for _, d, lic in reversed(_results(name))],
     }
 
 
@@ -160,5 +171,6 @@ def holdout(
         "setting": setting,
         "tested_at": stamp,
         "uses": len(uses),
+        "run_uses": heldout.count(str(doc.get("run") or ""))["total"],
         **read,
     }
