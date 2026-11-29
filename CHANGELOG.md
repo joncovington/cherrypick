@@ -94,6 +94,12 @@ beyond the latest release.
   once a day, and a refusal is a WARN naming the file and the message. Every save of `automations.json`
   (the Config page, the settings tool, the Groups, Builder and retire saves) runs it on the candidate
   text first and refuses what the loop would refuse. Nothing to do.
+- **MEIC, earnings, weekly put and ladder are checked before the open too.** Each has a `check` command
+  that loads its config as its loop does and runs the loop's own config steps, writing nothing, and the
+  watchdog asks it on any change and once a day, so a file a hand edit left unreadable, or a block of
+  the wrong type, is a WARN the evening before rather than a traceback at the first tick. MEIC's answer
+  covers its arm registry as well. These loaders still let a misspelt key fall through to its default;
+  the check does not change that. Nothing to do.
 - **A chain fetch no longer asks the vendor for a day that is not a trading session, and the store's
   quality report lists any such day it holds.** The vendor answers a Saturday with a placeholder market
   (every option bid 0.05, ask 99.00), which a study read as a session. `fetch-chains` counts these

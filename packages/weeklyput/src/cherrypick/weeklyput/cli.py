@@ -1,6 +1,7 @@
 """Command-line surface for cherrypick-weeklyput. Every subcommand is read-only and prints JSON.
 
     status     the calendar (today's entry, the next cycle), open puts, today's cycle rows
+    check      would the paper loop stop on its config? (the watchdog's `config_check_argv`)
     positions  every put with its money laid out to add up
     cycles     one row per (arm, expiry): each name's net and the cycle's equal-weight mean in bp
     summary    each arm's forward read: finished cycles, mean, spread, worst, per name, dollars
@@ -86,12 +87,29 @@ def cmd_calendar(args) -> int:
     )
 
 
+def cmd_check(args) -> int:
+    """Would the paper loop stop on this config? Its own config steps, run ahead of the open; writes
+    nothing (`core.configcheck`). Exit 0 with the answer either way: the answer is the verdict."""
+    from cherrypick.core import configcheck
+
+    from cherrypick.weeklyput import paper_loop
+
+    with configcheck.silenced(paper_loop):
+        answer = configcheck.check(
+            _core_home.module_config_source("weeklyput", _PKG_ROOT, args.config),
+            lambda: load_config(args.config),
+            [paper_loop.config_steps],
+        )
+    return _print(answer)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="weeklyput", description="cherrypick-weeklyput read side")
     ap.add_argument("--config")
     ap.add_argument("--db")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status").set_defaults(fn=cmd_status)
+    sub.add_parser("check").set_defaults(fn=cmd_check)
     p = sub.add_parser("positions")
     p.add_argument("--arm")
     p.add_argument("--limit", type=int, default=200)

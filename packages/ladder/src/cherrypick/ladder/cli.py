@@ -1,6 +1,7 @@
 """Command-line surface for cherrypick-ladder. Every subcommand is read-only and prints JSON.
 
     status     today's reference closes, each arm's next buy level, open lots
+    check      would the paper loop stop on its config? (the watchdog's `config_check_argv`)
     lots       every lot with its money laid out to add up (--arm, --open, --closed)
     summary    each arm's forward read: lots, net, holds, what is still open
     equity     each arm by session: realized net, and realized plus open lots marked at the bid
@@ -91,12 +92,29 @@ def _iso_day(text: str) -> str:
         raise argparse.ArgumentTypeError(f"{text!r} is not a YYYY-MM-DD date") from None
 
 
+def cmd_check(args) -> int:
+    """Would the paper loop stop on this config? Its own config steps, run ahead of the open; writes
+    nothing (`core.configcheck`). Exit 0 with the answer either way: the answer is the verdict."""
+    from cherrypick.core import configcheck
+
+    from cherrypick.ladder import paper_loop
+
+    with configcheck.silenced(paper_loop):
+        answer = configcheck.check(
+            _core_home.module_config_source("ladder", _PKG_ROOT, args.config),
+            lambda: load_config(args.config),
+            [paper_loop.config_steps],
+        )
+    return _print(answer)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="ladder", description="cherrypick-ladder read side")
     ap.add_argument("--config")
     ap.add_argument("--db")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status").set_defaults(fn=cmd_status)
+    sub.add_parser("check").set_defaults(fn=cmd_check)
     p = sub.add_parser("lots")
     p.add_argument("--arm")
     g = p.add_mutually_exclusive_group()
