@@ -73,7 +73,6 @@ def _constant(tree, name):
 ADVISOR = Path(__file__).resolve().parents[2] / "advisor" / "src" / "cherrypick" / "advisor" / "variants.py"
 
 
-@pytest.mark.skipif(not ADVISOR.is_file(), reason="the advisor's source is not in this checkout")
 def test_the_batch_rules_are_the_advisors_own():
     tree = ast.parse(ADVISOR.read_text(encoding="utf-8"))
     assert vg.PATCHABLE == _constant(tree, "PATCHABLE")
@@ -88,8 +87,20 @@ def test_a_sealed_batch_of_the_wrong_shape_is_refused():
     assert "the batch must hold at most 5 proposals" in _ok(batch=many)
     twice = _resealed({**BATCH, "proposals": [BATCH["proposals"][0], BATCH["proposals"][0]]})
     assert "each proposal needs its own id" in _ok(batch=twice)
+    empty = _resealed({**BATCH, "proposals": [], "error": "no readable reply"})
+    assert "the batch holds no proposals" in _ok(batch=empty)
+    shadow = _resealed({**BATCH, "proposals": [{**BATCH["proposals"][0], "id": "v1-"}]})
+    assert "each proposal needs its own id" in _ok(batch=shadow)
     armless = _resealed({**BATCH, "proposals": [{"id": "v1"}]})
     assert "each proposal needs the automation it makes" in _ok(batch=armless)
+
+
+def test_a_proposal_that_cannot_be_read_is_refused_and_the_rest_go_on():
+    broken = vg.arm_of(STORED, BRIEF["patchable"], {**STORED, "gates": ["not a gate"]})
+    batch = {"proposals": [{"id": "v1", "name": "a", "arm": broken}, BATCH["proposals"][0] | {"id": "v2"}]}
+    got = vg.admit(BRIEF, batch, STORED, "fly", [], read_legs=lambda a: a["legs"], check=lambda a: None)
+    assert got["refused"]["v1"]["reason"] == "the automation it makes cannot be read (AttributeError)"
+    assert set(got["variants"]) == {"v2"}
 
 
 def test_a_neighbor_that_is_another_variant_reads_its_replay():

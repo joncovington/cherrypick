@@ -32,6 +32,7 @@ pass over the Builder run's span, as the grid does; this module holds the rules 
 from __future__ import annotations
 
 import copy
+import re
 import statistics
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
@@ -52,6 +53,8 @@ LOWER, UPPER = "-", "+"
 #: by `tests/test_variantgrid.py`: a sealed batch proves it was not edited, not that the advisor made it.
 PATCHABLE = ("expiry", "far_expiry", "entry", "weekdays", "skip_events", "legs", "gates", "exit")
 BATCH_SIZE = 5
+#: A proposal's id as the advisor gives it (`v1`..): never a neighbor's (`v1-`, `v1+`).
+PROPOSAL_ID = re.compile(r"^v[1-9][0-9]*$")
 
 
 def sealed(doc: Mapping[str, Any]) -> str:
@@ -88,11 +91,13 @@ def problems(
     if not (isinstance(patchable, list) and patchable and set(patchable) <= set(PATCHABLE)):
         out.append("the brief's patchable keys are not the advisor's")
     proposals = batch.get("proposals")
-    if not isinstance(proposals, list) or len(proposals) > BATCH_SIZE:
+    if batch.get("error") or not proposals:
+        out.append("the batch holds no proposals")
+    elif not isinstance(proposals, list) or len(proposals) > BATCH_SIZE:
         out.append(f"the batch must hold at most {BATCH_SIZE} proposals")
     else:
         ids = [p.get("id") if isinstance(p, Mapping) else None for p in proposals]
-        if not all(isinstance(i, str) and i for i in ids) or len(set(ids)) != len(ids):
+        if not all(isinstance(i, str) and PROPOSAL_ID.match(i) for i in ids) or len(set(ids)) != len(ids):
             out.append("each proposal needs its own id")
         if not all(isinstance(p, Mapping) and isinstance(p.get("arm"), Mapping) for p in proposals):
             out.append("each proposal needs the automation it makes")
@@ -266,9 +271,14 @@ def admit(
         vid = p["id"]
         about = {"name": p.get("name"), "diff": p.get("diff"), "hypothesis": p.get("hypothesis")}
         arm = arm_of(stored, brief["patchable"], p.get("arm") or {})
-        arm["legs"] = read_legs(arm)
-        fp = fingerprint(arm, name)
-        why = check(arm) or (f"the same as {seen[fp]}" if fp in seen else None)
+        try:
+            arm["legs"] = read_legs(arm)
+            why = check(arm)
+            fp = None if why else fingerprint(arm, name)
+        except (TypeError, AttributeError, KeyError, ValueError) as exc:
+            why, fp = f"the automation it makes cannot be read ({type(exc).__name__})", None
+        if why is None and fp in seen:
+            why = f"the same as {seen[fp]}"
         if why is not None:
             out["refused"][vid] = {**about, "reason": why}
             continue
