@@ -199,6 +199,9 @@ export interface GroupsEditMember {
   symbol: string | null;
   shipped: boolean;
   forward: boolean;
+  /** The start switching it on now gives it: today while its entry is more than the stream lead away, else
+   *  the next trading day, or a later start it has (its own, with a forward rule). Absent from an older module. */
+  on_from?: string | null;
   /** The date it was retired, or null. Absent from an older module. */
   retired?: string | null;
   /** Its shape, for the icon beside its name; null with no legs. Absent from an older module. */
@@ -235,6 +238,9 @@ export interface GroupSpec {
 export interface GroupsEditGroup extends GroupSpec {
   name: string;
   members: GroupsEditMember[];
+  /** The start switching the group on now gives it: today only when every member switched on may start
+   *  today. Absent from an older module. */
+  on_from?: string;
   /** Absent from an older module. */
   budget?: {
     today: GroupBudget;
@@ -287,7 +293,7 @@ export interface AutomationRetireResult {
 /** `GET /api/automations/groups/edit`: every group and every automation in none (`cli groups-view`). */
 export interface GroupsEditView {
   today: string;
-  /** The session a switch made today starts from. */
+  /** The first session not yet open: where a budget change starts. */
   next_session: string;
   counts: Record<AutomationState, number>;
   groups: GroupsEditGroup[];

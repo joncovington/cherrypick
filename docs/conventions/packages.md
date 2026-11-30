@@ -139,8 +139,9 @@ what it may write. The package's own CLAUDE.md holds the detail.
   alone, which nothing the automation trades reads).
   The Automations › Groups tab adds one more: the automation groups (switch, start, allocation, cap,
   shares, membership) and each automation's own switch, written after the automations module's
-  check; a switch turned on starts at the next session (the module sets it), and once a group has
-  run a budget change is dated from the next session. An automation's page adds the last: retiring
+  check; a switch turned on starts today while its entry is still more than the stream lead away,
+  else the next trading day (the module sets it), and once a group has run a budget change is dated
+  from the next session not yet open. An automation's page adds the last: retiring
   or reinstating it (`retired` and `enabled` false), after the module's check. Paper only.
   **One live exception, off by default:** with `live_arming` true in `config/console.json`, the Live
   page's today tab has an arm-for-today switch on each live loop's card (MEIC's main account and the

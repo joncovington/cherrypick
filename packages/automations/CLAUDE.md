@@ -84,11 +84,17 @@ What it holds is still managed to its exits.
 `shares`. Once a group has run (switched on with no start, or its start come), the Groups check
 (`groupedit.check`) never rewrites the budget it ran on: a different one is a dated change in
 `budget_changes` (`[{"from": session, **budget}]`, the budget whole, dates rising) from the next
-session, replacing one already waiting; the same budget as today's drops a waiting one.
+session (`groupedit.next_session`: the first not yet open, today's before the 09:30 ET open), replacing
+one already waiting; the same budget as today's drops a waiting one.
+**Switching on** (`groupedit.start_for`): an automation switched on starts today when today is a trading
+day and its first entry window (`feed.entry_window`) opens more than `stream_lead_minutes` from now, so
+its chain is asked for in time and it has missed nothing that day; else the next trading day (a 13:00 close is never one). It keeps a
+later start, and one with a forward rule keeps its own. A group switched on starts today only when every
+member it switches on would. The view gives each date as `on_from`, so the page words nothing itself.
 An automation moved out of a group takes its share with it: `check` drops it from that group's
 budget, today's and every dated change alike, since the loop refuses a share of an outsider.
-A move that sets an automation trading (from a group that is off into one that runs) starts it at
-the next session, as switching on does. `check` also returns each move's `cautions`: its record goes
+A move that sets an automation trading (from a group that is off into one that runs) starts it
+as switching on does. `check` also returns each move's `cautions`: its record goes
 with it, its positions count against the new group's cap, and a budget not sized for it.
 `config.groups(config, today)` gives each group the budget it carries that day, so the loop sizes and
 caps on the right one. `budgets.suggested` is a group's suggested allocation: the most its members not
