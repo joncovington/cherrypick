@@ -13,6 +13,12 @@ beyond the latest release.
 
 ### What's new
 
+- **`tools/find_clones.py` measures a duplication before it is folded.** It lists the functions whose
+  bodies match once each function's names are renumbered and the words in its strings are too, with
+  the literal words that differ beside each copy and the call sites of each name. On the calendars and
+  pmcc ledgers as they stood before they were folded it finds the 22 shared functions and the two that
+  differ only by the module's own name, where comparing literals as written finds 6. It reports only.
+  Nothing to do.
 - **The Builder can ask a model for variants of a saved automation.** A new Variants section under
   Settings has a Suggest variants button. The model reads only the automation's rules and what was
   already tried, proposes up to five changes, and each is replayed and scored the way the settings
