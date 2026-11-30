@@ -122,6 +122,7 @@ for t in $TARGETS; do
             step console-install pnpm install --frozen-lockfile
             step console-build pnpm build
             step console-test pnpm test
+            step console-guard-mutants node tools/guard-mutants.mjs
             ;;
         *)
             if [ ! -d "$ROOT/packages/$t" ]; then echo "no such package: $t" >&2; failed=1; continue; fi

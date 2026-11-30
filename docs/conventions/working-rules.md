@@ -80,7 +80,9 @@ one, and drive it off what the system itself declares (a module's config example
 `stream_requests` file) rather than a hand-kept list. A green check that cannot fire is worse than no
 check: it reads as coverage. A guard on a live-order path adds its mutant to
 `scripts/guard_mutants_plugin.py` in the same PR; a test fails a package that can place a live order and
-has none.
+has none. The console's guards have the same table in vitest (`packages/console/tools/guard-mutants/`,
+run by `node tools/guard-mutants.mjs` in the console job): a guard on its live-arming surface adds
+its mutant there.
 
 **A correction to a study's replay is logged in the script.** A research script (`scripts/*_itemNN.py`)
 keeps `REPLAY_CORRECTIONS`: one entry per fix, with the date, the change, the reading that prompted it,

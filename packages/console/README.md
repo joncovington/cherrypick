@@ -82,6 +82,7 @@ pnpm build                        # build shared + server + the SPA + the deskto
 pnpm dev:server                   # backend on :5070 with reload
 pnpm dev:web                      # Vite on :5173, proxying /api and /ws to :5070
 pnpm test                         # vitest
+node tools/guard-mutants.mjs      # each guard fails under its mutant (tools/guard-mutants/mutants.mjs)
 pnpm typecheck                    # tsc --noEmit across all three workspaces
 python run.py dashboard --serve   # what the supervisor's `console` job invokes
 pnpm --filter @console/desktop start   # the desktop window
