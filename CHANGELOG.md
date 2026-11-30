@@ -226,6 +226,13 @@ book, and evaluates on Sunday evenings. A trade's intent (a put a wheel or not, 
 is now asked and answered per trade, on the position. This is an ordinary upgrade from v0.13.0 with one thing to
 decide: a live MEIC config that never named `live.dry_run` now sends no entries.
 
+### Fixed
+
+- **The morning guard check runs again.** Since 11-27 every guard reported `error` ("the clean run already
+  fails"): pytest's shared temp folder held a link this account could no longer read, so no test
+  started. Each run of `scripts/guard_mutants.py` now gets a temp folder of its own. Nothing to do; the
+  next 08:50 run reports as before.
+
 ### Upgrading
 
 - **From v0.13.0:** `python packages/orchestrator/run.py upgrade` (or `upgrade.cmd` / `./upgrade.sh`).

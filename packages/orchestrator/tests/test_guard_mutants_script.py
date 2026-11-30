@@ -71,6 +71,27 @@ def _stub(monkeypatch, *, clean=(0, ""), mutated=(1, "E       AssertionError: as
     monkeypatch.setattr(runner, "run_pytest", fake)
 
 
+def test_every_pytest_run_gets_a_base_temp_of_its_own(monkeypatch):
+    """Never the shared `pytest-of-<user>`: one unreadable `pytest-current` there failed every clean run."""
+    seen = []
+
+    class Done:
+        returncode, stdout, stderr = 0, "", ""
+
+    def fake_run(argv, **kw):
+        assert "--basetemp" in argv
+        base = Path(argv[argv.index("--basetemp") + 1])
+        assert base.parent.is_dir()  # inside a directory made for this run, which exists while it runs
+        seen.append(base)
+        return Done()
+
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    runner.run_pytest("flies", ("tests/test_x.py",))
+    runner.run_pytest("flies", ("tests/test_x.py",), "m1")
+    assert len(seen) == 2 and seen[0] != seen[1]
+    assert all("pytest-of-" not in str(b) for b in seen)
+
+
 def test_a_mutant_killed_by_an_assertion_is_ok(monkeypatch):
     _stub(monkeypatch)
     report = runner.check([FAKE])
