@@ -9,6 +9,7 @@ import json
 import subprocess
 from datetime import date
 
+import pytest
 from cherrypick.core import sources as src
 
 from cherrypick.automations import arms, enrolment
@@ -357,3 +358,99 @@ def test_an_underlying_added_to_the_full_set_is_covered_from_the_shared_store_by
     other = enrolment.suggestion(fresh(symbol="XYZ"), inv, TODAY, src.coverage, licensed_ok=True)
     assert not other["possible"] and other["full_set"] is False
     assert enrolment.suggestion(fresh(symbol="SPY"), inv, TODAY, src.coverage)["full_set"] is True
+
+
+def _double_calendar(near_days: int, far_days: int, **changes):
+    """An SPX double calendar entered inside the session, both expiries by `dte` (#1573)."""
+
+    def leg(name, action, side, strike, **far):
+        return {"name": name, "action": action, "qty": 1, "side": side, "strike": strike, **far}
+
+    legs = [
+        leg("L1", "STO", "put", {"rule": "delta", "target": 0.2}),
+        leg("L2", "BTO", "put", {"rule": "same_as", "leg": "L1"}, expiry="far"),
+        leg("L3", "STO", "call", {"rule": "delta", "target": 0.15}),
+        leg("L4", "BTO", "call", {"rule": "same_as", "leg": "L3"}, expiry="far"),
+    ]
+    arm = fresh(
+        symbol="SPX",
+        expiry={"kind": "dte", "days": near_days},
+        far_expiry={"kind": "dte", "days": far_days},
+        entry={"kind": "time", "at": "15:30", "window": 5},
+        legs=[arms.internal_leg(g)[0] for g in legs],
+        exit={"close_before_expiry_min": 30},
+    )
+    arm.update(changes)
+    return arm
+
+
+def _full_set_spx():
+    days = src.trading_days("2020-01-02", "2026-11-13")
+    span = {"first": "2020-01-02", "last": "2026-11-13", "sessions": days}
+    return {"sources": {name: {"symbols": {"SPX": span}, "store": span}
+                        for name in ("vendor-near-spx", "vendor-mid-spx")}}  # fmt: skip
+
+
+def test_an_expiry_rule_reaches_as_far_as_its_days_allow_or_has_no_bound():
+    assert enrolment.reach({"kind": "dte", "days": 2}) == 2
+    assert enrolment.reach({"kind": "dte", "days": 5, "tolerance": 2}) == 7
+    assert enrolment.reach({"kind": "calendar", "days": 7}) == 7
+    assert enrolment.reach({"kind": "between", "min": 3, "max": 6}) == 6
+    for rule in ({"kind": "at_least", "days": 2}, {"kind": "after_near", "days": 5},
+                 {"kind": "market_days", "days": 2}):  # fmt: skip
+        assert enrolment.reach(rule) is None
+
+
+def test_the_near_store_reach_is_the_full_sets_own():
+    fullset = pytest.importorskip("cherrypick.backtest.fullset")
+    assert enrolment.NEAR_DAYS == fullset.NEAR_DAYS
+    assert enrolment.NEAR_STORE == fullset.near_store("SPX").removeprefix("SPX")
+
+
+def test_a_calendar_inside_the_near_stores_reach_is_covered_by_it_whatever_the_weekday():
+    """A 2/7 calendar's expiries land on any weekday: the near store holds every listed expiry 1-7 days
+    out, so it covers both; coverage is asked with no expiry class, since none names that."""
+    arm = _double_calendar(2, 7)
+    chains = [n for n in enrolment.needs(arm) if n["field"] in ("chain", "greeks")]
+    assert chains and all(n["expiry"] == "all" and n["within"] == enrolment.NEAR_DAYS for n in chains)
+    s = enrolment.suggestion(arm, _full_set_spx(), TODAY, src.coverage, licensed_ok=True)
+    assert s["possible"] is True and s["licensed"] is True
+    assert {n["source"] for n in s["needs"] if n["field"] in ("chain", "greeks")} == {"vendor-near-spx"}
+    assert s["windows"] and {w["source"] for w in s["windows"]} == {"vendor-near-spx"}
+    assert not enrolment.replays(chains[0], src.by_name("vendor-mid-spx"))
+
+
+def test_a_rule_that_can_land_past_the_near_store_is_refused_and_says_why():
+    """A 14/28 calendar's expiries land on the weekday it enters, which past seven days the middle
+    store holds only on standard weeklies and monthlies: not covered, and the reason says so."""
+    arm = _double_calendar(14, 28, exit={"close_before_expiry_min": 85})
+    assert not any(n.get("within") for n in enrolment.needs(arm))
+    s = enrolment.suggestion(arm, _full_set_spx(), TODAY, src.coverage, licensed_ok=True)
+    chain = next(n for n in s["needs"] if n["field"] == "chain")
+    assert s["possible"] is False and chain["why"] == enrolment.PAST_NEAR and s["windows"] == []
+    # A near rule inside the reach beside a far one outside it: the far need alone falls short.
+    mixed = enrolment.suggestion(_double_calendar(2, 14), _full_set_spx(), TODAY, src.coverage,
+                                 licensed_ok=True)  # fmt: skip
+    short = [n for n in mixed["needs"] if not n["covered"]]
+    assert mixed["possible"] is False and short and all(n.get("far") for n in short)
+
+
+def test_a_rule_held_within_the_near_store_is_not_covered_by_the_middle_store_alone():
+    days = src.trading_days("2020-01-02", "2026-11-13")
+    span = {"first": "2020-01-02", "last": "2026-11-13", "sessions": days}
+    inv = {"sources": {"vendor-mid-spx": {"symbols": {"SPX": span}, "store": span}}}
+    s = enrolment.suggestion(_double_calendar(2, 7), inv, TODAY, src.coverage, licensed_ok=True)
+    assert s["possible"] is False
+
+
+def test_a_licensed_store_that_stops_short_is_named_as_the_nearest_not_called_missing():
+    """The full set ends where it was last fetched: a window past that is not covered, and the reason
+    names the licensed store and where it ends rather than saying no store holds the expiry."""
+    days = src.trading_days("2020-01-02", "2026-10-30")
+    span = {"first": "2020-01-02", "last": "2026-10-30", "sessions": days}
+    inv = {"sources": {"vendor-near-spx": {"symbols": {"SPX": span}, "store": span}}}
+    s = enrolment.suggestion(_double_calendar(2, 7), inv, TODAY, src.coverage, licensed_ok=True)
+    chain = next(n for n in s["needs"] if n["field"] == "chain")
+    assert s["possible"] is False and chain["licensed"] is False and "why" not in chain
+    assert chain["nearest"]["source"] == "vendor-near-spx" and chain["nearest"]["last"] == "2026-10-30"
+    assert [w["end"] for w in s["windows"]] == ["2026-10-30", "2026-10-30"]
