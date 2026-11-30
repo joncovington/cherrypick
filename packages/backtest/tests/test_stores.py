@@ -16,6 +16,39 @@ from cherrypick.backtest import paths, readout, stores
 REPO = Path(__file__).resolve().parents[3]
 
 
+def _by_file(tmp_path, additions=None):
+    out = stores.inventory({}, vendor_dir=tmp_path, cache_path=tmp_path / "c.json", additions=additions)
+    return {s["file"]: s for s in out["stores"]}
+
+
+def test_an_additions_store_is_empty_until_an_underlying_is_added_then_missing(tmp_path):
+    by = _by_file(tmp_path, {})
+    for f in stores.UNTIL_ADDED:
+        assert by[f]["present"] is False and by[f]["empty"] is True
+    assert "empty" not in by["flow.db"]
+    by = _by_file(tmp_path, {"ABC": {"from": "2024-01-02", "added": "2026-11-29"}})
+    for f in stores.UNTIL_ADDED:
+        assert by[f]["present"] is False and "empty" not in by[f]
+
+
+def test_an_additions_store_on_disk_is_never_empty(tmp_path):
+    _db(tmp_path / "added-60s.db")
+    by = _by_file(tmp_path, {})
+    assert by["added-60s.db"]["present"] is True and "empty" not in by["added-60s.db"]
+
+
+def test_an_unreadable_additions_record_leaves_the_stores_missing_and_the_inventory_whole(tmp_path):
+    # The default reads the set's own record (the managed home); a damaged one is not "nothing added".
+    record = stores.fullsetadd.path()
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.write_text("{not json", encoding="utf-8")
+    by = _by_file(tmp_path)
+    for f in stores.UNTIL_ADDED:
+        assert by[f]["present"] is False and "empty" not in by[f]
+    record.unlink()
+    assert all(_by_file(tmp_path)[f]["empty"] is True for f in stores.UNTIL_ADDED)
+
+
 def test_every_declared_store_names_its_builder_and_a_script_builder_is_committed():
     files = [e["file"] for e in stores.STORES]
     assert len(files) == len(set(files))

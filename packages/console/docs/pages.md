@@ -715,7 +715,9 @@ sits against zero, all the report's figures worded)), `data` (as cards, `pages/B
 the licence (a line while it is active with no end date, its clock once it ends) and the stores'
 totals side by side; then one tile per store, from the inventory (else the replay stores' fetch record), with what it holds, a bar of the
 years its largest dated table covers, size, the largest table's rows and the sessions its fetch
-refused, missing and "count pending" marked (the read never counts), filters on `?stores=`. A
+refused, missing and "count pending" marked (the read never counts), a store the inventory calls
+`empty` (a full-set additions store while nothing is added) marked empty and left out of the
+missing count and filter, filters on `?stores=`. A
 store (`?item=store:<file>`) opens a lightbox with what it holds, its tables, the code that rebuilds it and the sessions refused, with why), `runs` (as cards, `pages/Backtest/RunsCards.tsx`: one tile per replay, newest first and
 the newest large, module chips on `?module=`; a tile names the study whose result file names the run
 and that study's verdict, else says none does. A tile opens a lightbox on `?run=` with five tabs:

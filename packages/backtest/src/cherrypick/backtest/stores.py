@@ -20,7 +20,7 @@ from typing import Any
 
 from cherrypick.core.db import connect_ro
 
-from . import fullset, paths
+from . import fullset, fullsetadd, paths
 
 #: One entry per store file in the vendor directory. `built_by`: the command or committed script that
 #: builds it (a script path is checked to exist by a test). `used_by`: who reads it.
@@ -182,6 +182,22 @@ STORES: list[dict[str, str]] = [
     },
 ]
 
+#: The additions' stores: nothing writes them until an underlying is added to the full set, so while
+#: none is, an absent one is `empty` in the inventory, not missing.
+UNTIL_ADDED = frozenset({fullset.ADDED_ZERO, fullset.ADDED_NEAR, fullset.ADDED_MID})
+
+
+def _nothing_added(additions: dict | None) -> bool:
+    """True only when the additions are known to name no underlying. A record that cannot be read is
+    not known to be empty, so its stores stay missing (and the inventory still reads)."""
+    if additions is not None:
+        return not additions
+    try:
+        return not fullsetadd.load()
+    except (OSError, ValueError):
+        return False
+
+
 DATE_COLUMNS = ("trade_date", "session", "day", "date", "expiration")
 
 
@@ -270,8 +286,11 @@ def inventory(
     vendor_dir: Path | None = None,
     cache_path: Path | None = None,
     recount: bool = True,
+    additions: dict | None = None,
 ) -> dict[str, Any]:
     """The vendor directory against `STORES`: declared stores present or missing, and undeclared files.
+    An absent `UNTIL_ADDED` store is marked `empty` while `additions` (default: the full set's recorded
+    additions, `fullsetadd.load`) names no underlying, since nothing was ever meant to write it.
     Shapes are cached (`cache_path`, default the results dir's `store_inventory.json`; counts only).
 
     Only the `inventory` verb recounts (2026-10-30). The console's overview reads with
@@ -291,6 +310,7 @@ def inventory(
     on_disk = {p.name: p for p in sorted(d.glob("*.db"))} if d.exists() else {}
     declared = {e["file"] for e in STORES}
     recounted: list[str] = []
+    nothing_added = _nothing_added(additions)
 
     def save(name: str | None = None) -> None:
         if name is not None:
@@ -308,6 +328,8 @@ def inventory(
     for e in STORES:
         p = on_disk.get(e["file"])
         row = {**e, "present": p is not None, "script": script_of(e)}
+        if p is None and e["file"] in UNTIL_ADDED and nothing_added:
+            row["empty"] = True
         if p is not None:
             row["bytes"] = p.stat().st_size
             row.update(_cached_shape(p, cache, recount, save))

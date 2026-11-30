@@ -621,7 +621,9 @@ root) from its own first session. Every addition shares three declared stores, i
 symbol, so adding one declares no file: `added-60s.db` (the `added` store tag, `shared`; the fetch
 takes an added symbol as its dataset, `fetch._dataset`), `added-near-1m.db` and `added-mid-5m.db`.
 The registry reads which symbols each holds from its ledger's per-symbol spans (`stores._shape`, the
-same-day `vendor_sessions` by `trade_date`). `plan` writes the additions' files too. The orchestrator's
+same-day `vendor_sessions` by `trade_date`). While `additions.json` names no underlying, the inventory
+marks an absent one of the three `empty` (`stores.UNTIL_ADDED`), not missing: nothing was meant to
+write it yet. `plan` writes the additions' files too. The orchestrator's
 `fullset_add` queues an addition from the Builder (up to 300 sessions a click).
 
 **The add-on weeklies fetch** (`fetch-addon-weeklies`, `addonfetch.py`; item 35): SPXW weekly put minute
