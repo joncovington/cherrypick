@@ -65,7 +65,7 @@ export interface BacktestInventoryStore {
   /** Changed since its last count: `tables` is that count, until the backtest-inventory job runs. */
   pending?: boolean;
   /** Absent because nothing has written it yet (a full-set additions store with no underlying added):
-   * the backtest package's call, shown as empty rather than missing. */
+   * the backtest package's call, shown as empty rather than missing. Only ever set with `present` false. */
   empty?: boolean;
   error?: string;
 }

@@ -127,7 +127,7 @@ function stateChip(s: StoreModel): ReactNode {
 /** The span line: the years held, or why there are none. */
 function spanLine(s: StoreModel): string {
   if (s.span) return `${s.span[0].slice(0, 7)} → ${s.span[1].slice(0, 7)}`;
-  return s.present ? "no dated table" : s.empty ? EMPTY_LINE : "not on disk";
+  return s.present ? "no dated table" : s.empty ? "nothing added yet" : "not on disk";
 }
 
 /** The size line: bytes, the largest table, refusals; a missing store says how it comes back. */

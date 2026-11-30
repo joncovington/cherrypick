@@ -235,7 +235,7 @@ describe("data", () => {
     expect(row).toContain(">empty<");
     expect(row).not.toContain("missing");
     expect(storeRow(empty, () => {}).attention).toBe(false);
-    expect(storeRow(empty, () => {}).end).toBe("nothing added to the full set yet");
+    expect(storeRow(empty, () => {}).end).toBe("nothing added yet");
     const html = render(<BacktestDataTab />, "/backtest/data", (c) => seedOverview(c, { ok: true, data: d, error: null }));
     expect(html).toMatch(/<strong[^>]*>1<\/strong> missing/);
     expect(html).toMatch(/<strong>1<\/strong> empty/);

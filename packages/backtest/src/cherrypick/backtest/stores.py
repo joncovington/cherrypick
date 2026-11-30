@@ -186,6 +186,18 @@ STORES: list[dict[str, str]] = [
 #: none is, an absent one is `empty` in the inventory, not missing.
 UNTIL_ADDED = frozenset({fullset.ADDED_ZERO, fullset.ADDED_NEAR, fullset.ADDED_MID})
 
+
+def _nothing_added(additions: dict | None) -> bool:
+    """True only when the additions are known to name no underlying. A record that cannot be read is
+    not known to be empty, so its stores stay missing (and the inventory still reads)."""
+    if additions is not None:
+        return not additions
+    try:
+        return not fullsetadd.load()
+    except (OSError, ValueError):
+        return False
+
+
 DATE_COLUMNS = ("trade_date", "session", "day", "date", "expiration")
 
 
@@ -298,7 +310,7 @@ def inventory(
     on_disk = {p.name: p for p in sorted(d.glob("*.db"))} if d.exists() else {}
     declared = {e["file"] for e in STORES}
     recounted: list[str] = []
-    nothing_added = not (fullsetadd.load() if additions is None else additions)
+    nothing_added = _nothing_added(additions)
 
     def save(name: str | None = None) -> None:
         if name is not None:
