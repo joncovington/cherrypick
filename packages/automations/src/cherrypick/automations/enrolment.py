@@ -215,29 +215,28 @@ PAST_NEAR = (
 )
 
 
-def _span(rule: dict) -> tuple[int, int] | None:
+def _whole(value) -> bool:
+    return type(value) is int  # a bool is not a number of days
+
+
+def span(rule: dict) -> tuple[int, int] | None:
     """The fewest and most calendar days out an expiry rule can land, or None where it has no bound
-    (`at_least`, `after_near`, `market_days`, or a rule missing its days)."""
+    (`at_least`, `after_near`, `market_days`, or a rule whose days are not whole numbers)."""
     kind = rule.get("kind")
-    if kind in ("dte", "calendar") and isinstance(rule.get("days"), int):
-        tol = rule.get("tolerance") or 0
-        return rule["days"] - tol, rule["days"] + tol
-    if kind == "between" and isinstance(rule.get("max"), int):
-        return rule.get("min") or 0, rule["max"]
+    if kind in ("dte", "calendar") and _whole(rule.get("days")):
+        tol = rule.get("tolerance", 0)
+        return (rule["days"] - tol, rule["days"] + tol) if _whole(tol) else None
+    if kind == "between" and _whole(rule.get("max")):
+        low = rule.get("min", 0)
+        return (low, rule["max"]) if _whole(low) else None
     return None
-
-
-def reach(rule: dict) -> int | None:
-    """The most calendar days out an expiry rule can land, or None where it has no bound."""
-    span = _span(rule)
-    return span[1] if span else None
 
 
 def _within_near(rule: dict | None) -> bool:
     """Whether a rule lands only where the near store holds every listed expiry: 1 to `NEAR_DAYS`
     days out (a same-day expiry is the same-day store's, not the near store's)."""
-    span = _span(rule) if rule else None
-    return span is not None and span[0] >= 1 and span[1] <= NEAR_DAYS
+    days = span(rule) if rule else None
+    return days is not None and days[0] >= 1 and days[1] <= NEAR_DAYS
 
 
 def asked_expiry(need: dict) -> str | None:
@@ -414,8 +413,10 @@ def suggestion(
                 row["why"] = (
                     f"none of our stores holds {need.get('expiry') or 'its'} expiries at {need['cadence']}"
                 )
-            if need.get("expiry") == "all":
+            if need.get("expiry") == "all" and not need.get("within"):
                 # Every expiry is asked for since the rule can land on a weekly; monthlies may be held.
+                # A rule held within the near store's reach lands no further out than a week, so
+                # monthlies are no alternative to it.
                 alt = coverage(inventory, need["field"], arm["symbol"], start, end, cadence=need["cadence"],
                                expiry="monthly", licensed=False,
                                only=_reader({**need, "expiry": "monthly"}))  # fmt: skip

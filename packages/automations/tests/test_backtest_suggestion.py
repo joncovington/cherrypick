@@ -391,14 +391,14 @@ def _full_set_spx():
                         for name in ("vendor-near-spx", "vendor-mid-spx")}}  # fmt: skip
 
 
-def test_an_expiry_rule_reaches_as_far_as_its_days_allow_or_has_no_bound():
-    assert enrolment.reach({"kind": "dte", "days": 2}) == 2
-    assert enrolment.reach({"kind": "dte", "days": 5, "tolerance": 2}) == 7
-    assert enrolment.reach({"kind": "calendar", "days": 7}) == 7
-    assert enrolment.reach({"kind": "between", "min": 3, "max": 6}) == 6
+def test_an_expiry_rule_spans_the_days_it_can_land_on_or_has_no_bound():
+    assert enrolment.span({"kind": "dte", "days": 2}) == (2, 2)
+    assert enrolment.span({"kind": "dte", "days": 5, "tolerance": 2}) == (3, 7)
+    assert enrolment.span({"kind": "calendar", "days": 7}) == (7, 7)
+    assert enrolment.span({"kind": "between", "min": 3, "max": 6}) == (3, 6)
     for rule in ({"kind": "at_least", "days": 2}, {"kind": "after_near", "days": 5},
                  {"kind": "market_days", "days": 2}):  # fmt: skip
-        assert enrolment.reach(rule) is None
+        assert enrolment.span(rule) is None
 
 
 def test_the_near_store_reach_is_the_full_sets_own():
@@ -443,6 +443,13 @@ def test_a_rule_held_within_the_near_store_is_not_covered_by_the_middle_store_al
     assert s["possible"] is False
 
 
+def test_a_rule_held_within_the_near_store_is_offered_no_monthly_alternative():
+    """Monthlies are no alternative to a rule that lands within a week, so none is named for it."""
+    monthly = {"source": "vendor-mid-spx", "first": "2020-01-02", "through": "2026-11-13"}
+    s = enrolment.suggestion(_double_calendar(2, 7), {}, TODAY, _sources(monthly=monthly))
+    assert s["possible"] is False and not any("monthly" in n for n in s["needs"])
+
+
 def test_a_licensed_store_that_stops_short_is_named_as_the_nearest_not_called_missing():
     """The full set ends where it was last fetched: a window past that is not covered, and the reason
     names the licensed store and where it ends rather than saying no store holds the expiry."""
@@ -464,8 +471,9 @@ def test_a_rule_that_can_land_on_the_same_day_is_not_held_by_the_near_store():
         needs = enrolment.needs(_double_calendar(2, 7, expiry=rule))
         assert not any(n.get("within") for n in needs if not n.get("far"))
         assert all(n.get("within") for n in needs if n.get("far"))  # the far 7-day leg still is
-    assert enrolment.reach({"kind": "between", "min": 3}) is None
-    assert enrolment.reach({"kind": "dte"}) is None
+    for rule in ({"kind": "between", "min": 3}, {"kind": "dte"}, {"kind": "dte", "days": True},
+                 {"kind": "dte", "days": 2, "tolerance": "1"}):  # fmt: skip
+        assert enrolment.span(rule) is None
 
 
 def test_a_far_leg_inside_the_near_stores_reach_is_held_by_it_beside_a_same_day_near_leg():
