@@ -10414,6 +10414,16 @@ sessions, so **any pass is provisional**, and the split is item 22's own.
   - **A fail or no verdict:** what the spread earns is the drift, or it does not earn at all. With item
     22 this closes the one-session SPX premium on both its two-sided and its one-sided forms. A return
     to it needs a new mechanism.
+- **Result (2026-11-30): failed, both arms, by the declared rule.** The holdout was not read for the
+  verdict.
+  - `settle` passed the capital and delta bars in design and failed the tail bar alone: a bad year's
+    drawdown outweighs a year's net.
+  - `buyback_0935` failed all three bars. Bought back on the morning, it earns no more than its own
+    delta held in the index.
+  - The fail branch above applies: the one-session SPX premium is closed in both its forms.
+  - **No clean holdout is left.** The first run's reported breakdowns (by year, VIX band and closure
+    length) covered every entry, the 2025–26 holdout included, and they were read. Reports now cover
+    only the parts each arm's verdict read. A return to this idea has no unseen data in this store.
 
 ```register-row
 {
