@@ -29,10 +29,16 @@ automation outside the group, so an automation moved out of a group takes its sh
 drops it from that group's budget, today's, every dated change and one waiting alike (membership is the
 config's now, so the group's record no longer reads that automation either), and says so.
 
-**Switching on starts at the next session.** An automation or a group switched on by a change is given the
-next trading session as its start (or keeps a later one), so a paper record never begins in the middle of a
-day. So is an automation a move sets trading (out of a group that is off, into one that is on). An
-automation with a forward rule keeps the start its rule reads from, and `check` says so.
+**Switching on starts today while its entry is still ahead.** An automation switched on by a change (or set
+trading by a move: out of a group that is off, into one that is on) is given today as its start when today is
+a trading day and its first entry window opens more than the stream lead (`stream_lead_minutes`) from now,
+so its chain is asked for in time and it has missed nothing that day; else the next trading day
+(`start_for`). It keeps a later start it already has. A group switched on starts today only when every member
+it switches on would (`_group_start`). An automation with a forward rule keeps the start its rule reads
+from, and `check` says so. A budget change still starts at the next session, the first one not yet open:
+today's before the 09:30 ET open, else the next trading day's (`next_session`), so no session runs on two
+budgets. `view` and `check` read the clock when given no `today`; a `today` given as a date is read as
+after that day's close, so everything starts the next trading day.
 
 **What a move carries.** `check` gives each move its `cautions`, which a page shows beside the save: the
 automation's record goes with it (a group is read over its members now, past sessions included), any
@@ -47,24 +53,31 @@ a share of nothing) is refused here by the same code. Writes nothing.
 from __future__ import annotations
 
 import copy
-from datetime import date, datetime
+from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
 from cherrypick.core import calendar as cal
 from cherrypick.core import signallib
 
 from . import arms as arms_mod
-from . import budgets
+from . import budgets, feed
 from . import config as config_mod
 from . import sketch as sketch_mod
 
 #: The keys a group's spec may carry from the page: the file's, less the dated changes this module writes.
 SPEC_KEYS = config_mod.GROUP_KEYS - {"budget_changes"}
 STATES = ("on", "waiting", "off_group", "off_own", "retired")
+#: The regular session's open, ET: a switch made before it on a trading day starts that day.
+OPEN = time(9, 30)
+ET = ZoneInfo("America/New_York")
 
 
 def today_et() -> date:
-    return datetime.now(ZoneInfo("America/New_York")).date()
+    return now_et().date()
+
+
+def now_et() -> datetime:
+    return datetime.now(ET)
 
 
 def has_run(spec: dict, today: date) -> bool:
@@ -78,9 +91,57 @@ def _budget_of(spec: dict) -> dict:
     return {k: spec[k] for k in config_mod.BUDGET_KEYS if k in spec}
 
 
-def next_session(today: date) -> date:
-    """The first trading session after `today`: a switch made today never starts until then."""
-    return cal.next_trading_day(today)
+def next_session(when: date) -> date:
+    """The first session not yet open at `when`: that day's on a trading day before the open, else the next
+    trading day's. A plain date is read as after its open, so a switch made that day starts the next one."""
+    day = when.date() if isinstance(when, datetime) else when
+    if isinstance(when, datetime) and cal.is_trading_day(day) and when.astimezone(ET).time() < OPEN:
+        return day
+    return cal.next_trading_day(day)
+
+
+def start_for(arm: dict, when: date, lead: int) -> date:
+    """The first session `arm`, switched on at `when`, may enter: today on a trading day while its first entry
+    window opens more than `lead` minutes from now, else the next trading day. A plain date is after its
+    close."""
+    if not isinstance(when, datetime):
+        return cal.next_trading_day(when)
+    when = when.astimezone(ET)
+    day = when.date()
+    if cal.is_trading_day(day) and when.hour * 60 + when.minute < feed.entry_window(arm)[0] - lead:
+        return day
+    return cal.next_trading_day(day)
+
+
+def _later(a: str | None, b: str) -> str:
+    return a if a is not None and a > b else b
+
+
+def _on_from(arm: dict, when: date, lead: int) -> str | None:
+    """The start switching `arm` on at `when` gives it (`check`'s rule)."""
+    if arm.get("forward") is not None:
+        return arm.get("start")
+    return _later(arm.get("start"), start_for(arm, when, lead).isoformat())
+
+
+def _group_start(members: list[dict], when: date, lead: int) -> str:
+    """A group switched on at `when`: today only when every member it sets trading may start today (one
+    with a forward rule keeps its own start), else the next trading day."""
+    starts = [start_for(a, when, lead) for a in members if a.get("forward") is None]
+    return (max(starts) if starts else next_session(when)).isoformat()
+
+
+def _why(begin: str, today: date) -> str:
+    return "today: its entry is still ahead" if begin == today.isoformat() else "the next session"
+
+
+def _clock(today: date | None) -> tuple[date, date]:
+    """(the day, its next session) for `today`, a date, a datetime or None (now, ET)."""
+    when = today if today is not None else now_et()
+    if isinstance(when, datetime):
+        when = when.astimezone(ET)
+        return when.date(), next_session(when)
+    return when, next_session(when)
 
 
 def _own_arms(config: dict) -> dict[str, dict]:
@@ -104,12 +165,17 @@ def _state(own: dict, effective: dict, group_on: bool, today: date) -> tuple[str
     return "on", None
 
 
-def view(config: dict, today: date | None = None) -> dict:
+def view(config: dict, today: date | datetime | None = None) -> dict:
     """{"today", "next_session", "counts": {state: n}, "groups": [{name, enabled, start?, allocation?,
     max_risk?, shares?, members: [...]}], "ungrouped": [...]}, each automation as {name, enabled (its own
-    switch), start (its own), state, from (the date a `waiting` one starts), verdict, symbol, shipped,
-    forward}."""
-    today = today or today_et()
+    switch), start (its own), state, from (the date a `waiting` one starts), on_from (the start a switch
+    on now gives it: `start_for`, or a later start it has, or its own with a forward rule), verdict, symbol,
+    shipped, forward}; each group's `on_from` is the start switching it on now gives, its members switched on
+    as they are (`_group_start`). `next_session` is when a budget change starts. `today` is a date, a
+    datetime, or None for now (`_clock`)."""
+    when = today if today is not None else now_et()
+    today, first = _clock(when)
+    lead = int(config_mod.defaults(config)["stream_lead_minutes"])
     own = _own_arms(config)
     effective = config_mod.load_arms(config)
     switches = config_mod.groups(config, today)
@@ -131,20 +197,24 @@ def view(config: dict, today: date | None = None) -> dict:
             "symbol": arm.get("symbol"),
             "shipped": name in arms_mod.ARMS,
             "forward": arm.get("forward") is not None,
+            "on_from": _on_from(arm, when, lead),
             "retired": arm.get("retired") or None,
             "shape": _shape(arm),
         }
         if g is None:
             ungrouped.append(row)
             continue
-        groups.setdefault(g, {"name": g, **_group_row(spec, today), "members": []})["members"].append(row)
+        entry = groups.setdefault(g, {"name": g, **_group_row(spec, today, first), "members": []})
+        entry["members"].append(row)
     for g, spec in switches.items():  # a group kept with no automation yet: listed, off
-        groups.setdefault(g, {"name": g, **_group_row(spec, today), "members": []})
+        groups.setdefault(g, {"name": g, **_group_row(spec, today, first), "members": []})
     for row in groups.values():
         row["suggested"] = budgets.suggested({m["name"]: own[m["name"]] for m in row["members"]})
+        trading = [own[m["name"]] for m in row["members"] if m["enabled"] and not m["retired"]]
+        row["on_from"] = _later(row.get("start"), _group_start(trading, when, lead))
     return {
         "today": today.isoformat(),
-        "next_session": next_session(today).isoformat(),
+        "next_session": first.isoformat(),
         "counts": counts,
         "groups": [groups[g] for g in sorted(groups)],
         "ungrouped": ungrouped,
@@ -160,11 +230,11 @@ def _shape(arm: dict) -> dict | None:
     return {"curve": s["curve"], "exact": s["exact"]} if s["curve"] else None
 
 
-def _group_row(spec: dict, today: date) -> dict:
+def _group_row(spec: dict, today: date, next_day: date) -> dict:
     """A group as the page edits it: its switch and start, the budget its next session carries (what a
     change starts from), and `budget`: {"today", "pending" (a change waiting on a date, or None), "dated"
     (whether a change is dated: the group has run), "history"}."""
-    first = next_session(today).isoformat()
+    first = next_day.isoformat()
     row = {k: v for k, v in spec.items() if k not in ("budget_history", *config_mod.BUDGET_KEYS)}
     row.update(config_mod.budget_at(spec, first))
     later = [b for b in config_mod.history(spec) if b["from"] is not None and b["from"] > today.isoformat()]
@@ -236,7 +306,7 @@ def _dated(g: str, spec: dict, kept: dict, current: dict, first: str, notes: lis
     return out
 
 
-def check(config: dict, proposal: dict, today: date | None = None) -> dict:
+def check(config: dict, proposal: dict, today: date | datetime | None = None) -> dict:
     """A proposal `{"groups": {group: spec}, "members": {automation: group or null}, "switches":
     {automation: true|false}}` checked as the loop would load it. `members` and `switches` name only the
     automations that change; `groups` gives every group that will have members, each spec whole (enabled
@@ -255,8 +325,10 @@ def check(config: dict, proposal: dict, today: date | None = None) -> dict:
     flips = proposal.get("switches") or {}
     if not isinstance(specs, dict) or not isinstance(moves, dict) or not isinstance(flips, dict):
         return {"ok": False, "error": "proposal: groups, members and switches are objects"}
-    today = today or today_et()
-    first = next_session(today).isoformat()
+    when = today if today is not None else now_et()
+    today, first_day = _clock(when)
+    first = first_day.isoformat()
+    lead = int(config_mod.defaults(config)["stream_lead_minutes"])
 
     problems: list[str] = []
     own = _own_arms(config)
@@ -315,9 +387,16 @@ def check(config: dict, proposal: dict, today: date | None = None) -> dict:
         if row is not None and has_run(row, today):
             spec = _dated(g, spec, kept, row, first, notes)
         was_on = current.get(g, {"enabled": g in {a.get("group") for a in own.values()}})["enabled"]
-        if spec.get("enabled") is True and not was_on and str(spec.get("start") or "") < first:
-            spec["start"] = first
-            notes.append(f"{g} switches on from {first}, the next session")
+        if spec.get("enabled") is True and not was_on:
+            trading = [
+                a
+                for n, a in own.items()
+                if placed[n] == g and not a.get("retired") and flips.get(n, bool(a.get("enabled", True)))
+            ]
+            begin = _group_start(trading, when, lead)
+            if str(spec.get("start") or "") < begin:
+                spec["start"] = begin
+                notes.append(f"{g} switches on from {begin}, {_why(begin, today)}")
         block[g] = spec
 
     moved = {n: g for n, g in moves.items() if g != own[n].get("group")}
@@ -329,9 +408,9 @@ def check(config: dict, proposal: dict, today: date | None = None) -> dict:
         if on:
             if own[n].get("forward") is not None:
                 notes.append(f"{n} keeps its start {own[n].get('start')}: its forward rule reads from it")
-            elif str(own[n].get("start") or "") < first:
-                entry["start"] = first
-                notes.append(f"{n} switches on from {first}, the next session")
+            elif str(own[n].get("start") or "") < (begin := start_for(own[n], when, lead).isoformat()):
+                entry["start"] = begin
+                notes.append(f"{n} switches on from {begin}, {_why(begin, today)}")
         switched[n] = entry
 
     for n, g in sorted(moved.items(), key=lambda x: x[0]):
@@ -349,9 +428,9 @@ def check(config: dict, proposal: dict, today: date | None = None) -> dict:
             continue
         if a.get("forward") is not None:
             notes.append(f"{n} keeps its start {a.get('start')}: its forward rule reads from it")
-        elif str(a.get("start") or "") < first:
-            switched[n] = {"enabled": True, "start": first}
-            notes.append(f"{n} trades in {g or 'no group'} from {first}, the next session")
+        elif str(a.get("start") or "") < (begin := start_for(a, when, lead).isoformat()):
+            switched[n] = {"enabled": True, "start": begin}
+            notes.append(f"{n} trades in {g or 'no group'} from {begin}, {_why(begin, today)}")
 
     trial = copy.deepcopy(config)
     trial["groups"] = block
@@ -375,7 +454,7 @@ def check(config: dict, proposal: dict, today: date | None = None) -> dict:
             "notes": [],
             "after": None,
         }
-    after = view(trial, today)
+    after = view(trial, when)
     after_groups = config_mod.groups(trial, today)
     return {
         "ok": True,

@@ -26,7 +26,8 @@ import { LockedSwitch, Toggle } from "./Toggle";
  * groups-check`, the same load the paper loop runs), which returns the view as it would be after the
  * change: a staged row's words are that answer, and the save bar lists who starts and who stops by it.
  * Saving goes through the orchestrator's config editor, which writes only what that check returned. A
- * switch turned on starts at the next session (the module sets it), so a paper record never begins mid-day.
+ * switch turned on starts today while its entry is still ahead, else the next trading day (the module sets
+ * it and gives each date as `on_from`), so a paper record never begins after an entry it missed.
  * A retired automation's switch is locked here: it is reinstated on its own page. Once a group has run, its
  * budget is read-only until "Change from next session": the module dates the change, so the sessions
  * before keep the budget they ran on. The module is paper only: nothing here places an order.
@@ -71,6 +72,11 @@ function Verdict({ v }: { v: string | null }) {
 // ---------------------------------------------------------------------------------------------------
 // The draft: what the page has staged, and what it sends
 // ---------------------------------------------------------------------------------------------------
+
+/** The later of a start the page holds and the one the module gives a switch on (ISO dates compare as text). */
+function laterOf(start: string | undefined, onFrom: string): string {
+  return start !== undefined && start > onFrom ? start : onFrom;
+}
 
 /** The page's starting draft: every group's spec as it stands, nothing moved or switched. */
 export function startDraft(view: GroupsEditView): GroupsChange {
@@ -141,7 +147,7 @@ export function changeItems(view: GroupsEditView, draft: GroupsChange): ChangeIt
       out.push({ key: `new-${name}`, where: name, what: "new group", was: "—", becomes: b.enabled ? "on" : "off", undo: (d) => ({ ...d, groups: withoutKey(d.groups, name) }) });
       continue;
     }
-    if (a.enabled !== b.enabled) out.push({ key: `sw-${name}`, where: name, what: "group switch", was: a.enabled ? "on" : "off", becomes: b.enabled ? `on from ${b.start ?? view.next_session}` : "off", undo: (d) => restore(d, "enabled") });
+    if (a.enabled !== b.enabled) out.push({ key: `sw-${name}`, where: name, what: "group switch", was: a.enabled ? "on" : "off", becomes: b.enabled ? `on from ${laterOf(b.start, view.groups.find((x) => x.name === name)?.on_from ?? view.next_session)}` : "off", undo: (d) => restore(d, "enabled") });
     if (a.start !== b.start && !(a.enabled !== b.enabled)) out.push({ key: `st-${name}`, where: name, what: "start", was: a.start ?? "none", becomes: b.start ?? "none", undo: (d) => restore(d, "start") });
     if (a.allocation !== b.allocation) out.push({ key: `al-${name}`, where: name, what: "allocation", was: money(a.allocation), becomes: money(b.allocation), undo: (d) => restore(d, "allocation") });
     if (a.max_risk !== b.max_risk) out.push({ key: `mr-${name}`, where: name, what: "max risk", was: money(a.max_risk), becomes: money(b.max_risk), undo: (d) => restore(d, "max_risk") });
@@ -155,7 +161,7 @@ export function changeItems(view: GroupsEditView, draft: GroupsChange): ChangeIt
   for (const r of placement(view, draft)) {
     const n = r.m.name;
     if (r.was !== r.now) out.push({ key: `mv-${n}`, where: n, what: "group", was: r.was ?? "no group", becomes: r.now ?? "no group", undo: (d) => ({ ...d, members: withoutKey(d.members, n) }) });
-    if (r.on !== r.m.enabled) out.push({ key: `own-${n}`, where: n, what: "its own switch", was: r.m.enabled ? "on" : "off", becomes: r.on ? `on from ${view.next_session}` : "off", undo: (d) => ({ ...d, switches: withoutKey(d.switches, n) }) });
+    if (r.on !== r.m.enabled) out.push({ key: `own-${n}`, where: n, what: "its own switch", was: r.m.enabled ? "on" : "off", becomes: r.on ? `on from ${r.m.on_from ?? view.next_session}` : "off", undo: (d) => ({ ...d, switches: withoutKey(d.switches, n) }) });
   }
   return out;
 }
@@ -253,8 +259,9 @@ const HELP: CardHelpContent = {
       </HelpSection>
       <HelpSection title="Switching on">
         <p>
-          A group or an automation switched on starts at the next session, never in the middle of a day, so its paper record has a clean first
-          session. One with a forward rule keeps the start its rule reads from. A group switched off enters nothing; what its automations hold
+          An automation switched on starts today while its entry is more than ten minutes away (the stream lead), so its chain is asked for
+          in time and it has missed nothing that day; otherwise it starts the next trading day. A group switched on starts today only when
+          every automation it switches on would. One with a forward rule keeps the start its rule reads from. A group switched off enters nothing; what its automations hold
           is still managed and settled.
         </p>
       </HelpSection>
@@ -570,6 +577,7 @@ function GroupControls({
   info,
   empty = false,
   nextSession,
+  onFrom,
   onChange,
 }: {
   name: string;
@@ -579,6 +587,8 @@ function GroupControls({
   /** It has no automation under the draft: it cannot be switched on. */
   empty?: boolean;
   nextSession: string;
+  /** The start switching it on now gives it (the module's `on_from`). */
+  onFrom: string;
   onChange: (next: GroupSpec) => void;
 }) {
   const [unlocked, setUnlocked] = useState(false);
@@ -616,7 +626,7 @@ function GroupControls({
               : "No automation in it yet: it can be switched on once one is added."
             : spec.enabled
             ? switchingOn
-              ? `On from ${spec.start && spec.start > nextSession ? spec.start : nextSession}: switching on starts at the next session, never mid-day.`
+              ? `On from ${laterOf(spec.start, onFrom)}: today only while every automation it switches on has its entry still ahead.`
               : "On: its switched-on automations trade."
             : "Off: nothing in this group enters. What it holds is still managed."}
         </span>
@@ -764,6 +774,7 @@ function GroupPage({ view, draft, edit, paper, group, after }: { view: GroupsEdi
               info={info}
               empty={!rows.some((r) => r.now === group)}
               nextSession={view.next_session}
+              onFrom={info?.on_from ?? view.next_session}
               onChange={(s) => edit({ ...draft, groups: { ...draft.groups, [group]: s } })}
             />
           </Card>
@@ -964,8 +975,9 @@ function AutomationPage({ view, draft, edit, paper, group, name }: { view: Group
   const gspec = g === null ? undefined : draft.groups[g];
   const gWas = g === null ? undefined : startDraft(view).groups[g];
   const groupOn = g === null || gspec?.enabled === true;
-  const start = r.on !== r.m.enabled && r.on ? view.next_session : (r.m.from ?? r.m.start);
-  const groupStart = gspec?.enabled && gWas && !gWas.enabled ? (gspec.start && gspec.start > view.next_session ? gspec.start : view.next_session) : gspec?.start;
+  const start = r.on !== r.m.enabled && r.on ? (r.m.on_from ?? view.next_session) : (r.m.from ?? r.m.start);
+  const gOn = view.groups.find((x) => x.name === g)?.on_from ?? view.next_session;
+  const groupStart = gspec?.enabled && gWas && !gWas.enabled ? laterOf(gspec.start, gOn) : gspec?.start;
   const first = [start, groupStart].filter((d): d is string => typeof d === "string").sort().pop() ?? null;
   const startCome = first === null || first <= view.today;
   const groupNames = Object.keys(draft.groups).sort();
@@ -1101,7 +1113,7 @@ function SaveBar({
     if (!r.ok) setOutcome({ kind: "error", text: r.problems?.length ? "Not saved as it stands:" : (r.error ?? "the save failed"), problems: r.problems });
     else {
       setOutcome({ kind: "idle" });
-      onSaved(`Saved ${items.length} change${items.length === 1 ? "" : "s"}; the previous file is backed up. Changes start at the next session.`);
+      onSaved(`Saved ${items.length} change${items.length === 1 ? "" : "s"}; the previous file is backed up. Anything switched on starts on the date shown.`);
     }
   };
   if (items.length === 0) {

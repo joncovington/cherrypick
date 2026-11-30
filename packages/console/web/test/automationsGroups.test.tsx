@@ -81,6 +81,27 @@ describe("the draft", () => {
     expect(placement(VIEW, draft).find((r) => r.m.name === "par-a1-fly-1000")).toMatchObject({ was: null, now: "default", on: true });
   });
 
+  it("says the start the module gives a switch on, today while the entry is still ahead", () => {
+    const today: GroupsEditView = {
+      ...VIEW,
+      groups: [{ ...VIEW.groups[0]!, on_from: "2026-11-18" }],
+      ungrouped: [m("par-a1-fly-1000", { enabled: false, state: "off_own", verdict: null, on_from: "2026-11-18" })],
+    };
+    const d = startDraft(today);
+    const draft = {
+      groups: { ...d.groups, default: { ...d.groups["default"]!, enabled: true } },
+      members: {},
+      switches: { "par-a1-fly-1000": true },
+    };
+    expect(changeItems(today, draft).map((c) => [c.where, c.becomes])).toEqual([
+      ["default", "on from 2026-11-18"],
+      ["par-a1-fly-1000", "on from 2026-11-18"],
+    ]);
+    // A later start the page holds is kept.
+    const later = { ...draft, groups: { default: { ...draft.groups.default, start: "2026-12-01" } } };
+    expect(changeItems(today, later)[0]!.becomes).toBe("on from 2026-12-01");
+  });
+
   it("undoes one change alone", () => {
     const d = startDraft(VIEW);
     const draft = { ...d, members: { "par-a1-fly-1000": "default" }, switches: { "iron-fly-1000": false } };

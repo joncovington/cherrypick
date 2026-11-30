@@ -558,7 +558,7 @@ export function Workspace({
               <Link className="b-step" to="/automations/groups">
                 Add to a group
               </Link>
-              →<span className="b-step">Switched on from the next session</span>
+              →<span className="b-step">Switched on from its next entry</span>
             </div>
           )}
         </div>

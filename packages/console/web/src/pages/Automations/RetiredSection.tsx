@@ -25,7 +25,7 @@ const HELP: CardHelpContent = {
         <p>It switches the automation off and keeps it off: its switch on the Groups tab is locked. It enters nothing new. Anything it holds is still managed to its exits, and its record and this page stay.</p>
       </HelpSection>
       <HelpSection title="Reinstating">
-        <p>Reinstating unlocks it. It stays off until you switch it on in its group, and then it starts at the next session.</p>
+        <p>Reinstating unlocks it. It stays off until you switch it on in its group, and then it starts at its next entry still ahead.</p>
       </HelpSection>
     </>
   ),
@@ -106,7 +106,7 @@ export function RetiredSection({ m, open }: { m: GroupsEditMember; open: number 
           </div>
           <div>
             <dt>Reinstating</dt>
-            <dd>Unlocks it. It stays off until you switch it on in its group, from the next session.</dd>
+            <dd>Unlocks it. It stays off until you switch it on in its group, from its next entry still ahead.</dd>
           </div>
         </dl>
       </Card>
