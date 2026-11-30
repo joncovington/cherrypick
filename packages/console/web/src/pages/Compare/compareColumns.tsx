@@ -252,8 +252,6 @@ export function compareColumns(costsNote: string, levelPct: string): CompareColu
   return [...own, ...risk];
 }
 
-
-
 /** A positive drawdown depth, drawn as the loss it is. */
 export const asLoss = (v: number | null): number | null => (v === null || v === 0 ? v : -v);
 

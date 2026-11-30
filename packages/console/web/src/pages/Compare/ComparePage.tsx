@@ -55,7 +55,10 @@ export function ComparePage() {
   const [mode] = useMode();
   // The paired comparison is paper only: live shows no comparison, so it reads none.
   const { data, isLoading, isError } = useCompare(scope, mode !== "live");
-  const risk = useArmsRisk(mode);
+  const riskRead = useArmsRisk(mode);
+  // The hook keeps the last answer while a new key loads, and that answer may be the other mode's:
+  // a paper arm must never show its live twin's figures, so another mode's read counts as loading.
+  const risk = { ...riskRead, data: riskRead.data?.mode === mode ? riskRead.data : undefined };
   const features = useFeatures();
   const visible = (module: string) => (features === undefined ? true : isModuleVisible(module, features));
 
@@ -98,7 +101,10 @@ export function ComparePage() {
               <span className="skeleton skeleton-text" style={{ width: "50%" }} />
             )
           ) : (
-            <RiskTable data={risk.data} visible={visible} />
+            <>
+              {risk.isError && <p className="muted">The last read of the live risk failed; these are the figures from before it.</p>}
+              <RiskTable data={risk.data} visible={visible} />
+            </>
           )}
         </section>
       </div>

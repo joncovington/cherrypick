@@ -577,7 +577,8 @@ its module's breaks name one, else the suite window, with its sessions), peak ri
 largest peak, drawdown over peak, the block-reordered 95th percentile, net without the top 10%, the
 current session run and the slippage breakeven. Read from and peak risk sit in the row; the rest in
 the open arm's line. The two reads stay separate: `core.compare`'s scope and the risk reading's window
-differ (16 of 36 arms on 2026-11-30), so the risk columns never repeat a net, sessions or drawdown
+differ wherever an arm's era break and its module's era are not the same, so the risk columns never
+repeat a net, sessions or drawdown
 beside the row's own. `pages/Compare/joinRisk.ts` finds an arm's row: its own tag, or the one
 `<arm>@<experiment>` group that names the experiment compare pairs it with (`core.analysis` splits an
 advised arm by experiment); a split it cannot pin is a dash, never a guess. A module whose risk read

@@ -44,8 +44,17 @@ export function RiskTable({ data, visible }: { data: ArmsRiskResult; visible: (m
             <tr>
               <SortTh label="module" k="module" sort={sort} />
               <SortTh label="arm" k="arm" sort={sort} />
-              <SortTh label="net" k="net" sort={sort} />
-              {COLUMNS.map((c) => (c.sort === undefined ? <th key={c.id} title={c.title}>{c.header}</th> : <SortTh key={c.id} label={c.header} k={c.id} sort={sort} />))}
+              <SortTh label="net" k="net" sort={sort} className="num" />
+              {COLUMNS.map((c) => {
+                  const num = c.num === true ? "num" : undefined;
+                  return c.sort === undefined ? (
+                    <th key={c.id} title={c.title} className={num}>
+                      {c.header}
+                    </th>
+                  ) : (
+                    <SortTh key={c.id} label={c.header} k={c.id} sort={sort} className={num} />
+                  );
+              })}
             </tr>
           </thead>
           <tbody>
@@ -55,7 +64,7 @@ export function RiskTable({ data, visible }: { data: ArmsRiskResult; visible: (m
                   <Link to={`/${r.module}/analysis`}>{r.module}</Link>
                 </td>
                 <td className="mono">{r.tag}</td>
-                <td>
+                <td className="num">
                   <SignedCash v={r.net} />
                 </td>
                 {COLUMNS.map((c) => (

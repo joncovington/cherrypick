@@ -294,11 +294,29 @@ describe("the risk columns (#994)", () => {
     }
   });
 
+  it("never joins the other mode's risk read onto the paper arms", () => {
+    const saved = risk;
+    risk = { data: { ...saved.data!, mode: "live" }, isError: false };
+    try {
+      const html = render("/compare");
+      expect(cells("flies", "control")["risk_peak"]).toContain("—");
+      expect(html).toContain("The risk reading is still loading");
+    } finally {
+      risk = saved;
+    }
+  });
+
   it("shows the live arms' risk alone in live mode, without the paired comparison", () => {
+    const saved = risk;
+    risk = { data: { ...saved.data!, mode: "live" }, isError: false };
+    try {
     const html = render("/compare?mode=live");
     expect(html).toContain("live arm has no control to pair with");
     expect(html).toContain("$4321.00");
     expect(html).not.toContain("data-module=");
+    } finally {
+      risk = saved;
+    }
   });
 });
 
