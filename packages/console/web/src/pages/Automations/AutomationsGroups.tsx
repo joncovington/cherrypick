@@ -131,7 +131,10 @@ function withoutKey<T>(o: Record<string, T>, k: string): Record<string, T> {
 }
 
 /** Every staged change, one item each; empty when nothing is staged. */
-export function changeItems(view: GroupsEditView, draft: GroupsChange): ChangeItem[] {
+export function changeItems(view: GroupsEditView, draft: GroupsChange, after: GroupsEditView | null = null): ChangeItem[] {
+  // The start a switch on gets is the module's: its check's answer (`after`) once it has one, else the view's `on_from`.
+  const groupFrom = (name: string, start: string | undefined) => after?.groups.find((x) => x.name === name)?.start ?? laterOf(start, view.groups.find((x) => x.name === name)?.on_from ?? view.next_session);
+  const ownFrom = (m: GroupsEditMember) => (after === null ? undefined : [...after.groups.flatMap((g) => g.members), ...after.ungrouped].find((x) => x.name === m.name)?.start) ?? m.on_from ?? view.next_session;
   const out: ChangeItem[] = [];
   const before = startDraft(view).groups;
   for (const name of Object.keys(draft.groups).sort()) {
@@ -147,7 +150,7 @@ export function changeItems(view: GroupsEditView, draft: GroupsChange): ChangeIt
       out.push({ key: `new-${name}`, where: name, what: "new group", was: "—", becomes: b.enabled ? "on" : "off", undo: (d) => ({ ...d, groups: withoutKey(d.groups, name) }) });
       continue;
     }
-    if (a.enabled !== b.enabled) out.push({ key: `sw-${name}`, where: name, what: "group switch", was: a.enabled ? "on" : "off", becomes: b.enabled ? `on from ${laterOf(b.start, view.groups.find((x) => x.name === name)?.on_from ?? view.next_session)}` : "off", undo: (d) => restore(d, "enabled") });
+    if (a.enabled !== b.enabled) out.push({ key: `sw-${name}`, where: name, what: "group switch", was: a.enabled ? "on" : "off", becomes: b.enabled ? `on from ${groupFrom(name, b.start)}` : "off", undo: (d) => restore(d, "enabled") });
     if (a.start !== b.start && !(a.enabled !== b.enabled)) out.push({ key: `st-${name}`, where: name, what: "start", was: a.start ?? "none", becomes: b.start ?? "none", undo: (d) => restore(d, "start") });
     if (a.allocation !== b.allocation) out.push({ key: `al-${name}`, where: name, what: "allocation", was: money(a.allocation), becomes: money(b.allocation), undo: (d) => restore(d, "allocation") });
     if (a.max_risk !== b.max_risk) out.push({ key: `mr-${name}`, where: name, what: "max risk", was: money(a.max_risk), becomes: money(b.max_risk), undo: (d) => restore(d, "max_risk") });
@@ -161,7 +164,7 @@ export function changeItems(view: GroupsEditView, draft: GroupsChange): ChangeIt
   for (const r of placement(view, draft)) {
     const n = r.m.name;
     if (r.was !== r.now) out.push({ key: `mv-${n}`, where: n, what: "group", was: r.was ?? "no group", becomes: r.now ?? "no group", undo: (d) => ({ ...d, members: withoutKey(d.members, n) }) });
-    if (r.on !== r.m.enabled) out.push({ key: `own-${n}`, where: n, what: "its own switch", was: r.m.enabled ? "on" : "off", becomes: r.on ? `on from ${r.m.on_from ?? view.next_session}` : "off", undo: (d) => ({ ...d, switches: withoutKey(d.switches, n) }) });
+    if (r.on !== r.m.enabled) out.push({ key: `own-${n}`, where: n, what: "its own switch", was: r.m.enabled ? "on" : "off", becomes: r.on ? `on from ${ownFrom(r.m)}` : "off", undo: (d) => ({ ...d, switches: withoutKey(d.switches, n) }) });
   }
   return out;
 }
@@ -1097,7 +1100,7 @@ function SaveBar({
   saved: string | null;
   onSaved: (text: string) => void;
 }) {
-  const items = changeItems(view, draft);
+  const items = changeItems(view, draft, check?.after ?? null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Saved>({ kind: "idle" });

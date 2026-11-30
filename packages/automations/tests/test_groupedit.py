@@ -246,6 +246,19 @@ def test_a_switch_in_the_session_starts_today_while_its_entry_is_more_than_the_l
     assert v["groups"][0]["on_from"] == "2026-11-30"
 
 
+def test_a_half_day_is_no_first_session_and_a_naive_clock_is_read_as_et():
+    fly = arms.load_arms({})["iron-fly-1000"]  # enters at 10:00
+    fri = date(2026, 11, 27)  # 13:00 close: no new entries
+    assert groupedit.start_for(fly, _et(fri, 8, 0), 10) == date(2026, 11, 30)
+    assert groupedit.next_session(_et(fri, 8, 0)) == fri  # a budget change: the session still opens
+    mon = date(2026, 11, 30)
+    assert groupedit.start_for(fly, datetime(2026, 11, 30, 9, 0), 10) == mon  # 09:00 ET, whatever the host
+    assert groupedit.next_session(datetime(2026, 11, 30, 9, 0)) == mon
+    # 01:00 UTC Tuesday is 20:00 ET Monday: after Monday's close.
+    assert groupedit.next_session(datetime(2026, 12, 1, 1, 0, tzinfo=UTC)) == date(2026, 12, 1)
+    assert groupedit.start_for(fly, datetime(2026, 12, 1, 1, 0, tzinfo=UTC), 10) == date(2026, 12, 1)
+
+
 def test_an_automation_switched_on_starts_at_the_next_session_and_off_is_written_as_is():
     cfg = {"automations": {"iron-fly-1000": {"enabled": False}}}
     r = groupedit.check(

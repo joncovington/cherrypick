@@ -100,6 +100,16 @@ describe("the draft", () => {
     // A later start the page holds is kept.
     const later = { ...draft, groups: { default: { ...draft.groups.default, start: "2026-12-01" } } };
     expect(changeItems(today, later)[0]!.becomes).toBe("on from 2026-12-01");
+    // Once the module's check answers, its written starts are the words: here the member's entry was inside the lead.
+    const after: GroupsEditView = {
+      ...today,
+      groups: [{ ...today.groups[0]!, enabled: true, start: "2026-11-19" }],
+      ungrouped: [m("par-a1-fly-1000", { start: "2026-11-19", state: "waiting", from: "2026-11-19" })],
+    };
+    expect(changeItems(today, draft, after).map((c) => [c.where, c.becomes])).toEqual([
+      ["default", "on from 2026-11-19"],
+      ["par-a1-fly-1000", "on from 2026-11-19"],
+    ]);
   });
 
   it("undoes one change alone", () => {

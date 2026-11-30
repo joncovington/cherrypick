@@ -33,9 +33,9 @@ config's now, so the group's record no longer reads that automation either), and
 trading by a move: out of a group that is off, into one that is on) is given today as its start when today is
 a trading day and its first entry window opens more than the stream lead (`stream_lead_minutes`) from now,
 so its chain is asked for in time and it has missed nothing that day; else the next trading day
-(`start_for`). It keeps a later start it already has. A group switched on starts today only when every member
-it switches on would (`_group_start`). An automation with a forward rule keeps the start its rule reads
-from, and `check` says so. A budget change still starts at the next session, the first one not yet open:
+(`start_for`); a 13:00 close takes no new entries, so it is never a first session. It keeps a later start.
+A group switched on starts today only when every member it switches on would (`_group_start`). An
+automation with a forward rule keeps the start its rule reads from, and `check` says so. A budget change still starts at the next session, the first one not yet open:
 today's before the 09:30 ET open, else the next trading day's (`next_session`), so no session runs on two
 budgets. `view` and `check` read the clock when given no `today`; a `today` given as a date is read as
 after that day's close, so everything starts the next trading day.
@@ -91,24 +91,32 @@ def _budget_of(spec: dict) -> dict:
     return {k: spec[k] for k in config_mod.BUDGET_KEYS if k in spec}
 
 
+def _as_et(when: datetime) -> datetime:
+    """`when` in ET; a naive datetime is taken as ET already, never as the host's zone."""
+    return when.replace(tzinfo=ET) if when.tzinfo is None else when.astimezone(ET)
+
+
 def next_session(when: date) -> date:
     """The first session not yet open at `when`: that day's on a trading day before the open, else the next
     trading day's. A plain date is read as after its open, so a switch made that day starts the next one."""
-    day = when.date() if isinstance(when, datetime) else when
-    if isinstance(when, datetime) and cal.is_trading_day(day) and when.astimezone(ET).time() < OPEN:
-        return day
-    return cal.next_trading_day(day)
+    if not isinstance(when, datetime):
+        return cal.next_trading_day(when)
+    when = _as_et(when)
+    if cal.is_trading_day(when.date()) and when.time() < OPEN:
+        return when.date()
+    return cal.next_trading_day(when.date())
 
 
 def start_for(arm: dict, when: date, lead: int) -> date:
     """The first session `arm`, switched on at `when`, may enter: today on a trading day while its first entry
-    window opens more than `lead` minutes from now, else the next trading day. A plain date is after its
-    close."""
+    window opens more than `lead` minutes from now, else the next trading day. A 13:00 close is no first
+    session: it takes no new entries. A plain date is after its close."""
     if not isinstance(when, datetime):
         return cal.next_trading_day(when)
-    when = when.astimezone(ET)
+    when = _as_et(when)
     day = when.date()
-    if cal.is_trading_day(day) and when.hour * 60 + when.minute < feed.entry_window(arm)[0] - lead:
+    ahead = when.hour * 60 + when.minute < feed.entry_window(arm)[0] - lead
+    if cal.is_trading_day(day) and not cal.is_early_close(day) and ahead:
         return day
     return cal.next_trading_day(day)
 
@@ -139,7 +147,7 @@ def _clock(today: date | None) -> tuple[date, date]:
     """(the day, its next session) for `today`, a date, a datetime or None (now, ET)."""
     when = today if today is not None else now_et()
     if isinstance(when, datetime):
-        when = when.astimezone(ET)
+        when = _as_et(when)
         return when.date(), next_session(when)
     return when, next_session(when)
 
