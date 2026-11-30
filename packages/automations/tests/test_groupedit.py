@@ -349,24 +349,32 @@ def test_an_automations_own_start_is_set_from_the_first_session_it_could_still_s
     # Set with a switch on, the start given is the one written.
     r = run({"iron-condor-1345": "2026-12-02"}, {"iron-condor-1345": True})
     assert r["switches"]["iron-condor-1345"] == {"enabled": True, "start": "2026-12-02"}
-    assert "iron-condor-1345 switches on from 2026-12-02, the start set for it" in r["notes"]
+    assert "iron-condor-1345 switches on; its start becomes 2026-12-02" in r["notes"]
+    # Set with a switch off, it is written with it, never dropped.
+    cfg["automations"]["iron-condor-1345"] = {"enabled": True}
+    r = run({"iron-condor-1345": "2026-12-03"}, {"iron-condor-1345": False})
+    assert r["switches"]["iron-condor-1345"] == {"enabled": False, "start": "2026-12-03"}
 
 
 def test_a_forward_rules_start_is_never_moved_once_it_has_come(monkeypatch):
-    def with_start(start):
+    def with_start(start, switch=False):
         arm = {**arms.ARMS["iron-fly-1000"], "start": start, "forward": {"measure": "net"}}
+        arm["enabled"] = not switch
         monkeypatch.setattr(groupedit, "_own_arms", lambda config: {**arms.ARMS, "iron-fly-1000": arm})
         monkeypatch.setattr(config_mod, "load_arms", lambda config, **kw: {**arms.ARMS, "iron-fly-1000": arm})
-        return groupedit.check(
-            {},
-            {"groups": {"default": _automations_on()}, "starts": {"iron-fly-1000": "2026-12-07"}},
-            _et(date(2026, 11, 30), 2, 0),
-        )
+        proposal = {"groups": {"default": _automations_on()}, "starts": {"iron-fly-1000": "2026-12-07"}}
+        if switch:
+            proposal["switches"] = {"iron-fly-1000": True}
+        return groupedit.check({}, proposal, _et(date(2026, 11, 30), 2, 0))
 
     assert with_start("2026-11-30")["problems"] == [
         "starts.iron-fly-1000: its forward rule reads from 2026-11-30, which has come"
     ]
     assert with_start("2026-12-01")["switches"] == {"iron-fly-1000": {"start": "2026-12-07"}}
+    # Still ahead, it moves with a switch on too: the start set is written, not the one it had.
+    r = with_start("2026-12-01", switch=True)
+    assert r["problems"] == []
+    assert r["switches"] == {"iron-fly-1000": {"enabled": True, "start": "2026-12-07"}}
 
 
 def test_a_bad_switch_is_refused():

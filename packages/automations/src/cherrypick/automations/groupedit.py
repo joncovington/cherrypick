@@ -463,12 +463,12 @@ def check(config: dict, proposal: dict, today: date | datetime | None = None) ->
         if on == bool(own[n].get("enabled", True)):
             continue
         entry: dict = {"enabled": on}
-        if on:
+        if n in starts:  # a start set with the switch is the one written, on or off
+            entry["start"] = starts[n]
+            notes.append(f"{n} switches {'on' if on else 'off'}; its start becomes {starts[n]}")
+        elif on:
             if own[n].get("forward") is not None:
                 notes.append(f"{n} keeps its start {own[n].get('start')}: its forward rule reads from it")
-            elif n in starts:
-                entry["start"] = starts[n]
-                notes.append(f"{n} switches on from {starts[n]}, the start set for it")
             else:
                 begin = start_for(own[n], when, lead).isoformat()
                 kept = own[n].get("start")
