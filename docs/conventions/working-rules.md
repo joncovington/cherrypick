@@ -67,7 +67,9 @@ not in one sweep.
 six places" is the least reliable claim in this repo, both ways: one dedup pass found about ten false
 premises (helpers that only look alike), and another reported 6 identical functions when there were
 **22**, because it hashed table-name constants with the logic. Compare bodies with the varying
-identifier normalized out, then read call sites before folding. Where copies differ, ask whether the
+identifier normalized out (`python tools/find_clones.py <paths>` does it: names renumbered inside each
+function, the words in strings too, and the literal words that differ shown beside each copy), then
+read call sites before folding. Where copies differ, ask whether the
 difference is the point — `_wing_width_multiple` is byte-identical across three earnings strategies and
 stays copied, because it shapes an order and that file says so.
 
