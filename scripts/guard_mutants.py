@@ -65,10 +65,14 @@ def run_pytest(package: str, tests: tuple[str, ...], mutant_id: str | None = Non
     if mutant_id:
         env[_plugin.ENV] = mutant_id
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    # A base temp of its own for every run: pytest's default, the shared `pytest-of-<user>` with its
-    # `pytest-current` link, is one an elevated or another session's process can leave unreadable, and
-    # then every clean run fails before a test starts (2026-11-27 to 11-30, every guard 'error').
-    with tempfile.TemporaryDirectory(prefix="guard-mutants-", ignore_cleanup_errors=True) as tmp:
+    # A base temp of its own for every run. pytest's default is the shared `pytest-of-<user>`, and from
+    # 2026-11-27 its `pytest-current` link could not be read (`stat`: Access is denied), so every clean
+    # run failed before a test started and every guard read 'error'.
+    try:
+        scratch = tempfile.TemporaryDirectory(prefix="guard-mutants-", ignore_cleanup_errors=True)
+    except OSError as exc:
+        return -1, f"no temp folder for pytest: {exc}"
+    with scratch as tmp:
         argv = [
             _python(), "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "guard_mutants_plugin",
             "--basetemp", str(Path(tmp) / "t"), *tests,

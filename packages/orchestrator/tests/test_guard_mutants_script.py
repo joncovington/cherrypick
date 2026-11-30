@@ -90,6 +90,29 @@ def test_every_pytest_run_gets_a_base_temp_of_its_own(monkeypatch):
     runner.run_pytest("flies", ("tests/test_x.py",), "m1")
     assert len(seen) == 2 and seen[0] != seen[1]
     assert all("pytest-of-" not in str(b) for b in seen)
+    assert not any(b.parent.exists() for b in seen)  # removed once the run is over
+
+
+def test_a_timed_out_run_still_reports_and_leaves_no_temp_folder(monkeypatch):
+    seen = []
+
+    def fake_run(argv, **kw):
+        seen.append(Path(argv[argv.index("--basetemp") + 1]))
+        raise runner.subprocess.TimeoutExpired(argv, 1)
+
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    code, out = runner.run_pytest("flies", ("tests/test_x.py",))
+    assert code == -1 and "timed out" in out
+    assert not seen[0].parent.exists()
+
+
+def test_a_temp_folder_that_cannot_be_made_is_an_error_not_a_crash(monkeypatch):
+    def refuse(*a, **kw):
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(runner.tempfile, "TemporaryDirectory", refuse)
+    code, out = runner.run_pytest("flies", ("tests/test_x.py",))
+    assert code == -1 and "no temp folder for pytest" in out
 
 
 def test_a_mutant_killed_by_an_assertion_is_ok(monkeypatch):
