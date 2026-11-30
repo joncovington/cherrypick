@@ -55,7 +55,18 @@ DECLARATION_MERGED = True
 
 #: Corrections to how this replay reads its data (working-rules): one entry per fix, with the date, the
 #: change, the reading that prompted it, who decided, and whether it came before any arm was read.
-REPLAY_CORRECTIONS: list[dict] = []
+REPLAY_CORRECTIONS = (
+    {
+        "on": "2026-11-29",
+        "what": "A GLD spread's time exit, and the exit bar the plan asks for, are read from its expiry's "
+        "own close (13:00 on a half day) instead of a fixed 16:00; every snapshot carries its "
+        "session's close.",
+        "why": "A reproduce run reached a half-day expiry: the exit asked for a bar after that day's "
+        "close, read as unpriced, and the spread was settled instead of closed at its time (#1567).",
+        "decided": "user asked for the fix",
+        "before_read": False,
+    },
+)
 
 BOOT = {"block": 5.0, "draws": 20000, "seed": 75}
 MIN_SESSIONS = 100
@@ -63,7 +74,7 @@ KINDS = pricing.KINDS
 SPX_STRIKES_EACH_SIDE = 20  # the 60 s store keeps this many each side of its spot
 GLD_STRIKE_RANGE = 30
 SPX_1D_STRIKE_RANGE = 40
-OPEN_MIN, CLOSE_MIN = 570, 960
+OPEN_MIN = 570
 CHAIN_STORE, OI_STORE = "intraday_chains.db", "open_interest.db"
 OI_SYMBOL = "SPXW-1D"
 
@@ -283,7 +294,7 @@ def _snap(spx: Spx, arm: dict, session: str, minute: int, ctx: dict, *, rows=Non
         events=ctx["events"],
         entries=ctx["entries"],
         open_positions=ctx["open"],
-        close_minute=CLOSE_MIN,
+        close_minute=close_minute(session),
         gex_strike_cap=2 * SPX_STRIKES_EACH_SIDE,
     )
 
@@ -364,6 +375,16 @@ def next_session(session: str) -> str:
     return cal.next_trading_day(date.fromisoformat(session)).isoformat()
 
 
+def close_minute(session: str) -> int:
+    """The session's close, minutes after midnight ET: 13:00 on a half day, else 16:00."""
+    h, mm = cal.session_close_hhmm(date.fromisoformat(session)).split(":")
+    return int(h) * 60 + int(mm)
+
+
+def _hhmm(minute: int) -> str:
+    return f"{minute // 60:02d}:{minute % 60:02d}"
+
+
 def run_one_dte_spx(arm: dict, spx: Spx, intra: Intraday, ctx: dict, sessions: list[str]):
     """The SPX fly to the next market day: entry from the fetched chain at the entry bar, held through
     the next session's 60 s store (that session's 0DTE chain IS the position's expiry)."""
@@ -397,6 +418,7 @@ def run_one_dte_spx(arm: dict, spx: Spx, intra: Intraday, ctx: dict, sessions: l
             events=ctx["events"],
             entries=ctx["entries"],
             open_positions=ctx["open"],
+            close_minute=close_minute(session),
             gex_strike_cap=None,
         )
         dec = engine.decide(arm, snap)
@@ -413,7 +435,7 @@ def run_one_dte_spx(arm: dict, spx: Spx, intra: Intraday, ctx: dict, sessions: l
 def _hold_one_dte(arm, spx, intra, ctx, pos, session, exp) -> dict:
     """Day one on the fetched 5-minute bars (touch also on the 1-minute spot), day two on the store."""
     last_rows: list[dict] = []  # the latest fetched bar's chain: a touch between bars closes on it
-    for m in range(pos.entry.minute + 1, CLOSE_MIN):
+    for m in range(pos.entry.minute + 1, close_minute(session)):
         spot = spx.day(session)["spot"].get(m)
         if spot is None:
             continue
@@ -451,6 +473,7 @@ def _mk(spx, session, minute, spot, quotes, ctx):
         trail=[],
         closes=[],
         events=ctx["events"],
+        close_minute=close_minute(session),
         with_gex=False,
     )
 
@@ -493,6 +516,7 @@ def run_gld(arm: dict, intra: Intraday, closes: dict[str, float], ctx: dict, ses
             events=ctx["events"],
             entries=ctx["entries"],
             open_positions=ctx["open"],
+            close_minute=close_minute(session),
             with_gex=False,
         )
         dec = engine.decide(arm, snap)
@@ -531,7 +555,7 @@ def _close_due(arm, intra, closes, open_pos, session, trades, why):
         if session < pos.entry.expiry:
             keep.append((pos, opened))
             continue
-        minute = CLOSE_MIN - rule
+        minute = close_minute(pos.entry.expiry) - rule
         rows, spot = intra.rows(arm["symbol"], pos.entry.expiry, pos.entry.expiry, minute)
         trade = None
         if rows and spot:
@@ -545,6 +569,7 @@ def _close_due(arm, intra, closes, open_pos, session, trades, why):
                 quotes={pos.entry.expiry: rows},
                 trail=[],
                 closes=[],
+                close_minute=close_minute(pos.entry.expiry),
                 with_gex=False,
             )
             trade = engine.close_position(pos, "time", snap)
@@ -672,7 +697,13 @@ def portfolio(by_arm: dict[str, list[dict]]) -> dict:
 def request_files(sessions: list[str]) -> dict[str, dict]:
     """The three fetch files. GLD's 20-day spread needs the entry chain and the expiry-day exit bar; the
     1DTE spread the same around one night; the SPX fly the entry-day chain to the close (its second day
-    is already in the 60 s store)."""
+    is already in the 60 s store). An exit bar is the arm's `close_before_expiry_min` before its expiry's
+    own close, as `_close_due` reads it."""
+    arms = arm_mod.load_arms()
+
+    def exit_bar(name: str, expiry: str) -> str:
+        return _hhmm(close_minute(expiry) - arms[name]["exit"]["close_before_expiry_min"])
+
     gld_20, gld_1, spx_1 = [], [], []
     for s in sessions:
         d = date.fromisoformat(s)
@@ -681,10 +712,12 @@ def request_files(sessions: list[str]) -> dict[str, dict]:
         for e in {fri.isoformat(), (fri - timedelta(days=7)).isoformat()}:
             if abs((date.fromisoformat(e) - target).days) <= 3:
                 gld_20.append(_req("GLD", s, e, "12:30", "12:30", GLD_STRIKE_RANGE))
-                gld_20.append(_req("GLD", e, e, "15:00", "15:00", GLD_STRIKE_RANGE))
+                bar = exit_bar("gld-call-spread-20d", e)
+                gld_20.append(_req("GLD", e, e, bar, bar, GLD_STRIKE_RANGE))
         nxt = next_session(s)
         gld_1.append(_req("GLD", s, nxt, "12:20", "12:20", GLD_STRIKE_RANGE))
-        gld_1.append(_req("GLD", nxt, nxt, "15:45", "15:45", GLD_STRIKE_RANGE))
+        bar = exit_bar("gld-call-spread-1dte", nxt)
+        gld_1.append(_req("GLD", nxt, nxt, bar, bar, GLD_STRIKE_RANGE))
         spx_1.append(_req("SPXW", s, nxt, "13:30", "16:00", SPX_1D_STRIKE_RANGE))
     chains = {"requests": _unique(gld_20 + gld_1 + spx_1)}
     oi = {"sessions": {s: [OI_SYMBOL] for s in sessions}}
