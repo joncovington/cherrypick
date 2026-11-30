@@ -34,7 +34,7 @@ import math
 import sqlite3
 import statistics
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -111,6 +111,8 @@ def entry_kind(day: str, expiration: str) -> str | None:
 
 # --------------------------------------------------------------------------- pricing
 def two_sided(q: dict | None) -> bool:
+    """Quoted on both sides, a zero bid allowed. Looser than `core.legbars.two_sided` (which wants a
+    positive bid) on purpose: a far long put can bid nothing and still be bought at its ask."""
     return (
         bool(q)
         and q["bid"] is not None
@@ -147,36 +149,24 @@ def held_mid(qs: list[dict], legs: list) -> float:
     return sum(n * (q["bid"] + q["ask"]) / 2 for q, (_, n) in zip(qs, legs, strict=True))
 
 
-def natural_credit(qs: list[dict], legs: list) -> float:
-    """The credit a sale at the touch brings: the short's bid less the long's ask."""
-    return -sum(n * (q["bid"] if n < 0 else q["ask"]) for q, (_, n) in zip(qs, legs, strict=True))
+def touch(qs: list[dict], legs: list, *, opening: bool) -> float:
+    """The spread's price at the touch: a sale hits the short's bid and the long's ask, a buy-back the
+    short's ask and the long's bid."""
+    near, far = ("bid", "ask") if opening else ("ask", "bid")
+    return -sum(n * (q[near] if n < 0 else q[far]) for q, (_, n) in zip(qs, legs, strict=True))
 
 
-def natural_debit(qs: list[dict], legs: list) -> float:
-    """The debit a buy-back at the touch costs: the short's ask less the long's bid."""
-    return -sum(n * (q["ask"] if n < 0 else q["bid"]) for q, (_, n) in zip(qs, legs, strict=True))
-
-
-def open_at(qs: list[dict], legs: list, fill: str) -> tuple[float, float, float]:
-    """(credit per share, fee $, slippage $) to sell the spread. `model` is mid less core's slippage,
-    `working` halfway to the touch, `mid` the mid; the fee is core's schedule in every case."""
+def fill_at(qs: list[dict], legs: list, fill: str, *, opening: bool) -> tuple[float, float, float]:
+    """(price per share, fee $, slippage $) to sell the spread (`opening`) or buy it back. `model` is
+    mid less core's slippage, `working` halfway to the touch, `mid` the mid; the fee is core's
+    schedule in every case."""
     mid = -held_mid(qs, legs)
-    fee = fees.ic_open_fee("SPX", 1, legs=2, sell_legs=1, ndigits=4)
+    fee_of = fees.ic_open_fee if opening else fees.ic_close_fee
+    fee = fee_of("SPX", 1, legs=2, sell_legs=1, ndigits=4)
     if fill == "model":
         return mid, fee, fees.slippage_dollars(qs, 1, COSTS, symbol="SPX")
     if fill == "working":
-        return (mid + natural_credit(qs, legs)) / 2, fee, 0.0
-    return mid, fee, 0.0
-
-
-def close_at(qs: list[dict], legs: list, fill: str) -> tuple[float, float, float]:
-    """(debit per share, fee $, slippage $) to buy the spread back, priced as `open_at`."""
-    mid = -held_mid(qs, legs)
-    fee = fees.ic_close_fee("SPX", 1, legs=2, sell_legs=1, ndigits=4)
-    if fill == "model":
-        return mid, fee, fees.slippage_dollars(qs, 1, COSTS, symbol="SPX")
-    if fill == "working":
-        return (mid + natural_debit(qs, legs)) / 2, fee, 0.0
+        return (mid + touch(qs, legs, opening=opening)) / 2, fee, 0.0
     return mid, fee, 0.0
 
 
@@ -219,7 +209,7 @@ def trade(
     qs = quotes_for(chain, legs)
     if qs is None:
         return {"skip": "long put not two-sided"}
-    credit, open_fee, open_slip = open_at(qs, legs, fill)
+    credit, open_fee, open_slip = fill_at(qs, legs, fill, opening=True)
     if credit <= 0 or credit >= width:
         return {"skip": "credit outside the width"}
     bp = round((width - credit) * 100.0, 2)
@@ -240,24 +230,16 @@ def trade(
         "s1": settle,
         "how": f"settled {itm} itm",
     }
-    bought = None
-    for t in marks:
-        pq = quotes_for(path.get(t) or {}, legs)
-        if pq is not None:
-            bought = (t, pq)
-            break
-    if bought is None:
-        arms["buyback_0935"] = None
-    else:
-        t, pq = bought
-        debit, close_fee, close_slip = close_at(pq, legs, fill)
+    t = next((m for m in marks if quotes_for(path.get(m) or {}, legs) is not None), None)
+    arms["buyback_0935"] = None
+    if t is not None:
+        debit, close_fee, close_slip = fill_at(quotes_for(path[t], legs), legs, fill, opening=False)
         cost = open_fee + open_slip + close_fee + close_slip
         gross = (credit - debit) * 100.0
-        s1 = next(iter(path[t].values()))["underlying"]
         arms["buyback_0935"] = {
             "net": round(gross - cost, 2),
             "cost": round(cost, 2),
-            "s1": s1,
+            "s1": next(iter(path[t].values()))["underlying"],
             "how": f"bought {t}",
         }
     return {**base, "arms": arms}
@@ -281,6 +263,18 @@ def kit_row(day: str, expiration: str, t: dict, arm: str, rate: float) -> dict |
 
 
 # --------------------------------------------------------------------------- verdict gates
+# Both gates run on the kit's verdict block after `kit_rule.evaluate`: the kit leaves Holm across
+# arms to the study, and has no coverage floor.
+def refuse(b: dict, i: int, verdict: str, **why) -> None:
+    """Rewrite arm `b`'s part `i` to `verdict`, mark every later part not read, and set the arm's verdict."""
+    b["parts"][i] = {**b["parts"][i], "verdict": verdict, **why}
+    b["parts"][i + 1 :] = [
+        {"from": p["from"], "before": p["before"], "n": p["n"], "verdict": NOT_READ}
+        for p in b["parts"][i + 1 :]
+    ]
+    b["verdict"] = verdict
+
+
 def holm_gate(block: dict, alpha: float = HOLM_ALPHA) -> dict:
     """Holm across the arms on each one's design p (the larger of its capital and delta p). An arm whose
     design the kit passed but Holm refuses fails, and its later parts are marked not read."""
@@ -293,16 +287,7 @@ def holm_gate(block: dict, alpha: float = HOLM_ALPHA) -> dict:
     for arm, b in block["arms"].items():
         b["holm"] = {"p": ps[arm], "ok": ok[arm]}
         if b["parts"][0].get("verdict") == PASS and not ok[arm]:
-            b["parts"][0] = {
-                **b["parts"][0],
-                "verdict": FAIL,
-                "failed": [*b["parts"][0].get("failed", []), "holm"],
-            }
-            b["parts"][1:] = [
-                {"from": p["from"], "before": p["before"], "n": p["n"], "verdict": NOT_READ}
-                for p in b["parts"][1:]
-            ]
-            b["verdict"] = FAIL
+            refuse(b, 0, FAIL, failed=[*b["parts"][0].get("failed", []), "holm"])
         block["verdict"][arm] = b["verdict"]
     block["holm_alpha"] = alpha
     return block
@@ -320,12 +305,7 @@ def coverage_gate(
     for arm, b in block["arms"].items():
         for i, part in enumerate(b["parts"]):
             if i in short and part.get("verdict") not in (NOT_READ, FAIL):
-                b["parts"][i] = {**part, "verdict": NO_VERDICT, "why": "too many entries unpriced"}
-                b["parts"][i + 1 :] = [
-                    {"from": p["from"], "before": p["before"], "n": p["n"], "verdict": NOT_READ}
-                    for p in b["parts"][i + 1 :]
-                ]
-                b["verdict"] = NO_VERDICT
+                refuse(b, i, NO_VERDICT, why="too many entries unpriced")
                 break
         block["verdict"][arm] = b["verdict"]
     return block
@@ -362,7 +342,7 @@ def vix_band(v: float | None) -> str:
     return "unknown"
 
 
-def described(rows: list[dict], meta: dict[str, dict]) -> dict:
+def described(rows: list[dict], prior_vix: dict[str, float | None]) -> dict:
     """Context, never judged: by year, by closure length, by VIX band (D-1's close), the worst entries."""
     groups: dict[str, dict[str, list]] = {
         "year": defaultdict(list),
@@ -370,10 +350,9 @@ def described(rows: list[dict], meta: dict[str, dict]) -> dict:
         "vix": defaultdict(list),
     }
     for r in rows:
-        m = meta[r["date"]]
         groups["year"][r["date"][:4]].append(r)
         groups["closure_days"]["3" if r["days"] <= 3 else "4+"].append(r)
-        groups["vix"][vix_band(m.get("vix"))].append(r)
+        groups["vix"][vix_band(prior_vix.get(r["date"]))].append(r)
     worst = sorted(rows, key=lambda r: r["net"])[:WORST_N]
     return {
         **{k: {g: summary(v) for g, v in sorted(d.items())} for k, d in groups.items()},
@@ -391,12 +370,14 @@ def hhmm(ts: str) -> str:
 
 def load_session(db: sqlite3.Connection, day: str) -> tuple[dict, dict]:
     """({hhmm: {(strike, right): quote}} for D's entry bars, the same for E's morning path)."""
-    legs: dict[str, dict] = {"entry": defaultdict(dict), "path": defaultdict(dict)}
+    entry: dict = defaultdict(dict)
+    path: dict = defaultdict(dict)
     for leg, ts, k, r, bid, ask, delta, und in db.execute(
         "SELECT leg, ts, strike, right, bid, ask, delta, underlying FROM quotes WHERE day = ?", (day,)
     ):
-        legs[leg][hhmm(ts)][(float(k), r)] = {"bid": bid, "ask": ask, "delta": delta, "underlying": und}
-    return legs["entry"], legs["path"]
+        bars = entry if leg == "entry" else path
+        bars[hhmm(ts)][(float(k), r)] = {"bid": bid, "ask": ask, "delta": delta, "underlying": und}
+    return entry, path
 
 
 def _rate_reader():
@@ -425,7 +406,7 @@ def out_dir() -> Path:
 
 def replay(
     entries: list[tuple[str, str]],
-    tw,
+    sessions: dict[str, tuple[dict, dict]],
     closes: dict,
     rate,
     *,
@@ -434,7 +415,8 @@ def replay(
     phase: str | None = None,
     **setting,
 ) -> tuple[dict[str, list[dict]], dict[str, str]]:
-    """Every arm's kit rows over `entries`, and the skip reason of each entry not priced."""
+    """Every arm's kit rows over `entries`, read from `sessions` (each loaded once by `load_session`),
+    and the skip reason of each entry not priced."""
     kw = {"at": ENTRY_TIME, "delta": SHORT_DELTA, "width": WIDTH, **setting}
     rows: dict[str, list[dict]] = {a: [] for a in ARMS}
     skips: dict[str, str] = {}
@@ -443,7 +425,7 @@ def replay(
         if settle is None:
             skips[day] = "no settlement close"
         else:
-            entry, path = load_session(tw, day)
+            entry, path = sessions[day]
             t = trade(entry, path, settle, fill=fill, **kw)
             if "skip" in t:
                 skips[day] = t["skip"]
@@ -493,46 +475,37 @@ def cmd_study(args) -> int:
         if args.smoke:
             weekends, weeknights = weekends[:SMOKE_SESSIONS], weeknights[:SMOKE_SESSIONS]
         vix = volindex.closes("VIX")
-        prior_vix = {}
-        for d, _ in weekends:
-            earlier = [x for x in vix if x < d]
-            prior_vix[d] = vix[earlier[-1]] if earlier else None
+        prior_vix = {d: next(iter(volindex.before(vix, d, 1)), None) for d, _ in weekends}
         rate = _rate_reader()
         neighbour_runs = [(k, v) for k, vals in NEIGHBOURS.items() for v in vals]
-        total = len(weekends) * (len(FILLS) + len(neighbour_runs)) + len(weeknights)
+        total = len(weekends) * (1 + len(FILLS) + len(neighbour_runs)) + 2 * len(weeknights)
         with core_progress.Reporter(
             "weekend_put_spread_item110-smoke" if args.smoke else "weekend_put_spread_item110-study"
         ) as rep:
             rep.split("sessions", [WINDOW["symbol"]] * total, unit="days")
-            by_fill = {}
-            for fill in FILLS:
-                by_fill[fill] = replay(weekends, tw, closes, rate, fill=fill, rep=rep, phase="sessions")
+            sessions = {}
+            for d, _ in weekends + weeknights:
+                sessions[d] = load_session(tw, d)
+                rep.advance("sessions", key=WINDOW["symbol"], current=d)
+            run = {"sessions": sessions, "closes": closes, "rate": rate, "rep": rep, "phase": "sessions"}
+            by_fill = {fill: replay(weekends, fill=fill, **run) for fill in FILLS}
             rows, skips = by_fill[VERDICT_FILL]
             neighbours = {}
             for k, v in neighbour_runs:
-                got, _ = replay(
-                    weekends, tw, closes, rate, fill=VERDICT_FILL, rep=rep, phase="sessions", **{k: v}
-                )
+                got, _ = replay(weekends, fill=VERDICT_FILL, **run, **{k: v})
                 neighbours[f"{k}={v}"] = {a: summary(got[a]) for a in ARMS}
-            placebo, placebo_skips = replay(
-                weeknights, tw, closes, rate, fill=VERDICT_FILL, rep=rep, phase="sessions"
-            )
+            placebo, placebo_skips = replay(weeknights, fill=VERDICT_FILL, **run)
         read = fingerprint(tw, weekends)
     finally:
         tw.close()
         spx.close()
 
     splits = RULE["splits"]
-    eligible: dict[int, int] = defaultdict(int)
-    skipped: dict[int, int] = defaultdict(int)
-    for d, _ in weekends:
-        eligible[part_of(d, splits)] += 1
-        if d in skips:
-            skipped[part_of(d, splits)] += 1
+    eligible = Counter(part_of(d, splits) for d, _ in weekends)
+    skipped = Counter(part_of(d, splits) for d, _ in weekends if d in skips)
     block = kit_rule.evaluate(RULE, {a: rows[a] for a in ARMS})
     block = holm_gate(block)
-    block = coverage_gate(block, dict(eligible), dict(skipped))
-    meta = {d: {"vix": prior_vix.get(d)} for d, _ in weekends}
+    block = coverage_gate(block, eligible, skipped)
     doc = {
         "licence": "derived from licensed vendor data: never commit or publish",
         "item": 110,
@@ -547,7 +520,7 @@ def cmd_study(args) -> int:
         "bars": block,
         "verdict": block["verdict"],
         "reported": {
-            "described": {a: described(rows[a], meta) for a in ARMS},
+            "described": {a: described(rows[a], prior_vix) for a in ARMS},
             "fills": {f: {a: summary(by_fill[f][0][a]) for a in ARMS} for f in FILLS},
             "neighbours": neighbours,
             "weeknight_placebo": {a: summary(placebo[a]) for a in ARMS},
