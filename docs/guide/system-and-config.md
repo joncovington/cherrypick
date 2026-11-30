@@ -14,7 +14,7 @@ System is read-only. It has five tabs: `health` at `/system/health`, `supervisor
 
 The other tabs are the detail behind it.
 
-- `supervisor`: whether the supervisor is alive, anything that needs attention (a held job, a pending restart, a registry error), and the daemons and jobs it runs, with a state for each.
+- `supervisor`: whether the supervisor is alive, anything that needs attention (a held job, a pending restart, a registry error), the daemons it runs, and its jobs with a state for each. The jobs table opens on the jobs that need attention; pick `running` or `all` on its filter for the rest.
 - `data`: freshness, meaning when each scheduled file last landed and whether its own run said ok, the stream cache, storage left, and any store the console failed to read. It also holds the recorded-data checks.
 - `environment`: the machine and runtime, the code the suite is running, and the installed packages. A process whose source changed on disk after it started shows `restart to update`.
 - `logs`: the suite's own log, which you can filter by source, number of lines and level.

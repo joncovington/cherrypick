@@ -27,6 +27,28 @@ beyond the latest release.
   **Before you upgrade, close any open `advised:` position**: after this release no module manages
   one, so an advised position still open would stay open. MEIC's settle step names any it finds as
   `unknown_arms`.
+- **The Builder can backtest a short calendar entered during the session.** An automation whose
+  expiries land 1 to 7 days out, on any weekday (a 2/7 or a Friday 5/7 double calendar, say), was
+  refused as "our data does not cover it", though the full set's near store holds every expiry that
+  close. It is now offered windows from that store. One that can land further out, a 14/28 say, is
+  still refused, and the Builder now says why: past seven days the full set holds only the standard
+  weeklies and monthlies. Where the full set simply stops short of the window, the Builder names the
+  store and where it ends. Nothing to do.
+- **The morning guard check runs again.** From 11-27 every guard reported `error` ("the clean run
+  already fails"): pytest could not read the `pytest-current` link in its shared temp folder
+  (Access is denied), so no test started. Each run of `scripts/guard_mutants.py` now gets a temp
+  folder of its own, and a folder that cannot be made is that guard's `error`, never a crash. Nothing
+  to do; the next 08:50 run reports as before.
+- **System › supervisor opens on the jobs that need attention.** The jobs table shows only the jobs
+  at a warn or critical level until you pick "running" or "all" on its filter, and says so when
+  none needs attention. Nothing to do.
+- **Compare's risk tab is now the arms tab's risk columns.** Each arm's peak risk and the window
+  its risk is read over sit in its row, under "risk, own window"; drawdown over peak, the
+  block-reordered 95th percentile, net without the top 10%, the current run and the slippage
+  breakeven are in the arm's open line. The risk figures keep their own window, which is not
+  always the row's scope, so they never repeat its net or drawdown. The arms tab now has the
+  paper/live toggle: live shows each live arm's risk, since a live arm has no control to pair
+  with. `/compare/risk` opens the arms tab. Nothing to do.
 - **The Builder says why a replay parted from its run.** A settings grid or a variant batch replays
   the automation as its run stored it, and where that did not give the run's trades again, the
   result now records the sessions that differ and which are half days. When they are all half days,

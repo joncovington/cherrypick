@@ -94,6 +94,11 @@ export function fmtGrouped(v: number | null | undefined, digits = 2): string {
   return v === null || v === undefined ? "—" : v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
+/** The current run of sessions, `3 down`; a dash when there is none. */
+export function fmtRun(current: { kind: "win" | "loss"; length: number } | null): string {
+  return current === null ? "—" : `${String(current.length)} ${current.kind === "win" ? "up" : "down"}`;
+}
+
 /** A 0-1 fraction shown as a percentage: `0.452` at one digit is `45.2%`. A null or an undefined is a dash. */
 export function fmtFrac(v: number | null | undefined, digits = 0): string {
   return v === null || v === undefined ? "—" : `${(v * 100).toFixed(digits)}%`;

@@ -401,9 +401,8 @@ export const COMPARE_SLIDES = [
   // #1359 step 18: every arm and automation in one table, its readings and why it needs a look, from
   // the orchestrator's scorecard. First, so Compare opens on it.
   { id: "scorecard", label: "scorecard" },
+  // Every arm beside its control, with its risk shape over its own window beside that (#994).
   { id: "arms", label: "arms" },
-  // Every arm's risk shape over its own window, from core.analysis (packages/core/docs/module-map.md).
-  { id: "risk", label: "risk" },
   // 2026-10-17: every arm's settled net per session as a month grid with weekly totals.
   { id: "calendar", label: "calendar" },
   // 2026-10-17: one chosen arm per module held together -- correlation, effective arms, drawdown benefit.

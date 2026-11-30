@@ -44,6 +44,8 @@ export default function App() {
         {/* The slice reports moved from Backtest to Compare (2026-10-30). Compare's tab fails closed on
             the same feature, so with it off the redirect lands on Compare's first tab. */}
         <Route path="backtest/slices" element={<MovedTo to="/compare/slices" />} />
+        {/* Compare's risk tab is the arms tab's risk columns (#994). */}
+        <Route path="compare/risk" element={<MovedTo to="/compare/arms" />} />
         {/* The Builder is Automations' Builder tab (2026-11-20); its old page, tab and
             `?automation=` links follow it there. */}
         <Route path="builder" element={<MovedTo to="/automations/builder" />} />

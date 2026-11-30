@@ -31,6 +31,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -63,20 +64,31 @@ def run_pytest(package: str, tests: tuple[str, ...], mutant_id: str | None = Non
     env.pop(_plugin.ENV, None)
     if mutant_id:
         env[_plugin.ENV] = mutant_id
-    argv = [_python(), "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "guard_mutants_plugin", *tests]
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    # A base temp of its own for every run. pytest's default is the shared `pytest-of-<user>`, and from
+    # 2026-11-27 its `pytest-current` link could not be read (`stat`: Access is denied), so every clean
+    # run failed before a test started and every guard read 'error'.
     try:
-        proc = subprocess.run(
-            argv,
-            cwd=ROOT / "packages" / package,
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=TIMEOUT_S,
-            creationflags=flags,
-        )
-    except subprocess.TimeoutExpired:
-        return -1, f"timed out after {TIMEOUT_S}s"
+        scratch = tempfile.TemporaryDirectory(prefix="guard-mutants-", ignore_cleanup_errors=True)
+    except OSError as exc:
+        return -1, f"no temp folder for pytest: {exc}"
+    with scratch as tmp:
+        argv = [
+            _python(), "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "guard_mutants_plugin",
+            "--basetemp", str(Path(tmp) / "t"), *tests,
+        ]  # fmt: skip
+        try:
+            proc = subprocess.run(
+                argv,
+                cwd=ROOT / "packages" / package,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=TIMEOUT_S,
+                creationflags=flags,
+            )
+        except subprocess.TimeoutExpired:
+            return -1, f"timed out after {TIMEOUT_S}s"
     return proc.returncode, (proc.stdout + proc.stderr).strip()
 
 

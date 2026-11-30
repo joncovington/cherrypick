@@ -16,7 +16,9 @@ Each trade is filled at mid less core's slippage (`fees.slippage_dollars`, the v
 2026-11-07) with core's fee schedule, under `COSTS`, never the home config. The kit's three bars judge
 each arm (`RULE`): the delta bar subtracts the spread's entry delta in index shares financed on the same
 capital, the control. Holm across the arms gates the design part's capital and delta p; an arm Holm
-refuses fails, and its holdout is not read.
+refuses fails, and its holdout is not read. Everything reported beside the verdict (the breakdowns,
+other fills, neighbours, the placebo, the MDE) covers only the parts each arm's verdict read, so a
+holdout the rule did not read stays unseen.
 
 - `study`: one run over the store, written to `{results}/results.json` with `verdict` per arm.
 - `study --smoke`: the first `SMOKE_SESSIONS` weekend entries, to `smoke.json`, never a verdict.
@@ -47,7 +49,15 @@ from cherrypick.backtest.study import checks as ck
 from cherrypick.backtest.study import rule as kit_rule
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
-REPLAY_CORRECTIONS = ()
+REPLAY_CORRECTIONS = (
+    {
+        "on": "2026-11-30",
+        "what": "everything reported beside the verdict covers only the parts each arm's verdict read",
+        "why": "the first run's breakdowns, fills, neighbours, placebo and MDE covered the unread holdout",
+        "decided": "user",
+        "before_read": False,
+    },
+)
 
 #: The kit's three bars on each arm, over one run cut at item 22's split.
 RULE = {
@@ -324,6 +334,19 @@ def part_of(day: str, splits: list[str]) -> int:
     return sum(1 for s in splits if day >= s)
 
 
+def read_parts(block: dict) -> dict[str, set[int]]:
+    """Each arm's parts the verdict read. A part marked not read stays unseen in everything reported."""
+    return {
+        arm: {i for i, p in enumerate(b["parts"]) if p.get("verdict") != NOT_READ}
+        for arm, b in block["arms"].items()
+    }
+
+
+def only_read(rows: list[dict], parts: set[int], splits: list[str]) -> list[dict]:
+    """The rows dated in a part the verdict read, so nothing reported shows a holdout it did not read."""
+    return [r for r in rows if part_of(r["date"], splits) in parts]
+
+
 # --------------------------------------------------------------------------- reporting
 def mean_or_none(xs: list[float]) -> float | None:
     return round(statistics.fmean(xs), 2) if xs else None
@@ -515,8 +538,7 @@ def cmd_study(args) -> int:
             rows, skips = by_fill[VERDICT_FILL]
             neighbours = {}
             for k, v in neighbour_runs:
-                got, _ = replay(weekends, fill=VERDICT_FILL, **run, **{k: v})
-                neighbours[f"{k}={v}"] = {a: summary(got[a]) for a in ARMS}
+                neighbours[f"{k}={v}"], _ = replay(weekends, fill=VERDICT_FILL, **run, **{k: v})
             placebo, placebo_skips = replay(weeknights, fill=VERDICT_FILL, **run)
         read = fingerprint(sessions, closes, weekends + weeknights)
     finally:
@@ -532,6 +554,12 @@ def cmd_study(args) -> int:
     block = kit_rule.evaluate(RULE, {a: rows[a] for a in ARMS})
     block = holm_gate(block)
     block = coverage_gate(block, eligible, skipped)
+    parts = read_parts(block)
+
+    def seen(arm_rows: dict[str, list[dict]]) -> dict[str, list[dict]]:
+        return {a: only_read(arm_rows[a], parts[a], splits) for a in ARMS}
+
+    shown = seen(rows)
     doc = {
         "licence": "derived from licensed vendor data: never commit or publish",
         "item": 110,
@@ -546,14 +574,18 @@ def cmd_study(args) -> int:
         "bars": block,
         "verdict": block["verdict"],
         "reported": {
-            "described": {a: described(rows[a], prior_vix) for a in ARMS},
-            "fills": {f: {a: summary(by_fill[f][0][a]) for a in ARMS} for f in FILLS},
-            "neighbours": neighbours,
-            "weeknight_placebo": {a: summary(placebo[a]) for a in ARMS},
+            "parts": {a: sorted(parts[a]) for a in ARMS},
+            "described": {a: described(shown[a], prior_vix) for a in ARMS},
+            "fills": {f: {a: summary(got) for a, got in seen(by_fill[f][0]).items()} for f in FILLS},
+            "neighbours": {
+                name: {a: summary(got) for a, got in seen(arm_rows).items()}
+                for name, arm_rows in neighbours.items()
+            },
+            "weeknight_placebo": {a: summary(got) for a, got in seen(placebo).items()},
             "weeknight_skips": len(placebo_skips),
             "skips": skips,
             "planned_mde": {
-                a: robustness.planned_mde([r["net"] - r["financed"] for r in rows[a]], len(rows[a]))
+                a: robustness.planned_mde([r["net"] - r["financed"] for r in shown[a]], len(shown[a]))
                 for a in ARMS
             },
         },

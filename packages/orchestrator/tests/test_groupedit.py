@@ -115,6 +115,26 @@ def test_a_switch_carrying_anything_but_enabled_and_start_writes_nothing(cfgfile
     assert out["ok"] is False and cfgfile.read_bytes() == before
     out = groupedit.save({}, REQ, module(switches={"iron-fly-1000": {"enabled": "yes"}}))
     assert out["ok"] is False and cfgfile.read_bytes() == before
+    for bad in ({}, {"start": 20261201}):
+        out = groupedit.save({}, REQ, module(switches={"iron-fly-1000": bad}))
+        assert out["ok"] is False and cfgfile.read_bytes() == before
+
+
+def test_an_own_start_is_passed_to_the_module_and_written_alone(cfgfile):
+    seen: list = []
+    req = {**REQ, "starts": {"long-put-1030": "2026-12-01"}}
+    groupedit.check({}, req, module(seen=seen))
+    assert seen == [
+        {"groups": BLOCK, "members": {}, "switches": {}, "starts": {"long-put-1030": "2026-12-01"}}
+    ]
+    out = groupedit.save({}, req, module(switches={"long-put-1030": {"start": "2026-12-01"}}))
+    assert out["ok"] is True
+    assert doc(cfgfile)["automations"]["long-put-1030"] == {
+        "enabled": True,
+        "group": "default",
+        "start": "2026-12-01",
+    }
+    assert groupedit.check({}, {"groups": {}, "starts": []}, module())["ok"] is False
 
 
 def test_a_stale_page_is_refused(cfgfile):
