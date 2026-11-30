@@ -166,16 +166,42 @@ def test_holm_passes_both_when_each_clears_its_step():
 
 
 def test_coverage_makes_a_thin_part_no_verdict():
-    b = m.coverage_gate(_block(0.01, 0.01), {0: 100, 1: 90}, {0: 11})
+    b = m.coverage_gate(_block(0.01, 0.01), {0: 100, 1: 90}, {"settle": {0: 11}, "buyback_0935": {}})
     assert b["verdict"]["settle"] == "no verdict"
     assert b["arms"]["settle"]["parts"][1]["verdict"] == "not read"
-    b = m.coverage_gate(_block(0.01, 0.01), {0: 100, 1: 90}, {0: 10})
+    b = m.coverage_gate(_block(0.01, 0.01), {0: 100, 1: 90}, {"settle": {0: 10}, "buyback_0935": {}})
     assert b["verdict"]["settle"] == "pass"
+
+
+def test_coverage_is_judged_per_arm():
+    # Buy-back quotes missing on a fifth of the mornings thin that arm alone.
+    b = m.coverage_gate(_block(0.01, 0.01), {0: 100, 1: 90}, {"settle": {}, "buyback_0935": {0: 20}})
+    assert b["verdict"] == {"settle": "pass", "buyback_0935": "no verdict"}
 
 
 def test_coverage_never_lifts_a_fail():
     blk = _block(0.01, 0.01)
     blk["arms"]["settle"]["parts"][0]["verdict"] = "fail"
     blk["arms"]["settle"]["verdict"] = "fail"
-    b = m.coverage_gate(blk, {0: 100}, {0: 50})
+    b = m.coverage_gate(blk, {0: 100}, {"settle": {0: 50}, "buyback_0935": {}})
     assert b["verdict"]["settle"] == "fail"
+
+
+def test_a_long_leg_without_a_delta_is_skipped_not_a_crash():
+    c = chain()
+    c[(4960.0, "P")] = {**c[(4960.0, "P")], "delta": None}
+    t = m.trade({"15:50": c}, {}, 5100.0, at="15:50", delta=0.40, width=25, fill="mid")
+    assert t == {"skip": "long put not two-sided or without a delta"}
+
+
+def test_an_entry_without_a_spot_is_skipped():
+    t = m.trade({"15:50": chain(und=None)}, {}, 5100.0, at="15:50", delta=0.40, width=25, fill="mid")
+    assert t == {"skip": "no spot at entry"}
+
+
+def test_the_fingerprint_moves_with_a_settlement_close():
+    sessions = {"2024-10-18": ({"15:50": chain()}, {})}
+    entries = [("2024-10-18", "2024-10-21")]
+    a = m.fingerprint(sessions, {"2024-10-21": 5100.0}, entries)
+    b = m.fingerprint(sessions, {"2024-10-21": 5101.0}, entries)
+    assert a["sha256"] != b["sha256"]

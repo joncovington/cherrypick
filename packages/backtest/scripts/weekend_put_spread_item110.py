@@ -140,8 +140,9 @@ def spread_legs(short: float, width: float) -> list[tuple[tuple[float, str], int
 
 
 def quotes_for(chain: dict, legs: list) -> list[dict] | None:
+    """Each leg's quote, or None unless every leg is two-sided and carries a delta (the control needs it)."""
     qs = [chain.get(k) for k, _ in legs]
-    return qs if all(two_sided(q) for q in qs) else None
+    return qs if all(two_sided(q) and q.get("delta") is not None for q in qs) else None
 
 
 def held_mid(qs: list[dict], legs: list) -> float:
@@ -202,13 +203,15 @@ def trade(
     if not chain:
         return {"skip": "no entry quote"}
     spot = next(iter(chain.values()))["underlying"]
+    if spot is None:
+        return {"skip": "no spot at entry"}
     short = pick_short(chain, spot, delta)
     if short is None:
         return {"skip": "no short put"}
     legs = spread_legs(short, width)
     qs = quotes_for(chain, legs)
     if qs is None:
-        return {"skip": "long put not two-sided"}
+        return {"skip": "long put not two-sided or without a delta"}
     credit, open_fee, open_slip = fill_at(qs, legs, fill, opening=True)
     if credit <= 0 or credit >= width:
         return {"skip": "credit outside the width"}
@@ -294,15 +297,21 @@ def holm_gate(block: dict, alpha: float = HOLM_ALPHA) -> dict:
 
 
 def coverage_gate(
-    block: dict, eligible: dict[int, int], skipped: dict[int, int], max_share: float = MAX_SKIPPED_SHARE
+    block: dict,
+    eligible: dict[int, int],
+    skipped: dict[str, dict[int, int]],
+    max_share: float = MAX_SKIPPED_SHARE,
 ) -> dict:
-    """A part where more than `max_share` of its weekend entries could not be priced is no verdict; an
-    arm whose design part is, or whose read holdout is, takes no verdict (a fail stands)."""
+    """A part where more than `max_share` of its weekend entries could not be priced for an arm (`skipped`
+    per arm, per part) is no verdict for that arm, and its later parts are not read (a fail stands)."""
     block["coverage"] = {
-        i: {"eligible": eligible.get(i, 0), "skipped": skipped.get(i, 0)} for i in sorted(eligible)
+        arm: {
+            i: {"eligible": eligible.get(i, 0), "skipped": skipped[arm].get(i, 0)} for i in sorted(eligible)
+        }
+        for arm in block["arms"]
     }
-    short = {i for i, n in eligible.items() if n and skipped.get(i, 0) / n > max_share}
     for arm, b in block["arms"].items():
+        short = {i for i, n in eligible.items() if n and skipped[arm].get(i, 0) / n > max_share}
         for i, part in enumerate(b["parts"]):
             if i in short and part.get("verdict") not in (NOT_READ, FAIL):
                 refuse(b, i, NO_VERDICT, why="too many entries unpriced")
@@ -442,12 +451,22 @@ def replay(
     return rows, skips
 
 
-def fingerprint(tw, entries: list[tuple[str, str]]) -> dict:
+def fingerprint(sessions: dict[str, tuple[dict, dict]], closes: dict, entries: list[tuple[str, str]]) -> dict:
+    """What the run read: every session's quotes (weekends and the placebo) and each expiry's
+    settlement close, hashed by value."""
     digest = hashlib.sha256()
-    for day, _ in entries:
-        (n,) = tw.execute("SELECT COUNT(*) FROM quotes WHERE day = ?", (day,)).fetchone()
-        digest.update(f"{day}:{n};".encode())
-    return {"store": WINDOW["store"], "entries": len(entries), "rows_sha256": digest.hexdigest()}
+    for day, exp in entries:
+        digest.update(f"{day}>{exp}:{closes.get(exp)};".encode())
+        for bars in sessions[day]:
+            for t in sorted(bars):
+                for k in sorted(bars[t]):
+                    q = bars[t][k]
+                    digest.update(f"{t}|{k}|{q['bid']}|{q['ask']}|{q['delta']}|{q['underlying']};".encode())
+    return {
+        "stores": [WINDOW["store"], WINDOW["closes"]],
+        "sessions": len(entries),
+        "sha256": digest.hexdigest(),
+    }
 
 
 def cmd_study(args) -> int:
@@ -474,9 +493,13 @@ def cmd_study(args) -> int:
         weeknights = [k for k, v in kinds.items() if v == "weeknight"]
         if args.smoke:
             weekends, weeknights = weekends[:SMOKE_SESSIONS], weeknights[:SMOKE_SESSIONS]
+        if not weekends:
+            raise SystemExit(f"no weekend entries in {WINDOW['store']} {WINDOW['from']}..{WINDOW['through']}")
         vix = volindex.closes("VIX")
         prior_vix = {d: next(iter(volindex.before(vix, d, 1)), None) for d, _ in weekends}
         rate = _rate_reader()
+        for d, _ in weekends + weeknights:
+            rate(d)  # every bill rate up front: a gap stops the run before the replays, not after
         neighbour_runs = [(k, v) for k, vals in NEIGHBOURS.items() for v in vals]
         total = len(weekends) * (1 + len(FILLS) + len(neighbour_runs)) + 2 * len(weeknights)
         with core_progress.Reporter(
@@ -495,14 +518,17 @@ def cmd_study(args) -> int:
                 got, _ = replay(weekends, fill=VERDICT_FILL, **run, **{k: v})
                 neighbours[f"{k}={v}"] = {a: summary(got[a]) for a in ARMS}
             placebo, placebo_skips = replay(weeknights, fill=VERDICT_FILL, **run)
-        read = fingerprint(tw, weekends)
+        read = fingerprint(sessions, closes, weekends + weeknights)
     finally:
         tw.close()
         spx.close()
 
     splits = RULE["splits"]
     eligible = Counter(part_of(d, splits) for d, _ in weekends)
-    skipped = Counter(part_of(d, splits) for d, _ in weekends if d in skips)
+    # An entry is unpriced for an arm when the whole entry was skipped or only that arm's exit was.
+    skipped = {
+        a: Counter(part_of(d, splits) for d, _ in weekends if d in skips or f"{d}:{a}" in skips) for a in ARMS
+    }
     block = kit_rule.evaluate(RULE, {a: rows[a] for a in ARMS})
     block = holm_gate(block)
     block = coverage_gate(block, eligible, skipped)

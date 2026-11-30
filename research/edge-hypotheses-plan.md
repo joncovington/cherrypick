@@ -10365,8 +10365,10 @@ sessions, so **any pass is provisional**, and the split is item 22's own.
   tail and delta, t bar 2. Fewer than 100 design trades or 50 holdout trades is no verdict. The tail bar
   is a year of trades at the sample's own rate, 10,000 resamples, seed 110. The holdout is read only
   after a design pass, Holm included. A pass needs every bar in every part read.
-- **Coverage floor:** a part where more than 10% of its weekend entries could not be priced is no
-  verdict for every arm, and the parts after it are not read. The store holds every weekend entry in the
+- **Coverage floor:** per arm, a part where more than 10% of its weekend entries could not be priced for
+  that arm is no verdict for it, and the parts after it are not read. An entry skipped whole counts
+  against both arms; a morning with no buy-back quote counts against `buyback_0935` alone. A leg without
+  a quoted delta skips the entry, since the control needs it. The store holds every weekend entry in the
   window, and the 09:35 mark quotes a 40-delta spread on each of them; neither fact needs a price read.
 - **Minimum detectable effect:** a trade keeps at most its credit and loses at most its width. Assuming
   the excess over the financed delta spreads about $900 a trade, 134 design trades detect about $220 a
@@ -10423,7 +10425,7 @@ sessions, so **any pass is provisional**, and the split is item 22's own.
   "window": "overnight",
   "measure": "SPXW put spread expiring the next session, short nearest -0.40 below spot, long 25 points under, sold 15:50 on each session whose closure spans a Saturday (early closes left out), 2022-05-16 to 2026-10-23; settled at E's close or bought back at E's 09:35; net after core's fees and slippage on the width less the credit, against the entry delta financed on the same capital",
   "expected": "the spread earns on its capital and beyond its own delta held in the index over the same span",
-  "sample": "one run cut at 2025-01-01 (item 22's split); < 100 design or < 50 holdout trades = no verdict; > 10% of a part's weekend entries unpriced = no verdict; any pass provisional (item 22 read these sessions)",
+  "sample": "one run cut at 2025-01-01 (item 22's split); < 100 design or < 50 holdout trades = no verdict; > 10% of a part's weekend entries unpriced for an arm = no verdict for that arm; any pass provisional (item 22 read these sessions)",
   "rule": "RULE: the kit's capital, tail and delta bars per arm, t bar 2, tail a year at the sample's rate, 10,000 resamples, seed 110; Holm at 0.05 across the two arms on each design part's larger of capital and delta p; holdout read only after a design pass",
   "mechanism": "options are priced on calendar time, so the weekend closure and put skew make a one-session put rich beyond the drift a short put spread is long",
   "rivals": [
