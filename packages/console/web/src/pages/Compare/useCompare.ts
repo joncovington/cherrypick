@@ -6,8 +6,9 @@ import { getJson } from "../../lib/api";
  * `GET /api/compare?scope=` -- every arm beside its control, from `core.compare`. The server memo
  * is stamped on the ledgers, so a poll is cheap; the answer only moves when a trade closes.
  */
-export function useCompare(scope: CompareScope) {
+export function useCompare(scope: CompareScope, enabled = true) {
   return useQuery<ComparePayload>({
+    enabled,
     queryKey: ["compare", scope],
     queryFn: async () => {
       const url = `/api/compare?scope=${encodeURIComponent(scope)}`;

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { ArmRiskRow, CompareArm } from "@console/shared";
-import { fmtCash, fmtCount, fmtFrac, fmtMoney, fmtNum } from "../../lib/format";
+import { signTone } from "../../lib/bridged";
+import { fmtCash, fmtCount, fmtFrac, fmtMoney, fmtNum, fmtRun } from "../../lib/format";
 
 /**
  * The arm table's columns, declared once: header, the definition its title states, the sort key,
@@ -29,8 +30,6 @@ export interface CompareColumn {
    *  Gross, costs and net stay together in the row. */
   secondary?: boolean;
 }
-
-const signTone = (v: number | null): string | undefined => (v === null ? undefined : v >= 0 ? "pnl-pos" : "pnl-neg");
 
 /** Signed dollars, toned by sign; a null is an em dash with no tone. */
 export function SignedCash({ v }: { v: number | null | undefined }) {
@@ -243,116 +242,119 @@ export function compareColumns(costsNote: string, levelPct: string): CompareColu
       group: "vs",
     },
   ];
-  return [...own, ...riskColumns()];
+  // An arm with no risk row shows a dash in every risk column, never a zero.
+  const risk = riskColumns().map(({ sort: by, render, ...c }): CompareColumn => ({
+    ...c,
+    group: "risk",
+    sort: by === undefined ? undefined : (a) => (a.risk === null ? null : by(a.risk)),
+    render: (a) => (a.risk === null ? <span className="muted">—</span> : render(a.risk)),
+  }));
+  return [...own, ...risk];
 }
 
 
-/** A positive drawdown depth, drawn as the loss it is. */
-const asLoss = (v: number | null): number | null => (v === null || v === 0 ? v : -v);
 
-const riskDash = (r: ArmRiskRow | null, f: (r: ArmRiskRow) => ReactNode): ReactNode =>
-  r === null ? <span className="muted">—</span> : f(r);
+/** A positive drawdown depth, drawn as the loss it is. */
+export const asLoss = (v: number | null): number | null => (v === null || v === 0 ? v : -v);
+
+/** One risk figure of one arm (`core.analysis`), declared once for the arms table and the live table. */
+export interface RiskColumn {
+  id: string;
+  header: string;
+  title: string;
+  sort?: (r: ArmRiskRow) => number | string | null;
+  render: (r: ArmRiskRow) => ReactNode;
+  num?: boolean;
+  secondary?: boolean;
+}
 
 /**
- * The risk columns (#994): `core.analysis`'s reading of the same arm (`joinRisk.ts`), over ITS window
- * (the arm's era where its module's breaks name one, else the suite window), not the row's scope.
- * "read from" states that window, so a net or drawdown here is never read as the row's own. Only
- * what the paired figures do not already say: no second net, sessions or drawdown column.
+ * The risk figures (#994): `core.analysis`'s reading of an arm over ITS window (the arm's era where
+ * its module's breaks name one, else the suite window), not the arms table's scope. "read from"
+ * states that window, so a figure here is never read as the row's own. In the arms table they sit
+ * under "risk, own window" (`compareColumns`), and no net, sessions or drawdown column repeats the
+ * row's; the live table (`RiskTable.tsx`) shows them beside the arm's own net.
  */
-export function riskColumns(): CompareColumn[] {
+export function riskColumns(): RiskColumn[] {
   return [
     {
       id: "risk_from",
       header: "read from",
       title: "the window core.analysis reads this arm over: its era where its module's breaks name one, else the suite window; beneath, its sessions there",
-      sort: (a) => a.risk?.window?.start ?? null,
-      render: (a) =>
-        riskDash(a.risk, (r) => (
-          <>
-            <span title={r.window?.reason}>
-              {r.window?.start ?? "—"}
-              {r.window?.scope === "arm_era" && <span className="muted"> · era</span>}
-            </span>
-            <div className="muted cmp-sub">{fmtCount(r.sessions)} sessions</div>
-          </>
-        )),
-      group: "risk",
+      sort: (r) => r.window?.start ?? null,
+      render: (r) => (
+        <>
+          <span title={r.window?.reason}>
+            {r.window?.start ?? "—"}
+            {r.window?.scope === "arm_era" && <span className="muted"> · era</span>}
+          </span>
+          <div className="muted cmp-sub">{fmtCount(r.sessions)} sessions</div>
+        </>
+      ),
     },
     {
       id: "risk_peak",
       header: "peak risk",
       title: "the most the arm had at risk at once, over the risk window",
-      sort: (a) => a.risk?.peakRisk ?? null,
-      render: (a) => riskDash(a.risk, (r) => <span className="muted">{fmtMoney(r.peakRisk)}</span>),
+      sort: (r) => r.peakRisk,
+      render: (r) => <span className="muted">{fmtMoney(r.peakRisk)}</span>,
       num: true,
-      group: "risk",
     },
     {
       id: "risk_net_peak", secondary: true,
       header: "net / largest peak",
       title: "the arm's net over the risk window, divided by its largest peak risk",
-      sort: (a) => a.risk?.netOverLargestPeak ?? null,
-      render: (a) => riskDash(a.risk, (r) => <span className={signTone(r.netOverLargestPeak)}>{fmtFrac(r.netOverLargestPeak, 1)}</span>),
+      sort: (r) => r.netOverLargestPeak,
+      render: (r) => <span className={signTone(r.netOverLargestPeak)}>{fmtFrac(r.netOverLargestPeak, 1)}</span>,
       num: true,
-      group: "risk",
     },
     {
       id: "risk_dd_peak", secondary: true,
       header: "drawdown / peak",
       title: "the risk window's maximum drawdown over the arm's largest peak risk; beneath, that drawdown",
-      sort: (a) => a.risk?.drawdownOverPeak ?? null,
-      render: (a) =>
-        riskDash(a.risk, (r) => (
-          <>
-            {fmtFrac(r.drawdownOverPeak, 1)}
-            <div className="muted cmp-sub">{fmtMoney(asLoss(r.maxDrawdown))}</div>
-          </>
-        )),
+      sort: (r) => r.drawdownOverPeak,
+      render: (r) => (
+        <>
+          {fmtFrac(r.drawdownOverPeak, 1)}
+          <div className="muted cmp-sub">{fmtMoney(asLoss(r.maxDrawdown))}</div>
+        </>
+      ),
       num: true,
-      group: "risk",
     },
     {
       id: "risk_blocks", secondary: true,
       header: "blocks 95th",
       title: "the 95th-percentile drawdown with the risk window's sessions reordered in blocks of five; a dash under 20 sessions",
-      sort: (a) => a.risk?.stressBlocks ?? null,
-      render: (a) => riskDash(a.risk, (r) => <span title={r.stressWithheld ?? undefined}>{fmtMoney(asLoss(r.stressBlocks))}</span>),
+      sort: (r) => r.stressBlocks,
+      render: (r) => <span title={r.stressWithheld ?? undefined}>{fmtMoney(asLoss(r.stressBlocks))}</span>,
       num: true,
-      group: "risk",
     },
     {
       id: "risk_top10", secondary: true,
       header: "without top 10%",
       title: "the risk window's net without its best tenth of trades; 'sign flips' when that turns its sign",
-      sort: (a) => a.risk?.withoutTop10 ?? null,
-      render: (a) =>
-        riskDash(a.risk, (r) => (
-          <>
-            <SignedCash v={r.withoutTop10} />
-            {r.top10SignFlips && <div className="muted cmp-sub">sign flips</div>}
-          </>
-        )),
+      sort: (r) => r.withoutTop10,
+      render: (r) => (
+        <>
+          <SignedCash v={r.withoutTop10} />
+          {r.top10SignFlips && <div className="muted cmp-sub">sign flips</div>}
+        </>
+      ),
       num: true,
-      group: "risk",
     },
     {
       id: "risk_run", secondary: true,
       header: "run",
       title: "the current run of winning or losing sessions",
-      render: (a) =>
-        riskDash(a.risk, (r) =>
-          r.currentRun === null ? "—" : `${String(r.currentRun.length)} ${r.currentRun.kind === "win" ? "up" : "down"}`,
-        ),
-      group: "risk",
+      render: (r) => fmtRun(r.currentRun),
     },
     {
       id: "risk_breakeven", secondary: true,
       header: "slippage breakeven",
       title: "the multiple of the modelled slippage at which the risk window's net reaches zero; a dash where it is not positive",
-      sort: (a) => a.risk?.breakevenMultiple ?? null,
-      render: (a) => riskDash(a.risk, (r) => (r.breakevenMultiple === null ? "—" : `${fmtNum(r.breakevenMultiple, 1)}×`)),
+      sort: (r) => r.breakevenMultiple,
+      render: (r) => (r.breakevenMultiple === null ? "—" : `${fmtNum(r.breakevenMultiple, 1)}×`),
       num: true,
-      group: "risk",
     },
   ];
 }

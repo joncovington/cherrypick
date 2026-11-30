@@ -287,6 +287,8 @@ describe("the risk columns (#994)", () => {
       const html = render("/compare");
       expect(armOrder(html, "flies").length).toBe(5);
       expect(html).toContain("The risk reading could not be read");
+      risk = { data: undefined, isError: false };
+      expect(render("/compare")).toContain("The risk reading is still loading");
     } finally {
       risk = saved;
     }

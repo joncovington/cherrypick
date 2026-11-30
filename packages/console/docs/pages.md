@@ -585,7 +585,8 @@ fails is named in its section, and a failed risk read leaves the comparison stan
 PICKED from each module's reading (`riskRow`), never computed; each module read is the one its
 analysis tab memoises. The analysis reads are ASYNC (`services/moduleCli.ts::spawnModuleCliAsync`,
 the same parse as the sync spawner) and run all eight at once: a cold read costs the slowest module
-(~3 s, MEIC), not their sum, and never holds the event loop. A second request for a ledger being read
+(~3 s, MEIC), not their sum, and never holds the event loop; the paper read is prewarmed beside
+`/api/compare`, and the method note says while it is still loading. A second request for a ledger being read
 waits on the same subprocess. Every other bridge still spawns synchronously, holding the whole server
 for its subprocess; a slow one should move to the async spawner too. In live mode the arms tab is the
 live arms' risk alone (`pages/Compare/RiskTable.tsx`), since a live arm has no control to pair with;

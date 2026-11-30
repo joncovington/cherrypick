@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { ArmsRiskResult, CompareArm, CompareBreak, CompareDoc, CompareModule, CompareScope } from "@console/shared";
+import { SecondaryCells, type Column } from "../../components/columns";
 import { sortRows, type SortDir, type SortState } from "../../components/DataTable";
 import { useArmsRisk } from "../../lib/api";
 import { useMode } from "../../lib/useMode";
@@ -51,8 +52,9 @@ export function sortArms(arms: JoinedArm[], key: string | null, dir: SortDir, co
 export function ComparePage() {
   const [params, setParams] = useSearchParams();
   const scope = scopeFrom(params.get("scope"));
-  const { data, isLoading, isError } = useCompare(scope);
   const [mode] = useMode();
+  // The paired comparison is paper only: live shows no comparison, so it reads none.
+  const { data, isLoading, isError } = useCompare(scope, mode !== "live");
   const risk = useArmsRisk(mode);
   const features = useFeatures();
   const visible = (module: string) => (features === undefined ? true : isModuleVisible(module, features));
@@ -126,7 +128,7 @@ export function ComparePage() {
       <CompareBody
         doc={data.data}
         risk={risk.data}
-        riskError={risk.isError}
+        riskUnavailable={risk.data === undefined && risk.isError}
         sortKey={sort}
         sortDir={dir}
         openArm={params.get("arm")}
@@ -150,7 +152,7 @@ export function ComparePage() {
 export function CompareBody({
   doc,
   risk,
-  riskError = false,
+  riskUnavailable = false,
   sortKey,
   sortDir,
   openArm,
@@ -159,7 +161,7 @@ export function CompareBody({
 }: {
   doc: CompareDoc;
   risk?: ArmsRiskResult;
-  riskError?: boolean;
+  riskUnavailable?: boolean;
   sortKey: string | null;
   sortDir: SortDir;
   openArm: string | null;
@@ -184,7 +186,9 @@ export function CompareBody({
           module's breaks name one, else the suite window. Peak risk is the most it had at risk at once; blocks 95th is the drawdown
           with its sessions reordered in blocks of five; slippage breakeven is the multiple of the modelled slippage at which its net
           reaches zero. A module's analysis tab has the detail.
-          {riskError && risk === undefined && " The risk reading could not be read, so its columns are empty."}
+          {riskUnavailable
+            ? " The risk reading could not be read, so its columns are empty."
+            : risk === undefined && " The risk reading is still loading; its columns fill in when it arrives."}
         </p>
       </section>
       {doc.modules.map((m) => (
@@ -265,31 +269,23 @@ function EraBlock({ m, scope, session }: { m: CompareModule; scope: CompareScope
   );
 }
 
-/** One table of an open arm's figures, each header with its group named. */
-function LineTable({ columns, arm }: { columns: CompareColumn[]; arm: JoinedArm }) {
-  if (columns.length === 0) return null;
-  return (
-    <table className="data-table secondary-cells">
-      <thead>
-        <tr>
-          {columns.map((c) => (
-            <th key={c.id} title={c.title} className={c.num === true ? "num" : undefined}>
-              {c.group === "vs" ? `vs control: ${c.header}` : c.group === "risk" ? `risk: ${c.header}` : c.header}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          {columns.map((c) => (
-            <td key={c.id} className={c.num === true ? "num" : undefined} data-col={c.id}>
-              {c.render(arm)}
-            </td>
-          ))}
-        </tr>
-      </tbody>
-    </table>
-  );
+/** A column group's name, as its header in the open arm's line says it. */
+const GROUP_LABEL = { vs: "vs control", risk: "risk" } as const;
+
+/** An arm column as the shared expanded-line table takes it (`SecondaryCells`), its group named. */
+function lineColumn(c: CompareColumn): Column<JoinedArm> {
+  const num = c.num === true ? "num" : undefined;
+  return {
+    key: c.id,
+    label: c.group === undefined ? c.header : `${GROUP_LABEL[c.group]}: ${c.header}`,
+    title: c.title,
+    className: num,
+    td: (a) => (
+      <td className={num} data-col={c.id}>
+        {c.render(a)}
+      </td>
+    ),
+  };
 }
 
 function armLabel(a: CompareArm): string {
@@ -323,8 +319,8 @@ function ModuleSection({
 }) {
   const row = columns.filter((c) => c.secondary !== true);
   // The open line's figures in two tables, so the risk group never widens the comparison's.
-  const secondary = columns.filter((c) => c.secondary === true && c.group !== "risk");
-  const secondaryRisk = columns.filter((c) => c.secondary === true && c.group === "risk");
+  const secondary = columns.filter((c) => c.secondary === true && c.group !== "risk").map(lineColumn);
+  const secondaryRisk = columns.filter((c) => c.secondary === true && c.group === "risk").map(lineColumn);
   const own = row.filter((c) => c.group === undefined);
   const vs = row.filter((c) => c.group === "vs");
   const rk = row.filter((c) => c.group === "risk");
@@ -422,8 +418,8 @@ function ModuleSection({
                         {open && (
                           <tr className="cmp-hist-row">
                             <td colSpan={span}>
-                              <LineTable columns={secondary} arm={a} />
-                              <LineTable columns={secondaryRisk} arm={a} />
+                              <SecondaryCells cols={secondary} row={a} />
+                              <SecondaryCells cols={secondaryRisk} row={a} />
                               <div className="cmp-hist-head muted">
                                 {a.arm}: net per closed trade, {a.trades} trade{a.trades === 1 ? "" : "s"}
                                 {a.first !== null && a.last !== null ? `, ${a.first} to ${a.last}` : ""}. Bars are toned by which side of

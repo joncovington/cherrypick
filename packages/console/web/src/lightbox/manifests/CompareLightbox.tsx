@@ -27,6 +27,15 @@ export const slides: SlideDef[] = [
   { id: "signals", label: "signals", render: () => <SignalsTab /> },
 ];
 
+/** Each tab's bridge, for the header chip; the arms tab reads core.analysis alone in live. */
+const SOURCE: Record<string, string> = {
+  scorecard: "orchestrator scorecard",
+  arms: "core.compare · core.analysis",
+  calendar: "core.metrics",
+  portfolio: "core.portfolio",
+  signals: "backtest signalstudy",
+};
+
 export function CompareLightbox({ slide }: { slide: string }) {
   const [mode, setMode] = useMode();
   // Arms, calendar and portfolio read paper or live ledgers (meic, flies, earnings and bwb keep a
@@ -44,7 +53,7 @@ export function CompareLightbox({ slide }: { slide: string }) {
             className="chip"
             title="arms: python -m cherrypick.core.compare (core.ledgers rows, core.stats figures), its risk columns python -m cherrypick.core.analysis"
           >
-            {slide === "arms" ? (mode === "live" ? "source: core.analysis" : "source: core.compare · core.analysis") : slide === "calendar" ? "source: core.metrics" : slide === "portfolio" ? "source: core.portfolio" : slide === "signals" ? "source: backtest signalstudy" : slide === "scorecard" ? "source: orchestrator scorecard" : "source: core.compare"}
+            {`source: ${slide === "arms" && mode === "live" ? "core.analysis" : (SOURCE[slide] ?? "core.compare")}`}
           </span>
           {moded && <ModeToggle mode={mode} onChange={setMode} />}
         </>
