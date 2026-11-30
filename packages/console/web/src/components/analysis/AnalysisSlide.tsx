@@ -17,7 +17,7 @@ import { HelpSection, HelpWarn, type CardHelpContent } from "../CardHelp";
 import { useOpenParam } from "../../pages/Backtest/CardLightbox";
 import { BoxOpen, FliesBoxHost, type FliesBox } from "../../pages/Flies/FliesBoxes";
 import { ArmRegime } from "./ArmRegime";
-import { fmtMoney, fmtNum, fmtFrac } from "../../lib/format";
+import { fmtRun, fmtMoney, fmtNum, fmtFrac } from "../../lib/format";
 import { useModuleAnalysis, type PerformanceModuleId } from "../../lib/api";
 import { armOfTag, displayName, experimentOfTag, matchesArm } from "../../lib/armTag";
 import { Tile } from "../performance/Tile";
@@ -48,7 +48,7 @@ function lossTone(depth: number | null): "neg" | "dim" {
 }
 
 function run(s: AnalysisStreaks): string {
-  return s.current === null ? "—" : `${String(s.current.length)} ${s.current.kind === "win" ? "up" : "down"}`;
+  return fmtRun(s.current);
 }
 
 function span(sessions: number | null, days: number | null): string {

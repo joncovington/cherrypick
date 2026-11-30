@@ -17,7 +17,7 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 | GEX | `/gex` | gex, iv skew | Dealer gamma by strike for the recorded day, and the IV skew. Reads the market; trades nothing. |
 | GEX panel | `/gexpanel` | panel | Experimental, SPX only: a walls panel on the recorded data. |
 | Screeners | `/screeners` | two groups, eight tabs. Screens: earnings, earnings record, signal board, skate. Income lists: puts & calls, credit spreads, time spreads, fair value | The suite's own screens and income lists. The Dolt-backed tabs show a set-up card, not a blank, without Dolt. |
-| Compare | `/compare` | scorecard, arms, risk, calendar, portfolio, slices, signals | Every arm and automation scored, every arm side by side, and signals studied on the underlying. The scorecard is the orchestrator's `scorecard` (`/api/compare/scorecard`, `readers/scorecard.ts`), passed through. Left off the rail in the simple view. |
+| Compare | `/compare` | scorecard, arms, calendar, portfolio, slices, signals | Every arm and automation scored, every arm side by side, and signals studied on the underlying. The scorecard is the orchestrator's `scorecard` (`/api/compare/scorecard`, `readers/scorecard.ts`), passed through. Left off the rail in the simple view. |
 | Backtest | `/backtest` | studies, queue, runs, data | Research studies and the queue. Fails closed: hidden unless the suite says the backtest feature is on (licensed data). Left off the rail in the simple view. |
 | Advisor | `/advisor` | advisor | The advisor's experiments roll-up. Paused. Left off the rail in the simple view. |
 | System | `/system` | health, supervisor, data, environment, logs | The suite's own health, read-only. Left off the rail in the simple view. |
@@ -570,20 +570,28 @@ board. Then the income lists: short puts, covered calls and credit spreads, one 
     `passes` is "no verdict stated". No pass tone before decision-grade, the test stated in words
     from the file's `test`, and a missing or unreadable file said plainly, never zeros. `record.db`'s
     rows are not read.
-**Compare's risk tab** (`/compare/risk`, `pages/Compare/RiskTab.tsx` over
-`GET /api/analysis` → `readers/analysis.ts::readArmsRisk`) — every arm of every module on one
-sortable table, each over its own window (the analysis tab's rule), with peak risk, net over the
-largest peak, max drawdown and drawdown over peak, the block-reordered 95th percentile, net without
-the top 10%, the current session run and the slippage breakeven. Fields are PICKED from each module's
-`core.analysis` reading (`riskRow`), never computed; each module read is the one its analysis tab
-memoises. A module that fails is named, never an empty section; off modules are hidden with their
-failures. The analysis reads are ASYNC (`services/moduleCli.ts::spawnModuleCliAsync`, the same parse
-as the sync spawner) and the risk tab runs all eight at once: a cold read costs the slowest module
-(~3 s, MEIC), not their sum, and never holds the event loop (a health request answered in 0.08 s
-during one). A second request for a ledger being read waits on the same subprocess. Every other
-bridge still spawns synchronously, holding the whole server for its subprocess; a slow one should
-move to the async spawner too. This is the arms overview: it lives here, beside the paired comparison, rather
-than as a second page that would repeat Compare's arm list.
+**The arms tab's risk columns** (#994; `pages/Compare/compareColumns.tsx::riskColumns` over
+`GET /api/analysis` → `readers/analysis.ts::readArmsRisk`) — each arm's `core.analysis` reading beside
+its paired comparison, under its own header ("risk, own window"): the window it reads (its era where
+its module's breaks name one, else the suite window, with its sessions), peak risk, net over the
+largest peak, drawdown over peak, the block-reordered 95th percentile, net without the top 10%, the
+current session run and the slippage breakeven. Read from and peak risk sit in the row; the rest in
+the open arm's line. The two reads stay separate: `core.compare`'s scope and the risk reading's window
+differ wherever an arm's era break and its module's era are not the same, so the risk columns never
+repeat a net, sessions or drawdown
+beside the row's own. `pages/Compare/joinRisk.ts` finds an arm's row: its own tag, or the one
+`<arm>@<experiment>` group that names the experiment compare pairs it with (`core.analysis` splits an
+advised arm by experiment); a split it cannot pin is a dash, never a guess. A module whose risk read
+fails is named in its section, and a failed risk read leaves the comparison standing. Fields are
+PICKED from each module's reading (`riskRow`), never computed; each module read is the one its
+analysis tab memoises. The analysis reads are ASYNC (`services/moduleCli.ts::spawnModuleCliAsync`,
+the same parse as the sync spawner) and run all eight at once: a cold read costs the slowest module
+(~3 s, MEIC), not their sum, and never holds the event loop; the paper read is prewarmed beside
+`/api/compare`, and the method note says while it is still loading. A second request for a ledger being read
+waits on the same subprocess. Every other bridge still spawns synchronously, holding the whole server
+for its subprocess; a slow one should move to the async spawner too. In live mode the arms tab is the
+live arms' risk alone (`pages/Compare/RiskTable.tsx`), since a live arm has no control to pair with;
+off modules are hidden with their failures. `/compare/risk` redirects to `/compare/arms`.
 
 **Compare's portfolio tab** (`/compare/portfolio`, `pages/Compare/PortfolioTab.tsx` over
 `GET /api/portfolio` → `readers/portfolio.ts` → `python -m cherrypick.core.portfolio read`) — one
@@ -619,8 +627,8 @@ month's days dimmed, so every row adds up to its total; a month's own total coun
 An arm in a day's detail opens to its trades (`GET /api/calendar/trades` → `readPnlTrades` →
 `python -m cherrypick.core.metrics trades`), fetched on click. That command shares `read`'s one
 record read in core, so the rows sum to the cell. The table says "does not reconcile" if they ever
-do not, and that is not expected. The calendar and risk tabs follow the page's paper/live toggle; the arms
-tab is paper only and shows none. A trade with a position id opens to its excursion
+do not, and that is not expected. The arms, calendar and portfolio tabs follow the page's paper/live toggle;
+the arms tab's paired comparison is paper only, and in live it shows the live arms' risk alone. A trade with a position id opens to its excursion
 (`GET /api/calendar/excursion` → `services/excursionBridge.ts` → `python -m cherrypick.core.excursions
 read`), a bridge: best and worst with their times, the exit, the basis named (a gross path and a net
 one are not the same line), and a "does not reconcile" chip if the leg-built endpoint ever misses

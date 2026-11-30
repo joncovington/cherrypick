@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import type { CompareArm } from "@console/shared";
-import { fmtCash, fmtCount, fmtMoney } from "../../lib/format";
+import type { ArmRiskRow, CompareArm } from "@console/shared";
+import { signTone } from "../../lib/bridged";
+import { fmtCash, fmtCount, fmtFrac, fmtMoney, fmtNum, fmtRun } from "../../lib/format";
 
 /**
  * The arm table's columns, declared once: header, the definition its title states, the sort key,
@@ -12,16 +13,19 @@ import { fmtCash, fmtCount, fmtMoney } from "../../lib/format";
  * by sign or size would be a significance verdict painted on by the console.
  */
 
+/** An arm of the comparison with its risk reading beside it (`joinRisk.ts`), or none. */
+export type JoinedArm = CompareArm & { risk: ArmRiskRow | null };
+
 export interface CompareColumn {
   id: string;
   header: string;
   title: string;
   /** Sort accessor; absent = not sortable. Nulls always sink (`sortRows`). */
-  sort?: (a: CompareArm) => number | string | null;
-  render: (a: CompareArm) => ReactNode;
+  sort?: (a: JoinedArm) => number | string | null;
+  render: (a: JoinedArm) => ReactNode;
   /** Right-aligned figure. */
   num?: boolean;
-  group?: "vs";
+  group?: "vs" | "risk";
   /** In the arm's expanded line, above its histogram, rather than the row.
    *  Gross, costs and net stay together in the row. */
   secondary?: boolean;
@@ -42,7 +46,7 @@ const dash = (v: number | null | undefined, f: (n: number) => string): string =>
   v === null || v === undefined ? "—" : f(v);
 
 export function compareColumns(costsNote: string, levelPct: string): CompareColumn[] {
-  return [
+  const own: CompareColumn[] = [
     {
       id: "control", secondary: true,
       header: "control",
@@ -236,6 +240,119 @@ export function compareColumns(costsNote: string, levelPct: string): CompareColu
         a.vs_control === null ? <span className="muted">—</span> : `${String(a.vs_control.arm_only_sessions)} / ${String(a.vs_control.control_only_sessions)}`,
       num: true,
       group: "vs",
+    },
+  ];
+  // An arm with no risk row shows a dash in every risk column, never a zero.
+  const risk = riskColumns().map(({ sort: by, render, ...c }): CompareColumn => ({
+    ...c,
+    group: "risk",
+    sort: by === undefined ? undefined : (a) => (a.risk === null ? null : by(a.risk)),
+    render: (a) => (a.risk === null ? <span className="muted">—</span> : render(a.risk)),
+  }));
+  return [...own, ...risk];
+}
+
+/** A positive drawdown depth, drawn as the loss it is. */
+export const asLoss = (v: number | null): number | null => (v === null || v === 0 ? v : -v);
+
+/** One risk figure of one arm (`core.analysis`), declared once for the arms table and the live table. */
+export interface RiskColumn {
+  id: string;
+  header: string;
+  title: string;
+  sort?: (r: ArmRiskRow) => number | string | null;
+  render: (r: ArmRiskRow) => ReactNode;
+  num?: boolean;
+  secondary?: boolean;
+}
+
+/**
+ * The risk figures (#994): `core.analysis`'s reading of an arm over ITS window (the arm's era where
+ * its module's breaks name one, else the suite window), not the arms table's scope. "read from"
+ * states that window, so a figure here is never read as the row's own. In the arms table they sit
+ * under "risk, own window" (`compareColumns`), and no net, sessions or drawdown column repeats the
+ * row's; the live table (`RiskTable.tsx`) shows them beside the arm's own net.
+ */
+export function riskColumns(): RiskColumn[] {
+  return [
+    {
+      id: "risk_from",
+      header: "read from",
+      title: "the window core.analysis reads this arm over: its era where its module's breaks name one, else the suite window; beneath, its sessions there",
+      sort: (r) => r.window?.start ?? null,
+      render: (r) => (
+        <>
+          <span title={r.window?.reason}>
+            {r.window?.start ?? "—"}
+            {r.window?.scope === "arm_era" && <span className="muted"> · era</span>}
+          </span>
+          <div className="muted cmp-sub">{fmtCount(r.sessions)} sessions</div>
+        </>
+      ),
+    },
+    {
+      id: "risk_peak",
+      header: "peak risk",
+      title: "the most the arm had at risk at once, over the risk window",
+      sort: (r) => r.peakRisk,
+      render: (r) => <span className="muted">{fmtMoney(r.peakRisk)}</span>,
+      num: true,
+    },
+    {
+      id: "risk_net_peak", secondary: true,
+      header: "net / largest peak",
+      title: "the arm's net over the risk window, divided by its largest peak risk",
+      sort: (r) => r.netOverLargestPeak,
+      render: (r) => <span className={signTone(r.netOverLargestPeak)}>{fmtFrac(r.netOverLargestPeak, 1)}</span>,
+      num: true,
+    },
+    {
+      id: "risk_dd_peak", secondary: true,
+      header: "drawdown / peak",
+      title: "the risk window's maximum drawdown over the arm's largest peak risk; beneath, that drawdown",
+      sort: (r) => r.drawdownOverPeak,
+      render: (r) => (
+        <>
+          {fmtFrac(r.drawdownOverPeak, 1)}
+          <div className="muted cmp-sub">{fmtMoney(asLoss(r.maxDrawdown))}</div>
+        </>
+      ),
+      num: true,
+    },
+    {
+      id: "risk_blocks", secondary: true,
+      header: "blocks 95th",
+      title: "the 95th-percentile drawdown with the risk window's sessions reordered in blocks of five; a dash under 20 sessions",
+      sort: (r) => r.stressBlocks,
+      render: (r) => <span title={r.stressWithheld ?? undefined}>{fmtMoney(asLoss(r.stressBlocks))}</span>,
+      num: true,
+    },
+    {
+      id: "risk_top10", secondary: true,
+      header: "without top 10%",
+      title: "the risk window's net without its best tenth of trades; 'sign flips' when that turns its sign",
+      sort: (r) => r.withoutTop10,
+      render: (r) => (
+        <>
+          <SignedCash v={r.withoutTop10} />
+          {r.top10SignFlips && <div className="muted cmp-sub">sign flips</div>}
+        </>
+      ),
+      num: true,
+    },
+    {
+      id: "risk_run", secondary: true,
+      header: "run",
+      title: "the current run of winning or losing sessions",
+      render: (r) => fmtRun(r.currentRun),
+    },
+    {
+      id: "risk_breakeven", secondary: true,
+      header: "slippage breakeven",
+      title: "the multiple of the modelled slippage at which the risk window's net reaches zero; a dash where it is not positive",
+      sort: (r) => r.breakevenMultiple,
+      render: (r) => (r.breakevenMultiple === null ? "—" : `${fmtNum(r.breakevenMultiple, 1)}×`),
+      num: true,
     },
   ];
 }

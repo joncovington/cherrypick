@@ -3,7 +3,6 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { QuoteHistoryCoverage } from "@console/shared";
-import { RiskTab } from "../src/pages/Compare/RiskTab";
 import { CalendarTab } from "../src/pages/Compare/CalendarTab";
 import { ExperimentsPage } from "../src/pages/Experiments/ExperimentsPage";
 import { DataEvidenceCards } from "../src/pages/System/DataEvidenceCards";
@@ -45,7 +44,6 @@ function render(path: string, el: React.ReactElement, data: Array<[unknown[], un
 
 describe("the suite pages' layout", () => {
   it.each([
-    ["compare risk", <RiskTab key="r" />],
     ["compare calendar", <CalendarTab key="c" />],
     ["experiments", <ExperimentsPage key="e" />],
   ])("%s sits in sections, not the old cards grid", (_name, el) => {

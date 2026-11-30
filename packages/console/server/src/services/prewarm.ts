@@ -28,6 +28,8 @@ export const PREWARM_URLS = [
   "/api/desk",
   "/api/bwb/vol",
   "/api/compare?scope=era",
+  // The arms tab's risk columns (#994): every module's core.analysis read, paper.
+  "/api/analysis?mode=paper",
   "/api/compare/scorecard",
   // Not a bridge: its first read after a restart counts every pmcc mark (see readers/pmcc.ts).
   "/api/pmcc",
