@@ -453,4 +453,34 @@ def test_a_licensed_store_that_stops_short_is_named_as_the_nearest_not_called_mi
     chain = next(n for n in s["needs"] if n["field"] == "chain")
     assert s["possible"] is False and chain["licensed"] is False and "why" not in chain
     assert chain["nearest"]["source"] == "vendor-near-spx" and chain["nearest"]["last"] == "2026-10-30"
+    assert chain["nearest"]["licensed"] is True
     assert [w["end"] for w in s["windows"]] == ["2026-10-30", "2026-10-30"]
+
+
+def test_a_rule_that_can_land_on_the_same_day_is_not_held_by_the_near_store():
+    """The near store starts a day out: a rule that can land on the session's own expiry is not
+    `within` it, however near its farthest landing is."""
+    for rule in ({"kind": "dte", "days": 0, "tolerance": 2}, {"kind": "between", "min": 0, "max": 5}):
+        needs = enrolment.needs(_double_calendar(2, 7, expiry=rule))
+        assert not any(n.get("within") for n in needs if not n.get("far"))
+        assert all(n.get("within") for n in needs if n.get("far"))  # the far 7-day leg still is
+    assert enrolment.reach({"kind": "between", "min": 3}) is None
+    assert enrolment.reach({"kind": "dte"}) is None
+
+
+def test_a_far_leg_inside_the_near_stores_reach_is_held_by_it_beside_a_same_day_near_leg():
+    """A same-day near leg reads its chain at one minute; the far leg inside the session at five, and
+    within seven days the near store holds it."""
+    arm = _double_calendar(0, 5)
+    far = [n for n in enrolment.needs(arm) if n.get("far")]
+    assert far and all(n.get("within") == enrolment.NEAR_DAYS for n in far)
+    near = next(n for n in enrolment.needs(arm) if n["field"] == "chain" and not n.get("far"))
+    assert near["expiry"] == "0dte" and "within" not in near
+
+
+def test_the_past_seven_days_reason_is_only_for_a_symbol_the_intraday_stores_hold():
+    """An underlying no intraday store holds is told none holds it, not to move its expiries."""
+    arm = _double_calendar(14, 28, symbol="XYZ", exit={"close_before_expiry_min": 85})
+    s = enrolment.suggestion(arm, _full_set_spx(), TODAY, src.coverage, licensed_ok=True)
+    chain = next(n for n in s["needs"] if n["field"] == "chain")
+    assert s["possible"] is False and chain["why"] == enrolment.NO_REPLAY
