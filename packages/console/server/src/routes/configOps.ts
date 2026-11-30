@@ -358,9 +358,9 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
    * (configcli `automation_groups*`, `orchestrator.groupedit`). The view and the check write nothing;
    * the save runs the module's check and writes only what it returned: the `groups` block, each moved
    * automation's `group`, and each switched automation's `enabled` and the start the module gave it
-   * (the next session, switched on). The automations module is paper only, so a switch here starts or
-   * stops paper entries, never an order. The page sends switches as true or false; the start is never
-   * the page's.
+   * (switched on), and each automation's own start the page set, after the module checks it. The automations
+   * module is paper only, so a switch here starts or stops paper entries, never an order. The page sends
+   * switches as true or false and an own start as a date; a switch's start is the module's.
    */
   app.get("/api/automations/groups/edit", async (_req, reply) => {
     const result = sendBridgeFailure(reply, await callConfigCli({ op: "automation_groups" }));
@@ -377,7 +377,7 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     return readGroupBudgetFor(group);
   });
 
-  type GroupsBody = { groups: Record<string, unknown>; members: Record<string, string | null>; switches: Record<string, boolean> };
+  type GroupsBody = { groups: Record<string, unknown>; members: Record<string, string | null>; switches: Record<string, boolean>; starts?: Record<string, string> };
   const groupsBody = (body: Record<string, unknown>): GroupsBody | string => {
     const groups = body["groups"];
     const members = body["members"] ?? {};
@@ -385,6 +385,12 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     if (typeof groups !== "object" || groups === null || Array.isArray(groups)) return "groups must be an object";
     if (typeof members !== "object" || members === null || Array.isArray(members)) return "members must be an object";
     if (typeof switches !== "object" || switches === null || Array.isArray(switches)) return "switches must be an object";
+    const starts = body["starts"] ?? {};
+    if (typeof starts !== "object" || starts === null || Array.isArray(starts)) return "starts must be an object";
+    for (const [name, day] of Object.entries(starts as Record<string, unknown>)) {
+      if (name.length === 0 || name.length > 48) return "an automation's name is up to 48 characters";
+      if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return `starts.${name}: a date, YYYY-MM-DD`;
+    }
     for (const [name, g] of Object.entries(members as Record<string, unknown>)) {
       if (name.length === 0 || name.length > 48) return "a member's name is up to 48 characters";
       if (g !== null && (typeof g !== "string" || g.length === 0 || g.length > 48)) return `members.${name}: a group name (up to 48 characters) or null`;
@@ -394,7 +400,9 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
       if (typeof on !== "boolean") return `switches.${name}: true or false`;
     }
     if (JSON.stringify(body).length > MAX_AUTOMATION_CHARS) return `the change is larger than ${MAX_AUTOMATION_CHARS} characters`;
-    return { groups: groups as Record<string, unknown>, members: members as Record<string, string | null>, switches: switches as Record<string, boolean> };
+    const out: GroupsBody = { groups: groups as Record<string, unknown>, members: members as Record<string, string | null>, switches: switches as Record<string, boolean> };
+    if (Object.keys(starts).length > 0) out.starts = starts as Record<string, string>;
+    return out;
   };
 
   app.post("/api/automations/groups/check", async (req, reply) => {

@@ -202,6 +202,9 @@ export interface GroupsEditMember {
   /** The start switching it on now gives it: today while its entry is more than the stream lead away, else
    *  the next trading day, or a later start it has (its own, with a forward rule). Absent from an older module. */
   on_from?: string | null;
+  /** The first date its own start may be set to: today while its entry is still ahead, else the next
+   *  trading day. Absent from an older module. */
+  earliest?: string;
   /** The date it was retired, or null. Absent from an older module. */
   retired?: string | null;
   /** Its shape, for the icon beside its name; null with no legs. Absent from an older module. */
@@ -306,6 +309,8 @@ export interface GroupsChange {
   groups: Record<string, GroupSpec>;
   members: Record<string, string | null>;
   switches: Record<string, boolean>;
+  /** Each automation whose own start is set, to that date; the module checks it. */
+  starts?: Record<string, string>;
 }
 
 /** `POST /api/automations/groups/check`: the module's problems, what a save would write, and the view as

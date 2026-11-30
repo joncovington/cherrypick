@@ -9,8 +9,9 @@ save does:
 - the `groups` block, replaced whole (the check keeps the file's notes in it), or added when the file has
   none;
 - each moved automation's `group` key, and each switched automation's `enabled` and, switched on, the
-  `start` the check gave it (the next session); each key set in its entry, added to it, or added in a new
-  entry for a shipped automation the file does not name yet.
+  `start` the check gave it; an automation whose own start is set (`starts`) gets that `start` alone. Each
+  key is set in its entry, added to it, or added in a new entry for a shipped automation the file does not
+  name yet.
 
 Nothing else in the file changes. The automations module is paper only: switching one on here starts paper
 entries from its start, never an order. A group switched off switches its members off for new entries;
@@ -53,17 +54,18 @@ def view(
 def check(
     cfg: dict[str, Any], req: dict[str, Any], run: automationedit.Runner = run_module_check
 ) -> dict[str, Any]:
-    """The module's check of `{groups, members, switches}`, passed through. Read-only."""
+    """The module's check of `{groups, members, switches, starts?}`, passed through. Read-only."""
     if (
         not isinstance(req.get("groups"), dict)
         or not isinstance(req.get("members", {}), dict)
         or not isinstance(req.get("switches", {}), dict)
+        or not isinstance(req.get("starts", {}), dict)
     ):
-        return _err("automation_groups needs 'groups', 'members' and 'switches' objects")
-    answer = run(
-        cfg,
-        {"groups": req["groups"], "members": req.get("members") or {}, "switches": req.get("switches") or {}},
-    )
+        return _err("automation_groups needs 'groups', 'members' and 'switches' objects ('starts' optional)")
+    proposal = {k: req.get(k) or {} for k in ("groups", "members", "switches")}
+    if req.get("starts"):
+        proposal["starts"] = req["starts"]
+    answer = run(cfg, proposal)
     if not answer:
         return _err("the automations module could not be asked (is it installed?)", "unavailable")
     if not answer.get("ok"):
@@ -100,8 +102,10 @@ def save(
     for name, entry in switches.items():
         if (
             not isinstance(entry, dict)
+            or not entry
             or set(entry) - {"enabled", "start"}
-            or not isinstance(entry.get("enabled"), bool)
+            or ("enabled" in entry and not isinstance(entry["enabled"], bool))
+            or ("start" in entry and not isinstance(entry["start"], str))
         ):
             return _err(
                 f"the module's check returned a switch for {name} this writer does not take", "invalid"

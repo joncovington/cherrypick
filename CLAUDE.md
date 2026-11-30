@@ -43,8 +43,9 @@ Packages: `packages/orchestrator`, `packages/meic`, `packages/earnings`, `packag
   runs as its backtest reference (the config's `references` block alone, through the same editor
   after the automations module's check). The
   Automations › Groups tab writes the automation groups (each group's switch, start, allocation, cap
-  and shares, which group each automation is in, and each automation's own switch, switched on from
-  the next session; once a group has run, a budget change is dated from the next session), through
+  and shares, which group each automation is in, and each automation's own switch and start, switched
+  on from the next session it can still trade; once a group has run, a budget change is dated from the
+  next session), through
   the same editor after the automations module's own check. An automation's page retires or
   reinstates it (its `retired` and `enabled` false, nothing else) the same way. Those writes are paper only.
   **The Live page is no longer read-only for one switch:** with `live_arming` true in console.json

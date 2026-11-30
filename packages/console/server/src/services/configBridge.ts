@@ -80,8 +80,8 @@ export type BridgeRequest =
   | { op: "automation_entry"; entry: string; settings: Record<string, string | number | boolean>; filters: Array<{ filter: string; settings: Record<string, string | number | boolean> }> }
   | { op: "automation_save"; name: string; automation: Record<string, unknown> }
   | { op: "automation_groups" }
-  | { op: "automation_groups_check"; groups: Record<string, unknown>; members: Record<string, string | null>; switches: Record<string, boolean> }
-  | { op: "automation_groups_save"; groups: Record<string, unknown>; members: Record<string, string | null>; switches: Record<string, boolean> }
+  | { op: "automation_groups_check"; groups: Record<string, unknown>; members: Record<string, string | null>; switches: Record<string, boolean>; starts?: Record<string, string> }
+  | { op: "automation_groups_save"; groups: Record<string, unknown>; members: Record<string, string | null>; switches: Record<string, boolean>; starts?: Record<string, string> }
   | { op: "automation_reference"; name: string; run: string | null }
   | { op: "automation_retire"; name: string; retired: boolean }
   | { op: "intent_set"; trade: string; intent: string | null; expected_mtime?: number }

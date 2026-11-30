@@ -69,6 +69,19 @@ describe("the groups check and save", () => {
     expect(res.json()).toMatchObject({ ok: true, moved: ["gld-call-spread-1dte"] });
   });
 
+  it("sends an own start the page set, as a date, for the module to check", async () => {
+    fakeBridge({ ok: true, switched: ["dc-1428-spx"], groups: ["default"], backup: "b.json" });
+    const starts = { "dc-1428-spx": "2026-11-30" };
+    const res = await post("/api/automations/groups/save", { ...CHANGE, starts });
+    expect(res.statusCode).toBe(200);
+    expect(seen).toEqual([{ op: "automation_groups_save", ...CHANGE, starts }]);
+    seen = [];
+    for (const bad of [{ x: "11/30/2026" }, { x: 20261130 }, []]) {
+      expect((await post("/api/automations/groups/save", { ...CHANGE, starts: bad })).statusCode).toBe(400);
+    }
+    expect(seen).toEqual([]);
+  });
+
   it("passes the module's problems back as a 422", async () => {
     fakeBridge({ ok: false, code: "invalid", error: "too much", problems: ["groups.default.shares: 120 percent in all, more than 100"] } as unknown as BridgeResult);
     const res = await post("/api/automations/groups/save", CHANGE);
