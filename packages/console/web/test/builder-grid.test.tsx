@@ -103,6 +103,10 @@ describe("the settings grid", () => {
     expect(out).toContain("again on 3 sessions, 2 of them half days: read these");
     expect(out).not.toContain("a new Builder run clears this");
     expect(html(<GridView grid={{ ...GRID, base_mismatch: null }} />)).not.toContain("builder-base-mismatch");
+    const replayTraded = { only_run: [], only_replay: ["2025-11-28"], differs: [], half_days: ["2025-11-28"] };
+    expect(html(<GridView grid={{ ...GRID, base_matches_run: false, base_mismatch: replayTraded }} />)).toContain("read these");
+    const partial = { only_run: ["2025-11-28"], half_days: ["2025-11-28"] } as unknown as typeof half;
+    expect(html(<GridView grid={{ ...GRID, base_matches_run: false, base_mismatch: partial }} />)).toContain("only on a half day");
   });
 
   it("lists a live grid as queue work and the finished ones by their stamp", () => {

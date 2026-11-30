@@ -112,14 +112,16 @@ export function RowAction({
 }
 
 /**
- * Why the automation's replay did not give its run's trades again, where it did not. Differing only on
- * half days means the run predates the engine's rule of no entry on one, and a new run clears it.
+ * Why the automation's replay did not give its run's trades again, where it did not. Only the run's own
+ * trades on half days missing from the replay mean the run predates the engine's rule of no entry on
+ * one, and a new run clears it; a half day the replay traded is not that rule.
  */
 export function BaseMismatchNote({ matches, mismatch }: { matches: boolean | null; mismatch?: BaseMismatch | null }) {
   if (matches !== false) return null;
-  const sessions = mismatch ? [...mismatch.only_run, ...mismatch.only_replay, ...mismatch.differs].sort() : [];
+  const onlyRun = mismatch?.only_run ?? [];
+  const sessions = [...onlyRun, ...(mismatch?.only_replay ?? []), ...(mismatch?.differs ?? [])].sort();
   const half = mismatch?.half_days ?? [];
-  if (sessions.length > 0 && half.length === sessions.length) {
+  if (onlyRun.length > 0 && sessions.length === onlyRun.length && onlyRun.every((s) => half.includes(s))) {
     return (
       <p className="muted builder-base-mismatch" data-cause="half_days">
         The replay differs from the run only on {half.length === 1 ? "a half day" : `${half.length} half days`} ({half.join(", ")}): the engine
