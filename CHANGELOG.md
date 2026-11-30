@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### What's new
 
+- **The Data tab shows the full set's additions stores as empty, not missing.** Until an underlying is
+  added to the full set, `added-60s.db`, `added-near-1m.db` and `added-mid-5m.db` are expected to be
+  absent, so they carry a grey "empty" chip, sit outside the missing count and filter, and no longer
+  ask to be rebuilt. Once an underlying is added, a store that is still absent is missing again.
+  Nothing to do.
 - **The console's guards are re-checked like the live packages' are.** `node tools/guard-mutants.mjs`
   in the console runs each guard's tests clean, then under a mutant that breaks it (an arm taking
   any word but YES, a confirmation spent twice, an arm switch for a retired loop, backtest's licensed

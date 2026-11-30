@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { BacktestArmCards, BacktestOverview, BacktestRunCards, BacktestRunReport, BridgedResult } from "@console/shared";
 import { trialsLine } from "../src/pages/Backtest/BacktestPage";
-import { BacktestDataTab, DataDialogBody, keepStore, storeModels, yearDomain, type DataItem, type DataTab } from "../src/pages/Backtest/DataCards";
+import { BacktestDataTab, DataDialogBody, keepStore, storeModels, storeRow, yearDomain, type DataItem, type DataTab } from "../src/pages/Backtest/DataCards";
 import { BacktestRunsTab, RunDialogBody, initialRunTab, type RunTab } from "../src/pages/Backtest/RunsCards";
 import { writePref } from "../src/lib/prefs";
 
@@ -216,6 +216,29 @@ describe("data", () => {
     expect(html).toContain(">missing<");
     expect(html).toContain(">count pending<");
     expect(html).toContain("Undeclared: stray.db");
+  });
+
+  it("shows a store the inventory calls empty as empty, not missing, and leaves it out of the missing count", () => {
+    const inventory = {
+      stores: [
+        { file: "b.db", present: false },
+        { file: "added-60s.db", present: false, empty: true },
+      ],
+      undeclared: [],
+    };
+    const d = { ...OVERVIEW, inventory } as unknown as BacktestOverview;
+    const stores = storeModels(d);
+    expect(stores.filter((x) => keepStore(x, "missing")).map((x) => x.file)).toEqual(["b.db"]);
+    const empty = stores.find((x) => x.file === "added-60s.db");
+    if (empty === undefined) throw new Error("no empty store");
+    const row = renderToString(<>{storeRow(empty, () => {}).lead}</>);
+    expect(row).toContain(">empty<");
+    expect(row).not.toContain("missing");
+    expect(storeRow(empty, () => {}).attention).toBe(false);
+    expect(storeRow(empty, () => {}).end).toBe("nothing added to the full set yet");
+    const html = render(<BacktestDataTab />, "/backtest/data", (c) => seedOverview(c, { ok: true, data: d, error: null }));
+    expect(html).toMatch(/<strong[^>]*>1<\/strong> missing/);
+    expect(html).toMatch(/<strong>1<\/strong> empty/);
   });
 });
 

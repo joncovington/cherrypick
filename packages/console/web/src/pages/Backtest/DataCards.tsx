@@ -30,6 +30,8 @@ export interface StoreModel {
   script: string | null;
   usedBy: string | null;
   present: boolean;
+  /** Absent but expected to be: nothing has been added to the full set yet (the inventory's call). */
+  empty: boolean;
   pending: boolean;
   bytes: number | undefined;
   /** The largest table's line, or the fetch's session count when there is no inventory. */
@@ -40,6 +42,9 @@ export interface StoreModel {
   reasons: Array<[string, number]>;
   error: string | null;
 }
+
+/** What an empty store says in place of a span and a size. */
+const EMPTY_LINE = "nothing added to the full set yet";
 
 /** The stores, from the inventory when it was read, else from the replay stores' fetch record. */
 export function storeModels(d: BacktestOverview): StoreModel[] {
@@ -56,6 +61,7 @@ export function storeModels(d: BacktestOverview): StoreModel[] {
       script: null,
       usedBy: null,
       present: true,
+      empty: false,
       pending: false,
       bytes: undefined,
       main: `${fmtCount(s.complete)} sessions stored complete`,
@@ -74,9 +80,10 @@ export function storeModels(d: BacktestOverview): StoreModel[] {
       script: s.script ?? null,
       usedBy: s.used_by ?? null,
       present: s.present !== false,
+      empty: s.present === false && s.empty === true,
       pending: s.pending === true,
       bytes: s.bytes,
-      main: s.present === false ? "not on this machine" : mainTable(s),
+      main: s.present !== false ? mainTable(s) : s.empty === true ? EMPTY_LINE : "not on this machine",
       // The years covered: the largest table with a dated column (the largest may have none).
       span: tables.find(([, t]) => t.span !== null)?.[1].span ?? null,
       tables: tables.map(([name, t]) => [name, `${t.rows.toLocaleString("en-US")} rows${t.span ? ` · ${t.span[0]} to ${t.span[1]}` : ""}`]),
@@ -101,18 +108,44 @@ function yearPct(date: string, [a, b]: [number, number]): number {
 
 export type StoreFilter = "all" | "present" | "missing" | "pending";
 
+/** Absent where it should be present: an empty store is absent by design, so it is not missing. */
+function isMissing(s: StoreModel): boolean {
+  return !s.present && !s.empty;
+}
+
 export function keepStore(s: StoreModel, f: StoreFilter): boolean {
-  return f === "all" || (f === "present" && s.present) || (f === "missing" && !s.present) || (f === "pending" && s.pending);
+  return f === "all" || (f === "present" && s.present) || (f === "missing" && isMissing(s)) || (f === "pending" && s.pending);
+}
+
+/** The store's state chip: missing, empty or count pending (none when it is on disk and counted). */
+function stateChip(s: StoreModel): ReactNode {
+  if (s.empty) return <span className="chip muted">empty</span>;
+  if (!s.present) return <span className="chip chip-warn">missing</span>;
+  return s.pending ? <span className="chip q-waiting">count pending</span> : null;
+}
+
+/** The span line: the years held, or why there are none. */
+function spanLine(s: StoreModel): string {
+  if (s.span) return `${s.span[0].slice(0, 7)} → ${s.span[1].slice(0, 7)}`;
+  return s.present ? "no dated table" : s.empty ? EMPTY_LINE : "not on disk";
+}
+
+/** The size line: bytes, the largest table, refusals; a missing store says how it comes back. */
+function sizeLine(s: StoreModel): string {
+  const main = s.present ? s.main.split(" · ")[0] : s.empty ? null : "rebuild with the code inside";
+  return [s.bytes !== undefined ? fmtBytes(s.bytes) : null, main, s.refused > 0 ? `${fmtCount(s.refused)} refused` : null]
+    .filter((x): x is string => x !== null)
+    .join(" · ");
 }
 
 function StoreTile({ s, domain, onOpen }: { s: StoreModel; domain: [number, number]; onOpen: () => void }) {
   const left = s.span ? yearPct(s.span[0], domain) : 0;
   const right = s.span ? yearPct(s.span[1], domain) : 0;
   return (
-    <button type="button" className={s.present ? "study-tile d-store" : "study-tile d-store q-attn"} data-store={s.file} aria-label={`Open store ${s.file}`} onClick={onOpen}>
+    <button type="button" className={isMissing(s) ? "study-tile d-store q-attn" : "study-tile d-store"} data-store={s.file} aria-label={`Open store ${s.file}`} onClick={onOpen}>
       <span className="study-tile-top">
         <span className="d-file">{s.file}</span>
-        {!s.present ? <span className="chip chip-warn">missing</span> : s.pending ? <span className="chip q-waiting">count pending</span> : null}
+        {stateChip(s)}
       </span>
       <span className="study-tile-sub study-tile-clamp d-holds">{s.holds ?? "—"}</span>
       <span className="d-cover">
@@ -121,31 +154,25 @@ function StoreTile({ s, domain, onOpen }: { s: StoreModel; domain: [number, numb
         </span>
         <span className="d-years">
           <span>{domain[0]}</span>
-          <span>{s.span ? `${s.span[0].slice(0, 7)} → ${s.span[1].slice(0, 7)}` : s.present ? "no dated table" : "not on disk"}</span>
+          <span>{spanLine(s)}</span>
           <span>{domain[1]}</span>
         </span>
       </span>
-      <span className="study-tile-sub">
-        {[s.bytes !== undefined ? fmtBytes(s.bytes) : null, s.present ? s.main.split(" · ")[0] : "rebuild with the code inside", s.refused > 0 ? `${fmtCount(s.refused)} refused` : null]
-          .filter((x): x is string => x !== null)
-          .join(" · ")}
-      </span>
+      <span className="study-tile-sub">{sizeLine(s)}</span>
     </button>
   );
 }
 
 /** A store's tile on one line: its state, its file, what it holds, its span and size. */
 export function storeRow(s: StoreModel, onOpen: () => void): BtRow {
-  const state = !s.present ? <span className="chip chip-warn">missing</span> : s.pending ? <span className="chip q-waiting">count pending</span> : <span className="chip chip-ok">on disk</span>;
-  const size = [s.bytes !== undefined ? fmtBytes(s.bytes) : null, s.present ? s.main.split(" · ")[0] : "rebuild with the code inside", s.refused > 0 ? `${fmtCount(s.refused)} refused` : null];
   return {
     key: s.file,
     label: `Open store ${s.file}`,
-    lead: state,
+    lead: stateChip(s) ?? <span className="chip chip-ok">on disk</span>,
     title: <span className="d-file">{s.file}</span>,
     meta: s.holds ?? "—",
-    end: [s.span ? `${s.span[0].slice(0, 7)} → ${s.span[1].slice(0, 7)}` : s.present ? "no dated table" : "not on disk", ...size].filter((x): x is string => x !== null && x !== undefined).join(" · "),
-    attention: !s.present,
+    end: [spanLine(s), sizeLine(s)].filter((x) => x !== "").join(" · "),
+    attention: isMissing(s),
     data: { "data-store": s.file },
     onOpen,
   };
@@ -202,11 +229,11 @@ export function DataDialogBody({
   const t: DataTab = STORE_TABS.some((x) => x.id === tab) ? tab : "overview";
   return (
     <LightboxFrame
-      kicker={s.present ? "Store" : "Store · missing on this machine"}
+      kicker={s.present ? "Store" : s.empty ? "Store · empty until an underlying is added to the full set" : "Store · missing on this machine"}
       title={<span className="d-file">{s.file}</span>}
       chips={
         <>
-          {!s.present ? <span className="chip chip-warn">missing</span> : null}
+          {s.empty ? <span className="chip muted">empty</span> : !s.present ? <span className="chip chip-warn">missing</span> : null}
           {s.pending ? <span className="chip q-waiting">count pending</span> : null}
           {s.bytes !== undefined ? <span className="chip muted">{fmtBytes(s.bytes)}</span> : null}
         </>
@@ -230,7 +257,7 @@ export function DataDialogBody({
           />
         </>
       ) : null}
-      {t === "tables" ? s.tables.length > 0 ? <KeyValues rows={s.tables} /> : <p className="muted">{s.present ? "No tables counted yet." : "None: the store is not on this machine."}</p> : null}
+      {t === "tables" ? s.tables.length > 0 ? <KeyValues rows={s.tables} /> : <p className="muted">{s.present ? "No tables counted yet." : s.empty ? "None: nothing has been added to the full set yet." : "None: the store is not on this machine."}</p> : null}
       {t === "rebuild" ? (
         <>
           {s.builtBy ? <pre className="d-cmd">{s.builtBy}</pre> : <p className="muted">No rebuild code recorded (the inventory could not be read).</p>}
@@ -328,8 +355,13 @@ export function DataCards({ d }: { d: BacktestOverview }) {
                 <strong>{stores.filter((s) => s.present).length}</strong> on disk
               </span>
               <span>
-                <strong className={stores.some((s) => !s.present) ? "d-warn" : undefined}>{stores.filter((s) => !s.present).length}</strong> missing
+                <strong className={stores.some(isMissing) ? "d-warn" : undefined}>{stores.filter(isMissing).length}</strong> missing
               </span>
+              {stores.some((s) => s.empty) ? (
+                <span>
+                  <strong>{stores.filter((s) => s.empty).length}</strong> empty
+                </span>
+              ) : null}
               {totalBytes > 0 ? (
                 <span>
                   <strong>{fmtBytes(totalBytes)}</strong> in all

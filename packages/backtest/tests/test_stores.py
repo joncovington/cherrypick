@@ -16,6 +16,26 @@ from cherrypick.backtest import paths, readout, stores
 REPO = Path(__file__).resolve().parents[3]
 
 
+@pytest.fixture(autouse=True)
+def _no_home_additions(monkeypatch):
+    """The inventory's default reads this machine's full-set additions; a test never does."""
+    monkeypatch.setattr(stores.fullsetadd, "load", lambda where=None: {})
+
+
+def test_an_additions_store_is_empty_until_an_underlying_is_added_then_missing(tmp_path):
+    def added(additions):
+        out = stores.inventory({}, vendor_dir=tmp_path, cache_path=tmp_path / "c.json", additions=additions)
+        return {s["file"]: s for s in out["stores"]}
+
+    by = added({})
+    for f in stores.UNTIL_ADDED:
+        assert by[f]["present"] is False and by[f]["empty"] is True
+    assert "empty" not in by["flow.db"]
+    by = added({"ABC": {"from": "2024-01-02", "added": "2026-11-29"}})
+    for f in stores.UNTIL_ADDED:
+        assert by[f]["present"] is False and "empty" not in by[f]
+
+
 def test_every_declared_store_names_its_builder_and_a_script_builder_is_committed():
     files = [e["file"] for e in stores.STORES]
     assert len(files) == len(set(files))
