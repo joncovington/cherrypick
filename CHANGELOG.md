@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### What's new
 
+- **The morning guard check runs again.** From 11-27 every guard reported `error` ("the clean run
+  already fails"): pytest could not read the `pytest-current` link in its shared temp folder
+  (Access is denied), so no test started. Each run of `scripts/guard_mutants.py` now gets a temp
+  folder of its own, and a folder that cannot be made is that guard's `error`, never a crash. Nothing
+  to do; the next 08:50 run reports as before.
 - **System › supervisor opens on the jobs that need attention.** The jobs table shows only the jobs
   at a warn or critical level until you pick "running" or "all" on its filter, and says so when
   none needs attention. Nothing to do.
