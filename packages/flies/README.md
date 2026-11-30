@@ -92,7 +92,7 @@ python run.py once --snapshot snapshot.json
 
 # monitoring and review
 python run.py regime                         # results grouped by the market regime each trade entered into
-python run.py regime-cuts --write            # the same cut, per arm, written nightly for the console and advisor
+python run.py regime-cuts --write            # the same cut, per arm, written nightly for the console
 python -m cherrypick.review build --session <date>        # the suite review (all modules, one place)
 ```
 
@@ -106,8 +106,7 @@ than one value), because a table split on a tag that never varied looks like a r
 `--dimension gex|vol|skew|time|center_offset|trend|drift_alignment|event` for one dimension, or
 `--bucket-edges 0.4,0.6` to re-cut the recorded measurement at different thresholds. `regime-cuts` builds
 the same cut per arm, era-scoped to what is comparable, and writes `data/flies/regime_cuts-<session>.json`
-plus a `regime_cuts.json` latest copy, which the console's "regime cuts" tab and the advisor's evening read
-consume; the supervisor runs it nightly, `--session YYYY-MM-DD` re-cuts a past day and `--backfill --since
+plus a `regime_cuts.json` latest copy, which the console's "regime cuts" tab reads; the supervisor runs it nightly, `--session YYYY-MM-DD` re-cuts a past day and `--backfill --since
 YYYY-MM-DD` fills a range.
 
 ## Where its prices come from

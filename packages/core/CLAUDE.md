@@ -35,35 +35,13 @@ before adding a helper: what you need may already have a home.
 **The bar for putting something here is that two packages would otherwise disagree** — on what a fee
 is, what a trading day is, what "net" means. A helper only one package uses belongs in that package.
 
-## The `advised:<experiment>` mechanism
+## Old `advised:` rows
 
-`cherrypick.core.advice` is the contract behind the AI advisor's one loop back into the trading
-modules. `packages/advisor` reads a module's facts up to four times a trading day and, with a
-validated proposal, writes a **bounded, expiring paper-advice artifact** naming one or more
-experiments. Each consuming module opens a synthetic **`advised:<experiment name>` book** — a full
-paper position stream planned from the same entry as `control`, running BESIDE it under the proposed
-parameters. The advisor can influence a paper result; it never touches a control book, an order, or
-the live path. Both the orchestrator and the module loop validate through this same code.
-
-- **Off by default, twice over.** The suite must schedule the advisor (`scripts/advisor_checkpoint.py`)
-  and the module must declare `advice.enabled` plus its own `advice.bounds` — closed ranges the
-  proposal is validated against. A bound over a parameter the module doesn't read, or a range that
-  can't move the book from control, is a spent experiment slot, not a safe default. A rule may name
-  `arms`, the base arms the param acts on at all; the validator refuses it on any other base (both
-  sides, from the artifact entry's `base`). Absent means every base.
-- **Every module's `advice` block is its own**, never inherited from another module's bounds.
-- **One book per experiment.** The artifact and decision carry an `experiments` list; each validated
-  entry opens its own slug-safe `advised:<experiment name>` book (`advised_tag`, `slug`). An older
-  artifact or decision with no `experiments` list reads as one legacy `advised:<base>` entry, and
-  modules still read that tag by name for history.
-- **`advised_books(decision)`** is what every consumer opens one book per; **`stamp_for(book,
-  decision)`** is the one rule that puts `experiment_id` on an advised row and never on control's
-  (`experiment_for` resolves it per book; older artifacts fall back to parsing the advisor stamp).
-- **`session_decision` is the read-once rule, and a baseline decision is never persisted** — a process
-  reaching the day with an advice-less config must not fix that day for the loop that runs after it
-  (the loop would lose its advised session).
-
-A module's own experiment names, `advice.bounds` and book naming live in that module's CLAUDE.md.
+The advisor's paper-experiment loop, and the advice contract it wrote through, are retired (#1548).
+Its rows stay in each module's ledger as history: an `advised:<experiment>` arm with an
+`experiment_id`, never pooled into its base arm. The readers that keep them apart (`ledgers`,
+`compare`, `metrics`) still read both, and `config.BASE_ARM_KEYS` still names the base an old
+decision measured against.
 
 ## Commands
 

@@ -393,7 +393,6 @@ def test_derive_full_suite_job_table():
         "manage-eval-sunday",
         "manage-marks",
         "manage-time-spreads",
-        "advisor-deep",
     }
     assert by_id["watchdog"].interval_seconds == 600
     assert by_id["trade-notify"].interval_seconds == 30
@@ -961,7 +960,6 @@ def test_every_derived_run_py_job_actually_parses():
 
     cfg = suite_cfg()
     cfg["review"] = {"narrative": True}
-    cfg["advisor"] = {"enabled": True}
     parser = cli.build_parser()
 
     offenders = []
@@ -979,90 +977,17 @@ def test_every_derived_run_py_job_actually_parses():
     assert not offenders, f"derived argv the CLI would reject at the parser: {offenders}"
 
 
-def test_the_advisor_derives_only_the_deep_slot_by_default():
-    """One deep run at 17:00, AI-tagged and trading-days-only, disabled until someone turns the
-    advisor on.
-
-    The default was seven light checkpoints plus deep until 2026-08-26. It is deep-only now because
-    the light slots' own record did not justify them — 36 of them produced four `creative` proposals
-    and one critical flag the deep slot re-derived anyway, while adding ~10% to the pack the deep
-    slot has to read (packages/advisor/CLAUDE.md). Light slots are still fully supported and still
-    derive when configured; the two tests below now say so explicitly rather than leaning on a
-    default, which is the more honest shape for them anyway."""
-    by_id = {j.id: j for j in derive(suite_cfg())[0]}
-
-    job = by_id["advisor-deep"]
-    assert not job.enabled
-    assert "disabled in config (advisor)" in job.enabled_reason
-    assert "ai" in job.tags
-    assert job.trading_days_only
-    assert job.kind == "daily"
-    assert job.at_et == "17:00"
-    assert "advisor_checkpoint.py" in " ".join(job.argv)
-
-    light = [j for j in by_id if j.startswith("advisor-") and j != "advisor-deep"]
-    assert light == [], f"no light checkpoint should derive by default, got {light}"
-
-
-def test_configured_light_checkpoints_still_derive():
-    """Dropping the DEFAULT must not drop the capability. An empty `checkpoints` derives no light
-    jobs; a populated one derives them exactly as before, named by the dict form."""
-    cfg = suite_cfg()
-    cfg["advisor"] = {"enabled": True, "checkpoints": {"midday": "12:30", "close": "15:30"}}
-    by_id = {j.id: j for j in derive(cfg)[0]}
-    assert by_id["advisor-midday"].at_et == "12:30"
-    assert by_id["advisor-close"].at_et == "15:30"
-    assert by_id["advisor-deep"].at_et == "17:00"
-
-
 def test_the_scheduled_scripts_resolve_to_files_that_exist():
     """`scripts/` sits at the repo root, two levels above the launcher. A path that points at a
     directory which has never existed spawns nothing and reports success — which is exactly how the
-    narrative's broken path went unnoticed until the advisor was about to inherit it."""
+    narrative's broken path went unnoticed."""
     import os
 
-    from cherrypick.orchestrator.jobspec import _advisor_script, _narrative_script
+    from cherrypick.orchestrator.jobspec import _morning_narrative_script, _narrative_script
 
     launcher = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "run.py")
     assert os.path.exists(_narrative_script(launcher))
-    assert os.path.exists(_advisor_script(launcher))
-
-
-def test_the_deep_slot_runs_after_the_reviews_provisional_pass():
-    """The deep pack carries that fact set. Running before it would carry yesterday's."""
-    cfg = suite_cfg()
-    cfg["advisor"] = {"enabled": True}
-    by_id = {j.id: j for j in derive(cfg)[0]}
-    assert by_id["advisor-deep"].enabled
-    assert by_id["advisor-deep"].at_et > by_id["review-provisional"].at_et
-
-
-def test_the_light_slots_carry_the_light_model_and_the_deep_slot_the_deep_one():
-    """Model names live in config and travel on argv — no model id appears in this suite's code."""
-    cfg = suite_cfg()
-    cfg["advisor"] = {
-        "enabled": True,
-        "light_model": "haiku",
-        "deep_model": "opus",
-        "checkpoints": {"open": "09:45"},
-        "modules": {"flies": {"enabled": True}},
-    }
-    by_id = {j.id: j for j in derive(cfg)[0]}
-    assert "haiku" in by_id["advisor-open"].argv
-    assert "opus" in by_id["advisor-deep"].argv
-    # Only the modules the suite enabled for the advisor are passed through.
-    modules = by_id["advisor-open"].argv[by_id["advisor-open"].argv.index("--modules") + 1]
-    assert set(modules.split(",")) == {"meic", "flies", "earnings"}
-
-
-def test_a_missed_light_checkpoint_goes_stale_but_a_missed_deep_run_does_not():
-    """A light slot describes the session as it stands; the deep slot issues tomorrow's advice, so
-    it stays worth firing until late evening."""
-    cfg = suite_cfg()
-    cfg["advisor"] = {"checkpoints": {"open": "09:45"}}
-    by_id = {j.id: j for j in derive(cfg)[0]}
-    assert by_id["advisor-open"].catchup_minutes == 45
-    assert by_id["advisor-deep"].catchup_minutes == 300
+    assert os.path.exists(_morning_narrative_script(launcher))
 
 
 def test_the_narrative_runs_after_the_final_pass_never_with_it():
@@ -1074,43 +999,6 @@ def test_the_narrative_runs_after_the_final_pass_never_with_it():
     assert by_id["review-narrative"].enabled
     assert by_id["review-narrative"].at_et > by_id["review-final"].at_et
     assert by_id["review-narrative"].trading_days_only
-
-
-def test_named_checkpoints_carry_their_own_slot_names():
-    """The dict config form: {slot_name: time}. Added when the schedule was cut to one light slot —
-    a single-entry LIST would run the 12:30 checkpoint under the positional name "open", and a slot
-    name that lies about its own hour is the legibility failure the positional naming comment
-    warns about."""
-    cfg = suite_cfg()
-    cfg["advisor"] = {"enabled": True, "checkpoints": {"midday": "12:30"}, "deep_at": "17:00"}
-    by_id = {j.id: j for j in derive(cfg)[0]}
-
-    assert "advisor-midday" in by_id
-    assert by_id["advisor-midday"].at_et == "12:30"
-    assert "--slot midday" in " ".join(by_id["advisor-midday"].argv).replace('"', "")
-    # None of the positional names exist as jobs when the dict names one slot.
-    for gone in ("advisor-open", "advisor-am1", "advisor-am2", "advisor-pm1", "advisor-pm2", "advisor-close"):
-        assert gone not in by_id
-    assert by_id["advisor-deep"].at_et == "17:00"
-
-
-def test_named_checkpoints_sort_by_time_not_by_name():
-    cfg = suite_cfg()
-    cfg["advisor"] = {"enabled": True, "checkpoints": {"pm1": "13:30", "open": "09:45"}}
-    from cherrypick.orchestrator.config import advisor_settings
-
-    av = advisor_settings(cfg)
-    assert av["checkpoints"] == ["09:45", "13:30"]
-    assert av["checkpoint_slots"] == ["open", "pm1"]
-
-
-def test_list_checkpoints_keep_positional_names():
-    """The original form is untouched: a list is named positionally and checkpoint_slots is None."""
-    from cherrypick.orchestrator.config import advisor_settings
-
-    av = advisor_settings({"advisor": {"checkpoints": ["09:45", "10:30"]}})
-    assert av["checkpoints"] == ["09:45", "10:30"]
-    assert av["checkpoint_slots"] is None
 
 
 def test_the_dolt_pull_lands_before_the_forward_scan_reads_it():

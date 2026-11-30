@@ -25,11 +25,9 @@ import os
 import time
 from datetime import datetime
 
-from cherrypick.core import advice as _core_advice
 from cherrypick.core import calendar as _cal
 from cherrypick.core import config as _cfg
 from cherrypick.core import db as _core_db
-from cherrypick.core import home as _home
 from cherrypick.core import looplock
 from cherrypick.core import paperloop as _paperloop
 
@@ -165,24 +163,10 @@ def _record_regime(
     return row
 
 
-# --------------------------------------------------------------------------- advised arm
-def _advice_decision_path() -> str:
-    return os.path.join(_paper_data_dir(), "advice_active.json")
-
-
-def advice_decision(config: dict, today: str) -> dict:
-    return _core_advice.session_decision(
-        _home.state_dir(), "curve", today, config, _advice_decision_path(), base_key="base_book", log=_log
-    )
-
-
-def session_books(config: dict, today: str) -> tuple[list[str], dict[str, dict]]:
-    """(the arms entry may open today, `{advised tag: its experiment entry}`). One advised arm
-    PER EXPERIMENT the day's decision admitted (2026-09-17): each entry names its own tag
-    (`advised:<experiment name>`), the base it shadows and the params it overlays; a decision
-    recorded before that date still yields its single `advised:<base>`. Empty map on a baseline
-    day -- and every day while `advice.enabled` stays false, which it is by design here. The
-    roster only matters at entry; open rows are managed from the ledger whatever it says today."""
+# --------------------------------------------------------------------------- the roster
+def session_books(config: dict, today: str) -> list[str]:
+    """The arms entry may open today. The roster only matters at entry; open rows are managed from
+    the ledger whatever it says today."""
     _cfg.section(config, "defaults", label="curve", log=_log)  # says so once if the block moved
     declared = _cfg.registry(config, label="curve", log=_log)
     _cfg.undeclared(
@@ -192,32 +176,20 @@ def session_books(config: dict, today: str) -> tuple[list[str], dict[str, dict]]
         means="each stays off (control excepted, which stays on)",
         log=_log,
     )
-    arms = [
+    return [
         b for b in engine.ARMS if (declared.get(b) or {}).get("enabled", engine.DEFAULT_ENABLED.get(b, False))
     ]
-    advised = advised_entries(advice_decision(config, today))
-    arms.extend(tag for tag in advised if tag not in arms)
-    return arms, advised
 
 
-advised_entries = _core_advice.advised_entries
-
-
-def plan_arms(snapshot: dict, config: dict, arms: list[str], *, advised: dict, decision: dict | None) -> dict:
+def plan_arms(snapshot: dict, config: dict, arms: list[str]) -> dict:
     """`{arm: plan_entry result}` for every arm entering off this snapshot, each from its OWN merged
-    params: an advised twin from its base's params under its overlay, a base arm from its own block.
-    Until 2026-10-06 every non-hook arm reused control's plan, which `near` (a 0.40-delta short)
-    would have silently traded under its own name. Arms whose params resolve identically share ONE
-    plan object -- control and noflip stay byte-identical until a flip fires."""
+    params. Until 2026-10-06 every non-hook arm reused control's plan, which `near` (a 0.40-delta
+    short) would have silently traded under its own name. Arms whose params resolve identically
+    share ONE plan object -- control and noflip stay byte-identical until a flip fires."""
     by_params: dict[str, dict] = {}
     plans: dict[str, dict] = {}
     for b in arms:
-        base = engine.base_book(b, config=config, decision=decision)
-        params = {**management.PARAM_DEFAULTS, **engine.merged_params(config, base)}
-        if advised.get(b) and advised[b].get("params"):
-            # Planned from the base arm the decision entry names, never from control regardless
-            # -- otherwise the row claims one base and the economics come from another.
-            params.update(advised[b]["params"])
+        params = {**management.PARAM_DEFAULTS, **engine.merged_params(config, b)}
         key = json.dumps({k: v for k, v in params.items() if k != "arm"}, sort_keys=True, default=str)
         if key not in by_params:
             by_params[key] = engine.plan_entry(snapshot, params, config)
@@ -260,13 +232,6 @@ def run_once(
 
     if not force and not in_session(now_min):
         return {"ok": True, "skipped": "outside_rth", "now_min": now_min}
-    # The session's advice decision is read and RECORDED on every in-session tick, not only on
-    # the entry path (2026-09-17, the calendars finding applied suite-wide): read-once, so the first
-    # tick derives it and every later one replays the file. A session with nothing to enter still
-    # tells the advisor the artifact reached the loop -- "governed a day with nothing to govern" is
-    # a different fact from "never read", and the enactment check exists to tell them apart.
-    if not force:
-        advice_decision(config, day)
     defaults = config.get("defaults") or {}
     actions = 0
     marks_written = 0
@@ -310,11 +275,7 @@ def _unsettled_today(conn, day: str) -> bool:
 
 # --------------------------------------------------------------------------- entry
 def _try_entries(config: dict, conn, *, cache_path: str, when: datetime, day: str) -> int:
-    arms, advised = session_books(config, day)
-    # The decision itself is what each advised row is stamped from: `stamp_for(arm, decision)`
-    # resolves the id per tag, so two experiments on one session carry two ids. It is also what
-    # names each twin's base (the tag no longer does), for the hook gate and the plan below.
-    decision = advice_decision(config, day) if advised else None
+    arms = session_books(config, day)
     defaults = config.get("defaults") or {}
     max_positions = int(defaults.get("max_positions", 1))
     symbol = _symbol(config)
@@ -347,7 +308,7 @@ def _try_entries(config: dict, conn, *, cache_path: str, when: datetime, day: st
     # regime read means no new entry, recorded as a refusal, never a guess).
     gated: list[str] = []
     for b in list(wanting):
-        if engine.base_book(b, config=config, decision=decision) == "hook":
+        if b == "hook":
             reason = (
                 None
                 if today_regime.get("usable") and today_regime.get("hook")
@@ -408,7 +369,7 @@ def _try_entries(config: dict, conn, *, cache_path: str, when: datetime, day: st
         spot=snapshot["spot"],
     )
 
-    plans = plan_arms(snapshot, config, wanting, advised=advised, decision=decision)
+    plans = plan_arms(snapshot, config, wanting)
 
     for b in wanting:
         result = plans[b]
@@ -451,9 +412,7 @@ def _try_entries(config: dict, conn, *, cache_path: str, when: datetime, day: st
             config,
             b,
             entry_session=day,
-            advice_params=(advised.get(b) or {}).get("params"),
             regime=today_regime,
-            experiment_id=decision,
         )
         if opened is None:
             continue

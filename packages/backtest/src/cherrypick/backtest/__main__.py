@@ -499,24 +499,6 @@ def cmd_run(args) -> int:
     return 0
 
 
-def cmd_run_advised(args) -> int:
-    """The advisor's queued backtest specs over the design window (advised.py)."""
-    from . import advised, runner
-
-    try:
-        out = advised.run(
-            settings.load(args.config),
-            cadence=args.cadence,
-            workers=args.workers,
-            log=lambda m: print(m, file=sys.stderr),
-        )
-    except runner.RunRefused as exc:
-        print(f"run refused: {exc}", file=sys.stderr)
-        return 2
-    _emit(out)
-    return 0
-
-
 def cmd_read(args) -> int:
     """The console's read surface (readout.py): JSON on stdout, read-only."""
     from . import readout
@@ -853,9 +835,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     rn.add_argument("--workers", type=int, default=4)
     rn.set_defaults(fn=cmd_run)
-    ra = sub.add_parser("run-advised", help="the advisor's queued backtest specs, over the design window")
-    ra.add_argument("--workers", type=int, default=4)
-    ra.set_defaults(fn=cmd_run_advised)
     rd = sub.add_parser("read", help="the console's read surface: JSON, read-only")
     rd.add_argument(
         "what",
@@ -944,7 +923,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser(
         "inventory", help="count every store changed since its last count (the Data tab's numbers)"
     ).set_defaults(fn=cmd_inventory)
-    for sp in (f, fv, cv, dr, rn, ra):
+    for sp in (f, fv, cv, dr, rn):
         sp.add_argument(
             "--cadence",
             type=int,

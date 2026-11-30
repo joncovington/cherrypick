@@ -1847,40 +1847,8 @@ select.text-input {
   line-height: 1.5;
 }
 
-/* Tables whose PROSE IS THE LAST COLUMN — the inverse of what `data-table-labelled` assumes.
-   There the prose is the first column and the figures follow; in these the leading columns are
-   short identifiers that must read on one line and the prose trails: a proposal's rationale (the
-   model writes full sentences, several hundred characters), or the advisor's account of why an
-   artifact never reached a loop.
-
-   Under the labelled shape that prose kept the table's default `nowrap` and ran the card four
-   thousand pixels off the page, which in turn squeezed the leading column to a sliver where
-   `overflow-wrap: anywhere` broke it one character per line — "m e i c" down the left edge. So the
-   treatment goes where the prose actually is: every column but the last sizes to its content, and
-   the last takes what is left and wraps there.
-
-   Written as one rule over both tables rather than copied: they are the same shape with the same
-   failure, and the second one was authored by re-hitting the first one's bug in a browser. */
-.advisor-params th:not(:last-child),
-.advisor-params td:not(:last-child),
-.advisor-apply th:not(:last-child),
-.advisor-apply td:not(:last-child) {
-  width: 1%;
-  white-space: nowrap;
-}
-
-.advisor-params th:last-child,
-.advisor-params td:last-child,
-.advisor-apply th:last-child,
-.advisor-apply td:last-child {
-  width: auto;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  line-height: 1.5;
-}
-
-/* A spec the reader is meant to COPY, not read as prose: the advisor's creative proposals arrive
-   as ready-to-paste JSON, and a wrapped, proportional rendering of one is useless. Scrolls inside
+/* A spec the reader is meant to COPY, not read as prose: ready-to-paste JSON, where a wrapped,
+   proportional rendering is useless. Scrolls inside
    its own box rather than widening the card. */
 .spec-block {
   font-family: var(--num-face);
@@ -3387,81 +3355,6 @@ select.text-input {
   padding: 0.5rem 1.1rem 0;
   flex-shrink: 0;
 }
-
-/* ---- advisor slide (per-module experiment progress, 2026-09-12) ---- */
-.advisor-strip {
-  display: flex;
-  gap: 3px;
-  flex-wrap: wrap;
-  margin: 0.4rem 0;
-}
-.advisor-cell {
-  display: inline-block;
-  width: 16px;
-  height: 16px;
-  border-radius: 3px;
-  background: var(--chart-grid-strong);
-}
-.advisor-cell-enacted { background: var(--pos); }
-.advisor-cell-carried { background: var(--accent); }
-.advisor-cell-not_enacted { background: var(--neg); }
-.advisor-cell-no_artifact { background: var(--chart-grid-strong); }
-/* One strip per experiment when a module runs several at once (2026-09-17). */
-.advisor-strips {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-}
-.advisor-strip-row {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  flex-wrap: wrap;
-}
-.advisor-strip-label {
-  font-size: 11.5px;
-  min-width: 12rem;
-}
-.advisor-enactments {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-}
-.advisor-legend {
-  display: flex;
-  gap: 1rem;
-  flex-wrap: wrap;
-  font-size: 11.5px;
-}
-.advisor-legend .advisor-cell {
-  width: 10px;
-  height: 10px;
-  margin-right: 4px;
-  vertical-align: middle;
-}
-.advisor-progress {
-  margin-top: 0.6rem;
-}
-.advisor-bar {
-  height: 8px;
-  border-radius: 4px;
-  background: var(--surface-sunken);
-  overflow: hidden;
-  margin: 0.3rem 0;
-}
-.advisor-bar-thin { height: 4px; }
-.advisor-bar-fill {
-  height: 100%;
-  background: var(--pos);
-}
-.advisor-bar-warn { background: var(--warn); }
-.advisor-concluded, .advisor-queue {
-  padding-left: 1.2rem;
-}
-.advisor-concluded li, .advisor-queue li {
-  margin: 0.3rem 0;
-}
-.advisor-rollup td.advisor-rollup-bar { min-width: 120px; }
 
 /* ---- the module frame's card grid (2026-09-22) ----
    `.cards-wide` is a single `minmax(0, 1fr)` column, which is why every surface here is a
@@ -13019,7 +12912,7 @@ svg.vol-curve text {
   gap: 0.15rem;
   white-space: nowrap;
 }
-/* Where the performance tab points to the changes tab for its advised arms. */
+/* Where the performance tab says each arm's card is on its own page. */
 .pf-pointer {
   margin: 0;
   font-size: 0.85rem;

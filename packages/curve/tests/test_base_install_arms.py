@@ -23,16 +23,14 @@ def _registry(config: dict) -> dict:
 def test_the_shipped_example_runs_no_arm_because_the_module_is_retired():
     """curve is retired (2026-11-01): every arm ships off, each with a `_retired` note."""
     config = _example()
-    arms, advised = paper_loop.session_books(config, "2026-10-05")
-    assert arms == [] and advised == {}
+    assert paper_loop.session_books(config, "2026-10-05") == []
     assert _registry(config)["control"]["_retired"] == "2026-11-01"
 
 
 def test_reinstating_control_alone_runs_only_control():
     config = _example()
     _registry(config)["control"]["enabled"] = True
-    arms, advised = paper_loop.session_books(config, "2026-10-05")
-    assert arms == ["control"] and advised == {}
+    assert paper_loop.session_books(config, "2026-10-05") == ["control"]
 
 
 def test_an_arm_the_config_predates_stays_off():
@@ -43,12 +41,12 @@ def test_an_arm_the_config_predates_stays_off():
     for arm in ("noflip", "hook", "near"):
         registry[arm]["enabled"] = True
     del registry["near"]
-    arms, _ = paper_loop.session_books(config, "2026-10-30")
+    arms = paper_loop.session_books(config, "2026-10-30")
     assert arms == ["noflip", "hook"]  # control ships off (retired), so it is not among them
 
 
 def test_control_with_no_block_still_runs():
     config = _example()
     del _registry(config)["control"]
-    arms, _ = paper_loop.session_books(config, "2026-10-30")
+    arms = paper_loop.session_books(config, "2026-10-30")
     assert arms == ["control"]

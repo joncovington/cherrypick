@@ -538,10 +538,8 @@ _ADDED_TRADE_COLUMNS = {
     # reason. Stamped 'book' on every pre-existing row the ONE time this column is added (see
     # _migrate below); the SQL default handles every row inserted after.
     "era": "TEXT DEFAULT 'sample'",
-    # The advisor experiment an advised profile's row was entered under (2026-09-16): the
-    # synthetic advised def carries it (paper_loop._advice_profiles) and the fill row copies it.
-    # Through 09-16 the tag was `advised:<base>` and every experiment on that base reused it, so
-    # this is what splits those rows apart; since 09-17 the tag names the experiment itself.
+    # The advisor experiment a past `advised:` row was entered under (2026-09-16 to 2026-11-13).
+    # History only: nothing writes it since the advisor's experiment loop was removed.
     "experiment_id": "TEXT",
     # Per-side wing widths (2026-10-20, `equalize_credit`): the put wing and the
     # call wing sized independently so the two side credits can be balanced -- delta still pins

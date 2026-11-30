@@ -132,12 +132,3 @@ class TestUndeclared:
         said = []
         assert config.undeclared({}, ("control", "near"), label="curve", means="x", log=said.append) == []
         assert said == []
-
-
-def test_the_base_alias_list_matches_the_one_core_advice_has_always_used():
-    """`core.advice._legacy_base` is the mechanism this generalises; if the two lists diverge, a
-    decision written under one spelling stops being readable under the other."""
-    from cherrypick.core import advice
-
-    for key in config.BASE_ARM_KEYS:
-        assert advice._legacy_base({key: "sentinel"}) == "sentinel", f"{key} not honoured by core.advice"

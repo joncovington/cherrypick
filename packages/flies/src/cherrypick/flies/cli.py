@@ -764,20 +764,17 @@ def cmd_close_or_hold(args) -> int:
 
 
 def regime_cuts_dir() -> str:
-    """Where the artifact lands: beside advice_active.json, resolved the way paper_loop resolves it."""
+    """Where the artifact lands: the paper data directory, resolved the way paper_loop resolves it."""
     from cherrypick.flies import paper_loop
 
     return paper_loop._paper_data_dir()
 
 
 def _gate_replay_scope(config: dict) -> dict:
-    """What the artifact's `gate_replay` replays, read off what the config itself declares: the
-    advisor's base arm, and the window choices of the `entry_windows` advice bound -- never a
-    second hand-kept list of them."""
-    advice = config.get("advice") or {}
-    base = _cfg.first_present(advice, *_cfg.BASE_ARM_KEYS) or "control"
-    rule = (advice.get("bounds") or {}).get("entry_windows") or {}
-    return {"replay_arm": base, "replay_windows": list(rule.get("choices") or [])}
+    """What the artifact's `gate_replay` replays: control, with no entry-window choices. The
+    choices came from the advisor's `entry_windows` bound, which went with its experiment loop, so
+    a config's leftover `advice` block is never read."""
+    return {"replay_arm": "control", "replay_windows": []}
 
 
 def cmd_regime_cuts(args) -> int:

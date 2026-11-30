@@ -1,4 +1,4 @@
-"""Per-arm verdicts, the execution gate, the exposure flag, and the advised overlay."""
+"""Per-arm verdicts, the execution gate and the exposure flag."""
 
 from datetime import datetime
 
@@ -80,18 +80,16 @@ def test_execution_gate():
     assert management.execution_gate(wide, _params(), now=NOW) == "spread_too_wide"
 
 
-def test_effective_params_advised_overlay_and_control_untouched(config):
-    advised = {**POSITION, "arm": "advised:control", "advice_params": '{"tv_managed_exit": true}'}
-    params = management.effective_params(advised, config)
+def test_the_tv_exit_is_an_arm_setting_and_a_past_advised_stamp_no_longer_overlays(config):
+    """A past `advised:` row's `advice_params` is history: its params are its own arm's config. The
+    tv-exit override is set in an arm's block."""
+    stamped = {**POSITION, "arm": "advised:control", "advice_params": '{"tv_managed_exit": true}'}
+    assert management.effective_params(stamped, config)["tv_managed_exit"] is False
+    config["arms"]["control"]["tv_managed_exit"] = True
+    params = management.effective_params(POSITION, config)
     assert params["tv_managed_exit"] is True
-    assert params["arm"] == "advised:control"
-    control = management.effective_params(POSITION, config)
-    assert control["tv_managed_exit"] is False
-    # The advised row still resolves through the base arm's control rules -- the tv-exit override
-    # is a param, not a arm fork.
-    d = management.evaluate(advised, params, now=NOW, short_tv=0.08, spot=70.0)
-    assert d.action == "close_all"
-    assert d.reason == "tv_exhausted"
+    d = management.evaluate(POSITION, params, now=NOW, short_tv=0.08, spot=70.0)
+    assert (d.action, d.reason) == ("close_all", "tv_exhausted")
 
 
 def test_a_penny_wide_leg_is_not_too_wide_to_close():
@@ -123,55 +121,6 @@ def test_the_two_readings_are_judged_per_leg_not_as_separate_maxima():
         ],
     }
     assert management.execution_gate(snap, _params(), now=NOW) is None
-
-
-def test_frozen_params_govern_an_open_advised_position_after_the_artifact_expires(config):
-    """The exit-continuity rule, pinned (2026-09-12): an expired artifact admits no new entry,
-    but the params frozen on an open advised row govern its exits until it closes."""
-    from cherrypick.core import advice as core_advice
-
-    bounds = {"tv_managed_exit": {"choices": [True, False]}}
-    expired = {
-        "module": "pmcc",
-        "session": "2026-09-11",
-        "expires_at": "2026-09-11T23:59:59-04:00",
-        "proposals": [{"param": "tv_managed_exit", "value": True, "rationale": "r"}],
-    }
-    assert core_advice.validate(expired, bounds, "2026-09-11")["ok"] is False
-
-    advised = {**POSITION, "arm": "advised:control", "advice_params": '{"tv_managed_exit": true}'}
-    assert management.effective_params(advised, config)["tv_managed_exit"] is True
-
-
-def test_effective_params_resolve_an_experiment_tag_to_the_configured_base(config):
-    """An `advised:<experiment>` row (2026-09-17) shadows `advice.base_book`, its frozen overlay on
-    top; the legacy `advised:control` row keeps reading its base off the tag."""
-    config["arms"]["control"]["tv_close_threshold"] = 0.12
-    row = {**POSITION, "arm": "advised:tv-exit", "advice_params": '{"tv_managed_exit": true}'}
-    params = management.effective_params(row, config)
-    assert params["base_book"] == "control"
-    assert params["tv_close_threshold"] == 0.12  # the base arm's own block, not the defaults
-    assert params["tv_managed_exit"] is True
-    assert params["arm"] == "advised:tv-exit"
-    # The retired pre-redesign tags still name their base through the config's arms keys.
-    config["arms"]["keltner"] = {"tv_close_threshold": 0.30}
-    old = management.effective_params({**POSITION, "arm": "advised:keltner", "advice_params": "{}"}, config)
-    assert old["base_book"] == "keltner" and old["tv_close_threshold"] == 0.30
-
-
-def test_a_row_stamped_with_its_base_wins_over_the_configured_fallback(config):
-    """Shown to fail without the stamp (2026-09-17): after the session's decision file is gone,
-    a twin of a non-default base fell back to `advice.base_book`. The row's `advice_base` wins."""
-    config["arms"]["control"]["tv_close_threshold"] = 0.12
-    config["arms"]["keltner"] = {"tv_close_threshold": 0.30}
-    config["advice"] = {"base_book": "control"}
-    row = {**POSITION, "arm": "advised:tv-exit", "advice_params": "{}", "advice_base": "keltner"}
-    params = management.effective_params(row, config)
-    assert params["base_book"] == "keltner" and params["tv_close_threshold"] == 0.30
-    bare = management.effective_params(
-        {**POSITION, "arm": "advised:tv-exit", "advice_params": "{}", "advice_base": None}, config
-    )
-    assert bare["base_book"] == "control", "no stamp: the config fallback, as before"
 
 
 def test_wind_down_closes_a_weekly_position_before_expiry_and_waits_for_a_mark():

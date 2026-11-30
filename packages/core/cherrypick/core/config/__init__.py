@@ -3,10 +3,9 @@
 `core.home.load_module_config` finds the file and hands back a dict. This is the layer above it:
 which key in that dict holds what, given that the same setting is spelled differently per module.
 
-The suite already had exactly one of these, hand-rolled for one field —
-``cherrypick.core.advice._legacy_base``, which tries ``base_arm``/``base_profile``/``base_book``/
-``base_prefix`` in turn — plus two more copies of the same list in TypeScript, in a different
-order. This generalises that one mechanism rather than inventing a second.
+It began as one hand-rolled lookup for one field (the advised arm's base, tried as ``base_arm``,
+``base_profile``, ``base_book`` and ``base_prefix`` in turn) and generalises it rather than inventing a
+second.
 
 **The reason it exists is the failure mode, not the tidiness.** Every config read in the suite is
 of the form ``cfg.get("books", {})`` or ``.get("arms") or {}`` or ``.get("base_book") or
@@ -37,9 +36,9 @@ from typing import Any
 # there is no migration for it, so an accepted spelling is never withdrawn.
 ARM_REGISTRY_KEYS: tuple[str, ...] = ("arms", "books", "profiles")
 
-# Which arm an experiment's advised twin is measured against. Canonical first; the order matters
-# only in the impossible case of a config declaring two of them, and first-wins is what
-# `core.advice._legacy_base` has always done.
+# Which arm an experiment's advised twin was measured against, as old decisions and configs spell
+# it. Canonical first; the order matters only in the impossible case of a config declaring two of
+# them, and the first wins.
 BASE_ARM_KEYS: tuple[str, ...] = ("base_arm", "base_profile", "base_book", "base_prefix")
 
 # The qualification rule's session bar, and the reading field it is checked against. Both were

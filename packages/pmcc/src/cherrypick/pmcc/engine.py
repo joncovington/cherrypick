@@ -16,7 +16,6 @@ either.
 
 from __future__ import annotations
 
-from cherrypick.core import advice as _core_advice
 from cherrypick.core import config as _cfg
 from cherrypick.core import fees as _fees
 from cherrypick.core import settlement as _settlement
@@ -174,21 +173,9 @@ def ex_date_in_span(config: dict, symbol: str, start_day: str, end_day: str) -> 
     return _settlement.ex_date_in_span(config, symbol=symbol, start_day=start_day, end_day=end_day)
 
 
-def base_book(arm: str, *, config: dict | None = None, decision: dict | None = None) -> str:
-    """The arm whose rules an advised twin runs under (`core.advice.base_for`): the decision's
-    admitted entry for this tag, else the tag's tail when it is a base arm (`engine.ARMS` or a declared arm), else the
-    configured `advice.base_book` under any accepted spelling (default `control`)."""
-    return _core_advice.base_for(
-        arm,
-        decision=decision,
-        is_base_arm=lambda tail: tail in ARMS or tail in _cfg.registry(config, label="pmcc"),
-        advice_config=(config or {}).get("advice") or {},
-    )
-
-
 def merged_params(config: dict, arm: str) -> dict:
     """`defaults`, then the arm's own rules (`ARM_RULES`), then its config block — the flies
-    `merged_params` shape, so an advised arm resolves through the same path as every other."""
+    `merged_params` shape."""
     params = {
         **(config.get("defaults") or {}),
         **ARM_RULES.get(arm, {}),

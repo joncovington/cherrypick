@@ -539,9 +539,7 @@ def test_the_settled_net_breaker_reads_the_live_ledger(conn, live_config):
     from cherrypick.bwb import book as bookmod
 
     assert not live_loop.daily_loss_tripped(conn, DAY, 500)
-    bookmod.enter_position(
-        conn, _plan(), live_config, "control", entry_session="2026-09-10", advice_params=None
-    )
+    bookmod.enter_position(conn, _plan(), live_config, "control", entry_session="2026-09-10")
     db.save_position(
         conn,
         {
@@ -728,7 +726,6 @@ def test_a_pending_addon_is_not_re_fired_and_only_one_addon_is_placed_per_tick(
         cfg,
         "delta",
         entry_session="2026-09-15",
-        advice_params=None,
         position_id_override="SPX:delta:2026-09-15:1",
         extra={"armed_at": "2026-09-15T14:00:00", "entry_fill_status": "filled"},
     )
@@ -880,7 +877,7 @@ def test_a_paper_tick_still_records_the_addon_the_instant_the_credit_is_met(
     from cherrypick.bwb import paper_loop as pl
 
     conn = db.connect(db.default_db_path())
-    bookmod.enter_position(conn, _plan(), config, "delta", entry_session=DAY, advice_params=None)
+    bookmod.enter_position(conn, _plan(), config, "delta", entry_session=DAY)
     pid = "SPX:delta:2026-09-16"
     db.save_position(conn, {"position_id": pid, "armed_at": "t", "arm_reason": "delta_trigger_met"})
     _fire_ready(monkeypatch)
@@ -924,7 +921,7 @@ def test_expected_legs_count_a_filled_position_and_never_a_pending_or_cancelled_
     from cherrypick.bwb import book as bookmod
 
     pid = "SPX:control:2026-09-16"
-    bookmod.enter_position(conn, _plan(), live_config, "control", entry_session=DAY, advice_params=None)
+    bookmod.enter_position(conn, _plan(), live_config, "control", entry_session=DAY)
     db.save_position(conn, {"position_id": pid, "status": "open"})
     got = live_loop.expected_legs(live_config, conn)
     net = {}
@@ -952,7 +949,7 @@ def test_overdue_settlement_names_an_expiry_already_past_and_a_stale_pending_ent
     from cherrypick.bwb import book as bookmod
 
     pid = "SPX:control:2026-09-16"
-    bookmod.enter_position(conn, _plan(), live_config, "control", entry_session=DAY, advice_params=None)
+    bookmod.enter_position(conn, _plan(), live_config, "control", entry_session=DAY)
     db.save_position(conn, {"position_id": pid, "status": "open"})
     assert live_loop.overdue_settlement(conn, EXP) == []  # expiry day itself: not yet overdue
     assert live_loop.overdue_settlement(conn, "2026-09-21") == [
@@ -969,7 +966,7 @@ def test_settle_overdue_settles_a_past_expiry_at_that_days_official_close(conn, 
     from cherrypick.bwb import book as bookmod
 
     pid = "SPX:control:2026-09-16"
-    bookmod.enter_position(conn, _plan(), live_config, "control", entry_session=DAY, advice_params=None)
+    bookmod.enter_position(conn, _plan(), live_config, "control", entry_session=DAY)
     db.save_position(conn, {"position_id": pid, "status": "open"})
     asked = []
 

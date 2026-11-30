@@ -131,6 +131,6 @@ Two pages render their empty state on the demo home:
 - System environment, which reads the machine it runs on (host name, interpreter, the checkout's git
   state). A home has nothing that could stand in for that.
 
-Advisor, Backtest and the retired modules (flies, curve, PMCC, BWB) are off by design, which is why
+Backtest and the retired modules (flies, curve, PMCC, BWB) are off by design, which is why
 Reports, end of day and Compare list them as absent. The income lists do not carry the fair-value
 columns, so a row there reads "no fair value" beside a fair-value tab that has a value.

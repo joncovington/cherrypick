@@ -1,8 +1,5 @@
-"""The paper loop's late-settlement query runs against this module's real ledger tables, and the
-advised-arm map is the shared one. A table prefix that does not match the schema fails here, not in
+"""The paper loop's late-settlement query runs against this module's real ledger tables. A table prefix that does not match the schema fails here, not in
 a live session the day a leg is first overdue."""
-
-from cherrypick.core import advice
 
 from cherrypick.pmcc import db, paper_loop
 
@@ -29,7 +26,3 @@ def test_overdue_legs_runs_against_the_real_schema_and_finds_a_late_leg(tmp_path
         ("1", "short", "2026-11-13")
     ]
     assert paper_loop._overdue_legs(conn, "2026-11-13") == []  # expires that day: not overdue
-
-
-def test_advised_entries_is_the_shared_helper():
-    assert paper_loop.advised_entries is advice.advised_entries

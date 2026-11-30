@@ -1,8 +1,7 @@
 """Wires engine decisions to the paper ledger: entries, traded closes, and settlement.
 
 Single arm (`control`) since the 2026-08-23 redesign — no more roll, no more keltner entry gate,
-no more multi-arm fill pairing — plus its `advised:<experiment>` synthetic twins (one per advisor
-experiment since 2026-09-17; a single `advised:control` before).
+no more multi-arm fill pairing.
 Since 2026-08-23 the arm runs two symbols (TQQQ, physical; XSP, cash) rather than one; the
 settlement-style branch below is what keeps their bookkeeping correctly diverging.
 
@@ -20,7 +19,6 @@ from __future__ import annotations
 import json
 import time
 
-from cherrypick.core import advice as _core_advice
 from cherrypick.core import spreadbook as _spreadbook
 
 from cherrypick.pmcc import analytics, clock, db, engine, management
@@ -37,15 +35,9 @@ def enter_position(
     arm: str,
     *,
     entry_session: str,
-    advice_params: dict | None,
-    experiment_id: str | dict | None = None,
 ) -> dict | None:
     """Open one arm's position from a plan. Idempotent per position_id: a arm that already holds
-    the day's position is skipped, so a tick retry cannot double-enter.
-
-    `experiment_id` is the session decision (the row's stamp resolved by its tag through
-    `cherrypick.core.advice.stamp_for`, so each advised arm carries its own experiment) or, for a
-    caller that already resolved it, the id itself."""
+    the day's position is skipped, so a tick retry cannot double-enter."""
     pid = position_id(plan["symbol"], arm, entry_session)
     if conn.execute("SELECT 1 FROM pmcc_positions WHERE position_id = ?", (pid,)).fetchone():
         return None
@@ -97,15 +89,6 @@ def enter_position(
             "keltner_distance_atr": None,
             "keltner_bounce_atr": None,
             "keltner_prev_close_gap": None,
-            "advice_params": (
-                json.dumps(advice_params) if (advice_params and arm.startswith("advised:")) else None
-            ),
-            "experiment_id": _core_advice.stamp_for(arm, experiment_id),
-            "advice_base": (
-                engine.base_book(arm, decision=experiment_id if isinstance(experiment_id, dict) else None)
-                if _core_advice.is_advised(arm)
-                else None
-            ),
             "status": "open",
             "fees": cost["total"],
             "era": analytics.CURRENT_ERA,
@@ -296,8 +279,7 @@ def roll_short_leg(
 ) -> dict:
     """The roll ticket: buy back `old_leg` at `buyback`'s mid, sell `plan["leg"]` at its mid. The
     old leg closes `rolled`; the new one takes the next `short_call_<n>` role. The position row keeps
-    `short_strike`/`short_expiration`/`roll_count` current, which the advisor's fact pack and the
-    notifier read; the `roll_short` event carries the detail the console's history reader parses."""
+    `short_strike`/`short_expiration`/`roll_count` current, which the notifier reads; the `roll_short` event carries the detail the console's history reader parses."""
     now = clock.now_iso()
     quantity = int(position.get("quantity") or 1)
     new = plan["leg"]

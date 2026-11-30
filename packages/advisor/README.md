@@ -1,66 +1,46 @@
 # cherrypick-advisor
 
-The deterministic half of the suite's AI advisor: fact packs in, bounded paper experiments out.
+The deterministic half of the advisor's variants: a model proposes variants of one saved automation,
+and the backtest replays and judges them.
 
-**Status:** the advisor proposes variants of one saved automation (`variant-brief`,
-`variant-admit`), `scripts/advisor_variants.py` asks the model for them, and the backtest replays
-them (`variant_replay.py`). The
-paper-experiment loop described below is paused and superseded: new experiments are admitted `queued`, nothing new is activated, and running ones finish.
-See [CLAUDE.md](CLAUDE.md).
+From an automation's Builder page, **Suggest variants** queues two research-queue rows. The first runs
+`scripts/advisor_variants.py`, which gathers the inputs, has this package build a sealed **brief**
+(`variant-brief`), hands it to the model with no tools, and has this package turn the reply into a
+write-once **batch** (`variant-admit`). The second runs the backtest's `variant_replay.py`, which
+replays each admitted variant beside the automation and scores it.
 
-After each close a scheduled script shows an AI model a **fact pack**: a deterministic,
-aggregate-only snapshot of what the paper arms did today (plus clearly labelled read-only live
-context). The model is asked what it notices and what it would change. That one deep run, at 17:00
-ET by default, designs experiments and passes verdicts. Light intraday checkpoints are still
-supported but none are scheduled by default; list their times in `advisor.checkpoints` to bring
-them back.
-
-This package builds those packs, validates every reply, and runs the resulting proposals as paper
-A/B experiments. It contains **no AI**: the model is invoked by `scripts/advisor_checkpoint.py` and
-`scripts/advisor_variants.py`, outside every package, so no suite package acquires an API key, a network dependency, or a reason to
-be imported by a loop.
+This package holds **no AI**: the model is called by `scripts/advisor_variants.py`, outside every
+package, so no suite package acquires an API key, a network dependency, or a reason to be imported by
+a loop.
 
 ## What it can and cannot do
 
 | | |
 |---|---|
-| **Can** | Read every module's paper data, and live data read-only for context |
-| **Can** | Issue a bounded, single-session, expiring advice artifact for the next paper session |
-| **Can** | Run any number of experiments per module concurrently (unlimited by default, capped via `max_experiments_per_module`), each its own `advised:<experiment-name>` arm beside the shared control |
-| **Can** | Propose anything at all — new arms, new strategies, whole new modules — as propose-only memos |
-| **Can** | Queue a backtest spec for packages/backtest to run over the design window only, when `advisor.backtest_proposals` is on (off by default); a result is at most a reason to propose a paper experiment |
-| **Cannot** | Touch a live account, in any way, ever |
-| **Cannot** | Write a module config, a risk profile, or a module's database |
-| **Cannot** | Widen a parameter past the bounds a human declared for it |
-| **Cannot** | Make advice stick: every artifact names one session and expires |
+| **Can** | Build a brief from an inputs document, by whitelist: no figure from any run reaches the model |
+| **Can** | Admit up to five variants as JSON merge patches over the automation, and refuse the rest with why |
+| **Can** | Keep ideas the automation's schema cannot express, as text for a person |
+| **Cannot** | Replay, score or judge a variant (the backtest's job) |
+| **Cannot** | Change a saved automation, a module config or any ledger |
+| **Cannot** | Open a database, a socket or a broker session |
 
 ## The pieces
 
 ```
-factpack.py     deterministic pack builder (light/deep); every foreign DB opened read-only
-proposals.py    raw-reply parse + taxonomy validation
-experiments.py  lifecycle: admit / cap / queue / activate / tune / expire, with a journal
-enact.py        next-session walk + core.advice.write per active experiment
-enactment.py    did each module's loop actually apply the artifact it was issued?
-verdicts.py     ledger readers -> group_by_tag -> calibration_reading -> qualify_readings
-settings.py     the governance knobs, read from the suite config's advisor block
-bounds.py       per-module advice bounds + enablement, read from deployed configs (read-only)
-store.py        advisor.db (SQLite WAL) and the one read-only opener for everyone else's data
+variants.py     the brief's whitelist, its seal, and the batch's admission
+reply.py        the JSON object in a model's reply
+paths.py        where batches live (core.advisorfiles)
 ```
 
 ## Quick start
 
 ```
-python -m cherrypick.advisor init-db
-python -m cherrypick.advisor factpack --slot deep       # writes ~/.cherrypick/data/advisor/packs/<session>-deep.json
-python -m cherrypick.advisor status
+python -m cherrypick.advisor variant-brief --inputs <inputs.json> --stamp YYMMDDHHMM
+python -m cherrypick.advisor variant-admit --automation A --stamp YYMMDDHHMM --raw <reply.txt>
 ```
 
-Nothing runs on a schedule until `advisor.enabled` is set in `~/.cherrypick/config.json` and the
-machine has the `claude` capability (Claude Code, recorded by `run.py capabilities`). No module
-accepts advice until a human turns on an `advice` block in that module's own config
-(`~/.cherrypick/config/<module>.json`). All of these are off by default, and the console hides the
-advisor while it is off.
+The model named by `advisor.deep_model` in `~/.cherrypick/config.json` answers, on a machine with
+the `claude` capability (Claude Code, recorded by `run.py capabilities`).
 
 See [CLAUDE.md](CLAUDE.md) for the operating contract and the guardrails that are enforced by tests
 rather than prose.

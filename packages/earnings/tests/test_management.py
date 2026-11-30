@@ -145,29 +145,11 @@ def test_the_pead_gate_can_be_turned_off_per_strategy():
     assert evaluate(trade(), snapshot(6.00), first=True, config=config).action == "hold"
 
 
-def test_a_twin_can_carry_a_first_morning_loser_through_its_own_stamped_param():
-    """`pead-gate-off`: `<strategy>.close_losers_first_morning` rides on the twin's row like any
-    advised param, lands in the management policy rather than the strategy block, and leaves the
-    control (and any other strategy) on the suite's policy."""
-    twin = {**trade(), "advice_params": json.dumps({"close_losers_first_morning": False})}
-    assert evaluate(twin, snapshot(6.00), first=True).action == "hold"
-    assert evaluate(trade(), snapshot(6.00), first=True).reason == "pead_loser"
-    other = {**trade("iron_condor"), "advice_params": json.dumps({"close_losers_first_morning": False})}
-    assert evaluate(other, snapshot(6.00), first=True).action == "hold"
-    cfg = management.effective_config(twin, CONFIG)
-    assert "close_losers_first_morning" not in cfg["strategies"]["iron_fly"]
-    assert cfg["management"]["iron_fly"] == {"close_losers_first_morning": False}
-    assert "iron_condor" not in cfg["management"]
-
-
-def test_a_twin_still_carries_its_other_params_beside_the_policy_one():
-    twin = {
-        **trade(),
-        "advice_params": json.dumps({"profit_target_pct": 0.4, "close_losers_first_morning": False}),
-    }
-    cfg = management.effective_config(twin, CONFIG)
-    assert cfg["strategies"]["iron_fly"]["profit_target_pct"] == 0.4
-    assert cfg["management"]["iron_fly"]["close_losers_first_morning"] is False
+def test_a_rows_old_advice_stamp_no_longer_changes_its_management():
+    """A past advised twin's `advice_params` is history: management reads the config alone, so a
+    row stamped with the gate off is closed by the first-morning rule like any other."""
+    stamped = {**trade(), "advice_params": json.dumps({"close_losers_first_morning": False})}
+    assert evaluate(stamped, snapshot(6.00), first=True).reason == "pead_loser"
 
 
 def test_first_check_pending_is_spent_only_by_an_ungated_decision_in_the_exec_window():

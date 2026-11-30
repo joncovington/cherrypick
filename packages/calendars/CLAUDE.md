@@ -1,7 +1,7 @@
 # cherrypick-calendars
 
 **Retired 2026-11-21; off by default.** Research item 38, the module's own rule at real quotes, failed
-every arm. Both books, the Friday entry and `advice` are off in the example config; positions opened
+every arm. Both books and the Friday entry are off in the example config; positions opened
 before the switch run to their own exits. To reinstate: set `modules.calendars.enabled` to true in the
 suite config and `enabled` to true on the book or books you want in `calendars.json` (and
 `friday_entry.enabled` for the Friday regime), then restart `calendars-paper`.
@@ -42,11 +42,10 @@ strikes, mids and modelled costs — so any divergence is exit policy and nothin
 - **`path`** (permissive superset, MEIC's `open` precedent): never closes; shorts run to Friday
   settlement, longs ride the weekend and sell on their Monday expiration morning. Its job is the
   recorded per-tick mark path (`dc_marks`) everything else derives from.
-- **`advised:<experiment name>`** (paper, off by default): mechanism in `packages/core/CLAUDE.md`;
-  required here because this module has exits. The session's advice decision is recorded BEFORE the
-  ex-dividend gate, so the advisor scores a refused week as advice that governed nothing. Open arms keep
-  being marked, managed and settled under the params frozen on their own rows, whatever today's decision
-  says.
+- **Past `advised:<experiment name>` rows** (the advisor's paper books, to 2026-10-12) are history:
+  each keeps its own arm, never pools into the book it shadowed, and reads its base arm's config
+  (`engine.base_book`, the last segment) without its frozen `advice_params`. A config's leftover
+  `advice` block is ignored.
 
 **`control` and `path` differ in short AND long handling at once — a deliberate exemption** from
 the one-variable rule. Single-variable questions are answered by the read-side grid. Do not "fix" it
@@ -108,7 +107,7 @@ ex-date falls in `[entry_session, back_expiration]` — the full span, because F
 ride the weekend. Dates live in config's `dividends` block, declared from the issuer's schedule and
 **refreshed annually by hand**: they cannot be computed and cannot be fetched (no network on a loop
 path). A week past `declared_through` refuses too (`dividend_calendar_lapsed`) — a missing table and
-"no dividend" must never look alike. The session's advice decision is recorded BEFORE this gate.
+"no dividend" must never look alike.
 **The skips bias the sample deliberately**: ~four weeks a year, exactly the quarterly-expiration
 weeks, so the policy table covers ordinary weeks only.
 
@@ -174,7 +173,7 @@ as "no live path" because it is not in the orchestrator's `config.LIVE_PATH_MODU
 | `src/cherrypick/calendars/clock.py` | ET clock + week anchors, holiday shifts, structure tags. Pure. |
 | `src/cherrypick/calendars/engine.py` | EM targeting, strike **intersection**, structure math, settlement decomposition, fee stack. Pure. |
 | `src/cherrypick/calendars/provider.py` | snapshots from the stream cache, read-only, refuses rather than guesses. |
-| `src/cherrypick/calendars/management.py` | per-book verdicts + execution gate + advised-params choke point. Pure. |
+| `src/cherrypick/calendars/management.py` | per-book verdicts + execution gate + the params choke point. Pure. |
 | `src/cherrypick/calendars/book.py` | decisions → ledger rows: entries, closes, settlement, share disposal. |
 | `src/cherrypick/calendars/paper_loop.py` | mark, manage, enter on the entry day, settle at the bell. |
 | `src/cherrypick/calendars/exit_policies.py` | the read-side derivation and its validation — the module's point. |
@@ -196,8 +195,7 @@ the example is the design document — read its `_note` keys first.
 - **Deterministic decision path**: `engine.py` and `management.py` are pure over pre-fetched
   snapshots — a policy table is only worth its reproducibility.
 - **Orchestrator couplings — don't change silently:** the paper DB path
-  (`~/.cherrypick/data/calendars/paper_trades.db`, also load-bearing for review and the advisor fact
-  pack) and its `dc_week` schema, read through `cherrypick.core.ledgers` (coverage enforced by the
+  (`~/.cherrypick/data/calendars/paper_trades.db`, also load-bearing for review) and its `dc_week` schema, read through `cherrypick.core.ledgers` (coverage enforced by the
   orchestrator's schema-coverage test).
 - **The console's `/calendars` page must not re-implement `exit_policies` or `clock.week_plan`**; it
   calls `cli.py`'s `policies` and `status` as a subprocess. A second derivation could drift exactly

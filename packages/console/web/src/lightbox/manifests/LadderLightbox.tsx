@@ -104,7 +104,7 @@ function LadderFrame({ slide }: { slide: string }) {
           <div className="pf-layout">
             <LadderEquityCard equity={equity.data} order={armOptions} arm={arm} />
           </div>
-          <PerformanceSlide module="ladder" pairs={false} armCards={false} arm={arm} />
+          <PerformanceSlide module="ladder" armCards={false} arm={arm} />
         </>
       ),
     },

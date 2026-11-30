@@ -82,10 +82,10 @@ describe("the module digits", () => {
   });
 
   it("a chord to a hidden page does nothing", () => {
-    const features = { ok: true as const, capabilities: {}, modules: {}, services: {}, features: { advisor: false } };
+    const features = { ok: true as const, capabilities: {}, modules: {}, services: { "gex-recorder": false }, features: {} };
     const first = press(IDLE, "g");
-    expect(press(first.state, "a", { now: 1100, features }).action).toBeNull();
-    expect(press(first.state, "a", { now: 1100 }).action).toEqual({ kind: "navigate", to: "/advisor" });
+    expect(press(first.state, "g", { now: 1100, features }).action).toBeNull();
+    expect(press(first.state, "g", { now: 1100 }).action).toEqual({ kind: "navigate", to: "/gex" });
   });
 
   it("g u reaches Automations' Builder tab, and does nothing while automations is off", () => {

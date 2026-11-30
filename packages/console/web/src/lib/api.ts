@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { normalizeAdvisorPayload } from "./advisorShape";
 import type {
   ProfileBarsPayload,
   ArmCostsPayload,
@@ -76,7 +75,6 @@ import type {
   TtWatchlistPayload,
   TtWatchlistRow,
   ReviewPayload,
-  AdvisorPayload,
   MorningPayload,
   TechnicalsChartPayload,
   TechnicalsWatchlist,
@@ -453,28 +451,6 @@ export function useSetupsWatchlist() {
     // Written once a session by the report job, with the chart files.
     refetchInterval: 300_000,
   });
-}
-
-export function useAdvisor(session?: string) {
-  return useQuery<AdvisorPayload>({
-    queryKey: ["advisor", session ?? "latest"],
-    // Normalised at the boundary: a freshly built page can meet the previous build's API until
-    // the supervisor restarts the server (`lib/advisorShape.ts`).
-    queryFn: async () => normalizeAdvisorPayload(await getJson<unknown>(`/api/advisor${session ? `?session=${session}` : ""}`)),
-    // Four checkpoints a day and one nightly enact — a minute is already far finer than the data.
-    refetchInterval: 60_000,
-  });
-}
-
-// Both actions carry an empty JSON body they have no use for: the mutating-surface guard in
-// security.ts requires `content-type: application/json` on every POST, and mutateJson only sets
-// that header when there is a body to send.
-export async function killAdvisorExperiment(id: string): Promise<AdvisorPayload> {
-  return mutateJson<AdvisorPayload>(`/api/advisor/experiments/${encodeURIComponent(id)}/kill`, "POST", {});
-}
-
-export async function dismissAdvisorProposal(id: number): Promise<AdvisorPayload> {
-  return mutateJson<AdvisorPayload>(`/api/advisor/proposals/${String(id)}/dismiss`, "POST", {});
 }
 
 export interface MeicTradeQuery extends DateRangeQuery {
@@ -1131,7 +1107,6 @@ export type {
   ModulePerformanceGroup,
   ExitReasonRow,
   HeldBackRow,
-  AdvisedPair,
   MeasurementBreak,
   ExcursionPosition,
   ExcursionsDistribution,
@@ -1242,7 +1217,7 @@ export function useModuleAnalysis(
   });
 }
 
-/** One module's calibration reading, exit reasons, advised pairs and measurement breaks in one
+/** One module's calibration reading, exit reasons and measurement breaks in one
  * request (`GET /api/performance/:module`). `era="current"` (the default) bounds to the suite's own
  * data_epoch, matching every other era-scoped surface's default (`readers/meic.ts::CURRENT_ERA`,
  * ...); `era="ALL"` pools every session on file. */

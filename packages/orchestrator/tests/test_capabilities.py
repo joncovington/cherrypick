@@ -28,7 +28,6 @@ def _cfg(**capabilities):
             "earnings": {"enabled": True, "paper": {"entry_time": "15:45"}},
             "pmcc": {"enabled": False},
         },
-        "advisor": {"enabled": True},
         "review": {"narrative": True},
         "morning": {"narrative": True},
     }
@@ -45,7 +44,6 @@ def test_absent_capabilities_switch_off_everything_that_needs_one():
         "enabled": False,
         "missing": ["dolt"],
     }
-    assert cfgmod.advisor_settings(cfg)["enabled"] is False
     assert cfgmod.review_settings(cfg)["narrative"] is False
     assert cfgmod.morning_settings(cfg)["narrative"] is False
     assert cfgmod.technicals_settings(cfg)["enabled"] is False
@@ -54,12 +52,11 @@ def test_absent_capabilities_switch_off_everything_that_needs_one():
 def test_recorded_capabilities_let_each_feature_follow_its_own_switch():
     cfg = _cfg(claude=True, dolt=True)
     assert set(cfgmod.enabled_modules(cfg)) == {"meic", "earnings"}
-    assert cfgmod.advisor_settings(cfg)["enabled"] is True
     assert cfgmod.review_settings(cfg)["narrative"] is True
     assert cfgmod.technicals_settings(cfg)["enabled"] is True
     # A capability never switches a feature on by itself.
-    cfg["advisor"]["enabled"] = False
-    assert cfgmod.advisor_settings(cfg)["enabled"] is False
+    cfg["review"]["narrative"] = False
+    assert cfgmod.review_settings(cfg)["narrative"] is False
 
 
 def test_only_a_literal_true_counts():
@@ -70,10 +67,10 @@ def test_only_a_literal_true_counts():
 def test_each_capability_gates_only_its_own_features():
     cfg = _cfg(claude=True)  # no dolt
     assert "earnings" not in cfgmod.enabled_modules(cfg)
-    assert cfgmod.advisor_settings(cfg)["enabled"] is True
+    assert cfgmod.review_settings(cfg)["narrative"] is True
     cfg = _cfg(dolt=True)  # no claude
     assert "earnings" in cfgmod.enabled_modules(cfg)
-    assert cfgmod.advisor_settings(cfg)["enabled"] is False
+    assert cfgmod.review_settings(cfg)["narrative"] is False
 
 
 def test_the_scheduler_derives_no_dolt_or_ai_jobs_without_the_capabilities(tmp_path, monkeypatch):
@@ -143,19 +140,34 @@ def test_gated_features_is_the_one_view_the_console_reads():
     assert view["capabilities"] == {"claude": False, "dolt": True}
     assert view["modules"]["earnings"]["enabled"] is True
     assert view["modules"]["pmcc"] == {"configured": False, "enabled": False, "missing": []}
-    assert view["features"]["advisor"] is False
-    assert view["features"]["advisor_paused"] is False
     assert view["features"]["technicals"] is True
+    assert "advisor" not in view["features"] and "advisor_paused" not in view["features"]
 
 
-def test_gated_features_reports_the_advisor_pause_as_the_advisor_reads_it():
-    cfg = _cfg()
-    cfg["advisor"] = {"enabled": True, "paused": True}
-    assert caps.gated_features(cfg)["features"]["advisor_paused"] is True
-    cfg["advisor"]["paused"] = "yes"  # malformed still counts, failing safe
-    assert caps.gated_features(cfg)["features"]["advisor_paused"] is True
-    cfg["advisor"]["paused"] = False
-    assert caps.gated_features(cfg)["features"]["advisor_paused"] is False
+def test_the_advisor_block_is_its_model_name_and_an_old_one_still_loads():
+    """The advisor's one setting is the model a batch of variants asks. A config written for the
+    retired paper-experiment loop still carries its keys: they are ignored, never refused, and
+    derive no job."""
+    assert cfgmod.advisor_settings({}) == {"deep_model": "opus"}
+    old = {
+        "enabled": True,
+        "paused": True,
+        "checkpoints": {"midday": "12:30"},
+        "deep_at": "17:00",
+        "light_model": "sonnet",
+        "deep_model": "claude-test-2",
+        "timeout_seconds": 600,
+        "max_experiments_per_module": None,
+        "kill_on_verdict": True,
+        "experiment_sessions": 15,
+        "modules": {"meic": {"enabled": True}},
+    }
+    cfg = {**_cfg(claude=True, dolt=True), "advisor": old}
+    assert cfgmod.advisor_settings(cfg) == {"deep_model": "claude-test-2"}
+    jobs, errors = jobspec.derive_jobs(cfg, launcher="run.py", pythonw="pythonw", now=NOW, pipelines=False)
+    assert not errors, errors
+    assert not [j.id for j in jobs if j.id.startswith("advisor")]
+    assert caps.gated_features(cfg)["ok"] is True
 
 
 def test_gated_features_names_each_readable_live_switch(monkeypatch, tmp_path):

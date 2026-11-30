@@ -87,7 +87,7 @@ Then, inside Claude Code, pick a track:
 
 **Paper trading (recommended first)** — no capital, no live orders, runs every enabled arm side by side. In the normal setup there is nothing to start: the orchestrator's supervisor runs the paper loop as its `meic-paper` job, evaluating every configured symbol every 60 seconds during market hours (`modules.meic.paper.tick_interval_seconds`). Without the supervisor — a bare checkout — keep the loop going in a terminal with `python -m cherrypick.meic.paper_loop`, or wire a cron job to `python -m cherrypick.meic.paper_loop --once` every minute. `/paper-start` starts nothing itself: it checks the streamer, the console and that the supervisor's `meic-paper` job is listed.
 
-On a base install the paper loop runs one arm, `control`. Any other arm is this machine's own configuration in `~/.cherrypick/config/meic.risk.json` (see [Risk presets](#risk-presets)). The AI advisor's `advised:<name>` books also need Claude Code and `advisor.enabled` in the suite config; both are off on a base install.
+On a base install the paper loop runs one arm, `control`. Any other arm is this machine's own configuration in `~/.cherrypick/config/meic.risk.json` (see [Risk presets](#risk-presets)).
 
 **Live trading (experimental, off by default, at your own risk)** — the deterministic live loop, armed one day at a time. Set `enable_live_trading`, `live.symbol` and `live.gate0_confirmed` in `~/.cherrypick/config/meic.json`, then, from the repo root:
 
@@ -133,7 +133,7 @@ for the exact couplings.
 
 ## Design highlights
 
-- **Parallel-shadow paper trading** — every trading day, `control` and every active AI-advisor experiment (each its own `advised:<name>` book, any number running at once) are evaluated deterministically against the *same* live-quote snapshot per symbol, each as its own virtual account. Advised books need Claude Code and `advisor.enabled`, both off on a base install. No capital, no live orders, apples-to-apples stream comparison. Recorded sessions can be replayed through the same engine (`python -m cherrypick.meic.replay`, over the gex recorder's quote history from 2026-10-13). See [docs/paper-trading.md](docs/paper-trading.md) and [docs/paper-experiments.md](docs/paper-experiments.md).
+- **Parallel-shadow paper trading** — every trading day, every enabled arm is evaluated deterministically against the *same* live-quote snapshot per symbol, each as its own virtual account. No capital, no live orders, apples-to-apples stream comparison. Recorded sessions can be replayed through the same engine (`python -m cherrypick.meic.replay`, over the gex recorder's quote history from 2026-10-13). See [docs/paper-trading.md](docs/paper-trading.md) and [docs/paper-experiments.md](docs/paper-experiments.md).
 - **Corrected MEIC exit rules** — iron condors have exactly three exits: a per-side software stop (switched off in the shipped paper `control` arm, which holds to settlement or force-close), a time-based force-close **before the bell for non-cash-settled symbols only** (QQQ/IWM/equities — avoids physical assignment), and **left-to-expire cash settlement for cash-settled symbols** (SPX/XSP). There is **no profit-target exit** — that was removed as it isn't part of MEIC. Event days (FOMC, triple-witching, quarterly) still force-close everything as risk overrides.
 - **One read surface, both books** — the console tags every row with the mode it came from, so paper and live can never be confused for one another.
 - **Realistic fee modelling** — the paper engine charges tastytrade's exact broad-based-index-options fee schedule per leg (commission, clearing, ORF, per-symbol exchange fee, TAF on sells), so simulated P&L reflects real cost drag.
@@ -227,7 +227,6 @@ which port you opened. The MEIC page has a left rail of tabs:
   statistics and risk-adjusted metrics (scaled to a notional $100k bankroll; filterable by symbol and
   arm)
 - **analysis**, **costs** — the module's analysis view and its cost breakdown
-- **advisor** — the AI advisor's experiments on this module (only when the advisor is switched on)
 - **positions**, **history**, **sessions** — open trades, closed trades in the suite's standard money
   layout, and the per-session roll-up
 - **help** — what each view means
@@ -252,7 +251,7 @@ Everything runs locally against your own tastytrade account — no cloud depende
 - [Paper trading](docs/paper-trading.md) — the parallel-shadow engine, fee model, historical replay, graduation gate, known limitations
 - [Paper experiments](docs/paper-experiments.md) — how arms are designed and read
 - [Risk presets and arm design rules](docs/risk-profiles.md) — the example four-tier ladder and the rules every arm obeys
-- [Reference](docs/reference.md) — the read-side CLI, advisor bounds, arms, declared boundaries and every config key
+- [Reference](docs/reference.md) — the read-side CLI, arms, declared boundaries and every config key
 - [`CLAUDE.md`](CLAUDE.md) — the agent's operating instructions (loop steps, config reference, guardrails)
 
 **Suite-level:** [cherrypick README](../../README.md) · [suite user guide](../../docs/PROJECT.md) · [orchestrator](../orchestrator)
@@ -309,7 +308,7 @@ cherrypick/
     │   ├── paper-trading.md         # Paper-trading engine, fee model, graduation gate
     │   ├── paper-experiments.md     # How paper arms are designed and read
     │   ├── risk-profiles.md         # The example preset ladder and the arm design rules
-    │   ├── reference.md             # Read-side CLI, advisor bounds, arms, boundaries, config keys
+    │   ├── reference.md             # Read-side CLI, arms, boundaries, config keys
     │   └── 0dtespx-api.md           # 0DTESPX API/ToS notes and the practice backtester
     ├── .claude/
     │   └── commands/

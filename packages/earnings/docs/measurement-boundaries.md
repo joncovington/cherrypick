@@ -24,6 +24,7 @@ from the boundary date, or end it before. The same dates are journalled in the p
 | 2026-10-30 | A failed entry scan is retried inside the window; entries open as the scan goes; a close the spread gate has held for `spread_gate_patience_minutes` (30) in one session is taken anyway. | Exit timing changed. A held close is taken at the position's own basis and records `spread_gate_waited_minutes`. |
 | 2026-11-05 | Early-close days: every exit clock is the same offset from the day's close and **no entry scan runs**. Leg quotes (`entry_bid`/`entry_ask`, `exit_legs_json`) and the term-structure inputs on `entry_reviews` are recorded. The winrate backtest scores the expected move, not the full straddle. | Early-close entries are absent by rule (`half_day_no_entries`), not by a quiet screen: never read them as a zero-entry sample. The new columns are NULL before this date and never backfilled. A winrate recorded before this date is on the old definition. |
 | 2026-11-06 | The PEAD gate fires at the first executable check of the first morning; the scan screens tradable names first; the expected move is the report's own move (`expected_move_method`); `assignment_risk` closes a short at assignment risk; the expiry close is at 15:20. | Read results by `expected_move_method`. A paired twin, `advised:pead-gate-off:<strategy>`, opens beside each overnight control from this date with the first-morning loser gate off: compare a control with its own twin only. |
+| 2026-11-30 | No advised twin opens, and a row's `advice_params` no longer reaches management: the advisor's experiment loop is gone. | `advised:` rows before this date are history. Read each as its own arm, never pooled with strat_test. |
 | v0.12.0 | Earnings is paper-only. | `earnings_trades.db` holds the orders placed before the change; nothing writes it. |
 
 ## Recording fixes that rewrote old rows
@@ -60,9 +61,6 @@ windows need a filter:
 - **The forward scan logs and is bounded.** Every phase writes a run-log line, the forward scan
   included, so "found nothing" differs from "screened, none cleared". The scan holds the single-writer
   lock, so each symbol and each pass has a time bound.
-- **Advised twins stay managed.** `paper_loop.managed_book` must strip the advised prefix before asking
-  whether a book is a `strat_test` book, or a twin is never marked, evaluated or closed
-  (`test_an_advised_twin_is_managed_beside_its_control`).
 - **Per-event correlation is read-side.** Every strategy opens on every viable name, so one event can
   land in several arms. Capping it would decide which arm gets the event and starve the rest, so the
   read side clusters its confidence intervals by event instead.

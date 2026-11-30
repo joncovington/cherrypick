@@ -47,7 +47,6 @@ function config(tmp: string): ConsoleConfig {
       manageDir: "",
       overviewDir: "",
       advisorDir: "",
-      adviceDir: "",
       meicRiskConfig: "",
       fliesConfig: "",
       pmccConfigCandidates: [],

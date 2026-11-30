@@ -1,5 +1,5 @@
 """The helpers the paper loops share: late-settlement legs, minutes since a stamp, the decision
-window, the advised-arm map and the cadence-change journal.
+window and the cadence-change journal.
 
 Each was a copy in several modules; these pin what every copy did so the shared one cannot drift.
 """
@@ -10,7 +10,7 @@ from datetime import date, datetime
 
 import pytest
 
-from cherrypick.core import advice, cadence, clock
+from cherrypick.core import cadence, clock
 from cherrypick.core import db as coredb
 
 # ----------------------------------------------------------------------------- overdue_legs
@@ -98,22 +98,6 @@ def test_decision_window_opens_before_the_close_with_each_modules_own_defaults()
 def test_decision_window_reads_only_its_own_keys_from_params():
     params = {"decision_minutes_before_close": 20, "decision_window_minutes": 5, "close_min": 1}
     assert clock.decision_window(date(2026, 11, 16), params, CONTANGO) == (15 * 60 + 40, 15 * 60 + 45)
-
-
-# ----------------------------------------------------------------------------- advised_entries
-
-
-def test_advised_entries_keys_each_experiment_by_tag_in_order_and_drops_untagged():
-    decision = {
-        "experiments": [
-            {"tag": "advised:b", "params": {"x": 1}},
-            {"params": {"x": 2}},  # no tag: not an arm
-            {"tag": "advised:a", "params": {"x": 3}},
-        ]
-    }
-    assert list(advice.advised_entries(decision)) == ["advised:b", "advised:a"]
-    assert advice.advised_entries(None) == {}
-    assert advice.advised_entries({}) == {}
 
 
 # ----------------------------------------------------------------------------- cadence

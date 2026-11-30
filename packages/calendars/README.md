@@ -27,9 +27,6 @@ exits, so the module doesn't guess — it measures:
 - `exit_policies.py` replays profit targets, stops, short-strike touch, exit-timing variants and
   both long dispositions over that recorded path — exactly paired, priced through the same fee and
   slippage stack, and validated to the cent against the control book's real results on every run;
-- optional `advised:<experiment name>` books (off unless the advisor and this module's `advice`
-  block are both switched on) run the AI advisor's admitted exit params (frozen per
-  row at entry) as real books beside the control — one book per concurrent advisor experiment;
 - an optional Friday-entry regime (`friday_entry`, off in the example) enters the same week's
   calendars at Friday's close as `friday:control` and `friday:path` (`dc_7_10`), never pooled with
   the Monday `dc_4_7`: [docs/friday-entry-arm.md](docs/friday-entry-arm.md).

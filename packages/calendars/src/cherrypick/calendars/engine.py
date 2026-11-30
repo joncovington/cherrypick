@@ -13,7 +13,6 @@ leg independently was caught live producing calendars whose legs sat on differen
 
 from __future__ import annotations
 
-from cherrypick.core import advice as _core_advice
 from cherrypick.core import config as _cfg
 from cherrypick.core import fees as _fees
 from cherrypick.core import settlement as _settlement
@@ -28,36 +27,15 @@ ARMS = ("control", "path")
 FRIDAY_PREFIX = "friday:"
 
 
-def base_book(arm: str, *, config: dict | None = None, decision: dict | None = None) -> str:
-    """The exit-policy identity behind a arm name. `friday:path` is a path entered a session
-    earlier and `advised:control` is a control with overlaid params; both answer to their base
-    arm's policy. Taking the LAST segment composes for any prefix stack without enumerating them
-    -- `advised:friday:control` reads as `control`.
+def base_book(arm: str) -> str:
+    """The exit-policy identity behind an arm name: its last segment. `friday:path` is a path
+    entered a session earlier and answers to path's policy. A past `advised:` row reads the same way,
+    its last segment.
 
     Every policy check must go through this rather than comparing the raw name. `management.decide`
     compared `arm == "path"` directly, which silently made `friday:path` a CLOSING arm -- the one
-    arm whose entire job is never to close.
-
-    **An advised tag no longer carries its base (2026-09-17).** Since that date each advisor
-    experiment gets its own arm, `advised:<experiment name>`, and the base it shadows is named by
-    the session decision's experiment entry rather than by the tag. Resolution, in order: the
-    decision's entry for this tag when one is given; the last segment when it names a base arm
-    (the legacy `advised:control` / `advised:friday:control` tags, which every row before this date
-    carries); else the module's configured `advice.base_book` (default `control`), which is the
-    base every experiment on this module has shadowed so far."""
-    if not arm.startswith(_core_advice.ADVISED_PREFIX):
-        return arm.rsplit(":", 1)[-1]
-    for entry in _core_advice.advised_books(decision):
-        tag = entry.get("tag")
-        if tag and (arm == tag or arm.startswith(tag + ":")) and entry.get("base"):
-            return str(entry["base"])
-    tail = arm.rsplit(":", 1)[-1]
-    if tail in ARMS:
-        return tail
-    # Any accepted spelling: an operator who renames this key must not silently get
-    # "control" as the base, which is a wrong A/B that still reads as a valid one.
-    advice_cfg = (config or {}).get("advice") or {}
-    return str(_cfg.first_present(advice_cfg, *_cfg.BASE_ARM_KEYS) or "control")
+    arm whose entire job is never to close."""
+    return arm.rsplit(":", 1)[-1]
 
 
 # How an expiring leg settles, per underlying. The module models both styles and refuses a symbol it
@@ -122,8 +100,7 @@ def ex_date_in_span(config: dict, symbol: str, start_day: str, end_day: str) -> 
 
 
 def merged_params(config: dict, arm: str) -> dict:
-    """`defaults` overlaid with the arm's own block — the flies `merged_params` shape, so an
-    advised arm resolves through the same path as every other."""
+    """`defaults` overlaid with the arm's own block — the flies `merged_params` shape."""
     params = {**(config.get("defaults") or {}), **(_cfg.registry(config, label="calendars").get(arm) or {})}
     params["arm"] = arm
     return params

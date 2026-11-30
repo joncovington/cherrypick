@@ -13,6 +13,18 @@ beyond the latest release.
 
 ### What's new
 
+- **The old advisor loop is retired.** The daily paper experiments are gone: the 17:00 advisor run,
+  the console's Advisor page and each module's advisor tab, and the `advised:` books a module built
+  beside its control. Its last experiment (earnings' `pead-gate-off`) was stopped on 2026-11-30,
+  underpowered at 12 of 30 sessions; the two held ones were dropped on 2026-11-28. No module builds an
+  `advised:` book any more, so which arms exist changed on 2026-11-30: don't pool an arm's paper
+  record across that date with advised rows. History stays on disk: `data/advisor/advisor.db`, and
+  the advised rows in each module's database, which still show as their own books on a module's
+  performance tab and are never added into the arm they ran beside. A config that still
+  carries the old `advisor.*` keys, or a module config with its old `advice` block, loads as before
+  and the keys are ignored; delete them if you like. The advisor's variants of a saved automation
+  (Suggest variants in the Builder) are unchanged, and `advisor.deep_model` still names their model.
+  Nothing to do.
 - **The Builder says why a replay parted from its run.** A settings grid or a variant batch replays
   the automation as its run stored it, and where that did not give the run's trades again, the
   result now records the sessions that differ and which are half days. When they are all half days,

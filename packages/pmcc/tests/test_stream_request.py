@@ -303,7 +303,7 @@ def test_a_second_free_book_keeps_the_window_alive(cache, config, tmp_path, monk
     must not drop a window another arm could still use."""
     conn = db.connect(str(tmp_path / "paper.db"))
     _open_pos(conn, arm="control")
-    hints = _hints(conn, cache, config, monkeypatch, arms=["control", "advised:control"], max_positions=2)
+    hints = _hints(conn, cache, config, monkeypatch, arms=["control", "second"], max_positions=2)
     assert hints.get("TQQQ") == {"down": 170, "up": 10}
 
 
@@ -386,18 +386,17 @@ def test_the_deep_window_is_asked_for_downward_only(cache, config, tmp_path, mon
     assert hint["up"] == 10
 
 
-# --------------------------- the advised twin has its own slot, and its own window (2026-08-27)
+# --------------------------- every arm on the roster has its own slot, and its own window (2026-08-27)
 #
 # Control filled XSP on 2026-08-24; the window-hint gate asked only "can CONTROL still enter?",
-# went False, and dropped the widened window. The advised twin — a real arm with its own slot,
-# still trying — then recorded 658 `no_deep_itm_long` refusals across the whole of 08-25 and
-# 08-26 before a lucky re-centre let it in on the 27th. An A/B whose two arms cannot enter on the
-# same days is not an A/B.
+# went False, and dropped the widened window. A second arm with its own slot, still trying, then
+# recorded 658 `no_deep_itm_long` refusals across the whole of 08-25 and 08-26 before a lucky
+# re-centre let it in on the 27th.
 
 
-def test_a_free_advised_slot_keeps_the_window_alive_after_control_fills(cache, config, tmp_path):
+def test_a_second_arms_free_slot_keeps_the_window_alive_after_control_fills(cache, config, tmp_path):
     conn = db.connect(str(tmp_path / "paper.db"))
-    _seed_position(conn, "TQQQ", "control")  # control is full; the advised twin is not
+    _seed_position(conn, "TQQQ", "control")  # control is full; the second arm is not
 
     held_by_control_only = stream_window.hints_for_symbols(
         conn,
@@ -410,23 +409,23 @@ def test_a_free_advised_slot_keeps_the_window_alive_after_control_fills(cache, c
     )
     assert held_by_control_only == {}, "the defect: control's full slot dropped the whole window"
 
-    with_advised = stream_window.hints_for_symbols(
+    with_second = stream_window.hints_for_symbols(
         conn,
         cache.path,
         ["TQQQ"],
         "2026-08-24",
         config,
-        arms=["control", "advised:control"],
+        arms=["control", "second"],
         max_positions=1,
     )
-    assert with_advised.get("TQQQ"), "the advised twin can still enter, so it still needs the depth"
+    assert with_second.get("TQQQ"), "the second arm can still enter, so it still needs the depth"
 
 
-def test_entry_possible_sees_the_advised_twins_free_slot(tmp_path):
+def test_entry_possible_sees_a_second_arms_free_slot(tmp_path):
     conn = db.connect(str(tmp_path / "paper.db"))
     _seed_position(conn, "TQQQ", "control")
     assert stream_window.entry_possible(conn, "TQQQ", ["control"], 1) is False
-    assert stream_window.entry_possible(conn, "TQQQ", ["control", "advised:control"], 1) is True
+    assert stream_window.entry_possible(conn, "TQQQ", ["control", "second"], 1) is True
 
 
 def test_a_symbol_every_book_holds_still_gets_no_window():
@@ -436,29 +435,8 @@ def test_a_symbol_every_book_holds_still_gets_no_window():
 
     conn = db.connect(str(pathlib.Path(tempfile.mkdtemp()) / "p.db"))
     _seed_position(conn, "TQQQ", "control")
-    _seed_position(conn, "TQQQ", "advised:control")
-    assert stream_window.entry_possible(conn, "TQQQ", ["control", "advised:control"], 1) is False
-
-
-def test_the_written_request_keeps_the_window_for_a_free_advised_slot(cache, config, tmp_path, monkeypatch):
-    """End-to-end through `stream_request.write`, which is where the roster was actually wrong —
-    the direct `hints_for_symbols` tests above pass an explicit `arms` and so cannot see it."""
-    monkeypatch.setattr(stream_window, "needed_width", lambda *a, **k: 163)
-    db_path = str(tmp_path / "paper.db")
-    conn = db.connect(db_path)
-    _open_pos(conn, symbol="TQQQ", arm="control")  # control full, advised twin free
-
-    # An active advice artifact is what puts `advised:control` on the roster.
-    monkeypatch.setattr(
-        __import__("cherrypick.pmcc.paper_loop", fromlist=["x"]),
-        "advice_decision",
-        lambda cfg, day: {"params": {"tv_managed_exit": 1}, "base_book": "control"},
-    )
-    path = stream_request.write(config, conn, db_path, cache_path=cache.path, today=date(2026, 8, 24))
-    hints = json.loads(path.read_text(encoding="utf-8"))["window_hints"]
-    assert hints.get("TQQQ"), (
-        "control holding TQQQ must not drop the window while the advised twin can still enter"
-    )
+    _seed_position(conn, "TQQQ", "second")
+    assert stream_window.entry_possible(conn, "TQQQ", ["control", "second"], 1) is False
 
 
 def test_a_session_with_every_slot_held_still_records_why(cache, config, tmp_path, monkeypatch):
@@ -485,91 +463,6 @@ def test_a_session_with_every_slot_held_still_records_why(cache, config, tmp_pat
         "SELECT occurrences FROM pmcc_decisions WHERE reason = 'slot_held' LIMIT 1"
     ).fetchone()
     assert again["occurrences"] == 2
-
-
-def test_the_roster_carries_every_advised_book_of_a_multi_experiment_decision(config, monkeypatch):
-    """The 2026-08-27 lesson, extended to many twins (2026-09-17): every experiment's arm has its
-    own slot and its own entry, so every one of them must be on the roster the window is kept
-    alive for -- not just the first."""
-    from cherrypick.pmcc import paper_loop
-
-    monkeypatch.setattr(
-        paper_loop,
-        "advice_decision",
-        lambda cfg, day: {
-            "day": day,
-            "experiments": [
-                {
-                    "experiment_id": "exp-a",
-                    "tag": "advised:tv-exit",
-                    "base": "control",
-                    "params": {"tv_managed_exit": 1},
-                },
-                {
-                    "experiment_id": "exp-b",
-                    "tag": "advised:tv-05",
-                    "base": "control",
-                    "params": {"tv_close_threshold": 0.05},
-                },
-            ],
-        },
-    )
-    arms, advised = paper_loop.session_books(config, "2026-08-24")
-    assert arms == ["control", "advised:tv-exit", "advised:tv-05"]
-    assert set(advised) == {"advised:tv-exit", "advised:tv-05"}
-
-
-def test_the_written_request_keeps_the_window_for_the_second_twins_free_slot(
-    cache, config, tmp_path, monkeypatch
-):
-    """Control AND the first twin hold TQQQ; the second twin does not. The window must survive."""
-    monkeypatch.setattr(stream_window, "needed_width", lambda *a, **k: 163)
-    db_path = str(tmp_path / "paper.db")
-    conn = db.connect(db_path)
-    _open_pos(conn, symbol="TQQQ", arm="control", pid="HELD-C")
-    _open_pos(conn, symbol="TQQQ", arm="advised:tv-exit", pid="HELD-A")
-    monkeypatch.setattr(
-        __import__("cherrypick.pmcc.paper_loop", fromlist=["x"]),
-        "advice_decision",
-        lambda cfg, day: {
-            "day": day,
-            "experiments": [
-                {
-                    "experiment_id": "exp-a",
-                    "tag": "advised:tv-exit",
-                    "base": "control",
-                    "params": {"tv_managed_exit": 1},
-                },
-                {
-                    "experiment_id": "exp-b",
-                    "tag": "advised:tv-05",
-                    "base": "control",
-                    "params": {"tv_close_threshold": 0.05},
-                },
-            ],
-        },
-    )
-    path = stream_request.write(config, conn, db_path, cache_path=cache.path, today=date(2026, 8, 24))
-    hints = json.loads(path.read_text(encoding="utf-8"))["window_hints"]
-    assert hints.get("TQQQ"), "the second twin can still enter, so the window stays"
-
-
-def test_a_legacy_decision_still_puts_the_single_advised_base_book_on_the_roster(config, monkeypatch):
-    from cherrypick.pmcc import paper_loop
-
-    monkeypatch.setattr(
-        paper_loop,
-        "advice_decision",
-        lambda cfg, day: {
-            "day": day,
-            "params": {"tv_managed_exit": 1},
-            "base_book": "control",
-            "experiment_id": "exp-old",
-        },
-    )
-    arms, advised = paper_loop.session_books(config, "2026-08-24")
-    assert arms == ["control", "advised:control"]
-    assert advised["advised:control"]["experiment_id"] == "exp-old"
 
 
 def test_a_one_strike_wobble_in_the_need_does_not_move_the_request(cache, config, tmp_path, monkeypatch):

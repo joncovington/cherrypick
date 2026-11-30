@@ -239,11 +239,15 @@ def test_a_session_already_settled_at_another_print_is_not_split(ledger):
     assert _rows(ledger)["OPEN"]["status"] == "open"
 
 
-def test_an_advised_book_settles_under_its_management_twin(ledger):
+def test_an_arm_no_profile_can_run_is_left_open_and_named(ledger):
+    """A past `advised:` book has no profile since the advisor's experiment loop went: its rows are
+    reported, never settled under a guessed def."""
     _open_trade(ledger, "ADV", arm="advised:some-experiment")
     out = paper_loop.settle_overdue(CFG, now=NEXT_MORNING, close_fn=_Closes())
-    assert out["left"] == []
-    assert _rows(ledger)["ADV"]["status"] == "expired"
+    assert [(i["reason"], i["unknown_arms"]) for i in out["left"]] == [
+        ("still_open", ["advised:some-experiment"])
+    ]
+    assert _rows(ledger)["ADV"]["status"] == "open"
 
 
 # --------------------------------------------------------------------------- it actually runs

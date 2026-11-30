@@ -3,7 +3,7 @@
 The one place the agent's model is invoked, and outside the package on purpose (root CLAUDE.md):
 everything deterministic -- when a tick is worth a call, what a valid reply is, the decision file a
 loop reads, the record of every pack -- is `cherrypick.flies.intraday_advice`. This script supplies
-the model call, fenced exactly as `advisor_checkpoint.py` fences it: the pack on stdin, no tools,
+the model call, fenced as `_common.tool_fence` fences every model call: the pack on stdin, no tools,
 no MCP servers, no skills. Deleting this file costs the advice and nothing else; every loop falls
 back to its fixed rule on a missing decision.
 

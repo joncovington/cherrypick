@@ -66,7 +66,6 @@ def _settled(conn, config, arm, *, iv_vol=None, complete=None, session="2026-09-
         config,
         arm,
         entry_session=session,
-        advice_params=None,
         implied=(
             {"entry_iv_vol": iv_vol, "entry_iv_var": (iv_vol / 100) ** 2, "entry_iv_complete": complete}
             if iv_vol is not None

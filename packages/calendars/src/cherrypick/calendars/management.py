@@ -2,10 +2,8 @@
 
 Three layers, kept apart on purpose (the earnings pattern):
 
-- `effective_params` is the ONE choke point that restates a position's frozen advised params over
-  the config. An advised arm's exit rules are stamped on the row at entry and read back here every
-  tick, so advice lapsing mid-week never hands an open position to rules nobody chose — and a
-  control row comes back untouched.
+- `effective_params` is the ONE choke point that reads a position's params: its base arm's merged
+  config.
 - `evaluate` is pure over (position, params, a priced mark, the clock) and returns a verdict.
 - `execution_gate` separately answers "may we act on this mark at all" — a verdict blocked by a
   gate is still recorded (`executed=0` with the gate), which is the only record that an exit was
@@ -17,12 +15,6 @@ Arm semantics:
   settlement takes the shorts and Monday disposition the longs, with the blocked verdicts on file.
 - `path` — the permissive superset (MEIC's `open` arm precedent): never closes. Shorts run to cash
   settlement, longs to the Monday disposition. Its whole job is the recorded mark path.
-- `advised:<experiment name>` (one arm per advisor experiment since 2026-09-17; `advised:control`
-  before) — the frozen params decide: profit target / stop (as fractions of the entry
-  debit, on the COMBINED double when both sides are open — see `evaluate`'s note), the
-  short-strike-touch side close, the scheduled `time_exit`, and `long_disposition`. With
-  `long_disposition: "mon_open"` there is no whole-structure scheduled exit — shorts settle Friday
-  and longs dispose Monday, the path shape — while triggers still fire any day both legs live.
 """
 
 from __future__ import annotations
@@ -30,7 +22,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
-from cherrypick.core import advice as _core_advice
 from cherrypick.core import calendar as _cal
 from cherrypick.core import spreadbook as _spreadbook
 
@@ -69,14 +60,11 @@ class Decision:
 
 
 def effective_params(position: dict, config: dict) -> dict:
-    """The params governing this position: the base arm's merged config, with the row's frozen
-    `advice_params` overlaid for an advised arm (`core.advice.effective_params`: the row's
-    `advice_base` stamp first, else `engine.base_book`)."""
-    return _core_advice.effective_params(
-        position,
-        base_book=lambda arm: engine.base_book(arm, config=config),
-        base_params=lambda base: {**PARAM_DEFAULTS, **engine.merged_params(config, base)},
-    )
+    """The params governing this position: its base arm's merged config over `PARAM_DEFAULTS`
+    (`friday:path` reads `path`'s, through `engine.base_book`)."""
+    arm = position.get("arm") or "control"
+    base = engine.base_book(arm)
+    return {**PARAM_DEFAULTS, **engine.merged_params(config, base), "arm": arm, "base_book": base}
 
 
 def _scheduled_exit_day(position: dict, params: dict) -> date | None:
@@ -123,21 +111,6 @@ def evaluate(
 
     today = now.date()
     now_min = clock.minute_of_day(now)
-
-    if arm.startswith("advised:"):
-        pt = params.get("profit_target_pct")
-        sl = params.get("stop_loss_pct_of_debit")
-        if combined_value is not None and combined_debit:
-            move = (combined_value - combined_debit) / combined_debit
-            if pt is not None and move >= pt:
-                return Decision("close_all", "profit_target", {"move": round(move, 4)})
-            if sl is not None and move <= -sl:
-                return Decision("close_all", "stop_loss", {"move": round(move, 4)})
-        if params.get("short_strike_touch_exit") and spot is not None:
-            strike = position["strike"]
-            touched = spot <= strike if position["side"] == "put" else spot >= strike
-            if touched:
-                return Decision("close_all", "short_strike_touch", {"spot": spot, "strike": strike})
 
     exit_day = _scheduled_exit_day(position, params)
     if exit_day is not None and today >= exit_day and now_min >= _scheduled_exit_minute(params):

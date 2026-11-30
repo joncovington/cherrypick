@@ -25,7 +25,7 @@ what it may write. The package's own CLAUDE.md holds the detail.
   measured after fees, and a book-level floor always carries the price band over which it holds.
 - **packages/calendars** — weekly SPY double calendars. **Retired 2026-11-21; off by default; may be
   reinstated** (`modules.calendars.enabled`, the books' `enabled` and `friday_entry.enabled`) after
-  research item 38 failed every arm at real quotes: both books, the Friday entry and `advice` ship
+  research item 38 failed every arm at real quotes: both books and the Friday entry ship
   off, nothing new opens, and the positions already open run to their own exits; the module goes off
   once flat. Was **paper-only, credential-free**, a pure
   stream-cache consumer (chains via the streamer's `expirations` field). An exit-parameter experiment:
@@ -42,14 +42,14 @@ what it may write. The package's own CLAUDE.md holds the detail.
   **paper-only, credential-free**, the calendars posture (chains via `expirations`/`window_hints`,
   year-long dates from the streamer's listing). The base trade since 2026-10-06 is `shield`/
   `shield_hold` (a ~1-year long held while a weekly short rolls against it, closed-only readers seeing
-  them late), with `shield_guard` from 2026-10-26 (rolls an assignment-exposed in-the-money short); `control` (a 21-DTE long re-bought each cycle) and its advised twins are retired and run
-  off, and pmcc's advice is off. A short spanning an earnings announcement is refused, as one spanning
+  them late), with `shield_guard` from 2026-10-26 (rolls an assignment-exposed in-the-money short); `control` (a 21-DTE long re-bought each cycle) is retired and runs
+  off. A short spanning an earnings announcement is refused, as one spanning
   an ex-date is. **Early assignment
   is measured, never modelled**: ex-dividend spans refused, near-zero-extrinsic marks flagged
   assignment-exposed, so the paper result is an explicit upper bound. No live path yet.
 - **packages/curve** — VXX call-credit spreads gated by a daily VIX/VIX3M regime read. **Retired
   2026-11-01; off by default; may be reinstated** (`modules.curve.enabled` and the arms' `enabled`)
-  after research item 37 failed every arm after costs: every arm and `advice` ship off, nothing new
+  after research item 37 failed every arm after costs: every arm ships off, nothing new
   opens, and the open spreads ran to their 2026-11-20 expiry. Was **paper-only,
   credential-free**. Books `control`, `noflip` (byte-identical to control until a flip fires),
   `hook` (retired from 2026-10-15) and (from 2026-10-06) `near`, a 0.40-delta short, differ in entry gate, exit rule or short
@@ -159,15 +159,12 @@ what it may write. The package's own CLAUDE.md holds the detail.
   income candidates sized to the account). **Advice only** — no order path, no credentials, no
   network; read on the console's Live → positions and Live → portfolio tabs. Off until
   `manage.enabled`.
-- **packages/advisor** — the deterministic half of the AI advisor: fact packs, validation of replies,
-  and the paper A/B experiments. **It contains no AI** (the model is invoked by
-  `scripts/advisor_checkpoint.py` and `scripts/advisor_variants.py`). Read-only over every other package; its one output toward a loop is
-  a bounded, expiring paper advice artifact (`cherrypick.core.advice`) applied to a synthetic
-  `advised:<experiment name>` book. Off by default twice over: the suite must schedule it and each
-  module must declare its own `advice` bounds. That loop is paused and superseded. The
-  advisor's job is variants of one saved automation: a brief built by whitelist, so no run
-  figure reaches the model, and a write-once batch of proposed changes, written only under
-  `data/advisor/variants/`. It writes no config and tests nothing itself.
+- **packages/advisor** — the deterministic half of the AI advisor's variants of one saved automation:
+  a brief built by whitelist, so no run figure reaches the model, and the admission of the model's
+  reply into a write-once batch of proposed changes. **It contains no AI**, opens no socket and holds
+  no key: the model is invoked by `scripts/advisor_variants.py`, outside every package. It imports only
+  core, writes only under `data/advisor/variants/`, reaches no broker, writes no config, has no
+  output toward any loop and tests nothing itself: the backtest replays and judges each batch.
 - **packages/backtest** — the suite's own rules replayed over **licensed vendor history** (ThetaData).
   **The licence outranks everything:** vendor data and every result derived from it stay under
   `~/.cherrypick` and never enter this public repo, a PR, an issue or a published artifact; the data

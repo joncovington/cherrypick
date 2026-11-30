@@ -29,7 +29,6 @@ import { stepDay } from "../../lib/stepDay";
 import { MeicSummary } from "../../pages/Meic/SummarySlide";
 import { MeicHistoryTable, MeicPositionsTable, type MeicScope } from "../../pages/Meic/MeicTables";
 import { PerformanceSlide } from "../../components/performance/PerformanceSlide";
-import { AdvisorSlide } from "../../components/advisor/AdvisorSlide";
 import { RegimeCutsTab } from "../../components/RegimeCutsTab";
 import { ModuleFrame } from "../ModuleFrame";
 import { MEIC_SLIDES, type MeicSlideId } from "../navGroups";
@@ -331,14 +330,13 @@ export function MeicLightbox({ slide }: { slide: string }) {
       label: MEIC_LABEL.performance,
       render: () => (
         <>
-          <PerformanceSlide module="meic" mode={mode} arm={profile} pairs={false} armCards={false} />
+          <PerformanceSlide module="meic" mode={mode} arm={profile} armCards={false} />
           <MeicPerformanceTab mode={mode} symbol={symbol} profile={profile} era={resolvedEra} />
         </>
       ),
     },
     { id: "analysis", label: MEIC_LABEL.analysis, render: () => <AnalysisSlide module="meic" mode={mode} arm={profile} /> },
     { id: "costs", label: MEIC_LABEL.costs, render: () => <ModuleCosts module="meic" mode={mode} era={era} arm={profile} /> },
-    { id: "advisor", label: MEIC_LABEL.advisor, render: () => <AdvisorSlide module="meic" /> },
     { id: "changes", label: MEIC_LABEL.changes, render: () => <ChangesSlide module="meic" /> },
     { id: "positions", label: MEIC_LABEL.positions, render: () => <MeicPositionsTable mode={mode} scope={scopeArgs} /> },
     {

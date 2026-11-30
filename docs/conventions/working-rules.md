@@ -12,7 +12,7 @@ rows). That is why `engine.py`, `management.py`, `fly.py` are pure functions ove
 snapshot. Network/MCP dependencies are non-deterministic inputs too: prefer the local stream cache,
 and reach outward only to ACT or to confirm a fill — an external streamer once stalled silently for 34
 hours and looked exactly like a quiet market. Where AI earns its place, contain it OUTSIDE the
-packages, in `scripts/` (`eod_narrative.py`, `morning_narrative.py`, `advisor_checkpoint.py`,
+packages, in `scripts/` (`eod_narrative.py`, `morning_narrative.py`, `advisor_variants.py`,
 `flies_intraday_agent.py`), so a failure costs a narrative or one arm's decision and never a report, a
 ledger or a loop. Leaning away from this is a choice
 to write down.

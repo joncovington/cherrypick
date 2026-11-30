@@ -56,7 +56,6 @@ import time
 from datetime import datetime as _dt
 
 from cherrypick.earnings import (
-    advice,
     costs,
     db_paper,
     management,
@@ -655,10 +654,6 @@ def cmd_run_entries(args) -> dict:
     opened: list[dict] = []
     skipped: list[dict] = []
 
-    # Derived ONCE for the session, here, where the entries are decided. Management ticks never
-    # consult it -- their params ride on the rows they manage (advice.py), which is what makes an
-    # advised position's exits continue after advice lapses.
-    advice_decision = advice.decision(config, scan_date)
     verdict = universe.load()  # read once: every refusal this run names the same file
 
     workers = config.get("entry_scan_workers", 4)
@@ -750,8 +745,7 @@ def cmd_run_entries(args) -> dict:
                 drop("strategy_not_started")
                 continue
             # From 2026-10-28 only a name the suite's liquidity verdict calls tradable opens
-            # (universe.py; docs/measurement-boundaries.md). The advised twins open only beside this
-            # entry, so they are gated with it.
+            # (universe.py; docs/measurement-boundaries.md).
             refused = universe.refusal(symbol, scan_date, verdict)
             if refused:
                 drop(refused)
@@ -823,33 +817,6 @@ def cmd_run_entries(args) -> dict:
                     drop(f"save_trade_failed: {save_result.get('error')}")
                     continue
                 _register_open_legs(order_id, scaled_legs)
-
-                # One advised twin PER EXPERIMENT whose admitted advice names this strategy
-                # (2026-09-17). Identical fills by construction (the same save_spec), so each pair
-                # differs in exactly the management params stamped on the twin — see advice.py on
-                # why they ride the row. Best-effort: a twin that fails to save costs a comparison,
-                # never the real entry and never a sibling experiment's twin.
-                for experiment in advice.twins_for(advice_decision, strategy_name):
-                    twin = advice.twin_spec(
-                        save_spec,
-                        experiment["params"],
-                        experiment_id=experiment.get("experiment_id"),
-                        name=experiment.get("name"),
-                    )
-                    twin_result = db_paper.cmd_save_trade(
-                        argparse.Namespace(data=json.dumps(twin, default=str))
-                    )
-                    if not twin_result.get("ok"):
-                        print(
-                            f"advised twin {twin['arm']} not saved for {symbol} {strategy_name}: "
-                            f"{twin_result.get('error')}"
-                        )
-                    else:
-                        # The twin holds the same legs under its own order_id, and the producer's
-                        # query joins on order_id -- so without this the twin alone would be priced
-                        # by the broker and drift from the control it exists to be compared against.
-                        # It adds no subscriptions: identical streamer symbols, unioned.
-                        _register_open_legs(twin["order_id"], scaled_legs)
 
                 _log_scan_row(
                     scan_date,
@@ -1053,10 +1020,7 @@ def cmd_run_closes(args) -> dict:
             # reason keeps the _close_all suffix so the two are distinguishable in the log.
             strategy_name = trade.get("strategy") or ""
             exit_reason = "close_window"
-            # An advised twin is managed under the params frozen on its own row, at every later
-            # tick, whether or not advice is still being issued. A control row gets `config` back
-            # unchanged, so this line is invisible to every book but the advised ones.
-            trade_config = management.effective_config(dict(trade), config)
+            trade_config = config
             manager = _MULTI_DAY.get(strategy_name)
             if manager is not None:
                 if strategy_name == "double_calendar":

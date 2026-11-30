@@ -219,8 +219,6 @@ effect in isolation. Two tiers of profiles:
   pinned wing width, a buying-power cap, a GEX gate, …). MEIC reads its arm registry from
   `$MEIC_RISK_CONFIG` if set, else `~/.cherrypick/config/meic.risk.json`, else the shipped control-only
   `packages/meic/config.risk.example.json`; arms are a machine's configuration, not the repo's.
-- **The advisor's arms** — with the advisor enabled, its admitted proposals run as
-  `advised:<experiment>` paper arms beside the control.
 
 Names from earlier eras (the `conservative` → `very-aggressive` risk ladder, retired 2026-08-07; the
 `large-spx-*` / `small-xsp` cells, removed 2026-07-18) still appear in historical reports; if you find

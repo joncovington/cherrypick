@@ -162,14 +162,8 @@ CATCHUP_MINUTES = {
     "earnings-moves": 600,
     # Only worth fetching while the morning's narrative is still to be written.
     "fetch-headlines": 10,
-    # A light checkpoint describes the session as it stands, so catching one up past the next slot
-    # would produce two checkpoints describing nearly the same afternoon. The deep slot is
-    # different: it issues the next session's advice, so it stays worth firing until late evening.
-    "advisor-light": 45,
-    "advisor-deep": 300,
-    # The nightly regime-cuts artifact (flies, meic; 2026-09-19). The deep pack reads it at 17:00,
-    # but one caught up at 20:00 still serves the console and the next pack; past that the next
-    # session rewrites it.
+    # The nightly regime-cuts artifact (flies, meic; 2026-09-19). One caught up at 20:00 still serves
+    # the console; past that the next session rewrites it.
     "regime-cuts": 240,
     # The vendor-edition collector (the market-report fixture feed). An edition fetched late is
     # still the same edition, so the morning pair catches up to mid-morning; the retry is the
@@ -230,13 +224,6 @@ QUIET_CADENCE = {
     # ensure-dolt: the 05:30 pull and the 06:30 scan are inside the active window.
     "dolt": (900, ("05:00", "17:00")),
 }
-
-# Mirrors packages/advisor/src/cherrypick/advisor/factpack.py's LIGHT_SLOTS. Not imported -- this
-# package drives the advisor by subprocess, never by import (see packages/advisor/CLAUDE.md's
-# fence) -- so the two lists are kept in sync by hand, the same way advisor_checkpoint.py carries
-# its own copy rather than importing the package.
-ADVISOR_LIGHT_SLOTS = ("open", "am1", "am2", "midday", "pm1", "pm2", "close")
-
 
 # ---------------------------------------------------------------- starting fixed-time jobs safely
 # Learned 2026-10-08: power returned at 19:08 ET, the supervisor started every evening job whose
@@ -904,10 +891,6 @@ def _narrative_script(launcher: str) -> str:
     return _suite_script(launcher, "eod_narrative.py")
 
 
-def _advisor_script(launcher: str) -> str:
-    return _suite_script(launcher, "advisor_checkpoint.py")
-
-
 def _morning_narrative_script(launcher: str) -> str:
     return _suite_script(launcher, "morning_narrative.py")
 
@@ -1426,8 +1409,7 @@ def derive_jobs(
         # the module's own paper block -- `regime_cuts_at` and `regime_cuts_argv` -- so a third
         # module is covered the moment it declares them, and a module that does not (calendars,
         # pmcc, curve, bwb: no regime substrate) gets no job. Timing: after the module settles and
-        # after review-provisional (16:30), before advisor-deep (17:00 by default); a `deep_at`
-        # moved earlier than the cut reads last night's artifact, which the pack labels stale.
+        # after review-provisional (16:30).
         cuts_at = paper.get("regime_cuts_at")
         cuts_argv = paper.get("regime_cuts_argv")
         if cuts_at and cuts_argv:
@@ -2800,72 +2782,6 @@ def derive_jobs(
             catchup_minutes=CATCHUP_MINUTES["guard-mutants"],
             trading_days_only=True,
             enabled=True,
-        ),
-    )
-    av = cfgmod.advisor_settings(cfg)
-    advisor_modules = ",".join(name for name, mod in av["modules"].items() if (mod or {}).get("enabled"))
-    advisor_reason = "" if av["enabled"] else "disabled in config (advisor)"
-    for index, at in enumerate(av["checkpoints"]):
-        # Light slots share one shape; only the time differs. Named from ADVISOR_LIGHT_SLOTS
-        # regardless of the configured hours so the store's filenames stay legible. A checkpoints
-        # list longer than ADVISOR_LIGHT_SLOTS falls back to a generic name the advisor package
-        # will reject -- that job's own derivation fails and is reported, nothing else is affected.
-        named = av.get("checkpoint_slots")
-        if named is not None and index < len(named):
-            # The dict config form names each checkpoint explicitly (config.py advisor_settings).
-            slot = named[index]
-        else:
-            slot = ADVISOR_LIGHT_SLOTS[index] if index < len(ADVISOR_LIGHT_SLOTS) else f"slot{index + 1}"
-        add(
-            f"advisor-{slot}",
-            lambda slot=slot, at=at: JobSpec(
-                id=f"advisor-{slot}",
-                # scripts/, not a package -- same fence as review-narrative: nothing a loop can
-                # import is allowed to reach an AI call.
-                argv=(
-                    pythonw,
-                    _advisor_script(launcher),
-                    "--slot",
-                    slot,
-                    "--model",
-                    av["light_model"],
-                    "--timeout",
-                    str(av["timeout_seconds"]),
-                )
-                + (("--modules", advisor_modules) if advisor_modules else ()),
-                kind=KIND_DAILY,
-                at_et=at,
-                catchup_minutes=CATCHUP_MINUTES["advisor-light"],
-                trading_days_only=True,
-                enabled=av["enabled"],
-                enabled_reason=advisor_reason,
-                tags=("ai",),
-            ),
-        )
-    add(
-        "advisor-deep",
-        lambda: JobSpec(
-            id="advisor-deep",
-            argv=(
-                pythonw,
-                _advisor_script(launcher),
-                "--slot",
-                "deep",
-                "--model",
-                av["deep_model"],
-                "--timeout",
-                str(av["timeout_seconds"]),
-            )
-            + (("--modules", advisor_modules) if advisor_modules else ()),
-            kind=KIND_DAILY,
-            # After review-provisional (16:30) on purpose: the deep pack carries that fact set, and
-            # the prompt tells the model it is provisional.
-            at_et=av["deep_at"],
-            catchup_minutes=CATCHUP_MINUTES["advisor-deep"],
-            trading_days_only=True,
-            enabled=av["enabled"],
-            enabled_reason=advisor_reason,
-            tags=("ai",),
         ),
     )
     rs = cfgmod.reconcile_schedule_settings(cfg)

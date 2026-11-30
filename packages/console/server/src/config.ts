@@ -43,6 +43,7 @@ export interface ConsoleConfig {
     manageDir: string;
     /** `data/overview/` — the morning fact packs (`morning-<session>.json`) and their narratives. */
     overviewDir: string;
+    /** `data/advisor/` — `advisor.db`, which core's compare still reads to name a past advised book's base. */
     advisorDir: string;
     /** `data/technicals/` — the technicals report (`report-<session>.json`) the Morning tab shows. */
     technicalsDir: string;
@@ -58,8 +59,6 @@ export interface ConsoleConfig {
         and the IV-rank file the Screeners page reads. Optional like `fundamentalsDir`; the reader
         falls back to the directory beside `technicalsDir`. */
     marketReportDir?: string;
-    /** `state/advice/` — the artifacts the advisor issues and every module's loop reads. */
-    adviceDir: string;
     /** MEIC's arm registry -- profiles.<tag>.enabled is the literal switch paper.py's
         all_profile_names() reads each tick. MEIC's own resolution (`meic.paths.risk_profiles_path`):
         `$MEIC_RISK_CONFIG` if set, else this machine's `~/.cherrypick/config/meic.risk.json`. It
@@ -121,7 +120,6 @@ export function loadConfig(): ConsoleConfig {
       fundamentalsDir: path.join(data, "fundamentals"),
       externalDir: path.join(data, "external"),
       marketReportDir: path.join(data, "market-report"),
-      adviceDir: path.join(CHERRYPICK, "state", "advice"),
       ...meicRiskPaths(),
       fliesConfig: path.join(CHERRYPICK, "config", "flies.json"),
       pmccConfigCandidates: [

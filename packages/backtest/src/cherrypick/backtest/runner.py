@@ -588,15 +588,13 @@ def run(
     end: str | None = None,
     spend_holdout: bool = False,
     workers: int | None = None,
-    extra_arms: dict[str, dict] | None = None,
     module: str = MODULE,
     replay=None,
     read_rows=None,
     log=print,
 ) -> dict:
-    """`extra_arms` adds config-defined arms (`advised:<name>`: a base arm's params with an
-    overlay; flies only) for this run only; every run replays from its own snapshot of the module's
-    config, kept beside its ledgers, so what ran is on disk exactly."""
+    """Every run replays from its own snapshot of the module's config, kept beside its ledgers, so
+    what ran is on disk exactly."""
     if module not in MODULES:
         raise RunRefused(f"module must be one of {sorted(MODULES)}")
     mod = MODULES[module]
@@ -612,13 +610,6 @@ def run(
     cadence = store.cadence_of(settings, cadence)
     arms = list(dict.fromkeys(["control", *arms]))  # control always runs: every result is paired with it
     config, config_paths = mod.load()
-    if extra_arms:
-        if module != "flies":
-            raise RunRefused("advised arms are flies' (the advisor's backtest specs)")
-        if window != "design":
-            raise RunRefused("advised arms run over the design window only")
-        config.setdefault("arms", {}).update(extra_arms)
-        arms = [*arms, *extra_arms]
     specs = {a: mod.spec_for(config, a, cadence=cadence) for a in arms}
     hashes = {a: spec_hash(s) for a, s in specs.items()}
     w_lo, w_hi = _window(settings, window)
@@ -897,7 +888,7 @@ def _summarise(rconn, run_id, arms, specs, hashes, per_arm, window, *, mod=None)
         if arm != "control":
             mine = [{"session": d, "net_pnl": v["net"]} for d, v in per_arm[arm].items()]
             entry["vs_control"] = core_compare.pair_with_control(mine, control, schema=mod.schema)
-            # A book that never diverged measured nothing (the advisor's verdict rule): an arm whose
+            # A book that never diverged measured nothing: an arm whose
             # every session matches control's to the cent, trade count included, is no evidence.
             entry["no_exposure"] = bool(per_arm[arm]) and all(
                 per_arm["control"].get(d) == v for d, v in per_arm[arm].items()

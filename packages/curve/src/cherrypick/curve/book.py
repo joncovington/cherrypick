@@ -13,9 +13,6 @@ always `gross_pnl - fees`.
 
 from __future__ import annotations
 
-import json
-
-from cherrypick.core import advice as _core_advice
 from cherrypick.core import spreadbook as _spreadbook
 
 from cherrypick.curve import clock, db, engine
@@ -32,9 +29,7 @@ def enter_position(
     arm: str,
     *,
     entry_session: str,
-    advice_params: dict | None,
     regime: dict | None,
-    experiment_id: str | dict | None = None,
 ) -> dict | None:
     """Open one arm's position from a plan. Idempotent per position_id."""
     pid = position_id(plan["symbol"], arm, entry_session)
@@ -73,15 +68,6 @@ def enter_position(
             "entry_hook": 1 if regime.get("hook") else 0,
             "entry_cost": cost["fee"],
             "entry_slippage": cost["slippage"],
-            "advice_params": (
-                json.dumps(advice_params) if (advice_params and arm.startswith("advised:")) else None
-            ),
-            "experiment_id": _core_advice.stamp_for(arm, experiment_id),
-            "advice_base": (
-                engine.base_book(arm, decision=experiment_id if isinstance(experiment_id, dict) else None)
-                if _core_advice.is_advised(arm)
-                else None
-            ),
             "status": "open",
             "fees": cost["total"],
         },

@@ -165,54 +165,11 @@ def test_a_management_tick_records_its_vital_signs(priced):
     assert row["open_capital"] == 500.0
 
 
-def test_an_advised_twin_is_managed_beside_its_control(priced):
-    """The twin is a different book (`advised:strat_test:<strategy>`), and the loop must still see it.
-
-    It did not, for six days: `open_positions` filtered on `_is_strat_test_book`, which answers "is
-    this a strat_test book" -- the right question for `run_closes` and the wrong one here -- so every
-    advised twin ever opened was never marked, never evaluated and never closed. 13 of them, against
-    4,953 marks on the controls beside them, and the advised experiment recorded nothing at all.
-
-    The failure was invisible from the design: `management.effective_config` really is the one choke
-    point restating a twin's frozen params, and it really is reached from `management.evaluate`. But
-    `evaluate` only ever sees what `open_positions` returns.
-
-    Verified by restoring the bare `_is_strat_test_book` call and watching the twin go unmarked while
-    its control closed normally.
-    """
-    control = open_trade("T1")
-    twin = open_trade("T2", profile="advised:strat_test:iron_fly")
-    priced(quotes_pricing(3.00))  # past the 25% target for both
-    paper_loop.run_iteration(CONFIG, at("10:00"))
-
-    row = db_paper.cmd_get_iterations(_ns(session_date=None, limit=None))["iterations"][0]
-    assert row["open_positions"] == 2 and row["marks_written"] == 2
-
-    for order_id in (control, twin):
-        events = db_paper.cmd_get_management_events(_ns(order_id=order_id, session_date=None, limit=None))[
-            "events"
-        ]
-        assert events, f"{order_id} was never evaluated"
-        assert events[0]["reason"] == "profit_target"
-    assert not db_paper.cmd_get_open_positions(_ns())["positions"], "both should have closed"
-
-
-def test_two_experiments_twins_are_both_managed_beside_their_control(priced):
-    """One twin per experiment (2026-09-17): `advised:<name>:<strategy>` is a shape `managed_book`
-    had never seen, and a twin the loop cannot see is the 2026-08-26 failure over again."""
-    control = open_trade("T1")
-    early = open_trade("T2", profile="advised:fly-target-early:iron_fly")
-    late = open_trade("T3", profile="advised:fly-target-late:iron_fly")
-    priced(quotes_pricing(3.00))
-    paper_loop.run_iteration(CONFIG, at("10:00"))
-
-    row = db_paper.cmd_get_iterations(_ns(session_date=None, limit=None))["iterations"][0]
-    assert row["open_positions"] == 3 and row["marks_written"] == 3
-    for order_id in (control, early, late):
-        events = db_paper.cmd_get_management_events(_ns(order_id=order_id, session_date=None, limit=None))[
-            "events"
-        ]
-        assert events, f"{order_id} was never evaluated"
+def test_only_strat_test_books_are_managed():
+    """A past `advised:` twin is history: the loop manages strat_test books alone."""
+    assert paper_loop.managed_book("strat_test:iron_fly") is True
+    assert paper_loop.managed_book("advised:fly-target-early:iron_fly") is False
+    assert paper_loop.managed_book("advised:strat_test:iron_fly") is False
 
 
 # --------------------------------------------------------------------------- marking and gating
@@ -720,20 +677,13 @@ def test_a_carried_winner_is_not_gated_again_before_the_session_cap(priced):
     assert _closed_reasons() == ["max_hold"]
 
 
-def test_a_twin_with_the_gate_off_carries_the_loser_its_control_closes(priced):
-    """The paired comparison (`pead-gate-off`): identical legs and credit, one policy key apart. The
-    param is stamped on the row, so the twin is managed under it at every later tick."""
-    control = open_trade("T1")
-    twin = open_trade(
-        "T2",
-        profile="advised:pead-gate-off:iron_fly",
-        advice_params={"close_losers_first_morning": False},
-    )
+def test_an_old_advice_stamp_does_not_carry_a_first_morning_loser(priced):
+    """A row's `advice_params` no longer reaches management: with the gate's stamp off, the loser is
+    still closed on the first morning."""
+    open_trade("T1", advice_params={"close_losers_first_morning": False})
     priced(quotes_pricing(6.00))
     paper_loop.run_iteration(CONFIG, at("09:30"))
     paper_loop.run_iteration(CONFIG, at("09:40"))
 
-    open_ids = [p["order_id"] for p in db_paper.cmd_get_open_positions(_ns())["positions"]]
-    assert open_ids == [twin]
+    assert not db_paper.cmd_get_open_positions(_ns())["positions"]
     assert _closed_reasons() == ["pead_loser"]
-    assert control not in open_ids

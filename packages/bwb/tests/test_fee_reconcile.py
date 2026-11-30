@@ -81,7 +81,6 @@ def settled(managed_home, config):
         config,
         "control",
         entry_session="2026-09-16",
-        advice_params=None,
         position_id_override=pid,
         extra={
             "entry_order_id": "ORD1",

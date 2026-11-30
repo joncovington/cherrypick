@@ -11,7 +11,7 @@ rules and the guardrails are in [../CLAUDE.md](../CLAUDE.md); the live path is
 | `cherrypick/flies/fly.py` | payoffs, quote pricing, fees, position and book floor math. Pure. |
 | `cherrypick/flies/engine.py` | centre selection, entry gates, the completion gate, settlement. Pure. |
 | `cherrypick/flies/provider.py` | builds snapshots from the shared stream cache, read-only. No decisions. |
-| `cherrypick/flies/paper_loop.py` | session driver: fetch, run every arm, settle at the bell. `run_once`/`run_settle` take `snapshot_fn` and `replay=True` for the quote-history replay: a replayed tick touches nothing but its ledger (no heartbeat, log file or advice decision, which writes). |
+| `cherrypick/flies/paper_loop.py` | session driver: fetch, run every arm, settle at the bell. `run_once`/`run_settle` take `snapshot_fn` and `replay=True` for the quote-history replay: a replayed tick touches nothing but its ledger (no heartbeat or log file). |
 | `cherrypick/flies/replay.py` | the quote-history replay: rebuilds each recorded sample as paper's snapshot (quotes in paper's window and age, GEX from the recorded profile within 360 s, session bounds from the spot trail up to the instant) and runs `paper_loop.run_once` over it into a scratch ledger. Rule arms only; model-driven arms are refused. CLI `replay --date --out`. |
 | `cherrypick/flies/replay_check.py` | the replay's decision-level validation: at each recorded sample the replay is handed paper's own book as of that instant (`as_of`) and runs one tick; each paper entry and completion is tested at its own moment, and replay decisions paper never made are counted as episodes. `summarise` applies the declared pass test (ten sessions). CLI `replay-check --dates`. |
 | `cherrypick/flies/book.py` | wires engine decisions to the paper DB; one book per (date, arm, symbol). A replay hands `process_snapshot`/`settle_book` the tick's `now` (or `paper_loop.run_once` its `when`) and every stamp (entry_time, completed_at, latencies, the cadence clock, the journals) is that instant (`clock.pinned`); the loops pass none and stamp the wall clock. |
@@ -186,18 +186,18 @@ executed. Full description, configuration, the live daily yes and the qualificat
 with settled era rows, cut by every regime dimension and by the declared cross-tabs
 (`analytics.CROSS_TABS`), written to `data/flies/regime_cuts-<session>.json` plus a `regime_cuts.json`
 latest copy only a newer session replaces (`--session` re-cuts a past day, `--backfill --since` fills a
-run). The contract is `cherrypick.core.regimecuts` (MEIC writes the same shape); the console and the
-advisor's deep pack read it and recompute no cell. Rules that live in the writer, not in any reader:
+run). The contract is `cherrypick.core.regimecuts` (MEIC writes the same shape); the console reads it
+and recomputes no cell. Rules that live in the writer, not in any reader:
 
 - The era is scoped by this ledger's `measurement_breaks`: the latest book-wide break on or before the
   session starts it; an arm added later starts at its own `arm_added` break; a future-dated break is
   listed and ignored until it passes; a `partial_session` break never bounds anything.
 - Every cell carries `sessions`, stamped `thin` below three: a pooled cut can look predictive when the
   whole effect sits in one few-session cell.
-- With `--write` it also carries `gate_replay` (`replay_gates.sweep` over the advice base arm's era: miss
-  stop 15..90 min, both trend-bucket refusals, every `entry_windows` choice), because the advisor reads
-  only its pack. `entry_windows` has three fixed choices (control's own 10:00-14:30, a midday skip,
-  10:30); a test pins that control's own window is one of them.
+- With `--write` it also carries `gate_replay` (`replay_gates.sweep` over control's era: miss stop
+  15..90 min and both trend-bucket refusals). It replays no `entry_windows` choice: those came from the
+  advisor's bound, which went with its experiment loop, and a config's leftover `advice` block is never
+  read.
 - The core's robustness stamps (`fragile`, `paired`, `history`, `multiplicity`) come from
   `by_regime(..., with_sessions=True)`. Pooled cells that look like findings are what a gate would be read
   against, not evidence the regime decides the entry.
@@ -502,11 +502,9 @@ between the two is not the centring signal being wrong about where price settles
 entry while the session's trend-from-open bucket is the named one: the day, not the leg.
 `engine.miss_stop_refusal` (`miss_stop_minutes`) stops an arm entering for the day once any of its spreads
 has sat uncompleted that long (losing sessions were RUNS of misses into one tape). Both are off unless an
-arm or advice sets them; `refuse_trend_bucket` is declared in `advice.bounds`, and `miss_stop_minutes` is
-not (an arm may still set it). Both sit ahead of strike selection so a refusal is attributed to the
+arm sets them. Both sit ahead of strike selection so a refusal is attributed to the
 session; legged only. Because each reads only facts every row carries, `replay_gates.py` (`replay-gates`)
-re-runs recorded sessions under either rule exactly, the cheap first answer before the advised twin's
-forward A/B. The live tick stamps `entry_time_min` on its rows as paper does; without it the cadence clock
+re-runs recorded sessions under either rule exactly, the cheap first answer before a forward arm. The live tick stamps `entry_time_min` on its rows as paper does; without it the cadence clock
 and this gate silently never fire live.
 
 ## Per-arm portfolios: cadence and the entry rules
@@ -535,28 +533,12 @@ neither a spent slot nor a refusal. Writes are wrapped so a telemetry failure ca
 **Changing the cadence is a measurement break**: entry pacing decides what a per-session net means. Journal
 it and keep the eras apart.
 
-## The advised arm (paper only, off by default)
+## Past advised arms
 
-When `advice.enabled` is true, the paper loop looks ONCE at session start for
-`state/advice/flies-<session>.json`, re-validates it with `cherrypick.core.advice` against this module's own
-`advice.bounds`, and runs each admitted experiment as a synthetic arm beside the base arm its entry names:
-one arm per entry `advised_books` returns, tagged `advised:<experiment name>`. The core mechanism is in
-[packages/core/CLAUDE.md](../../core/CLAUDE.md). Module specifics:
-
-- Absent, stale, expired or invalid advice means baseline; one out-of-bounds value rejects that
-  experiment's whole overlay. The day's decision is pinned in `data/flies/advice_active.json` so advice
-  never starts, stops or changes mid-session.
-- The base is read from the entry, never split out of the tag. An arm holding rows whose entry is gone
-  resolves its base through `_advised_base` (the decision's entry, else legacy `advised:<arm>`, else
-  `advice.base_arm`). Decision files from before 2026-09-17 still open `advised:control`;
-  `experiment_id` (via `stamp_for`) separates the experiments that shared that tag. Rows from before the
-  column read `NULL` and are never rewritten.
-- **An advised arm is a new BOOK, not a measurement break** in `control`, which never changes meaning
-  mid-experiment. Rows key on the arm string, so it needs no `engine.ARMS` entry.
-- **No management twin, because this module has no exits.** Tick and settlement share ONE roster helper
-  (`paper_loop.session_arms`) that includes any advised arm still holding rows for the day, whatever
-  today's advice says: a narrower settlement roster would strand a book open.
-- Keep the bounds narrow: an advised book that differs from control on five axes measures nothing.
+Rows tagged `advised:<experiment name>` (the advisor's paper arms, to 2026-10-19) are history: each keeps
+its own arm and `experiment_id`, never pools into the arm it shadowed, and no roster runs it now. Tick
+and settlement share ONE roster helper (`paper_loop.session_arms`), so the two can never disagree. A
+config's leftover `advice` block is ignored.
 
 ## The live pilot
 

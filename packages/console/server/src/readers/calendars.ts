@@ -133,7 +133,6 @@ interface CalendarsParams {
   maxQuoteAgeSeconds: number | null;
   maxLegSpreadPct: number | null;
   arms: Array<{ name: string; enabled: boolean }>;
-  adviceEnabled: boolean;
   dividends: Record<string, { declaredThrough: string | null; exDates: string[] }>;
   settlement: Record<string, string>;
 }
@@ -192,7 +191,6 @@ export function loadParams(config: ConsoleConfig): CalendarsParams {
     arms: Object.entries(booksBlock)
       .filter(([name]) => !name.startsWith("_"))
       .map(([name, block]) => ({ name, enabled: obj(block)["enabled"] === true })),
-    adviceEnabled: obj(doc?.["advice"])["enabled"] === true,
     dividends,
     settlement,
   };
@@ -549,7 +547,6 @@ export async function readCalendars(config: ConsoleConfig): Promise<CalendarsPay
     maxQuoteAgeSeconds: params.maxQuoteAgeSeconds,
     maxLegSpreadPct: params.maxLegSpreadPct,
     arms: params.arms,
-    adviceEnabled: params.adviceEnabled,
   };
   const dividends = params.symbols.map((symbol) => {
     const declared = params.dividends[symbol];

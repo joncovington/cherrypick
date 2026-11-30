@@ -1,6 +1,6 @@
 """cherrypick.core.jsonio — the suite's one atomic JSON writer, and its canonical form and hash.
 
-A reader of a JSON artifact (a loop reading its advice, the producer reading request files, the
+A reader of a JSON artifact (a loop reading its state, the producer reading request files, the
 console reading a fact set) must never see a half-written document. Every writer of one used to
 carry its own three-line write-then-rename; they differed only in formatting, tmp naming and
 whether they created the directory. This is the shared copy, and its parameters are exactly the

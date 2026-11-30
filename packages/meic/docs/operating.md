@@ -111,7 +111,7 @@ eras reachable through a visible scope control.
 
 The MEIC page has a rail of tabs: **session**, **summary**, **forest**, **attempts**, **positions**,
 **history**, **sessions**, **exits**, **regime cuts**, **calibration**, **performance**,
-**analysis**, **costs**, **advisor** and **help** (see the [README](../README.md#the-read-surface)
+**analysis**, **costs** and **help** (see the [README](../README.md#the-read-surface)
 for what each holds).
 
 The console reads `meic_trades.db` and `paper_trades.db` from the data home

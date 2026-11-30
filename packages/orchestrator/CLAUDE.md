@@ -207,7 +207,7 @@ release manifest (`release/manifest.json`, read by the release workflow and by `
 list and flags are in [docs/orchestrator-cli.md](../../docs/orchestrator-cli.md) and
 [docs/guide/upgrading.md](../../docs/guide/upgrading.md).
 
-**This package holds no AI and no review or advisor logic; it only schedules them.**
+**This package holds no AI and no review or advisor logic; it only schedules and queues them.**
 - The position evaluation is `packages/manage`: job `manage-eval` (10:00 ET, trading days, OFF until
   `manage.enabled`), which also runs at each `manage.also_at` time, and `manage-eval-sunday` (Sundays at
   `manage.sunday_at`, 18:15 ET, after the futures open; its own job, gated by `JobSpec.weekdays`), run `run.py manage`, whose one job here is the snapshot (`managesnap.py`: the
@@ -238,16 +238,10 @@ list and flags are in [docs/orchestrator-cli.md](../../docs/orchestrator-cli.md)
 - The end-of-day review is `packages/review`: jobs `review-provisional` (16:30 ET) and `review-final`
   (10:15 next morning), trading days only, invoke `python -m cherrypick.review`
   (`cfgmod.review_settings`; on by default, opt out with `"review": {"enabled": false}`).
-- The advisor: trading-day jobs tagged `ai` invoke `scripts/advisor_checkpoint.py`
-  (`cfgmod.advisor_settings`; OFF by default; module names travel on argv so no model id appears in
-  code). The schedule is **`advisor-deep` at 17:00 only**; `checkpoints` accepts an empty list or
-  dict, deriving no light jobs.
-- Both scripts are jobs like any other — spawned, never imported, never on the watchdog tick.
-- `_check_advice_enactment` runs `python -m cherrypick.advisor enactment` **as a subprocess** between
-  10:30 and 16:30 on trading days other than early closes (no module enters on a half day), and reports only `not_enacted`; `no_artifact` is the ordinary state
-  and stays silent.
-- The advice consumers (`cherrypick.core.advice`, each module's bounds, the loops' session-start
-  re-validation) are untouched by any of this; absent advice means baseline.
+- The advisor schedules nothing. Its one setting, `advisor.deep_model`, is the model a batch of
+  variants asks (`variantqueue.py`, `cfgmod.advisor_settings`); the paper-experiment loop's other
+  `advisor.*` keys are ignored where an older config carries them.
+- The review's script is a job like any other — spawned, never imported, never on the watchdog tick.
 
 **The trade notifier's sources.** `trade_notifier.run` reads each enabled module's paper ledger
 (`paper.notify_trades`) and, separately, its live ledger (`live.notify_trades` with `live_db`), under

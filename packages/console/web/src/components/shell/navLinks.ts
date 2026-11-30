@@ -42,7 +42,6 @@ export const SUITE_LINKS: readonly NavLinkDef[] = [
   { to: "/screeners", label: "Screeners", key: "i", section: "market" },
   { to: "/compare", label: "Compare", key: "m", section: "research" },
   { to: "/backtest", label: "Backtest", key: "b", section: "research" },
-  { to: "/advisor", label: "Advisor", key: "a", section: "research" },
   { to: "/system", label: "System", key: "s", section: "suite" },
   { to: "/help", label: "Help", key: "h", section: "suite" },
 ];
@@ -103,10 +102,10 @@ export function tabShortcut(module: string, slide: string): TabShortcut | undefi
   return TAB_SHORTCUTS.find((s) => s.module === module && s.slide === slide);
 }
 
-/** Suite pages the SIMPLE view leaves off the rail: the experiment comparison, the backtest, the
- *  advisor and the suite's own health are developer surfaces. Still reachable by URL and shortcut,
+/** Suite pages the SIMPLE view leaves off the rail: the experiment comparison, the backtest and
+ *  the suite's own health are developer surfaces. Still reachable by URL and shortcut,
  *  and listed while you are on one, the same rule as a module's detail tabs. */
-export const SIMPLE_HIDDEN_PAGES: readonly string[] = ["/compare", "/backtest", "/advisor", "/system"];
+export const SIMPLE_HIDDEN_PAGES: readonly string[] = ["/compare", "/backtest", "/system"];
 
 /** The suite links a view lists; `current` is the page the reader is on (always kept). */
 export function suiteLinksFor<T extends NavLinkDef>(links: readonly T[], view: "simple" | "detail", current: string | null): T[] {
@@ -117,8 +116,8 @@ export function suiteLinksFor<T extends NavLinkDef>(links: readonly T[], view: "
 export const ALL_NAV_LINKS: readonly NavLinkDef[] = [...SUITE_LINKS, ...MODULE_LINKS, ...EXPERIMENT_LINKS, CONFIG_LINK];
 
 /**
- * The links a reader can actually use right now: an off module (or the advisor, or GEX with its
- * recorder off) is left out of every nav. The digits are fixed (2026-10-30): an off module leaves
+ * The links a reader can actually use right now: an off module (or GEX with its recorder off)
+ * is left out of every nav. The digits are fixed (2026-10-30): an off module leaves
  * its key unbound rather than renumbering the rest. Unknown features
  * keep every link (`visibility.ts`: unknown is visible). Backtest is always listed; only its licensed
  * tabs fail closed.

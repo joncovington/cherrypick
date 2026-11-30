@@ -10,14 +10,13 @@ One `run_once` carries the whole position lifecycle, gated by the clock rather t
 about when the day starts or ends):
 
 - Any trading day, in session: mark every open leg every tick, then run management on what the
-  gates allow — the default hold-to-short-expiration exit, or (advised-only) the early
+  gates allow — the default hold-to-short-expiration exit, or (where an arm sets it) the early
   tv-exhaustion close.
 - Past the disposition time: cover shares delivered by an earlier session's assignment, then sell
   the orphan longs of short-settled positions — oldest obligation first, before this tick can enter
   anything new.
 - Inside the entry window, for each configured symbol (TQQQ, XSP) with no open position and
-  headroom under `max_positions`: plan and enter `control` (and one `advised:<experiment>` per advisor experiment when the advisor
-  has admitted params for today).
+  headroom under `max_positions`: plan and enter each arm on the roster.
 - Past the settle time on any day legs expire: settle them off a staleness-gated spot read. A
   missed settlement day is NOT settled late against a later print — the cache keeps no history, so
   that needs `--settle --date --price` with the official print, and the loop says so rather than
@@ -32,12 +31,10 @@ import os
 import time
 from datetime import date, datetime
 
-from cherrypick.core import advice as _core_advice
 from cherrypick.core import cadence as _cadence
 from cherrypick.core import calendar as _cal
 from cherrypick.core import config as _cfg
 from cherrypick.core import db as _core_db
-from cherrypick.core import home as _home
 from cherrypick.core import looplock
 from cherrypick.core import paperloop as _paperloop
 
@@ -121,45 +118,17 @@ def _note_cadence_change(conn, interval_seconds: int) -> None:
     )
 
 
-# --------------------------------------------------------------------------- advised arm
-def _advice_decision_path() -> str:
-    return os.path.join(_paper_data_dir(), "advice_active.json")
-
-
-def advice_decision(config: dict, today: str) -> dict:
-    """Today's advice decision, derived ONCE per session and replayed thereafter (the flies
-    read-once rule: advice can never start, stop, or change mid-session across `--once`
-    processes).
-
-    The mechanics live in `cherrypick.core.advice.session_decision` — three modules had written this
-    read-once-and-replay identically, and it carries a safety property rather than a convenience.
-    """
-    return _core_advice.session_decision(
-        _home.state_dir(),
-        "pmcc",
-        today,
-        config,
-        _advice_decision_path(),
-        base_key="base_book",
-        log=_log,
-    )
-
-
-def session_books(config: dict, today: str) -> tuple[list[str], dict[str, dict]]:
-    """(the arms entry may open today, `{advised tag: its experiment entry}`). The roster only
-    matters at ENTRY — marking, management, disposition, and settlement all iterate open positions
-    from the ledger whatever their arm tag, so an arm once opened can never be stranded by a later
-    roster change. `control`, plus `shield` and `shield_hold` from 2026-10-05 where the config
-    enables them (an undeclared arm other than control stays off), plus control's advised twins.
-
-    One advised arm PER EXPERIMENT the day's decision admitted (2026-09-17): each entry names its
-    own tag (`advised:<experiment name>`), the base it shadows and the params it overlays; a
-    decision recorded before that date still yields its single `advised:<base>`. The map is empty
-    on a baseline day. Every tag here is on the roster the stream request subscribes for -- the
-    2026-08-27 lesson (`stream_window.entry_possible`) holds for every twin, not just the first."""
+# --------------------------------------------------------------------------- the roster
+def session_books(config: dict, today: str) -> list[str]:
+    """The arms entry may open today. The roster only matters at ENTRY — marking, management,
+    disposition, and settlement all iterate open positions from the ledger whatever their arm tag,
+    so an arm once opened can never be stranded by a later roster change. `control`, plus `shield`
+    and `shield_hold` from 2026-10-05 where the config enables them (an undeclared arm other than
+    control stays off). Every arm here is on the roster the stream request subscribes for -- the
+    2026-08-27 lesson (`stream_window.entry_possible`)."""
     _cfg.section(config, "defaults", label="pmcc", log=_log)  # says so once if the block moved
     if (config.get("defaults") or {}).get(management.WIND_DOWN):
-        return [], {}  # retiring: nothing enters, advised twins included; management closes what is held
+        return []  # retiring: nothing enters; management closes what is held
     declared = _cfg.registry(config, label="pmcc", log=_log)
     _cfg.undeclared(
         declared,
@@ -168,13 +137,7 @@ def session_books(config: dict, today: str) -> tuple[list[str], dict[str, dict]]
         means="each stays off (control excepted, which stays on)",
         log=_log,
     )
-    arms = [b for b in engine.ARMS if engine.arm_on(declared.get(b), b, today)]
-    advised = advised_entries(advice_decision(config, today))
-    arms.extend(tag for tag in advised if tag not in arms)
-    return arms, advised
-
-
-advised_entries = _core_advice.advised_entries
+    return [b for b in engine.ARMS if engine.arm_on(declared.get(b), b, today)]
 
 
 # --------------------------------------------------------------------------- the boundary
@@ -339,13 +302,6 @@ def run_once(
 
     if not force and not in_session(now_min, today):
         return {"ok": True, "skipped": "outside_rth", "now_min": now_min}
-    # The session's advice decision is read and RECORDED on every in-session tick, not only on
-    # the entry path (2026-09-17, the calendars finding applied suite-wide): read-once, so the first
-    # tick derives it and every later one replays the file. A session with nothing to enter still
-    # tells the advisor the artifact reached the loop -- "governed a day with nothing to govern" is
-    # a different fact from "never read", and the enactment check exists to tell them apart.
-    if not force:
-        advice_decision(config, day)
     defaults = config.get("defaults") or {}
     actions = 0
     marks_written = 0
@@ -421,18 +377,10 @@ def _entry_guards(config: dict, symbol: str, plan_dates: dict, day: str) -> str 
     return _short_guard(config, symbol, day, plan_dates["short_expiration"])
 
 
-def arm_params(config: dict, arm: str, advised: dict | None = None, decision: dict | None = None) -> dict:
-    """The params one arm enters under: its own merged config, or for an advised twin its base's
-    with the experiment's overlay. Each arm plans from its OWN params -- until 2026-10-04 every
-    non-advised arm reused control's plan, which a second base arm would have traded silently."""
-    entry = (advised or {}).get(arm)
-    if entry:
-        base = engine.base_book(arm, config=config, decision=decision)
-        return {
-            **management.PARAM_DEFAULTS,
-            **engine.merged_params(config, base),
-            **(entry.get("params") or {}),
-        }
+def arm_params(config: dict, arm: str) -> dict:
+    """The params one arm enters under: its own merged config. Each arm plans from its OWN params --
+    until 2026-10-04 every arm reused control's plan, which a second base arm would have traded
+    silently."""
     return {**management.PARAM_DEFAULTS, **engine.merged_params(config, arm)}
 
 
@@ -457,11 +405,10 @@ def paced_reach(config: dict, conn, *, cache_path: str, day: str) -> dict:
     one or two: `shield_guard` on eleven symbols declared ~18,200 subscriptions against a budget of
     14,000. The one refusal this cannot see is the snapshot's own; a predicted symbol that fails
     there leaves the next one unwindowed for the day, which costs one entry a day, never a quote."""
-    arms, advised = session_books(config, day)
-    decision = advice_decision(config, day) if advised else None
+    arms = session_books(config, day)
     max_positions = int((config.get("defaults") or {}).get("max_positions", 3))
     sim = _held_long_entries_today(conn, config, day)
-    params_by_arm = {b: arm_params(config, b, advised, decision) for b in arms}
+    params_by_arm = {b: arm_params(config, b) for b in arms}
     held = [b for b in arms if management.is_held_long(params_by_arm[b])]
     reach: dict[str, set[str]] = {
         b: set(sim) for b in held if params_by_arm[b].get("entry_symbols_per_session") is not None
@@ -505,14 +452,11 @@ def _refuse_entry(
 
 
 def _try_entries(config: dict, conn, *, cache_path: str, when: datetime, day: str) -> int:
-    arms, advised = session_books(config, day)
-    # The decision itself is what each advised row is stamped from: `stamp_for(arm, decision)`
-    # resolves the id per tag, so two experiments on one session carry two ids.
-    decision = advice_decision(config, day) if advised else None
+    arms = session_books(config, day)
     defaults = config.get("defaults") or {}
     max_positions = int(defaults.get("max_positions", 3))
     opened_count = 0
-    params_by_arm = {b: arm_params(config, b, advised, decision) for b in arms}
+    params_by_arm = {b: arm_params(config, b) for b in arms}
     paced = _held_long_entries_today(conn, config, day)
 
     for symbol in _symbols(config, day):
@@ -601,14 +545,12 @@ def _try_entries(config: dict, conn, *, cache_path: str, when: datetime, day: st
             )
             plans = {b: engine.plan_entry(snapshot, params_by_arm[b]) for b in group}
             opened_count += _fill_entries(
-                conn, config, symbol, group, plans, snapshot, advised, decision, day, paced, params_by_arm
+                conn, config, symbol, group, plans, snapshot, day, paced, params_by_arm
             )
     return opened_count
 
 
-def _fill_entries(
-    conn, config, symbol, group, plans, snapshot, advised, decision, day, paced, params_by_arm
-) -> int:
+def _fill_entries(conn, config, symbol, group, plans, snapshot, day, paced, params_by_arm) -> int:
     opened_count = 0
     wanting = group
     for b in wanting:
@@ -653,8 +595,6 @@ def _fill_entries(
             config,
             b,
             entry_session=day,
-            advice_params=(advised.get(b) or {}).get("params"),
-            experiment_id=decision,
         )
         if opened is None:
             continue

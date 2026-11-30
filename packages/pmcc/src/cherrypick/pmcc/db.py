@@ -1,8 +1,8 @@
 """The pmcc paper ledger: schema, additive migrations, and every writer.
 
 One SQLite file, `~/.cherrypick/data/pmcc/paper_trades.db` — the filename is load-bearing:
-`packages/review` and the advisor's fact pack resolve `<data home>/pmcc/paper_trades.db`
-generically, so moving or renaming it silently removes this module from both.
+`packages/review` resolves `<data home>/pmcc/paper_trades.db` generically, so moving or renaming
+it silently removes this module from it.
 
 The schema keeps the PATH, not just the endpoints (the earnings lifecycle-tables lesson): the
 per-tick `pmcc_marks` substrate carries `short_tv` and the `assignment_exposed` flag on the short
@@ -355,8 +355,6 @@ CREATE TABLE IF NOT EXISTS measurement_breaks (
 # schema so the first addition is an entry here, never a bare edit to _SCHEMA (which CREATE TABLE
 # IF NOT EXISTS would silently ignore on an existing file).
 _ADDED_COLUMNS: dict[str, dict[str, str]] = {
-    # The advisor experiment an advised row was entered under (2026-09-16), beside the params
-    # it froze -- `advised:<base>` names a arm, and every experiment on that base reuses it.
     "pmcc_positions": {
         # The part of `fees` that is settlement -- a cash-settled ITM leg's $5 event and a physical
         # assignment's disposal fee (`engine.settlement_fee`, `engine.assignment_fee`) -- recorded
@@ -364,7 +362,9 @@ _ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # show trading fees, settlement and slippage as separate columns. `fees` stays the TOTAL.
         "settlement_fees": "REAL",
         "era": "TEXT",
-        "experiment_id": "TEXT",  # The base arm an advised row shadows, stamped at entry from the session decision (2026-09-17): the tag no longer carries it, and after the session the decision file is gone. Management prefers this over the configured advice.base_book, so a twin of a non-default base keeps its rules.
+        # A past `advised:` row's advisor experiment and the base arm it shadowed (to 2026-10-05).
+        # History only: nothing writes them since the advisor's experiment loop went.
+        "experiment_id": "TEXT",
         "advice_base": "TEXT",
     },
     # Per-leg ticket facts (2026-10-04), for a position that holds one long for months against a

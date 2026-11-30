@@ -458,7 +458,7 @@ def live_trading_enabled(module_cfg_doc: dict[str, Any], module: str | None = No
 
 # --------------------------------------------------------------------------- capabilities
 # A capability is something the MACHINE has, as distinct from a feature someone switched on: the
-# `claude` CLI (the advisor and both narratives shell out to it) and a set-up Dolt server with the
+# `claude` CLI (the advisor's variants and both narratives shell out to it) and a set-up Dolt server with the
 # earnings/options/stocks clones (earnings and technicals read it). The installer probes for each
 # and records the answer in `capabilities`; a person may set it by hand. ABSENT MEANS FALSE, the
 # same rule as `modules.<m>.enabled`: a fresh machine has neither until something says it does.
@@ -475,7 +475,6 @@ MODULE_REQUIRES: dict[str, tuple[str, ...]] = {"earnings": ("dolt",)}
 # What each non-module feature needs, keyed by the settings block and switch it gates.
 FEATURE_REQUIRES: dict[str, tuple[str, ...]] = {
     "technicals": ("dolt",),
-    "advisor": ("claude",),
     "review.narrative": ("claude",),
     "morning.narrative": ("claude",),
 }
@@ -1014,78 +1013,16 @@ def backtest_settings(cfg: dict[str, Any]) -> dict[str, Any]:
 
 
 def advisor_settings(cfg: dict[str, Any]) -> dict[str, Any]:
-    """Resolved AI-advisor scheduling (packages/advisor + scripts/advisor_checkpoint.py). OFF by default.
+    """The advisor's one setting: `deep_model`, the model a batch of variants asks (#1548), which
+    travels on the variants script's argv. No model id appears in this suite's code, so changing the
+    model is a config edit.
 
-    One deep post-close run on the strong model, following the review's provisional pass (16:30) so
-    it can read that fact set. It is the slot that issues the next session's advice, and since
-    2026-08-26 it is the only slot: the seven light intraday checkpoints were cut to one on 08-21
-    and to none on 08-26, because across 36 of them they produced four `creative` proposals and one
-    critical flag the deep slot re-derived anyway (see packages/advisor/CLAUDE.md). Light slots
-    remain fully supported — `checkpoints` still schedules them — they are simply not the default.
-
-    An EMPTY `checkpoints` (list or dict) derives no light jobs and leaves `advisor-deep` alone.
-
-    Off by default twice over, because two independent things have to be true before anything
-    happens: the suite has to schedule the advisor (this block), and each module has to declare an
-    `advice` block of its own saying which parameters it will accept advice about and between which
-    values. Neither implies the other.
-
-    Model names live here and travel on argv. No model id appears anywhere in this suite's code, so
-    changing which model runs a slot is a config edit.
-
-    The governance keys (`max_experiments_per_module`, `experiment_sessions*`) are read by the
-    advisor package itself, not by the scheduler; they are resolved here too so `run.py status` and
-    the config surfaces show one complete block rather than half of one.
+    The paper-experiment loop's keys (`enabled`, `paused`, `checkpoints`, `deep_at`, `light_model`,
+    `timeout_seconds`, `modules`, the experiment counts) were retired with the loop and are ignored
+    where an older config still carries them: a config is a file a person keeps across upgrades.
     """
     av = cfg.get("advisor", {}) or {}
-    # Defaults to NO light checkpoints (2026-08-26). The old seven-time default is what a fresh
-    # install used to inherit, and the evidence says it buys drafts nobody acts on while adding
-    # ~10% to the deep pack the model must read.
-    raw_checkpoints = av.get("checkpoints", [])
-    # Two accepted shapes. A LIST of times keeps the original behavior: slots are named
-    # positionally from ADVISOR_LIGHT_SLOTS in jobspec. A DICT of {slot_name: time} names each
-    # checkpoint explicitly — added 2026-08-21 when the schedule was cut to one light slot, because
-    # a single-entry LIST would run the 12:30 checkpoint under the positional name "open", and a
-    # slot name that lies about its own hour is exactly the legibility failure the positional
-    # naming comment warns about. `checkpoint_slots` is None for the list form (jobspec falls back
-    # to positional) and the aligned name list for the dict form, sorted by time.
-    if isinstance(raw_checkpoints, dict):
-        ordered = sorted(raw_checkpoints.items(), key=lambda kv: kv[1])
-        checkpoints = [at for _slot, at in ordered]
-        checkpoint_slots = [slot for slot, _at in ordered]
-    else:
-        checkpoints = list(raw_checkpoints)
-        checkpoint_slots = None
-    return {
-        "enabled": bool(av.get("enabled", False))
-        and not missing_capabilities(cfg, FEATURE_REQUIRES["advisor"]),
-        # ET, box-local like every other schedule in this file.
-        "checkpoints": checkpoints,
-        "checkpoint_slots": checkpoint_slots,
-        "deep_at": av.get("deep_at", "17:00"),
-        "light_model": av.get("light_model", "sonnet"),
-        "deep_model": av.get("deep_model", "opus"),
-        "timeout_seconds": int(av.get("timeout_seconds", 600)),
-        # null = unlimited (2026-09-17, was 1): each consumer builds one advised book PER
-        # experiment (`advised:<name>`), so concurrent experiments each have a place to be measured.
-        # A number caps the module's advised roster; over-cap specs queue FIFO.
-        "max_experiments_per_module": (
-            None
-            if av.get("max_experiments_per_module") in (None, 0, "")
-            else int(av["max_experiments_per_module"])
-        ),
-        # 15 so an experiment that runs its course can satisfy the promotion gate (14 days, 20
-        # trades) rather than expiring structurally underpowered.
-        "experiment_sessions": int(av.get("experiment_sessions", 15)),
-        "experiment_sessions_min": int(av.get("experiment_sessions_min", 5)),
-        "experiment_sessions_max": int(av.get("experiment_sessions_max", 30)),
-        "modules": {
-            "meic": {"enabled": True},
-            "flies": {"enabled": False},
-            "earnings": {"enabled": True},
-            **(av.get("modules") or {}),
-        },
-    }
+    return {"deep_model": av.get("deep_model", "opus")}
 
 
 def archive_settings(cfg: dict[str, Any]) -> dict[str, Any]:

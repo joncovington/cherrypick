@@ -2,8 +2,7 @@
 
 Same three layers as pmcc/calendars, kept apart on purpose:
 
-- `effective_params` is the ONE choke point that restates a position's frozen advised params over
-  config. An advised arm's rules are stamped on the row at entry and read back here every tick.
+- `effective_params` is the ONE choke point that reads a position's params: its arm's merged config.
 - `evaluate` is pure over (position, params, a priced mark, the day's regime read) and returns a
   verdict.
 - `execution_gate` separately answers "may we act on this mark at all".
@@ -25,7 +24,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from cherrypick.core import advice as _core_advice
 from cherrypick.core import spreadbook as _spreadbook
 
 PARAM_DEFAULTS = {
@@ -56,26 +54,16 @@ class Decision:
 
 
 def effective_params(position: dict, config: dict) -> dict:
-    """The params governing this position: the base arm's merged config, with the row's frozen
-    `advice_params` overlaid for an advised arm (`core.advice.effective_params`: the row's
-    `advice_base` stamp first, else `engine.base_book`)."""
+    """The params governing this position: its arm's merged config over `PARAM_DEFAULTS`."""
     from cherrypick.curve import engine
 
-    return _core_advice.effective_params(
-        position,
-        base_book=lambda arm: engine.base_book(arm, config=config),
-        base_params=lambda base: {**PARAM_DEFAULTS, **engine.merged_params(config, base)},
-    )
+    arm = position.get("arm") or "control"
+    return {**PARAM_DEFAULTS, **engine.merged_params(config, arm), "base_book": arm}
 
 
 def _base_book(params: dict) -> str:
-    """The base `effective_params` resolved, or -- for params built without it -- the tag's own
-    answer (a legacy `advised:<base>` name, else the control)."""
-    if params.get("base_book"):
-        return str(params["base_book"])
-    from cherrypick.curve import engine
-
-    return engine.base_book(params.get("arm") or "control")
+    """The arm whose exit rules apply: `effective_params`' answer, else the params' own arm."""
+    return str(params.get("base_book") or params.get("arm") or "control")
 
 
 def assignment_exposed(short_tv: float | None, params: dict) -> bool:

@@ -80,19 +80,11 @@ decisions per symbol, one shared account-wide risk budget.
   `cherrypick.core.structures`; SDK serialiser: `cherrypick.core.broker.serialize`. On a LIVE row
   `slippage_dollars` is MEASURED (`entry_mid_at_submit` minus the fill); exit sides stay modelled, since
   their asked price is a crossing limit, not a mid.
-- **Advised shadow book (paper only, off by default).** With `advice.enabled`, the paper loop reads
-  `state/advice/meic-<session>.json` (produced by `packages/advisor`) ONCE at session start,
-  re-validates it with `cherrypick.core.advice` against this module's `advice.bounds`, and runs one
-  synthetic `advised:<experiment name>` book per experiment beside the base each entry names (mechanism:
-  `packages/core/CLAUDE.md`). Absent/stale/invalid advice ⇒ baseline (no producer scheduled is the
-  documented degrade, not a failure); one out-of-bounds proposal rejects that experiment's whole
-  overlay only. The session's decision is persisted (`advice_active.json`) so advice cannot start, stop
-  or change mid-session across `--once` processes. Open advised positions keep a management-only twin
-  (entries capped to zero) so their exits run even when today's advice is off; its base comes from
-  `_advised_base` (the decision's entry, else the legacy `advised:<arm>` reading, else
-  `advice.base_profile`), never split out of the tag. Never touches the live loop.
-- **`experiment_id` stamping follows `cherrypick.core.advice.stamp_for`** (`packages/core/CLAUDE.md`);
-  the stamp is carried per book from its own entry.
+- **Past `advised:` books are history.** Rows tagged `advised:<name>` (to 2026-11-13) came from the
+  advisor's paper experiments, which are gone. They keep their own arm and `experiment_id`, never pool
+  into the arm they shadowed, and no profile runs them: the settlement pass leaves such a row open and
+  names it (`unknown_arms`), and the replay refuses the arm as unknown. A config's leftover `advice`
+  block is ignored.
 - **No section payload.** The console reads both ledgers directly, so there is no second payload to
   keep in step. Shared read-side queries live in `cherrypick.meic.analytics`.
 
@@ -342,6 +334,6 @@ side, own status/exit/P&L), `daily_summary` (key `summary_date`), `loop_log` (ap
 - **Interactive sessions:** the Loop Steps (hard stops, stop management, ORB, wakeup cadence) and the
   `tt` command table are in [docs/agent-loop.md](docs/agent-loop.md). Read it before any interactive
   iteration.
-- **Read-side CLI, replay, advisor bounds, arms and stop-policy derivation, and every config option**
+- **Read-side CLI, replay, arms and stop-policy derivation, and every config option**
   are in [docs/reference.md](docs/reference.md). Read the arm section before changing an arm, and the
   config row before changing a key.

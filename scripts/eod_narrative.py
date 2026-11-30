@@ -48,7 +48,7 @@ import _common  # noqa: E402
 # Scheduled runs happen under pythonw — no console. A CONSOLE child (claude, gh) spawned from a
 # windowless parent gets a brand-new console window, which flashes over whatever the user is doing;
 # on 2026-08-21 that was three windows popping over a live trading platform mid-session. Same
-# constant and reason as scripts/advisor_checkpoint.py.
+# constant and reason as scripts/_common.py.
 CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
 

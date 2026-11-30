@@ -201,7 +201,7 @@ def test_a_replayed_day_enters_and_settles_on_the_session_date(tmp_path):
 def test_what_the_replay_refuses(tmp_path):
     _cboe({"VIX": VIX_ROWS})
     history = _history(tmp_path / "h.db", until="09:40")
-    with pytest.raises(ValueError, match="advised"):
+    with pytest.raises(ValueError, match="unknown arm"):
         replay.replay_profiles(["advised:exp-1"])
     with pytest.raises(ValueError, match="unknown arm"):
         replay.replay_profiles(["no-such-arm"])

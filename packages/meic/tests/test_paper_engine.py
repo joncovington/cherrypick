@@ -2793,8 +2793,7 @@ def test_the_skew_actually_refuses_a_candidate_that_the_plain_floor_admits():
 
 
 def test_wing_width_points_scalar_wins_over_the_symbol_dict():
-    """The advisor's width seam: core.advice bounds can express a number or a choice, never a dict
-    of lists, so a scalar `wing_width_points` pins the profile's width for every symbol."""
+    """A scalar `wing_width_points` pins the profile's width for every symbol."""
     params = {
         "wing_width_points": 10,
         "wing_widths_by_symbol": {"SPX": [5], "DEFAULT": [2, 3]},
@@ -2811,12 +2810,12 @@ def test_absent_scalar_preserves_the_dict_behavior():
 
 
 def test_union_widths_includes_a_scalar_profile_width():
-    """A width the candidate menu never scanned can never fill — the union must see the advised
-    profile's scalar, or an advisor width experiment silently takes zero entries."""
+    """A width the candidate menu never scanned can never fill — the union must see a profile's
+    scalar, or that profile silently takes zero entries."""
     base = {"wing_widths_by_symbol": {"SPX": [5]}}
     profiles = {
         "control": {},
-        "advised:control": {"wing_width_points": 10},
+        "wide": {"wing_width_points": 10},
     }
     assert paper.union_widths_for_symbol("SPX", base, profiles) == [5, 10]
 

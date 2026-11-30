@@ -2,10 +2,7 @@
 
 Two layers, kept apart on purpose (the earnings pattern, via calendars):
 
-- `effective_params` is the ONE choke point that restates a position's frozen advised params over
-  the config. An advised arm's rules are stamped on the row at entry and read back here every
-  tick, so advice lapsing mid-position never hands it to rules nobody chose — and a control row
-  comes back untouched.
+- `effective_params` is the ONE choke point that reads a position's params: its arm's merged config.
 - `evaluate` is pure over (position, params, a priced mark, the clock) and returns a verdict.
 - `execution_gate` separately answers "may we act on this mark at all" — a verdict blocked by a
   gate is still recorded (`executed=0` with the gate), which is the only record that an exit was
@@ -18,12 +15,9 @@ symbols, TQQQ and XSP):
   tv-exhaustion trigger. There is no more roll arm and no more breach special case — the short can
   now be OTM or ITM by construction (the ATM leg-selection redesign), so "hold like a covered call
   on a breach" no longer means anything distinct from "hold".
-- `tv_managed_exit` (default False) is a live, advisor-tunable escape hatch back to the PRE-redesign
-  behavior: when True, `evaluate` closes early once the short's time value decays to
-  `tv_close_threshold` — settable only through an `advised:control` row's frozen `advice_params`
-  overlay, so the suite can run hold-to-expiry vs. early-tv-exit as a paper A/B without a new arm.
-- `advised:<experiment name>` (one arm per advisor experiment since 2026-09-17; `advised:control`
-  before) — the base arm's rules with the admitted param overrides frozen at entry.
+- `tv_managed_exit` (default False) is an escape hatch back to the PRE-redesign behavior: when
+  True, in an arm's config block, `evaluate` closes early once the short's time value decays to
+  `tv_close_threshold`.
 
 Assignment-exposure telemetry lives BESIDE the verdict, not in it: `assignment_exposed` flags a
 mark whose short extrinsic sits under `assignment_exposure_tv` — the region where a real short is
@@ -39,7 +33,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from cherrypick.core import advice as _core_advice
 from cherrypick.core import spreadbook as _spreadbook
 
 from cherrypick.pmcc import clock, engine
@@ -102,14 +95,9 @@ class Decision:
 
 
 def effective_params(position: dict, config: dict) -> dict:
-    """The params governing this position: the base arm's merged config, with the row's frozen
-    `advice_params` overlaid for an advised arm (`core.advice.effective_params`: the row's
-    `advice_base` stamp first, else `engine.base_book`)."""
-    return _core_advice.effective_params(
-        position,
-        base_book=lambda arm: engine.base_book(arm, config=config),
-        base_params=lambda base: {**PARAM_DEFAULTS, **engine.merged_params(config, base)},
-    )
+    """The params governing this position: its arm's merged config over `PARAM_DEFAULTS`."""
+    arm = position.get("arm") or "control"
+    return {**PARAM_DEFAULTS, **engine.merged_params(config, arm), "base_book": arm}
 
 
 def assignment_exposed(short_tv: float | None, params: dict, *, settlement_style: str | None = None) -> bool:
@@ -140,8 +128,8 @@ def evaluate(
     refused — nothing acts on a hole). Since the 2026-08-23 redesign the default rule is simply
     HOLD until the short's own expiration day, then close both legs together — there is no more
     breach special case (the short can legitimately sit OTM or ITM) and no more roll arm.
-    `tv_managed_exit` is the advisor-tunable override back to the old early-tv-exhaustion exit,
-    readable only through an advised row's frozen params via `effective_params`.
+    `tv_managed_exit` is the override back to the old early-tv-exhaustion exit, set in an arm's
+    config block.
     """
     if spot is None or short_tv is None:
         return Decision("hold", "unpriced_mark")

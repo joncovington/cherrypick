@@ -160,6 +160,5 @@ describe("bwb's performance slide in live mode", () => {
     expect(out.ok).toBe(true);
     expect(out.mode).toBe("live");
     expect(out.groups).toEqual([]);
-    expect(out.pairs).toEqual([]);
   });
 });

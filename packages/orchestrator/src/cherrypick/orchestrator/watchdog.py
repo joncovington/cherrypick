@@ -19,7 +19,7 @@ import socket
 import subprocess
 import sys
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, time, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -1458,30 +1458,6 @@ def _check_eval_activity(
     return [Finding(f"{name}.eval_activity", finding, f"{label} eval activity", detail)]
 
 
-def _decision_window_open(mcfg: dict[str, Any], now_et: datetime) -> bool:
-    """Has this module's own entry window opened yet today?
-
-    A module that enters on a schedule has recorded no decision before its `entry_time`, and
-    `not_enacted` is the scorer's honest answer to a session that has not reached the module's
-    decision point. Reported, it is a false alarm; earnings enters at 15:45 ET, so the check's
-    10:30-16:30 window put every trading day's first five hours inside that gap and raised the
-    WARN 30-36 times a day from 2026-09-14 until this gate landed, on a module behaving as
-    designed — the same failure mode `carried` was added for on 2026-08-27.
-
-    The schedule is the orchestrator's own fact, so the gate lives here rather than in the
-    advisor's scorer: the verdict still comes from `enactment.py` untouched, and this only decides
-    whether the session has had a chance to produce it yet. A module with no `entry_time` runs
-    continuously and is judged from the open."""
-    entry = (mcfg.get("paper") or {}).get("entry_time")
-    if not entry:
-        return True
-    try:
-        hour, minute = (int(part) for part in str(entry).split(":")[:2])
-        return now_et.time() >= time(hour, minute)
-    except (TypeError, ValueError):
-        return True
-
-
 # The trade-notify job runs every 30s in session (less often off it) and the watchdog tick runs it
 # again, and every pass that gets the lock either writes its state or, when nothing changed, touches
 # the file's mtime (2026-10-12: it no longer rewrites an unchanged file). A state file this old means
@@ -1546,102 +1522,6 @@ def _check_trade_notify(cfg: dict[str, Any]) -> list[Finding]:
     else:
         findings.append(Finding("trade_notify.errors", OK, "Trade notifier modules", "no errors"))
     return findings
-
-
-def _check_advice_enactment(cfg: dict[str, Any], now_et: datetime, is_trading: bool) -> list[Finding]:
-    """Did today's modules actually APPLY the advice artifact issued for them last night?
-
-    This is the check that replaced a scheduled AI checkpoint (2026-08-26). `advice_enacted` rides
-    on every fact pack partly so a dropped artifact is visible at 10am rather than in the evening
-    verdict that scores it — but a model was never needed to answer it, and across its whole history
-    the midday slot never once caught one. All three enactment failures found so far (08-25 meic,
-    08-25 earnings, 08-26 calendars) were found by the deep slot, after the close. The question is
-    deterministic, so it belongs here, where it costs nothing and fails the same way twice.
-
-    It matters because of the 2026-08-25 incident: five artifacts went out with zero rejections,
-    three were applied and two were not, and the two were the modules whose experiments had their
-    most informative session available. A `not_enacted` session buys an experiment nothing, and
-    earnings carries a kill-at-session-6 rule — so "the parameter did nothing" and "the parameter
-    never reached a session with trades" would have concluded identically.
-
-    Driven by SUBPROCESS, never by import: this package drives the advisor by subprocess by rule
-    (see jobspec's ADVISOR_LIGHT_SLOTS note and packages/advisor/CLAUDE.md's fence), and the verdict
-    stays in `enactment.py` rather than being re-derived here. The comparison is genuinely subtle —
-    a reject-all artifact beside a baseline decision IS enacted — and a second opinion here would be
-    free to drift from the one the console and the evening pass both read.
-
-    Silent unless something is wrong. `no_artifact` (no active experiment) and `carried` (the
-    admitted params are frozen on positions an earlier session opened and the module still holds)
-    are both ordinary states and are not reported; only `not_enacted` is, because that is an
-    artifact that existed, validated, and was ignored on a session the module did act.
-
-    `carried` was added 2026-08-27 for exactly this check's sake. calendars enters once a week and
-    earnings only when a name reports, so both spend most sessions with nothing to decide — and
-    scored as `not_enacted`, calendars alone raised this WARN four days in five, forever. A warning
-    that fires 80% of the time on a module behaving as designed cannot catch the 2026-08-25 case it
-    exists for.
-    """
-    if not is_trading or not cfgmod.advisor_settings(cfg).get("enabled"):
-        return []
-    # After the loops have had a session start in which to record a decision, and before the deep
-    # slot scores it anyway — a warning that arrives with the verdict is not an early warning.
-    if not (time(10, 30) <= now_et.time() <= time(16, 30)):
-        return []
-    # A half day is not tradeable: no module enters, so no loop records the decision an artifact
-    # asks for, and a module that decides after the 13:00 close never runs at all. Comparing would
-    # report every artifact issued for the session as dropped (2026-11-27, earnings, five times).
-    # A calendar that cannot be read falls through to the comparison.
-    try:
-        from cherrypick.core import calendar as _cal
-
-        if _cal.is_early_close(now_et.date()):
-            return []
-    except Exception:  # noqa: BLE001
-        pass
-
-    session = now_et.date().isoformat()
-    try:
-        # cwd is irrelevant to `-m` resolution (the advisor is an installed package); the home
-        # directory is used because it always exists, unlike a module root the advisor has none of.
-        r = _run_module(
-            core_home.home(),
-            ["-m", "cherrypick.advisor", "enactment", "--session", session],
-            timeout=25,
-        )
-        payload = first_json(r.stdout or "")
-    except Exception as exc:  # noqa: BLE001 -- a check that cannot run must not break the sweep
-        return [
-            Finding(
-                "advisor.enactment",
-                WARN,
-                "Advice enactment unknown",
-                f"Could not read enactment for {session}: {type(exc).__name__}: {exc}",
-            )
-        ]
-    if not isinstance(payload, dict) or not payload.get("ok"):
-        return []
-
-    modules = cfgmod.enabled_modules(cfg)
-    dropped = [
-        (name, (row or {}).get("detail") or "")
-        for name, row in (payload.get("modules") or {}).items()
-        if isinstance(row, dict)
-        and row.get("status") == "not_enacted"
-        and _decision_window_open(modules.get(name) or {}, now_et)
-    ]
-    if not dropped:
-        return []
-    listed = "; ".join(f"{name}: {detail}" for name, detail in sorted(dropped))
-    return [
-        Finding(
-            "advisor.enactment",
-            WARN,
-            f"Advice not applied by {len(dropped)} module(s)",
-            f"An artifact was issued for {session} and the loop's own record disagrees with it. "
-            f"The session buys those experiments nothing and their counters do not advance. "
-            f"{listed}",
-        )
-    ]
 
 
 # How long after the close a session's recordings are judged: the recorder's last samples have landed.
@@ -3512,9 +3392,6 @@ def run(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     findings += _check_subscription_budget(cfg)
     # The data dependency that stops earnings silently (see _check_earnings_calendar).
     findings += _check_earnings_calendar(cfg)
-    # Was last night's advice actually applied? Deterministic, and it replaced an AI checkpoint
-    # that never once caught this (see _check_advice_enactment).
-    findings += _check_advice_enactment(cfg, now, is_trading)
     # Does the profile-bars store hold the last session for every symbol? The broker keeps only days
     # of minutes, so a quiet failure has a deadline (see _check_profile_bars).
     try:

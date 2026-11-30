@@ -16,8 +16,6 @@ const ALLOWED: Record<string, string> = {
   "services/moduleCli.ts": "defines spawnModuleCli and spawnModuleCliAsync",
   // the credential scope probe, once per process at startup
   "auth/suiteBridge.ts": "startup credential probe",
-  // the advisor page's two buttons (kill, dismiss), a POST on a click
-  "services/advisorBridge.ts": "button POSTs",
   // the sync twins of readAnalysisAsync / readModuleMetricsAsync, kept for their tests; no reader calls them
   "services/analysisBridge.ts": "sync twin definition",
   "services/metricsBridge.ts": "sync twin definition",

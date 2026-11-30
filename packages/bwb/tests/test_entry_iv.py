@@ -106,9 +106,7 @@ def test_enter_position_stores_the_reading_and_nothing_else_it_was_handed(config
         "exit_reason": "x",
     }
     conn = db.connect()
-    bookmod.enter_position(
-        conn, _plan(), config, "control", entry_session=DAY, advice_params=None, implied=implied
-    )
+    bookmod.enter_position(conn, _plan(), config, "control", entry_session=DAY, implied=implied)
     row = conn.execute("SELECT * FROM bwb_positions").fetchone()
     assert row["entry_iv_vol"] == 18.5 and row["entry_iv_complete"] == 0
     assert row["exit_reason"] is None  # only entry_iv_* columns pass through
@@ -139,9 +137,6 @@ def test_a_paper_tick_reads_each_expiration_once_and_stores_it_on_every_arm(tmp_
     monkeypatch.setattr(entry_iv, "measure", fake_measure)
     monkeypatch.setattr(provider, "build_entry_snapshot", lambda *a, **k: snap)
     monkeypatch.setattr(engine, "plan_entry", lambda snapshot, params: {"ok": True, "plan": _plan()})
-    monkeypatch.setattr(
-        paper_loop, "advice_decision", lambda config, day: {"day": day, "params": None, "experiments": []}
-    )
     cache = str(tmp_path / "cache.db")
     streamcache.connect(cache).close()
     conn = db.connect(str(tmp_path / "paper.db"))

@@ -7,5 +7,5 @@ keyring, no live path. Three arms isolate one variable each: `control` (the regi
 with a regime-flip hard exit), `noflip` (control's entry, minus the flip rule), `hook` (only the
 rare two-day-confirmed deep-backwardation entry, control's exit rules). The daily regime series
 (ratio, classification, hook flag) is written every session, traded or not — the module's second
-product, for `overview` and `advisor` to consume later.
+product, for `overview` to consume later.
 """

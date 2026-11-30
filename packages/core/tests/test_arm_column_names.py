@@ -73,7 +73,6 @@ def test_the_scan_covers_the_readers_that_broke_last_time():
         "packages/console/server/src/readers/decisions.ts",
         "packages/console/server/src/readers/meic.ts",
         "packages/core/cherrypick/core/ledgers.py",
-        "packages/advisor/src/cherrypick/advisor/factpack.py",
         "packages/meic/src/cherrypick/meic/paper.py",
     ):
         assert must in scanned, f"{must} is outside the scan"
@@ -137,7 +136,6 @@ def test_the_earnings_scan_finds_the_readers_it_is_meant_to_cover():
     for must in (
         "packages/core/cherrypick/core/ledgers.py",
         "packages/orchestrator/src/cherrypick/orchestrator/trade_notifier.py",
-        "packages/advisor/src/cherrypick/advisor/factpack.py",
         "packages/console/server/src/readers/earnings.ts",
     ):
         assert must in found, f"{must} no longer discovered as an earnings reader -- the scan went blind"

@@ -1,6 +1,6 @@
 # Research pages
 
-Three pages look across the suite rather than at one module: Compare at `/compare`, Backtest at `/backtest` and the Advisor at `/advisor`. Compare is always there. Backtest and the Advisor are off by default and do not appear until you switch them on.
+Two pages look across the suite rather than at one module: Compare at `/compare` and Backtest at `/backtest`. Compare is always there. Backtest is off by default and does not appear until you switch it on. The AI advisor has no page of its own: it proposes variants of a saved automation from the Builder (see [Suggest variants](strategy-pages.md)).
 
 ## Compare (`/compare`)
 
@@ -60,25 +60,3 @@ Use Compare to decide whether an arm is worth keeping, and be patient. Prefer th
 Backtest shows replays of the strategies over licensed historical data. It has four tabs: `studies`, `queue`, `runs` and `data`. `studies` is what was tested and what was found, `queue` is the research tasks the supervisor runs in two lanes (fetches, and scripts beside them), `runs` is the replays, and `data` is whether the history can be trusted, the licence and the data stores.
 
 **The page is always there; what shows licensed data is not.** Results derived from licensed vendor history may not be redistributed. So the `runs` and `data` tabs, a study's figures, report and notes, a queue task's log and Compare's `slices` tab appear only while those results may be shown. That is from setup until the licence's purge date, which includes the weeks after the licence ends. Otherwise those tabs are gone and those panels say "Withheld". The studies' names, statuses and verdict words, the queue and studies on our own data are always shown. Nothing licensed is shown in this guide, and the data and anything derived from it stay on your machine. The data and anything derived from it never go in a public issue, a pull request or a shared page. How the research register, the queue and the backtest package work is in [research-and-backtests.md](research-and-backtests.md).
-
-## Advisor (`/advisor`)
-
-The advisor is an AI assistant that watches the day, proposes changes and runs them as paper experiments against a control. It never touches a live account: it can only propose, and a module's own loop decides. The page has four tabs: `today`, `proposals`, `experiments` and `history`, all inside the one page at `/advisor`.
-
-It is off by default, and it needs the Claude Code command-line tool on your machine. While it is off, the page and each module's `advisor` tab are hidden from the console.
-
-### What you see
-
-`today` is the latest checkpoint for each slot of the session. `proposals` lists what the advisor proposed that session, with the ones it rejected shown beside the ones that were admitted and the reason for each. `experiments` has a card per experiment: its own advised arm beside its base arm, how many sessions it has run, and a verdict. `history` is a table of checkpoints. A session picker chooses the day.
-
-If the advisor has been paused, a notice at the top says so. While paused, a new experiment is admitted but queued and none activates, and the model cannot change or end a running one.
-
-### How to read it
-
-- **The numbers are computed by the suite, not by the model.** The model's keep, kill or promote is a recommendation beside those numbers, never in place of them.
-- **Underpowered is not failed.** An experiment below the promotion gate's sample and day thresholds has not been measured. That is neither a pass nor a fail.
-- **Written and applied are two things.** The advisor writing advice and a module's loop applying it can come apart, and the page says which happened.
-
-### What to do
-
-Read the proposals and the reasons. The page has only two write actions, both of which narrow things: kill an experiment, and dismiss a proposal. Leave an underpowered experiment running until it has enough sessions. Do nothing with the advisor if you have not switched it on; nothing in the suite depends on it.

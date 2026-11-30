@@ -22,11 +22,9 @@ import os
 import time
 from datetime import datetime
 
-from cherrypick.core import advice as _core_advice
 from cherrypick.core import calendar as _cal
 from cherrypick.core import config as _cfg
 from cherrypick.core import db as _core_db
-from cherrypick.core import home as _home
 from cherrypick.core import looplock
 from cherrypick.core import paperloop as _paperloop
 
@@ -85,24 +83,10 @@ def _release_loop_lock() -> None:
     _loop.release()
 
 
-# --------------------------------------------------------------------------- advised arm
-def _advice_decision_path() -> str:
-    return os.path.join(_paper_data_dir(), "advice_active.json")
-
-
-def advice_decision(config: dict, today: str) -> dict:
-    return _core_advice.session_decision(
-        _home.state_dir(), "bwb", today, config, _advice_decision_path(), base_key="base_book", log=_log
-    )
-
-
-def session_books(config: dict, today: str) -> tuple[list[str], dict[str, dict]]:
-    """(the arms entry may open today, `{advised tag: its experiment entry}`). One advised arm
-    PER EXPERIMENT the day's decision admitted (2026-09-17): each entry names its own tag
-    (`advised:<experiment name>`), the base it shadows and the params it overlays; a decision
-    recorded before that date still yields its single `advised:<base>`. Empty map on a baseline
-    day. The roster only matters at entry -- open rows are managed from the ledger whatever the
-    roster says today."""
+# --------------------------------------------------------------------------- the roster
+def session_books(config: dict, today: str) -> list[str]:
+    """The arms entry may open today. The roster only matters at entry -- open rows are managed
+    from the ledger whatever the roster says today."""
     declared = _cfg.registry(config, label="bwb", log=_log)
     arms = [b for b in engine.ARMS if (declared.get(b) or {}).get("enabled", True)]
     # The wall arm is OPT-IN, the reverse of the base four: it trades a different structure
@@ -113,12 +97,7 @@ def session_books(config: dict, today: str) -> tuple[list[str], dict[str, dict]]
     # triggers were earned.
     if (declared.get("wall") or {}).get("enabled"):
         arms.append("wall")
-    advised = advised_entries(advice_decision(config, today))
-    arms.extend(tag for tag in advised if tag not in arms)
-    return arms, advised
-
-
-advised_entries = _core_advice.advised_entries
+    return arms
 
 
 # --------------------------------------------------------------------------- the tick
@@ -154,13 +133,6 @@ def run_once(
 
     if not force and not in_session(now_min):
         return {"ok": True, "skipped": "outside_rth", "now_min": now_min}
-    # The session's advice decision is read and RECORDED on every in-session tick, not only on
-    # the entry path (2026-09-17, the calendars finding applied suite-wide): read-once, so the first
-    # tick derives it and every later one replays the file. A session with nothing to enter still
-    # tells the advisor the artifact reached the loop -- "governed a day with nothing to govern" is
-    # a different fact from "never read", and the enactment check exists to tell them apart.
-    if not force:
-        advice_decision(config, day)
     defaults = config.get("defaults") or {}
     actions = 0
     marks_written = 0
@@ -200,10 +172,7 @@ def _unsettled_today(conn, day: str) -> bool:
 
 # --------------------------------------------------------------------------- entry (daily ladder)
 def _try_entries(config: dict, conn, *, cache_path: str, when: datetime, day: str) -> int:
-    arms, advised = session_books(config, day)
-    # The decision itself is what each advised row is stamped from: `stamp_for(arm, decision)`
-    # resolves the id per tag, so two experiments on one session carry two ids.
-    decision = advice_decision(config, day) if advised else None
+    arms = session_books(config, day)
     defaults = config.get("defaults") or {}
     symbol = _symbol(config)
     opened_count = 0
@@ -286,19 +255,6 @@ def _try_entries(config: dict, conn, *, cache_path: str, when: datetime, day: st
             plans[b] = engine.plan_wall_entry(
                 snapshot, {**base_params, **engine.merged_params(config, "wall")}, wall
             )
-        elif advised.get(b) and advised[b].get("params"):
-            # The twin is planned from the base arm its decision entry names, not from control
-            # regardless -- otherwise the row claims one base and the economics come from another.
-            # (The tag itself no longer carries the base since 2026-09-17.)
-            advised_base = engine.base_book(b, config=config, decision=decision)
-            plans[b] = engine.plan_entry(
-                snapshot,
-                {
-                    **management.PARAM_DEFAULTS,
-                    **engine.merged_params(config, advised_base),
-                    **advised[b]["params"],
-                },
-            )
         else:
             plans[b] = planned
 
@@ -344,8 +300,6 @@ def _try_entries(config: dict, conn, *, cache_path: str, when: datetime, day: st
             config,
             b,
             entry_session=day,
-            advice_params=(advised.get(b) or {}).get("params"),
-            experiment_id=decision,
             implied=implied_by_exp[plan["expiration"]],
             regime=regime,
         )

@@ -200,16 +200,6 @@ function ReportsIcon() {
   );
 }
 
-/* A compass — the advisor's bounded suggestions. */
-function AdvisorIcon() {
-  return (
-    <Svg>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M15.5 8.5l-2 5-5 2 2-5z" />
-    </Svg>
-  );
-}
-
 /* An antenna radiating — live trading status. */
 function LiveIcon() {
   return (
@@ -306,7 +296,6 @@ const ICONS: Record<string, (p: NavIconProps) => ReactNode> = {
   "/reports": ReportsIcon,
   "/compare": CompareIcon,
   "/experiments": ExperimentsIcon,
-  "/advisor": AdvisorIcon,
   "/live": LiveIcon,
   "/system": SystemIcon,
   "/help": HelpIcon,

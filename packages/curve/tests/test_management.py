@@ -10,7 +10,6 @@ def _position(**overrides):
         "arm": "control",
         "expiration": "2026-10-16",
         "entry_credit": 1.00,
-        "advice_params": None,
     }
     base.update(overrides)
     return base
@@ -108,11 +107,14 @@ def test_effective_params_untouched_for_control():
     assert params["arm"] == "control"
 
 
-def test_effective_params_overlays_advised():
+def test_a_past_advised_rows_frozen_params_no_longer_overlay():
+    """A past `advised:` row's `advice_params` is history: its params are its own arm's config, never
+    the stamp."""
     position = {"arm": "advised:control", "advice_params": '{"profit_take_pct": 0.35}'}
-    config = {"defaults": {"profit_take_pct": 0.50}, "arms": {"control": {}}}
+    config = {"defaults": {"profit_take_pct": 0.5}, "arms": {"control": {}}}
     params = management.effective_params(position, config)
-    assert params["profit_take_pct"] == 0.35
+    assert params["profit_take_pct"] == 0.5
+    assert params["base_book"] == "advised:control"
 
 
 def test_assignment_exposed_flag():
@@ -194,97 +196,3 @@ def test_a_snapshot_without_leg_detail_keeps_the_percentage_test():
         )
         == "spread_too_wide"
     )
-
-
-def test_frozen_params_govern_an_open_advised_position_after_the_artifact_expires():
-    """The exit-continuity rule, pinned (2026-09-12): an expired artifact admits no new entry,
-    but the params frozen on an open advised row govern its exits until it closes."""
-    import json
-
-    from cherrypick.core import advice as core_advice
-
-    bounds = {"profit_take_pct": {"min": 0.2, "max": 0.9}}
-    expired = {
-        "module": "curve",
-        "session": "2026-09-11",
-        "expires_at": "2026-09-11T23:59:59-04:00",
-        "proposals": [{"param": "profit_take_pct", "value": 0.35, "rationale": "r"}],
-    }
-    assert core_advice.validate(expired, bounds, "2026-09-11")["ok"] is False
-
-    position = {"arm": "advised:control", "advice_params": json.dumps({"profit_take_pct": 0.35})}
-    config = {"defaults": {"profit_take_pct": 0.50}, "arms": {"control": {}}}
-    assert management.effective_params(position, config)["profit_take_pct"] == 0.35
-
-
-# --------------------------- one advised arm per experiment (2026-09-17)
-
-
-def test_base_book_resolves_an_experiment_tag_through_the_decision_then_the_config():
-    """Since 2026-09-17 an advised tag names the EXPERIMENT, not the base. The decision entry
-    answers first, the configured `advice.base_book` answers for a row whose decision is gone, and
-    the legacy `advised:<base>` tag still reads its base straight off the name."""
-    decision = {
-        "experiments": [
-            {"experiment_id": "exp-1", "tag": "advised:hook-take", "base": "hook", "params": {"a": 1}}
-        ]
-    }
-    assert engine.base_book("advised:hook-take", decision=decision) == "hook"
-    assert engine.base_book("advised:hook-take") == "control"
-    assert engine.base_book("advised:hook-take", config={"advice": {"base_book": "noflip"}}) == "noflip"
-    assert engine.base_book("advised:hook", config={"advice": {"base_book": "noflip"}}) == "hook"
-    assert engine.base_book("noflip") == "noflip"
-
-
-def test_effective_params_resolve_an_experiment_tag_to_the_configured_base():
-    config = {
-        "defaults": {"profit_take_pct": 0.5},
-        "arms": {"control": {}, "noflip": {"profit_take_pct": 0.4}},
-    }
-    row = {"arm": "advised:take-35", "advice_params": '{"profit_take_pct": 0.35}'}
-    params = management.effective_params(row, config)
-    assert params["base_book"] == "control" and params["profit_take_pct"] == 0.35
-    config["advice"] = {"base_book": "noflip"}
-    params = management.effective_params({"arm": "advised:take-35", "advice_params": "{}"}, config)
-    assert params["base_book"] == "noflip" and params["profit_take_pct"] == 0.4
-
-
-def test_an_experiment_twin_of_noflip_never_flips_but_a_twin_of_control_does():
-    """The flip exit keys on the resolved base, never on the tag: the same `advised:<name>` tag
-    shadowing `noflip` holds through measured backwardation, shadowing `control` closes."""
-    backwardation = {"ok": True, "regime": "backwardation", "ratio": 1.05}
-    now = datetime(2026, 9, 1)
-    of_noflip = management.effective_params(
-        {"arm": "advised:take-35", "advice_params": "{}"},
-        {"defaults": {}, "arms": {"noflip": {}}, "advice": {"base_book": "noflip"}},
-    )
-    d = management.evaluate(
-        _position(arm="advised:take-35"), of_noflip, now=now, close_cost=0.99, regime=backwardation
-    )
-    assert d.action == "hold" and d.reason == "working"
-    of_control = management.effective_params(
-        {"arm": "advised:take-35", "advice_params": "{}"},
-        {"defaults": {}, "arms": {"control": {}}, "advice": {"base_book": "control"}},
-    )
-    d = management.evaluate(
-        _position(arm="advised:take-35"), of_control, now=now, close_cost=0.99, regime=backwardation
-    )
-    assert d.action == "close_all" and d.reason == "regime_flip"
-
-
-def test_a_row_stamped_with_its_base_wins_over_the_configured_fallback():
-    """Shown to fail without the stamp (2026-09-17): a twin of `noflip` managed after the session
-    used to read `control`'s rules from the config fallback. The row's `advice_base` wins."""
-    config = {
-        "defaults": {"profit_take_pct": 0.5},
-        "arms": {"control": {}, "noflip": {"profit_take_pct": 0.4}},
-        "advice": {"base_book": "control"},
-    }
-    stamped = management.effective_params(
-        {"arm": "advised:take-35", "advice_params": "{}", "advice_base": "noflip"}, config
-    )
-    assert stamped["base_book"] == "noflip" and stamped["profit_take_pct"] == 0.4
-    bare = management.effective_params(
-        {"arm": "advised:take-35", "advice_params": "{}", "advice_base": None}, config
-    )
-    assert bare["base_book"] == "control" and bare["profit_take_pct"] == 0.5

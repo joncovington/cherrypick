@@ -164,7 +164,7 @@ def week_conn(tmp_path):
     """One fully-lived week: entered Monday, marked all week, control closed Friday, path settled
     Friday and disposed Monday."""
     conn = db.connect(str(tmp_path / "paper.db"))
-    book.enter_week(conn, _plan(), {}, ["control", "path"], week=WEEK, advice_params=None)
+    book.enter_week(conn, _plan(), {}, ["control", "path"], week=WEEK)
     _live_the_week(conn)
     return conn
 
@@ -179,10 +179,8 @@ def two_regime_conn(tmp_path):
     `control`/`path` entered Monday and `friday:control`/`friday:path` entered the Friday before,
     sharing `week_of` and distinct only by arm name and structure tag."""
     conn = db.connect(str(tmp_path / "paper.db"))
-    book.enter_week(conn, _plan(), {}, ["control", "path"], week=WEEK, advice_params=None)
-    book.enter_week(
-        conn, _plan(), {}, ["friday:control", "friday:path"], week=FRIDAY_WEEK, advice_params=None
-    )
+    book.enter_week(conn, _plan(), {}, ["control", "path"], week=WEEK)
+    book.enter_week(conn, _plan(), {}, ["friday:control", "friday:path"], week=FRIDAY_WEEK)
     _live_the_week(conn, ("control", "friday:control"), ("path", "friday:path"))
     return conn
 
@@ -268,10 +266,8 @@ def test_the_policy_table_replays_friday_path_under_its_own_tag(two_regime_conn)
 def test_the_monday_grid_is_unchanged_by_the_friday_regime(week_conn, tmp_path):
     alone = exit_policies.comparison_table(week_conn, {})["policies"]
     conn = db.connect(str(tmp_path / "both.db"))
-    book.enter_week(conn, _plan(), {}, ["control", "path"], week=WEEK, advice_params=None)
-    book.enter_week(
-        conn, _plan(), {}, ["friday:control", "friday:path"], week=FRIDAY_WEEK, advice_params=None
-    )
+    book.enter_week(conn, _plan(), {}, ["control", "path"], week=WEEK)
+    book.enter_week(conn, _plan(), {}, ["friday:control", "friday:path"], week=FRIDAY_WEEK)
     _live_the_week(conn, ("control", "friday:control"), ("path", "friday:path"))
     both = exit_policies.comparison_table(conn, {})["policies"]
     for policy in alone:
@@ -373,7 +369,7 @@ def spy_week_conn(tmp_path):
     """The same lived week on a physically-settled underlying: the ITM short delivers shares on
     Friday and they are disposed Monday alongside the longs."""
     conn = db.connect(str(tmp_path / "paper.db"))
-    book.enter_week(conn, _spy_plan(), SPY_CONFIG, ["control", "path"], week=WEEK, advice_params=None)
+    book.enter_week(conn, _spy_plan(), SPY_CONFIG, ["control", "path"], week=WEEK)
     _tick(conn, "2026-08-17", "10:05", 6500.0, {"front": 20.0, "back": 25.0})
     _tick(conn, "2026-08-21", "15:50", 6445.0, {"front": 5.0, "back": 20.0})
     for side in ("put", "call"):

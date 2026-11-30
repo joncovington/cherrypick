@@ -51,7 +51,6 @@ function cfg(root: string): ConsoleConfig {
       manageDir: "",
       overviewDir: "",
       advisorDir: "",
-      adviceDir: "",
       meicRiskConfig: "",
       fliesConfig: path.join(root, "config", "flies.json"),
       pmccConfigCandidates: [],

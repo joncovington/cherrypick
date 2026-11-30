@@ -29,12 +29,10 @@ import os
 import time
 from datetime import datetime
 
-from cherrypick.core import advice as _core_advice
 from cherrypick.core import cadence as _cadence
 from cherrypick.core import calendar as _cal
 from cherrypick.core import config as _cfg
 from cherrypick.core import db as _core_db
-from cherrypick.core import home as _home
 from cherrypick.core import looplock
 from cherrypick.core import paperloop as _paperloop
 
@@ -112,51 +110,14 @@ def _note_cadence_change(conn, interval_seconds: int) -> None:
     )
 
 
-# --------------------------------------------------------------------------- advised arm
-def _advice_decision_path() -> str:
-    return os.path.join(_paper_data_dir(), "advice_active.json")
-
-
-def advice_decision(config: dict, today: str) -> dict:
-    """Today's advice decision, derived ONCE per session and replayed thereafter (the flies
-    read-once rule: advice can never start, stop, or change mid-session across `--once`
-    processes). Entries only happen on the entry day, so an artifact landing any other day admits
-    params that open nothing — `advice: baseline` on a Tuesday is the design, not a failure.
-
-    The mechanics live in `cherrypick.core.advice.session_decision` — three modules had written this
-    read-once-and-replay identically, and it carries a safety property rather than a convenience.
-    """
-    return _core_advice.session_decision(
-        _home.state_dir(),
-        "calendars",
-        today,
-        config,
-        _advice_decision_path(),
-        base_key="base_book",
-        log=_log,
-    )
-
-
-def session_books(config: dict, today: str) -> tuple[list[str], dict[str, dict]]:
-    """(the arms the entry opens this week, `{advised tag: its experiment entry}`). The roster only
-    matters at ENTRY — marking, management, disposition, and settlement all iterate open positions
-    from the ledger whatever their arm tag, so a arm once opened can never be stranded by a later
-    roster change (the stranding class the flies advised-arm roster helper exists to prevent is
-    designed out here rather than handled).
-
-    One advised arm PER EXPERIMENT the day's decision admitted (2026-09-17): each entry names its
-    own tag (`advised:<experiment name>`), the base arm it shadows and the params it overlays,
-    and a decision recorded before that date still yields its single `advised:<base>`. The map is
-    empty on a baseline day."""
+# --------------------------------------------------------------------------- the roster
+def session_books(config: dict, today: str) -> list[str]:
+    """The arms the entry opens this week. The roster only matters at ENTRY — marking, management,
+    disposition, and settlement all iterate open positions from the ledger whatever their arm tag,
+    so a arm once opened can never be stranded by a later roster change."""
     _cfg.section(config, "defaults", label="calendars", log=_log)  # says so once if the block moved
     declared = _cfg.registry(config, label="calendars", log=_log)
-    arms = [b for b in engine.ARMS if (declared.get(b) or {}).get("enabled", True)]
-    advised = advised_entries(advice_decision(config, today))
-    arms.extend(tag for tag in advised if tag not in arms)
-    return arms, advised
-
-
-advised_entries = _core_advice.advised_entries
+    return [b for b in engine.ARMS if (declared.get(b) or {}).get("enabled", True)]
 
 
 # --------------------------------------------------------------------------- the tick
@@ -203,19 +164,6 @@ def run_once(
     actions = 0
     marks_written = 0
     phase = "manage"
-
-    # The session's advice decision is read and RECORDED on every in-session tick, entry day or
-    # not (2026-09-17). Read-once: the first tick of the day derives it and every later one
-    # replays the file, so this is idempotent and can never change advice under an open arm.
-    # Until now it was derived only on the entry path, so on the four sessions a week with no
-    # entry -- and on every day of a week refused at the gate -- the loop recorded no decision at
-    # all, and the advisor scored a live, valid artifact as "the loop recorded no decision" for
-    # three sessions running (2026-09-14..16, an ex-dividend week). The advice was read; the day
-    # had nothing to govern. Recording that is the difference between "refused with the advice in
-    # hand" and "the artifact never reached the loop", which is the one distinction the advisor's
-    # enactment check exists to make.
-    if not force:
-        advice_decision(config, day)
 
     # Phase: Monday long disposition — week N−1's surviving longs go first, before this tick can
     # enter week N, so the overlap day never contends.
@@ -343,8 +291,7 @@ def friday_settings(config: dict) -> dict:
 
 
 def friday_books(config: dict) -> list[str]:
-    """The Friday regime's arms: the base roster under the `friday:` prefix. No advised twin in
-    v1 — it would double the advisor surface for a regime with no history."""
+    """The Friday regime's arms: the base roster under the `friday:` prefix."""
     enabled = _cfg.registry(config, label="calendars", log=_log)
     return [f"{engine.FRIDAY_PREFIX}{b}" for b in engine.ARMS if enabled.get(b, {}).get("enabled", True)]
 
@@ -478,27 +425,12 @@ def _try_entry(
     # point, and the reason it survives the arrival of the second model: bookkeeping that is wrong
     # at its first Friday is wrong quietly.
     style = engine.settlement_style(config, symbol)
-    # The session's advice decision is derived and RECORDED here, ahead of every refusal below
-    # (2026-09-15). It used to be derived only on the way into the entry itself, so a week refused
-    # at this gate -- an ex-dividend week, a lapsed dividend calendar -- recorded no decision at
-    # all, and the advisor scored a live, valid artifact as `not_enacted`: "the loop recorded no
-    # decision". Two such weeks in a row were read as a process failure. The advice was read and
-    # would have governed; the week had nothing to govern. Recording that is what lets the
-    # advisor tell "refused with the advice in hand" from "the artifact never reached the loop".
-    # `advised` maps each advised tag to its experiment entry (params + the id the row is stamped
-    # with, resolved per arm through the decision itself -- two experiments on one session are
-    # two arms with two stamps, never one id shared).
-    advised: dict[str, dict] = {}
-    decision: dict | None = None
     # Captured BEFORE `arms` is filled in below: the paired-debit record keys on "this is the
     # default (Monday) regime's pass", and testing `arms is None` after the rebind never fired --
     # dc_paired_debits held no row from 2026-08-24 to 10-12 although four Friday weeks traded.
     default_regime = arms is None
     if arms is None:
-        arms, advised = session_books(config, day)
-        if advised:
-            decision = advice_decision(config, day)
-    # else: no advised twin for a non-default regime (see the arm's doc)
+        arms = session_books(config, day)
     if style is None:
         db.record_entry_attempt(
             conn, trade_date=day, week_of=week["week_of"], symbol=symbol, outcome="unknown_settlement"
@@ -610,9 +542,6 @@ def _try_entry(
         config,
         arms,
         week=week,
-        advice_params=None,
-        advised={tag: e.get("params") or {} for tag, e in advised.items()},
-        experiment_id=decision,
     )
     if opened:
         db.record_entry_attempt(
@@ -751,8 +680,8 @@ def _manage_positions(config: dict, conn, values: dict, *, when: datetime, day: 
 
 
 def _dispose_longs(config: dict, conn, *, cache_path: str, when: datetime, day: str) -> int:
-    """Sell the surviving back legs on their own expiration morning (path and advised `mon_open`
-    arms; also any arm whose scheduled close was missed — the honest backstop, with the events
+    """Sell the surviving back legs on their own expiration morning (path; also any arm whose
+    scheduled close was missed — the honest backstop, with the events
     trail showing how it got here)."""
     actions = 0
     for position in db.open_positions(conn, statuses=("short_settled",)):

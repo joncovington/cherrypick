@@ -535,15 +535,6 @@ MUTANTS: tuple[Mutant, ...] = (
         replacement="always_true",
     ),
     Mutant(
-        id="advisor-open-walls-rth",
-        breaks="the advisor reads a midnight row as the session's open walls",
-        package="advisor",
-        tests=("tests/test_factpack.py::test_flies_band_containment_separates_breach_from_containment",),
-        module="cherrypick.core.clock",
-        attr="rth_bounds",
-        replacement="whole_day",
-    ),
-    Mutant(
         id="producer-window-events",
         breaks="the producer subscribes every event on a window whose symbol declared fewer",
         package="core",

@@ -4,8 +4,8 @@
 Research item 37 (research/edge-hypotheses-plan.md) tested its rule at real quotes, and every arm failed
 after costs. To reinstate: set `modules.curve.enabled` to true in the suite config (the **Modules & symbols**
 section of the console's Config page, or `~/.cherrypick/config.json`) and `enabled` to true on the arm or
-arms you want (`control`, `noflip`, `near`) in `~/.cherrypick/config/curve.json`; `advice.enabled` is
-separate and stays off. It is paper-only either way: there is no live path.
+arms you want (`control`, `noflip`, `near`) in `~/.cherrypick/config/curve.json`. It is paper-only
+either way: there is no live path.
 
 curve harvests the VIX term-structure roll yield with VXX call credit spreads (short call ~30-delta, long
 wing a declared width higher, $2 wide), gated by a daily VIX/VIX3M regime read. Each arm differs from

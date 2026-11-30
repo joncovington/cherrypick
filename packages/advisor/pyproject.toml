@@ -5,14 +5,14 @@ build-backend = "hatchling.build"
 [project]
 name = "cherrypick-advisor"
 version = "0.1.0"
-description = "Deterministic AI-advisor machinery — fact packs, proposals, paper experiments, bounded advice artifacts"
+description = "The deterministic half of the advisor's variants: the sealed brief and the write-once batch"
 requires-python = ">=3.11"
 license = "MIT"
 # cherrypick-core is a sibling in-repo package (packages/core), installed editable alongside this one.
 # Not on PyPI (Private :: Do Not Upload) -- packages/core must be installed first, or resolution fails.
 # core is the ONLY dependency, deliberately: this package never invokes AI and never opens a socket,
 # so it has no client library, no API key, and nothing to configure. The AI touchpoint is
-# scripts/advisor_checkpoint.py, outside every package.
+# scripts/advisor_variants.py, outside every package.
 dependencies = ["cherrypick-core"]
 
 [project.optional-dependencies]

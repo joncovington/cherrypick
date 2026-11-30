@@ -29,8 +29,8 @@ export function EarningsHelp() {
                 of costs.
               </li>
               <li>
-                <b>performance</b> reads each arm per trade (its expectancy, win rate, drawdown and spread), and <b>changes</b> shows each advisor
-                experiment against the arm it shadows.
+                <b>performance</b> reads each arm per trade (its expectancy, win rate, drawdown and spread), and <b>changes</b> shows each variant
+                under test against the arm it would replace.
               </li>
               <li>An announcement is a few sessions a quarter per name, so a strategy's sample grows slowly: judge it over many quarters, never one.</li>
             </ol>

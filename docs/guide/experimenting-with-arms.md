@@ -20,9 +20,9 @@ Old files and notes spell it three ways: `profiles` (MEIC), `books` (calendars, 
 and `arms` (contango, weeklyput). They all mean arm, and all three spellings keep working in every config
 file. This guide says arm.
 
-Two kinds of arm are not yours. The advisor, when you switch it on, adds `advised:<experiment>` arms
-beside the control (see [research.md](research.md)). A few modules build in a comparison arm of their own,
-such as calendars' `path`, which the exit-rule replay depends on; leave those as their example sets them.
+One kind of arm is not yours. A few modules build in a comparison arm of their own, such as calendars'
+`path`, which the exit-rule replay depends on; leave those as their example sets them. Old books also
+hold `advised:<name>` rows from the retired advisor loop: they are history, and no module reads them.
 
 ## Adding or changing an arm
 

@@ -316,8 +316,6 @@ def test_meic_refusals(meic_world):
         runner.run(
             s, ["nope"], "all", start=FORWARD, module="meic", replay=_meic_replay, read_rows=_meic_read
         )
-    with pytest.raises(runner.RunRefused, match="advised arms are flies"):
-        _meic_run(s, "design", extra_arms={"advised:x": {}})
     with pytest.raises(runner.RunRefused, match="module must be"):
         runner.run(s, [], "all", start=FORWARD, module="bwb")
     (home / "config" / "meic.risk.json").unlink()

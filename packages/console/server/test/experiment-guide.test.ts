@@ -87,7 +87,6 @@ beforeAll(() => {
       overviewDir: path.join(tmp, "overview"),
       technicalsDir: path.join(tmp, "technicals"),
       advisorDir: path.join(tmp, "advisor"),
-      adviceDir: path.join(tmp, "state", "advice"),
       meicRiskConfig: path.join(tmp, "config.risk.json"),
       fliesConfig: path.join(tmp, "config", "flies.json"),
     },
@@ -154,53 +153,31 @@ describe("running versus finished", () => {
 
   it("running arms come first, and carry their own ledger span", () => {
     const guide = readFliesArmGuide(config, "paper");
-    expect(guide.entries.map((e) => e.name)).toEqual(["control", "bwb", "advised:control", "width-5", "advised:iron"]);
+    expect(guide.entries.map((e) => e.name)).toEqual(["control", "bwb", "width-5", "advised:control", "advised:iron"]);
     expect(guide.entries[0]).toMatchObject({ firstSession: "2026-08-11", lastSession: "2026-08-13", positions: 2 });
     // Configured but never traded is its own state — neither running-with-history nor retired.
     expect(armOf("bwb")).toMatchObject({ enabled: true, retired: false, positions: 0, firstSession: null });
   });
 
-  it("the advice block's current book runs; a book it no longer produces is retired, not gone", () => {
-    // advised:* books never appear in the arm registry — the paper loop synthesizes them from the
-    // advice block — so registry absence must not read as "gone from config" while one is trading.
-    // No advisor store exists yet here, so the pre-2026-09-17 rule (advice on, declared base) applies.
-    expect(armOf("advised:control")).toMatchObject({ enabled: true, retired: false, removed: false, positions: 1 });
-    expect(armOf("advised:iron")).toMatchObject({ enabled: false, retired: true, removed: false });
-    expect(armOf("advised:control").derived[0]).toMatchObject({ label: "advised twin of", value: "control" });
-  });
-
-  it("one entry per experiment's own book once the advisor's rows exist, each naming its base", () => {
-    // 2026-09-17: several experiments at once, each on `advised:<experiment name>`; the base is on
-    // the advisor's row. The legacy advised:control book is then history, not the running book.
+  it("a past advisor book is history: listed with its span, never as a running arm", () => {
+    // The advisor's experiment loop is retired. Its `advised:*` books stay in the ledger, unread by any
+    // loop, so the guide lists them as books the config does not hold, whatever the module's old
+    // advice block still says and whatever the advisor's store remembers.
     fs.mkdirSync(config.paths.advisorDir, { recursive: true });
     const adv = new Database(path.join(config.paths.advisorDir, "advisor.db"));
     adv.exec("CREATE TABLE experiments (id TEXT, module TEXT, base_profile TEXT, name TEXT, status TEXT, verdict_json TEXT, created_at TEXT)");
-    const ins = adv.prepare("INSERT INTO experiments VALUES (?,?,?,?,?,?,?)");
-    ins.run("exp-f1", "flies", "control", "narrow-wing-vs-control", "active", null, "2026-09-10T00:00:00");
-    ins.run("exp-f2", "flies", "control", "forecast-range-gate-floor-probe", "active", null, "2026-09-14T00:00:00");
-    ins.run("exp-f0", "flies", "control", "floor-must-hold", "killed", null, "2026-08-13T00:00:00");
+    adv.prepare("INSERT INTO experiments VALUES (?,?,?,?,?,?,?)").run("exp-f1", "flies", "control", "control", "active", null, "2026-09-10T00:00:00");
     adv.close();
-    const led = new Database(path.join(config.paths.fliesDir, "paper_trades.db"));
-    const pos = led.prepare("INSERT INTO fly_positions (arm, trade_date) VALUES (?, ?)");
-    pos.run("advised:narrow-wing-vs-control", "2026-09-15");
-    pos.run("advised:forecast-range-gate-floor-probe", "2026-09-15");
-    pos.run("advised:floor-must-hold", "2026-08-14");
-    led.close();
     closePooledDbs();
-
-    expect(armOf("advised:narrow-wing-vs-control")).toMatchObject({ enabled: true, retired: false, removed: false, positions: 1 });
-    expect(armOf("advised:forecast-range-gate-floor-probe")).toMatchObject({ enabled: true, retired: false, removed: false });
-    expect(armOf("advised:narrow-wing-vs-control").derived[0]).toMatchObject({
-      label: "advised twin of",
-      value: "control: narrow-wing-vs-control",
-    });
-    expect(armOf("advised:narrow-wing-vs-control").derived[0]!.detail).toContain("exp-f1");
-    expect(armOf("advised:narrow-wing-vs-control").notes[0]!.text).toContain("narrow-wing-vs-control");
-    // Concluded: its book is retired, and still never "gone from config".
-    expect(armOf("advised:floor-must-hold")).toMatchObject({ enabled: false, retired: true, removed: false });
-    // The legacy book no experiment claims is history now that there are rows to ask.
-    expect(armOf("advised:control")).toMatchObject({ enabled: false, retired: true, removed: false });
-    expect(armOf("advised:control").derived[0]!.detail).toContain("legacy");
+    for (const name of ["advised:control", "advised:iron"]) {
+      const e = armOf(name);
+      expect(e).toMatchObject({ enabled: false, retired: false, removed: true });
+      expect(e.summary).toContain("advisor's old experiment loop");
+      expect(e.derived).toEqual([]);
+    }
+    expect(armOf("advised:control")).toMatchObject({ positions: 1 });
+    // A configured arm keeps its own reading: no summary is invented for it.
+    expect(armOf("control").summary ?? "").not.toContain("advisor");
   });
 
   it("surfaces the module's own measurement breaks", () => {
@@ -297,49 +274,16 @@ describe("MEIC risk profiles", () => {
     expect(gone.notes).toHaveLength(0);
   });
 
-  it("advised books follow the advice block, not the profile registry", () => {
-    // advice.base_profile is `open`, so advised:open is the running book; advised:control stopped
-    // being produced when the base was re-pointed, so it is retired — but never "gone from config",
-    // because no advised book was ever IN the profile registry to be gone from.
-    expect(guide().entries.find((e) => e.name === "advised:open")!).toMatchObject({
-      enabled: true,
-      retired: false,
-      removed: false,
-    });
-    expect(guide().entries.find((e) => e.name === "advised:control")!).toMatchObject({
-      enabled: false,
-      retired: true,
-      removed: false,
-    });
+  it("a past advisor book is history beside the dropped profiles, never a running profile", () => {
+    for (const name of ["advised:open", "advised:control"]) {
+      const e = guide().entries.find((x) => x.name === name)!;
+      expect(e).toMatchObject({ enabled: false, retired: false, removed: true });
+      expect(e.summary).toContain("advisor's old experiment loop");
+    }
   });
 
   it("takes the set-level notes from the config root", () => {
     expect(guide().groupNotes.map((n) => n.key)).toContain("description");
     expect(guide().unit).toBe("risk profile");
-  });
-
-  it("a legacy book whose rows are all stamped with one experiment is that experiment's book", () => {
-    // MEIC's real ledger on 2026-09-17: 421 advised:control rows stamped exp-2026-09-09-meic-1
-    // beside 2079 unstamped. A tag stamped with ONE experiment throughout is attributed; a mix
-    // is listed as the history it is.
-    fs.mkdirSync(meicConfig.paths.advisorDir, { recursive: true });
-    const adv = new Database(path.join(meicConfig.paths.advisorDir, "advisor.db"));
-    adv.exec("CREATE TABLE experiments (id TEXT, module TEXT, base_profile TEXT, name TEXT, status TEXT, verdict_json TEXT, created_at TEXT)");
-    adv.prepare("INSERT INTO experiments VALUES (?,?,?,?,?,?,?)").run("exp-m1", "meic", "open", "iv-floor", "active", null, "2026-09-10T00:00:00");
-    adv.close();
-    const led = new Database(path.join(meicConfig.paths.meicDir, "paper_trades.db"));
-    led.exec("ALTER TABLE ic_trades ADD COLUMN experiment_id TEXT");
-    led.prepare("UPDATE ic_trades SET experiment_id = 'exp-m1' WHERE risk_profile = 'advised:open'").run();
-    led.prepare("INSERT INTO ic_trades (risk_profile, trade_date, experiment_id) VALUES ('advised:control', '2026-09-10', 'exp-m1')").run();
-    led.close();
-    closePooledDbs();
-
-    const open = guide().entries.find((e) => e.name === "advised:open")!;
-    expect(open).toMatchObject({ enabled: true, retired: false });
-    expect(open.derived[0]).toMatchObject({ value: "open: iv-floor" });
-    expect(open.derived[0]!.detail).toContain("stamped");
-    // advised:control carries one stamped row and one unstamped: not attributed, history.
-    const control = guide().entries.find((e) => e.name === "advised:control")!;
-    expect(control).toMatchObject({ enabled: false, retired: true, removed: false });
   });
 });

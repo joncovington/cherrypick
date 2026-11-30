@@ -16,7 +16,7 @@ import re
 from pathlib import Path
 
 import pytest
-from cherrypick.core.config import ARM_REGISTRY_KEYS, BASE_ARM_KEYS
+from cherrypick.core.config import ARM_REGISTRY_KEYS
 
 from cherrypick.orchestrator.configedit import GUARDED
 
@@ -263,21 +263,12 @@ def test_a_shipped_config_only_spells_its_registry_a_way_the_suite_reads(module:
 
 
 @pytest.mark.parametrize("module,rel", sorted(MODULE_CONFIGS.items()))
-def test_a_shipped_advice_block_names_its_base_a_way_the_suite_reads(module: str, rel: str):
-    """Same rule for the key naming the arm an advised twin is measured against.
-
-    A base key the suite does not read resolves to "control", which is not an error and not a
-    crash -- it is a valid-looking A/B run against the wrong arm.
-    """
-    advice = _doc(rel).get("advice")
-    if not isinstance(advice, dict):
-        return
-    named = [k for k in advice if k.startswith("base")]
-    unknown = [k for k in named if k not in BASE_ARM_KEYS]
-    assert not unknown, (
-        f"{module}: advice.{unknown} is not a spelling core.advice reads {BASE_ARM_KEYS}; "
-        'the base would silently resolve to "control"'
-    )
+def test_no_shipped_config_carries_an_advice_block(module: str, rel: str):
+    """The advice contract retired with the advisor's paper-experiment loop (#1548), so nothing reads a
+    module's `advice` block. One in a shipped example would read as a setting that does something: a
+    fresh install would copy it, and an operator would tune bounds that bound nothing. A home config
+    that still carries one loads all the same; only the examples are held here."""
+    assert "advice" not in _doc(rel), f"{module}: its example ships an `advice` block, which nothing reads"
 
 
 def test_ladder_guards_the_dry_run_switch_with_the_rest_of_its_live_block():

@@ -7,7 +7,7 @@ from datetime import datetime
 
 from cherrypick.core import streamcache, streamrequests
 
-from cherrypick.calendars import clock, db, management, paper_loop, stream_request
+from cherrypick.calendars import clock, db, paper_loop, stream_request
 
 FRONT = "2026-08-21"
 BACK = "2026-08-24"
@@ -225,93 +225,6 @@ def test_a_physical_week_containing_an_ex_date_is_skipped_and_journaled(tmp_path
     assert "2026-08-21" in attempt["block_detail"]
 
 
-def test_a_refused_week_still_records_the_advice_decision(tmp_path, managed_home):
-    """The advisor scores a session by the decision file. A week refused at the ex-dividend gate
-    used to record none, so a live artifact read as dropped (2026-09-14/15: two 'process
-    failures' that were one skipped week). The advice is derived, logged and recorded BEFORE the
-    gate, so the refusal is scored as the advice governing a week with nothing to govern."""
-    session = "2026-08-17"
-    advice_dir = managed_home / "state" / "advice"
-    advice_dir.mkdir(parents=True)
-    (advice_dir / f"calendars-{session}.json").write_text(
-        json.dumps(
-            {
-                "module": "calendars",
-                "session": session,
-                "advisor": "test",
-                # The loop validates expiry against the wall clock, not the replayed session.
-                "expires_at": "2099-01-01T00:00:00-04:00",
-                "proposals": [{"param": "time_exit", "value": "fri_noon", "rationale": "t"}],
-                "rejected": [],
-            }
-        ),
-        encoding="utf-8",
-    )
-    cache = _seed_cache(tmp_path, spot=780.0, symbol="SPY", root="SPY")
-    conn = db.connect(str(tmp_path / "paper.db"))
-    config = {
-        "symbols": ["SPY"],
-        **SPY_DIVS,
-        "advice": {
-            "enabled": True,
-            "base_book": "control",
-            "bounds": {"time_exit": {"choices": ["fri_noon"]}},
-        },
-    }
-    paper_loop.run_once(config, conn, cache_path=cache, when=_at(session, "10:05"))
-
-    attempt = conn.execute("SELECT outcome FROM dc_entry_attempts ORDER BY id DESC LIMIT 1").fetchone()
-    assert attempt["outcome"] == "ex_dividend_week"
-    decision = json.loads(
-        (managed_home / "data" / "calendars" / "advice_active.json").read_text(encoding="utf-8")
-    )
-    assert decision["day"] == session and decision["params"] == {"time_exit": "fri_noon"}
-
-
-def test_every_in_session_tick_records_the_days_advice_decision_entry_day_or_not(tmp_path, managed_home):
-    """Shown to fail on the pre-2026-09-17 loop, which derived the decision only on the entry
-    path: a Wednesday tick (no entry, nothing refused, just marking) recorded no decision at
-    all, and the advisor scored the day's artifact as never having reached the loop. The 09-15
-    fix covered the refused entry day; this covers the other four days of every week."""
-    session = "2026-08-19"  # a Wednesday: not an entry session
-    advice_dir = managed_home / "state" / "advice"
-    advice_dir.mkdir(parents=True)
-    (advice_dir / f"calendars-{session}.json").write_text(
-        json.dumps(
-            {
-                "module": "calendars",
-                "session": session,
-                "advisor": "test",
-                "expires_at": "2099-01-01T00:00:00-04:00",
-                "proposals": [{"param": "time_exit", "value": "fri_noon", "rationale": "t"}],
-                "rejected": [],
-            }
-        ),
-        encoding="utf-8",
-    )
-    cache = _seed_cache(tmp_path, spot=780.0, symbol="SPY", root="SPY")
-    conn = db.connect(str(tmp_path / "paper.db"))
-    config = {
-        "symbols": ["SPY"],
-        **SPY_DIVS,
-        "advice": {
-            "enabled": True,
-            "base_book": "control",
-            "bounds": {"time_exit": {"choices": ["fri_noon"]}},
-        },
-    }
-    out = paper_loop.run_once(config, conn, cache_path=cache, when=_at(session, "11:00"))
-    assert out.get("skipped") is None and conn.execute("SELECT COUNT(*) FROM dc_positions").fetchone()[0] == 0
-    decision = json.loads(
-        (managed_home / "data" / "calendars" / "advice_active.json").read_text(encoding="utf-8")
-    )
-    assert decision["day"] == session and decision["params"] == {"time_exit": "fri_noon"}
-    # ...and an out-of-session tick records nothing: the read-once rule guards the day's file.
-    (managed_home / "data" / "calendars" / "advice_active.json").unlink()
-    paper_loop.run_once(config, conn, cache_path=cache, when=_at(session, "08:00"))
-    assert not (managed_home / "data" / "calendars" / "advice_active.json").exists()
-
-
 def test_a_physical_week_past_the_declared_horizon_is_refused_not_assumed_dividend_free(tmp_path):
     cache = _seed_cache(tmp_path, spot=780.0, symbol="SPY", root="SPY")
     conn = db.connect(str(tmp_path / "paper.db"))
@@ -362,127 +275,8 @@ def test_a_cash_symbol_needs_no_dividends_block(tmp_path):
     assert conn.execute("SELECT COUNT(*) FROM dc_positions").fetchone()[0] == 4
 
 
-# --------------------------- one advised arm per experiment (2026-09-17)
-
-
-def _two_experiment_artifact(session):
-    return {
-        "module": "calendars",
-        "session": session,
-        "advisor": "test",
-        "expires_at": "2099-01-01T00:00:00-04:00",
-        "experiment_id": "exp-a",
-        "proposals": [{"param": "time_exit", "value": "fri_noon", "rationale": "t"}],
-        "rejected": [],
-        "experiments": [
-            {
-                "experiment_id": "exp-a",
-                "name": "noon exit",
-                "tag": "advised:noon-exit",
-                "base": "control",
-                "proposals": [{"param": "time_exit", "value": "fri_noon", "rationale": "t"}],
-                "rejected": [],
-            },
-            {
-                "experiment_id": "exp-b",
-                "name": "take 20",
-                "tag": "advised:take-20",
-                "base": "control",
-                "proposals": [{"param": "profit_target_pct", "value": 0.2, "rationale": "t"}],
-                "rejected": [],
-            },
-        ],
-    }
-
-
-def _advice_config():
-    return {
-        "symbols": ["SPX"],
-        "occ_roots": {"SPX": "SPXW"},
-        "advice": {
-            "enabled": True,
-            "base_book": "control",
-            "bounds": {"time_exit": {"choices": ["fri_noon"]}, "profit_target_pct": {"min": 0.1, "max": 0.5}},
-        },
-    }
-
-
-def test_session_books_open_one_advised_book_per_experiment(monkeypatch):
-    monkeypatch.setattr(
-        paper_loop,
-        "advice_decision",
-        lambda cfg, day: {
-            "day": day,
-            "experiments": [
-                {
-                    "experiment_id": "exp-a",
-                    "tag": "advised:noon-exit",
-                    "base": "control",
-                    "params": {"time_exit": "fri_noon"},
-                },
-                {
-                    "experiment_id": "exp-b",
-                    "tag": "advised:take-20",
-                    "base": "control",
-                    "params": {"profit_target_pct": 0.2},
-                },
-                {"experiment_id": "exp-c", "tag": "advised:rejected", "base": "control", "params": None},
-            ],
-        },
-    )
-    arms, advised = paper_loop.session_books({}, "2026-08-17")
-    assert arms == ["control", "path", "advised:noon-exit", "advised:take-20"]
-    assert advised["advised:take-20"]["experiment_id"] == "exp-b"
-    assert "advised:rejected" not in advised  # a rejected overlay is that experiment's baseline day
-
-
-def test_session_books_read_a_legacy_decision_as_the_single_advised_base_book(monkeypatch):
-    monkeypatch.setattr(
-        paper_loop,
-        "advice_decision",
-        lambda cfg, day: {
-            "day": day,
-            "params": {"time_exit": "fri_noon"},
-            "base_book": "control",
-            "experiment_id": "exp-old",
-        },
-    )
-    arms, advised = paper_loop.session_books({}, "2026-08-17")
-    assert arms == ["control", "path", "advised:control"]
-    assert advised["advised:control"]["experiment_id"] == "exp-old"
-    assert advised["advised:control"]["params"] == {"time_exit": "fri_noon"}
+# --------------------------- the roster
 
 
 def test_session_books_are_the_base_roster_on_a_baseline_day(monkeypatch):
-    monkeypatch.setattr(
-        paper_loop, "advice_decision", lambda cfg, day: {"day": day, "params": None, "experiments": []}
-    )
-    assert paper_loop.session_books({}, "2026-08-17") == (["control", "path"], {})
-
-
-def test_two_experiments_enter_as_two_books_with_their_own_params_and_stamps(tmp_path, managed_home):
-    """End to end through the artifact: the entry opens control, path and one advised arm per
-    experiment, each frozen with ITS overlay and stamped with ITS id."""
-    session = "2026-08-17"
-    advice_dir = managed_home / "state" / "advice"
-    advice_dir.mkdir(parents=True)
-    (advice_dir / f"calendars-{session}.json").write_text(
-        json.dumps(_two_experiment_artifact(session)), encoding="utf-8"
-    )
-    cache = _seed_cache(tmp_path)
-    conn = db.connect(str(tmp_path / "paper.db"))
-    paper_loop.run_once(_advice_config(), conn, cache_path=cache, when=_at(session, "10:05"))
-
-    rows = conn.execute(
-        "SELECT arm, advice_params, experiment_id FROM dc_positions WHERE side = 'put' ORDER BY arm"
-    ).fetchall()
-    assert [r["arm"] for r in rows] == ["advised:noon-exit", "advised:take-20", "control", "path"]
-    by_book = {r["arm"]: r for r in rows}
-    assert json.loads(by_book["advised:noon-exit"]["advice_params"]) == {"time_exit": "fri_noon"}
-    assert json.loads(by_book["advised:take-20"]["advice_params"]) == {"profit_target_pct": 0.2}
-    assert by_book["advised:noon-exit"]["experiment_id"] == "exp-a"
-    assert by_book["advised:take-20"]["experiment_id"] == "exp-b"
-    assert by_book["control"]["experiment_id"] is None and by_book["control"]["advice_params"] is None
-    # And the frozen params govern each twin under its base's rules.
-    params = management.effective_params(dict(by_book["advised:noon-exit"]), _advice_config())
-    assert params["base_book"] == "control" and params["time_exit"] == "fri_noon"
+    assert paper_loop.session_books({}, "2026-08-17") == ["control", "path"]

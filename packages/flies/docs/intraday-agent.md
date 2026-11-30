@@ -29,9 +29,9 @@ It does not choose strikes, size or prices, opens nothing, and never touches a c
 | Part | Where | Deterministic? |
 |---|---|---|
 | Fact pack: session spot path against open, high and low; GEX readings; VIX/VIX1D/VIX9D; breadth; open positions and their marks; today's entries | `cherrypick.flies.intraday_pack`, a pure function over the stream cache, the GEX recorder's store and the ledger | yes |
-| The model call | `scripts/flies_intraday_agent.py`: the `claude` CLI with the advisor's tool fence (no tools, no MCP, stdin only) | no |
+| The model call | `scripts/flies_intraday_agent.py`: the `claude` CLI behind the shared tool fence in `scripts/_common.py` (no tools, no MCP, stdin only) | no |
 | Validation: the schema, ids that exist, an expiry, a reason of 40 words or fewer | `cherrypick.flies.intraday_advice` | yes |
-| The decision artifact, expiring after `decision_ttl_minutes` | `state/flies-intraday-advice.json`, `core.advice` conventions | n/a |
+| The decision artifact, expiring after `decision_ttl_minutes` | `state/flies-intraday-advice.json`, an expiring artifact | n/a |
 | Applying it | the paper loop on the agent arm; the live loop per the day's mode | yes |
 
 A missing, stale or invalid artifact means the arm falls back to the fixed rule for that tick. The agent
@@ -54,7 +54,7 @@ from packs with different completeness are never pooled as if alike.
   wing, on a day committed against it.
 - **`intraday-agent`:** the same entry rules, with the gate switched per tick by the agent's fresh
   decision (`paper_loop.tick_config`), and the closes it names. With no fresh decision it is
-  `trend-rule`'s gate exactly. It is a plain arm, not an `advised:` book: the agent is the arm's
+  `trend-rule`'s gate exactly. It is a plain arm: the agent is the arm's
   variable.
 
 **Closes are tagged, not executed** (`close_tags.py`). Flies has no intraday close, and settlement
@@ -76,7 +76,7 @@ tie goes to the rule.
 | Key | Default | Meaning |
 |---|---|---|
 | `enabled` | `false` | The master switch. Off: the agent never runs and the live start never offers it. |
-| `model` | `"opus"` | The model alias, passed on argv as the advisor's is. Never hardcoded. |
+| `model` | `"opus"` | The model alias, passed on argv. Never hardcoded. |
 | `paper` | `true` | Whether the paper arm `intraday-agent` acts. Paper needs no daily yes. |
 | `live_mode_max` | `"shadow"` | The most the live start may offer: `off`, `shadow`, `gates` or `gates_and_closures`. A ceiling: the day's selection picks within it, and the qualification has to allow it too. |
 | `trigger_band_points` | `10` | Run only within this distance of the trend band, or while a stranded vertical is open. |

@@ -6,8 +6,7 @@ itself and [risk-profiles.md](risk-profiles.md) for the design rules every arm o
 
 The arm registry is each machine's own `~/.cherrypick/config/meic.risk.json` (or the file
 `$MEIC_RISK_CONFIG` names). The package ships only `config.risk.example.json`, which holds `control`; MEIC
-falls back to it when a machine has no registry. `packages/advisor` designs and runs the experiments;
-this module's arms are the substrate they run on.
+falls back to it when a machine has no registry.
 
 ## The breakeven identity
 
@@ -75,7 +74,7 @@ derived stop-policy number is void until it is fixed.** What the derivation pric
 [reference.md](reference.md) ("Deriving stop policies read-side").
 
 Wing width is the one structural variant you cannot re-derive after the fact (it is not a float), so it
-stays expressible through the advisor's `wing_width_points` bound or an arm that pins it.
+stays expressible through an arm that pins it (`wing_width_points`).
 
 ## Per-arm keys
 

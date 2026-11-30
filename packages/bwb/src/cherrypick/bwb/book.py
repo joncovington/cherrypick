@@ -7,9 +7,6 @@ the TOTAL modeled cost (entry + addon entry + settlement); net is always `gross_
 from __future__ import annotations
 
 import hashlib
-import json
-
-from cherrypick.core import advice as _core_advice
 
 from cherrypick.bwb import clock, db, engine, entry_regime
 
@@ -20,9 +17,8 @@ def position_id(symbol: str, arm: str, entry_session: str) -> str:
 
 def structure_signature(expiration: str, body: float, near: float, far: float) -> str:
     """A hash of (expiration, strikes) — the cohort key's second component. The four base arms
-    always share one signature (same plan, same tick); an advised overlay with different widths
-    or body offset gets its own signature and its own trigger-tick rows rather than silently
-    borrowing the base cohort's."""
+    always share one signature (same plan, same tick); a structure with different widths or body
+    offset gets its own signature and its own trigger-tick rows."""
     raw = f"{expiration}|{body:g}|{near:g}|{far:g}"
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
@@ -34,8 +30,6 @@ def enter_position(
     arm: str,
     *,
     entry_session: str,
-    advice_params: dict | None,
-    experiment_id: str | dict | None = None,
     position_id_override: str | None = None,
     extra: dict | None = None,
     implied: dict | None = None,
@@ -88,15 +82,6 @@ def enter_position(
             "entry_dte": plan["dte"],
             "entry_cost": cost["fee"],
             "entry_slippage": cost["slippage"],
-            "advice_params": (
-                json.dumps(advice_params) if (advice_params and arm.startswith("advised:")) else None
-            ),
-            "experiment_id": _core_advice.stamp_for(arm, experiment_id),
-            "advice_base": (
-                engine.base_book(arm, decision=experiment_id if isinstance(experiment_id, dict) else None)
-                if _core_advice.is_advised(arm)
-                else None
-            ),
             "peak_abs_delta": None,
             "below_flip_seen": 0,
             "status": "open",

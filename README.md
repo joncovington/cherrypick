@@ -41,9 +41,8 @@ MEIC and earnings**; flies, bwb, curve, PMCC, calendars and contango are retired
 weeklyput runs its one, `unhedged`, automations four of its eight (the four item 75 failed ship off), and ladder its four (`chain`, `once`, `decay`, `session`). Any further arms are your own machine's configuration under
 `~/.cherrypick/config/` (MEIC's in `meic.risk.json`). BWB, calendars and curve also build comparison
 books into the module (bwb's add-on triggers, calendars' `path`, curve's `noflip` and `near`); their shipped examples switch
-each one off with `enabled: false`, and you switch one on in your own config. With Claude Code
-installed, the optional AI advisor can run its own experiment arms beside the control, each proposed
-and judged against it. The pattern answers questions like:
+each one off with `enabled: false`, and you switch one on in your own config. The pattern answers
+questions like:
 
 - whether a tighter stop protects the position or exits it prematurely (a hold-to-expiry arm vs. a stopped one);
 - whether further-OTM shorts justify their thinner credit on trending days (a delta sweep across 0.10 / 0.15 / 0.25);
@@ -251,7 +250,7 @@ read them.
 | [packages/review](packages/review) | The cross-module end-of-day review: one versioned fact set per session over every engine, plus the renders of it. Read-only over every other package. |
 | [packages/manage](packages/manage) | The daily position-management evaluation of the real account against a configurable ruleset: an action, a rule and its evidence grade for every trade. Advice only. |
 | [packages/backtest](packages/backtest) | Backtests of the suite's own rules over licensed vendor history (ThetaData). Off by default; the vendor data and its results never leave your machine's cherrypick home. |
-| [packages/advisor](packages/advisor) | The deterministic half of the AI advisor — fact packs, reply validation, and paper A/B experiments. Contains no AI itself; off by default, and needs Claude Code. |
+| [packages/advisor](packages/advisor) | The deterministic half of the AI advisor's variants: it builds the sealed brief a model proposes variants of a saved automation from, and admits the reply; the backtest replays and judges them. Contains no AI itself, and the Builder's Suggest variants needs Claude Code. |
 
 ## Requirements
 
@@ -262,7 +261,7 @@ read them.
 | **[Node.js](https://nodejs.org) 22+** | The console — the suite's one web surface, which reads every module and places no order — is a Node/TypeScript package. The installer adds **pnpm 11** for you. |
 | A computer that stays awake during market hours | cherrypick runs on your machine, so it has to be on to capture a session. **Windows is recommended** — the scheduler and self-healing are most proven there; the macOS/Linux crontab backend is newer and less proven. |
 | **[Dolt](https://github.com/dolthub/dolt)** *(optional)* | The **earnings** module and the **technicals** report read three public DoltHub datasets from a local `dolt sql-server` (`stocks` about 3 GB, `earnings` about 1.35 GB, `options` larger still). Without it, both are switched off and hidden. |
-| **[Claude Code](https://docs.claude.com/en/docs/claude-code)** *(optional)* | Anthropic's agentic CLI. The AI advisor, the agent-written end-of-day and morning narratives, and the repo's slash commands (`/meic-start`, `/console`, …) need it. Without it, those features are switched off and hidden; the paper automation runs on its own. |
+| **[Claude Code](https://docs.claude.com/en/docs/claude-code)** *(optional)* | Anthropic's agentic CLI. The AI advisor's variants, the agent-written end-of-day and morning narratives, and the repo's slash commands (`/meic-start`, `/console`, …) need it. Without it, those features are switched off and hidden; the paper automation runs on its own. |
 
 Whether this machine has the two optional pieces is recorded as **capabilities** in
 `~/.cherrypick/config.json` (`capabilities: {claude, dolt}`, absent means no). The installer detects

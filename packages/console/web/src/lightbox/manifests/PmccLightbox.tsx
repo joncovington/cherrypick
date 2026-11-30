@@ -14,7 +14,6 @@ import { TrackerTab } from "../../pages/Pmcc/TrackerTab";
 import { WeeklyByArmCard } from "../../pages/Pmcc/WeeklyByArmCard";
 import { HelpTab } from "../../pages/Pmcc/HelpTab";
 import { PmccCosts, PmccPerformance } from "../../pages/Pmcc/PmccStudy";
-import { AdvisorSlide } from "../../components/advisor/AdvisorSlide";
 import { Section } from "../../components/Section";
 import { ModuleFrame } from "../ModuleFrame";
 import { PMCC_SLIDES, type PmccSlideId } from "../navGroups";
@@ -137,7 +136,6 @@ export function PmccLightbox({ slide }: { slide: string }) {
     { id: "performance", label: PMCC_LABEL.performance, render: () => <PmccPerformance era={era} /> },
     { id: "analysis", label: PMCC_LABEL.analysis, render: () => <AnalysisSlide module="pmcc" /> },
     { id: "costs", label: PMCC_LABEL.costs, render: () => <PmccCosts era={era} /> },
-    { id: "advisor", label: PMCC_LABEL.advisor, render: () => <AdvisorSlide module="pmcc" /> },
     {
       id: "positions",
       label: PMCC_LABEL.positions,

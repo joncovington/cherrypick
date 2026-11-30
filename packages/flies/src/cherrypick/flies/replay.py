@@ -28,7 +28,7 @@ where the recording cannot supply a field the tick is refused, never approximate
 
 Model-driven arms are never re-run (the selector's model and the intraday agent's replies are not a
 pure function of the recording): `replay_session` refuses them. Nothing here touches the live loop's
-files: `replay=True` turns off the heartbeat, the log file and the advice decision (which WRITES).
+files: `replay=True` turns off the heartbeat and the log file.
 """
 
 from __future__ import annotations
@@ -147,10 +147,7 @@ MODEL_DRIVEN = ("selector", "trend_gate_source")
 def replay_config(config: dict, arms: list[str]) -> dict:
     """`config` with only `arms` enabled. Refuses an arm the replay cannot run honestly."""
     for arm in arms:
-        # An advised arm is defined by the config itself (`advised:<name>`: a base's params with an
-        # overlay, as paper builds one), so it is known when the config defines it.
-        advised = arm.startswith("advised:") and isinstance((config.get("arms") or {}).get(arm), dict)
-        if arm not in engine.ARMS and not advised:
+        if arm not in engine.ARMS:
             raise ValueError(f"unknown arm {arm!r}")
         params = engine.merged_params(config, arm)
         driven = [k for k in MODEL_DRIVEN if params.get(k)]

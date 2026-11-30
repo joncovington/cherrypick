@@ -59,14 +59,9 @@ export function isHiddenAsUnknown(id: string, f: Features): boolean {
   return isFailClosed(id) && !isModuleVisible(id, f);
 }
 
-/** A named suite feature (`advisor`, `technicals`, `review_narrative`, `morning_narrative`). */
+/** A named suite feature (`technicals`, `review_narrative`, `morning_narrative`). */
 export function isFeatureOn(name: string, f: Features): boolean {
   return !known(f) || f.features[name] !== false;
-}
-
-/** `advisor.paused`, only when the suite said so: an unread reply is not a pause. */
-export function isAdvisorPaused(f: Features): boolean {
-  return known(f) && f.features["advisor_paused"] === true;
 }
 
 /**
@@ -74,7 +69,6 @@ export function isAdvisorPaused(f: Features): boolean {
  *
  * - a trading module: `modules.<id>.enabled`
  * - gex and the GEX panel: the `gex-recorder` service
- * - advisor: the `advisor` feature
  * - anything else (Live, Reports, System, Config, the streamer): always.
  */
 export function isModuleVisible(id: string, f: Features): boolean {
@@ -82,7 +76,6 @@ export function isModuleVisible(id: string, f: Features): boolean {
   if (!known(f)) return true;
   if (isTradingModuleId(id)) return f.modules[id]?.enabled !== false;
   if (id === "gex" || id === "gexpanel") return f.services["gex-recorder"] !== false;
-  if (id === "advisor") return f.features["advisor"] !== false;
   return true;
 }
 
@@ -115,8 +108,7 @@ export function liveLoopsInUse(d: LiveTodayPayload | undefined): LiveInUse {
  *  suite's badge. The one copy: `LiveLightbox` reads it rather than keeping its own. */
 export const LIVE_ACCOUNT_WIDE: ReadonlySet<string> = new Set(["today", "positions", "portfolio", "wheel", "pmcc"]);
 
-/** Whether one tab of a visible page is shown: each module's advisor tab, the technicals chart, and
- *  each live loop's Live tab. Every tab of a fail-closed page follows the page.
+/** Whether one tab of a visible page is shown: the technicals chart and each live loop's Live tab. Every tab of a fail-closed page follows the page.
  *
  *  `inUse` is what Live Today reports per loop (`liveLoopsInUse`); it matters only to a live loop's
  *  tab whose switch is off. */
@@ -124,11 +116,6 @@ export function isSlideVisible(module: string, slide: string, f: Features, inUse
   // A hidden fail-closed page has no tabs either, so neither the rail nor `j`/`k` can name one.
   if (isFailClosed(module)) return isModuleVisible(module, f);
   if (FAIL_CLOSED_SLIDES.get(module)?.has(slide)) return isBacktestResultsOn(f);
-  // A module's advisor tab also goes while the advisor is paused (2026-10-30): nothing new runs, and
-  // the Advisor page says why. Only an explicit `advisor_paused: true` hides it.
-  if (slide === "advisor" && isTradingModuleId(module)) {
-    return isFeatureOn("advisor", f) && !isAdvisorPaused(f);
-  }
   // The one chart stays either way: with technicals off it loses only its daily timeframe.
   if (module === "charts" && slide === "setups") return isFeatureOn("technicals", f);
   // A Live tab named for a module (flies, meic) follows that module's live master switch, but only
@@ -169,7 +156,6 @@ export function offReason(id: string, f: Features): OffReason | null {
     return { reason: "It is switched off in the suite config." };
   }
   if (id === "gex" || id === "gexpanel") return { reason: "The GEX recorder is switched off in the suite config." };
-  if (id === "advisor") return { reason: "The advisor is switched off in the suite config." };
   return { reason: "It is switched off in the suite config." };
 }
 
