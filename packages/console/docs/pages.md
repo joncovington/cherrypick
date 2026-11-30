@@ -139,6 +139,8 @@ A tile's level is the suite's verdict (a watchdog finding, or the supervisor's o
 never a second opinion. Two reads go beyond a file, both cached and read-only: `git` (what the
 checkout holds; which processes predate their package's newest commit) and one `python -c`
 (interpreter and package versions). No control path: restarts and holds stay with `run.py`.
+The supervisor tab's jobs table opens on the jobs that need attention (a warn or critical level) and
+says so when none does; running jobs and every job are on its filter.
 The data tab also asks `cherrypick.core` two things (`services/dataEvidenceBridge.ts`): quote-history
 coverage (`python -m cherrypick.core.quotehistory coverage`, which reads only through
 `core.quotehistory.session()`, so this package holds no SQL against `gex_quote_history`) and

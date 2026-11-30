@@ -13,6 +13,9 @@ beyond the latest release.
 
 ### What's new
 
+- **System › supervisor opens on the jobs that need attention.** The jobs table shows only the jobs
+  at a warn or critical level until you pick "running" or "all" on its filter, and says so when
+  none needs attention. Nothing to do.
 - **Compare's risk tab is now the arms tab's risk columns.** Each arm's peak risk and the window
   its risk is read over sit in its row, under "risk, own window"; drawdown over peak, the
   block-reordered 95th percentile, net without the top 10%, the current run and the slippage
