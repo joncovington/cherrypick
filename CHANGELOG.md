@@ -13,6 +13,13 @@ beyond the latest release.
 
 ### What's new
 
+- **The Builder says why a replay parted from its run.** A settings grid or a variant batch replays
+  the automation as its run stored it, and where that did not give the run's trades again, the
+  result now records the sessions that differ and which are half days. When they are all half days,
+  the Builder says so in grey: the engine now makes no entry on a half day, the run was made before
+  that rule, the rows stand, and a new Builder run clears it. Otherwise it counts the sessions and
+  still asks you to read the rows with care. Results written before this keep the old warning.
+  Nothing to do.
 - **The Data tab shows the full set's additions stores as empty, not missing.** Until an underlying is
   added to the full set, `added-60s.db`, `added-near-1m.db` and `added-mid-5m.db` are expected to be
   absent, so they carry a grey "empty" chip, sit outside the missing count and filter, and no longer

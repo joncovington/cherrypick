@@ -484,7 +484,10 @@ width, where the idea search asks which days. A setting changes the trades, so e
 the driver takes the run `ideas plan` names (the same split rule, `grid plan`) and replays the
 automation that run stored, as the base, and every setting of the grid beside it in one pass of the
 automation driver over that run's span and store (`automation_backtest.prepare`, the Builder run's own
-choice); `base_matches_run` says whether the base gave the run's trades again. The grid is fixed in
+choice); `base_matches_run` says whether the base gave the run's trades again, and `base_mismatch`
+(`exitgrid.base_mismatch`) where it did not: each session once, the run's only, the replay's only or
+both with other trades, and the half days among them, where the engine now makes no entry, so a run
+made before that rule differs there alone. A variant batch records both the same way. The grid is fixed in
 code (`AXES`), one setting changed at a time: credit stops at 1, 1.5, 2 and 3x, debit stops at 25, 50
 and 75%, profit targets at 25, 50 and 75%, a close 15, 60 or 120 minutes before a same-day expiry or 7,
 14 or 21 days before a later one, the width (legs placed by points from another leg) at 0.5, 1.5 and

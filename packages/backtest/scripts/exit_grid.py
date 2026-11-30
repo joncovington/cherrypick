@@ -8,7 +8,8 @@ The rules are `cherrypick.backtest.exitgrid`; this script replays and writes the
 
 - **The run** is one Builder result of the automation (`ideafiles.plan` names the newest long enough,
   and the split, as for the idea search). The automation replayed is the one that run stored, so the
-  base here is the run itself: `base_matches_run` says whether the replay gave its trades again.
+  base here is the run itself: `base_matches_run` says whether the replay gave its trades again,
+  and `base_mismatch` which sessions it did not (half days named).
 - **The replay** reads that run's own store over its whole span (`automation_backtest.prepare`, the
   Builder run's own choice) and replays the base and every setting `exitgrid.variants` names in one pass
   of `cherrypick.automations.driver`, each setting under its own name with its own group cap. A setting
@@ -61,14 +62,6 @@ def checked(grid: dict[str, dict]) -> tuple[dict[str, dict], dict[str, str]]:
         else:
             kept[vid] = row
     return kept, refused
-
-
-def _trade_key(t: dict) -> tuple:
-    net = t.get("net")
-    return (
-        str(t.get("session")),
-        round(float((net or {}).get("verdict") or 0.0), 2) if isinstance(net, dict) else net,
-    )
 
 
 class Stop(Exception):
@@ -142,9 +135,11 @@ def replay(chosen: dict[str, dict], h, sessions: list[str], vix_daily, volumes, 
     return by_arm
 
 
-def matches_run(base_trades: list[dict], doc: dict) -> bool:
-    """Whether the replayed base gave the run's own trades again."""
-    return sorted(map(_trade_key, base_trades)) == sorted(map(_trade_key, doc.get("trades") or []))
+def matches_run(base_trades: list[dict], doc: dict) -> dict:
+    """Whether the replayed base gave the run's own trades again, and where it did not
+    (`exitgrid.base_mismatch`): the result's two fields."""
+    mismatch = exitgrid.base_mismatch(base_trades, doc.get("trades") or [])
+    return {"base_matches_run": mismatch is None, "base_mismatch": mismatch}
 
 
 def cmd_run(args) -> int:
@@ -180,7 +175,7 @@ def cmd_run(args) -> int:
             draws=args.draws,
             tick=lambda _done: rep.advance("draws", key=symbol),
         )
-    matches = matches_run(base_trades, doc)
+    match = matches_run(base_trades, doc)
     result = {
         "name": args.out,
         "kind": "settings_grid",
@@ -191,7 +186,7 @@ def cmd_run(args) -> int:
         "licensed": licensed or source.licensed,
         "sessions": [start, end],
         "replayed_sessions": sessions,
-        "base_matches_run": matches,
+        **match,
         "grid": {vid: {k: row[k] for k in ("axis", "value", "words")} for vid, row in grid.items()},
         "refused": refused,
         **searched,
@@ -209,7 +204,7 @@ def cmd_run(args) -> int:
                 "path": str(out),
                 "tried": searched["tried"],
                 "survivors": searched["survivors"],
-                "base_matches_run": matches,
+                "base_matches_run": match["base_matches_run"],
             }
         )
     )

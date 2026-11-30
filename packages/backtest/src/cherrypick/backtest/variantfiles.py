@@ -55,7 +55,7 @@ def _find(name: str, rid: str) -> tuple[Path, dict, bool] | None:
 
 BRIEF = (
     "name", "automation", "run", "symbol", "source", "sessions", "split", "base", "tried", "family",
-    "survivors", "holm_survivors", "bh_survivors", "base_matches_run", "generated_at",
+    "survivors", "holm_survivors", "bh_survivors", "base_matches_run", "base_mismatch", "generated_at",
 )  # fmt: skip
 FULL = ("draws", "null_max_median", "rules", "neighbors", "ideas")
 

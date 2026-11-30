@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type { GridGate, GridHeldOutRead, GridResult, GridRow, Grids } from "@console/shared";
+import type { BaseMismatch, GridGate, GridHeldOutRead, GridResult, GridRow, Grids } from "@console/shared";
 import { builderTrySettings, gridDeclare, gridHoldout, useGridResult, useGrids } from "../../lib/api";
 import { fmtMoney } from "../../lib/format";
 import { heldOutUsed, useBuilderAct } from "./BuilderResult";
@@ -111,6 +111,33 @@ export function RowAction({
   return <span className="muted">{gridFailedChecks(row).join("; ")}</span>;
 }
 
+/**
+ * Why the automation's replay did not give its run's trades again, where it did not. Differing only on
+ * half days means the run predates the engine's rule of no entry on one, and a new run clears it.
+ */
+export function BaseMismatchNote({ matches, mismatch }: { matches: boolean | null; mismatch?: BaseMismatch | null }) {
+  if (matches !== false) return null;
+  const sessions = mismatch ? [...mismatch.only_run, ...mismatch.only_replay, ...mismatch.differs].sort() : [];
+  const half = mismatch?.half_days ?? [];
+  if (sessions.length > 0 && half.length === sessions.length) {
+    return (
+      <p className="muted builder-base-mismatch" data-cause="half_days">
+        The replay differs from the run only on {half.length === 1 ? "a half day" : `${half.length} half days`} ({half.join(", ")}): the engine
+        now makes no entry on a half day, and this run was made before that rule. Every row is set against the replay, so the rows
+        stand; a new Builder run clears this.
+      </p>
+    );
+  }
+  const n = sessions.length;
+  return (
+    <p className="error builder-base-mismatch" title={sessions.join(", ")}>
+      Replaying the automation did not give the run's own trades again
+      {n > 0 ? ` on ${n} ${n === 1 ? "session" : "sessions"}${half.length ? `, ${half.length} of them half days` : ""}` : ""}: read these
+      rows with care.
+    </p>
+  );
+}
+
 export function plateauWords(v: string | undefined): string {
   return v === "lone_peak" ? "lone peak" : v === "plateau" ? "plateau" : "no neighbours";
 }
@@ -138,9 +165,7 @@ export function GridView({
         survive every check{heldOutUsed(grid, "grid")}. Holm keeps{" "}
         {grid.holm_survivors}, BH keeps {grid.bh_survivors} of the {grid.tried}.
       </p>
-      {!grid.base_matches_run && (
-        <p className="error">Replaying the automation did not give the run's own trades again: read these rows with care.</p>
-      )}
+      <BaseMismatchNote matches={grid.base_matches_run} mismatch={grid.base_mismatch} />
       <ol className="builder-ideas-list">
         {scored.map((r) => (
           <li key={r.id} data-state={gridRowState(r)} className={r.survives ? "builder-idea survives" : "builder-idea"}>
