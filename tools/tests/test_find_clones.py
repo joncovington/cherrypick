@@ -80,7 +80,7 @@ def test_a_renamed_copy_over_another_table_is_one_group(ledgers):
 
 def test_the_literal_words_that_differ_are_reported(ledgers):
     (group,) = [g for g in fc.scan([ledgers], min_nodes=0) if g.functions[0].name == "open_positions"]
-    assert group.literal_differences == [["dc_positions -> pmcc_positions"]]
+    assert [f.differences for f in group.functions] == [[], ["dc_positions -> pmcc_positions"]]
 
 
 def test_kept_literals_split_the_copies_the_way_the_by_hand_count_did(ledgers):
@@ -95,15 +95,15 @@ def test_a_query_that_selects_another_column_is_kept_apart_but_a_placeholder_hid
 
 
 def test_a_rename_must_be_one_to_one():
-    one = fc.normalize(_def("def f(a, b):\n    return a + b * a\n"))
-    same = fc.normalize(_def("def g(x, y):\n    return x + y * x\n"))
-    other = fc.normalize(_def("def h(x, y):\n    return x + y * y\n"))
+    one = _text(_def("def f(a, b):\n    return a + b * a\n"))
+    same = _text(_def("def g(x, y):\n    return x + y * x\n"))
+    other = _text(_def("def h(x, y):\n    return x + y * y\n"))
     assert one == same and one != other
 
 
 def test_the_docstring_and_type_hints_do_not_count():
-    plain = fc.normalize(_def("def f(a):\n    return a + 1\n"))
-    dressed = fc.normalize(_def('def f(a: int) -> int:\n    """Add one."""\n    return a + 1\n'))
+    plain = _text(_def("def f(a):\n    return a + 1\n"))
+    dressed = _text(_def('def f(a: int) -> int:\n    """Add one."""\n    return a + 1\n'))
     assert plain == dressed
 
 
@@ -127,7 +127,7 @@ def test_the_command_reports_and_exits_zero(ledgers, capsys):
     groups = json.loads(capsys.readouterr().out)
     group = next(g for g in groups if g["functions"][0]["name"] == "open_positions")
     assert {f["name"] for f in group["functions"]} == {"open_positions"}
-    assert group["literal_differences"] == [["dc_positions -> pmcc_positions"]]
+    assert [f["differences"] for f in group["functions"]] == [[], ["dc_positions -> pmcc_positions"]]
     assert fc.main([str(ledgers), "--min-nodes", "0"]) == 0
     assert "copies" in capsys.readouterr().out
 
@@ -136,3 +136,28 @@ def _def(source: str):
     import ast
 
     return ast.parse(source).body[0]
+
+
+def _text(func) -> str:
+    return fc.normalize(func).text
+
+
+def test_a_builtin_is_what_the_body_calls_and_is_not_renamed():
+    assert _text(_def("def f(rows):\n    return len(rows)\n")) != _text(
+        _def("def f(rows):\n    return sum(rows)\n")
+    )
+
+
+def test_an_outside_name_a_copy_reads_is_renamed_and_reported(tmp_path):
+    """`_dc_helper` and `_pmcc_helper` are the same call to a module-level helper of each file's own: the
+    copies match, and the report names the helper so a reader sees what a fold would have to pass in."""
+    body = (
+        "def save(conn, row):\n"
+        "    data = {k: v for k, v in row.items() if v is not None}\n"
+        "    return {H}(conn, data)\n"
+    )
+    root = _tree(
+        tmp_path, {"a.py": body.replace("{H}", "_dc_helper"), "b.py": body.replace("{H}", "_pmcc_helper")}
+    )
+    (group,) = fc.scan([root], min_nodes=0)
+    assert [f.differences for f in group.functions] == [[], ["name _dc_helper -> _pmcc_helper"]]

@@ -7,10 +7,12 @@ functions across the calendars and pmcc ledgers where there were 22, because it 
 strings with the logic. This does the measurement:
 
   * every function and method in the Python files given (files or folders, `.py` only) is parsed with
-    `ast`, its docstring dropped;
-  * the identifiers in its body are renumbered from scratch inside that function (`_0`, `_1`, ... in
-    order of first use), its parameters included, so two bodies match only when a one-to-one rename
-    maps one onto the other: `a + b` and `x + y` match, `a + a` and `x + y` do not;
+    `ast`, its docstring and type hints dropped;
+  * the names in it are renumbered from scratch inside that function (`_0`, `_1`, ... in order of
+    first use), its parameters and its own name included, so two bodies match only when a one-to-one
+    rename maps one onto the other: `a + b` and `x + y` match, `a + a` and `x + y` do not. Builtins
+    (`len`, `sorted`) and imported names stay as written, as do attribute names (`conn.execute`) and
+    keyword names in a call (`f(x=1)`): those are what the body calls, not what it named;
   * literals, by `--literals`:
       - `words` (the default): each word inside a string is renumbered the same way, inside that
         function, and numbers become one placeholder. `"SELECT * FROM dc_positions"` and
@@ -18,9 +20,7 @@ strings with the logic. This does the measurement:
       - `placeholder`: every literal becomes one placeholder, so any two queries of the same shape
         in the code around them match, whatever they select;
       - `keep`: literals compared as written. This is the count that hashed the table names with the
-        logic;
-  * attribute names (`conn.execute`), keyword names in a call (`f(x=1)`) and imported names stay as
-    written: those are the API the body calls, not its own naming.
+        logic.
 
 On the two ledger modules as they stood before that fold (`git show 2b63d17b1^:...`), of their 25
 shared function names: `keep` matches 6, `words` 24, `placeholder` all 25. The 24 are the 22 that
@@ -28,10 +28,12 @@ were folded plus `connect` and `default_db_path`, which differ only by the modul
 environment variable, a folder) and stayed in their modules for that reason. The one `words` keeps
 apart, `expiring_open_legs`, selects a column the other does not.
 
-The normalized body is hashed, and each group of two or more is printed with its locations, the
-literal words that differ between its copies (so what the normalizing hid is in front of the reader),
-and the call sites of each name in it (a call to `name(...)` or `<anything>.name(...)` in the files
-scanned). Bodies under `--min-nodes` AST nodes (default 25) are left out, since every one-line getter
+The normalized body is hashed, and each group of two or more is printed with its locations and, for
+each copy after the first, what the renumbering hid: the literal words and the outside names (a
+module-level helper or constant the body reads, not one it binds) that differ from the first copy.
+Each name in the group is listed with the calls to it in the files scanned, matched by name only
+(`name(...)` or `<anything>.name(...)`), so a call there may reach another copy or another function of
+that name. Bodies under `--min-nodes` AST nodes (default 25) are left out, since every one-line getter
 matches every other.
 
 It reports only. Whether to fold stays a reading of the call sites, and copies that change for
@@ -46,12 +48,16 @@ from __future__ import annotations
 
 import argparse
 import ast
+import builtins
 import copy
+import dataclasses
 import difflib
 import hashlib
 import json
+import os
 import re
 import sys
+import textwrap
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -59,6 +65,7 @@ from pathlib import Path
 SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", "dist", "build"}
 LITERAL = "<lit>"
 LITERAL_MODES = ("words", "placeholder", "keep")
+BUILTINS = frozenset(dir(builtins))
 _WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _TOKEN = re.compile(r"\w+|\S")
 
@@ -69,41 +76,66 @@ class Function:
     path: str
     line: int
     nodes: int
-    digest: str
-    literals: list[str]
+    #: What differs from the group's first copy once renumbered: `old -> new` per literal or name.
+    differences: list[str] = field(default_factory=list)
 
 
 @dataclass
 class Group:
     digest: str
-    nodes: int
     functions: list[Function]
-    call_sites: dict[str, list[str]] = field(default_factory=dict)
-    literal_differences: list[list[str]] = field(default_factory=list)
+    #: Each name in the group, with the calls to that name in the files scanned (matched by name).
+    call_sites: dict[str, list[str]]
+
+    @property
+    def nodes(self) -> int:
+        return self.functions[0].nodes
+
+
+def _bound(func: ast.FunctionDef | ast.AsyncFunctionDef) -> set[str]:
+    """The names the function binds: its parameters, what it assigns or loops over, the defs, classes,
+    imports and handlers inside it. Every other bare name it reads comes from outside."""
+    bound: set[str] = set()
+    for node in ast.walk(func):
+        if isinstance(node, ast.arg):
+            bound.add(node.arg)
+        elif isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load):
+            bound.add(node.id)
+        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef) and node is not func:
+            bound.add(node.name)
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            bound.add(node.name)
+        elif isinstance(node, ast.alias):
+            bound.add((node.asname or node.name).split(".")[0])
+        elif isinstance(node, ast.MatchAs | ast.MatchStar) and node.name:
+            bound.add(node.name)
+    return bound
 
 
 class _Normalizer(ast.NodeTransformer):
-    """Renames every identifier the body binds or reads to its order of first use, and treats literals
-    by `literals` (see the module docstring). Imported names are left alone: they are what the body
-    calls, not what it named."""
+    """Renumbers the function's names by first use (builtins and imported names left as written), and
+    treats literals by `literals` (see the module docstring). Records, in order, the literals as written
+    and the outside names it renumbered, for the report of what the renumbering hid."""
 
-    def __init__(self, literals: str, imported: set[str]):
+    def __init__(self, literals: str, kept: set[str], bound: set[str]):
         self.literals = literals
-        self.imported = imported
+        self.kept = kept
+        self.bound = bound
         self.names: dict[str, str] = {}
         self.words: dict[str, str] = {}
+        self.literal_tokens: list[str] = []
+        self.outside: list[str] = []
 
     def _word(self, match: re.Match) -> str:
-        word = match.group(0)
-        if word not in self.words:
-            self.words[word] = f"w{len(self.words)}"
-        return self.words[word]
+        return self.words.setdefault(match.group(0), f"w{len(self.words)}")
 
     def _rename(self, name: str) -> str:
-        if name in self.imported:
+        if name in self.kept:
             return name
         if name not in self.names:
             self.names[name] = f"_{len(self.names)}"
+            if name not in self.bound:
+                self.outside.append(name)
         return self.names[name]
 
     def visit_Name(self, node: ast.Name) -> ast.AST:
@@ -116,21 +148,33 @@ class _Normalizer(ast.NodeTransformer):
         return node
 
     def visit_Constant(self, node: ast.Constant) -> ast.AST:
-        if self.literals == "keep" or node.value is None or isinstance(node.value, bool):
+        value = node.value
+        self.literal_tokens.extend(_TOKEN.findall(value if isinstance(value, str) else repr(value)))
+        if self.literals == "keep" or value is None or isinstance(value, bool):
             return node  # None, True and False are not values a copy would tune
-        if self.literals == "words" and isinstance(node.value, str):
-            node.value = _WORD.sub(self._word, node.value)
-        else:
-            node.value = LITERAL
+        node.value = (
+            _WORD.sub(self._word, value) if self.literals == "words" and isinstance(value, str) else LITERAL
+        )
         return node
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> ast.AST:
-        node.name = self._rename(node.name)  # a nested def is a local name like any other
+        node.name = self._rename(node.name)
         node.returns = None
         self.generic_visit(node)
         return node
 
     visit_AsyncFunctionDef = visit_FunctionDef  # type: ignore[assignment]
+
+    def visit_ClassDef(self, node: ast.ClassDef) -> ast.AST:
+        node.name = self._rename(node.name)
+        self.generic_visit(node)
+        return node
+
+    def visit_ExceptHandler(self, node: ast.ExceptHandler) -> ast.AST:
+        if node.name:
+            node.name = self._rename(node.name)
+        self.generic_visit(node)
+        return node
 
     def visit_Global(self, node: ast.Global) -> ast.AST:
         node.names = [self._rename(n) for n in node.names]
@@ -139,35 +183,43 @@ class _Normalizer(ast.NodeTransformer):
     visit_Nonlocal = visit_Global  # type: ignore[assignment]
 
 
-def _without_docstring(body: list[ast.stmt]) -> list[ast.stmt]:
-    if body and isinstance(body[0], ast.Expr) and isinstance(getattr(body[0], "value", None), ast.Constant):
-        if isinstance(body[0].value.value, str):
-            return body[1:]
-    return body
+@dataclass
+class Normalized:
+    text: str
+    literal_tokens: list[str]
+    outside: list[str]
 
 
-def _imported_names(tree: ast.Module) -> set[str]:
-    names: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            names.update((a.asname or a.name).split(".")[0] for a in node.names)
-        elif isinstance(node, ast.ImportFrom):
-            names.update(a.asname or a.name for a in node.names)
-    return names
+def _fresh(func: ast.FunctionDef | ast.AsyncFunctionDef, lines: list[str] | None) -> ast.AST:
+    """A copy of the function to rewrite: parsed again from its own source lines when given (the C
+    parser is several times faster than a deep copy of the tree), else a deep copy."""
+    if lines is not None:
+        start = min([d.lineno for d in func.decorator_list] + [func.lineno])
+        try:
+            tree = ast.parse(textwrap.dedent("".join(lines[start - 1 : func.end_lineno])))
+            if isinstance(tree.body[0], ast.FunctionDef | ast.AsyncFunctionDef):
+                return tree.body[0]
+        except SyntaxError:  # a dedent a multi-line string blocks: copy instead
+            pass
+    return copy.deepcopy(func)
 
 
 def normalize(
-    func: ast.FunctionDef | ast.AsyncFunctionDef, *, literals: str = "words", imported: set[str] = frozenset()
-) -> str:
-    """The function's body as a canonical string: docstring dropped, its parameters and body renamed by
-    first use, literals treated by `literals`. Two functions are clones when these strings are equal."""
-    clone = copy.deepcopy(func)
-    assert isinstance(clone, ast.FunctionDef | ast.AsyncFunctionDef)
-    normalizer = _Normalizer(literals, imported)
-    args = normalizer.visit(clone.args)
-    body = [normalizer.visit(stmt) for stmt in _without_docstring(clone.body)]
-    decorators = [normalizer.visit(d) for d in clone.decorator_list]
-    return ast.dump(ast.Module(body=[*decorators, args, *body], type_ignores=[]), annotate_fields=False)
+    func: ast.FunctionDef | ast.AsyncFunctionDef,
+    *,
+    literals: str = "words",
+    imported: set[str] = frozenset(),
+    lines: list[str] | None = None,
+) -> Normalized:
+    """The function as a canonical string (two functions are clones when these are equal), with its
+    literals as written and the outside names it reads, both in order, for the report. `lines` is the
+    file's source, when the caller has it, for a cheaper copy."""
+    clone = _fresh(func, lines)
+    if ast.get_docstring(clone, clean=False) is not None:
+        clone.body = clone.body[1:]
+    normalizer = _Normalizer(literals, BUILTINS | set(imported), _bound(func))
+    text = ast.dump(normalizer.visit(clone), annotate_fields=False)
+    return Normalized(text, normalizer.literal_tokens, normalizer.outside)
 
 
 def _python_files(paths: list[Path]) -> list[Path]:
@@ -176,79 +228,78 @@ def _python_files(paths: list[Path]) -> list[Path]:
         if path.is_file() and path.suffix == ".py":
             out.append(path)
         elif path.is_dir():
-            out.extend(
-                p for p in sorted(path.rglob("*.py")) if not SKIP_DIRS.intersection(p.relative_to(path).parts)
-            )
+            for folder, dirs, files in os.walk(path):
+                dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)  # pruned, never walked
+                out.extend(Path(folder) / f for f in sorted(files) if f.endswith(".py"))
     return out
 
 
-def _parse(path: Path) -> ast.Module | None:
+def _parse(path: Path) -> tuple[ast.Module, list[str]] | None:
     try:
-        return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        source = path.read_text(encoding="utf-8")
+        return ast.parse(source, filename=str(path)), source.splitlines(keepends=True)
     except (OSError, SyntaxError, UnicodeDecodeError, ValueError):
         return None
 
 
-def _literal_tokens(body: list[ast.stmt]) -> list[str]:
-    """The body's literals as written, in order, split into words and marks for a readable diff."""
-    out: list[str] = []
-    for stmt in body:
-        for node in ast.walk(stmt):
-            if isinstance(node, ast.Constant):
-                out.extend(_TOKEN.findall(node.value if isinstance(node.value, str) else repr(node.value)))
-    return out
-
-
 def _differences(first: list[str], other: list[str]) -> list[str]:
-    """What changes from one copy's literals to another's, as `old -> new` (an empty side is `''`)."""
-    out = []
+    """What changes from one token list to another, as `old -> new` (an empty side is `''`)."""
+    side = lambda tokens: " ".join(tokens) or "''"  # noqa: E731
     matcher = difflib.SequenceMatcher(None, first, other, autojunk=False)
-    for op, i1, i2, j1, j2 in matcher.get_opcodes():
-        if op != "equal":
-            out.append(f"{' '.join(first[i1:i2]) or chr(39) * 2} -> {' '.join(other[j1:j2]) or chr(39) * 2}")
-    return sorted(set(out))
+    return sorted(
+        {
+            f"{side(first[i1:i2])} -> {side(other[j1:j2])}"
+            for op, i1, i2, j1, j2 in matcher.get_opcodes()
+            if op != "equal"
+        }
+    )
 
 
 def scan(paths: list[Path], *, literals: str = "words", min_nodes: int = 25) -> list[Group]:
     """Every group of two or more functions under `paths` whose normalized bodies are equal, largest
-    body first, each with the literal words that differ between its copies and the call sites of its
-    names in the same files."""
-    functions: list[Function] = []
+    body first, each copy with what differs from the first, and each name with its calls by name."""
+    members: dict[str, list[tuple[Function, Normalized]]] = defaultdict(list)
     calls: dict[str, list[str]] = defaultdict(list)
     for path in _python_files(paths):
-        tree = _parse(path)
-        if tree is None:
+        parsed = _parse(path)
+        if parsed is None:
             continue
-        imported = _imported_names(tree)
+        tree, lines = parsed
         shown = path.as_posix()
-        for node in ast.walk(tree):
+        imported: set[str] = set()
+        defs: list[ast.FunctionDef | ast.AsyncFunctionDef] = []
+        for node in ast.walk(tree):  # one walk: the imports, the defs and the calls
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-                body = _without_docstring(node.body)
-                size = sum(1 for stmt in body for _ in ast.walk(stmt))
-                if size < min_nodes:
-                    continue
-                text = normalize(node, literals=literals, imported=imported)
-                digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
-                functions.append(Function(node.name, shown, node.lineno, size, digest, _literal_tokens(body)))
+                defs.append(node)
             elif isinstance(node, ast.Call):
                 callee = node.func
                 name = callee.id if isinstance(callee, ast.Name) else getattr(callee, "attr", None)
                 if name:
                     calls[name].append(f"{shown}:{node.lineno}")
-    by_digest: dict[str, list[Function]] = defaultdict(list)
-    for fn in functions:
-        by_digest[fn.digest].append(fn)
-    groups = [
-        Group(
-            digest,
-            members[0].nodes,
-            members,
-            {n: calls.get(n, []) for n in sorted({m.name for m in members})},
-            [_differences(members[0].literals, m.literals) for m in members[1:]],
+            elif isinstance(node, ast.Import | ast.ImportFrom):
+                for a in node.names:
+                    whole = a.asname or a.name
+                    imported.add(whole.split(".")[0] if isinstance(node, ast.Import) else whole)
+        for node in defs:
+            body = node.body[1:] if ast.get_docstring(node, clean=False) is not None else node.body
+            size = sum(1 for stmt in body for _ in ast.walk(stmt))
+            if size >= min_nodes:
+                norm = normalize(node, literals=literals, imported=imported, lines=lines)
+                digest = hashlib.sha256(norm.text.encode("utf-8")).hexdigest()[:12]
+                members[digest].append((Function(node.name, shown, node.lineno, size), norm))
+    groups = []
+    for digest, copies in members.items():
+        if len(copies) < 2:
+            continue
+        _, first = copies[0]
+        for fn, norm in copies[1:]:
+            fn.differences = _differences(first.literal_tokens, norm.literal_tokens) + [
+                f"name {d}" for d in _differences(first.outside, norm.outside)
+            ]
+        functions = [fn for fn, _ in copies]
+        groups.append(
+            Group(digest, functions, {n: calls.get(n, []) for n in sorted({f.name for f in functions})})
         )
-        for digest, members in by_digest.items()
-        if len(members) >= 2
-    ]
     return sorted(
         groups,
         key=lambda g: (-g.nodes, -len(g.functions), g.functions[0].path, g.functions[0].line, g.digest),
@@ -259,29 +310,24 @@ def _print(groups: list[Group]) -> None:
     if not groups:
         print("no clones found")
         return
-    copies = sum(len(g.functions) for g in groups)
-    print(f"{len(groups)} group(s), {copies} function(s)\n")
+    print(f"{len(groups)} group(s), {sum(len(g.functions) for g in groups)} function(s)\n")
     for g in groups:
         print(f"[{g.digest}] {len(g.functions)} copies, {g.nodes} nodes each")
-        first = g.functions[0]
-        print(f"    {first.path}:{first.line}  {first.name}")
-        for fn, diff in zip(g.functions[1:], g.literal_differences, strict=True):
-            print(f"    {fn.path}:{fn.line}  {fn.name}" + (f"  literals: {'; '.join(diff)}" if diff else ""))
+        for fn in g.functions:
+            print(
+                f"    {fn.path}:{fn.line}  {fn.name}"
+                + (f"  differs: {'; '.join(fn.differences)}" if fn.differences else "")
+            )
         for name, sites in g.call_sites.items():
             where = ", ".join(sites[:6]) + (f", ... ({len(sites)} in all)" if len(sites) > 6 else "")
-            print(f"    calls to {name}: {where or 'none in the files scanned'}")
+            print(f"    calls by name to {name}: {where or 'none in the files scanned'}")
         print()
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("paths", nargs="+", type=Path, help="Python files or folders to scan")
-    ap.add_argument(
-        "--literals",
-        choices=LITERAL_MODES,
-        default="words",
-        help="how literals are compared (default: words)",
-    )
+    ap.add_argument("--literals", choices=LITERAL_MODES, default="words", help="how literals are compared")
     ap.add_argument(
         "--min-nodes", type=int, default=25, help="leave out bodies smaller than this (AST nodes)"
     )
@@ -289,20 +335,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     groups = scan(args.paths, literals=args.literals, min_nodes=args.min_nodes)
     if args.json:
-        json.dump(
-            [
-                {
-                    "digest": g.digest,
-                    "nodes": g.nodes,
-                    "functions": [{"name": f.name, "path": f.path, "line": f.line} for f in g.functions],
-                    "literal_differences": g.literal_differences,
-                    "call_sites": g.call_sites,
-                }
-                for g in groups
-            ],
-            sys.stdout,
-            indent=2,
-        )
+        json.dump([{**dataclasses.asdict(g), "nodes": g.nodes} for g in groups], sys.stdout, indent=2)
         print()
     else:
         _print(groups)
