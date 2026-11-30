@@ -13,6 +13,13 @@ beyond the latest release.
 
 ### What's new
 
+- **The Builder can backtest a short calendar entered during the session.** An automation whose
+  expiries land 1 to 7 days out, on any weekday (a 2/7 or a Friday 5/7 double calendar, say), was
+  refused as "our data does not cover it", though the full set's near store holds every expiry that
+  close. It is now offered windows from that store. One that can land further out, a 14/28 say, is
+  still refused, and the Builder now says why: past seven days the full set holds only the standard
+  weeklies and monthlies. Where the full set simply stops short of the window, the Builder names the
+  store and where it ends. Nothing to do.
 - **The morning guard check runs again.** From 11-27 every guard reported `error` ("the clean run
   already fails"): pytest could not read the `pytest-current` link in its shared temp folder
   (Access is denied), so no test started. Each run of `scripts/guard_mutants.py` now gets a temp
