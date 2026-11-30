@@ -20,7 +20,7 @@ counter-argument. If the effect survives this entry time it is real.
 
 ## Why it is a second regime, not a book
 
-The books (`control`, `path`, `advised:...`) all derive from **one entry plan**, so any divergence between
+The books (`control`, `path`) all derive from **one entry plan**, so any divergence between
 them is exit policy and nothing else. A Friday entry cannot share that plan: it prices a different
 snapshot, computes its expected move over a 7-day horizon rather than a 4-day one, and so picks its own
 strikes at its own debit. It therefore has its own arm set beneath it, so `control` never silently means
@@ -31,11 +31,10 @@ two things in one ledger.
 | entry session | Monday | the previous Friday |
 | DTE at entry | front 4, back 7 | front 7, back 10 |
 | structure tag | `dc_4_7` | `dc_7_10` |
-| arms | `control`, `path`, `advised:...` | `friday:control`, `friday:path` |
+| arms | `control`, `path` | `friday:control`, `friday:path` |
 
 `base_book` reads the last segment of a name, so a `friday:` arm manages, settles and disposes as its
-base. There is no advised twin of a Friday arm (it would double the advisor surface for a regime with
-little history).
+base.
 
 What carries over unchanged: structure tags never pool (honesty rule 4), and `clock.structure_tag`
 derives the tag from (entry, front, back), so a Friday entry is a distinct population by construction.
@@ -137,11 +136,9 @@ checking that the expiring Monday-regime positions' `closed_at` precedes those r
 
 ## The retirement bar
 
-A **floor for opening the question**, declared before either regime had a result. Nothing retires itself.
-The advisor reports and a human decides: the advisor's contract is bounded, expiring parameter advice on a
-synthetic `advised:` book, with no verb for retiring a population. The per-structure comparison (`dc_4_7`
-against `dc_7_10`: net, return on risk, sessions, effective n, and the exit grid per regime) belongs in the
-advisor's fact pack so every checkpoint reads both side by side.
+A **floor for opening the question**, declared before either regime had a result. Nothing retires itself:
+a human decides, reading the per-structure comparison (`dc_4_7` against `dc_7_10`: net, return on risk,
+sessions, effective n, and the exit grid per regime) side by side.
 
 The question may be opened once all three hold:
 

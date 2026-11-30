@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Ask a model for variants of one saved automation (#1548): the advisor's one AI touchpoint for them.
 
-Deliberately NOT a package, as `advisor_checkpoint.py` is not: a script the queue runs cannot be
+Deliberately NOT a package, as `eod_narrative.py` is not: a script the queue runs cannot be
 imported by a loop, and no package acquires a model client. Everything deterministic is elsewhere and
 driven by subprocess:
 

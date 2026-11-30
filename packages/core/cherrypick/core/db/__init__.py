@@ -156,8 +156,8 @@ def refuse_pre_rename(conn: sqlite3.Connection, tables: tuple[str, ...], old: st
 def rename_column(conn: sqlite3.Connection, table: str, old: str, new: str) -> bool:
     """`ALTER TABLE <table> RENAME COLUMN <old> TO <new>`, idempotently. True when it renamed.
 
-    **Why a rename and not add-new-keep-old.** The suite's one schema-change precedent
-    (`advisor.store._migrate_enactment`) rebuilds the table, and a rebuild is the wrong tool here:
+    **Why a rename and not add-new-keep-old.** The suite's one earlier schema-change precedent
+    (the advisor's old enactment table) rebuilt the table, and a rebuild is the wrong tool here:
     it drops every index and constraint the original carried unless each is restored by hand, and
     every table this migration touches has at least one. `ALTER TABLE ... RENAME COLUMN` has been
     in SQLite since 3.25 (2018), carries indexes, constraints and views across untouched, and this

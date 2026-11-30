@@ -59,7 +59,7 @@ beforeAll(() => {
       earningsDir: path.join(tmp, "earnings"), gexDir: path.join(tmp, "gex"),
       overviewDir: path.join(tmp, "overview"),
       technicalsDir: path.join(tmp, "technicals"), advisorDir: path.join(tmp, "advisor"),
-      adviceDir: path.join(tmp, "advice"), meicRiskConfig: path.join(tmp, "r.json"),
+      meicRiskConfig: path.join(tmp, "r.json"),
       fliesConfig: path.join(tmp, "f.json"),
     },
   };

@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import math
 
-from cherrypick.core import advice as _core_advice
 from cherrypick.core import config as _cfg
 from cherrypick.core import fees as _fees
 from cherrypick.core import settlement as _settlement
@@ -37,21 +36,8 @@ DEFAULT_ENABLED = {"control": True}
 SETTLEMENT_STYLE = "physical"
 
 
-def base_book(arm: str, *, config: dict | None = None, decision: dict | None = None) -> str:
-    """The arm whose rules an advised twin runs under (`core.advice.base_for`): the decision's
-    admitted entry for this tag, else the tag's tail when it is a base arm (`engine.ARMS` or a declared arm), else the
-    configured `advice.base_book` under any accepted spelling (default `control`)."""
-    return _core_advice.base_for(
-        arm,
-        decision=decision,
-        is_base_arm=lambda tail: tail in ARMS or tail in _cfg.registry(config, label="curve"),
-        advice_config=(config or {}).get("advice") or {},
-    )
-
-
 def merged_params(config: dict, arm: str) -> dict:
-    """`defaults` overlaid with the arm's own block — the flies/pmcc `merged_params` shape, so an
-    advised arm resolves through the same path as every other."""
+    """`defaults` overlaid with the arm's own block — the flies/pmcc `merged_params` shape."""
     params = {**(config.get("defaults") or {}), **(_cfg.registry(config, label="curve").get(arm) or {})}
     params["arm"] = arm
     return params

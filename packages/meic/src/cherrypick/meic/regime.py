@@ -187,7 +187,7 @@ def _classify_gex(snapshot: dict, params: dict) -> tuple[str, float | None]:
     with a None distance rather than `unknown` for the mirror-image reason.
 
     Rows tagged before this date are re-derived at read time from the sign flag recorded beside
-    them (analytics._bucket_expr for ic_trades, the advisor's pack for iteration_regime); the
+    them (analytics._bucket_expr for ic_trades); the
     stored tags are left as written.
 
     Reuses regime_gex_min_flip_distance_pct (the existing opt-in magnitude-gate threshold, `or`

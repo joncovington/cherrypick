@@ -138,5 +138,4 @@ def config():
             "hook": {"enabled": True},
         },
         "tastytrade_costs": {},
-        "advice": {"enabled": False, "base_book": "control", "bounds": {}},
     }

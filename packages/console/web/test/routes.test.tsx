@@ -227,7 +227,7 @@ describe("the module frame", () => {
 });
 
 describe("the suite surfaces are on the frame", () => {
-  // GEX, Live, Reports, Advisor and Config moved off the lightbox on 2026-09-25, the last five.
+  // GEX, Live, Reports and Config moved off the lightbox on 2026-09-25, the last of the pages.
   // Each renders the rail, opens out under its own name, and resolves its tab from the URL.
   const cases: Array<[string, string]> = [
     ["/gex/skew", "GEX / iv skew"],
@@ -240,7 +240,6 @@ describe("the suite surfaces are on the frame", () => {
     ["/reports", "Reports / morning"],
     ["/compare", "Compare / scorecard"],
     ["/compare/arms?scope=all", "Compare / arms"],
-    ["/advisor", "Advisor / advisor"],
     ["/system", "System / health"],
     ["/system/supervisor", "System / supervisor"],
     ["/config/prefs", "Config / prefs"],
@@ -306,7 +305,7 @@ describe("a page the suite has turned off", () => {
       earnings: { configured: true, enabled: false, missing: ["dolt"] },
     },
     services: { "gex-recorder": true },
-    features: { advisor: false, technicals: false, review_narrative: true, morning_narrative: true },
+    features: { technicals: false, review_narrative: true, morning_narrative: true },
   };
 
   it("renders the turned-off card, not the module and not a 404", () => {
@@ -322,17 +321,19 @@ describe("a page the suite has turned off", () => {
     expect(text(renderWith("/earnings/history", base))).toContain("needs Dolt");
   });
 
-  it("the advisor page is a turned-off card when the advisor is off", () => {
-    expect(text(renderWith("/advisor", base))).toContain("Advisor is turned off");
-  });
-
-  it("a module that is on still renders, and loses its advisor tab when the advisor is off", () => {
+  it("a module that is on still renders, with no advisor tab and no Advisor page in the rail", () => {
     const html = renderWith("/flies/session", base);
     expect(text(html)).toContain("Flies / session");
     expect(html).not.toContain('href="/flies/advisor"');
     expect(html).not.toContain('href="/advisor"');
-    // With the advisor on, the same tab is in the rail.
-    expect(renderWith("/flies/session", { ...base, features: { ...base.features, advisor: true } })).toContain('href="/flies/advisor"');
+  });
+
+  it("the retired Advisor page's old links land home, never on a 404", () => {
+    for (const route of ["/advisor", "/advisor/experiments", "/champions"]) {
+      const out = text(renderWith(route, base));
+      expect(out).not.toContain("Page not found");
+      expect(out).not.toContain("Advisor /");
+    }
   });
 
   it("the rail leaves off modules out, and Config keeps its link", () => {

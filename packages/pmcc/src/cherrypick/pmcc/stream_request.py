@@ -115,13 +115,12 @@ def write(config: dict, conn, db_path: str, *, cache_path: str, today: date | No
     # every arm already holds cannot be entered until one closes — one to two WEEKS for a
     # hold-to-expiration cycle — and the open position's marks come from `leg_sources`, never from
     # the window. See `stream_window.hints_for_symbols`.
-    # The SAME roster the entry phase uses, advised twin included — `session_books` IS that roster.
-    # Passing `engine.ARMS` alone asked "can control still enter?" and dropped the widened window
-    # the moment control filled, starving the advised twin that was still trying: control took XSP
-    # on 2026-08-24 and the twin then recorded 658 `no_deep_itm_long` refusals across 08-25/08-26.
+    # The SAME roster the entry phase uses — `session_books` IS that roster. Passing another list
+    # asked the wrong arms: on 2026-08-24 control took XSP, the widened window was dropped, and an
+    # arm still trying recorded 658 `no_deep_itm_long` refusals across 08-25/08-26.
     from cherrypick.pmcc import paper_loop as _paper_loop  # circular at module scope
 
-    arms, _ = _paper_loop.session_books(config, today.isoformat())
+    arms = _paper_loop.session_books(config, today.isoformat())
     max_positions = int(defaults.get("max_positions", 3))
     # A paced held-long arm enters only the first symbols its walk reaches; the rest get no widened
     # window and no year-long expiry today. See `paper_loop.paced_reach`.

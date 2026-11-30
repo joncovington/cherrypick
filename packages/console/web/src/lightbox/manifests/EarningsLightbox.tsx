@@ -19,7 +19,6 @@ import { EarningsLiveCard, EarningsManagementLog } from "../../pages/Earnings/Ea
 import { EarningsSession, type EarningsAnalytics } from "../../pages/Earnings/EarningsSession";
 import { EarningsVerdict } from "../../pages/Earnings/EarningsVerdict";
 import { ScreenRejections } from "../../pages/Earnings/ScreenRejections";
-import { AdvisorSlide } from "../../components/advisor/AdvisorSlide";
 import { ModuleFrame } from "../ModuleFrame";
 import { EARNINGS_SLIDES, type EarningsSlideId } from "../navGroups";
 import type { SlideDef } from "../types";
@@ -215,7 +214,6 @@ export function EarningsLightbox({ slide }: { slide: string }) {
         </div>
       ),
     },
-    { id: "advisor", label: EARNINGS_LABEL.advisor, render: () => <AdvisorSlide module="earnings" /> },
     {
       id: "performance",
       label: EARNINGS_LABEL.performance,
@@ -223,7 +221,7 @@ export function EarningsLightbox({ slide }: { slide: string }) {
         armPage !== null ? (
           <ModuleArmPage module="earnings" name={armPage} back={{ to: "/earnings/performance", label: "performance" }} />
         ) : (
-          <PerformanceSlide module="earnings" pairs={false} armLink={(arm) => armHref("earnings", arm)} />
+          <PerformanceSlide module="earnings" armLink={(arm) => armHref("earnings", arm)} />
         ),
     },
     { id: "costs", label: EARNINGS_LABEL.costs, render: () => <SharedCosts module="earnings" armLink={(arm) => armHref("earnings", arm)} /> },

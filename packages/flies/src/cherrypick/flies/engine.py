@@ -981,8 +981,7 @@ def trend_bucket_refusal(snapshot: dict, params: dict) -> str | None:
     one reads the SIDE the entry would leg into against the drift; this one reads the day. The
     measurement behind it is the era's bucket split for control -- entries tagged up_from_open
     completed 66% for -$1,283 across 32, flat and down 77-87% and positive -- which is too small to
-    act on and exactly the size to test, so it is a declared advice bound (2026-09-17) and not a
-    default. Same band as the regime tag (`regime_trend_points`), so the gate and the label can
+    act on and exactly the size to test, so it is an arm setting (2026-09-17) and not a default. Same band as the regime tag (`regime_trend_points`), so the gate and the label can
     never disagree about what 'committed' means. Fails OPEN on missing session coverage.
     """
     wanted = params.get("refuse_trend_bucket")
@@ -1132,9 +1131,9 @@ def miss_stop_refusal(params: dict, day_book: list, now_min: int | None) -> str 
     pilot's one-incomplete-position rule with a clock on it: an arm with unbounded capital keeps
     entering past a miss unless something says the day has gone wrong, and an open short vertical
     older than the bar is that signal. A completed fly, however slow, is not a miss and does not
-    count; a spread younger than the bar is still a completion in progress. Declared as an advice
-    bound (2026-09-17) for the advisor to sweep, not a default -- and the replay
-    (`replay_gates.py`) is the cheap first answer over the rows already recorded.
+    count; a spread younger than the bar is still a completion in progress. An arm setting
+    (2026-09-17), not a default -- and the replay (`replay_gates.py`) is the cheap first answer over
+    the rows already recorded.
     """
     bar = params.get("miss_stop_minutes")
     if not bar or now_min is None:
@@ -1363,7 +1362,7 @@ def containment_refusal(snapshot: dict, params: dict, gate_detail: dict | None =
     recorded books, breached bands held 9% of the time and a 10+ point margin held 100%. A book
     cannot move the realized range, so the lever is to skip sessions whose FORECAST range is wider
     than a book can be expected to contain. The forecast is the trailing realized range
-    (`provider._trailing_range`); the cap is what the advisor sweeps.
+    (`provider._trailing_range`); the cap is the arm's setting.
 
     Day-level and mode-agnostic: every entry evaluator asks it BEFORE strike selection, so the
     attempts ledger attributes the refusal to the session, not to the strike, and an arm carrying
@@ -1450,7 +1449,7 @@ def evaluate_credit_spread_entry(
     if refusal:
         return False, refusal, None
 
-    # Two more day-level refusals (2026-09-17), both off unless an arm or an advice artifact sets
+    # Two more day-level refusals (2026-09-17), both off unless an arm sets
     # them, and both ahead of strike selection so the attempts ledger attributes them to the
     # session rather than the strike: the regime the day is in, and whether the day has already
     # produced a miss. Legged only -- it is the one mode the roster runs.

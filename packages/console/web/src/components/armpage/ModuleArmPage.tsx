@@ -32,8 +32,8 @@ export function isControl(name: string, rows: ChangeRow[] | undefined): boolean 
   return rows.some((r) => r.against === name) && !rows.some((r) => r.arm === name);
 }
 
-/** What a base's page says: the arms read against it by name (a module's control, or the strategy an
- *  advisor experiment shadows), or that it is the control before the changes read lands. */
+/** What a base's page says: the arms read against it by name (a module's control, or the strategy a
+ *  variant is read against), or that it is the control before the changes read lands. */
 export function baseWords(name: string, rows: ChangeRow[] | undefined): string {
   const against = (rows ?? []).filter((r) => r.against === name).map((r) => r.name);
   if (against.length === 0) return "This is the control: the module's other arms are read against it.";
@@ -84,7 +84,7 @@ export function ModuleArmPage({
         )}
       </div>
       <div id="arm-record">
-        <PerformanceSlide module={module} arm={name} pairs={false} reference={reference} />
+        <PerformanceSlide module={module} arm={name} reference={reference} />
       </div>
       <div id="arm-analysis">
         <AnalysisSlide module={module} arm={name} />

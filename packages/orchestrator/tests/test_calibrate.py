@@ -68,7 +68,7 @@ def test_reading_counts_sample_winrate_and_days():
 
 def test_every_tag_gets_a_reading_and_a_qualification(tmp_path):
     # Readings and qualification checks, never a recommendation — the champion/challenger
-    # comparison was retired 2026-08-20 and judging arms belongs to packages/advisor.
+    # comparison was retired 2026-08-20.
     _rows_to_db(tmp_path, _winning_rows("experimental", 20))
     cfg = _cfg(tmp_path, {"rule": {"min_days": 14}})
     out = calibrate.run(cfg)["modules"]["meic"]

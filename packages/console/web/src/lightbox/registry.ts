@@ -7,7 +7,7 @@ import type { ModuleId } from "./moduleOrder";
  *
  * The suite moved onto the frame one module at a time (2026-09-22 to 2026-09-25), with the
  * lightbox -- a dialog portalled over the Overview -- shipping beside it until the last page moved.
- * The last five were the suite surfaces (GEX, Live, Reports, Advisor, Config); the lightbox, its
+ * The suite surfaces (GEX, Live, Reports, Config) moved last; the lightbox, its
  * carousel ring and its keyboard wiring went with them. A `Record` over every `ModuleId`, so a page
  * added to `moduleOrder.ts` without a manifest does not compile.
  *
@@ -33,7 +33,6 @@ export const MODULE_FRAMES: Record<ModuleId, ComponentType<{ slide: string }>> =
   screeners: lazy(() => import("./manifests/ScreenersLightbox").then((m) => ({ default: m.ScreenersLightbox }))),
   reports: lazy(() => import("./manifests/ReportsLightbox").then((m) => ({ default: m.ReportsLightbox }))),
   compare: lazy(() => import("./manifests/CompareLightbox").then((m) => ({ default: m.CompareLightbox }))),
-  advisor: lazy(() => import("./manifests/AdvisorLightbox").then((m) => ({ default: m.AdvisorLightbox }))),
   experiments: lazy(() => import("./manifests/ExperimentsLightbox").then((m) => ({ default: m.ExperimentsLightbox }))),
   backtest: lazy(() => import("./manifests/BacktestLightbox").then((m) => ({ default: m.BacktestLightbox }))),
   system: lazy(() => import("./manifests/SystemLightbox").then((m) => ({ default: m.SystemLightbox }))),

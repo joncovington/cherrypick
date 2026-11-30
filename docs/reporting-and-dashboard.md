@@ -37,10 +37,10 @@ readings — sample, sessions, win rate, net of cost, and the threshold checks a
 Every tag is reported on its own.
 
 **There is no champion/challenger comparison.** No tag is named the live champion, and nothing emits a
-promote/retain verdict from tag readings. Deciding whether a variant earned anything is
-`packages/advisor`'s job, through its experiments, so there is ONE mechanism rather than two answering
-the same question from different evidence and different thresholds. `compare_profiles`, `qualify_readings` and `QUALIFICATION_RULE` all stayed —
-the advisor reads through exactly that chain.
+promote/retain verdict from tag readings. Deciding whether a variant earned anything is the
+operator's, read on a module's `changes` tab against its control. `compare_profiles`,
+`qualify_readings` and `QUALIFICATION_RULE` are the one qualification chain, which `calibrate` reads
+through.
 
 `logrotate` (`archive`) sweeps finished months into `logs/archive/`.
 

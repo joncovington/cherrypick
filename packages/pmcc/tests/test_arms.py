@@ -12,11 +12,11 @@ from cherrypick.pmcc import db, engine, management, paper_loop
 
 def test_an_undeclared_arm_other_than_control_does_not_enter(config):
     """The fixture declares control alone: the held-long arms stay off until a config names them."""
-    arms, _ = paper_loop.session_books(config, "2026-10-05")
+    arms = paper_loop.session_books(config, "2026-10-05")
     assert arms == ["control"]
     cfg = copy.deepcopy(config)
     cfg["arms"]["shield"] = {"enabled": True}
-    arms, _ = paper_loop.session_books(cfg, "2026-10-05")
+    arms = paper_loop.session_books(cfg, "2026-10-05")
     assert arms == ["control", "shield"]
 
 
@@ -105,8 +105,8 @@ def test_an_arm_with_a_from_date_enters_from_that_day_and_journals_it_once(confi
     cfg["arms"]["shield"] = {"enabled": True}
     cfg["arms"]["shield_hold"] = {"enabled": True}
     cfg["arms"]["shield_guard"] = {"enabled": True, "from": "2026-10-26"}
-    assert paper_loop.session_books(cfg, "2026-10-23")[0] == ["shield", "shield_hold"]
-    assert paper_loop.session_books(cfg, "2026-10-26")[0] == ["shield", "shield_hold", "shield_guard"]
+    assert paper_loop.session_books(cfg, "2026-10-23") == ["shield", "shield_hold"]
+    assert paper_loop.session_books(cfg, "2026-10-26") == ["shield", "shield_hold", "shield_guard"]
     conn = db.connect(":memory:")
     paper_loop._note_arm_starts(conn, cfg, "2026-10-23")
     assert _breaks(conn) == {}
@@ -134,4 +134,4 @@ def test_wind_down_opens_nothing_whatever_the_arms_say(config):
     cfg = copy.deepcopy(config)
     cfg["arms"]["shield"] = {"enabled": True}
     cfg["defaults"] = {**(cfg.get("defaults") or {}), "wind_down": True}
-    assert paper_loop.session_books(cfg, "2026-10-05") == ([], {})
+    assert paper_loop.session_books(cfg, "2026-10-05") == []

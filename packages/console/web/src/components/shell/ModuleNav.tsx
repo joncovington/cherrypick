@@ -5,7 +5,7 @@ import { NAV_DECL, navGroups, viewSlides } from "../../lightbox/navGroups";
 import { useViewMode } from "../../lib/viewMode";
 import { CONFIG_LINK, railHalves, suiteLinksFor, tabShortcut, visibleNavLinks, type NavLinkDef } from "./navLinks";
 import { useFeatures } from "../../lib/useFeatures";
-import { isAdvisorPaused, isSlideVisible } from "../../lib/visibility";
+import { isSlideVisible } from "../../lib/visibility";
 import { useLiveLoopsInUse } from "../../lib/useLiveToday";
 import { useArmingPending } from "../../lib/liveArming";
 import { ExperimentalChip } from "../ExperimentalChip";
@@ -75,12 +75,12 @@ export function ModuleNav({ module, slide }: { module: ModuleId | null; slide: s
   const arming = useArmingPending();
   // The halt flag, from the Config page's own lock query (same key, so one poller serves both).
   const halted = useLockStatus().data?.halted === true;
-  // An off module, the advisor and its tabs, and the technicals chart leave the rail when the suite has
+  // An off module and the technicals chart leave the rail when the suite has
   // turned them off (`visibility.ts`); Config keeps every toggle, so it is never filtered.
   const features = useFeatures();
   const liveInUse = useLiveLoopsInUse(features);
   // The open module's tabs in the reader's view (simple or detail); the tab they are on always stays.
-  // Simple view also leaves the developer surfaces (Compare, Advisor, System) off the rail.
+  // Simple view also leaves the developer surfaces (Compare, Backtest, System) off the rail.
   const view = useViewMode();
   const visible = visibleNavLinks(features);
   const suite = suiteLinksFor(visible.suite, view, module);
@@ -90,9 +90,7 @@ export function ModuleNav({ module, slide }: { module: ModuleId | null; slide: s
   const openExperiment = module === null ? undefined : visible.experiments.find((l) => l.to.slice(1) === module);
   // Real money and the market reads above the modules; research and the suite's own pages below.
   const { above, below } = railHalves(suite);
-  // A paused advisor is a status to check, not research to read (2026-10-30): it sits with System.
-  const paused = isAdvisorPaused(features);
-  const inResearch = (l: (typeof below)[number]) => l.section === "research" && !(paused && l.to === "/advisor");
+  const inResearch = (l: (typeof below)[number]) => l.section === "research";
   const research = below.filter(inResearch);
   const suitePages = below.filter((l) => !inResearch(l));
   const grouping = navGroups(

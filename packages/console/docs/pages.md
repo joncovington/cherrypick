@@ -19,7 +19,6 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 | Screeners | `/screeners` | two groups, eight tabs. Screens: earnings, earnings record, signal board, skate. Income lists: puts & calls, credit spreads, time spreads, fair value | The suite's own screens and income lists. The Dolt-backed tabs show a set-up card, not a blank, without Dolt. |
 | Compare | `/compare` | scorecard, arms, calendar, portfolio, slices, signals | Every arm and automation scored, every arm side by side, and signals studied on the underlying. The scorecard is the orchestrator's `scorecard` (`/api/compare/scorecard`, `readers/scorecard.ts`), passed through. Left off the rail in the simple view. |
 | Backtest | `/backtest` | studies, queue, runs, data | Research studies and the queue. Fails closed: hidden unless the suite says the backtest feature is on (licensed data). Left off the rail in the simple view. |
-| Advisor | `/advisor` | advisor | The advisor's experiments roll-up. Paused. Left off the rail in the simple view. |
 | System | `/system` | health, supervisor, data, environment, logs | The suite's own health, read-only. Left off the rail in the simple view. |
 | Config | `/config` | live, arms, modules & symbols, timing & cadence, alerts, position rules, then prefs | The one place configuration is edited, through the orchestrator's config editor. Always lists every toggle. |
 
@@ -27,18 +26,18 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 
 | Module | Route | Tabs | Status |
 |---|---|---|---|
-| MEIC | `/meic` | today, arms, forest, attempts, positions, history, sessions, exits, regime cuts, performance, analysis, costs, advisor, help | Active; live behind its own gate. |
-| BWB | `/bwb` | today, positions, history, decisions, arms, entry vol, live vs paper, performance, analysis, advisor, help | Retired; ships off. |
-| Earnings | `/earnings` | today, positions, history, decisions, screening, strategies, advisor | Active; paper only. |
+| MEIC | `/meic` | today, arms, forest, attempts, positions, history, sessions, exits, regime cuts, performance, analysis, costs, help | Active; live behind its own gate. |
+| BWB | `/bwb` | today, positions, history, decisions, arms, entry vol, live vs paper, performance, analysis, help | Retired; ships off. |
+| Earnings | `/earnings` | today, positions, history, decisions, screening, strategies | Active; paper only. |
 | Automations | `/automations` | today, builder, groups, positions, history, decisions, entries, vs backtest, performance, analysis, costs, changes, help (13 tabs) | Paper only. The automations are whatever the ledger names; the Builder writes them, and `groups` (every group › one group › one automation, staged in the save bar) switches, budgets and groups them; an automation's own page retires it. |
 | Ladder | `/ladder` | today, open lots, history, arms, decisions, performance, costs, changes, help (9 tabs) | Experimental. Paper by default; the header's Paper/Live selector (`?mode=live`) swaps today, open lots and history for the live path's read, which only reads and ships in dry-run and off. Not a tested edge; the help tab says so. |
 | Experiments | `/experiments` | experiments | The comparison page for the paper-only experiments and the retired modules below. |
-| PMCC | `/pmcc` | today, by arm, positions, tracker, history, decisions, arms, performance, analysis, costs, advisor, help | Retired; ships off. |
-| Calendars | `/calendars` | today, plan, positions, history, decisions, arms, policies, performance, analysis, advisor, help | Retired; ships off. |
-| Curve | `/curve` | today, regime, positions, history, decisions, arms, performance, analysis, costs, advisor, help | Retired; ships off. |
+| PMCC | `/pmcc` | today, by arm, positions, tracker, history, decisions, arms, performance, analysis, costs, help | Retired; ships off. |
+| Calendars | `/calendars` | today, plan, positions, history, decisions, arms, policies, performance, analysis, help | Retired; ships off. |
+| Curve | `/curve` | today, regime, positions, history, decisions, arms, performance, analysis, costs, help | Retired; ships off. |
 | Contango | `/contango` | today, regime, positions, history, decisions, arms, performance, analysis, costs, help | Retired; ships off. |
 | Weekly put | `/weeklyput` | today, cycles, positions, history, decisions, performance, costs, help (8 tabs) | Experimental; paper only. |
-| Flies | `/flies` | session, summary, forest, timeline, positions, history, books, opening range, attempts, decisions, gates vs control, live vs paper, selector, regime cuts, intraday agent, completion, performance, analysis, costs, advisor, help | Retired; ships off. |
+| Flies | `/flies` | session, summary, forest, timeline, positions, history, books, opening range, attempts, decisions, gates vs control, live vs paper, selector, regime cuts, intraday agent, completion, performance, analysis, costs, help | Retired; ships off. |
 
 The simple view shows a shorter tab list per page (`ModuleNavDecl.simple`); the detail view shows all.
 Keyboard: `g` plus the page's key for suite pages, a bare digit for the six modules on the rail,
@@ -67,7 +66,7 @@ tooltips, built from `navLinks.ts` so a hint cannot outlive its shortcut.
 **Views.** One console pref (`viewMode`; absent means `detail`) switches every module between
 `simple` and `detail`. Each module lists its simple tabs in its own vocabulary (`ModuleNavDecl.simple`
 in `navGroups.ts`); detail shows every tab; a module that declares no list shows everything in both.
-Simple view also leaves Compare, Backtest, Advisor and System off the rail (`SIMPLE_HIDDEN_PAGES`,
+Simple view also leaves Compare, Backtest and System off the rail (`SIMPLE_HIDDEN_PAGES`,
 `navLinks.ts`). A bare module URL lands on the view's first tab, a deep link to a tab outside the view still renders
 (and the rail keeps it listed while you are on it), and `j`/`k` step through the view's tabs.
 Within a page, a column, tile or card is left to detail by marking it `detailOnly` and filtering with
@@ -92,8 +91,7 @@ user's path. The rules that follow from them:
   moves to the row's expanded line; money columns (entry, exit, gross, each cost, net) are never split
   (`docs/conventions/money-layout.md`), so a wide history is trimmed on its descriptive columns.
 - **The same evidence is shown once.** A module's `arms` tab keeps what Compare does not show (each
-  arm's guide, Contango's NAV comparison, Curve's flip divergence, BWB's fire counts); the module
-  `advisor` tabs stay off the module pages while the advisor is paused.
+  arm's guide, Contango's NAV comparison, Curve's flip divergence, BWB's fire counts).
 - **Rail keys are fixed:** MEIC 1, BWB 2, Earnings 3, Experiments 4, Automations 5, Ladder 6 (an off module's digit does
   nothing); Config is `g o`; the Suite header is dropped when Config is all it would hold.
 - **Income candidates stay on Live portfolio**, where they are sized to the user's delta and theta
@@ -148,7 +146,7 @@ coverage (`python -m cherrypick.core.quotehistory coverage`, which reads only th
 failure (`spawnModuleCli`'s `okStatuses`).
 
 **What is off is not shown.** Whether a module, GEX (the `gex-recorder` service),
-the advisor, the technicals cards or a narrative is on comes **only** from the orchestrator's `configcli` op
+the technicals cards or a narrative is on comes **only** from the orchestrator's `configcli` op
 `features` (`services/featuresBridge.ts`, memoised 15 s and dropped on every config save or halt
 toggle; `GET /api/features`), never from reading the config here — `enabled` already folds in
 capabilities like Dolt and Claude Code. Every web rule is in `lib/visibility.ts`; the desk
@@ -200,8 +198,7 @@ there. In live mode the arm and symbol selects open on the configured `live.arm`
 the arm's trades and sessions, marked "few sessions" under 20. Paper keeps its arm column and its
 all options.
 `registry.ts`'s `MODULE_FRAMES` and `navGroups.ts`'s `NAV_DECL` are full `Record`s over `ModuleId`, so
-a page added to `moduleOrder.ts` without both does not compile. Advisor stays one page with its own
-four tabs, because its write actions are wired through page-spanning state (`navGroups.ts` says why).
+a page added to `moduleOrder.ts` without both does not compile.
 
 - **The rail is static data (`lightbox/navGroups.ts`), not the manifest.** Manifests are `lazy()`, and
   `renderToString` (every test here) emits the Suspense fallback, so the rail and breadcrumb live
@@ -652,7 +649,8 @@ the intervals, paired differences, t bounds, sign tests and projections are `cor
 
 - Field names stay the bridge's snake_case, verbatim (`shared/src/types/compare.ts`). A schema other than
   1 is refused, never half-rendered; every failure is `{ok: false, error}`, never an empty table.
-- Memoised on every module's paper ledger, the advisor's store and the New York session (a break
+- Memoised on every module's paper ledger, the advisor's store (core's compare names a past advised
+  book's base from it) and the New York session (a break
   dated ahead binds from its own date). A bad `scope` is a 400 and never runs the bridge.
 - **No verdicts.** Tone comes only from a number's sign; interval ends, the t bound, the sign-test p
   and the projections are never toned, and a test fails on any verdict-like class. A null is an em
@@ -778,11 +776,11 @@ Detail view only (`SIMPLE_HIDDEN_PAGES`); shortcut `g b`.
 **The arm picker** (flies, MEIC; the header's `ArmSelect`) narrows what a tab already read; it never
 changes a read. A tab whose content is one block per arm follows it: session, forest, timeline,
 attempts, decisions, positions, history, and performance, analysis, costs and regime
-cuts. Advised books stay with their arm (`lib/armTag.ts`: `<arm>@<experiment>` is that arm). On
+cuts. A past advisor book stays with its arm (`lib/armTag.ts`: `<arm>@<experiment>` is that arm). On
 performance the cumulative chart keeps `control` beside the picked arm as its reference; on regime
 cuts the document-level chance baseline still counts the whole cut, and says so. A tab whose point
 is a comparison across arms (gates vs control, live vs paper, selector) or a module-wide view
-(summary, advisor, agent) deliberately ignores it. The picked arm is page state, kept across tabs
+(summary, agent) deliberately ignores it. The picked arm is page state, kept across tabs
 because the frame stays mounted; it is not in the URL.
 
 **MEIC's `arms` tab** (`pages/Meic/MeicArmCards.tsx`) is a card per arm in the studies
@@ -845,14 +843,6 @@ summary: the header's own date list comes from days that have any position, whil
 latest day is the latest that **settled**, so with no date picked the tab can sit a session off the
 others; and the header's symbol filter only bites once the era is widened to ALL, because the
 default SPX era already pins one symbol. bwb's rows carry no symbol, so it is never filtered on one.
-
-**Module advisor slides.** `readers/advisor.ts`'s `readAdvisorModule` serves
-`/api/advisor/module/:module`: active experiments with progress against length and stall budget, the
-session strip from the advisor's `enactment` table (read, never re-derived), the paired comparison as
-of the last evening pass, tomorrow's artifact, the queue and the last concluded.
-`components/advisor/AdvisorSlide.tsx` renders it in all seven module manifests that carry one (flies, meic, bwb, earnings, curve, pmcc, calendars); the Advisor page's
-experiments tab opens with the cross-module roll-up. Module slides are read-only; kill/dismiss stay on
-the Advisor page only.
 
 **Live** (`/live`, `lightbox/manifests/LiveLightbox.tsx`, `pages/Live/`) — six tabs: `today` (where
 `/live` lands), the account-wide `positions`, `portfolio`, `wheel` and `pmcc`, and `flies`, the one live loop with a page of its
@@ -1434,34 +1424,14 @@ the bridge passes `--module`, never the file). Bridged, never mirrored.
   drawdown: that is a reading (the real order was among the worst), not a defect.
 - Verify: `MSYS_NO_PATHCONV=1 pnpm ui-check --route /flies/analysis --expect "deepest drawdowns"`.
 
-## Advised books are per experiment
+## Past advisor books
 
-Each experiment writes its own book, `advised:<experiment name>` (earnings
-`advised:<name>:<strategy>`; name slugged to `[a-z0-9-]`), and a module can run several. The tag no
-longer names the base: that is the advisor `experiments` row's `base_profile`, beside its `tag` column.
-Older rows carry the legacy `advised:<base>`, told apart only by the stamped `experiment_id`.
-
-**Every surface resolves an advised tag through ONE place, `readers/experimentIndex.ts`**, in order:
-the stamped experiment id (`core.metrics` groups stamped rows as `<tag>@<experiment id>`); then the tag
-against the experiment's `tag` (or `advised:` + slug(name) on an older store — `slugExperimentName`
-mirrors `cherrypick.core.advice.slug` exactly, pinned by the advice-decl test); then the legacy
-`advised:<base>` reading for rows no experiment claims. Prefix stripping in several files would be
-several chances to disagree about which base a book shadows.
-
-- **Paired card** (`readers/pairs.ts`, `PairedABCard`): one pair per experiment. A stamped legacy tag
-  pairs to that experiment's base; an unmatched legacy tag pairs against the base its tag names (or the
-  declared base if that book has no rows in the window), flagged `unstamped`. **No date inference** —
-  a second attribution rule free to drift from the advisor's.
-- **Active / retired** (`adviceDecl.ts::advisedTagStatus`): a tag is active while its experiment is
-  `active` in advisor.db and the module's advice layer is on. A legacy tag no experiment claims is
-  history once a store exists; with no store, the old rule (advice on, declared base) applies. The
-  experiment guide attributes a legacy tag to an experiment only when EVERY row carries the same stamp.
-- **Advisor reader**: `readAdvisorModule.active` is a list (each with `calendarSessions`,
-  `stallBudget`); the strip returns every enactment row over the last 15 scored sessions (`enactment`
-  keys on `(session, module, experiment_id)`), one strip per experiment; the "not applied" count is
-  per experiment. Artifacts and `advice_active.json` carry an `experiments` list whose first entry the
-  legacy top-level fields mirror — read the list (`artifactExperiments`, `decisionExperiments`),
-  synthesising one entry only when it is absent; reading both counts the first experiment twice.
+The advisor's experiment loop is retired. Each experiment wrote its own paper book, `advised:<experiment
+name>` (earnings `advised:<name>:<strategy>`; older rows the legacy `advised:<base>`), and those rows stay
+in the ledgers as history. No surface pairs them with a base or calls one running: the arm guide lists
+each as a book the config does not hold (`readers/experimentGuide.ts`, `isAdvisedTag`), earnings'
+per-strategy figures leave the twins out, and a module's `changes` tab shows whatever `core.changes`
+still reports for them.
 
 ## Book-review read surfaces
 

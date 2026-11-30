@@ -1,16 +1,16 @@
 """The bwb paper ledger: schema, additive migrations, and every writer.
 
 One SQLite file, `~/.cherrypick/data/bwb/paper_trades.db` — the filename is load-bearing:
-`packages/review` and the advisor's fact pack resolve `<data home>/bwb/paper_trades.db`
-generically, so moving or renaming it silently removes this module from both.
+`packages/review` resolves `<data home>/bwb/paper_trades.db` generically, so moving or renaming
+it silently removes this module from it.
 
 `bwb_trigger_ticks` is the module's second product: keyed per (entry-session cohort x tick), NOT
 per position — the telemetry (near-wing delta, peak delta, spot, gamma_flip, the below-flip latch,
 measured/unmeasured) depends only on the cohort's shared strikes and is byte-identical across the
 four base arms, so normalizing to cohort level cuts the table 4x. The cohort key is
 `(entry_session, structure_signature)` — a hash of (expiration, strikes) — not `entry_session`
-alone: the four base arms always share one signature, but an `advised:<base>` overlay that changes
-widths or body offset holds different strikes and gets its own telemetry rows.
+alone: the four base arms always share one signature, but a structure that changes widths or
+body offset holds different strikes and gets its own telemetry rows.
 """
 
 from __future__ import annotations
@@ -250,8 +250,6 @@ CREATE TABLE IF NOT EXISTS measurement_breaks (
 
 # Columns added after the first release, per table. Empty at birth.
 _ADDED_COLUMNS: dict[str, dict[str, str]] = {
-    # The advisor experiment an advised row was entered under (2026-09-16), beside the params
-    # it froze -- `advised:<base>` names a arm, and every experiment on that base reuses it.
     "bwb_positions": {
         # The market's implied variance for the position's own expiration at entry (2026-10-09,
         # `entry_iv.py`): recording only. `entry_iv_complete` 0 = a lower bound (the cache's strike
@@ -273,7 +271,9 @@ _ADDED_COLUMNS: dict[str, dict[str, str]] = {
         "entry_vix3m": "REAL",
         "entry_vix3m_age": "REAL",
         "entry_regime_reason": "TEXT",
-        "experiment_id": "TEXT",  # The base arm an advised row shadows, stamped at entry from the session decision (2026-09-17): the tag no longer carries it, and after the session the decision file is gone. Management prefers this over the configured advice.base_book, so a twin of a non-default base keeps its rules.
+        # A past `advised:` row's advisor experiment and the base arm it shadowed (to 2026-10-14).
+        # History only: nothing writes them since the advisor's experiment loop went.
+        "experiment_id": "TEXT",
         "advice_base": "TEXT",
         # ---- LIVE scaffold (2026-09-18). Same schema on both ledgers; paper rows leave all of
         # these NULL. The live ledger is `live_trades.db`, a separate file (`live_db_path`).

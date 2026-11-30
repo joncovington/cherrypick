@@ -171,13 +171,19 @@ def test_a_command_that_dies_saying_nothing_is_a_failure_not_an_empty_answer():
 
 
 def test_the_model_gets_the_brief_and_no_tools(script, tmp_home, tmp_path, monkeypatch):
-    """The fence is `_common`'s, the one the checkpoint uses; asserted on the argv it builds (a Windows
-    .bat launcher truncates a multi-line prompt, so a shim's record would not show it)."""
+    """The brief is everything the model has, so the fence is on the argv `_common` builds, and
+    asserted there: a deny-list of a few tools would leave Read, Grep and every configured MCP server
+    reachable, every module's ledger included. Asserted on the argv rather than on what a shim
+    received, because a Windows .bat launcher truncates a multi-line prompt at its first newline."""
     argv = script._common.claude_json_argv("claude", script.PROMPT, "opus")
-    assert (
-        argv[-2:] == ["--tools", ""] and "--strict-mcp-config" in argv and "--disable-slash-commands" in argv
-    )
+    assert argv[argv.index("--tools") + 1] == "", "every built-in tool must be disabled"
+    assert "--strict-mcp-config" in argv
     assert argv[argv.index("--mcp-config") + 1] == '{"mcpServers": {}}'
+    assert "--disable-slash-commands" in argv
+    assert argv[argv.index("--output-format") + 1] == "json"
+    assert argv[argv.index("--model") + 1] == "opus"
+    assert "--disallowed-tools" not in argv
+    assert argv[-2:] == ["--tools", ""], "the empty argument stays last so nothing can be swallowed"
     calls = []
 
     def fake(payload, *, prompt, model, timeout):
@@ -190,3 +196,15 @@ def test_the_model_gets_the_brief_and_no_tools(script, tmp_home, tmp_path, monke
     payload, prompt, model = calls[0]
     assert payload["kind"] == "advisor-variants-brief" and payload["automation"] == "fly"
     assert prompt == script.PROMPT and model == "opus"
+
+
+def test_the_model_id_is_the_answering_model_not_the_cli_housekeeping(script):
+    # the CLI's real shape on a short reply: Haiku's housekeeping out-produced the answer in tokens
+    out = {
+        "result": "{}",
+        "modelUsage": {
+            "claude-haiku-4-5-20251001": {"outputTokens": 11, "costUSD": 0.00058},
+            "claude-fable-5": {"outputTokens": 4, "costUSD": 0.47495},
+        },
+    }
+    assert script._common.parse_claude_json(json.dumps(out)) == ("{}", "claude-fable-5")

@@ -4,7 +4,7 @@ reads.
 Why this is a script and not part of `packages/gex`: the recorder is a credential-free, network-free
 stream-cache consumer, and it stays that way. Contract resolution needs the broker's instruments
 endpoint, so it lives out here behind the same fence as `eod_narrative.py` and
-`advisor_checkpoint.py` — a scheduled process, never imported by a loop, whose failure costs a
+`advisor_variants.py` — a scheduled process, never imported by a loop, whose failure costs a
 refresh and nothing else.
 
 **Never assemble a futures symbol by hand.** The 2026-08-24 entitlement probe guessed

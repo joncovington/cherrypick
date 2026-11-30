@@ -74,14 +74,6 @@ def test_in_rth_is_the_regular_session_on_a_trading_day():
     assert not clock.in_rth(datetime(2026, 9, 30, 21, 0, tzinfo=timezone.utc))  # 17:00 EDT
 
 
-def test_rth_bounds_follow_dst():
-    summer_open, summer_close = clock.rth_bounds("2026-07-15")
-    winter_open, _ = clock.rth_bounds("2026-12-15")
-    assert summer_close - summer_open == 6.5 * 3600
-    assert datetime.fromtimestamp(summer_open, timezone.utc).hour == 13  # 09:30 EDT
-    assert datetime.fromtimestamp(winter_open, timezone.utc).hour == 14  # 09:30 EST
-
-
 def test_no_module_re_derives_the_eastern_zone():
     """`ZoneInfo` caches by key, so an identity check cannot see a re-derived zone. A module that builds
     its own is the shape that lets a difference appear unchosen (and it lacks the no-tzdata fallback),

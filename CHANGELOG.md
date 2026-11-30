@@ -13,6 +13,20 @@ beyond the latest release.
 
 ### What's new
 
+- **The old advisor loop is retired.** The daily paper experiments are gone: the 17:00 advisor run,
+  the console's Advisor page and each module's advisor tab, and the `advised:` books a module built
+  beside its control. Its last experiment (earnings' `pead-gate-off`) was stopped on 2026-11-30,
+  underpowered at 12 of 30 sessions; the two held ones were dropped on 2026-11-28. No module builds an
+  `advised:` book any more, so which arms exist changed on 2026-11-30: don't pool an arm's paper
+  record across that date with advised rows. History stays on disk: `data/advisor/advisor.db`, and
+  the advised rows in each module's database, which still show as their own books on a module's
+  performance tab and are never added into the arm they ran beside. A config that still
+  carries the old `advisor.*` keys, or a module config with its old `advice` block, loads as before
+  and the keys are ignored; delete them if you like. The advisor's variants of a saved automation
+  (Suggest variants in the Builder) are unchanged, and `advisor.deep_model` still names their model.
+  **Before you upgrade, close any open `advised:` position**: after this release no module manages
+  one, so an advised position still open would stay open. MEIC's settle step names any it finds as
+  `unknown_arms`.
 - **The Builder can backtest a short calendar entered during the session.** An automation whose
   expiries land 1 to 7 days out, on any weekday (a 2/7 or a Friday 5/7 double calendar, say), was
   refused as "our data does not cover it", though the full set's near store holds every expiry that

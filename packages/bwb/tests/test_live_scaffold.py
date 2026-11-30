@@ -328,9 +328,7 @@ def live_conn(managed_home):
 
 
 def test_enter_position_default_is_unchanged_and_the_live_override_is_additive(live_conn, config):
-    paper = bookmod.enter_position(
-        live_conn, _plan(), config, "control", entry_session="2026-09-18", advice_params=None
-    )
+    paper = bookmod.enter_position(live_conn, _plan(), config, "control", entry_session="2026-09-18")
     assert paper["position_id"] == "SPX:control:2026-09-18"
     row = db.open_position_for(live_conn, "SPX", "control", "2026-09-18")
     assert row["entry_fill_status"] is None and row["entry_order_id"] is None
@@ -340,7 +338,6 @@ def test_enter_position_default_is_unchanged_and_the_live_override_is_additive(l
         config,
         "delta",
         entry_session="2026-09-18",
-        advice_params=None,
         position_id_override="SPX:delta:2026-09-18:1",
         extra={"entry_order_id": "OID-1", "entry_fill_status": "pending", "entry_limit": 0.85},
     )
@@ -357,7 +354,7 @@ def test_enter_position_default_is_unchanged_and_the_live_override_is_additive(l
 
 
 def test_live_readers_count_only_what_was_established(live_conn, config):
-    kw = dict(entry_session="2026-09-18", advice_params=None)
+    kw = dict(entry_session="2026-09-18")
     bookmod.enter_position(
         live_conn,
         _plan(),
@@ -388,7 +385,7 @@ def test_live_readers_count_only_what_was_established(live_conn, config):
 
 
 def test_settled_net_and_marked_loss_readers(live_conn, config):
-    kw = dict(entry_session="2026-09-18", advice_params=None)
+    kw = dict(entry_session="2026-09-18")
     bookmod.enter_position(live_conn, _plan(), config, "control", **kw)
     pid = "SPX:control:2026-09-18"
     assert db.settled_net_for_session(live_conn, "2026-09-25") == 0.0

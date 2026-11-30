@@ -11,7 +11,6 @@ import { BoxOpen, FliesBoxHost, type FliesBox } from "../../pages/Flies/FliesBox
 import { MetricTiles } from "./MetricTiles";
 import { ExcursionsCard } from "./ExcursionsCard";
 import { CumulativeCard } from "./CumulativeCard";
-import { PairedABCard } from "./PairedABCard";
 import { TradeNetHistogram } from "./TradeNetHistogram";
 import { GuideLink } from "../GuideLink";
 
@@ -70,17 +69,12 @@ export function ExitReasonsBody({ rows }: { rows: ExitReasonRow[] }) {
   );
 }
 
-/** An arm card's ?: the underpowered warning leads when every experiment paired against it is below the gate. */
-export function armHelp(underpowered: boolean): CardHelpContent {
+/** An arm card's ?. */
+export function armHelp(): CardHelpContent {
   return {
     title: "An arm's reading",
     body: (
       <>
-        {underpowered && (
-          <HelpWarn title="Underpowered">
-            <p>Every experiment paired against this book is still below the promotion gate&apos;s sample and day thresholds.</p>
-          </HelpWarn>
-        )}
         <HelpSection title="The tiles">
           <p>
             One calibration reading per arm, from the suite&apos;s one metric vocabulary. Net figures are after fees; a tile&apos;s footer is
@@ -107,7 +101,7 @@ export function cumulativeHelp(live: boolean, era: EraStamp, arm: string | null,
       <>
         {live && (
           <HelpWarn title="The live ledger">
-            <p>A measurement of the live book, not a promotion reading. Those are paper only, and so are advised A/B pairs.</p>
+            <p>A measurement of the live book, not a promotion reading. Those are paper only.</p>
           </HelpWarn>
         )}
         {era.note !== null && (
@@ -146,14 +140,8 @@ const HERE = { exits: "exit reasons", breaks: "measurement breaks" } as const;
  * metric vocabulary -- `core.metrics.calibration_reading`), so this component is not written per
  * module the way each module's OWN richer tab is.
  *
- * A module's `underpowered` verdict rides on its `pairs` entry (the experiment that produced the
- * `advised:` book), not on the base group's own tile row -- a base was never an experiment and
- * has no verdict to carry. Several pairs can share one base (2026-09-17: each experiment has its
- * own book), so the base's flag says "every paired experiment" only when all of them are below
- * the gate.
- *
- * Laid out under the questions it answers (2026-11-07): how each arm did, how it got there, whether
- * an advised arm is ahead of its base, how far positions swung. The exit-reason tally and the
+ * Laid out under the questions it answers (2026-11-07): how each arm did, how it got there, how far
+ * positions swung. The exit-reason tally and the
  * measurement breaks are lightboxes from the cumulative card (`?perf=`).
  */
 /** The record's question: one arm's when the slide is narrowed to it (an arm's page, the picker). */
@@ -165,15 +153,12 @@ export function PerformanceSlide({
   module,
   mode = "paper",
   arm = null,
-  pairs: showPairs = true,
   armCards = true,
   reference = "control",
   armLink,
 }: {
   module: PerformanceModuleId;
   mode?: TradingMode;
-  /** False where the module has a `changes` tab: the advised arms are read there, and this says so. */
-  pairs?: boolean;
   /** False where the module compares its arms in one table of its own (MEIC): the per-arm cards are
    *  not drawn, and the cumulative chart stays. */
   armCards?: boolean;
@@ -182,7 +167,7 @@ export function PerformanceSlide({
   reference?: string | null;
   /** Where an arm's card leads, for a module whose arms have pages and no arms table to open them from. */
   armLink?: (arm: string) => string;
-  /** The page's arm picker (flies, MEIC): narrows the arm cards, pairs and exit reasons to that arm.
+  /** The page's arm picker (flies, MEIC): narrows the arm cards and exit reasons to that arm.
    *  The cumulative chart keeps `control` beside it as the reference. null is every arm. */
   arm?: string | null;
 }) {
@@ -213,12 +198,6 @@ export function PerformanceSlide({
     );
   }
 
-  // Per base: true only when every experiment paired against it with a verdict is underpowered.
-  const underpoweredByBase = new Map<string, boolean>();
-  for (const p of data.pairs) {
-    if (p.underpowered === null) continue;
-    underpoweredByBase.set(p.base, (underpoweredByBase.get(p.base) ?? true) && p.underpowered);
-  }
   const groupByTag = new Map(data.groups.map((g) => [g.tag, g]));
   // The arm picker, applied to what was read. Control stays on the cumulative chart as the line the
   // picked arm is read against; it is drawn there only, not given a card of its own.
@@ -227,17 +206,6 @@ export function PerformanceSlide({
   const charted = control !== undefined ? [...shown, control] : shown;
 
   const exitRows = Array.isArray(data.exitReasons) ? data.exitReasons.filter((r) => matchesArm(r.tag, arm)) : [];
-  const pairs = data.pairs
-    .filter((p) => matchesArm(p.base, arm) || matchesArm(p.advised, arm))
-    // Both sides must actually be present as performance groups in THIS window -- a pair the
-    // reader found (advisor.db still remembers the experiment) but whose books have no data
-    // in the current era is not something a cumulative chart can show.
-    .flatMap((p) => {
-      const advisedGroup = groupByTag.get(p.advised);
-      const baseGroup = groupByTag.get(p.base);
-      return advisedGroup === undefined || baseGroup === undefined ? [] : [{ p, advisedGroup, baseGroup }];
-    });
-
   const tabs: Array<{ id: keyof typeof HERE; label: string }> = [];
   if (exitRows.length > 0) tabs.push({ id: "exits", label: HERE.exits });
   if (data.breaks.length > 0) tabs.push({ id: "breaks", label: HERE.breaks });
@@ -288,8 +256,7 @@ export function PerformanceSlide({
                 title={displayName(g.tag, shown.map((x) => x.tag))}
                 collapseKey={`performance-${module}-${g.tag}`}
                 updatedAt={dataUpdatedAt}
-                help={armHelp(underpoweredByBase.get(g.tag) === true)}
-                flag={underpoweredByBase.get(g.tag) === true ? "underpowered" : undefined}
+                help={armHelp()}
               >
                 {armLink && arm === null && (
                   <Link className="pf-armlink" to={armLink(g.tag)}>
@@ -326,20 +293,6 @@ export function PerformanceSlide({
             </Card>
           </Section>
         </>
-      )}
-
-      {pairs.length > 0 && !showPairs && (
-        <p className="muted pf-pointer">
-          Advised arms are compared with their bases on the <Link to={`/${module}/changes`}>changes</Link> tab, over the module&apos;s current
-          measurement era; experiments from earlier eras keep their verdicts on the <Link to={`/${module}/advisor`}>advisor</Link> tab.
-        </p>
-      )}
-      {pairs.length > 0 && showPairs && (
-        <Section concept="edge" tag="advised arms" question="Is the advised arm ahead of its base?">
-          {pairs.map(({ p, advisedGroup, baseGroup }) => (
-            <PairedABCard key={p.advised} pair={p} advisedGroup={advisedGroup} baseGroup={baseGroup} />
-          ))}
-        </Section>
       )}
 
       {data.excursions.ok && (

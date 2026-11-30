@@ -2,8 +2,8 @@
 
 The suite has two optional dependencies, and each gates features (config.CAPABILITIES):
 
-- **claude** — the Claude Code CLI. The advisor and the two narratives shell out to it. Present when
-  `claude --version` runs.
+- **claude** — the Claude Code CLI. The advisor's variants and the two narratives shell out to it.
+  Present when `claude --version` runs.
 - **dolt** — the Dolt server with the earnings/options/stocks clones. The earnings module and the
   technicals engines read it. Present when the `dolt` binary runs AND all three clones exist in the
   data directory the supervised server serves from (`modules.earnings.paper.dolt_service.data_dir`,
@@ -132,9 +132,6 @@ def gated_features(cfg: dict[str, Any]) -> dict[str, Any]:
         "modules": cfgmod.module_states(cfg),
         "services": services,
         "features": {
-            "advisor": bool(cfgmod.advisor_settings(cfg)["enabled"]),
-            # Any truthy value counts, as the advisor's own `_paused` reads it (experiments.py).
-            "advisor_paused": bool((cfg.get("advisor") or {}).get("paused")),
             "review_narrative": bool(review["enabled"] and review["narrative"]),
             "morning_narrative": bool(morning["enabled"] and morning["narrative"]),
             "technicals": bool(cfgmod.technicals_settings(cfg)["enabled"])

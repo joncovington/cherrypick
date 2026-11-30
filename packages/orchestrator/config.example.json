@@ -4,7 +4,7 @@
   "_home_note": "Runtime home (this config.json, logs/, state/, dashboard.html) = CHERRYPICK_HOME if set, else the repo root in a source checkout, else ~/.cherrypick for a pip-installed copy. An installed copy thus reads ~/.cherrypick/config.json.",
   "_modules_home_note": "Managed module checkouts live under CHERRYPICK_MODULES_HOME, else CHERRYPICK_HOME/modules, else ~/.cherrypick/modules. `install` clones a module only when its checkout is absent and never touches an existing one; `uninstall` leaves checkouts in place.",
   "timezone": "America/New_York",
-  "_capabilities_note": "What this machine has, written by the installer (run.py capabilities --detect --write) and editable by hand. claude: the Claude Code CLI, which the advisor and the EOD/morning narratives shell out to. dolt: a running Dolt server with the earnings, options and stocks clones, which the earnings module and the technicals report read. Absent or false means every feature that needs it is off and hidden from the console, whatever its own switch says.",
+  "_capabilities_note": "What this machine has, written by the installer (run.py capabilities --detect --write) and editable by hand. claude: the Claude Code CLI, which the advisor's variants and the EOD/morning narratives shell out to. dolt: a running Dolt server with the earnings, options and stocks clones, which the earnings module and the technicals report read. Absent or false means every feature that needs it is off and hidden from the console, whatever its own switch says.",
   "capabilities": {"claude": false, "dolt": false},
   "modules": {
     "meic": {
@@ -56,7 +56,7 @@
           "--once",
           "--force"
         ],
-        "_regime_cuts_note": "Nightly regime-cuts artifact (2026-09-19): at regime_cuts_at (ET, trading days) the supervisor runs regime_cuts_argv, which writes data/<module>/regime_cuts-<session>.json plus the latest copy that the console's regime slide and the advisor's deep pack read. 16:40 sits after the module settles and after review-provisional (16:30) and before advisor deep_at (17:00); a deep_at earlier than this reads last night's artifact, which the pack labels stale. Remove both keys to drop the job.",
+        "_regime_cuts_note": "Nightly regime-cuts artifact (2026-09-19): at regime_cuts_at (ET, trading days) the supervisor runs regime_cuts_argv, which writes data/<module>/regime_cuts-<session>.json plus the latest copy that the console's regime slide reads. 16:40 sits after the module settles and after review-provisional (16:30). Remove both keys to drop the job.",
         "regime_cuts_at": "16:40",
         "regime_cuts_argv": [
           "-m",
@@ -80,7 +80,7 @@
       "calibration": {
         "_comment": "Optional. `cherrypick calibrate` reads paper P&L per profile and advises whether a qualified challenger should replace the live 'champion' (advisory only; never switches live risk). 'champion' names the currently-live profile -- every other tag observed is a challenger compared against it on return_on_capital (falling back to net_pnl). Omit 'champion' entirely to get per-tag qualification readings with NO champion/challenger comparison (for a module whose tags are parallel experiments rather than a risk sequence -- see flies below). 'deliberate_only' tags are never auto-recommended even if they qualify and beat the champion; 'rule' overrides the default {min_sessions:14 (older configs' min_days is still read), min_win_rate:0.6, min_sample:20} and may add 'margin' (default 0.0 -- any positive edge counts as beating the champion).",
         "_arms_cutover_note": "Updated 2026-08-07 for the arms cutover (config.risk.json's _arms_cutover_note): champion is now `control` (today's deployed policy, formerly `conservative` -- same values, new name). The retired ladder/GEX tags (conservative/moderate/aggressive/very-aggressive/gex-open/gex-blocked) never write a new row again, so they simply stop appearing as challengers going forward; their historical rows stay under their own tag and never blend into `control`'s reading, since the tag NAME itself is what segregates the eras here -- no data_epoch needed (that key is suite-wide and would also truncate flies/earnings' unrelated history). `open` is deliberate_only: it runs with per_side_stop_management OFF (held to settlement/force-close, no per-side stop at all), a materially different risk posture from control's canonical MEIC+ stop, not just a quality-gate relaxation -- qualifying on paper should not auto-promote a no-stop policy without a human decision, the same reasoning very-aggressive's deliberate_only carried.",
-        "_retired_2026_08_20": "The champion/challenger comparison this block drove is RETIRED. Judging arms belongs to packages/advisor's experiments now -- one mechanism rather than two answering the same question on different evidence and different thresholds. `cherrypick calibrate` still reports the per-tag READING and its qualification checks. 'champion', 'deliberate_only' and rule.'margin' are now read without error and have NO effect; left here so an existing config keeps loading, and safe to delete.",
+        "_retired_2026_08_20": "The champion/challenger comparison this block drove is RETIRED. An arm is judged against its control by the console's paired comparison and, before paper, by the backtest. `cherrypick calibrate` still reports the per-tag READING and its qualification checks. 'champion', 'deliberate_only' and rule.'margin' are now read without error and have NO effect; left here so an existing config keeps loading, and safe to delete.",
         "champion": "control",
         "rule": {
           "min_sessions": 14,
@@ -138,7 +138,7 @@
           "cherrypick.flies.paper_loop",
           "--once"
         ],
-        "_regime_cuts_note": "Nightly regime-cuts artifact (2026-09-19): at regime_cuts_at (ET, trading days) the supervisor runs regime_cuts_argv, which writes data/<module>/regime_cuts-<session>.json plus the latest copy that the console's regime slide and the advisor's deep pack read. 16:40 sits after the module settles and after review-provisional (16:30) and before advisor deep_at (17:00); a deep_at earlier than this reads last night's artifact, which the pack labels stale. Remove both keys to drop the job.",
+        "_regime_cuts_note": "Nightly regime-cuts artifact (2026-09-19): at regime_cuts_at (ET, trading days) the supervisor runs regime_cuts_argv, which writes data/<module>/regime_cuts-<session>.json plus the latest copy that the console's regime slide reads. 16:40 sits after the module settles and after review-provisional (16:30). Remove both keys to drop the job.",
         "regime_cuts_at": "16:40",
         "regime_cuts_argv": [
           "-m",
@@ -933,44 +933,9 @@
     "at": "01:30",
     "dest": null
   },
-  "advisor_header": "x",
   "advisor": {
-    "_comment": "The AI advisor (packages/advisor + scripts/advisor_checkpoint.py) - agent advises, loop decides. Eight scheduled slots per trading day: seven light intraday checkpoints ('checkpoints', ET) on 'light_model' that observe and draft, and one deep post-close run ('deep_at', after review-provisional at 16:30) on 'deep_model' that designs experiments, passes verdicts, and issues the NEXT session's advice. Each run builds a deterministic fact pack in-package, pipes it to Claude headless on stdin with ALL acting tools denied, and hands the reply back to the package to validate - the AI never gets a file handle, a database, or a tool. Admitted proposals run as paper A/B experiments: one synthetic 'advised:<experiment name>' book per experiment beside its un-advised control, scored by the same qualification gate everything else uses. The artifact is state/advice/<module>-<session>.json, validated by cherrypick.core.advice and re-validated by the loop at session start; absent/stale/invalid means baseline, and one out-of-bounds value rejects the whole set (rejections are still written, for audit). OFF by default TWICE: 'enabled' here AND the module's OWN 'advice' block (in ~/.cherrypick/config/<module>.json), which is where the bounds manifest now lives - the module declares what it will accept advice about, not this file. Kill switch: flip either flag, delete the advice file, or `python -m cherrypick.advisor kill <experiment_id>`. Paper only: nothing here can reach a live account, and the deep slot's enact step runs even when the AI call fails so an outage cannot truncate an active A/B sample. 'max_experiments_per_module' is null = unlimited (2026-09-17, was 1): each consumer builds one advised book PER EXPERIMENT, advised:<experiment name>, so any number run side by side against the same control; a number caps the module's advised roster and over-cap specs queue and activate FIFO. 'experiment_sessions' defaults to 15 so an expiring experiment can satisfy the promotion gate (14 days, 20 trades) instead of expiring underpowered.",
-    "enabled": false,
-    "_checkpoints_note": "Light intraday checkpoints. EMPTY since 2026-08-26: the schedule is the deep post-close run and nothing else. Seven light slots ran from 08-14, were cut to one on 08-21 and to none on 08-26, on the advisor's own record rather than on preference - across 36 light checkpoints they produced four 'creative' proposals (the kind no code path acts on), zero experiment_spec/tune/verdict, and one critical flag that the same evening's deep slot re-derived more precisely from settled numbers. 'midday', the last one standing, produced zero proposals in its entire history. They also cannot ISSUE anything: the only loop-facing output is the artifact the deep slot's enact step writes for the next session. And they cost the deep slot ~43KB, about 10% of the pack it has to read. What they were nominally for - a dropped advice artifact visible at 10am rather than in the evening verdict - is deterministic and is now the watchdog's advisor.enactment check, which invokes 'python -m cherrypick.advisor enactment' by subprocess between 10:30 and 16:30. Light slots remain fully supported: populate this to bring them back, as a LIST of times (named positionally from ADVISOR_LIGHT_SLOTS) or a DICT of {slot_name: time} when you want fewer than seven and legible names.",
-    "checkpoints": {},
-    "deep_at": "17:00",
-    "light_model": "sonnet",
-    "deep_model": "opus",
-    "timeout_seconds": 600,
-    "max_experiments_per_module": null,
-    "kill_on_verdict": true,
-    "experiment_sessions": 15,
-    "experiment_sessions_min": 5,
-    "experiment_sessions_max": 30,
-    "modules": {
-      "meic": {
-        "enabled": true
-      },
-      "flies": {
-        "enabled": false
-      },
-      "earnings": {
-        "enabled": true
-      },
-      "calendars": {
-        "enabled": false
-      },
-      "pmcc": {
-        "enabled": false
-      },
-      "bwb": {
-        "enabled": false
-      },
-      "curve": {
-        "enabled": false
-      }
-    }
+    "_comment": "The advisor's variants (#1548): from an automation's Builder page a model proposes variants of it, and the backtest replays and judges them. 'deep_model' is the model a batch asks, passed on the variants script's argv; it needs the claude capability. The paper-experiment loop's keys (enabled, paused, checkpoints, deep_at, light_model, timeout_seconds, the experiment counts, modules) were retired with the loop and are ignored where an older config still carries them.",
+    "deep_model": "opus"
   },
   "reconcile": {
     "_comment": "`cherrypick reconcile` (and the serve-only /api/reconcile dashboard card): a paper<->live isolation guard. It enumerates EVERY account on the login (list_accounts - tastytrade returns multiple per user) and checks each (read-only get_positions/get_account_info), flagging any open positions/BP a paper-only suite shouldn't have. On-demand and off the watchdog reliability path; never trades; account numbers masked. Optional 'broker_module' forces which module's tt.py to query; omit to auto-discover the first positions-capable one.",

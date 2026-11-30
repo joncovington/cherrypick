@@ -1,8 +1,8 @@
 # cherrypick-curve
 
 **Retired 2026-11-01; off by default.** To reinstate: set `modules.curve.enabled` to true in the suite config and
-`enabled` to true on the arm or arms you want (`control`, `noflip`, `near`) in `curve.json`; `advice.enabled`
-is separate and stays off. Every arm and `advice` are off in the example config.
+`enabled` to true on the arm or arms you want (`control`, `noflip`, `near`) in `curve.json`. Every arm is off
+in the example config.
 
 This module's old word `book` is the root's `arm`; the column is still `curve_positions.book`.
 
@@ -45,7 +45,7 @@ Suite-wide context: the root [documentation index](../../docs/README.md).
   leg keeps the plain percentage test, since its premium is the whole credit and paying up there is what
   the gate prevents.
 - **`quantity` 2:** two contracts amortise the fixed round-trip cost. Width is deliberately not widened
-  with it. **Sizing is a human decision outside the advice bounds.**
+  with it. **Sizing is a human decision.**
 
 ## The experiment design
 
@@ -62,12 +62,9 @@ Suite-wide context: the root [documentation index](../../docs/README.md).
   one plan (`paper_loop.plan_arms`), which is what keeps control and noflip byte-identical.
 - **`hook`** (retired) — entered ONLY on the two-day-confirmed hook (`ratio > hook_threshold` AND below
   yesterday's), on its own tick; exited by control's rules. Nearly always idle by design.
-- **`advised:<experiment name>`** (paper, off by default; mechanism in `packages/core/CLAUDE.md`). A twin
-  is gated and planned as its base arm, and its `base_book` is what the flip exit keys on (a `noflip`
-  twin never flips). Advice is bounded to `profit_take_pct`, `short_delta_target` and `contango_max`;
-  `hook_threshold` and `close_dte` are **not advisable** (the hook's value is a fixed rare-event
-  definition, and `close_dte` bounds the settlement path). The module is a structurally slow advisor
-  target (~2-4 closes a month), so short experiments are `underpowered` against the promotion gate.
+- **Past `advised:<experiment name>` rows** (the advisor's paper twins, to 2026-10-13) are history: each
+  keeps its own arm, never pools into the arm it shadowed, and reads its own arm's config without its
+  frozen `advice_params`. A config's leftover `advice` block is ignored.
 
 **Pairing is partial, deliberately**: `control`/`noflip` share one plan and tick; `near` is planned from
 its own params. Never treat the arms as a fully paired grid.
@@ -132,7 +129,7 @@ paper-to-live gap. The config has no live gate; the suite's surfaces show curve 
 | `src/cherrypick/curve/clock.py` | ET clock, monthly-cycle target expiration. Pure. |
 | `src/cherrypick/curve/engine.py` | spread selection, worksheet math, settlement decomposition, fee stack. Pure. |
 | `src/cherrypick/curve/provider.py` | cache snapshots; refuses rather than guesses. |
-| `src/cherrypick/curve/management.py` | per-arm verdicts + advised-params choke point + exposure flag. Pure. |
+| `src/cherrypick/curve/management.py` | per-arm verdicts + the params choke point + exposure flag. Pure. |
 | `src/cherrypick/curve/book.py` | decisions -> ledger rows: entries, closes, settlement, share disposal. |
 | `src/cherrypick/curve/paper_loop.py` | regime write, mark, manage, enter, settle. |
 | `src/cherrypick/curve/analytics.py` | the one query layer, including `flip_divergence_count`. |

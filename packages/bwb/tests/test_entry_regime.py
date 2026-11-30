@@ -58,9 +58,7 @@ def test_enter_position_stores_the_reading_and_nothing_else_it_was_handed(config
         "exit_reason": "x",
     }
     conn = db.connect()
-    bookmod.enter_position(
-        conn, _plan(), config, "control", entry_session=DAY, advice_params=None, regime=regime
-    )
+    bookmod.enter_position(conn, _plan(), config, "control", entry_session=DAY, regime=regime)
     row = conn.execute("SELECT * FROM bwb_positions").fetchone()
     assert row["entry_vix9d"] == 14.2 and row["entry_vix"] == 16.0
     assert row["exit_reason"] is None  # only the regime columns pass through
@@ -84,9 +82,6 @@ def test_a_paper_tick_reads_once_and_stores_it_on_every_arm(tmp_path, monkeypatc
     monkeypatch.setattr(entry_regime, "measure", fake_measure)
     monkeypatch.setattr(provider, "build_entry_snapshot", lambda *a, **k: snap)
     monkeypatch.setattr(engine, "plan_entry", lambda snapshot, params: {"ok": True, "plan": _plan()})
-    monkeypatch.setattr(
-        paper_loop, "advice_decision", lambda config, day: {"day": day, "params": None, "experiments": []}
-    )
     cache = str(tmp_path / "cache.db")
     streamcache.connect(cache).close()
     conn = db.connect(str(tmp_path / "paper.db"))
@@ -115,7 +110,6 @@ def test_split_cuts_each_arms_closed_results_by_the_gate(config):
             config,
             "bounce",
             entry_session=day,
-            advice_params=None,
             regime={"entry_vix9d": v9, "entry_vix": vix},
         )
         conn.execute(

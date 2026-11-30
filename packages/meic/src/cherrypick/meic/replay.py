@@ -40,8 +40,8 @@ refused, never approximated silently):
   implied vol standing in for tastytrade's symbol IV rank. A session without a Cboe VIX open is
   refused whole (live falls back to a different delta band without VIX; a replay must not).
 
-Refused: `advised:*` arms (a day's advice artifact decides them, and the replay has none), an arm
-that never trades the replayed symbol, an existing `--out`.
+Refused: an arm not in the registry (a past `advised:*` book among them), an arm that never trades
+the replayed symbol, an existing `--out`.
 
 `--symbol` (2026-11-07, item 68) replays another 0DTE dataset from a vendor store (QQQ, NDX); SPX is
 the default and the only symbol the recorder keeps. The VIX inputs stay VIX's: the arm's delta band
@@ -326,8 +326,6 @@ def replay_profiles(arms: list[str], symbol: str = SYMBOL) -> tuple[dict, dict]:
     registry = paper.load_profiles()
     out = {}
     for arm in arms:
-        if arm.startswith("advised:"):
-            raise ValueError(f"arm {arm!r} is advised: its parameters come from a day's advice artifact")
         if arm not in registry:
             raise ValueError(f"unknown arm {arm!r}")
         params = paper._merged_params(cfg, registry[arm])

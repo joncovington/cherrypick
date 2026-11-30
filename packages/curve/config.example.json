@@ -77,26 +77,6 @@
   "_stream_note": "VXX is the only `symbols` entry (an underlying: spot + chain). VIX/VIX3M are quote-only `legs` \u2014 declaring them as `symbols` would have the producer maintain 0DTE chains for two symbols nothing here reads (the overview 2026-08-17 incident this plan explicitly avoids repeating).",
   "_tastytrade_costs_note": "Overrides for the shared cost model (cherrypick.core.fees.DEFAULT_COSTS). Empty means the suite defaults. VXX carries no broad-based index exchange fee (it is an ETN, off that schedule); each ITM expiry costs the $5 settlement/assignment event, and a physical assignment adds the SEC/FINRA pass-throughs on the share side.",
   "tastytrade_costs": {},
-  "advice_header": "===== the advised book (paper only, off by default) =====",
-  "_advice_note": "Declared on day one per the module's own honesty rule, even though curve is a STRUCTURALLY SLOW advisor target: one position per book at ~30-45 DTE with 50% takes closes maybe 2-4 trades a month, so a 15-session advised experiment here is `underpowered` by construction against the promotion gate's min-14-days/min-sample-20 floor. The bounds ship anyway because the contract is cheap; treat an early underpowered verdict as 'not enough data yet', never as a failure. Bounds cover only real merged config keys the base book actually reads (the advisor's proposal-#3 lesson) and deliberately EXCLUDE hook_threshold and close_dte (see books_header).",
-  "advice": {
-    "enabled": false,
-    "base_book": "control",
-    "bounds": {
-      "profit_take_pct": {
-        "min": 0.3,
-        "max": 0.7
-      },
-      "short_delta_target": {
-        "min": 0.2,
-        "max": 0.4
-      },
-      "contango_max": {
-        "min": 0.9,
-        "max": 0.99
-      }
-    }
-  },
   "calibration_header": "===== the promotion/qualification rule (declared, not inherited) =====",
   "_calibration_note": "A short-vol credit spread is the CANONICAL wins-often-loses-big shape: win rate alone reads qualified while lifetime-negative through one vol spike, which base sample/win_rate/days gates structurally cannot see. min_net_pnl requires the lifetime net (across the qualifying sample) to clear this floor before a book/arm is called qualified \u2014 declared here rather than inheriting the library default, so the fact pack and `calibrate` qualify against the same gate instead of disagreeing (the flies advisor-proposal-#4 lesson).",
   "calibration": {

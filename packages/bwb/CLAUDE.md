@@ -23,7 +23,6 @@ rewritten.
 | Date | What changed |
 |---|---|
 | 2026-08-24..27 | the trigger-tick substrate recorded nothing usable (every row `measured = 0`, journaled as `trigger_ticks_unmeasured`) |
-| 2026-09-17 | advice tags settle: `advised:control` / `advised:delta` before it still resolve |
 | 2026-09-18 | `entry_max_loss` and the body's settlement fee corrected: earlier rows overstate the worst case by the narrow width and charge the $5 event fee twice on the doubled body |
 | 2026-09-26 | add-on bracket quotes recorded from here; anything priced off tick quotes starts 2026-09-28 |
 | 2026-10-08 | a power outage (10:35-16:00 ET): triggers not reconstructed, affected positions stamped `addon_missed` |
@@ -49,8 +48,7 @@ doubly so here because a zero credit floor cannot screen out an illusory opening
   trades on its PM weekly; the AM-settled monthly is kept out by the root filter, never by the
   calendar. Computed from the calendar, asserted against the cache, never nearest-matched from the
   chain. Plans flag `am_monthly_date`. **Deferred (backlog, not a break yet):** nearest-to-
-  `dte_target` with a minimum-DTE floor; `dte_target` stays in `defaults`, reserved and unused, and
-  must NOT be advisable (an advised value would do nothing).
+  `dte_target` with a minimum-DTE floor; `dte_target` stays in `defaults`, reserved and unused.
 - **Cadence**: a new BWB every session per enabled book, ~5-7 concurrent per book. Position
   identity is `(symbol, book, entry_session)`.
 
@@ -63,14 +61,9 @@ doubly so here because a zero credit floor cannot screen out an illusory opening
 | `bounce` | peak \|delta\| since entry >= `delta_trigger` AND current <= `delta_trigger - bounce_pullback` (45Δ). No `bounce_peak` key: delta and bounce differ by exactly one condition |
 | `flip` | spot traded below `gamma_flip` since entry AND reclaimed to >= `flip * flip_buffer` (1.001) |
 
-Advised twins follow `packages/core/CLAUDE.md`. bwb specifics: **deliberately UNBOUNDED** (every
-`defaults` key is advisable, and `advice.bounds` carries validity-only ranges, not experiment
-opinion); the pre-2026-09-17 tags `advised:control` / `advised:delta` still resolve
-by name in `engine.base_book` and `management.effective_params`; the `wall` book is never an advised
-base. The add-on params (`delta_trigger`, `bounce_pullback`, `flip_buffer`, `addon_credit_floor`)
-declare `arms` in their bounds — none acts on `control`, which never arms — and
-`tests/test_advice_arms.py` derives each list from `management.evaluate`, so a drifted list fails.
-The 2026-10-15 boundary script copied the same `arms` keys into the deployed config.
+Past `advised:` rows (the advisor's paper twins, to 2026-10-14) are history: each keeps its own arm,
+never pools into the book it shadowed, and reads its own arm's config (`management.effective_params`
+never overlays a row's `advice_params`). A config's leftover `advice` block is ignored.
 
 **The add-on** (identical for all three arms): a put credit spread bracketing the far wing — SELL
 one increment above, BUY one below — which must itself price as a credit (`addon_credit_floor`, a
@@ -264,7 +257,7 @@ refuses to arm while `modules.bwb.enabled` is false.
 | `engine.py` | expected move, BWB and add-on construction and credit checks, worksheet, intrinsics, fee stack. Pure. |
 | `triggers.py` | the three trigger conditions — pure, the module's core IP. |
 | `provider.py` | entry/mark/trigger snapshots from the cache; the gamma_flip read; refuses rather than guesses. |
-| `management.py` | per-book verdicts (arm/fire/hold) + advised-params choke point. Pure. |
+| `management.py` | per-book verdicts (arm/fire/hold) + the params choke point. Pure. |
 | `book.py` | decisions -> ledger rows; add-on legs; cash settlement. |
 | `paper_loop.py` | entry tick, 60s trigger/mark loop, expiry settle. |
 | `entry_iv.py` | the expiration's model-free implied variance (`cherrypick.core.impliedvar`), read from the cache at entry and stored on the position row (`entry_iv_*`). Recording only; a cut-off strip is `entry_iv_complete = 0`, a lower bound; a reading not taken stores its reason and no number. |

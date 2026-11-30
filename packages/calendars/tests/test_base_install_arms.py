@@ -18,8 +18,7 @@ def _example() -> dict:
 
 def test_the_shipped_example_runs_no_arm_because_the_module_is_retired():
     config = _example()
-    arms, advised = paper_loop.session_books(config, "2026-10-05")
-    assert arms == [] and advised == {}
+    assert paper_loop.session_books(config, "2026-10-05") == []
     assert config["books"]["control"]["_retired"] == "2026-11-21"
     assert paper_loop.friday_books(config) == [] and not config["friday_entry"]["enabled"]
 
@@ -27,5 +26,4 @@ def test_the_shipped_example_runs_no_arm_because_the_module_is_retired():
 def test_reinstating_control_alone_runs_only_control():
     config = _example()
     config["books"]["control"]["enabled"] = True
-    arms, advised = paper_loop.session_books(config, "2026-10-05")
-    assert arms == ["control"] and advised == {}
+    assert paper_loop.session_books(config, "2026-10-05") == ["control"]

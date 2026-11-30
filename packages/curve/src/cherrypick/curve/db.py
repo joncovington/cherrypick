@@ -1,8 +1,8 @@
 """The curve paper ledger: schema, additive migrations, and every writer.
 
 One SQLite file, `~/.cherrypick/data/curve/paper_trades.db` — the filename is load-bearing:
-`packages/review` and the advisor's fact pack resolve `<data home>/curve/paper_trades.db`
-generically, so moving or renaming it silently removes this module from both.
+`packages/review` resolves `<data home>/curve/paper_trades.db` generically, so moving or renaming
+it silently removes this module from it.
 
 `curve_regime` is the module's second product: one row per session, written whether or not any
 arm trades, carrying the ratio, its classification, the hook flag, and each quote's own age and
@@ -269,15 +269,15 @@ CREATE TABLE IF NOT EXISTS measurement_breaks (
 
 # Columns added after the first release, per table. Empty at birth.
 _ADDED_COLUMNS: dict[str, dict[str, str]] = {
-    # The advisor experiment an advised row was entered under (2026-09-16), beside the params
-    # it froze -- `advised:<base>` names a arm, and every experiment on that base reuses it.
     "curve_positions": {
         # The part of `fees` that is settlement -- a cash-settled ITM leg's $5 event and a physical
         # assignment's disposal fee (`engine.settlement_fee`, `engine.assignment_fee`) -- recorded
         # beside the total rather than taken out of it (2026-09-25), so the suite's trade tables can
         # show trading fees, settlement and slippage as separate columns. `fees` stays the TOTAL.
         "settlement_fees": "REAL",
-        "experiment_id": "TEXT",  # The base arm an advised row shadows, stamped at entry from the session decision (2026-09-17): the tag no longer carries it, and after the session the decision file is gone. Management prefers this over the configured advice.base_book, so a twin of a non-default base keeps its rules.
+        # A past `advised:` row's advisor experiment and the base arm it shadowed (to 2026-10-13).
+        # History only: nothing writes them since the advisor's experiment loop went.
+        "experiment_id": "TEXT",
         "advice_base": "TEXT",
     },
     "curve_legs": {},

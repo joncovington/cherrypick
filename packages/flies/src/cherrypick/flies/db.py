@@ -646,9 +646,8 @@ _ADDED_POSITION_COLUMNS = {
     # exclude these by default (`analytics._period_clause`) and account for them explicitly
     # (`analytics.voided`), so the exclusion is stated rather than inferred from a gap in a total.
     "void_reason": "TEXT",
-    # The advisor experiment an advised arm's row was entered under (2026-09-16). Through 09-16 the
-    # tag was `advised:<base>` and every experiment on that base reused it in turn, so this is the
-    # only thing that tells those rows apart; since 09-17 the tag names the experiment itself.
+    # The advisor experiment a past `advised:` row was entered under (2026-09-16 to 2026-10-19).
+    # History only: nothing writes it since the advisor's experiment loop went.
     "experiment_id": "TEXT",
     # The position's option contracts as DXLink STREAMER symbols (".XSP260917P650" -- the cache
     # key, taken from the same leg quote the entry priced off, never derived from OCC), added

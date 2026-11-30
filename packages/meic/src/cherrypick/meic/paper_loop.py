@@ -37,10 +37,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from cherrypick.core import advice as _core_advice  # bounded-advice validator
 from cherrypick.core import calendar as _cal  # shared NYSE trading-day calendar
 from cherrypick.core import chaindelta as _chaindelta  # delta from a chain's own mids (2026-10-27)
-from cherrypick.core import config as _cfg
 from cherrypick.core import home as _core_home  # the shared state dir
 from cherrypick.core import logs as _logs
 from cherrypick.core import looplock
@@ -578,24 +576,6 @@ def _settled_prints(conn, session: str, symbol: str) -> set[float]:
     return {float(r[0]) for r in rows}
 
 
-def _settlement_profiles(arms, registry: dict, base_default: str) -> tuple[dict, list[str]]:
-    """(extra_profiles, unknown arms) for settling `arms`. A registry arm settles under its own def
-    (a disabled one too: `enabled: false` stops entries, not the settlement of what it holds). An
-    advised book gets the management-only twin `_advice_profiles` would give it, built without
-    reading or recording an advice decision. Anything else cannot be evaluated, and is reported."""
-    extra, unknown = {}, []
-    for arm in arms:
-        if arm in registry:
-            continue
-        if _core_advice.is_advised(arm):
-            base_def = registry.get(_advised_base({}, arm, registry, base_default))
-            if isinstance(base_def, dict):
-                extra[arm] = {**base_def, "max_concurrent_ics": 0}
-                continue
-        unknown.append(arm)
-    return extra, unknown
-
-
 def settle_overdue(cfg, *, now=None, db_path=None, close_fn=None) -> dict:
     """Settle every cash-settled session the paper ledger still holds open past its settlement, at
     that session's OFFICIAL close, through `paper.process_symbol` -- the 2026-10-13 hand fix, made
@@ -623,7 +603,6 @@ def settle_overdue(cfg, *, now=None, db_path=None, close_fn=None) -> dict:
     sett = cfg.get("expiration_settlement_time", "16:00")
     cash = {str(s).upper() for s in cfg.get("cash_settled_symbols", [])}
     registry = paper.load_profiles()
-    base_default = _cfg.first_present(cfg.get("advice") or {}, *_cfg.BASE_ARM_KEYS, default="control")
     settled, left = [], []
     try:
         conn = sqlite3.connect(db_path, timeout=10)
@@ -639,6 +618,14 @@ def settle_overdue(cfg, *, now=None, db_path=None, close_fn=None) -> dict:
             n = sum(arms.values())
             if symbol not in cash:
                 left.append({**g, "positions": n, "reason": "physically_settled"})
+                continue
+            # A registry arm settles under its own def (a disabled one too: `enabled: false` stops
+            # entries, not the settlement of what it holds). Anything else cannot be evaluated, and
+            # is reported; a group of nothing else is reported without asking for a close.
+            unknown = [a for a in arms if a not in registry]
+            runnable = [a for a in arms if a not in unknown]
+            if not runnable:
+                left.append({**g, "positions": n, "reason": "still_open", "unknown_arms": unknown})
                 continue
             if (symbol, session) not in prints:
                 prints[(symbol, session)] = close_fn(symbol, session, today)
@@ -659,8 +646,6 @@ def settle_overdue(cfg, *, now=None, db_path=None, close_fn=None) -> dict:
                     }
                 )
                 continue
-            extra, unknown = _settlement_profiles(arms, registry, base_default)
-            runnable = [a for a in arms if a not in unknown]
             snapshot = {
                 "symbol": symbol,
                 "date": session,
@@ -677,16 +662,14 @@ def settle_overdue(cfg, *, now=None, db_path=None, close_fn=None) -> dict:
             if paper.force_close_active(snapshot, cfg, True)[0]:
                 left.append({**g, "positions": n, "reason": "event_force_close_day"})
                 continue
-            if runnable:
-                with paper.pinned_clock(_at_et(session, sett)):
-                    paper.process_symbol(
-                        snapshot,
-                        db_path,
-                        "paper",
-                        profiles_filter=runnable,
-                        extra_profiles=extra or None,
-                        evaluate_entries=False,
-                    )
+            with paper.pinned_clock(_at_et(session, sett)):
+                paper.process_symbol(
+                    snapshot,
+                    db_path,
+                    "paper",
+                    profiles_filter=runnable,
+                    evaluate_entries=False,
+                )
             still = conn.execute(
                 "SELECT COUNT(*) FROM ic_trades WHERE status IN ('open', 'partial') AND trade_date = ? "
                 "AND symbol = ?",
@@ -893,105 +876,6 @@ def _money(x):
 # ---------------------------------------------------------------------------
 
 
-def _open_advised_tags():
-    """DISTINCT advised:* profile tags with open/partial rows -- positions that must keep being
-    managed (exits, force-close, settlement) even when today's advice is absent or disabled."""
-
-    try:
-        conn = sqlite3.connect(_PAPER_DB)
-        rows = conn.execute(
-            "SELECT DISTINCT arm FROM ic_trades WHERE arm LIKE 'advised:%' AND status IN ('open', 'partial')"
-        ).fetchall()
-        conn.close()
-        return [r[0] for r in rows]
-    except sqlite3.Error:
-        return []
-
-
-def _advice_profiles(cfg, today, *, persist=True):
-    """The advised shadow book's synthetic profile(s) for `today`: (profiles dict, reason).
-
-    Tier 1 of the agentic layer, loop side. The orchestrator's `advise` command wrote (or didn't
-    write) `state/advice/meic-<today>.json`; this re-validates it with the SAME core code
-    (cherrypick.core.advice) against this module's own config `advice.bounds` manifest --
-    absent, stale, or invalid means baseline, i.e. no synthetic profile at all.
-
-    The read-once-per-session mechanics live in `cherrypick.core.advice.session_decision`, which
-    meic, earnings and five other modules had each written out separately. Folding meic's copy in
-    was not tidying: the 2026-08-25 fix -- a baseline decision is never made sticky -- landed in
-    core, and meic was one of the two modules that had lost a session to the bug it fixes.
-
-    `persist=False` is passed by an iteration forced outside the trading window. Such an iteration
-    still needs a decision to run under, but it must not be the one the session is recorded as
-    having made: meic's 08-25 artifact was lost to a 01:05 ET forced run that fixed the day's
-    decision four hours before the market-open iteration that would have applied it.
-
-    Each advised book is a synthetic profile `advised:<experiment name>` -- ONE PER EXPERIMENT the
-    day's artifact carried (2026-09-17; before that, one `advised:<base>` book per module, so a
-    second experiment on control queued behind the first). Each is the registry def of the base
-    profile its entry names with that entry's admitted params overlaid, evaluated by
-    process_symbol beside the un-advised base (the control) -- the flies-arms pattern, and
-    group_by_tag reads the tag for free. The base comes from the entry, never from the tag,
-    which no longer carries one. A decision recorded before this date resolves to its single
-    legacy `advised:<base>` book (`cherrypick.core.advice.advised_books`), which is what its rows
-    were tagged.
-
-    Open advised positions always keep a profile to run their exits: if advice is off today, a
-    management-only twin (entries capped to zero) stands in, built on the base `_advised_base`
-    resolves for the tag.
-    """
-    base = _cfg.first_present(cfg.get("advice") or {}, *_cfg.BASE_ARM_KEYS, default="control")
-    decision = _core_advice.session_decision(
-        _core_home.state_dir(),
-        "meic",
-        today,
-        cfg,
-        _paths.data_path("advice_active.json"),
-        base_key="base_profile",
-        log=lambda message: logger.info("%s", message),
-        persist=persist,
-    )
-
-    registry = paper.load_profiles()
-    out = {}
-    for entry in _core_advice.advised_books(decision):
-        base_def = registry.get(
-            entry.get("base") or _cfg.first_present(decision, *_cfg.BASE_ARM_KEYS) or base
-        )
-        if not isinstance(base_def, dict):
-            logger.warning(
-                "advice [%s]: base profile %r is not in the registry; no book",
-                entry["tag"],
-                entry.get("base"),
-            )
-            continue
-        # `experiment_id` is not a trading parameter: it rides on the synthetic def so the fill
-        # row can copy it (paper.synthetic_entry_fill), the same way flies' arm overlay carries
-        # its `arm`. Registry profiles never have it, so a control row is stamped None.
-        out[entry["tag"]] = {**base_def, **entry["params"], "experiment_id": entry.get("experiment_id")}
-    for tag in _open_advised_tags():
-        if tag in out:
-            continue
-        tag_base = registry.get(_advised_base(decision, tag, registry, base))
-        if isinstance(tag_base, dict):
-            out[tag] = {**tag_base, "max_concurrent_ics": 0}
-    return out, decision.get("reason")
-
-
-def _advised_base(decision, tag, registry, default):
-    """The base profile an open advised tag shadows: the decision's entry for that tag when there
-    is one (a rejected entry still names its base), else the legacy `advised:<profile>` reading
-    when the suffix is a registry profile, else the configured base. Never a bare split of the tag
-    -- `advised:entry-window-truncate` names no profile called `entry-window-truncate`."""
-    for entry in decision.get("experiments") or []:
-        if isinstance(entry, dict) and entry.get("tag") == tag and entry.get("base"):
-            return str(entry["base"])
-    suffix = tag[len(_core_advice.ADVISED_PREFIX) :] if _core_advice.is_advised(tag) else tag
-    if suffix in registry:
-        return suffix
-    return default
-
-
 def _ensure_paper_schema() -> None:
     """Bring the paper DB's schema up to date before the iteration writes to it.
 
@@ -1102,7 +986,6 @@ def run_iteration(cfg, force=False):
     profiles = paper.load_profiles()
     for warning in _live_config_warnings(cfg, profiles):
         logger.warning("live config: %s", warning)
-    advice_profiles, _advice_reason = _advice_profiles(cfg, today, persist=not force)
     session = _session_quality(now)
 
     summary = {}
@@ -1121,12 +1004,8 @@ def run_iteration(cfg, force=False):
         if price is None:
             summary[symbol] = {"error": "no price"}
             continue
-        # The ADVISED profile's widths must join the candidate menu too: a width the menu never
-        # scanned can never fill, so without this an advisor width experiment would silently take
-        # zero entries and read as a market refusal rather than a plumbing one.
-        all_profiles = {**profiles, **advice_profiles}
-        widths = paper.union_widths_for_symbol(symbol, cfg, all_profiles)
-        extra_deltas = paper.union_short_deltas_for_symbol(symbol, cfg, all_profiles)
+        widths = paper.union_widths_for_symbol(symbol, cfg, profiles)
+        extra_deltas = paper.union_short_deltas_for_symbol(symbol, cfg, profiles)
         delta_targets = [delta_target] + [d for d in extra_deltas if abs(d - delta_target) > 1e-9]
         candidates, leg_quotes, cand_err = _build_candidates(
             symbol,
@@ -1170,13 +1049,13 @@ def run_iteration(cfg, force=False):
         # without a verified read (the arm waits -- it never fires on a guess), and an oracle
         # failure never takes the tick down. `now` is passed through so a pinned-clock run
         # reads the same verdicts a live session at that instant would.
-        if stabilization_gate.wanted(all_profiles):
+        if stabilization_gate.wanted(profiles):
             try:
                 snapshot["stabilization_verdicts"] = stabilization_gate.all_verdicts(symbol, today, now)
             except Exception as exc:  # noqa: BLE001 -- the oracle must not take the tick down
                 snapshot["stabilization_verdicts"] = {}
                 logger.warning("stabilization oracle failed for %s: %s: %s", symbol, type(exc).__name__, exc)
-        result = paper.process_symbol(snapshot, _PAPER_DB, "paper", extra_profiles=advice_profiles)
+        result = paper.process_symbol(snapshot, _PAPER_DB, "paper")
         # Per-profile outcome for the log - fills and exits made to stand out from skips.
         outcomes = {}
         for prof, actions in result.get("results", {}).items():

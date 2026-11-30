@@ -129,24 +129,21 @@ modules' loop decisions depend only on their local tools + their instructions, f
 - **No AI runs inside any suite package.**
   The AI touchpoints are all scripts, outside every package: `scripts/eod_narrative.py` and
   `scripts/morning_narrative.py` (the narratives, over review's fact set and overview's fact pack),
-  `scripts/advisor_checkpoint.py` (the advisor's post-close `deep` run, plus any intraday slots a
-  machine declares) and `scripts/flies_intraday_agent.py` (flies' intraday agent arm). No package
+  `scripts/advisor_variants.py` (the advisor's variants of one saved automation, run on demand from
+  the Builder) and `scripts/flies_intraday_agent.py` (flies' intraday agent arm). No package
   holds an AI key; `packages/backtest`'s vendor fetch is the one package-level network path. A failed
-  AI call can only ever cost a note, a day's advice or one arm's decision. The deterministic
-  artifacts — the fact set, the fact pack, the advice artifact — are the guaranteed ones.
+  AI call can only ever cost a note, a batch of variants or one arm's decision. The deterministic
+  artifacts — the fact set, the fact pack, the variant brief — are the guaranteed ones.
 - **`packages/advisor` is 100% deterministic.** It builds what the model reads and validates what it
   replies; it never invokes AI, holds no API key, and opens no socket. A source scan
   (`packages/advisor/tests/test_guardrails.py`) enforces that rather than trusting the prose.
-- **Paper arms are the dry run.** An advisor proposal is not simulated or replayed — it runs as a
-  next-session paper arm beside its control (`advised:<base>`), scored by the same qualification
-  gate every other promotion decision uses. The replays that now exist (flies' and MEIC's over the
-  recorded quotes, packages/backtest's over licensed history) never stand in for that: an advisor
-  backtest spec is fenced to the design window and is at most a reason to propose a paper arm.
-- **The advisor reads live, and cannot act on it.** Live databases and live config keys are opened
-  read-only and only in `factpack.py`, so the model sees live posture as clearly-labelled context.
-  Enactment is structurally paper-only: the single loop-facing output the package can produce is a
-  bounded advice artifact at `state/advice/<module>-<session>.json`, and every consumer applies it
-  to a synthetic book beside its control — never to the control, never to a live loop.
+- **A variant is a hypothesis, tested by replay, never a change.** The model sees one saved
+  automation's rules, its schema and what was tried, never a figure from any run, and proposes up to
+  five config changes. The backtest replays each over the design part of a run only, counts every
+  variant tried on that run against chance, and reads the later part once per declared variant. A
+  pass is at most a reason to save the variant as an automation, switched off, and paper-test it.
+- **The advisor cannot act.** It reads no live database and no live config key, and has no output
+  toward any loop: nothing it writes is read by a module, a paper arm or a live loop.
 - **The one sanctioned network exception is gone with it.** The retired `eod_insight` granted its
   agent `WebSearch` by default; nothing in the suite does that now — every script denies the acting
   tools and hand the model its facts on stdin.

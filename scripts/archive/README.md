@@ -7,7 +7,6 @@ The second is the replays and probes of retired modules, listed at the foot of t
 
 | Script | What it did | Evidence it ran here |
 |---|---|---|
-| `retag_advised_books.py` | Moved advised rows onto their per-experiment books | ran 2026-09-17 (`packages/core/tests/test_arm_column_names.py`) |
 | `bwb_backfill_settlement_fees.py` | `settlement_fees` on closed bwb rows | `paper_trades.db.bak-pre-settlement-fees-20260925-002546` |
 | `meic_backfill_settlement_fees.py` | the same for meic | `meic_trades.db.bak-pre-settlement-fees-20260925-000954` |
 | `positions_backfill_settlement_fees.py` | the same for calendars, pmcc and curve | `.bak-pre-settlement-fees-20260925-061132` beside each ledger |

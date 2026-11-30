@@ -155,8 +155,8 @@ def readiness(config: dict, *, designated: str | None) -> list[str]:
     (2026-10-12): one list, so the tick and the submission cannot disagree. They did: this read
     `live.arm` through `_arm`'s `control` default while the gate refused a missing arm, so a config
     without the key ticked and then had every order refused. The stricter reading won -- `live.arm`
-    must be written down and name a base arm; the wall arm and every advised twin are paper
-    experiments whose structures are not the pilot's, and a typo or a missing key refuses rather than
+    must be written down and name a base arm; the wall arm is a paper
+    experiment whose structure is not the pilot's, and a typo or a missing key refuses rather than
     trading something else."""
     live = _live_cfg(config)
     unmet = []
@@ -851,7 +851,6 @@ def _try_live_entry(
         config,
         arm,
         entry_session=day,
-        advice_params=None,
         implied=implied,
         regime=regime,
         position_id_override=pid,

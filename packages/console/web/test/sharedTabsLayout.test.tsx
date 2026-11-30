@@ -80,9 +80,10 @@ describe("CostsView layout", () => {
 });
 
 describe("armHelp", () => {
-  it("leads with the underpowered warning only when the book is below the gate", () => {
-    expect(text(<>{armHelp(true).body}</>)).toContain("Underpowered");
-    expect(text(<>{armHelp(false).body}</>)).not.toContain("Underpowered");
+  it("explains the tiles and carries no experiment verdict", () => {
+    const out = text(<>{armHelp().body}</>);
+    expect(out).toContain("One calibration reading per arm");
+    expect(out).not.toContain("Underpowered");
   });
 });
 

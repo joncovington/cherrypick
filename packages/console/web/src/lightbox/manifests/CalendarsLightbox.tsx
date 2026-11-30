@@ -15,7 +15,6 @@ import { PoliciesTab } from "../../pages/Calendars/PoliciesTab";
 import { WeeksTab } from "../../pages/Calendars/WeeksTab";
 import { HelpTab } from "../../pages/Calendars/HelpTab";
 import { PerformanceSlide } from "../../components/performance/PerformanceSlide";
-import { AdvisorSlide } from "../../components/advisor/AdvisorSlide";
 import { ModuleFrame } from "../ModuleFrame";
 import { CALENDARS_SLIDES, type CalendarsSlideId } from "../navGroups";
 import type { SlideDef } from "../types";
@@ -116,9 +115,8 @@ export function CalendarsLightbox({ slide }: { slide: string }) {
         ),
     },
     { id: "policies", label: CALENDARS_LABEL.policies, render: () => <PoliciesTab /> },
-    { id: "performance", label: CALENDARS_LABEL.performance, render: () => <PerformanceSlide module="calendars" pairs={false} armCards={false} /> },
+    { id: "performance", label: CALENDARS_LABEL.performance, render: () => <PerformanceSlide module="calendars" armCards={false} /> },
     { id: "analysis", label: CALENDARS_LABEL.analysis, render: () => <AnalysisSlide module="calendars" /> },
-    { id: "advisor", label: CALENDARS_LABEL.advisor, render: () => <AdvisorSlide module="calendars" /> },
     { id: "changes", label: CALENDARS_LABEL.changes, render: () => <ChangesSlide module="calendars" /> },
     {
       id: "positions",

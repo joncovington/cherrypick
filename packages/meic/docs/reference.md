@@ -1,7 +1,7 @@
 # MEIC module reference
 
 The meic CLAUDE.md keeps how the module runs, the live rules and the database rules, including the live
-block (`live.arm` and live-only sizing). This file holds the read-side CLI, the advisor's bounds, the arms,
+block (`live.arm` and live-only sizing). This file holds the read-side CLI, the arms,
 the declared boundaries and the config keys.
 
 ## Declared boundaries
@@ -72,8 +72,7 @@ python run.py ahead --arm control            # the next sessions: what its dated
   `data/meic/regime_cuts-<session>.json` plus a latest copy. Ledger opened read-only via `cli._connect`;
   built by `analytics.regime_cuts`; era from BOTH `db.measurement_breaks` and the `era` column, so the
   two can be seen to agree. Completion fields are null (a condor resolves, it does not complete).
-  Nightly at `paper.regime_cuts_at`; the console slide and the advisor's deep pack read it without
-  recomputing. It carries the core robustness stamps (`fragile`, `paired`, `history`, `multiplicity`)
+  Nightly at `paper.regime_cuts_at`; the console slide reads it without recomputing. It carries the core robustness stamps (`fragile`, `paired`, `history`, `multiplicity`)
   via `by_regime(..., with_sessions=True)`; per-session totals are **net of fees**, and
   `test_regime_cuts.py` pins that they add up to each cell's net. It also stamps the session's
   conditions (`core.regimecuts.stamp_today`): the last `iteration_regime` tick of the session per
@@ -92,7 +91,7 @@ python run.py ahead --arm control            # the next sessions: what its dated
   delta band the moment VIX crosses 18/25/35 and one session in five straddles one; VIX1D from Cboe's
   daily file at the open; IV rank as the tick's VIX in the prior 252 Cboe closes (`iv_rank_source =
   "vix_proxy"`); ATR from prior sessions' trails; GEX from the recorded profile. It cannot see XSP (nothing recorded), strikes
-  beyond the recorder's ~20 each side, or `advised:*` arms, and refuses each. A known limit: volume
+  beyond the recorder's ~20 each side, or an arm not in the registry (a past `advised:*` book among them), and refuses each. A known limit: volume
   GEX (`net_gex_vol`) is not rebuilt, so an arm with `regime_gex_block_mode: "both"` replays as
   `"oi"`. A scratch ledger is
   written under `db.scratch_writes()` (no fsync, no WAL checkpoint), which cut a tick from ~0.34 s
@@ -104,25 +103,6 @@ python run.py ahead --arm control            # the next sessions: what its dated
   was declared before any number was read; `packages/backtest`'s validation reads its summary. Each session replays on the delta it ran with
   (`delta_source_since`); `--delta-source` replays every session on one source instead, which is how
   backtest's validation compares a vendor's history with the recording.
-
-## What the advisor may move (`advice.bounds`)
-
-Bounds are closed ranges nothing the advisor proposes can leave; the loop re-validates with the same
-`cherrypick.core.advice` code the producer used. `tests/test_advice_bounds.py` lints the block, driven
-off the shipped `config.example.json`, so a new bound is covered the moment it is declared.
-
-- **A bound over a parameter the paper engine does not read is not harmless**: it validates, is
-  admitted, and produces an advised book byte-identical to control — a spent slot that could measure
-  nothing. (`entry_price_strategy` was removed from the bounds for this reason: only the agent-driven
-  live path reads it, and the advisor only influences paper.)
-- **`min_call_otm_pct` (0.0001–0.006) is one-directional by construction, which is why it is safe to
-  grant**: control runs 0.0001, so the floor IS the baseline and every admissible value can only make
-  the advised book refuse MORE than control. A test pins that; lowering the floor below the base must
-  be a deliberate act. The ceiling sits above the deployed default (0.0035) and below the
-  quarterly-expiry override (0.0067).
-- **`max_open_bp_dollars` (2,500–50,000).** An advised twin is control plus that one key — the cap
-  without the sign rule, window or spacing of the `bp-*` arms — so it measures the unspaced cap; the
-  bound's note says so for the model.
 
 ## Arms
 
@@ -144,8 +124,8 @@ Full rationale and progression: [risk-profiles.md](risk-profiles.md).
 
 **Paper arms (the arm registry).** The registry is `$MEIC_RISK_CONFIG`, else the machine's own
 `~/.cherrypick/config/meic.risk.json`, else the shipped control-only `config.risk.example.json`
-(`paths.risk_profiles_path`). A working registry is `control` plus the advisor's books and a few
-arm-scoped additions; `packages/advisor` designs and runs every experiment. `control` IS the permissive
+(`paths.risk_profiles_path`). A working registry is `control` plus a few arm-scoped additions.
+`control` IS the permissive
 sampling substrate (study gates off, no per-side stop, `overlap_scope: "none"`, full per-side path
 recording). Every row carries its era (`ic_trades.era`, from `analytics.CURRENT_ERA` via `cmd_save_trade`),
 journaled in `measurement_breaks`. How arms are designed and read is in

@@ -15,7 +15,7 @@ const ALL_ON: SuiteFeaturesOk = {
     ["meic", "flies", "calendars", "pmcc", "curve", "bwb", "earnings"].map((m) => [m, { configured: true, enabled: true, missing: [] }]),
   ),
   services: { "gex-recorder": true },
-  features: { advisor: true, review_narrative: true, morning_narrative: true, technicals: true },
+  features: { review_narrative: true, morning_narrative: true, technicals: true },
 };
 
 function withOff(over: Partial<SuiteFeaturesOk>): SuiteFeaturesOk {
@@ -53,27 +53,10 @@ describe("a trading module", () => {
   });
 });
 
-describe("gex, the advisor and the reports", () => {
+describe("gex and the reports", () => {
   it("gex follows the gex-recorder service", () => {
     expect(isModuleVisible("gex", ALL_ON)).toBe(true);
     expect(isModuleVisible("gex", withOff({ services: { "gex-recorder": false } }))).toBe(false);
-  });
-
-  it("the advisor page and every module's advisor tab follow the advisor feature", () => {
-    const off = withOff({ features: { ...ALL_ON.features, advisor: false } });
-    expect(isModuleVisible("advisor", off)).toBe(false);
-    expect(isSlideVisible("flies", "advisor", off)).toBe(false);
-    expect(isSlideVisible("meic", "advisor", off)).toBe(false);
-    expect(isSlideVisible("flies", "session", off)).toBe(true);
-    expect(isSlideVisible("flies", "advisor", ALL_ON)).toBe(true);
-  });
-
-  it("a module's advisor tab goes while the advisor is paused; the Advisor page stays", () => {
-    const paused = withOff({ features: { ...ALL_ON.features, advisor_paused: true } });
-    expect(isSlideVisible("meic", "advisor", paused)).toBe(false);
-    expect(isSlideVisible("bwb", "advisor", paused)).toBe(false);
-    expect(isModuleVisible("advisor", paused)).toBe(true);
-    expect(isSlideVisible("meic", "advisor", withOff({ features: { ...ALL_ON.features, advisor_paused: false } }))).toBe(true);
   });
 
   it("a switched-off live loop's tab stays while Live Today reports anything for it (#422)", () => {
@@ -122,7 +105,7 @@ describe("gex, the advisor and the reports", () => {
 
 
   it("the setups follow technicals; the one chart stays; the narratives follow their own features", () => {
-    const off = withOff({ features: { advisor: true, technicals: false, review_narrative: false, morning_narrative: true } });
+    const off = withOff({ features: { technicals: false, review_narrative: false, morning_narrative: true } });
     expect(isSlideVisible("charts", "setups", off)).toBe(false);
     // The one chart's intraday view is the console's own feed: technicals being off costs it only 1d.
     expect(isSlideVisible("charts", "chart", off)).toBe(true);
@@ -134,15 +117,14 @@ describe("gex, the advisor and the reports", () => {
   });
 
   it("Config, System, Live, Charts, Reports and the root path are never hidden", () => {
-    const everythingOff = withOff({ modules: {}, services: { "gex-recorder": false }, features: { advisor: false, technicals: false } });
+    const everythingOff = withOff({ modules: {}, services: { "gex-recorder": false }, features: { technicals: false } });
     for (const id of ["config", "system", "live", "charts", "reports", ""]) expect(isModuleVisible(id, everythingOff)).toBe(true);
   });
 });
 
 describe("fail open", () => {
   it("unknown features (still loading) show everything", () => {
-    for (const id of ["earnings", "gex", "advisor"]) expect(isModuleVisible(id, undefined)).toBe(true);
-    expect(isSlideVisible("flies", "advisor", undefined)).toBe(true);
+    for (const id of ["earnings", "gex"]) expect(isModuleVisible(id, undefined)).toBe(true);
     expect(isFeatureOn("technicals", undefined)).toBe(true);
     expect(offReason("earnings", undefined)).toBeNull();
     expect(visibleNavLinks(undefined).modules).toHaveLength(6);
@@ -152,8 +134,8 @@ describe("fail open", () => {
 
   it("a failed bridge shows everything", () => {
     const failed: SuiteFeatures = { ok: false, error: "config bridge unavailable" };
-    for (const id of ["earnings", "gex", "advisor"]) expect(isModuleVisible(id, failed)).toBe(true);
-    expect(isFeatureOn("advisor", failed)).toBe(true);
+    for (const id of ["earnings", "gex"]) expect(isModuleVisible(id, failed)).toBe(true);
+    expect(isFeatureOn("technicals", failed)).toBe(true);
     expect(isSlideVisible("charts", "technicals", failed)).toBe(true);
     expect(offReason("earnings", failed)).toBeNull();
     expect(visibleNavLinks(failed).modules).toHaveLength(6);
@@ -192,11 +174,6 @@ describe("the nav lists", () => {
     expect(experiments.map((l) => l.to)).toEqual(["/calendars", "/curve", "/contango", "/weeklyput", "/flies"]);
   });
 
-  it("drop the advisor from the suite links when it is off", () => {
-    const off = withOff({ features: { advisor: false } });
-    expect(visibleNavLinks(off).suite.map((l) => l.to)).not.toContain("/advisor");
-    expect(visibleNavLinks(ALL_ON).suite.map((l) => l.to)).toContain("/advisor");
-  });
 });
 
 /**
@@ -245,7 +222,7 @@ describe("backtest's licensed tabs fail closed; the page does not", () => {
 
   it("leaves every other page's fail-open rule alone", () => {
     for (const f of [undefined, failed]) {
-      for (const id of ["earnings", "gex", "advisor", "system"]) {
+      for (const id of ["earnings", "gex", "system"]) {
         expect(isModuleVisible(id, f)).toBe(true);
         expect(isHiddenAsUnknown(id, f)).toBe(false);
       }

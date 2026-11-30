@@ -91,7 +91,7 @@ export function ModuleFrame({
   const [params] = useSearchParams();
   const [integrityOpen, setIntegrityOpen] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
-  // A tab the suite has turned off (a module's advisor tab, Reports' chart) is not rendered, so a
+  // A tab the suite has turned off (Charts' setups, a switched-off live loop's tab) is not rendered, so a
   // URL naming it resolves to the first tab like any other id the page does not have.
   const features = useFeatures();
   const liveInUse = useLiveLoopsInUse(features);

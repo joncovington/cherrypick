@@ -84,7 +84,6 @@ export const FLIES_SLIDES = [
   { id: "performance", label: "performance" },
   { id: "analysis", label: "analysis" },
   { id: "costs", label: "costs" },
-  { id: "advisor", label: "advisor" },
   { id: "guide", label: "help" },
 ] as const satisfies readonly NavSlide[];
 
@@ -121,7 +120,6 @@ export const MEIC_SLIDES = [
   { id: "performance", label: "performance" },
   { id: "analysis", label: "analysis" },
   { id: "costs", label: "costs" },
-  { id: "advisor", label: "advisor" },
   { id: "changes", label: "changes" },
   { id: "guide", label: "help" },
 ] as const satisfies readonly NavSlide[];
@@ -148,7 +146,6 @@ export const BWB_SLIDES = [
   { id: "livegap", label: "live vs paper" },
   { id: "performance", label: "performance" },
   { id: "analysis", label: "analysis" },
-  { id: "advisor", label: "advisor" },
   { id: "guide", label: "help" },
 ] as const satisfies readonly NavSlide[];
 
@@ -180,7 +177,6 @@ export const EARNINGS_SLIDES = [
   { id: "performance", label: "performance" },
   { id: "costs", label: "costs" },
   { id: "changes", label: "changes" },
-  { id: "advisor", label: "advisor" },
   { id: "guide", label: "help" },
 ] as const satisfies readonly NavSlide[];
 
@@ -202,7 +198,6 @@ export const CURVE_SLIDES = [
   { id: "performance", label: "performance" },
   { id: "analysis", label: "analysis" },
   { id: "costs", label: "costs" },
-  { id: "advisor", label: "advisor" },
   { id: "guide", label: "help" },
 ] as const satisfies readonly NavSlide[];
 
@@ -212,7 +207,7 @@ export type CurveSlideId = (typeof CURVE_SLIDES)[number]["id"];
  * contango's tabs (2026-10-06): the VIX/VIX3M switch held in shares. `session` is today's read and
  * each arm's holding; `arms` and `performance` are the daily-NAV tear sheet against buy-and-hold
  * and against the arm's own rule; `costs` is every fill's slippage against the replay's 2 bps,
- * the missed windows and the distributions. No advisor tab: the module declares no advice bounds.
+ * the missed windows and the distributions.
  */
 export const CONTANGO_SLIDES = [
   { id: "summary", label: "today" },
@@ -234,8 +229,8 @@ export type ContangoSlideId = (typeof CONTANGO_SLIDES)[number]["id"];
  * weeklyput's tabs (2026-11-08): item 57's unhedged weekly index put, paper. `summary` (today) is the
  * entry session and each name's row for the cycle; `cycles` is the judged unit (one expiry, the
  * equal-weight mean of its names in bp) and `performance` the forward read of those cycles; `costs`
- * keeps fees, settlement and slippage apart. Open and settled puts are separate tables. No advisor,
- * regime or analysis tab: the module declares no advice bounds and keeps no daily series.
+ * keeps fees, settlement and slippage apart. Open and settled puts are separate tables. No regime
+ * or analysis tab: the module keeps no daily series.
  */
 export const WEEKLYPUT_SLIDES = [
   { id: "summary", label: "today" },
@@ -259,8 +254,8 @@ export type WeeklyputSlideId = (typeof WEEKLYPUT_SLIDES)[number]["id"];
  * net and open lots in the group's terms; `performance` and `costs` the shared reads of its sold lots.
  * The frame's paper/live selector (`?mode=live`) swaps `summary`, `positions` and `history` for the live
  * loop's gates, mode and own ledger (read only); the other tabs have no live read and say so. The old
- * `live` tab is `summary` in live mode (the lightbox redirects it). No advisor or regime tab: the module
- * declares no advice bounds and keeps no daily series.
+ * `live` tab is `summary` in live mode (the lightbox redirects it). No regime tab: the module keeps no
+ * daily series.
  */
 export const LADDER_SLIDES = [
   { id: "summary", label: "today" },
@@ -282,8 +277,8 @@ export type LadderSlideId = (typeof LADDER_SLIDES)[number]["id"];
  * `history` the closed ones in the trade table standard; `performance` each arm's net and drawdown,
  * and the arms stacked; `analysis` the shared strategy analysis (streaks, drawdown episodes, capital,
  * durability and the reshuffle stress test) per automation; `costs` keeps fees, settlement and slippage
- * apart. The arms are whatever the ledger names, so no tab is one per arm. No advisor or regime tab: the
- * module declares no advice bounds and keeps no daily series.
+ * apart. The arms are whatever the ledger names, so no tab is one per arm. No regime tab: the module
+ * keeps no daily series.
  */
 export const AUTOMATIONS_SLIDES = [
   { id: "summary", label: "today" },
@@ -325,7 +320,6 @@ export const PMCC_SLIDES = [
   { id: "performance", label: "performance" },
   { id: "analysis", label: "analysis" },
   { id: "costs", label: "costs" },
-  { id: "advisor", label: "advisor" },
   { id: "guide", label: "help" },
 ] as const satisfies readonly NavSlide[];
 
@@ -347,7 +341,6 @@ export const CALENDARS_SLIDES = [
   { id: "policies", label: "policies" },
   { id: "performance", label: "performance" },
   { id: "analysis", label: "analysis" },
-  { id: "advisor", label: "advisor" },
   { id: "changes", label: "changes" },
   { id: "guide", label: "help" },
 ] as const satisfies readonly NavSlide[];
@@ -362,10 +355,6 @@ export type CalendarsSlideId = (typeof CALENDARS_SLIDES)[number]["id"];
  *   tab per live loop (hidden while its live switch is off) -- all read-only.
  * - Reports keeps its two artifacts, `morning` and `eod`, written by separate packages (the
  *   technicals chart moved to Charts).
- * - Advisor stays ONE page holding its own internal tabs (today / proposals / experiments /
- *   history). It carries the console's only two write actions besides Config's, wired through
- *   session and tab state that spans the page, and splitting that across frame pages is a change
- *   to a control path the suite keeps narrow -- a separate piece of work if it is ever wanted.
  * - Config has a page per `fieldMeta.ts` section plus `prefs`, read from that list rather than
  *   copied, so a section added there is a page here without a second edit.
  */
@@ -452,8 +441,6 @@ export const SCREENERS_SLIDES = [
   { id: "valuation", label: "fair value" },
 ] as const satisfies readonly NavSlide[];
 
-export const ADVISOR_SLIDES = [{ id: "advisor", label: "advisor" }] as const satisfies readonly NavSlide[];
-
 // 2026-10-30: the paper-only experiments and the flies record, one page.
 export const EXPERIMENTS_SLIDES = [{ id: "experiments", label: "experiments" }] as const satisfies readonly NavSlide[];
 
@@ -519,7 +506,7 @@ export const NAV_DECL: Record<ModuleId, ModuleNavDecl> = {
         label: "evidence",
         ids: ["attempts", "decisions", "gates", "livegap", "selector", "openingrange", "regime", "agent"],
       },
-      { label: "study", ids: ["completion", "performance", "analysis", "costs", "advisor"] },
+      { label: "study", ids: ["completion", "performance", "analysis", "costs"] },
       { label: "help", ids: ["guide"] },
     ],
     legacy: {
@@ -539,7 +526,7 @@ export const NAV_DECL: Record<ModuleId, ModuleNavDecl> = {
       { label: "today", ids: ["summary", "arms", "forest", "attempts"] },
       { label: "tables", ids: ["positions", "history", "sessions"] },
       { label: "evidence", ids: ["exits", "regime"] },
-      { label: "study", ids: ["performance", "analysis", "costs", "changes", "advisor"] },
+      { label: "study", ids: ["performance", "analysis", "costs", "changes"] },
       { label: "help", ids: ["guide"] },
     ],
     legacy: { session: "summary", now: "summary", trades: "history", calibration: "performance" },
@@ -551,7 +538,7 @@ export const NAV_DECL: Record<ModuleId, ModuleNavDecl> = {
       { label: "today", ids: ["summary"] },
       { label: "tables", ids: ["positions", "history"] },
       { label: "evidence", ids: ["decisions", "arms", "vol", "livegap"] },
-      { label: "study", ids: ["performance", "analysis", "advisor"] },
+      { label: "study", ids: ["performance", "analysis"] },
       { label: "help", ids: ["guide"] },
     ],
     legacy: { session: "summary", now: "summary" },
@@ -563,7 +550,7 @@ export const NAV_DECL: Record<ModuleId, ModuleNavDecl> = {
       { label: "today", ids: ["summary"] },
       { label: "tables", ids: ["positions", "history"] },
       { label: "evidence", ids: ["decisions", "screening"] },
-      { label: "study", ids: ["strategies", "performance", "costs", "changes", "advisor"] },
+      { label: "study", ids: ["strategies", "performance", "costs", "changes"] },
       { label: "help", ids: ["guide"] },
     ],
     legacy: {
@@ -583,7 +570,7 @@ export const NAV_DECL: Record<ModuleId, ModuleNavDecl> = {
       { label: "today", ids: ["summary", "regime"] },
       { label: "tables", ids: ["positions", "history"] },
       { label: "evidence", ids: ["decisions", "arms"] },
-      { label: "study", ids: ["performance", "analysis", "costs", "advisor"] },
+      { label: "study", ids: ["performance", "analysis", "costs"] },
       { label: "help", ids: ["guide"] },
     ],
     legacy: { session: "summary", now: "summary" },
@@ -644,7 +631,7 @@ export const NAV_DECL: Record<ModuleId, ModuleNavDecl> = {
       { label: "today", ids: ["summary", "plan"] },
       { label: "tables", ids: ["positions", "history"] },
       { label: "evidence", ids: ["decisions", "arms", "policies"] },
-      { label: "study", ids: ["performance", "analysis", "changes", "advisor"] },
+      { label: "study", ids: ["performance", "analysis", "changes"] },
       { label: "help", ids: ["guide"] },
     ],
     legacy: { session: "summary", now: "summary", weeks: "history" },
@@ -656,7 +643,7 @@ export const NAV_DECL: Record<ModuleId, ModuleNavDecl> = {
       { label: "today", ids: ["summary", "board"] },
       { label: "tables", ids: ["positions", "tracker", "history"] },
       { label: "evidence", ids: ["decisions", "arms"] },
-      { label: "study", ids: ["performance", "analysis", "costs", "advisor"] },
+      { label: "study", ids: ["performance", "analysis", "costs"] },
       { label: "help", ids: ["guide"] },
     ],
     legacy: { session: "summary", now: "summary" },
@@ -682,7 +669,6 @@ export const NAV_DECL: Record<ModuleId, ModuleNavDecl> = {
   compare: { slides: COMPARE_SLIDES },
   // An old `validation` link opens `data`; `/backtest/slices` is a route to Compare (App.tsx).
   backtest: { slides: BACKTEST_SLIDES, legacy: { validation: "data" } },
-  advisor: { slides: ADVISOR_SLIDES },
   experiments: { slides: EXPERIMENTS_SLIDES },
   system: { slides: SYSTEM_SLIDES, legacy: { modules: "health" } },
   help: { slides: HELP_SLIDES },

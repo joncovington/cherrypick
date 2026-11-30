@@ -88,106 +88,28 @@ def test_enter_week_writes_every_book_with_shared_fills(conn):
         conn,
         _plan(),
         {},
-        ["control", "path", "advised:control"],
+        ["control", "path"],
         week=WEEK,
-        advice_params={"profit_target_pct": 0.2},
-        experiment_id="exp-2026-09-14-calendars-1",
     )
-    assert len(opened) == 6  # 3 arms x 2 sides
+    assert len(opened) == 4  # 2 arms x 2 sides
     rows = conn.execute(
         "SELECT arm, side, entry_debit, advice_params, experiment_id FROM dc_positions ORDER BY arm, side"
     ).fetchall()
     assert {r["entry_debit"] for r in rows} == {5.0}  # identical fills across arms
-    frozen = {r["arm"]: r["advice_params"] for r in rows}
-    assert frozen["control"] is None and frozen["path"] is None
-    assert json.loads(frozen["advised:control"]) == {"profit_target_pct": 0.2}
-    # The experiment rides only on the advised arm's rows -- the control is nobody's experiment.
-    stamped = {r["arm"]: r["experiment_id"] for r in rows}
-    assert stamped == {"control": None, "path": None, "advised:control": "exp-2026-09-14-calendars-1"}
-    assert conn.execute("SELECT COUNT(*) FROM dc_legs").fetchone()[0] == 12
-
-
-def test_enter_week_opens_one_book_per_experiment_with_its_own_overlay_and_stamp(conn):
-    """Two experiments on one session are two arms (2026-09-17): each freezes ITS overlay and
-    carries ITS experiment id, resolved per tag through the decision -- never one id shared."""
-    decision = {
-        "day": WEEK["entry_session"],
-        "experiments": [
-            {
-                "experiment_id": "exp-a",
-                "tag": "advised:take-20",
-                "base": "control",
-                "params": {"profit_target_pct": 0.2},
-            },
-            {
-                "experiment_id": "exp-b",
-                "tag": "advised:noon-exit",
-                "base": "control",
-                "params": {"time_exit": "fri_noon"},
-            },
-        ],
-    }
-    opened = book.enter_week(
-        conn,
-        _plan(),
-        {},
-        ["control", "advised:take-20", "advised:noon-exit"],
-        week=WEEK,
-        advice_params=None,
-        advised={
-            "advised:take-20": {"profit_target_pct": 0.2},
-            "advised:noon-exit": {"time_exit": "fri_noon"},
-        },
-        experiment_id=decision,
-    )
-    assert len(opened) == 6
-    rows = conn.execute(
-        "SELECT arm, advice_params, experiment_id FROM dc_positions WHERE side = 'put'"
-    ).fetchall()
-    frozen = {r["arm"]: json.loads(r["advice_params"]) if r["advice_params"] else None for r in rows}
-    assert frozen == {
-        "control": None,
-        "advised:take-20": {"profit_target_pct": 0.2},
-        "advised:noon-exit": {"time_exit": "fri_noon"},
-    }
-    assert {r["arm"]: r["experiment_id"] for r in rows} == {
-        "control": None,
-        "advised:take-20": "exp-a",
-        "advised:noon-exit": "exp-b",
-    }
-
-
-def test_enter_week_stamps_a_legacy_decision_onto_the_legacy_book(conn):
-    """A decision file recorded before `experiments` existed still opens `advised:control` and
-    stamps its single id -- old-shape history keeps working."""
-    decision = {
-        "day": WEEK["entry_session"],
-        "params": {"profit_target_pct": 0.2},
-        "experiment_id": "exp-old",
-    }
-    book.enter_week(
-        conn,
-        _plan(),
-        {},
-        ["control", "advised:control"],
-        week=WEEK,
-        advice_params=None,
-        advised={"advised:control": {"profit_target_pct": 0.2}},
-        experiment_id=decision,
-    )
-    row = conn.execute("SELECT experiment_id FROM dc_positions WHERE arm = 'advised:control'").fetchone()
-    assert row["experiment_id"] == "exp-old"
+    # The advisor's stamps are history: nothing writes them now.
+    assert {(r["advice_params"], r["experiment_id"]) for r in rows} == {(None, None)}
+    assert conn.execute("SELECT COUNT(*) FROM dc_legs").fetchone()[0] == 8
 
 
 def test_enter_week_is_idempotent(conn):
-    book.enter_week(conn, _plan(), {}, ["control"], week=WEEK, advice_params=None)
-    again = book.enter_week(conn, _plan(), {}, ["control"], week=WEEK, advice_params=None)
+    book.enter_week(conn, _plan(), {}, ["control"], week=WEEK)
+    again = book.enter_week(conn, _plan(), {}, ["control"], week=WEEK)
     assert again == []
     assert conn.execute("SELECT COUNT(*) FROM dc_positions").fetchone()[0] == 2
 
 
 def test_close_open_legs_finalizes_with_gross_and_fees(conn):
-    book.enter_week(conn, _plan(), {}, ["control"], week=WEEK, advice_params=None)
+    book.enter_week(conn, _plan(), {}, ["control"], week=WEEK)
     position = dict(conn.execute("SELECT * FROM dc_positions WHERE side = 'put'").fetchone())
     result = book.close_open_legs(
         conn, position, _mark_snapshot(), {}, reason="scheduled_exit", session_date="2026-08-21"
@@ -208,7 +130,7 @@ def test_close_open_legs_finalizes_with_gross_and_fees(conn):
 
 
 def test_settlement_leaves_short_settled_then_disposition_closes(conn):
-    book.enter_week(conn, _plan(), {}, ["path"], week=WEEK, advice_params=None)
+    book.enter_week(conn, _plan(), {}, ["path"], week=WEEK)
     # Friday: spot 6440 — the 6465 put is ITM (intrinsic 25), the 6535 call OTM.
     results = book.settle_expiring_legs(conn, "2026-08-21", 6440.0, {}, symbol="SPX")
     assert len(results) == 2
@@ -290,92 +212,6 @@ def test_path_always_holds():
     )
     assert decision.action == "hold"
     assert decision.reason == "path_holds"
-
-
-def test_advised_profit_target_and_stop_read_the_combined_double():
-    position = _pos(
-        "advised:control",
-        advice_params=json.dumps(
-            {"profit_target_pct": 0.20, "stop_loss_pct_of_debit": 0.50, "long_disposition": "mon_open"}
-        ),
-    )
-    params = management.effective_params(position, {})
-    pt = management.evaluate(
-        position,
-        params,
-        now=_at("2026-08-18", "11:00"),
-        combined_value=12.1,
-        combined_debit=10.0,
-        spot=6500.0,
-    )
-    assert (pt.action, pt.reason) == ("close_all", "profit_target")
-    sl = management.evaluate(
-        position, params, now=_at("2026-08-18", "11:00"), combined_value=4.9, combined_debit=10.0, spot=6500.0
-    )
-    assert (sl.action, sl.reason) == ("close_all", "stop_loss")
-    hold = management.evaluate(
-        position,
-        params,
-        now=_at("2026-08-18", "11:00"),
-        combined_value=10.5,
-        combined_debit=10.0,
-        spot=6500.0,
-    )
-    assert hold.action == "hold"
-    # mon_open means no whole-structure scheduled exit on Friday.
-    friday = management.evaluate(
-        position,
-        params,
-        now=_at("2026-08-21", "15:50"),
-        combined_value=10.5,
-        combined_debit=10.0,
-        spot=6500.0,
-    )
-    assert friday.action == "hold"
-
-
-def test_effective_params_resolve_an_experiment_tag_to_the_configured_base():
-    """An `advised:<experiment>` row (2026-09-17) reads its base from `advice.base_book`, its
-    frozen overlay on top; the legacy `advised:control` row keeps reading its base off the tag."""
-    config = {
-        "defaults": {"exit_window_start": "15:40"},
-        "arms": {"control": {"exit_window_start": "15:45"}, "path": {"exit_window_start": "15:50"}},
-        "advice": {"base_book": "control"},
-    }
-    row = _pos("advised:take-20", advice_params=json.dumps({"profit_target_pct": 0.2}))
-    params = management.effective_params(row, config)
-    assert params["base_book"] == "control"
-    assert params["exit_window_start"] == "15:45"
-    assert params["profit_target_pct"] == 0.2
-    assert params["arm"] == "advised:take-20"
-    legacy = management.effective_params(_pos("advised:control", advice_params=json.dumps({})), config)
-    assert legacy["base_book"] == "control" and legacy["exit_window_start"] == "15:45"
-
-
-def test_advised_touch_fires_on_the_touched_side_only():
-    stamp = json.dumps({"short_strike_touch_exit": True, "long_disposition": "mon_open"})
-    put_side = _pos("advised:control", advice_params=stamp)
-    call_side = _pos("advised:control", side="call", strike=6535.0, advice_params=stamp)
-    params_put = management.effective_params(put_side, {})
-    params_call = management.effective_params(call_side, {})
-    now = _at("2026-08-19", "13:00")
-    touched = management.evaluate(
-        put_side, params_put, now=now, combined_value=10.0, combined_debit=10.0, spot=6460.0
-    )
-    assert (touched.action, touched.reason) == ("close_all", "short_strike_touch")
-    untouched = management.evaluate(
-        call_side, params_call, now=now, combined_value=10.0, combined_debit=10.0, spot=6460.0
-    )
-    assert untouched.action == "hold"
-
-
-def test_advised_thu_close_schedules_thursday():
-    position = _pos("advised:control", advice_params=json.dumps({"time_exit": "thu_close"}))
-    params = management.effective_params(position, {})
-    decision = management.evaluate(
-        position, params, now=_at("2026-08-20", "15:50"), combined_value=None, combined_debit=None, spot=None
-    )
-    assert (decision.action, decision.reason) == ("close_all", "scheduled_exit")
 
 
 def test_execution_gate():
@@ -477,7 +313,7 @@ def _spy_plan():
 
 
 def test_physical_settlement_delivers_shares_and_holds_the_week_open(conn):
-    book.enter_week(conn, _spy_plan(), SPY_CONFIG, ["path"], week=WEEK, advice_params=None)
+    book.enter_week(conn, _spy_plan(), SPY_CONFIG, ["path"], week=WEEK)
     book.settle_expiring_legs(conn, "2026-08-21", 770.0, SPY_CONFIG, symbol="SPY")
 
     rows = {r["leg_role"]: r for r in conn.execute("SELECT * FROM dc_assignments")}
@@ -501,7 +337,7 @@ def test_physical_settlement_delivers_shares_and_holds_the_week_open(conn):
 
 
 def test_a_week_cannot_close_while_its_shares_are_still_held(conn):
-    book.enter_week(conn, _spy_plan(), SPY_CONFIG, ["control"], week=WEEK, advice_params=None)
+    book.enter_week(conn, _spy_plan(), SPY_CONFIG, ["control"], week=WEEK)
     book.settle_expiring_legs(conn, "2026-08-21", 770.0, SPY_CONFIG, symbol="SPY")
     # Close the surviving long so every OPTION leg is done — the shares alone must hold it open.
     pid = "2026-08-17:control:put"
@@ -523,7 +359,7 @@ def test_a_week_cannot_close_while_its_shares_are_still_held(conn):
 
 
 def test_disposal_books_the_weekend_move_and_then_the_week_closes(conn):
-    book.enter_week(conn, _spy_plan(), SPY_CONFIG, ["control"], week=WEEK, advice_params=None)
+    book.enter_week(conn, _spy_plan(), SPY_CONFIG, ["control"], week=WEEK)
     book.settle_expiring_legs(conn, "2026-08-21", 770.0, SPY_CONFIG, symbol="SPY")
     pid = "2026-08-17:control:put"
     db.save_leg(
@@ -557,52 +393,27 @@ def test_disposal_books_the_weekend_move_and_then_the_week_closes(conn):
 def test_shares_delivered_tonight_are_not_disposable_tonight(conn):
     """The weekend exposure is the point, not an artefact — settlement hands the shares over after
     the close, so the earliest disposal is the next session."""
-    book.enter_week(conn, _spy_plan(), SPY_CONFIG, ["path"], week=WEEK, advice_params=None)
+    book.enter_week(conn, _spy_plan(), SPY_CONFIG, ["path"], week=WEEK)
     book.settle_expiring_legs(conn, "2026-08-21", 770.0, SPY_CONFIG, symbol="SPY")
     assert db.open_assignments(conn, before_session="2026-08-21") == []
     assert len(db.open_assignments(conn, before_session="2026-08-24")) == 1
 
 
 def test_a_cash_settled_week_never_grows_a_share_row(conn):
-    book.enter_week(conn, _plan(), {}, ["path"], week=WEEK, advice_params=None)
+    book.enter_week(conn, _plan(), {}, ["path"], week=WEEK)
     book.settle_expiring_legs(conn, "2026-08-21", 6440.0, {}, symbol="SPX")
     assert conn.execute("SELECT COUNT(*) FROM dc_assignments").fetchone()[0] == 0
     put_pos = conn.execute("SELECT * FROM dc_positions WHERE side = 'put'").fetchone()
     assert put_pos["exit_cost"] == 5.00  # the ITM cash settlement still pays at settlement
 
 
-def test_frozen_params_govern_an_open_advised_position_after_the_artifact_expires():
-    """The exit-continuity rule, pinned (2026-09-12). calendars enters once a week and manages
-    all week: an expired artifact admits no new entry, but the params frozen on the open advised
-    row govern its exit every tick until it closes -- advice lapsing mid-week must never hand an
-    open position to rules nobody chose."""
-    import json
-
-    from cherrypick.core import advice as core_advice
-
-    bounds = {"time_exit": {"choices": ["fri_bell", "fri_noon"]}}
-    expired = {
-        "module": "calendars",
-        "session": "2026-09-08",
-        "expires_at": "2026-09-08T23:59:59-04:00",
-        "proposals": [{"param": "time_exit", "value": "fri_noon", "rationale": "r"}],
-    }
-    assert core_advice.validate(expired, bounds, "2026-09-08")["ok"] is False
-
-    position = _pos("advised:control", advice_params=json.dumps({"time_exit": "fri_noon"}))
-    assert management.effective_params(position, {})["time_exit"] == "fri_noon"
-
-
-def test_a_row_stamped_with_its_base_wins_over_the_configured_fallback():
-    """Shown to fail without the stamp (2026-09-17): a twin of `path` managed after the session
-    used to read `control`'s exit window from the config fallback. The row's `advice_base` wins."""
-    config = {
-        "defaults": {"exit_window_start": "15:40"},
-        "arms": {"control": {"exit_window_start": "15:45"}, "path": {"exit_window_start": "15:50"}},
-        "advice": {"base_book": "control"},
-    }
-    row = _pos("advised:take-20", advice_params=json.dumps({}))
-    stamped = management.effective_params({**row, "advice_base": "path"}, config)
-    assert stamped["base_book"] == "path" and stamped["exit_window_start"] == "15:50"
-    bare = management.effective_params({**row, "advice_base": None}, config)
-    assert bare["base_book"] == "control" and bare["exit_window_start"] == "15:45"
+def test_a_past_advised_rows_stamp_no_longer_overlays():
+    """A past `advised:` row's `advice_params` is history: its params are its arm's config, never the
+    stamp, so its profit target never fires."""
+    row = _pos("advised:control", advice_params=json.dumps({"profit_target_pct": 0.05}))
+    params = management.effective_params(row, {})
+    assert params["profit_target_pct"] is None
+    d = management.evaluate(
+        row, params, now=_at("2026-08-18", "11:00"), combined_value=9.0, combined_debit=5.0, spot=None
+    )
+    assert d.reason != "profit_target"

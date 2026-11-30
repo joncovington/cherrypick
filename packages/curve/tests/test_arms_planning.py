@@ -55,9 +55,7 @@ CONFIG = {
 
 
 def test_near_is_planned_on_its_own_short_and_control_noflip_share_one_plan():
-    plans = paper_loop.plan_arms(
-        _snapshot(), CONFIG, ["control", "noflip", "near"], advised={}, decision=None
-    )
+    plans = paper_loop.plan_arms(_snapshot(), CONFIG, ["control", "noflip", "near"])
     assert plans["control"]["plan"]["short_strike"] == 30.0  # the 0.29-delta strike
     assert plans["near"]["plan"]["short_strike"] == 25.0  # the 0.42-delta strike
     assert plans["noflip"] is plans["control"]  # one plan, not two equal ones

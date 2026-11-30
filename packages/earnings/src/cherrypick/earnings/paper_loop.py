@@ -46,7 +46,6 @@ from cherrypick.core import jsonio as _jsonio
 from cherrypick.core import looplock as _looplock
 
 from cherrypick.earnings import (
-    advice,
     costs,
     db_paper,
     dividends,
@@ -252,29 +251,9 @@ def _ns(**kwargs):
 
 
 def managed_book(profile: str | None) -> bool:
-    """Whether this loop manages the book -- a strat_test book, or an advised twin of one.
-
-    The twin has to be in, and reading `_is_strat_test_book` alone left it out. That predicate
-    answers "is this a strat_test book", which is the right question for `run_closes` and the wrong
-    one here: `advised:strat_test:iron_condor` is a different book, so it answered no, and the loop
-    never saw a single twin. They were opened, and then never marked, never evaluated, never closed
-    -- 13 of them over six days against 4,953 marks on the control beside them.
-
-    The failure was invisible from the design, which is why it lasted: `management.effective_config`
-    really is the one choke point restating a twin's frozen params, and it really is called from
-    `management.evaluate`. But `evaluate` only ever sees what this function returns, so a filter two
-    steps upstream silently decided the advised experiment recorded nothing at all.
-
-    A twin is `advised:<experiment name>:<strategy>` since 2026-09-17 (one per experiment), or the
-    legacy `advised:strat_test:<strategy>` before it; both shadow a strat_test entry, and both are
-    this loop's to manage. The strategy is the tag's last segment either way (`advice.strategy_of`).
-    """
-    base = profile or ""
-    if not base.startswith(advice.ADVISED_PREFIX):
-        return harness._is_strat_test_book(base)
-    # Every advised row this module writes is a twin of a strat_test entry (advice.twin_spec is
-    # the only writer), so an advised tag that names a strategy is ours to manage in either shape.
-    return advice.strategy_of(base) is not None
+    """Whether this loop manages the book: a strat_test book. A past `advised:` twin is history
+    (the advisor's experiment loop is gone, and none is open), so it is not managed here."""
+    return harness._is_strat_test_book(profile or "")
 
 
 def open_positions() -> list[dict]:
@@ -298,7 +277,7 @@ def refresh_stream_request(positions: list[dict]) -> None:
 def _first_check_of_day(trade: dict, config: dict, now: datetime) -> bool:
     """Whether the position is still owed its first check of the session -- see
     `management.first_check_pending`. Read from the events table, so it survives a restart."""
-    policy = management.policy_for(trade.get("strategy") or "", management.effective_config(trade, config))
+    policy = management.policy_for(trade.get("strategy") or "", config)
     events = db_paper.cmd_get_management_events(
         _ns(order_id=trade["order_id"], session_date=now.date().isoformat(), limit=5000)
     )["events"]
@@ -664,7 +643,7 @@ def _spread_patience_spent(trade: dict, config: dict, now: datetime) -> int | No
     needs no memory of the one before it. Per session: a new morning waits again, because the
     overnight book is a different market. The close then prices at the position's own basis, as
     the expiry close does through the same gate."""
-    policy = management.policy_for(trade.get("strategy") or "", management.effective_config(trade, config))
+    policy = management.policy_for(trade.get("strategy") or "", config)
     limit = policy.get("spread_gate_patience_minutes")
     if limit is None:
         return None
@@ -693,9 +672,7 @@ def _record_event(trade, action, reason, now, phase, *, executed, gate=None, det
                     "gate": gate,
                     "detail": detail or {},
                     "mark_id": mark_id,
-                    # The book the verdict is for -- an advised twin runs different exit params
-                    # than its control, and this stamp is what makes "did the advised target
-                    # fire" answerable from the table (advisor spec, 2026-09-01).
+                    # The book the verdict is for (2026-09-01).
                     "arm": trade.get("arm"),
                 }
             )

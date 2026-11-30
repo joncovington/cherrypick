@@ -41,7 +41,6 @@ beforeAll(() => {
       overviewDir: path.join(tmp, "overview"),
       technicalsDir: path.join(tmp, "technicals"),
       advisorDir: path.join(tmp, "advisor"),
-      adviceDir: path.join(tmp, "state", "advice"),
       meicRiskConfig: path.join(cfgDir, "meic.risk.json"),
       fliesConfig: path.join(cfgDir, "flies.json"),
     },

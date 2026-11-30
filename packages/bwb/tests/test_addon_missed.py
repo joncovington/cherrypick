@@ -16,7 +16,7 @@ MET = {"abs_delta": 0.60, "spot": 100.0, "gamma_flip": 90.0}  # the delta trigge
 
 
 def _position(**overrides):
-    base = {"arm": "delta", "advice_params": None, "armed_at": None, "addon_fired_at": None}
+    base = {"arm": "delta", "armed_at": None, "addon_fired_at": None}
     base.update(overrides)
     return base
 

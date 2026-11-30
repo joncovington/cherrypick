@@ -4,13 +4,9 @@ Turns accumulated **paper** P&L into a per-profile calibration *reading* — sam
 distinct sessions, net-of-cost P&L — plus the qualification checks against a declared rule. Reads
 paper DBs only (files, no broker, no network); it mutates nothing.
 
-**The champion/challenger surface was retired 2026-08-20.** This module used to name one tag the
-live champion and judge every other tag against it as a challenger, emitting an advisory
-"promote / hold" verdict. Judging arms is `packages/advisor`'s job now, through its experiments —
-one mechanism rather than two answering the same question from different evidence and different
-thresholds. `core.profiles.recommend_champion` went with it; `group_by_tag`,
-`qualify_readings` and `QUALIFICATION_RULE` stayed, because the advisor reads through exactly that
-chain.
+**It judges no arm.** It names no champion and emits no "promote / hold" verdict: an arm is judged
+against its control by the console's paired comparison (`core.compare`) and, before paper, by the
+backtest. `group_by_tag`, `qualify_readings` and `QUALIFICATION_RULE` are the shared reading.
 
 What remains is the reading itself, which nothing else in the suite emits as a CLI verb. The
 closed-trade extraction is reused from `report` (its per-schema readers also emit a `session`
@@ -92,11 +88,8 @@ def run(cfg: dict | None = None) -> dict:
 
         readings = _group_readings(records)
 
-        # Readings only. The champion/challenger comparison was retired 2026-08-20 — arms are
-        # judged by `packages/advisor`'s experiments now, which is the one place that decides
-        # whether a variant earned anything. What survives here is the per-tag READING (sample,
-        # sessions, win rate, net of cost) and the qualification checks, both of which the advisor
-        # reads through the same `cherrypick.core.profiles` chain.
+        # Readings only, never a verdict: the per-tag READING (sample, sessions, win rate, net of
+        # cost) and the qualification checks, through the shared `cherrypick.core.profiles` chain.
         qualifications = qualify_readings(readings, rule=rule)
         profiles_out = {
             tag: {"reading": reading, "role": None, **qualifications.get(tag, {})}

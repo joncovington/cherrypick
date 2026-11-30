@@ -18,7 +18,7 @@ order there, and a page that is not listed here is not served.
 - [Charts and GEX](charts-and-gex.md): the intraday and technical charts, gamma exposure, and the experimental GEX panel.
 - [Screeners](screeners.md): the screens and the income lists, and how to judge a candidate.
 - [Strategy pages](strategy-pages.md): reading a module's page: today, positions, decisions, arms and results.
-- [Research](research.md): comparing arms, backtests and the advisor.
+- [Research](research.md): comparing arms and backtests.
 - [System and Config](system-and-config.md): the suite's health, its settings, and the halt switch.
 
 ## Trading and research

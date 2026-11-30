@@ -13,7 +13,7 @@ status bar, and the Help page at `/help`, with its FAQ at `/help/faq`. Opening t
 
 The rail lists every page, in this order: Live and the market reads (Reports, Charts, GEX, GEX panel,
 Screeners), then a Modules section (MEIC, BWB, Earnings, Experiments, Automations, Ladder), then Research (Compare,
-Backtest, Advisor), then a Suite section (System, Help) with Config last. A page that is switched off
+Backtest), then a Suite section (System, Help) with Config last. A page that is switched off
 for your install drops off the list.
 
 - **Collapsed by default.** It starts as a thin strip of icons. The `»` button at the foot opens it to
@@ -25,7 +25,7 @@ for your install drops off the list.
   Experiments.
 - **Hover a link** to see its shortcut. The keyboard shortcuts are:
   - `g` then a letter goes to a page: `g l` Live, `g r` Reports, `g c` Charts, `g g` GEX, `g i`
-    Screeners, `g m` Compare, `g b` Backtest, `g a` Advisor, `g s` System, `g h` Help, `g o` Config, and
+    Screeners, `g m` Compare, `g b` Backtest, `g s` System, `g h` Help, `g o` Config, and
     `g u` the Builder (a tab of Automations).
     Press the second key within a second of the first.
   - A digit goes to a module: `1` MEIC, `2` BWB, `3` Earnings, `4` Experiments, `5` Automations, `6` Ladder. A module that is off
@@ -67,8 +67,8 @@ does anything to your account.
 
 The switch at the top right changes how much each page shows, and the choice is remembered. **Detail**
 is the default and shows every tab, table, gate and study. **Simple** keeps each page's summary, its
-main chart, performance and positions. In the rail, simple view also drops Compare, Backtest, Advisor
-and System, which are for digging into the suite, and drops some tabs inside a page, such as the Live
+main chart, performance and positions. In the rail, simple view also drops Compare, Backtest and
+System, which are for digging into the suite, and drops some tabs inside a page, such as the Live
 page's `flies` tab. Inside a page, some columns and tiles appear only in detail view. The page or tab
 you are standing on is always listed, so a link someone sent you still works.
 

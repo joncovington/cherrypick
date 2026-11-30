@@ -85,7 +85,7 @@ export function MeicArmPage({
         <ArmBacktestSection module="meic" arm={name} />
       </div>
       <div id="meic-arm-record">
-        <PerformanceSlide module="meic" mode={mode} arm={name} pairs={false} />
+        <PerformanceSlide module="meic" mode={mode} arm={name} />
       </div>
       <div id="meic-arm-breakdowns" className="pf-layout">
         <MeicBreakdowns mode={mode} symbol={symbol} profile={name} era={resolvedEra} />

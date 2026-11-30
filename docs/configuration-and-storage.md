@@ -68,12 +68,12 @@ wholesale with **`$CHERRYPICK_HOME`**. Nothing runtime lands in a source checkou
   data/external/                  # <id>.json reports your own scripts write (docs/guide/external-reports.md); the console reads them
   state/external_posts.json       # the last as_of each external report posted to Discord, so one is posted once
   state/pipeline.<name>.json      # the last run of an ordered data run (`morning-data`, `evening-data`): each step's status, exit code, seconds and, for a failure, its stderr tail
-  data/advisor/                   # advisor.db, fact packs, checkpoints
+  data/advisor/variants/          # the advisor's variant briefs and batches (write-once)
   logs/                           # suite logs
   data/review/                    # eod-<day>.json fact sets + renders + notes
   logs/meic/  logs/earnings/  logs/flies/  logs/gex/  logs/streamer/   # per-module logs + EOD reports
   logs/archive/<YYYY-MM>/         # monthly zipped reports + rotated logs (one zip per scope)
-  state/                          # watchdog state + heartbeats + advice/ + halt-live.flag (when set)
+  state/                          # watchdog state + heartbeats + halt-live.flag (when set)
   state/stream_requests/          # per-module streamer subscription requests (each module writes its own)
   state/config-backups/           # the previous version of a config, kept before every write
 ```
@@ -91,10 +91,10 @@ configure their own engine and nothing else:
 | `~/.cherrypick/config/meic.risk.json` | MEIC | The arm registry (`active_profile`, `profiles`). Read from `$MEIC_RISK_CONFIG` if set, else this file, else the shipped control-only `packages/meic/config.risk.example.json`; a machine's arms are its own configuration, never the repo's. |
 | `~/.cherrypick/config/earnings.json` | Earnings | `available_capital_paper_mode`, position caps, entry/close windows, correlation block list, liquidity gates, per-strategy tuning, named profiles. |
 | `~/.cherrypick/config/flies.json` | Flies | `symbols`, wing/increment scaling, entry gates and floors, the experiment `arms`, and the `live` block for the narrow live pilot (armed per day via `/live-flies-start`, one arm / one symbol, sized by the `live.max_open_margin_dollars` cap, self-disarming at `live.disarm_time`). |
-| `~/.cherrypick/config/bwb.json` | BWB | The ladder's structure and strikes, the books and their add-on triggers, the opt-in call-wall book, `advice` bounds, and the `live` block for the narrow live path (armed per day via `/live-bwb-start`). |
-| `~/.cherrypick/config/calendars.json` | Calendars | Symbols (`SPY` since 2026-08-15), OCC roots, settlement style per symbol, the declared ex-dividend calendar, books, `advice` bounds. Retired; the module is off in the orchestrator config by default. |
-| `~/.cherrypick/config/pmcc.json` | PMCC | Symbols, the long/short delta and DTE windows, the declared ex-dividend spans, books, `advice` bounds. Retired; off by default. |
-| `~/.cherrypick/config/curve.json` | Curve | The VXX spread construction, the VIX/VIX3M regime thresholds, books, `advice` bounds. Retired; off by default. |
+| `~/.cherrypick/config/bwb.json` | BWB | The ladder's structure and strikes, the books and their add-on triggers, the opt-in call-wall book, and the `live` block for the narrow live path (armed per day via `/live-bwb-start`). |
+| `~/.cherrypick/config/calendars.json` | Calendars | Symbols (`SPY` since 2026-08-15), OCC roots, settlement style per symbol, the declared ex-dividend calendar, books. Retired; the module is off in the orchestrator config by default. |
+| `~/.cherrypick/config/pmcc.json` | PMCC | Symbols, the long/short delta and DTE windows, the declared ex-dividend spans, books. Retired; off by default. |
+| `~/.cherrypick/config/curve.json` | Curve | The VXX spread construction, the VIX/VIX3M regime thresholds, books. Retired; off by default. |
 | `~/.cherrypick/config/contango.json` | Contango | The arms and their two thresholds, the decision time. Retired; off by default. |
 | `~/.cherrypick/config/weeklyput.json` | Weeklyput | The names, the entry window, the put band, the marking cadence. EXPERIMENTAL; off by default. |
 | `~/.cherrypick/config/automations.json` | Automations | The arms (the shipped eight with your changes over them, or new ones), each underlying's OCC root and stream window, the loop's knobs. EXPERIMENTAL; off by default. |
@@ -126,7 +126,7 @@ Two optional dependencies gate features, recorded in `config.json` as
 | Capability | Present when | Gates |
 |---|---|---|
 | `dolt` | The `dolt` binary runs **and** the `earnings`, `options` and `stocks` clones exist in the directory the earnings Dolt server serves (`modules.earnings.paper.dolt_service.data_dir`, default `~/.cherrypick/data/earnings`). | The earnings module; the technicals jobs. |
-| `claude` | `claude --version` runs (the Claude Code CLI). | The advisor; the end-of-day and morning narratives. |
+| `claude` | `claude --version` runs (the Claude Code CLI). | The advisor's variants; the end-of-day and morning narratives. |
 
 A module or feature runs only when its own switch is on **and** every capability it needs is recorded
 true; otherwise its jobs are derived disabled with the reason, and the console hides it. Detection
@@ -172,7 +172,7 @@ effect on the next pass, with no `install` step and no scheduled task to registe
 | `technicals` | on in config; the jobs reading the Dolt clones need `dolt` (not the earnings module), and `technicals-dollar-volume`, `-securities`, `-liquidity` and `-iv-rank` need only the block's switch | `technicals-land`, `technicals-report`, `technicals-dividends`, `technicals-index-bars`, `technicals-iv-rank`, `technicals-dollar-volume` |
 | `external_reports` | **empty** (a list of entries: `id`, `script`, `at_et`, `trading_days_only`, `post`, `enabled`, and for a script that does its own work `args`, `timeout_minutes`, `writes_report`, `retries`, `retry_delay_minutes`) | one `external-<id>` job per entry, at its `at_et`; a script outside the suite home is refused (the job is listed off, with the reason). See [the guide](guide/external-reports.md). A `quikoptions` block left in config.json is ignored (removed in v0.12.0; `doctor` warns) |
 | `market_report` | **off** (`collector`, `universe`) | `report-edition`, `report-edition-retry`, `report-charts`, `universe-*` |
-| `advisor` | **off twice** (suite + per-module `advice` bounds), and needs `claude` | `advisor-deep` (17:00 ET) |
+| `advisor` | `deep_model` only: the model the Builder's Suggest variants asks (a name or an exact id); variants need `claude`. Its other old keys, and a module's old `advice` block, are ignored | none (variants run on demand from the research queue) |
 | `status_digest` | **off** | `status-digest` (hourly), `status-digest-close` 16:35 ET |
 | `flies_payoff_post` | **off**; its `intraday` block is off separately | `flies-payoff-post`, `flies-payoff-intraday` (hourly, 10:01–15:30 ET) |
 | `backup` | **on**, daily 01:30 | `suite-backup` |

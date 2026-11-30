@@ -3,7 +3,6 @@ import {
   PERFORMANCE_MODULE_SCHEMA,
   type ExitReasonRow,
   type HeldBackRow,
-  type AdvisedPair,
   type MeasurementBreak,
   type ExcursionsResult,
   type ModulePerformanceGroup,
@@ -15,7 +14,6 @@ import type { ConsoleConfig } from "../config.js";
 import { suiteEra, withReadOnlyDb } from "./db.js";
 import { readModuleMetricsAsync, type ModuleMetricsGroup } from "../services/metricsBridge.js";
 import { readExitReasons } from "./exitReasons.js";
-import { readAdvisedPairs } from "./pairs.js";
 import { readMeasurementBreaks } from "./integrity.js";
 import { readExcursions } from "../services/excursionsBridge.js";
 import { onPeakRiskOver, peakRiskSessions } from "./fliesPeakRisk.js";
@@ -40,8 +38,7 @@ export const MODULE_ERA: Partial<Record<PerformanceModuleId, string>> = { pmcc: 
  * live-tagged ledgers never feed a promotion reading), so the default read is that module's
  * `paper_trades.db`. `mode="live"` reads the live ledger instead, for the modules whose page has a
  * paper/live toggle: until 2026-09-30 this slide ignored the toggle and showed paper under a live
- * badge. A live reading is a measurement of the live book, never a promotion input, and carries no
- * advised pairs -- advised books exist only on paper.
+ * badge. A live reading is a measurement of the live book, never a promotion input.
  */
 
 export const MODULE_SCHEMA = PERFORMANCE_MODULE_SCHEMA;
@@ -137,7 +134,6 @@ export async function readModulePerformance(
       groups: [],
       exitReasons: { unavailable: `${module} has no live ledger` },
       heldBack: [],
-      pairs: [],
       breaks: [],
       excursions: { ok: false, data: null, error: `${module} has no live ledger` },
       error: `${module} has no live ledger — its performance reading is paper only`,
@@ -166,7 +162,6 @@ export async function readModulePerformance(
       groups: [],
       exitReasons: exits.exitReasons,
       heldBack: exits.heldBack,
-      pairs: [],
       breaks,
       excursions,
       error: res.error,
@@ -198,8 +193,6 @@ export async function readModulePerformance(
     money: res.metrics.money,
     exitReasons: exits.exitReasons,
     heldBack: exits.heldBack,
-    // Advised books are paper-only by construction: a live book shadows no experiment.
-    pairs: mode === "paper" ? readAdvisedPairs(config, module, groups) : [],
     breaks,
     excursions,
     error: null,

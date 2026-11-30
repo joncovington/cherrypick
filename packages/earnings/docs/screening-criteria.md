@@ -148,7 +148,7 @@ Cheapest/fastest checks run first (price, then expiration date, both simple look
 
 ## Replaying a screen
 
-Entry screening is judged on the read side. An advised twin cannot express an entry-side change: a looser
+Entry screening is judged on the read side. A paired forward book cannot express an entry-side change: a looser
 screen produces a position the control does not hold, so nothing pairs. So the forced-sampling harness
 trades a deliberately wide set, `entry_reviews` records the full metric vector for every name reviewed,
 and `python -m cherrypick.earnings.entry_replay --screen "winrate=off,iv_rv_ratio=near_miss"` scores a

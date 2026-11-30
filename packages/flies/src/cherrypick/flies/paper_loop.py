@@ -19,9 +19,7 @@ import os
 import sys
 import time
 
-from cherrypick.core import advice as _core_advice
 from cherrypick.core import calendar as _cal  # noqa: E402
-from cherrypick.core import config as _cfg  # noqa: E402
 from cherrypick.core import home as _home
 from cherrypick.core import jsonio as _jsonio
 from cherrypick.core import logs as _logs
@@ -655,61 +653,13 @@ def _note_entry_cadence_change(conn, config: dict) -> None:
         _log(f"entry-cadence journaling failed (non-fatal): {type(exc).__name__}: {exc}")
 
 
-# --------------------------------------------------------------------------- advised arms
-# The loop side of the agentic layer. An out-of-band advisor proposes parameter values; this
-# re-validates them with the SAME core code the producer used (`cherrypick.core.advice`) against
-# this module's own `advice.bounds` manifest, and runs the admitted set as a SYNTHETIC ARM beside
-# the un-advised base. Absent, stale, or invalid advice means baseline — no synthetic arm at all.
-#
-# An advised arm is a NEW BOOK, not a change to an existing one. That convention is what keeps the
-# comparison honest: `control` never changes meaning mid-experiment, so its history stays poolable,
-# and `fly_books`/`fly_positions` key on the arm STRING, so an advised arm needs no `engine.ARMS`
-# entry and attribution comes free from the stored tag.
-#
-# One arm PER EXPERIMENT (2026-09-17). The day's artifact carries one entry per concurrent
-# experiment and each opens its own arm, `advised:<experiment name>`, shadowing the base the entry
-# names -- so two experiments on control run side by side as two twins of the same control rather
-# than queueing behind one `advised:control` slot. That legacy tag is still what a decision recorded
-# before this date resolves to (`cherrypick.core.advice.advised_books`), so history reads unchanged.
-#
-# There is deliberately no management twin (MEIC has one). Flies has no exits — a position is held
-# to settlement — so an advised book that stops receiving advice has nothing left to decide. It just
-# needs to settle, which `session_arms` guarantees by including any advised arm that still has rows
-# for the day being processed, whatever today's advice says.
-
-
-def _advice_decision_path() -> str:
-    return os.path.join(_paper_data_dir(), "advice_active.json")
-
-
-def advice_decision(config: dict, today: str) -> dict:
-    """Today's advice decision, derived ONCE per session and replayed thereafter.
-
-    Read-once matters across `--once` processes: the first tick of the day records what it decided,
-    and every later tick replays that record, so advice can never start, stop, or change mid-session
-    however late an artifact lands or however the config is flipped intraday.
-
-    The mechanics live in `cherrypick.core.advice.session_decision` — three modules had written this
-    read-once-and-replay identically, and it carries a safety property rather than a convenience.
-    """
-    return _core_advice.session_decision(
-        _home.state_dir(),
-        "flies",
-        today,
-        config,
-        _advice_decision_path(),
-        base_key="base_arm",
-        log=_log,
-    )
-
-
 # --------------------------------------------------------------------------- the selector's model
 # The selector reads a model fitted the night before (`cli selector-fit`), and reads it ONCE: the
 # first tick of the session pins what it found -- the model, or why there was none -- and every
 # later tick replays the pin. A model that lands at 11:00 therefore cannot switch the arm on
-# mid-session, and a session that started without one stays the default's twin all day, the same
-# read-once rule advice keeps. Unlike advice, the "no model" decision is pinned too: for the
-# selector, absent is a decision that must not change mid-session either.
+# mid-session, and a session that started without one stays the default's twin all day. The "no
+# model" decision is pinned too: for the selector, absent is a decision that must not change
+# mid-session either.
 
 
 def selector_model_path(session: str) -> str:
@@ -754,80 +704,11 @@ def selector_session_model(today: str) -> tuple[dict | None, str]:
     return model, reason
 
 
-def _advised_arms_with_books(conn, trade_date: str) -> list[str]:
-    """Advised arms that already hold positions for this day — they must settle whatever today's
-    advice says, or a book opened this morning would be stranded by an afternoon config change."""
-    try:
-        rows = conn.execute(
-            "SELECT DISTINCT arm FROM fly_positions WHERE trade_date = ? AND arm LIKE 'advised:%'",
-            (trade_date,),
-        ).fetchall()
-    except Exception:  # noqa: BLE001 — a missing table is a module that has not traded yet
-        return []
-    return [r[0] for r in rows]
-
-
-def session_arms(config: dict, conn, trade_date: str) -> list[str]:
-    """The arms this session runs: the enabled roster, plus one advised arm per experiment.
-
-    ONE helper, called by both the tick and settlement, because those two call sites reading
-    different rosters is precisely how an advised book gets entered and never settled. It mutates
-    `config["arms"]` so `engine.merged_params` resolves the synthetic arm the ordinary way — the
-    alternative is a second params path that only the advised book takes, which is a second thing
-    that can differ from the control for reasons the experiment did not intend.
-    """
-    arms = climod.enabled_arms(config)
-    decision = advice_decision(config, trade_date)
-    arm_defs = config.setdefault("arms", {})
-
-    # One arm per experiment the decision admitted: the entry's base arm with the entry's overlay
-    # on top, under the entry's own tag. The base comes from the entry, never from the tag -- since
-    # 2026-09-17 the tag names the experiment, not the base.
-    advised: list[str] = []
-    for entry in _core_advice.advised_books(decision):
-        tag = entry["tag"]
-        base = entry.get("base") or _cfg.first_present(decision, *_cfg.BASE_ARM_KEYS) or "control"
-        arm_defs[tag] = {**(arm_defs.get(base) or {}), **entry["params"]}
-        advised.append(tag)
-
-    for tag in _advised_arms_with_books(conn, trade_date):
-        if tag in advised:
-            continue
-        # A book from an earlier decision today. Its positions carry their own recorded economics;
-        # the base arm's params are the honest reconstruction of everything else about it.
-        arm_defs.setdefault(tag, dict(arm_defs.get(_advised_base(decision, tag, arm_defs)) or {}))
-        advised.append(tag)
-
-    return arms + advised
-
-
-def replay_arms(config: dict) -> list[str]:
-    """A replay's roster: the enabled arms, plus any `advised:<name>` arm the replay's own config
-    defines and enables. A replay never reads the advice decision (it WRITES a file), so an advised
-    arm reaches it only as a config entry -- built the way `session_arms` builds one, the base's
-    params with the overlay on top (packages/backtest's runner writes it into a scratch config).
-    Live paper never takes this path."""
-    registry = config.get("arms") or {}
-    advised = [
-        name
-        for name, spec in registry.items()
-        if name.startswith("advised:") and isinstance(spec, dict) and spec.get("enabled", True)
-    ]
-    return climod.enabled_arms(config) + sorted(advised)
-
-
-def _advised_base(decision: dict, tag: str, arm_defs: dict) -> str:
-    """The base arm an advised tag shadows: the decision's entry for that tag when there is one
-    (rejected entries still name their base), else the legacy `advised:<base>` reading when the
-    suffix is a real arm, else the configured base. Never a split of the tag alone -- the tag names
-    the experiment now, and `advised:forecast-range` names no arm called `forecast-range`."""
-    for entry in decision.get("experiments") or []:
-        if isinstance(entry, dict) and entry.get("tag") == tag and entry.get("base"):
-            return str(entry["base"])
-    suffix = tag[len(_core_advice.ADVISED_PREFIX) :] if _core_advice.is_advised(tag) else tag
-    if suffix in arm_defs:
-        return suffix
-    return _cfg.first_present(decision, *_cfg.BASE_ARM_KEYS) or "control"
+def session_arms(config: dict) -> list[str]:
+    """The arms this session runs: the enabled roster. ONE helper, called by both the tick and
+    settlement, so the two can never read different rosters and strand a book entered and never
+    settled."""
+    return climod.enabled_arms(config)
 
 
 def settle_time_min(config: dict) -> int:
@@ -877,9 +758,7 @@ def run_once(
 
     `snapshot_fn` replaces `provider.build_snapshot` (same signature): the quote-history replay
     (`flies.replay`) hands in recorded snapshots so this, the paper loop's own tick, runs the rules.
-    `replay=True` makes the tick touch nothing but `conn`: no heartbeat, no log file, and no advice
-    decision -- `advice_decision` WRITES the session's decision file, and a replayed past session
-    must never overwrite the live loop's. The roster is then the enabled arms alone.
+    `replay=True` makes the tick touch nothing but `conn`: no heartbeat and no log file.
     """
     with clock.pinned(when):
         return _run_once(
@@ -934,7 +813,7 @@ def _run_once(
             log(f"{day} settled — idle until the next session")
         return {"ok": True, "skipped": "outside_rth", "now_min": now_min, "session_settled": settled}
 
-    arms = replay_arms(config) if replay else session_arms(config, conn, day)
+    arms = session_arms(config)
     build = snapshot_fn or provider.build_snapshot
     results = []
     for symbol in config.get("symbols", ["SPX"]):
@@ -974,9 +853,6 @@ def _run_once(
             quotes_rejected=stats["rejected"],
             underlying_price=snapshot["underlying_price"],
         )
-        # Each advised arm's OWN experiment, stamped on its rows only (the shared rule resolves
-        # the arm's tag against the decision; a control arm stamps None).
-        decision = {} if replay else advice_decision(config, day)
         now_epoch = time.time() if when is None else when.timestamp()
         for arm in arms:
             arm_config, agent_decision = tick_config(config, arm, day, now_epoch)
@@ -989,7 +865,6 @@ def _run_once(
                 arm_config,
                 conn,
                 arm,
-                experiment_id=_core_advice.stamp_for(arm, decision),
                 **selector_kwargs,
             )
             for action in outcome["actions"]:
@@ -1058,9 +933,9 @@ def _run_settle(
             out.append({"symbol": symbol, "ok": False, "reason": "no_settlement_price"})
             continue
         source = "explicit" if price is not None else "last_trade"
-        # The same roster the tick entered on, including any advised arm — settling a narrower list
-        # than the one that traded would strand an advised book open with no way to close it.
-        for arm in replay_arms(config) if replay else session_arms(config, conn, trade_date):
+        # The same roster the tick entered on — settling a narrower list than the one that traded
+        # would strand a book open with no way to close it.
+        for arm in session_arms(config):
             result = bookmod.settle_book(
                 conn, trade_date, arm, symbol, settlement, config, settlement_source=source
             )

@@ -4,8 +4,8 @@ Both gates are pure functions of facts every position row already carries -- the
 completion time (or its absence), and the trend bucket stamped at entry -- so a session can be
 re-run under either rule exactly, by dropping the entries the rule would have refused and summing
 what is left. Structures are independent (a fly never affects another's outcome), which is what
-makes dropping rows a valid replay rather than a simulation. This is the cheap first answer; the
-advised twin's forward A/B is the confirmation.
+makes dropping rows a valid replay rather than a simulation. This is the cheap first answer; a
+forward arm is the confirmation.
 
 Read-only over the paper ledger. Never writes, never reaches a broker.
 """
@@ -79,7 +79,7 @@ def window_label(windows: list) -> str:
 
 def replay_entry_windows(rows: list[dict], windows: list) -> dict:
     """Keep the entries whose fill minute the engine's own `in_entry_window` admits under
-    `windows` (2026-09-28, for the `entry_windows` advice bound). Only ever NARROWS what was
+    `windows` (2026-09-28). Only ever NARROWS what was
     recorded: a window reaching past the arm's own admits nothing that was never entered, so a
     choice wider than control's replays as control."""
     from cherrypick.flies import engine
@@ -113,8 +113,8 @@ def summarize(rows: list[dict], kept: list[dict]) -> dict:
 
 
 def sweep(rows: list[dict], entry_windows: list | tuple = ()) -> dict:
-    """Every replayable gate over the same rows. `entry_windows` are the window CHOICES to replay
-    (the advice bound's own list); the key is absent when none are given."""
+    """Every replayable gate over the same rows. `entry_windows` are the window CHOICES to replay;
+    the key is absent when none are given."""
     base = summarize(rows, rows)
     out = {
         "base": base,

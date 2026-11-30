@@ -1100,7 +1100,6 @@ export interface CalendarsPayload {
     maxQuoteAgeSeconds: number | null;
     maxLegSpreadPct: number | null;
     arms: Array<{ name: string; enabled: boolean }>;
-    adviceEnabled: boolean;
   };
 }
 

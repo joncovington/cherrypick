@@ -35,7 +35,6 @@ ALLOWED = {
     "packages/core/cherrypick/core/db/__init__.py": "ARM_COLUMNS, the Python alias list",
     "packages/console/server/src/readers/db.ts": "ARM_COLUMNS, the TypeScript alias list",
     "scripts/arm_column_preflight.py": "OLD_NAMES: the preflight looks for exactly these",
-    "scripts/archive/retag_advised_books.py": "one-off, ran 2026-09-17 against the pre-rename ledgers",
     "packages/meic/src/cherrypick/meic/db.py": "_refuse_pre_rename names the old column to refuse it",
 }
 
@@ -73,7 +72,6 @@ def test_the_scan_covers_the_readers_that_broke_last_time():
         "packages/console/server/src/readers/decisions.ts",
         "packages/console/server/src/readers/meic.ts",
         "packages/core/cherrypick/core/ledgers.py",
-        "packages/advisor/src/cherrypick/advisor/factpack.py",
         "packages/meic/src/cherrypick/meic/paper.py",
     ):
         assert must in scanned, f"{must} is outside the scan"
@@ -95,9 +93,7 @@ PROFILE_AS_COLUMN = re.compile(
 )
 COMMENT = re.compile(r"^\s*(#|//|\*|/\*)")
 # Files that query earnings tables and may name `profile` bare, with why.
-PROFILE_ALLOWED = {
-    "scripts/archive/retag_advised_books.py": "one-off, ran 2026-09-17 against the pre-rename ledgers",
-}
+PROFILE_ALLOWED = {}
 
 
 def _earnings_readers() -> list[Path]:
@@ -137,7 +133,6 @@ def test_the_earnings_scan_finds_the_readers_it_is_meant_to_cover():
     for must in (
         "packages/core/cherrypick/core/ledgers.py",
         "packages/orchestrator/src/cherrypick/orchestrator/trade_notifier.py",
-        "packages/advisor/src/cherrypick/advisor/factpack.py",
         "packages/console/server/src/readers/earnings.ts",
     ):
         assert must in found, f"{must} no longer discovered as an earnings reader -- the scan went blind"

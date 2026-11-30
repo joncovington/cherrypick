@@ -12,7 +12,7 @@ agent follows lives in [`../CLAUDE.md`](../CLAUDE.md); the full entry-gate catal
 | [setup.md](setup.md) | Install, credentials (OS keyring), the managed `~/.cherrypick` home, and first connection. |
 | [strategy.md](strategy.md) | The MEIC strategy: structure, entry logic, the VIX-banded delta scale, regime gates (VIX/VIX1D/ATR/GEX), and the settlement-aware exit cascade (no profit target). |
 | [risk-profiles.md](risk-profiles.md) | The example conservative to very-aggressive preset ladder that `/set-risk-profile` can apply to the live config (not shipped), and the design rules every arm obeys: the arm x symbol portfolio model, arm-relative thresholds, and the invariants a change must preserve. |
-| [reference.md](reference.md) | The read-side CLI, quote-history replay, advisor bounds, the arm registry, the declared measurement boundaries, and every config key. |
+| [reference.md](reference.md) | The read-side CLI, quote-history replay, the arm registry, the declared measurement boundaries, and every config key. |
 
 ## Paper trading & variance testing
 

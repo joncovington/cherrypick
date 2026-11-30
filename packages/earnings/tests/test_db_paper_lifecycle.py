@@ -407,10 +407,8 @@ def test_a_new_trade_in_a_migrated_database_still_gets_a_status(tmp_path, monkey
 
 # --------------------------------------------------------------------------- the EOD lifecycle sections
 def test_a_management_event_carries_the_profile_it_judged(tmp_path):
-    """The advisor's earnings_comparison_integrity spec (2026-09-01): an advised twin runs
-    different exit params than its control, and without a profile stamp "did the advised target
-    ever fire" was unanswerable from this table. NULL on rows predating the stamp, never
-    backfilled from order_id parsing."""
+    """Each management event names the book it judged (2026-09-01), here a past advised twin's.
+    NULL on rows predating the stamp, never backfilled from order_id parsing."""
     db_paper.cmd_record_management_event(
         _ns(
             data=json.dumps(

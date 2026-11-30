@@ -10,7 +10,6 @@ import { HistoryTab } from "../../pages/Curve/HistoryTab";
 import { HelpTab } from "../../pages/Curve/HelpTab";
 import { CurvePerformance } from "../../pages/Curve/CurvePerformance";
 import { CurveCosts } from "../../pages/Curve/CurveCosts";
-import { AdvisorSlide } from "../../components/advisor/AdvisorSlide";
 import { Section } from "../../components/Section";
 import { ModuleFrame } from "../ModuleFrame";
 import { CURVE_SLIDES, type CurveSlideId } from "../navGroups";
@@ -76,7 +75,6 @@ export function CurveLightbox({ slide }: { slide: string }) {
     { id: "performance", label: CURVE_LABEL.performance, render: () => <CurvePerformance data={data} /> },
     { id: "analysis", label: CURVE_LABEL.analysis, render: () => <AnalysisSlide module="curve" /> },
     { id: "costs", label: CURVE_LABEL.costs, render: () => <CurveCosts data={data} updatedAt={dataUpdatedAt} /> },
-    { id: "advisor", label: CURVE_LABEL.advisor, render: () => <AdvisorSlide module="curve" /> },
     {
       id: "positions",
       label: CURVE_LABEL.positions,

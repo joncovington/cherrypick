@@ -24,7 +24,7 @@ def _forbid(monkeypatch):
     def boom(*_a, **_k):
         raise AssertionError("a replayed tick touched the live loop's files")
 
-    for name in ("_beat", "_log", "advice_decision", "selector_session_model"):
+    for name in ("_beat", "_log", "selector_session_model"):
         monkeypatch.setattr(paper_loop, name, boom)
 
 

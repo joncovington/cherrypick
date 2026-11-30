@@ -47,9 +47,8 @@ def loop_env(monkeypatch, tmp_path):
     monkeypatch.setattr(paper_loop, "_build_candidates", lambda *a, **k: ([{"wing_width": 5}], {}, None))
     monkeypatch.setattr(paper_loop, "_rolled_up", lambda day: True)
 
-    def capture(snapshot, db_path, mode, extra_profiles=None):
+    def capture(snapshot, db_path, mode, **_kw):
         captured["snapshot"] = snapshot
-        captured["extra_profiles"] = extra_profiles
         return {"ok": True, "symbol": snapshot["symbol"], "results": {}}
 
     monkeypatch.setattr(paper_loop.paper, "process_symbol", capture)
@@ -122,7 +121,7 @@ def test_gate_block_logs_the_full_per_stream_outcome_map_not_the_collapsed_strin
     calls = []
     monkeypatch.setattr(paper_loop, "_subrun", lambda cmd: calls.append(cmd))
 
-    def capture(snapshot, db_path, mode, extra_profiles=None):
+    def capture(snapshot, db_path, mode, **_kw):
         return {
             "ok": True,
             "symbol": snapshot["symbol"],
@@ -196,7 +195,7 @@ def test_iteration_regime_is_written_on_a_tick_that_entered_nothing(loop_env, mo
     calls = []
     monkeypatch.setattr(paper_loop, "_subrun", lambda cmd: calls.append(cmd))
 
-    def refuse(snapshot, db_path, mode, extra_profiles=None):
+    def refuse(snapshot, db_path, mode, **_kw):
         return {
             "ok": True,
             "symbol": snapshot["symbol"],
@@ -226,7 +225,7 @@ def test_iteration_regime_counts_fills_and_blocks_separately(loop_env, monkeypat
     calls = []
     monkeypatch.setattr(paper_loop, "_subrun", lambda cmd: calls.append(cmd))
 
-    def mixed(snapshot, db_path, mode, extra_profiles=None):
+    def mixed(snapshot, db_path, mode, **_kw):
         return {
             "ok": True,
             "symbol": snapshot["symbol"],

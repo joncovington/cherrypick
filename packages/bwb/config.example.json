@@ -63,64 +63,6 @@
   "_stream_note": "SPX is the only `symbols` entry. `expirations` carries the current target expiration plus every expiration still held open (the daily ladder holds up to ~7 distinct dates at steady state). `window_hints` is load-bearing: the body sits a full expected move below spot, at or beyond a default ATM window's edge, and must also cover the add-on bracket two increments below the far wing.",
   "_tastytrade_costs_note": "Overrides for the shared cost model (cherrypick.core.fees.DEFAULT_COSTS). Empty means the suite defaults. SPX carries the per-leg broad-based index exchange fee; every distinct ITM settlement pays the $5 cash-settlement event fee (no share-side pass-throughs -- SPX is cash settled).",
   "tastytrade_costs": {},
-  "advice_header": "===== the advised book (paper only, off by default) =====",
-  "_advice_note": "This module is deliberately UNBOUNDED: every `defaults` key is advisable, the trigger thresholds included. Bounds below are VALIDITY-ONLY ranges (delta-like params in [0,1], increments >= 1, DTE >= 1, times inside RTH) -- not experiment opinion -- so 'unbounded' is implemented as 'every key is declared, with the widest range that still type-checks'. The four base books' own thresholds stay fixed and config-lint-guarded regardless of what this block allows; each advised overlay runs as its own `advised:<experiment name>` book beside them (one book per concurrent advisor experiment since 2026-09-17, planned from the base book its experiment names -- `base_book` by default; a single `advised:<base>` before) and never touches the base books' config.",
-  "advice": {
-    "enabled": false,
-    "base_book": "control",
-    "_dte_target_note": "dte_target is NOT in bounds (2026-09-12): the module ignores it -- the target expiration is the next weekly Friday, and dte_target is reserved for the backlog nearest-with-floor experiment. Declaring it advisable let the model propose a value that did nothing.",
-    "_arms_note": "A bound may name `arms`: the base arms whose rules read that param at all. The trigger thresholds act only on the arm whose trigger they tune, and addon_credit_floor only on an arm that can arm, so none of them can act on `control` (which never arms) or `wall`. cherrypick.core.advice refuses a proposal whose param cannot act on the experiment's base (2026-10-12: delta-trigger-early put delta_trigger on control and its twin matched control row for row). A bound without `arms` acts on every base. tests/test_advice_arms.py derives each list from triggers/management and fails when one drifts.",
-    "bounds": {
-      "quantity": {
-        "min": 1,
-        "max": 5
-      },
-      "strike_increment": {
-        "min": 1,
-        "max": 25
-      },
-      "near_wing_increments": {
-        "min": 1,
-        "max": 4
-      },
-      "far_wing_increments": {
-        "min": 2,
-        "max": 6
-      },
-      "credit_floor": {
-        "min": 0.0,
-        "max": 5.0
-      },
-      "addon_credit_floor": {
-        "min": 0.0,
-        "max": 5.0,
-        "arms": ["delta", "bounce", "flip"]
-      },
-      "delta_trigger": {
-        "min": 0.05,
-        "max": 0.95,
-        "arms": ["delta", "bounce"]
-      },
-      "bounce_pullback": {
-        "min": 0.01,
-        "max": 0.4,
-        "arms": ["bounce"]
-      },
-      "flip_buffer": {
-        "min": 1.0001,
-        "max": 1.05,
-        "arms": ["flip"]
-      },
-      "max_quote_age_seconds": {
-        "min": 30,
-        "max": 900
-      },
-      "max_leg_spread_pct": {
-        "min": 0.05,
-        "max": 0.75
-      }
-    }
-  },
   "calibration_header": "===== the promotion/qualification rule (declared, not inherited) =====",
   "_calibration_note": "A credit structure at the expected move is the canonical wins-often-loses-big shape base sample/win_rate/days gates cannot see. min_net_pnl requires the lifetime net across the qualifying sample to clear this floor before a book/arm is called qualified. The daily ladder closes ~5 positions/week/book, so the min-14-days/min-sample-20 promotion gate is satisfiable in ~4 weeks -- NOT a structurally slow advisor target, unlike curve. The correlation caveat (concurrent ladder rows share regime context; the honest unit is fire EPISODES, not fired positions) is a reading discipline, not a sample-size problem, and every read surface must say so.",
   "calibration": {

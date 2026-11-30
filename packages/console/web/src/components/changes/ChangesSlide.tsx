@@ -8,7 +8,7 @@ import { fmtMoney } from "../../lib/format";
 
 /**
  * Where a change is decided: every modification under test in one module (`core.changes`, bridged by
- * `/api/changes/:module`). Advisor experiments against their base, arms against their control, and
+ * `/api/changes/:module`). Past advisor experiments against their base, arms against their control, and
  * for automations the ideas and settings declared from the Builder. Each row's reading and its
  * sessions to a decision are core's; the page lays them out and words them.
  */
@@ -19,8 +19,8 @@ const HELP: CardHelpContent = {
     <>
       <HelpSection title="What is listed">
         <p>
-          Every variant being measured against what it would replace: an advisor experiment's twin against its base, a configured arm against its
-          control, and an idea or setting declared from the Builder, which gets one test on sessions its search never read.
+          Every variant being measured against what it would replace: a configured arm against its control, an idea, setting or variant
+          declared from the Builder, which gets one test on sessions its search never read, and a past advisor experiment's twin against its base.
         </p>
       </HelpSection>
       <HelpSection title="The gap">

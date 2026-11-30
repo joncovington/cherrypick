@@ -20,7 +20,7 @@ portfolio:
 - A short spanning an ex-dividend date or, on a stock, an earnings announcement is refused.
 
 A config must declare the shield arms to run them; the shipped example does, with each switched off. The
-code also keeps `control` (a ~21-DTE long re-bought each cycle), which is off. pmcc's advice is off.
+code also keeps `control` (a ~21-DTE long re-bought each cycle), which is off.
 
 What history found: holding the long beats re-buying it, and the short's edge rests on the implied-volatility
 assumption ([research/pmcc-shield-study.md](../../research/pmcc-shield-study.md); the stock names were

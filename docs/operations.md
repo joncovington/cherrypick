@@ -33,7 +33,7 @@ pass (`orchestrator/jobspec.py::derive_jobs` — the job table is a projection o
 registration step) and recorded per-run in `state/supervisor-jobs.json`. Cadences are ET wall-clock,
 DST-correct, and no longer bound by the OS scheduler's 1-minute floor. A job whose module or feature is
 switched off, or needs a capability the machine lacks (`dolt` for earnings and technicals, `claude` for
-the advisor and the narratives), is still derived but **disabled, with the reason** — which `status`
+the narratives), is still derived but **disabled, with the reason** — which `status`
 shows and which is healthy. "Default" means what `config.example.json` ships.
 
 **Supervision and notification**
@@ -55,7 +55,7 @@ shows and which is healthy. "Default" means what `config.example.json` ships.
 | Job | Schedule (ET) | Runs | Default | Notes |
 |---|---|---|---|---|
 | `meic-paper` | every **60 s** | `-m cherrypick.meic.paper_loop --once` | on | cadence is `modules.meic.paper.tick_interval_seconds` |
-| `meic-regime-cuts` | daily **16:40**, trading days | `-m cherrypick.meic.regime_cuts --write` | on | the nightly regime-cuts artifact the console and the advisor read |
+| `meic-regime-cuts` | daily **16:40**, trading days | `-m cherrypick.meic.regime_cuts --write` | on | the nightly regime-cuts artifact the console reads |
 | `flies-paper` | **resident** `--interval 15`, 09:30–16:00, trading days | `-m cherrypick.flies.paper_loop --interval 15` | off (retired 2026-10-19; derived only while `modules.flies.enabled`) | supervised for death and for 120 s of log silence. 15 s ticks are a journaled measurement break (completion rates are not comparable across 2026-08-09) |
 | `flies-paper-offsession` | every 60 s **outside** 09:30–16:00 | `…flies.paper_loop --once` | off (retired 2026-10-19; derived only while `modules.flies.enabled`) | keeps 16:20 settlement, retry-until-settled and the hourly idle heartbeat |
 | `flies-regime-cuts` | daily **16:40**, trading days | `-m cherrypick.flies.cli regime-cuts --write` | off (retired 2026-10-19; derived only while `modules.flies.enabled`) | as MEIC's |
@@ -107,8 +107,6 @@ removed in v0.12.0; your own scheduled reports are the `external-<id>` jobs belo
 | `report-edition` / `-retry`, `report-charts` | daily 07:00 / 08:15, 17:15, trading days | `scripts/fetch_vendor_edition.py` | off | `market_report.collector`; needs both vendor keys set |
 | `external-<id>` (one per `external_reports` entry) | daily at the entry's `at_et` (default trading days only), 240 min catch-up | `run.py external-run <id>`, which runs the entry's own script under `~/.cherrypick` | none until listed | `external_reports` in config.json ([guide](guide/external-reports.md)); a refused entry (script outside the home, bad id or time) is listed off with the reason; the report lands in `data/external/<id>.json` |
 | `universe-measure` (at 11:00 and 14:00), `universe-daily`, `universe-watchlist` | daily 18:00, 18:30, trading days | `scripts/build_stock_universe.py` | off | `market_report.universe` / `universe_watchlist` |
-| `advisor-deep` | daily **17:00**, trading days | `scripts/advisor_checkpoint.py --slot deep` | off, needs `claude` | the post-close run, after `review-provisional`, on the strong model. It also ISSUES the next session's advice, even when the AI call failed. Catchup 300 min |
-| `advisor-<slot>` | as configured — **none by default** | `scripts/advisor_checkpoint.py --slot <s>` | off | optional light intraday checkpoints, declared in `advisor.checkpoints` |
 | `reconcile` | daily **16:30** | `run.py reconcile --scheduled` | off | worth turning on once anything trades live |
 | `manage-eval` | daily **10:00** (`manage.at`) and at each `manage.also_at` time, trading days | `run.py manage` | off (`manage.enabled`) | the read-only snapshot of the real account and its evaluation, for Live → positions and Live → portfolio; posts the trades needing action |
 | `manage-eval-sunday` | Sundays **18:15** (`manage.sunday_at`), after the futures open | `run.py manage` | follows `manage.enabled` (`sunday_at: null` turns it off alone) | the same run once a week, so Monday's list is read the night before; equity and option quotes are still Friday's |
@@ -159,17 +157,12 @@ still carrying overnight; the final pass closes that session out once earnings h
 re-runs reconciliation. Failures are WARNING, never CRITICAL — a bad pass costs a report, not a
 trade.
 
-**The AI advisor** is off by default twice over (`advisor.enabled`, and each module's own `advice`
-bounds) and needs the `claude` capability. Its deep run after the close builds a deterministic fact
-pack with `python -m cherrypick.advisor factpack`, pipes it to `claude -p` with every acting tool
-denied, and hands the reply back to the package to validate against the bounds each module declared.
-Admitted proposals run as paper A/B experiments — an `advised:<experiment>` arm beside its un-advised
-control — and the deep slot's final step re-issues tomorrow's advice artifact for every active
-experiment. That step runs **unconditionally**, after a timeout, a parse failure or a missing
-`claude`: an AI outage must never truncate an active A/B sample. Failures are WARNING, never
-CRITICAL, and name the manual re-run command. Nothing here can reach a live account. The console's
-Advisor page is the read surface. A model `kill` verdict is actioned on admission
-(`advisor.kill_on_verdict`); the console button is for stopping one the model has not.
+**The AI advisor** has no scheduled job. It runs on demand from an automation's Builder page
+(Suggest variants), which queues two research-queue rows: `scripts/advisor_variants.py` asks the
+model named by `advisor.deep_model` for up to five variants of that saved automation, with no tools,
+from a sealed brief that holds no figure; the backtest's `variant_replay.py` then replays and judges
+them. It needs the `claude` capability. A failed model call leaves the replay held, never run.
+Nothing here can reach a live account or change a saved automation.
 
 ## Inventory — daemons (not tasks)
 

@@ -247,7 +247,7 @@ paper's 60 s cadence) from a snapshot of BOTH its files, `meic.json` and `meic.r
 (`$MEIC_CONFIG` / `$MEIC_RISK_CONFIG` for the subprocess), and reads back through `core.ledgers`'
 `meic_ic` reader. A MEIC trial is keyed on the arm's params merged over the base with comments
 dropped, so an inherited base key that changes is a new trial for every arm, and a reworded note is
-none. Advised arms stay flies'. The fence
+none. The fence
 forbids importing any strategy module (`STRATEGY` in `test_fence.py`): everything is replayed by
 subprocess, and MEIC's import would also pull the broker in where the AST scan cannot see it.
 
@@ -555,13 +555,6 @@ the mechanism), and `variants holdout` reads its later sessions once by the grid
 grid's own code (`gridfiles.declare_item`, `holdout_item`). `read declared` lists a declared variant
 beside the ideas and settings. A held-out pass is a reason to try the variant in paper, saved as an
 automation and switched off, never a verdict.
-
-**The advisor's specs** (`run-advised`, `advised.py`): the advisor queues `backtest_spec` replies it
-admitted against flies' own advice bounds (off until `advisor.backtest_proposals`); this reads the
-queue by subprocess, turns each into a config-defined arm `advised:<name>-<id>` (the base arm's params
-with the overlay, the rule flies' paper loop uses, which flies' replay accepts), runs them over the
-DESIGN window only, and writes each result back. Each is a trial. Every run replays from its own
-snapshot of the flies config, kept beside its ledgers (`flies-config.json`).
 
 **The flow fetch** (`fetch-flow`, `flowfetch.py`; `research/flow-signal-plan.md` step 1): each stock's
 day of option prints with the quote at each, grouped into orders by `flow.py` (pure, and the same

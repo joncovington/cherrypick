@@ -68,11 +68,8 @@ export function HelpTab({ data }: { data: CurvePayload | undefined }) {
             </dd>
             <dt>advised:&lt;experiment name&gt;</dt>
             <dd>
-              One arm per advisor experiment, each carrying that experiment's admitted parameters frozen on each
-              row at entry and measured against the base arm its experiment names. Off by default. curve is a
-              structurally slow advisor target -- one position per arm at ~30-45 DTE with 50% takes closes maybe
-              2-4 trades a month -- so an early "underpowered" verdict here means "not enough data yet", never a
-              failure.
+              A past advisor experiment's book, kept as history: its own rows, never added into the arm it ran
+              beside. The advisor's experiment loop is retired, so no new one opens.
             </dd>
           </dl>
         </div>
@@ -87,8 +84,8 @@ export function HelpTab({ data }: { data: CurvePayload | undefined }) {
             about the flip rule.
           </p>
           <p>
-            <strong>near, hook and the advised arms are not.</strong> near is planned from its own 0.40-delta
-            strikes; hook's variable IS the entry condition, its own rare tick; an advised arm runs its own
+            <strong>near, hook and the past advised arms are not.</strong> near is planned from its own 0.40-delta
+            strikes; hook's variable IS the entry condition, its own rare tick; a past advised arm ran its own
             admitted params. Each holds a different set of fills by construction, so compare them by net per
             cycle, and never treat the arms as a fully paired grid.
           </p>

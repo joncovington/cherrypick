@@ -1,8 +1,4 @@
-"""Reading a model's reply: the JSON object in it, and nothing else.
-
-Shared by every path that admits a reply (the variants batch, and the paper-experiment loop's
-`proposals`), so the variants path depends on nothing of that loop.
-"""
+"""Reading a model's reply: the JSON object in it, and nothing else (the variants batch's admit)."""
 
 from __future__ import annotations
 

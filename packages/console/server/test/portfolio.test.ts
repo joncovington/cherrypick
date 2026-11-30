@@ -20,7 +20,7 @@ function fakeConfig(): ConsoleConfig {
       cherrypick: home, streamCacheDb: "", watchdogLast: "", orchestratorConfig, consoleData: "",
       meicDir: dir("meic"), fliesDir: dir("flies"), earningsDir: dir("earnings"), calendarsDir: dir("calendars"),
       pmccDir: dir("pmcc"), curveDir: dir("curve"), bwbDir: dir("bwb"), contangoDir: dir("contango"),
-      gexDir: "", reviewDir: "", manageDir: "", overviewDir: "", advisorDir: "", adviceDir: "", meicRiskConfig: "",
+      gexDir: "", reviewDir: "", manageDir: "", overviewDir: "", advisorDir: "", meicRiskConfig: "",
       fliesConfig: "", pmccConfigCandidates: [], calendarsConfigCandidates: [], curveConfigCandidates: [],
     },
   };  // fmt: skip

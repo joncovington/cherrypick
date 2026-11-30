@@ -62,13 +62,10 @@ them.** Each was journaled in `measurement_breaks`.
 A stop followed by mechanical re-entry is a costly re-strike of the long. The replay finds the stop
 mixed (research/pmcc-shield-study.md); it is kept because it is the design's own rule, and it is measured.
 
-**Advised twins are off.** `advised:<experiment name>` (paper) shadows **control only**, so the advisor has
-nothing to shadow until it is redesigned for the held-long arms: a position lasts ~10 months, and the
-advisor's verdicts count closed positions inside a 30-session window. The mechanism is in
-`packages/core/CLAUDE.md`, with params frozen at entry and restated through `management.effective_params`.
-`tv_managed_exit` is a no-op for a held-long position. The `advised:control` tag and the older
-`advised:keltner`/`advised:roll` tags still resolve for history. **Every twin is on the stream-request
-roster** (see Data source).
+**Past `advised:` rows are history.** The advisor's paper twins (`advised:control`, to 2026-10-05, and
+the older `advised:keltner`/`advised:roll`) keep their own arm, never pool into control, and read their
+own arm's config without their frozen `advice_params`. A config's leftover `advice` block is ignored.
+`tv_managed_exit` is set in an arm's block, and is a no-op for a held-long position.
 
 ## The held-long lifecycle
 
@@ -130,7 +127,7 @@ its live twin's rules:
 - `worksheet()` is not era-scoped.
 
 **Closed-only readers see the held-long arms late.** A shield position closes about ten months after
-entry, so the arm comparison's closed table, the review fact set and the advisor's history show
+entry, so the arm comparison's closed table and the review fact set show
 nothing from it for most of a year. Its evidence is marked to market:
 - `analytics.open_mtm`, on the console's "open, marked to market";
 - `analytics.weekly_by_arm`, the paired readout per symbol and ISO week ("weekly by arm");
@@ -200,8 +197,8 @@ cut below the deepest strike an arm needs makes its entries refuse for good, so 
 bound from the live chain rather than inheriting a number.
 
 **Rules for the widened window:**
-- **It is gated on whether ANY arm can still enter**, advised twins included, through
-  `paper_loop.session_books`: asking only about control starves a twin of deep strikes.
+- **It is gated on whether ANY arm can still enter**, through `paper_loop.session_books`: asking only
+  about control starves another arm of deep strikes.
 - **A paced arm asks only for the symbols it will reach.** A held-long arm with
   `entry_symbols_per_session` gets the widened window and the year-long expiry only on the symbols
   `paper_loop.paced_reach` predicts its walk enters today (the entry phase's own order, counter and
@@ -263,7 +260,7 @@ The config has no live gate; the suite's surfaces show pmcc as "no live path" (`
 | `src/cherrypick/pmcc/clock.py` | ET clock; control's expiration plan, the held-long plan (`leap_expiration`, `short_expiration`), session-close times. Pure. |
 | `src/cherrypick/pmcc/engine.py` | arm roster and rules, leg selection (band long, ATM or delta short), worksheet math, settlement decomposition, fee stack and per-leg allocation. Pure. |
 | `src/cherrypick/pmcc/provider.py` | read-only cache snapshots, the listing, the one-sided deep window; refuses rather than guesses. |
-| `src/cherrypick/pmcc/management.py` | control verdict (or advised tv exit), the held-long verdict, execution gates, exposure flag. Pure. |
+| `src/cherrypick/pmcc/management.py` | control verdict (or an arm's tv exit), the held-long verdict, execution gates, exposure flag. Pure. |
 | `src/cherrypick/pmcc/book.py` | decisions → ledger rows: entries, closes, rolls, short sales and buybacks, settlement, disposal. |
 | `src/cherrypick/pmcc/paper_loop.py` | mark, manage, enter, dispose, settle at the bell; journals the shield boundary. |
 | `src/cherrypick/pmcc/analytics.py` | the one read-only query layer (`headline`, `excursions`, `exposure`, re-exports the tracker). |
@@ -288,8 +285,8 @@ symbol added later joins on its `symbol_from` date.
 - **Deterministic decision path**: `engine.py` and `management.py` are pure over pre-fetched data.
 - Declared settlement only (`settlement_style`); a symbol declared as neither is refused.
 - **Orchestrator coupling — don't change silently:**
-  - the paper DB path (`~/.cherrypick/data/pmcc/paper_trades.db`, also load-bearing for review and
-    the advisor fact pack) and its `pmcc` schema, read through `cherrypick.core.ledgers`;
+  - the paper DB path (`~/.cherrypick/data/pmcc/paper_trades.db`, also load-bearing for review) and
+    its `pmcc` schema, read through `cherrypick.core.ledgers`;
   - the trade notifier, which pings entries, notable short trades (early rolls, buybacks; never the
     routine Friday roll), each settled short leg, and closes.
 - **The console's `/pmcc` page mirrors `analytics.py` in TypeScript.** `test/pmcc-mirror.test.ts`

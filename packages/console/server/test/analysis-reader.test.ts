@@ -44,7 +44,6 @@ function fakeConfig(dataEpochDate: string | null): ConsoleConfig {
       manageDir: "",
       overviewDir: "",
       advisorDir: "",
-      adviceDir: "",
       meicRiskConfig: "",
       fliesConfig: "",
       pmccConfigCandidates: [],

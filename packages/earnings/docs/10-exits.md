@@ -148,13 +148,6 @@ only ever turn a *hold* into a *close*, never the reverse.
    winner that turns loser on its second morning is not closed as `pead_loser`; it runs to its stop,
    target or the session cap.
 
-   **The twin.** `close_losers_first_morning` is also an advice param, named
-   `<strategy>.close_losers_first_morning` and bounded like any other (`{"choices": [false]}`). It is
-   stamped on the twin's row at entry and `management.effective_config` routes it into
-   `management.<strategy>`, so a twin of an experiment named `pead-gate-off` is opened beside every
-   overnight control entry with identical legs, credit and costs and carries a first-morning loser
-   that its control closes. It applies to the four overnight strategies only.
-
 ### Execution gates
 
 A close decided by the rules above is not necessarily taken on that tick. Each of these records the

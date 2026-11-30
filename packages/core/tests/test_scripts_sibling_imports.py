@@ -1,9 +1,9 @@
-"""A script that takes a name from a sibling script (`from advisor_checkpoint import TOOL_FENCE`,
+"""A script that takes a name from a sibling script (`from _common import tool_fence`,
 `_common.run_json`) finds it there.
 
 Scripts are not packages and most have no test that imports them, so moving a helper between two of
 them broke a third silently once: `flies_intraday_agent.py` imported `CREATE_NO_WINDOW` from the
-checkpoint script after it had moved to `_common.py` (#1548). Read from source, so nothing runs.
+advisor's old checkpoint script after it had moved to `_common.py` (#1548). Read from source, so nothing runs.
 """
 
 from __future__ import annotations

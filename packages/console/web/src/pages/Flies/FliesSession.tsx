@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { LiveFliesPayload, TradingMode } from "@console/shared";
 import { useAttempts } from "../../components/Attempts";
-import { useAdvisorModule, STATUS_LABEL } from "../../components/advisor/AdvisorSlide";
 import { Bullet } from "../../components/grid/Bullet";
 import { DivergingBars } from "../../components/grid/DivergingBars";
 import { Card } from "../../components/DataTable";
@@ -196,7 +195,6 @@ export function FliesSession({
   const today = a?.today;
   const session = today?.tradeDate ?? null;
   const range = useOpeningRange(session);
-  const advisor = useAdvisorModule("flies");
   const live = useLiveSession(session);
 
   const armRows = attempts.data?.arms ?? [];
@@ -218,25 +216,6 @@ export function FliesSession({
   const peak = today?.dailyPeakRisk ?? null;
   const openRisk = today !== undefined && today.open > 0 ? Math.abs(today.maxPossibleLoss) : null;
 
-  // Advice in force: the advisor's own enactment rows for this session, one per experiment. Names
-  // and params come off the experiment records; nothing here judges whether the advice helped.
-  const adv = advisor.data;
-  const experiments = [...(adv?.active ?? []), ...(adv?.queued ?? []), ...(adv?.concluded ?? [])];
-  const cells = (adv?.sessions ?? []).filter((c) => c.session === session);
-  const applied = cells.filter((c) => c.status === "enacted" || c.status === "carried");
-  const adviceFoot =
-    adv === undefined
-      ? "—"
-      : cells.length === 0
-        ? "no advice recorded for this session"
-        : cells
-            .map((c) => {
-              const e = experiments.find((x) => x.id === c.experimentId);
-              const params = e === undefined ? "" : Object.entries(e.params).map(([k, v]) => `${k} ${String(v)}`).join(", ");
-              const label = STATUS_LABEL[c.status] ?? c.status;
-              return `${e?.name ?? c.experimentId ?? "—"}${params !== "" ? ` (${params})` : ""}: ${label}`;
-            })
-            .join(" · ");
 
   // The live pilot on this session. `arm` is the pilot's CURRENT arm record, so it only speaks for
   // this session when its date is this session's.
@@ -319,23 +298,6 @@ export function FliesSession({
                 : "no settled book on this session"
               : `${settle.source ?? "source not recorded"}${settle.at !== null ? ` · written ${settle.at.slice(11, 16)}` : ""}`
           }
-        />
-
-        <FliesTile
-          title="advice in force"
-          value={adv === undefined ? null : cells.length === 0 ? "none" : `${String(applied.length)} of ${String(cells.length)}`}
-          tone="dim"
-          to="/flies/advisor"
-          toLabel="advisor"
-          help={{
-            title: "Advice in force",
-            body: (
-              <HelpSection title="What is counted">
-                <p>Experiments whose advice the loop applied on this session, of those the advisor issued.</p>
-              </HelpSection>
-            ),
-          }}
-          foot={adviceFoot}
         />
 
         <FliesTile

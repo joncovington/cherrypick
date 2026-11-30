@@ -6,7 +6,6 @@ import { MODULE_ORDER, type ModuleId } from "../src/lightbox/moduleOrder";
 import { navSlideIds } from "../src/lightbox/navGroups";
 import { SECTIONS } from "../src/pages/Config/fieldMeta";
 import { LIVE_ACCOUNT_WIDE } from "../src/lib/visibility";
-import { slides as advisor } from "../src/lightbox/manifests/AdvisorLightbox";
 import { slides as backtest } from "../src/lightbox/manifests/BacktestLightbox";
 import { slides as charts } from "../src/lightbox/manifests/ChartsLightbox";
 import { slides as compare } from "../src/lightbox/manifests/CompareLightbox";
@@ -34,7 +33,6 @@ import { slides as system } from "../src/lightbox/manifests/SystemLightbox";
 const MANIFESTS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "lightbox", "manifests");
 
 const EXPORTED: Partial<Record<ModuleId, readonly { id: string }[]>> = {
-  advisor,
   backtest,
   charts,
   compare,

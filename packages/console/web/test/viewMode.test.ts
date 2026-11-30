@@ -16,9 +16,9 @@ function unknownSimpleIds(decls: Record<string, ModuleNavDecl>): string[] {
 describe("the suite pages each view lists", () => {
   const to = (links: Array<{ to: string }>) => links.map((l) => l.to);
 
-  it("simple leaves Compare, Advisor and System off the rail; detail lists them", () => {
+  it("simple leaves Compare, Backtest and System off the rail; detail lists them", () => {
     expect(to(suiteLinksFor(SUITE_LINKS, "simple", null))).not.toEqual(expect.arrayContaining(["/compare"]));
-    for (const hidden of ["/compare", "/advisor", "/system"]) {
+    for (const hidden of ["/compare", "/backtest", "/system"]) {
       expect(to(suiteLinksFor(SUITE_LINKS, "simple", null))).not.toContain(hidden);
       expect(to(suiteLinksFor(SUITE_LINKS, "detail", null))).toContain(hidden);
     }

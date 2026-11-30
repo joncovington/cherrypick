@@ -62,9 +62,7 @@ def _assignments(conn, pid):
 
 
 def test_both_legs_assigned_pay_the_settlement_event_once_each(conn):
-    opened = book.enter_position(
-        conn, _plan(), {}, "control", entry_session="2026-09-17", advice_params=None, regime=None
-    )
+    opened = book.enter_position(conn, _plan(), {}, "control", entry_session="2026-09-17", regime=None)
     pid = opened["position_id"]
     entry_fees = conn.execute("SELECT fees FROM curve_positions WHERE position_id = ?", (pid,)).fetchone()[0]
 

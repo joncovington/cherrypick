@@ -702,7 +702,7 @@ def regime_cuts(
     `replay_windows` entry-window choices) as the base arm would have fared under it. A flies-only
     key like the outcome distributions. It exists because miss-stop-90 was proposed from latency
     quantiles while the replay its own bound note asks for said 90 minutes would have cost $1,097
-    over the era: the advisor reads only the pack, and the replay was not in it.
+    over the era, and the replay was not where the proposal was read.
 
     Read-only over the ledger. `breaks` and `generated_at` are injectable so a test can pin the
     document byte for byte; the CLI passes neither."""
@@ -1694,12 +1694,7 @@ def live_vs_paper(live_conn, paper_conn, arm: str = "control") -> dict:
     what the two ledgers record, not a bug here.
 
     The console mirrors this rule in TypeScript (`flies-live-vs-paper-mirror.test.ts` pins it,
-    rounding included). `packages/advisor`'s fact pack does NOT: its `flies_live` block is today's
-    counts on each side, with no rate, gap or abort rule, tagged as its own
-    (`advisor.flies_live_today/v1`). Until the 2026-10-15 boundary it carried this function's tag,
-    `flies.analytics.live_vs_paper/v1`, which claimed a parity it never had; the advisor's
-    `test_factpack` now fails if it claims this shape without this shape's keys. This remains the
-    one place a live-vs-paper number is *reported* from.
+    rounding included). This is the one place a live-vs-paper number is *reported* from.
 
     Voided rows (`void_reason` set) are out on both sides and out of the session list, as on every
     other read surface: they keep `status = 'settled'`, so `status != 'cancelled'` alone counted the

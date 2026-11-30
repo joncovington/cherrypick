@@ -155,12 +155,10 @@ def entry_possible(conn, symbol: str, arms: list[str], max_positions: int, reach
     window is subscribed at all, so a window that disagreed with the entry gate would either starve
     a reachable entry or keep paying for an unreachable one.
 
-    **`arms` must include the advised twin, and did not until 2026-08-27.** `engine.ARMS` holds
-    the BASE arms only, so this asked "can control still enter?" while `advised:control` is a real
-    arm with its own slot and its own entry. Control filled XSP on 2026-08-24, the gate went False,
-    the widened window was dropped — and the advised twin, still looking, recorded **658
-    `no_deep_itm_long` refusals across the whole of 08-25 and 08-26** before a lucky re-centre let
-    it in on the 27th. An A/B whose two arms cannot enter the same days is not an A/B.
+    **`arms` must be the entry phase's own roster** (`paper_loop.session_books`). On 2026-08-24
+    control filled XSP while a second arm was still looking; a narrower list sent the gate False,
+    the widened window was dropped, and that arm recorded **658 `no_deep_itm_long` refusals across
+    08-25 and 08-26** before a lucky re-centre let it in on the 27th.
     """
     return any(
         db.open_position_for(conn, symbol, b) is None

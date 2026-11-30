@@ -2,7 +2,7 @@
 
 The suite's one web surface: one app over every module's read models — the Live page, the eleven
 trading modules (MEIC, earnings, calendars, contango, weeklyput, ladder, automations, and the retired flies, bwb, PMCC and curve, which ship off by default), GEX,
-Charts, Screeners, Compare, Backtest and System — plus the advisor and the reports. Every module
+Charts, Screeners, Compare, Backtest and System — plus the reports. Every module
 remains a producer this package reads; it touches none of their code. The dashboards it replaced
 survive only at the `pre-console-only` tag, so **no path here touches an order** —
 `dry-run-only.test.ts` pins `postOrderDryRun` to the scope probe alone and scans every reader.
@@ -241,9 +241,8 @@ alone):
   - **A module's `changes` tab reads `core.changes`** (`/api/changes/:module`, `readers/changes.ts`,
     the shared `components/changes/ChangesSlide.tsx`): every change under test with core's reading;
     for automations the backtest's declared items go to core as `--declares`, a licensed one left out
-    while `backtestResultsOn` is false. MEIC, calendars and contango pass `pairs={false}` to the
-    shared performance slide, which then points to the tab instead of drawing the advised pairs.
-    MEIC also passes `armCards={false}`: its arms are compared in its own arm comparison table,
+    while `backtestResultsOn` is false. MEIC passes `armCards={false}` to the shared performance
+    slide: its arms are compared in its own arm comparison table,
     whose `vs control` column is that module's changes rows by arm tag.
   - **A MEIC arm's page** (`/meic/arm/<name>`, framed as the arms tab, `pages/Meic/MeicArmPage.tsx`)
     composes MEIC's own tabs with the arm fixed (changes slice, `PerformanceSlide`, attempts, costs,
@@ -375,18 +374,11 @@ alone):
     while a MEIC live account is not flat and settled. Writes are gated like the orchestrator's settings server
     (loopback Host, CSRF, JSON content type), deliberately **not** on the broker credential scope — a
     config file is not the broker.
-- **The Advisor page's two buttons are the second bounded exception, and hold no logic either.** Kill
-  an experiment and dismiss a proposal POST to `routes/advisorOps.ts`, which runs `python -m
-  cherrypick.advisor <verb>` via `services/advisorBridge.ts`; the lifecycle lives in Python, and
-  scheduled runs and the browser use the same door. Both only make the advisor do LESS — there is
-  deliberately no way to start, tune or enact anything from the browser. The rest of the page reads
-  `data/advisor/advisor.db` (read-only) and the artifacts, and **computes no verdicts**: they come from
-  `packages/advisor` via ledger-readers → `group_by_tag` → `qualify_readings`. "Did the loop apply
-  this artifact" is one of those verdicts, read from the `enactment` table, never recomputed here (a
-  reject-all artifact beside a baseline decision IS enacted). No rows on an older store renders as
-  "not scored yet"; only a dropped artifact gets a warning chip. The apply banner compares like with
-  like — what is queued for the next session, and whether THIS session's artifact landed — with the
-  failure count on the collapsed head; keep the signal on the head.
+- **The advisor's old experiment loop is retired, and the console has no Advisor page.** Its
+  `advised:*` books stay in the module ledgers as history and nothing reads them as running: the arm
+  guide lists one as a book the config does not hold (`readers/experimentGuide.ts`, `isAdvisedTag`),
+  and earnings' per-strategy figures keep leaving the twins out (`earnings-verdict.test.ts`). `/advisor`
+  and its old deep links redirect home. The advisor's one surface is the Builder's Variants panel.
 - **The ladder's Live mode (the header's Paper/Live selector, paper by default) reads the live path and nothing else.** It shows `live_loop --status` through
   `services/ladderLiveBridge.ts` (the gates, mode, arm, halt flag, held submissions and the last tick's
   checks are the module's own; no gate is re-derived) and `live_trades.db` through `readers/ladderLive.ts`
@@ -468,9 +460,7 @@ alone):
 ## Pages and tables
 
 - **Before changing a page,** read its section in [docs/pages.md](docs/pages.md): the shell grid
-  and rail, view modes, each module's tabs and slides, advised-book resolution
-  (`readers/experimentIndex.ts` is the one place an advised tag is resolved), and the book-review
-  surfaces.
+  and rail, view modes, each module's tabs and slides, and the book-review surfaces.
 - **Before changing a trade or history table,** read [docs/tables.md](docs/tables.md). Money is
   derived on the server, never in a component. Each module on the trade table standard has a
   trade-standard test shown to fail. A server-paged table sorts on the server, never in the browser.

@@ -348,7 +348,7 @@ export function ContangoPerformance({ data, metrics }: { data: ContangoPayload |
             <p className="integrity-warn">{metrics.error}</p>
           </Card>
         </Section>
-        <PerformanceSlide module="contango" pairs={false} armCards={false} />
+        <PerformanceSlide module="contango" armCards={false} />
       </div>
     );
   }
@@ -407,7 +407,7 @@ export function ContangoPerformance({ data, metrics }: { data: ContangoPayload |
         <StressTable series={named} windows={windows} kind="nav" />
       </Card>
       </Section>
-      <PerformanceSlide module="contango" pairs={false} armCards={false} />
+      <PerformanceSlide module="contango" armCards={false} />
     </div>
   );
 }

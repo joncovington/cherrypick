@@ -6,12 +6,11 @@ import type { ReactElement } from "react";
 import { DailyRiskTiles, dailyRiskFlag, dailyRiskNote, type DailyRisk } from "../src/components/performance/DailyRiskTiles";
 import { MeicPerformanceTab } from "../src/pages/Meic/MeicPerformanceTab";
 import { Gauge } from "../src/components/summary/kit";
-import { PairTable } from "../src/pages/Advisor/AdvisorPage";
 
 /**
  * The views left on the old layout after the shared tabs (2026-11-07): the daily risk ratios say what
  * they are behind the ?, MEIC's own performance view asks its questions with the trends in a lightbox,
- * a gauge's right tick stays inside the drawing, and the advisor's verdict table keeps an arm on one line.
+ * a gauge's right tick stays inside the drawing.
  */
 
 const text = (el: ReactElement) => renderToString(el).replace(/<!--\s*-->/g, "");
@@ -95,11 +94,3 @@ describe("a gauge", () => {
   });
 });
 
-describe("the advisor's verdict table", () => {
-  it("keeps an arm's name on one line and lets the table scroll", () => {
-    const pair = { advisedTag: "advised:abc", baseTag: "control", advised: null, base: null, delta: {}, qualification: {}, underpowered: true } as never;
-    const out = text(<PairTable pairs={[pair]} />);
-    expect(out).toContain('class="table-scroll"');
-    expect(out).not.toContain("data-table-labelled");
-  });
-});

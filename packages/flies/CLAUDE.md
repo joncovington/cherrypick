@@ -11,7 +11,7 @@ With the module off no paper or live session runs and the supervisor schedules n
 Backtest research still reads the ledgers. The honesty rules and guardrails below govern any read of its
 numbers and any change to its live path.
 
-The file layout, read side, data source, arms, the advised arm and band placement are in
+The file layout, read side, data source, arms and band placement are in
 [docs/reference.md](docs/reference.md); the live path is [docs/live.md](docs/live.md); the intraday agent is
 [docs/intraday-agent.md](docs/intraday-agent.md). Each rule below keeps the number that set it (the 20-point
 trend band, the stale-GEX limits, `min_floor_dollars`). Before changing a parameter, remember the number is

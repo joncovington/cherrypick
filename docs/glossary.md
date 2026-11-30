@@ -75,9 +75,6 @@ the verdicts decide which arms a module carries. They are tracked in
 [edge-hypotheses-plan.md](../research/edge-hypotheses-plan.md) (each declaration) and the register on your machine,
 `data/research/hypotheses.json` under the home (each status and verdict).
 
-**Advised twin** — An arm the optional AI advisor proposes (`advised:<base>`), run in paper beside its
-control and judged by the same qualification gate as any other arm. It never touches a live loop.
-
 **Shield arms** — PMCC's arms (`shield`, `shield_hold`, `shield_guard`): a deep-in-the-money long call held
 for about a year against a weekly short call. PMCC is retired and off by default.
 
@@ -98,6 +95,11 @@ stale streamer is the failure mode the watchdog guards against.
 
 **Variance testing** — Running many one-parameter-apart arms in parallel against the same market
 snapshots to measure which entry rules add edge. The suite's distinguishing capability.
+
+**Variant** — A change to one saved automation that the AI advisor proposes from the Builder (Suggest
+variants), replayed beside the automation and judged by the settings grid's rules. A hypothesis, never a
+change: a pass is a reason to save it as an automation and paper-test it. Older books also hold
+`advised:<name>` rows from the retired advisor loop, kept as history and read by nothing.
 
 **Watchdog** — The scheduled reliability check that verifies data is flowing in-session, restarts a
 stalled feed, and notifies on stalls — stdlib + OS shell only, no network/AI.

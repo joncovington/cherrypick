@@ -52,7 +52,6 @@ function fakeConfig(dataEpochDate: string | null): ConsoleConfig {
       manageDir: "",
       overviewDir: "",
       advisorDir: "",
-      adviceDir: "",
       meicRiskConfig: "",
       fliesConfig: "",
       pmccConfigCandidates: [],
@@ -219,7 +218,6 @@ describe("readModulePerformance", () => {
     expect(seen).toEqual(["paper_trades.db", "live_trades.db", "meic_trades.db", "earnings_trades.db"]);
     const live = await readModulePerformance(config, "flies", "ALL", "live");
     expect(live.mode).toBe("live");
-    expect(live.pairs).toEqual([]); // advised books are paper-only
   });
 
   it("mode='live' on a module with no live book refuses, rather than reading paper", async () => {

@@ -96,31 +96,13 @@ to late 2024. Small/mid-caps with only monthlies may legitimately fail the front
   by hand through `/paper-trading-start`) is a standalone analysis tool that records to the paper
   ledger and places nothing.
 
-## The advised twin (paper only, off by default)
+## Past advised twins
 
-Mechanism in `packages/core/CLAUDE.md`. Earnings runs seven strategies, so the tag carries the
-strategy — `advised:<experiment name>:<strategy>` — opened beside that strategy's strat_test entry
-with identical legs, credit, quantity and modelled costs: paired, with management params the only
-difference. **One twin per experiment per strategy**: `advice.twins_for` returns one per
-experiment touching the strategy (via `cherrypick.core.advice.advised_books`), each with its own tag
-(`advised_tag`), `experiment_id`, and an `order_id` carrying the experiment slug so twins cannot
-collide. A decision file naming no experiment still opens the legacy `advised:strat_test:<strategy>`;
-`managed_book` accepts both (`advice.strategy_of` takes the last segment). `experiment_id` stamping
-follows `stamp_for`: the tag names the experiment and the stamp is carried per twin.
-
-- **Dotted param names, `"<strategy>.<param>"`** — exit thresholds are read from
-  `strategies.<name>`; `advice.py` splits on the first dot, and an undeclared strategy is refused by
-  the bounds check.
-- **Params are frozen ON THE ROW at entry** (`trades.advice_params`), not in `entry_context` (which
-  means entry-time *market* conditions). An in-memory overlay would silently stop governing exits
-  tomorrow.
-- **One choke point: `management.effective_config(trade, config)`**, from `management.evaluate` and
-  `run_closes`; a control row gets its config back unchanged. So when advice stops, open twins keep
-  being managed under their own params — **but only if the loop SEES them**: `paper_loop.managed_book`
-  must strip `advice.ADVISED_PREFIX` before asking whether a book is strat_test. Guard:
-  `test_an_advised_twin_is_managed_beside_its_control`.
-- **v1 bounds are management/exit params only.** Entry screens, tiering and sizing change *which*
-  trades open, which a twin cannot express; they stay propose-only for a human.
+Rows tagged `advised:<experiment name>:<strategy>` (and the older `advised:strat_test:<strategy>`)
+came from the advisor's paper experiments, which are gone (none was open when they went). They are
+history: each keeps its own arm and `trades.advice_params`, never pools into strat_test, and the loop
+no longer manages or opens one (`paper_loop.managed_book` answers strat_test books alone). A row's
+`advice_params` no longer reaches management, and a config's leftover `advice` block is ignored.
 
 ## Orchestrator & shared core
 
@@ -171,7 +153,7 @@ access through `db.py` / `db_paper.py`, which apply idempotent `ALTER TABLE ADD 
   conditions for regime slicing. `entry_iv`/`exit_iv`: average live IV across the Sell-to-Open legs,
   for `strategy_metrics.iv_crush()`. Lifecycle fields: `status` (`open`/`closed`/`stranded`, written
   in the same statement as `closed_at`), `exit_reason`, `hold_days` (TRADING sessions), excursions,
-  `advice_params`. Quotes for the slippage study (NULL before 2026-11-05, never backfilled):
+  `advice_params` (history only). Quotes for the slippage study (NULL before 2026-11-05, never backfilled):
   each `legs_json` leg carries `entry_bid`/`entry_ask` (+ source and age), and `exit_legs_json` holds
   the quote each traded-out leg was closed from.
 - `trade_legs` — per-leg rows, only for strategies passing `legs` (`double_calendar` today).

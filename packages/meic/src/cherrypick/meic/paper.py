@@ -513,10 +513,8 @@ def _profile_widths_for_symbol(params: dict, symbol: str) -> list | None:
     falling back to `DEFAULT`), or None when it declares none — in which case the historical
     behavior applies (consider every scanned candidate width).
 
-    `wing_width_points` — a single scalar — wins over the per-symbol dict when present. It exists
-    for the advisor: `core.advice` bounds can express a number or a choice, never a dict of lists,
-    so without a scalar seam the width question would be unaskable as an advisor experiment. A
-    scalar pins ONE width, which is also what a width experiment means."""
+    `wing_width_points` — a single scalar — wins over the per-symbol dict when present: it pins ONE
+    width."""
     wp = params.get("wing_width_points")
     if wp is not None:
         return [int(wp)]
@@ -1475,7 +1473,6 @@ def synthetic_entry_fill(
         # schedule itself (its per-leg commission cap makes it not simply N x one contract).
         "fees": chosen["open_fee"] if quantity == 1 else open_fees(snapshot["symbol"], quantity),
         "arm": profile_name,
-        "experiment_id": params.get("experiment_id"),
         "execution_mode": execution_mode,
         "iv_rank_source": snapshot.get("iv_rank_source", "native"),
         "created_at": now,
@@ -2183,15 +2180,10 @@ def process_symbol(
     db_path: str,
     execution_mode: str,
     profiles_filter=None,
-    extra_profiles=None,
     evaluate_entries: bool = True,
 ) -> dict:
     """Run all four profiles' mark-to-market/exit + entry evaluation for one symbol against
     one already-fetched snapshot. Returns a per-profile action summary for logging.
-
-    `extra_profiles` are synthetic, caller-built profile defs evaluated alongside the registry
-    -- the advised shadow book (paper_loop._advice_profiles) rides this seam. Merged after the
-    registry so a synthetic name is never silently shadowed by a registry entry.
 
     `evaluate_entries=False` runs the exit half only: no entry is evaluated and no entry_attempts
     row is written. For `paper_loop.settle_overdue`, a settlement pass after the session, whose
@@ -2199,8 +2191,6 @@ def process_symbol(
     record a refusal per arm ("iv_rank_below_floor") for a tick that never happened."""
     base_config = load_base_config()
     all_profiles = load_profiles()
-    if extra_profiles:
-        all_profiles = {**all_profiles, **extra_profiles}
     names = profiles_filter or all_profile_names(all_profiles)
     symbol = snapshot["symbol"]
     is_cash = _is_cash_settled(symbol, base_config)

@@ -36,13 +36,15 @@ These are the only outside connections it makes.
   ```
 
   Treat a Discord channel as public unless you know who is in it. See [discord.md](discord.md).
-- **Claude Code, for the advisor and the written narratives.** These are off by default and need the
-  Claude Code command-line tool on your machine (`python packages/orchestrator/run.py capabilities` shows
-  whether it was found). When you switch one on, the suite hands Claude Code a summary of the day's
-  numbers (the day's results, not your credentials, which it cannot reach) and takes the written reply
-  back. That request goes to Anthropic under your own Claude Code account and its terms. The morning
-  narrative may also look things up on the web for the economic calendar. The advisor and narratives only
-  ever propose or write words: they cannot place an order.
+- **Claude Code, for the advisor's variants and the written narratives.** These need the Claude Code
+  command-line tool on your machine (`python packages/orchestrator/run.py capabilities` shows whether it
+  was found). The narratives are off by default; when you switch one on, the suite hands Claude Code a
+  summary of the day's numbers (the day's results, not your credentials, which it cannot reach) and
+  takes the written reply back. The advisor's variants run only when you press Suggest variants in the
+  Builder, and hand Claude Code that one automation's settings and what was tried on it, never a figure
+  from any run. Those requests go to Anthropic under your own Claude Code account and its terms. The
+  morning narrative may also look things up on the web for the economic calendar. The advisor and
+  narratives only ever propose or write words: they cannot place an order.
 - **GitHub issues, from the end-of-day review.** If you set `review.file_issues` in `~/.cherrypick/config.json`, and
   the `gh` command is installed and signed in, the review files its recommendations as issues on the
   repository `gh` points at. It is off by default.

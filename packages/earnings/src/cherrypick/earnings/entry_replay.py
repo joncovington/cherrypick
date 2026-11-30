@@ -1,7 +1,7 @@
 """Score a proposed entry screen against what the recorded scans actually saw.
 
 Read-side entry replay (`docs/screening-criteria.md`, "Replaying a screen"), modelled on calendars'
-`exit_policies.py`. The advisor's twin cannot express an entry-side change — a looser screen produces a position the control does not
+`exit_policies.py`. A paired forward book cannot express an entry-side change — a looser screen produces a position the control does not
 hold, so nothing pairs — which is why entry screening moves to the read side: a wide control plus a
 replay that scores proposed screens over recorded outcomes.
 

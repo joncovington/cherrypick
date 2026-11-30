@@ -50,12 +50,12 @@ export default function App() {
             `?automation=` links follow it there. */}
         <Route path="builder" element={<MovedTo to="/automations/builder" />} />
         <Route path="builder/:slide" element={<MovedTo to="/automations/builder" />} />
-        {/* Champions & challengers was REMOVED 2026-08-20 — judging whether an arm earned
-            anything belongs to the advisor's experiments now. Redirected rather than left to the
-            generic 404, which tells the reader their build is stale and to reload: true for a
-            missing route, actively misleading for a deliberately removed one. */}
-        <Route path="champions" element={<Navigate to="/advisor" replace />} />
-        {/* Every trading module AND the suite-level surfaces (GEX, Live, Reports, Advisor,
+        {/* Pages removed on purpose (Champions & challengers, the Advisor page of the retired
+            experiment loop) redirect home rather than reach the generic 404, which tells the reader
+            their build is stale and to reload: true for a missing route, misleading for a removed one. */}
+        <Route path="champions" element={<Navigate to="/" replace />} />
+        <Route path="advisor/*" element={<Navigate to="/" replace />} />
+        {/* Every trading module AND the suite-level surfaces (GEX, Live, Reports,
             Config) live under these two routes, each a rail and a content pane inside the shell
             (`ModuleRoute`, `registry.ts`). An unknown name 404s. */}
         {/* One report of External reports (data-driven tab, `ExternalReportsPage`): the frame is Reports / external. */}

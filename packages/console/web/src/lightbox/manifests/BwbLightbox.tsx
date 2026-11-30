@@ -17,7 +17,6 @@ import { BwbLiveGapSlide } from "../../pages/Bwb/LiveGapSlide";
 import { BwbVolSlide } from "../../pages/Bwb/VolSlide";
 import { PerformanceSlide } from "../../components/performance/PerformanceSlide";
 import { AnalysisSlide } from "../../components/analysis/AnalysisSlide";
-import { AdvisorSlide } from "../../components/advisor/AdvisorSlide";
 import { ModuleFrame } from "../ModuleFrame";
 import { BWB_SLIDES, type BwbSlideId } from "../navGroups";
 import type { SlideDef } from "../types";
@@ -31,7 +30,7 @@ const BWB_LABEL = Object.fromEntries(BWB_SLIDES.map((s) => [s.id, s.label])) as 
  * module frame since 2026-09-25: a left rail of pages, and nothing on the surface opens an overlay.
  *
  * Paper by default, with the live pilot's book behind the page's paper/live toggle: every slide
- * that reads a ledger follows it. The advisor slide stays paper -- advised books exist only there.
+ * that reads a ledger follows it.
  */
 export function BwbLightbox({ slide }: { slide: string }) {
   const [mode, setMode] = useMode();
@@ -98,7 +97,6 @@ export function BwbLightbox({ slide }: { slide: string }) {
     { id: "livegap", label: BWB_LABEL.livegap, render: () => <BwbLiveGapSlide /> },
     { id: "performance", label: BWB_LABEL.performance, render: () => <PerformanceSlide module="bwb" mode={mode} /> },
     { id: "analysis", label: BWB_LABEL.analysis, render: () => <AnalysisSlide module="bwb" mode={mode} /> },
-    { id: "advisor", label: BWB_LABEL.advisor, render: () => <AdvisorSlide module="bwb" /> },
     {
       id: "positions",
       label: BWB_LABEL.positions,

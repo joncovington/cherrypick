@@ -381,21 +381,12 @@ def test_regime_cuts_carries_gate_replay_only_when_asked(conn):
     assert g["entry_windows"]["10:00-11:00"]["kept"] == 0  # the fixture's entries are at 12:00
 
 
-def test_gate_replay_scope_reads_the_config_own_bound():
-    """The window choices come off the advice bound itself -- no second list to drift."""
+def test_gate_replay_scope_never_reads_a_leftover_advice_block():
+    """The window choices came off the advisor's bound, which went with its experiment loop: a
+    config's leftover `advice` block is ignored, never read."""
     from cherrypick.flies import cli as flies_cli
 
     choices = [[["10:00", "14:30"]], [["10:00", "11:00"], ["13:00", "14:30"]]]
-    cfg = {"advice": {"base_arm": "control", "bounds": {"entry_windows": {"choices": choices}}}}
-    assert flies_cli._gate_replay_scope(cfg) == {"replay_arm": "control", "replay_windows": choices}
+    cfg = {"advice": {"base_arm": "path", "bounds": {"entry_windows": {"choices": choices}}}}
+    assert flies_cli._gate_replay_scope(cfg) == {"replay_arm": "control", "replay_windows": []}
     assert flies_cli._gate_replay_scope({}) == {"replay_arm": "control", "replay_windows": []}
-
-
-def test_the_shipped_entry_windows_bound_includes_control_own_window():
-    """The bound must offer the base's own value, or the advisor could never run the lever as a
-    no-op twin and every choice would change two things at once."""
-    import pathlib
-
-    cfg = json.loads((pathlib.Path(__file__).parents[1] / "config.example.json").read_text(encoding="utf-8"))
-    choices = cfg["advice"]["bounds"]["entry_windows"]["choices"]
-    assert cfg["arms"]["control"]["entry_windows"] in choices

@@ -59,7 +59,7 @@ POLICIES = {
 # The stop_trigger_ratio sweep (2026-08-15, advisor creative proposal #12). Same "net" basis the
 # real per-side stop uses -- a side's cost against the WHOLE IC's net credit -- so a grid point is
 # the deployed mechanism at a different number, not a different mechanism. Brackets the deployed
-# 0.95 in both directions, matching the advice bounds meic already declares for this parameter.
+# 0.95 in both directions.
 GRID_RATIOS = (0.85, 0.90, 0.95, 1.00, 1.05, 1.10, 1.15, 1.20, 1.25)
 
 

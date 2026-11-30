@@ -50,8 +50,8 @@ console's **Config** page, or `modules.<name>.enabled` in `~/.cherrypick/config.
 - **Morning overview** — a pre-open fact pack with a mechanical GREEN/YELLOW/RED phase.
 - **End-of-day review** — one deterministic fact set per session across every module.
 - **Technicals** — the market report's end-of-day store and technical engines. Needs Dolt.
-- **The advisor** — paper A/B experiments proposed by an AI model and judged against the same control.
-  Needs Claude Code, and is off by default.
+- **The advisor** — variants of one saved automation proposed by an AI model from its rules alone,
+  then replayed and judged by the backtest. Runs only when you ask, from the Builder. Needs Claude Code.
 - **The console** — the web page at <http://127.0.0.1:5070> where you look at all of it.
 
 By default everything runs in **paper mode**: simulated fills, none of your money. Live trading is off
@@ -73,8 +73,8 @@ everywhere; see [Paper and live modes](#paper-and-live-modes).
 - **[Dolt](https://github.com/dolthub/dolt)** — a free database that serves the historical earnings,
   options and stock data the **Earnings** module and the **Technicals** report read. Several GB to
   download. Without it, those two are switched off and hidden.
-- **[Claude Code](https://docs.claude.com/en/docs/claude-code)** — needed only for the AI advisor and
-  the written end-of-day and morning narratives. Without it, those are switched off and hidden.
+- **[Claude Code](https://docs.claude.com/en/docs/claude-code)** — needed only for the AI advisor's variants
+  and the written end-of-day and morning narratives. Without it, those are switched off and hidden.
 
 The installer detects both and records what it found as **capabilities** in your config; run
 `python run.py capabilities` any time to see the current answer.
@@ -182,7 +182,7 @@ calendars' `path`, curve's `noflip` and `near`) that run unless a config sets th
 the arm registry is read
 from `$MEIC_RISK_CONFIG` if set, else `~/.cherrypick/config/meic.risk.json`, else the shipped
 control-only `packages/meic/config.risk.example.json` — copy the example into your home and add arms
-there. The advisor, when you enable it, adds its own `advised:<experiment>` arms beside the control.
+there.
 
 Read the outcomes two ways. `report` shows **gross P&L** (did the entry select good setups?) beside
 **net** (did it survive commissions and slippage?), because at small size costs can turn a real entry
