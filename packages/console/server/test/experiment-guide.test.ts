@@ -171,7 +171,7 @@ describe("running versus finished", () => {
     closePooledDbs();
     for (const name of ["advised:control", "advised:iron"]) {
       const e = armOf(name);
-      expect(e).toMatchObject({ enabled: false, retired: false, removed: true });
+      expect(e).toMatchObject({ enabled: false, retired: true, removed: false });
       expect(e.summary).toContain("advisor's old experiment loop");
       expect(e.derived).toEqual([]);
     }
@@ -277,7 +277,7 @@ describe("MEIC risk profiles", () => {
   it("a past advisor book is history beside the dropped profiles, never a running profile", () => {
     for (const name of ["advised:open", "advised:control"]) {
       const e = guide().entries.find((x) => x.name === name)!;
-      expect(e).toMatchObject({ enabled: false, retired: false, removed: true });
+      expect(e).toMatchObject({ enabled: false, retired: true, removed: false });
       expect(e.summary).toContain("advisor's old experiment loop");
     }
   });

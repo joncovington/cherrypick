@@ -193,12 +193,14 @@ function removedEntries(seen: Map<string, LedgerRow>, known: Set<string>): Exper
   const out: ExperimentGuideEntry[] = [];
   for (const [name, row] of seen) {
     if (known.has(name)) continue;
+    // A past advised book was never in the config, so it is retired history, not a config arm gone missing.
+    const advised = isAdvisedTag(name);
     out.push({
       name,
       enabled: false,
-      retired: false,
-      removed: true,
-      summary: isAdvisedTag(name) ? ADVISED_SUMMARY : null,
+      retired: advised,
+      removed: !advised,
+      summary: advised ? ADVISED_SUMMARY : null,
       since: null,
       retiredOn: null,
       notes: [],

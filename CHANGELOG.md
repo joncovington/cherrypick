@@ -24,7 +24,9 @@ beyond the latest release.
   carries the old `advisor.*` keys, or a module config with its old `advice` block, loads as before
   and the keys are ignored; delete them if you like. The advisor's variants of a saved automation
   (Suggest variants in the Builder) are unchanged, and `advisor.deep_model` still names their model.
-  Nothing to do.
+  **Before you upgrade, close any open `advised:` position**: after this release no module manages
+  one, so an advised position still open would stay open. MEIC's settle step names any it finds as
+  `unknown_arms`.
 - **The Builder says why a replay parted from its run.** A settings grid or a variant batch replays
   the automation as its run stored it, and where that did not give the run's trades again, the
   result now records the sessions that differ and which are half days. When they are all half days,
