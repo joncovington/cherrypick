@@ -18,6 +18,7 @@ that core code never forces a network dependency at import time.
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -25,6 +26,26 @@ from .credentials import CLIENT_SECRET, REFRESH_TOKEN, CredentialError, Credenti
 
 # A factory turns (client_secret, refresh_token, is_test) into a broker session object.
 SessionFactory = Callable[[str, str, bool], Any]
+
+#: The scope every session asks the token endpoint for. The OAuth refresh grant narrows the minted
+#: access token to the scopes the request names, and the tastytrade SDK's own `refresh` names none
+#: -- the broker then issues a READ-ONLY token, and every order (a dry run included) is refused
+#: `403 Token has insufficient scopes`. Asking for `read trade` is what lets the suite's one
+#: submission seam place an order; a read-only refresh token refuses it and falls back below.
+TRADE_SCOPE = "read trade"
+
+
+def _token_request_body(client_secret: str, refresh_token: str, scope: str | None = None) -> dict[str, str]:
+    """The `/oauth/token` refresh body, with its scope when one is asked for. Pulled out so the
+    scope the session requests is a pure, testable value rather than a line inside an SDK copy."""
+    body = {
+        "grant_type": "refresh_token",
+        "client_secret": client_secret,
+        "refresh_token": refresh_token,
+    }
+    if scope:
+        body["scope"] = scope
+    return body
 
 
 def user_agent() -> str:
@@ -55,9 +76,48 @@ def brand_session(session: Any) -> Any:
 
 
 def _default_session_factory(client_secret: str, refresh_token: str, is_test: bool) -> Any:
-    from tastytrade import Session  # imported lazily so core imports without the broker SDK
+    # Imported lazily so core imports without the broker SDK.
+    from tastytrade import Session
+    from tastytrade.utils import validate_response
 
-    return brand_session(Session(client_secret, refresh_token, is_test=is_test))
+    class _TradeScopedSession(Session):
+        """The SDK's session, refreshing with the trade scope the SDK itself never asks for.
+
+        Same lock, same one client, same token fields as `Session.refresh`; only the scope differs.
+        A refresh token that is genuinely read-only refuses the trade scope (a 4xx on the token
+        call), so the plain SDK body is retried -- read-only modules keep working and only a
+        trade-capable grant mints a token the order endpoints accept.
+        """
+
+        async def refresh(self, force: bool = False) -> None:
+            if not force and time.time() < self.session_expiration - 60:
+                return
+            async with self._lock:
+                if not force and time.time() < self.session_expiration - 60:
+                    return
+                request = self._client.build_request(
+                    "POST",
+                    "/oauth/token",
+                    json=_token_request_body(self.provider_secret, self.refresh_token, TRADE_SCOPE),
+                )
+                # Don't send the Authorization header for this request (the SDK's own rule).
+                request.headers.pop("Authorization", None)
+                response = await self._client.send(request)
+                if response.status_code >= 400:
+                    request = self._client.build_request(
+                        "POST",
+                        "/oauth/token",
+                        json=_token_request_body(self.provider_secret, self.refresh_token),
+                    )
+                    request.headers.pop("Authorization", None)
+                    response = await self._client.send(request)
+                validate_response(response)
+                data = response.json()
+                self.session_token = data["access_token"]
+                self.session_expiration = time.time() + data.get("expires_in", 900)
+                self._client.headers.update({"Authorization": f"Bearer {self.session_token}"})
+
+    return brand_session(_TradeScopedSession(client_secret, refresh_token, is_test=is_test))
 
 
 class SessionManager:

@@ -1,5 +1,6 @@
 """Tests for cherrypick.core.auth.session.SessionManager (injected factory, no broker/network)."""
 
+import asyncio
 import threading
 
 import pytest
@@ -119,3 +120,83 @@ def test_the_default_factory_brands_the_token_client_with_product_slash_version(
     assert out._client.headers["Accept"] == "application/json"  # nothing else touched
     # a session with no HTTP client (a test double) is returned untouched, not rejected
     assert session_mod.brand_session({"stub": True}) == {"stub": True}
+
+
+# --------------------------------------------------------------------------- trade scope (2026-11-30)
+class _Response:
+    def __init__(self, status_code, payload):
+        self.status_code = status_code
+        self._payload = payload
+
+    def json(self):
+        return self._payload
+
+
+class _Request:
+    def __init__(self):
+        self.headers = {"Authorization": "Bearer old"}
+
+
+class _Client:
+    """Records each `/oauth/token` body and replays prepared responses."""
+
+    def __init__(self, responses):
+        self.bodies = []
+        self.headers = {}
+        self._responses = list(responses)
+
+    def build_request(self, method, url, json):
+        self.bodies.append(json)
+        return _Request()
+
+    async def send(self, request):
+        return self._responses.pop(0)
+
+
+class _Lock:
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+def _session_with(client):
+    pytest.importorskip("tastytrade")
+    from cherrypick.core.auth import session as session_mod
+
+    session = session_mod._default_session_factory("cs-value", "rt-value", False)
+    session._client = client
+    session._lock = _Lock()
+    return session
+
+
+def test_the_default_session_asks_for_the_trade_scope():
+    """The SDK's refresh names no scope, so the broker mints a read-only token and refuses every
+    order 403. Shown to fail: drop `TRADE_SCOPE` from the refresh body and the first body has no
+    `scope` key."""
+    client = _Client([_Response(200, {"access_token": "trade-token", "expires_in": 900})])
+    session = _session_with(client)
+
+    asyncio.run(session.refresh(force=True))
+
+    assert client.bodies[0]["scope"] == "read trade"
+    assert session.session_token == "trade-token"
+
+
+def test_a_read_only_grant_falls_back_to_the_plain_refresh():
+    """A refresh token that cannot mint trade scope must still read: the scoped call's 4xx is
+    retried without a scope, so read-only modules keep working."""
+    client = _Client(
+        [
+            _Response(403, {"error": {"message": "insufficient scopes"}}),
+            _Response(200, {"access_token": "read-token", "expires_in": 900}),
+        ]
+    )
+    session = _session_with(client)
+
+    asyncio.run(session.refresh(force=True))
+
+    assert client.bodies[0]["scope"] == "read trade"
+    assert "scope" not in client.bodies[1]
+    assert session.session_token == "read-token"
