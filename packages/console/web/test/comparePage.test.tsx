@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
-import type { CompareDoc, ComparePayload } from "@console/shared";
+import type { ArmRiskRow, ArmsRiskResult, CompareDoc, ComparePayload } from "@console/shared";
 
 /**
  * The Compare page, rendered with the loaded document (the hook is mocked, as in
@@ -29,6 +29,40 @@ let payload: ComparePayload = { ok: true, scope: "era", data: DOC as unknown as 
 vi.mock("../src/pages/Compare/useCompare", () => ({
   useCompare: () => ({ data: payload, isLoading: false, isError: false }),
 }));
+
+/** One arm's risk reading (core.analysis, `GET /api/analysis`), as the server picks it. */
+function riskRow(over: Partial<ArmRiskRow>): ArmRiskRow {
+  return {
+    module: "flies", tag: "control",
+    window: { scope: "arm_era", start: "2026-08-21", break: null, reason: "the module's latest book-wide break" },
+    trades: 40, sessions: 12, net: -1500, peakRisk: 2162.85, netOverLargestPeak: -0.6935, maxDrawdown: 3379.47,
+    drawdownOverPeak: 1.5625, stressBlocks: null, stressWithheld: "12 sessions, fewer than 20", withoutTop10: -6000,
+    top10SignFlips: true, currentRun: { kind: "loss", length: 3 }, breakevenMultiple: null, ...over,
+  };  // fmt: skip
+}
+
+let risk: { data: ArmsRiskResult | undefined; isError: boolean } = {
+  data: {
+    mode: "paper",
+    rows: [
+      riskRow({}),
+      riskRow({ tag: "debit-first-up", peakRisk: 777.5 }),
+      // An advised arm split by experiment: the one compare pairs with joins, the other does not.
+      riskRow({ module: "curve", tag: "advised:short-delta-nearer-money@exp-2026-09-24-curve-1", peakRisk: 88.25 }),
+      riskRow({ tag: "advised:miss-stop-90@exp-2026-09-24-flies-1", peakRisk: 98.5 }),
+      riskRow({ tag: "advised:miss-stop-90@exp-2026-09-01-flies-1", peakRisk: 99.5 }),
+      riskRow({ module: "meic", tag: "live", peakRisk: 4321 }),
+    ],
+    failures: [{ module: "pmcc", error: "cannot read the ledger" }],
+  },
+  isError: false,
+};
+
+vi.mock("../src/lib/api", async (orig) => ({
+  ...(await orig<typeof import("../src/lib/api")>()),
+  useArmsRisk: () => risk,
+}));
+vi.mock("../src/lib/useFeatures", () => ({ useFeatures: () => undefined }));
 
 const { ComparePage } = await import("../src/pages/Compare/ComparePage");
 const { histogramBins } = await import("../src/pages/Compare/NetHistogram");
@@ -196,12 +230,73 @@ describe("a short row, the rest in the expanded line", () => {
 
   it("keeps the money together in the row and every other statistic in the open arm's line", () => {
     const shut = render("/compare");
-    expect(rowHeaders(shut)).toEqual(["arm", "trades", "gross", "costs", "net", "per_risk", "vs_sessions", "vs_mean", "vs_t"]);
+    expect(rowHeaders(shut)).toEqual(["arm", "trades", "gross", "costs", "net", "per_risk", "vs_sessions", "vs_mean", "vs_t", "risk_from", "risk_peak"]);
     expect(Object.keys(cells("flies", "control")).sort()).toEqual(
-      ["trades", "gross", "costs", "net", "per_risk", "vs_sessions", "vs_mean", "vs_t", "control", "sessions", "win", "dd", "mean", "per_entry", "more", "vs_per_entry", "vs_per_risk", "vs_p", "vs_more", "vs_unpaired"].sort(),
+      ["trades", "gross", "costs", "net", "per_risk", "vs_sessions", "vs_mean", "vs_t", "control", "sessions", "win", "dd", "mean", "per_entry", "more", "vs_per_entry", "vs_per_risk", "vs_p", "vs_more", "vs_unpaired",
+       "risk_from", "risk_peak", "risk_net_peak", "risk_dd_peak", "risk_blocks", "risk_top10", "risk_run", "risk_breakeven"].sort(),
     );
     // Shut, an arm's statistics beyond the row are not in the markup at all.
     expect(section(shut, "flies")).not.toContain('data-col="dd"');
+  });
+});
+
+describe("the risk columns (#994)", () => {
+  it("joins each arm's own risk reading, its window stated beside it", () => {
+    const c = cells("flies", "control");
+    expect(c["risk_from"]).toContain("2026-08-21");
+    expect(c["risk_from"]).toContain("12 sessions");
+    expect(c["risk_peak"]).toContain("$2162.85");
+    expect(cells("flies", "debit-first-up")["risk_peak"]).toContain("$777.50");
+    expect(c["risk_dd_peak"]).toContain("-$3379.47");
+  });
+
+  it("matches an advised arm to the experiment compare pairs with, and to nothing when the reading splits it", () => {
+    expect(cells("curve", "advised:short-delta-nearer-money")["risk_peak"]).toContain("$88.25");
+    const split = cells("flies", "advised:miss-stop-90");
+    expect(split["risk_peak"]).not.toContain("$9");
+    expect(split["risk_peak"]).toContain("—");
+  });
+
+  it("never joins an advised arm to another experiment's risk group", () => {
+    const saved = risk;
+    const rows = saved.data!.rows.map((r) =>
+      r.module === "curve" ? { ...r, tag: "advised:short-delta-nearer-money@exp-2026-08-01-curve-9" } : r,
+    );
+    risk = { data: { ...saved.data!, rows }, isError: false };
+    try {
+      expect(cells("curve", "advised:short-delta-nearer-money")["risk_peak"]).toContain("—");
+    } finally {
+      risk = saved;
+    }
+  });
+
+  it("leaves an arm with no risk row a dash, never $0.00", () => {
+    const c = cells("flies", "range-high");
+    for (const id of ["risk_from", "risk_peak", "risk_top10", "risk_breakeven"]) expect(c[id], id).toContain("—");
+    expect(c["risk_peak"]).not.toContain("$0.00");
+  });
+
+  it("names a module whose risk read failed, in its own section", () => {
+    expect(section(render("/compare"), "pmcc")).toContain("could not be read — cannot read the ledger");
+  });
+
+  it("keeps the comparison when the risk read fails, and says so", () => {
+    const saved = risk;
+    risk = { data: undefined, isError: true };
+    try {
+      const html = render("/compare");
+      expect(armOrder(html, "flies").length).toBe(5);
+      expect(html).toContain("The risk reading could not be read");
+    } finally {
+      risk = saved;
+    }
+  });
+
+  it("shows the live arms' risk alone in live mode, without the paired comparison", () => {
+    const html = render("/compare?mode=live");
+    expect(html).toContain("live arm has no control to pair with");
+    expect(html).toContain("$4321.00");
+    expect(html).not.toContain("data-module=");
   });
 });
 

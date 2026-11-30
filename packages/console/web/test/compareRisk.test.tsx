@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import type { ArmRiskRow, ArmsRiskResult } from "@console/shared";
-import { RiskTable } from "../src/pages/Compare/RiskTab";
+import { RiskTable } from "../src/pages/Compare/RiskTable";
 
 const text = (node: React.ReactElement) => renderToString(<MemoryRouter>{node}</MemoryRouter>).replace(/<!--\s*-->/g, "");
 
@@ -26,7 +26,7 @@ const data: ArmsRiskResult = {
   failures: [{ module: "curve", error: "cannot read" }],
 };
 
-describe("the Compare risk table", () => {
+describe("the arms tab's live risk table", () => {
   it("shows every visible arm, each with its window, and a drawdown as the loss it is", () => {
     const html = text(<RiskTable data={data} visible={() => true} />);
     expect(html).toContain("2026-10-05");

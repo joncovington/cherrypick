@@ -1,20 +1,13 @@
 import type { ArmRiskRow, ArmsRiskResult } from "@console/shared";
 import { Link } from "react-router-dom";
-import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
-import { Section } from "../../components/Section";
-import { Card, SortTh, sortRows, useSort } from "../../components/DataTable";
+import { SortTh, sortRows, useSort } from "../../components/DataTable";
 import { fmtMoney, fmtNum, fmtFrac } from "../../lib/format";
-import { useArmsRisk } from "../../lib/api";
-import { useMode } from "../../lib/useMode";
-import { useFeatures } from "../../lib/useFeatures";
-import { isModuleVisible } from "../../lib/visibility";
 
 /**
- * Compare's risk tab: every arm in the suite on one table, each over its own window, with the
- * shape of its result beside the dollars -- the figures each module's analysis tab already shows
- * (core.analysis), picked server-side and never computed here. The arms tab beside it is the
- * paired comparison with control; this is the risk each arm carried and how much of its result
- * survives without its best trades, which that comparison does not say.
+ * Every live arm's risk on one table, each over its own window: the arms tab in live mode (#994).
+ * The figures each module's analysis tab shows (core.analysis), picked server-side and never
+ * computed here. A live arm has no control to pair with, so this is all the arms tab says of live;
+ * in paper the same figures are the arms table's risk columns (`compareColumns.riskColumns`).
  *
  * Tone comes only from a number's sign. A drawdown is shown as the loss it is. A null is an em dash.
  */
@@ -102,11 +95,7 @@ export function RiskTable({ data, visible }: { data: ArmsRiskResult; visible: (m
                 <td title={r.stressWithheld ?? undefined}>{fmtMoney(loss(r.stressBlocks))}</td>
                 <td className={tone(r.withoutTop10)}>
                   {fmtMoney(r.withoutTop10)}
-                  {r.top10SignFlips && (
-                    <span className="chip chip-warn" style={{ marginLeft: 6, fontSize: 9 }}>
-                      sign flips
-                    </span>
-                  )}
+                  {r.top10SignFlips && <div className="muted cmp-sub">sign flips</div>}
                 </td>
                 <td>{run(r)}</td>
                 <td>{r.breakevenMultiple === null ? "—" : `${fmtNum(r.breakevenMultiple, 1)}×`}</td>
@@ -116,39 +105,5 @@ export function RiskTable({ data, visible }: { data: ArmsRiskResult; visible: (m
         </table>
       </div>
     </>
-  );
-}
-
-const RISK_HELP: CardHelpContent = {
-  title: "Reading the risk table",
-  body: (
-    <HelpSection title="Where the figures come from">
-      <p>
-        Each arm is read over its own window ("era" where its module's breaks name it, else the suite window). Peak risk is the most it had
-        at risk at once. Blocks 95th is the drawdown with its sessions reordered in blocks of five, a dash under 20 sessions. Slippage
-        breakeven is the multiple of the modelled slippage at which the net reaches zero, a dash where it is not positive. A module's
-        analysis tab has the detail.
-      </p>
-    </HelpSection>
-  ),
-};
-
-export function RiskTab() {
-  const [mode] = useMode();
-  const { data, isLoading, isError, dataUpdatedAt } = useArmsRisk(mode);
-  const features = useFeatures();
-  const visible = (module: string) => (features === undefined ? true : isModuleVisible(module, features));
-  return (
-    <div className="pf-layout">
-      <Section concept="risk" question="How much risk did each arm carry?">
-        <Card title="every arm's risk" updatedAt={dataUpdatedAt} isError={isError} help={RISK_HELP}>
-          {isLoading || data === undefined ? (
-            <span className="skeleton skeleton-text" style={{ width: "50%" }} />
-          ) : (
-            <RiskTable data={data} visible={visible} />
-          )}
-        </Card>
-      </Section>
-    </div>
   );
 }

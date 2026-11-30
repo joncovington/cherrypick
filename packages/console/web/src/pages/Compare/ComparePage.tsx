@@ -1,8 +1,14 @@
 import { Fragment } from "react";
 import { useSearchParams } from "react-router-dom";
-import type { CompareArm, CompareBreak, CompareDoc, CompareModule, CompareScope } from "@console/shared";
+import type { ArmsRiskResult, CompareArm, CompareBreak, CompareDoc, CompareModule, CompareScope } from "@console/shared";
 import { sortRows, type SortDir, type SortState } from "../../components/DataTable";
-import { compareColumns, type CompareColumn } from "./compareColumns";
+import { useArmsRisk } from "../../lib/api";
+import { useMode } from "../../lib/useMode";
+import { useFeatures } from "../../lib/useFeatures";
+import { isModuleVisible } from "../../lib/visibility";
+import { compareColumns, type CompareColumn, type JoinedArm } from "./compareColumns";
+import { riskFailure, riskFor } from "./joinRisk";
+import { RiskTable } from "./RiskTable";
 import { NetHistogram } from "./NetHistogram";
 import { useCompare } from "./useCompare";
 
@@ -15,6 +21,11 @@ import { useCompare } from "./useCompare";
  *
  * **No verdicts.** The bridge labels nothing better or worse and neither does this page: no
  * significance colours, no pass/fail chips, no console-side thresholds. Tone is a number's sign.
+ *
+ * **Risk beside it** (#994): each arm's `core.analysis` reading (`GET /api/analysis`) joined on by
+ * `joinRisk.ts`, over that reading's own window, in its own column group. The two reads are
+ * separate, so a slow or failed risk read never blanks the comparison. In live mode the page is
+ * the live arms' risk alone (`RiskTable.tsx`): the paired comparison is paper only.
  */
 
 export function scopeFrom(v: string | null): CompareScope {
@@ -30,8 +41,8 @@ export function nextSort(key: string | null, dir: SortDir, clicked: string): { k
   return { key: null, dir: "desc" };
 }
 
-export function sortArms(arms: CompareArm[], key: string | null, dir: SortDir, columns: CompareColumn[]): CompareArm[] {
-  const accessors: Record<string, (a: CompareArm) => number | string | null> = { [ARM_COL]: (a) => a.arm };
+export function sortArms(arms: JoinedArm[], key: string | null, dir: SortDir, columns: CompareColumn[]): JoinedArm[] {
+  const accessors: Record<string, (a: JoinedArm) => number | string | null> = { [ARM_COL]: (a) => a.arm };
   for (const c of columns) if (c.sort !== undefined) accessors[c.id] = c.sort;
   const state: SortState = { key, dir, toggle: () => undefined };
   return sortRows(arms, state, accessors);
@@ -41,6 +52,10 @@ export function ComparePage() {
   const [params, setParams] = useSearchParams();
   const scope = scopeFrom(params.get("scope"));
   const { data, isLoading, isError } = useCompare(scope);
+  const [mode] = useMode();
+  const risk = useArmsRisk(mode);
+  const features = useFeatures();
+  const visible = (module: string) => (features === undefined ? true : isModuleVisible(module, features));
 
   const set = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
@@ -64,6 +79,30 @@ export function ComparePage() {
     </select>
   );
 
+  if (mode === "live") {
+    return (
+      <div className="cmp-page">
+        <section className="card cmp-method">
+          <p>
+            Live ledgers: each live arm's risk over its own window, from core.analysis. The paired comparison is paper only, since a
+            live arm has no control to pair with; the paper toggle shows it.
+          </p>
+        </section>
+        <section className="card">
+          {risk.data === undefined ? (
+            risk.isError ? (
+              <p className="muted">The console could not reach /api/analysis.</p>
+            ) : (
+              <span className="skeleton skeleton-text" style={{ width: "50%" }} />
+            )
+          ) : (
+            <RiskTable data={risk.data} visible={visible} />
+          )}
+        </section>
+      </div>
+    );
+  }
+
   let body;
   if (data === undefined) {
     body = isLoading ? (
@@ -86,6 +125,8 @@ export function ComparePage() {
     body = (
       <CompareBody
         doc={data.data}
+        risk={risk.data}
+        riskError={risk.isError}
         sortKey={sort}
         sortDir={dir}
         openArm={params.get("arm")}
@@ -108,6 +149,8 @@ export function ComparePage() {
 
 export function CompareBody({
   doc,
+  risk,
+  riskError = false,
   sortKey,
   sortDir,
   openArm,
@@ -115,6 +158,8 @@ export function CompareBody({
   onOpen,
 }: {
   doc: CompareDoc;
+  risk?: ArmsRiskResult;
+  riskError?: boolean;
   sortKey: string | null;
   sortDir: SortDir;
   openArm: string | null;
@@ -134,6 +179,13 @@ export function CompareBody({
           exclude zero if neither moved — not a forecast. Nothing here is labelled better or worse.
         </p>
         <p className="muted">{doc.costs_note}</p>
+        <p className="muted">
+          The risk columns are each arm's core.analysis reading over its own window ("read from"), not this scope: its era where its
+          module's breaks name one, else the suite window. Peak risk is the most it had at risk at once; blocks 95th is the drawdown
+          with its sessions reordered in blocks of five; slippage breakeven is the multiple of the modelled slippage at which its net
+          reaches zero. A module's analysis tab has the detail.
+          {riskError && risk === undefined && " The risk reading could not be read, so its columns are empty."}
+        </p>
       </section>
       {doc.modules.map((m) => (
         <ModuleSection
@@ -141,6 +193,7 @@ export function CompareBody({
           m={m}
           scope={doc.scope}
           session={doc.session}
+          risk={risk}
           columns={columns}
           sortKey={sortKey}
           sortDir={sortDir}
@@ -212,6 +265,33 @@ function EraBlock({ m, scope, session }: { m: CompareModule; scope: CompareScope
   );
 }
 
+/** One table of an open arm's figures, each header with its group named. */
+function LineTable({ columns, arm }: { columns: CompareColumn[]; arm: JoinedArm }) {
+  if (columns.length === 0) return null;
+  return (
+    <table className="data-table secondary-cells">
+      <thead>
+        <tr>
+          {columns.map((c) => (
+            <th key={c.id} title={c.title} className={c.num === true ? "num" : undefined}>
+              {c.group === "vs" ? `vs control: ${c.header}` : c.group === "risk" ? `risk: ${c.header}` : c.header}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          {columns.map((c) => (
+            <td key={c.id} className={c.num === true ? "num" : undefined} data-col={c.id}>
+              {c.render(arm)}
+            </td>
+          ))}
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
 function armLabel(a: CompareArm): string {
   if (a.start_reason === "arm_added") return `from ${a.start ?? "—"}, when the arm was added`;
   if (a.start_reason === "first_row") return `from its first row, ${a.start ?? "—"}`;
@@ -222,6 +302,7 @@ function ModuleSection({
   m,
   scope,
   session,
+  risk,
   columns,
   sortKey,
   sortDir,
@@ -232,6 +313,7 @@ function ModuleSection({
   m: CompareModule;
   scope: CompareScope;
   session: string;
+  risk: ArmsRiskResult | undefined;
   columns: CompareColumn[];
   sortKey: string | null;
   sortDir: SortDir;
@@ -240,10 +322,15 @@ function ModuleSection({
   onOpen: (id: string) => void;
 }) {
   const row = columns.filter((c) => c.secondary !== true);
-  const secondary = columns.filter((c) => c.secondary === true);
+  // The open line's figures in two tables, so the risk group never widens the comparison's.
+  const secondary = columns.filter((c) => c.secondary === true && c.group !== "risk");
+  const secondaryRisk = columns.filter((c) => c.secondary === true && c.group === "risk");
   const own = row.filter((c) => c.group === undefined);
   const vs = row.filter((c) => c.group === "vs");
-  const arms = sortArms(m.arms, sortKey, sortDir, columns);
+  const rk = row.filter((c) => c.group === "risk");
+  const joined: JoinedArm[] = m.arms.map((a) => ({ ...a, risk: riskFor(m.module, a, risk) }));
+  const arms = sortArms(joined, sortKey, sortDir, columns);
+  const failed = riskFailure(m.module, risk);
   const span = 1 + row.length;
 
   const th = (id: string, header: string, title: string, sortable: boolean, num: boolean) => {
@@ -280,6 +367,7 @@ function ModuleSection({
       ) : (
         <>
           <EraBlock m={m} scope={scope} session={session} />
+          {failed !== null && <p className="muted">The risk reading of {m.module} could not be read — {failed}</p>}
           {arms.length === 0 ? (
             <p className="muted">
               {scope === "era" && m.era?.start != null
@@ -294,6 +382,9 @@ function ModuleSection({
                     <th colSpan={1 + own.length} />
                     <th colSpan={vs.length} className="cmp-group" title="this arm against its control, over the sessions both closed">
                       vs control
+                    </th>
+                    <th colSpan={rk.length} className="cmp-group" title="core.analysis's reading of this arm, over its own window (read from), not this scope">
+                      risk, own window
                     </th>
                   </tr>
                   <tr>
@@ -331,26 +422,8 @@ function ModuleSection({
                         {open && (
                           <tr className="cmp-hist-row">
                             <td colSpan={span}>
-                              <table className="data-table secondary-cells">
-                                <thead>
-                                  <tr>
-                                    {secondary.map((c) => (
-                                      <th key={c.id} title={c.title} className={c.num === true ? "num" : undefined}>
-                                        {c.group === "vs" ? `vs control: ${c.header}` : c.header}
-                                      </th>
-                                    ))}
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  <tr>
-                                    {secondary.map((c) => (
-                                      <td key={c.id} className={c.num === true ? "num" : undefined} data-col={c.id}>
-                                        {c.render(a)}
-                                      </td>
-                                    ))}
-                                  </tr>
-                                </tbody>
-                              </table>
+                              <LineTable columns={secondary} arm={a} />
+                              <LineTable columns={secondaryRisk} arm={a} />
                               <div className="cmp-hist-head muted">
                                 {a.arm}: net per closed trade, {a.trades} trade{a.trades === 1 ? "" : "s"}
                                 {a.first !== null && a.last !== null ? `, ${a.first} to ${a.last}` : ""}. Bars are toned by which side of
