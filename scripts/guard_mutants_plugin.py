@@ -34,10 +34,6 @@ def _always_true(*_args, **_kwargs):
     return True
 
 
-def _whole_day(_session):
-    return float("-inf"), float("inf")
-
-
 def _all_window_events(_self, _window_key):
     from cherrypick.core.streamrequests import WINDOW_EVENTS
 
@@ -441,7 +437,6 @@ def _dispersion_moves_together():
 
 REPLACEMENTS = {
     "always_true": lambda: _always_true,
-    "whole_day": lambda: _whole_day,
     "never_a_leftover": lambda: 10**12,
     "all_window_events": lambda: _all_window_events,
     "devnull_stderr": lambda: _devnull_stderr,

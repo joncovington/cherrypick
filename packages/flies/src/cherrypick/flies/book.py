@@ -467,7 +467,6 @@ def process_snapshot(
     conn,
     arm: str,
     *,
-    experiment_id: str | None = None,
     selector_model: dict | None = None,
     selector_model_reason: str | None = None,
     now: datetime | None = None,
@@ -488,7 +487,6 @@ def process_snapshot(
             config,
             conn,
             arm,
-            experiment_id=experiment_id,
             selector_model=selector_model,
             selector_model_reason=selector_model_reason,
         )
@@ -500,7 +498,6 @@ def _process_snapshot(
     conn,
     arm: str,
     *,
-    experiment_id: str | None,
     selector_model: dict | None,
     selector_model_reason: str | None,
 ) -> dict:
@@ -599,7 +596,7 @@ def _process_snapshot(
             "book_id": book_id,
             "trade_date": trade_date,
             "arm": arm,
-            "experiment_id": experiment_id,
+            "experiment_id": None,  # history only: the advisor loop is retired
             "entry_mode": mode,
             "symbol": symbol,
             "kind": kind,

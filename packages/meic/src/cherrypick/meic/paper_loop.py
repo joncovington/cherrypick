@@ -619,6 +619,14 @@ def settle_overdue(cfg, *, now=None, db_path=None, close_fn=None) -> dict:
             if symbol not in cash:
                 left.append({**g, "positions": n, "reason": "physically_settled"})
                 continue
+            # A registry arm settles under its own def (a disabled one too: `enabled: false` stops
+            # entries, not the settlement of what it holds). Anything else cannot be evaluated, and
+            # is reported; a group of nothing else is reported without asking for a close.
+            unknown = [a for a in arms if a not in registry]
+            runnable = [a for a in arms if a not in unknown]
+            if not runnable:
+                left.append({**g, "positions": n, "reason": "still_open", "unknown_arms": unknown})
+                continue
             if (symbol, session) not in prints:
                 prints[(symbol, session)] = close_fn(symbol, session, today)
             price, source = prints[(symbol, session)]
@@ -638,11 +646,6 @@ def settle_overdue(cfg, *, now=None, db_path=None, close_fn=None) -> dict:
                     }
                 )
                 continue
-            # A registry arm settles under its own def (a disabled one too: `enabled: false` stops
-            # entries, not the settlement of what it holds). Anything else cannot be evaluated, and
-            # is reported.
-            unknown = [a for a in arms if a not in registry]
-            runnable = [a for a in arms if a not in unknown]
             snapshot = {
                 "symbol": symbol,
                 "date": session,
@@ -659,15 +662,14 @@ def settle_overdue(cfg, *, now=None, db_path=None, close_fn=None) -> dict:
             if paper.force_close_active(snapshot, cfg, True)[0]:
                 left.append({**g, "positions": n, "reason": "event_force_close_day"})
                 continue
-            if runnable:
-                with paper.pinned_clock(_at_et(session, sett)):
-                    paper.process_symbol(
-                        snapshot,
-                        db_path,
-                        "paper",
-                        profiles_filter=runnable,
-                        evaluate_entries=False,
-                    )
+            with paper.pinned_clock(_at_et(session, sett)):
+                paper.process_symbol(
+                    snapshot,
+                    db_path,
+                    "paper",
+                    profiles_filter=runnable,
+                    evaluate_entries=False,
+                )
             still = conn.execute(
                 "SELECT COUNT(*) FROM ic_trades WHERE status IN ('open', 'partial') AND trade_date = ? "
                 "AND symbol = ?",
@@ -1002,9 +1004,8 @@ def run_iteration(cfg, force=False):
         if price is None:
             summary[symbol] = {"error": "no price"}
             continue
-        all_profiles = profiles
-        widths = paper.union_widths_for_symbol(symbol, cfg, all_profiles)
-        extra_deltas = paper.union_short_deltas_for_symbol(symbol, cfg, all_profiles)
+        widths = paper.union_widths_for_symbol(symbol, cfg, profiles)
+        extra_deltas = paper.union_short_deltas_for_symbol(symbol, cfg, profiles)
         delta_targets = [delta_target] + [d for d in extra_deltas if abs(d - delta_target) > 1e-9]
         candidates, leg_quotes, cand_err = _build_candidates(
             symbol,
@@ -1048,7 +1049,7 @@ def run_iteration(cfg, force=False):
         # without a verified read (the arm waits -- it never fires on a guess), and an oracle
         # failure never takes the tick down. `now` is passed through so a pinned-clock run
         # reads the same verdicts a live session at that instant would.
-        if stabilization_gate.wanted(all_profiles):
+        if stabilization_gate.wanted(profiles):
             try:
                 snapshot["stabilization_verdicts"] = stabilization_gate.all_verdicts(symbol, today, now)
             except Exception as exc:  # noqa: BLE001 -- the oracle must not take the tick down

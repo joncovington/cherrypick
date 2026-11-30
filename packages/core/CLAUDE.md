@@ -40,8 +40,7 @@ is, what a trading day is, what "net" means. A helper only one package uses belo
 The advisor's paper-experiment loop, and the advice contract it wrote through, are retired (#1548).
 Its rows stay in each module's ledger as history: an `advised:<experiment>` arm with an
 `experiment_id`, never pooled into its base arm. The readers that keep them apart (`ledgers`,
-`compare`, `metrics`) still read both, and `config.BASE_ARM_KEYS` still names the base an old
-decision measured against.
+`compare`, `metrics`) still read both.
 
 ## Commands
 

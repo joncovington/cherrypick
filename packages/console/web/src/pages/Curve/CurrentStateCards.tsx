@@ -263,8 +263,8 @@ const ARMS_HELP: CardHelpContent = {
       <HelpSection title="near, hook and advised arms">
         <p>
           Their own entries, not paired with control. near sells a 0.40-delta short (from 2026-10-06) on its own plan. hook enters only on
-          the two-day-confirmed deep-backwardation spike, so idleness is its honest state. An advised:&lt;experiment&gt; arm runs its
-          admitted params beside the base it shadows. Compare them by net per cycle, never by summed net.
+          the two-day-confirmed deep-backwardation spike, so idleness is its honest state. A past advised:&lt;experiment&gt; arm ran its
+          admitted params beside the base it shadowed. Compare them by net per cycle, never by summed net.
         </p>
       </HelpSection>
     </>

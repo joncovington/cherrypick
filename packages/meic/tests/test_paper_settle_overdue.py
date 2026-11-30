@@ -241,9 +241,13 @@ def test_a_session_already_settled_at_another_print_is_not_split(ledger):
 
 def test_an_arm_no_profile_can_run_is_left_open_and_named(ledger):
     """A past `advised:` book has no profile since the advisor's experiment loop went: its rows are
-    reported, never settled under a guessed def."""
+    reported, never settled under a guessed def, and with nothing to settle no close is asked for."""
     _open_trade(ledger, "ADV", arm="advised:some-experiment")
-    out = paper_loop.settle_overdue(CFG, now=NEXT_MORNING, close_fn=_Closes())
+
+    def no_close(*_a):
+        raise AssertionError("a group with no registry arm asked for a close")
+
+    out = paper_loop.settle_overdue(CFG, now=NEXT_MORNING, close_fn=no_close)
     assert [(i["reason"], i["unknown_arms"]) for i in out["left"]] == [
         ("still_open", ["advised:some-experiment"])
     ]

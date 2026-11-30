@@ -77,14 +77,6 @@ def in_rth(when: datetime) -> bool:
     return RTH_OPEN_MINUTE <= minute_of_day(when) < RTH_CLOSE_MINUTE
 
 
-def rth_bounds(session: str) -> tuple[float, float]:
-    """Epoch seconds of 09:30 and 16:00 ET on an ISO `session` date, DST-correct."""
-    day = datetime.fromisoformat(session)
-    open_ = day.replace(hour=RTH_OPEN_MINUTE // 60, minute=RTH_OPEN_MINUTE % 60, tzinfo=ET)
-    close = day.replace(hour=RTH_CLOSE_MINUTE // 60, minute=RTH_CLOSE_MINUTE % 60, tzinfo=ET)
-    return open_.timestamp(), close.timestamp()
-
-
 def hhmm_to_min(value: str, default: int) -> int:
     """A config 'HH:MM' as minutes-of-day, falling back rather than crashing on junk."""
     try:

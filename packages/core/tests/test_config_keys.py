@@ -21,23 +21,27 @@ def _fresh_warnings():
     config._reset_warnings()
 
 
+# Any key with more than one accepted spelling, canonical first.
+SPELLINGS = ("base_arm", "base_profile", "base_book", "base_prefix")
+
+
 class TestFirstPresent:
     def test_takes_the_first_spelling_that_is_present(self):
-        assert config.first_present({"base_book": "control"}, *config.BASE_ARM_KEYS) == "control"
-        assert config.first_present({"base_arm": "wide"}, *config.BASE_ARM_KEYS) == "wide"
+        assert config.first_present({"base_book": "control"}, *SPELLINGS) == "control"
+        assert config.first_present({"base_arm": "wide"}, *SPELLINGS) == "wide"
 
     def test_prefers_the_canonical_spelling_when_a_config_carries_two(self):
         doc = {"base_book": "old", "base_arm": "new"}
-        assert config.first_present(doc, *config.BASE_ARM_KEYS) == "new"
+        assert config.first_present(doc, *SPELLINGS) == "new"
 
     def test_present_beats_truthy(self):
         # A config that says base_arm is "" has answered. Falling through to base_book would read
         # a different key than the operator wrote.
-        assert config.first_present({"base_arm": "", "base_book": "control"}, *config.BASE_ARM_KEYS) == ""
+        assert config.first_present({"base_arm": "", "base_book": "control"}, *SPELLINGS) == ""
 
     def test_missing_gives_the_default(self):
-        assert config.first_present({}, *config.BASE_ARM_KEYS, default="control") == "control"
-        assert config.first_present(None, *config.BASE_ARM_KEYS, default="control") == "control"
+        assert config.first_present({}, *SPELLINGS, default="control") == "control"
+        assert config.first_present(None, *SPELLINGS, default="control") == "control"
 
 
 class TestRegistry:

@@ -2180,14 +2180,10 @@ def process_symbol(
     db_path: str,
     execution_mode: str,
     profiles_filter=None,
-    extra_profiles=None,
     evaluate_entries: bool = True,
 ) -> dict:
     """Run all four profiles' mark-to-market/exit + entry evaluation for one symbol against
     one already-fetched snapshot. Returns a per-profile action summary for logging.
-
-    `extra_profiles` are caller-built profile defs evaluated alongside the registry, merged after
-    it so a caller's name is never silently shadowed by a registry entry.
 
     `evaluate_entries=False` runs the exit half only: no entry is evaluated and no entry_attempts
     row is written. For `paper_loop.settle_overdue`, a settlement pass after the session, whose
@@ -2195,8 +2191,6 @@ def process_symbol(
     record a refusal per arm ("iv_rank_below_floor") for a tick that never happened."""
     base_config = load_base_config()
     all_profiles = load_profiles()
-    if extra_profiles:
-        all_profiles = {**all_profiles, **extra_profiles}
     names = profiles_filter or all_profile_names(all_profiles)
     symbol = snapshot["symbol"]
     is_cash = _is_cash_settled(symbol, base_config)

@@ -196,7 +196,7 @@ def decision_check(
         mem = template.fresh(state)
         before = {r["position_id"]: r["kind"] for r in state}
         with clock.pinned(when):
-            book.process_snapshot(snap, cfg, mem, arm, experiment_id=None)
+            book.process_snapshot(snap, cfg, mem, arm)
         out = {"entries": [], "completed": [], "refusal": None}
         for r in mem.execute("SELECT position_id, kind, side, center, credit FROM fly_positions"):
             if r["position_id"] not in before:

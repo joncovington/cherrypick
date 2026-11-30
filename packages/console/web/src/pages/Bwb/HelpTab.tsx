@@ -53,9 +53,8 @@ export function HelpTab({ data: _data }: { data: BwbPayload | undefined }) {
               </dd>
               <dt>advised:&lt;experiment name&gt;</dt>
               <dd>
-                One arm per advisor experiment, each carrying that experiment's admitted parameters frozen on each
-                row at entry and measured against the base arm its experiment names. Several can run at once. Off
-                by default, and deliberately unbounded.
+                A past advisor experiment's book, kept as history: its own rows, never added into the arm it ran
+                beside. The advisor's experiment loop is retired, so no new one opens.
               </dd>
             </dl>
           </div>
