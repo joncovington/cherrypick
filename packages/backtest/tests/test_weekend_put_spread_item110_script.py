@@ -187,6 +187,17 @@ def test_coverage_never_lifts_a_fail():
     assert b["verdict"]["settle"] == "fail"
 
 
+def test_a_holdout_the_verdict_did_not_read_is_left_out_of_what_is_reported():
+    # Holm refuses settle (p 0.06), so its holdout is not read; buy-back passes and reads both parts.
+    b = m.holm_gate(_block(0.06, 0.01))
+    parts = m.read_parts(b)
+    assert parts == {"settle": {0}, "buyback_0935": {0, 1}}
+    rows = [{"date": "2024-12-27", "net": 1.0}, {"date": "2025-01-03", "net": 2.0}]
+    splits = m.RULE["splits"]
+    assert [r["date"] for r in m.only_read(rows, parts["settle"], splits)] == ["2024-12-27"]
+    assert len(m.only_read(rows, parts["buyback_0935"], splits)) == 2
+
+
 def test_a_long_leg_without_a_delta_is_skipped_not_a_crash():
     c = chain()
     c[(4960.0, "P")] = {**c[(4960.0, "P")], "delta": None}
