@@ -336,6 +336,9 @@ const CHECKS_HELP: CardHelpContent = {
 // --------------------------------------------------------------------------- supervisor
 
 const JOB_FILTERS = ["problems", "running", "all"] as const;
+/** The jobs table opens on the jobs that need attention (#994): about a hundred rows are otherwise
+ *  read to find the one or two that matter. Every job is one click away on the filter. */
+const JOB_FILTER_DEFAULT: (typeof JOB_FILTERS)[number] = "problems";
 
 function jobMatches(j: SupervisorJob, f: (typeof JOB_FILTERS)[number]): boolean {
   if (f === "all") return true;
@@ -356,13 +359,13 @@ function lastExit(j: SupervisorJob): ReactNode {
 export function SupervisorTab() {
   const { data, isError } = useSystemSupervisor();
   const problems = data?.jobs.filter((j) => jobMatches(j, "problems")).length ?? 0;
-  const [filter, setFilter] = useState<(typeof JOB_FILTERS)[number]>("all");
+  const [filter, setFilter] = useState<(typeof JOB_FILTERS)[number]>(JOB_FILTER_DEFAULT);
   const jobSort = useSort();
   const jobFilter = useFilterPanel({
     parts: [filter === "all" ? "every job" : filter === "running" ? "running jobs" : "jobs needing attention"],
     note: data === undefined ? null : `${String(data.jobs.filter((j) => jobMatches(j, filter)).length)} of ${String(data.jobs.length)}`,
-    changed: filter !== "all" ? 1 : 0,
-    reset: () => setFilter("all"),
+    changed: filter !== JOB_FILTER_DEFAULT ? 1 : 0,
+    reset: () => setFilter(JOB_FILTER_DEFAULT),
     children: (
       <FilterGroup title="show">
         <Toggle value={filter} options={JOB_FILTERS} onChange={setFilter} label="job filter" />
@@ -505,6 +508,17 @@ export function SupervisorTab() {
               </tr>
             </thead>
             <tbody>
+              {jobs.length === 0 && (
+                <tr>
+                  <td colSpan={9} className="muted">
+                    {data.jobs.length === 0
+                      ? "The supervisor's registry holds no job."
+                      : filter === "problems"
+                        ? `No job needs attention. All ${String(data.jobs.length)} are under "all" on the filter.`
+                        : "No job matches this filter."}
+                  </td>
+                </tr>
+              )}
               {jobs.map((j) => (
                 <tr key={j.id}>
                   <td>{j.id}</td>
