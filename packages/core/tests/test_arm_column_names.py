@@ -93,8 +93,7 @@ PROFILE_AS_COLUMN = re.compile(
 )
 COMMENT = re.compile(r"^\s*(#|//|\*|/\*)")
 # Files that query earnings tables and may name `profile` bare, with why.
-PROFILE_ALLOWED = {
-}
+PROFILE_ALLOWED = {}
 
 
 def _earnings_readers() -> list[Path]:
