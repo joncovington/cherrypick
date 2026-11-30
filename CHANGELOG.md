@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### What's new
 
+- **The console's guards are re-checked like the live packages' are.** `node tools/guard-mutants.mjs`
+  in the console runs each guard's tests clean, then under a mutant that breaks it (an arm
+  confirmation spent twice, an arm switch for a retired loop, backtest's licensed tabs shown without
+  the licence feature), and fails unless every mutant fails a test on an assertion. CI runs it in the
+  console job. Nothing to do.
 - **`tools/find_clones.py` measures a duplication before it is folded.** It lists the functions whose
   bodies match once each function's names are renumbered and the words in its strings are too, with
   the literal words that differ beside each copy and the call sites of each name. On the calendars and

@@ -279,3 +279,8 @@ jobs:
       - name: Test (vitest, incl. dry-run-only invariant scan)
         if: env.RUN == 'true'
         run: pnpm test
+      # The vitest counterpart of the guards job: each console guard fails under its mutant
+      # (tools/guard-mutants/mutants.mjs), on an assertion.
+      - name: Each console guard fails under its mutant
+        if: env.RUN == 'true'
+        run: node tools/guard-mutants.mjs
