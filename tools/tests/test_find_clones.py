@@ -161,3 +161,97 @@ def test_an_outside_name_a_copy_reads_is_renamed_and_reported(tmp_path):
     )
     (group,) = fc.scan([root], min_nodes=0)
     assert [f.differences for f in group.functions] == [[], ["name _dc_helper -> _pmcc_helper"]]
+
+
+SUM_ROWS = "def total(rows):\n    out = 0\n    for row in rows:\n        out = out + row\n    return out\n"
+
+
+def test_a_line_separator_inside_a_string_does_not_shift_the_functions_after_it(tmp_path):
+    """`str.splitlines` breaks at U+2028 where the parser does not; slicing by its lines re-parsed the
+    wrong function."""
+    first = 'NOTE = "a\u2028b"\n\n\n' + SUM_ROWS
+    root = _tree(tmp_path, {"a.py": first, "b.py": SUM_ROWS.replace("rows", "items")})
+    (group,) = fc.scan([root], min_nodes=0)
+    assert {f.name for f in group.functions} == {"total"}
+
+
+def test_a_file_with_a_byte_order_mark_is_read(tmp_path):
+    root = _tree(tmp_path, {"b.py": SUM_ROWS})
+    (root / "a.py").write_bytes(b"\xef\xbb\xbf" + SUM_ROWS.encode("utf-8"))
+    assert len(fc.scan([root], min_nodes=0)) == 1
+
+
+def test_a_file_that_cannot_be_parsed_is_named_not_dropped(tmp_path, capsys):
+    root = _tree(tmp_path, {"good.py": SUM_ROWS, "broken.py": "def f(:\n"})
+    skipped: list[str] = []
+    fc.scan([root], min_nodes=0, skipped=skipped)
+    assert len(skipped) == 1 and skipped[0].startswith(f"{(root / 'broken.py').as_posix()}: SyntaxError")
+    fc.main([str(root)])
+    assert "not read:" in capsys.readouterr().err
+
+
+def test_a_file_reached_twice_is_read_once(tmp_path):
+    root = _tree(tmp_path, {"a.py": SUM_ROWS})
+    assert fc.scan([root, root / "a.py"], min_nodes=0) == []
+
+
+def test_a_local_that_shadows_a_builtin_is_renamed_like_any_local():
+    one = _text(_def("def f(ids):\n    for id in ids:\n        print(id)\n"))
+    other = _text(_def("def f(ids):\n    for key in ids:\n        print(key)\n"))
+    assert one == other
+
+
+def _src(text: str):
+    return _def(textwrap.dedent(text))
+
+
+def test_a_nested_docstring_and_a_local_annotation_do_not_count():
+    plain = _text(
+        _src(
+            """
+            def f(a):
+                def g(b):
+                    return b
+                c = g(a)
+                return c
+            """
+        )
+    )
+    dressed = _text(
+        _src(
+            """
+            def f(a):
+                def g(b):
+                    \"\"\"Inner.\"\"\"
+                    return b
+                c: int = g(a)
+                return c
+            """
+        )
+    )
+    assert "int" not in dressed and "Inner" not in dressed  # the hint and the inner docstring are gone
+    inner_docstring_only = _text(
+        _src(
+            """
+            def f(a):
+                def g(b):
+                    \"\"\"Inner.\"\"\"
+                    return b
+                c = g(a)
+                return c
+            """
+        )
+    )
+    assert inner_docstring_only == plain
+
+
+def test_a_match_capture_is_renamed():
+    template = """
+        def f(d):
+            match d:
+                case {"a": V, **R}:
+                    return V, R
+        """
+    one = _text(_src(template.replace("V", "v").replace("R", "rest")))
+    other = _text(_src(template.replace("V", "x").replace("R", "more")))
+    assert one == other

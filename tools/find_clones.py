@@ -22,11 +22,7 @@ strings with the logic. This does the measurement:
       - `keep`: literals compared as written. This is the count that hashed the table names with the
         logic.
 
-On the two ledger modules as they stood before that fold (`git show 2b63d17b1^:...`), of their 25
-shared function names: `keep` matches 6, `words` 24, `placeholder` all 25. The 24 are the 22 that
-were folded plus `connect` and `default_db_path`, which differ only by the module's own name (an
-environment variable, a folder) and stayed in their modules for that reason. The one `words` keeps
-apart, `expiring_open_legs`, selects a column the other does not.
+Docstrings (the function's and any nested def's or class's) and type hints do not count.
 
 The normalized body is hashed, and each group of two or more is printed with its locations and, for
 each copy after the first, what the renumbering hid: the literal words and the outside names (a
@@ -34,7 +30,9 @@ module-level helper or constant the body reads, not one it binds) that differ fr
 Each name in the group is listed with the calls to it in the files scanned, matched by name only
 (`name(...)` or `<anything>.name(...)`), so a call there may reach another copy or another function of
 that name. Bodies under `--min-nodes` AST nodes (default 25) are left out, since every one-line getter
-matches every other.
+matches every other. A file reached twice (overlapping paths, a linked folder) is read once, linked
+folders are not followed, and a file that cannot be read or parsed is named on stderr, never dropped
+unsaid.
 
 It reports only. Whether to fold stays a reading of the call sites, and copies that change for
 different reasons stay copied (`_wing_width_multiple` across the earnings strategies is the rule's
@@ -53,11 +51,11 @@ import copy
 import dataclasses
 import difflib
 import hashlib
+import io
 import json
 import os
 import re
 import sys
-import textwrap
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -130,7 +128,7 @@ class _Normalizer(ast.NodeTransformer):
         return self.words.setdefault(match.group(0), f"w{len(self.words)}")
 
     def _rename(self, name: str) -> str:
-        if name in self.kept:
+        if name in self.kept and name not in self.bound:  # a local that shadows a builtin is a local
             return name
         if name not in self.names:
             self.names[name] = f"_{len(self.names)}"
@@ -160,6 +158,7 @@ class _Normalizer(ast.NodeTransformer):
     def visit_FunctionDef(self, node: ast.FunctionDef) -> ast.AST:
         node.name = self._rename(node.name)
         node.returns = None
+        _drop_docstring(node)
         self.generic_visit(node)
         return node
 
@@ -167,6 +166,29 @@ class _Normalizer(ast.NodeTransformer):
 
     def visit_ClassDef(self, node: ast.ClassDef) -> ast.AST:
         node.name = self._rename(node.name)
+        _drop_docstring(node)
+        self.generic_visit(node)
+        return node
+
+    def visit_AnnAssign(self, node: ast.AnnAssign) -> ast.AST:
+        node.annotation = ast.Constant(None)  # a type hint is not behaviour
+        self.generic_visit(node)
+        return node
+
+    def visit_MatchAs(self, node: ast.MatchAs) -> ast.AST:
+        if node.name:
+            node.name = self._rename(node.name)
+        self.generic_visit(node)
+        return node
+
+    def visit_MatchStar(self, node: ast.MatchStar) -> ast.AST:
+        if node.name:
+            node.name = self._rename(node.name)
+        return node
+
+    def visit_MatchMapping(self, node: ast.MatchMapping) -> ast.AST:
+        if node.rest:
+            node.rest = self._rename(node.rest)
         self.generic_visit(node)
         return node
 
@@ -190,16 +212,25 @@ class Normalized:
     outside: list[str]
 
 
+def _drop_docstring(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef) -> None:
+    if ast.get_docstring(node, clean=False) is not None:
+        node.body = node.body[1:] or [ast.Pass()]
+
+
 def _fresh(func: ast.FunctionDef | ast.AsyncFunctionDef, lines: list[str] | None) -> ast.AST:
     """A copy of the function to rewrite: parsed again from its own source lines when given (the C
-    parser is several times faster than a deep copy of the tree), else a deep copy."""
+    parser is several times faster than a deep copy of the tree), else a deep copy. An indented def is
+    parsed inside `if 1:`, so its strings are read exactly as written."""
     if lines is not None:
         start = min([d.lineno for d in func.decorator_list] + [func.lineno])
+        text = "".join(lines[start - 1 : func.end_lineno])
+        indented = func.col_offset > 0
         try:
-            tree = ast.parse(textwrap.dedent("".join(lines[start - 1 : func.end_lineno])))
-            if isinstance(tree.body[0], ast.FunctionDef | ast.AsyncFunctionDef):
-                return tree.body[0]
-        except SyntaxError:  # a dedent a multi-line string blocks: copy instead
+            tree = ast.parse("if 1:\n" + text if indented else text)
+            node = tree.body[0].body[0] if indented else tree.body[0]
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name == func.name:
+                return node
+        except (SyntaxError, IndexError, AttributeError):  # lines that do not stand alone: copy instead
             pass
     return copy.deepcopy(func)
 
@@ -215,31 +246,48 @@ def normalize(
     literals as written and the outside names it reads, both in order, for the report. `lines` is the
     file's source, when the caller has it, for a cheaper copy."""
     clone = _fresh(func, lines)
-    if ast.get_docstring(clone, clean=False) is not None:
-        clone.body = clone.body[1:]
     normalizer = _Normalizer(literals, BUILTINS | set(imported), _bound(func))
     text = ast.dump(normalizer.visit(clone), annotate_fields=False)
     return Normalized(text, normalizer.literal_tokens, normalizer.outside)
 
 
+def _linked(path: str) -> bool:
+    """A symlink or a Windows junction: another folder's tree, not this one's."""
+    return os.path.islink(path) or bool(getattr(os.path, "isjunction", lambda p: False)(path))
+
+
 def _python_files(paths: list[Path]) -> list[Path]:
+    """Every `.py` file under `paths`, each once, skipped and linked folders pruned, never walked."""
     out: list[Path] = []
+    seen: set[Path] = set()
+
+    def add(file: Path) -> None:
+        real = file.resolve()
+        if real not in seen:
+            seen.add(real)
+            out.append(file)
+
     for path in paths:
         if path.is_file() and path.suffix == ".py":
-            out.append(path)
+            add(path)
         elif path.is_dir():
             for folder, dirs, files in os.walk(path):
-                dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)  # pruned, never walked
-                out.extend(Path(folder) / f for f in sorted(files) if f.endswith(".py"))
+                dirs[:] = sorted(
+                    d for d in dirs if d not in SKIP_DIRS and not _linked(os.path.join(folder, d))
+                )
+                for f in sorted(files):
+                    if f.endswith(".py"):
+                        add(Path(folder) / f)
     return out
 
 
-def _parse(path: Path) -> tuple[ast.Module, list[str]] | None:
+def _parse(path: Path) -> tuple[ast.Module, list[str]] | str:
+    """The module and its lines split where the parser splits them, or why it could not be read."""
     try:
-        source = path.read_text(encoding="utf-8")
-        return ast.parse(source, filename=str(path)), source.splitlines(keepends=True)
-    except (OSError, SyntaxError, UnicodeDecodeError, ValueError):
-        return None
+        source = path.read_text(encoding="utf-8-sig")
+        return ast.parse(source, filename=str(path)), io.StringIO(source, newline=None).readlines()
+    except (OSError, SyntaxError, UnicodeDecodeError, ValueError) as exc:
+        return f"{type(exc).__name__}: {exc}"
 
 
 def _differences(first: list[str], other: list[str]) -> list[str]:
@@ -255,14 +303,19 @@ def _differences(first: list[str], other: list[str]) -> list[str]:
     )
 
 
-def scan(paths: list[Path], *, literals: str = "words", min_nodes: int = 25) -> list[Group]:
+def scan(
+    paths: list[Path], *, literals: str = "words", min_nodes: int = 25, skipped: list[str] | None = None
+) -> list[Group]:
     """Every group of two or more functions under `paths` whose normalized bodies are equal, largest
-    body first, each copy with what differs from the first, and each name with its calls by name."""
+    body first, each copy with what differs from the first, and each name with its calls by name. A
+    file that cannot be read is appended to `skipped` (`path: reason`) when one is given."""
     members: dict[str, list[tuple[Function, Normalized]]] = defaultdict(list)
     calls: dict[str, list[str]] = defaultdict(list)
     for path in _python_files(paths):
         parsed = _parse(path)
-        if parsed is None:
+        if isinstance(parsed, str):
+            if skipped is not None:
+                skipped.append(f"{path.as_posix()}: {parsed}")
             continue
         tree, lines = parsed
         shown = path.as_posix()
@@ -333,7 +386,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--json", action="store_true", help="print the groups as JSON")
     args = ap.parse_args(argv)
-    groups = scan(args.paths, literals=args.literals, min_nodes=args.min_nodes)
+    if hasattr(sys.stdout, "reconfigure"):  # a cp1252 console must not end the report at an arrow
+        sys.stdout.reconfigure(errors="backslashreplace")
+    skipped: list[str] = []
+    groups = scan(args.paths, literals=args.literals, min_nodes=args.min_nodes, skipped=skipped)
+    for line in skipped:
+        print(f"not read: {line}", file=sys.stderr)
     if args.json:
         json.dump([{**dataclasses.asdict(g), "nodes": g.nodes} for g in groups], sys.stdout, indent=2)
         print()
