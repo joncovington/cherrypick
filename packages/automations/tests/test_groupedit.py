@@ -240,6 +240,7 @@ def test_a_switch_in_the_session_starts_today_while_its_entry_is_more_than_the_l
     v = groupedit.view(off, _et(mon, 9, 55))
     rows = {m["name"]: m for m in v["groups"][0]["members"]}
     assert (rows["iron-fly-1000"]["on_from"], rows["iron-condor-1345"]["on_from"]) == (tue, "2026-11-30")
+    assert (rows["iron-fly-1000"]["earliest"], rows["iron-condor-1345"]["earliest"]) == (tue, "2026-11-30")
     assert v["groups"][0]["on_from"] == "2026-11-30"  # the fly is off, so it does not count
     assert v["next_session"] == tue  # a budget change: the session has opened
     v = groupedit.view(grp, _et(mon, 9, 55))
@@ -298,6 +299,74 @@ def test_a_switch_with_a_forward_rule_keeps_the_start_its_rule_reads_from(monkey
     )
     assert r["switches"] == {"iron-fly-1000": {"enabled": True}}
     assert r["notes"] == ["iron-fly-1000 keeps its start 2026-10-01: its forward rule reads from it"]
+
+
+def test_a_group_or_automation_switched_back_on_keeps_the_start_its_record_began_while_it_starts_today():
+    mon = date(2026, 11, 30)
+    cfg = {
+        "groups": {"default": {"enabled": False, "start": "2026-11-23"}},
+        "automations": {"iron-fly-1000": {"enabled": False, "start": "2026-11-23"}},
+    }
+    on = {
+        "groups": {"default": {"enabled": True, "start": "2026-11-23"}},
+        "switches": {"iron-fly-1000": True},
+    }
+    r = groupedit.check(cfg, on, _et(mon, 2, 0))  # before the open: it would start today anyway
+    assert r["problems"] == []
+    assert r["block"]["default"]["start"] == "2026-11-23"
+    assert r["switches"]["iron-fly-1000"] == {"enabled": True}  # its 11-23 kept, nothing written
+    assert "default switches on today and keeps its start 2026-11-23" in r["notes"]
+    assert "iron-fly-1000 switches on today and keeps its start 2026-11-23" in r["notes"]
+    # Inside the session with the fly's 10:00 entry gone, it could not start today: tomorrow is written.
+    r = groupedit.check(cfg, on, _et(mon, 12, 0))
+    assert r["block"]["default"]["start"] == "2026-12-01"
+    assert r["switches"]["iron-fly-1000"] == {"enabled": True, "start": "2026-12-01"}
+
+
+def test_an_automations_own_start_is_set_from_the_first_session_it_could_still_start():
+    mon = date(2026, 11, 30)
+    cfg = {"automations": {"iron-fly-1000": {"start": "2026-12-01"}, "iron-condor-1345": {"enabled": False}}}
+    grp = {"default": _automations_on()}
+
+    def run(starts, switches=None, at=None):
+        proposal = {"groups": grp, "switches": switches or {}, "starts": starts}
+        return groupedit.check(cfg, proposal, at or _et(mon, 2, 0))
+
+    r = run({"iron-fly-1000": "2026-11-30"})
+    assert r["problems"] == [] and r["switches"] == {"iron-fly-1000": {"start": "2026-11-30"}}
+    assert r["notes"] == ["iron-fly-1000 starts 2026-11-30"]
+    rows = {m["name"]: m for m in r["after"]["groups"][0]["members"]}
+    assert (rows["iron-fly-1000"]["start"], rows["iron-fly-1000"]["state"]) == ("2026-11-30", "on")
+    # Inside the lead of its 10:00 entry, today is too late; a later date is fine.
+    r = run({"iron-fly-1000": "2026-11-30"}, at=_et(mon, 9, 55))
+    assert r["problems"] == ["starts.iron-fly-1000: the earliest it can start is 2026-12-01"]
+    assert r["block"] is None and r["switches"] == {}
+    assert run({"iron-fly-1000": "2026-12-04"}, at=_et(mon, 9, 55))["problems"] == []
+    # The same start as now is no change; a bad date and an unknown name are refused.
+    assert run({"iron-fly-1000": "2026-12-01"})["switches"] == {}
+    assert run({"iron-fly-1000": "12/01/2026"})["problems"] == ["starts.iron-fly-1000: a date, YYYY-MM-DD"]
+    assert run({"nope": "2026-12-01"})["problems"] == ["starts.nope: no such automation"]
+    # Set with a switch on, the start given is the one written.
+    r = run({"iron-condor-1345": "2026-12-02"}, {"iron-condor-1345": True})
+    assert r["switches"]["iron-condor-1345"] == {"enabled": True, "start": "2026-12-02"}
+    assert "iron-condor-1345 switches on from 2026-12-02, the start set for it" in r["notes"]
+
+
+def test_a_forward_rules_start_is_never_moved_once_it_has_come(monkeypatch):
+    def with_start(start):
+        arm = {**arms.ARMS["iron-fly-1000"], "start": start, "forward": {"measure": "net"}}
+        monkeypatch.setattr(groupedit, "_own_arms", lambda config: {**arms.ARMS, "iron-fly-1000": arm})
+        monkeypatch.setattr(config_mod, "load_arms", lambda config, **kw: {**arms.ARMS, "iron-fly-1000": arm})
+        return groupedit.check(
+            {},
+            {"groups": {"default": _automations_on()}, "starts": {"iron-fly-1000": "2026-12-07"}},
+            _et(date(2026, 11, 30), 2, 0),
+        )
+
+    assert with_start("2026-11-30")["problems"] == [
+        "starts.iron-fly-1000: its forward rule reads from 2026-11-30, which has come"
+    ]
+    assert with_start("2026-12-01")["switches"] == {"iron-fly-1000": {"start": "2026-12-07"}}
 
 
 def test_a_bad_switch_is_refused():

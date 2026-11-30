@@ -165,6 +165,8 @@ export function changeItems(view: GroupsEditView, draft: GroupsChange, after: Gr
     const n = r.m.name;
     if (r.was !== r.now) out.push({ key: `mv-${n}`, where: n, what: "group", was: r.was ?? "no group", becomes: r.now ?? "no group", undo: (d) => ({ ...d, members: withoutKey(d.members, n) }) });
     if (r.on !== r.m.enabled) out.push({ key: `own-${n}`, where: n, what: "its own switch", was: r.m.enabled ? "on" : "off", becomes: r.on ? `on from ${ownFrom(r.m)}` : "off", undo: (d) => ({ ...d, switches: withoutKey(d.switches, n) }) });
+    const set = draft.starts?.[n];
+    if (set !== undefined && set !== r.m.start) out.push({ key: `start-${n}`, where: n, what: "its own start", was: r.m.start ?? "none", becomes: set, undo: (d) => withoutStart(d, n) });
   }
   return out;
 }
@@ -187,7 +189,15 @@ export function changeToSend(view: GroupsEditView, draft: GroupsChange): GroupsC
     if (r.was !== r.now) members[r.m.name] = r.now;
     if (r.on !== r.m.enabled) switches[r.m.name] = r.on;
   }
-  return { groups, members, switches };
+  const starts = Object.fromEntries(Object.entries(draft.starts ?? {}).filter(([n, d]) => d !== rows.find((r) => r.m.name === n)?.m.start));
+  return Object.keys(starts).length > 0 ? { groups, members, switches, starts } : { groups, members, switches };
+}
+
+/** The draft with `name`'s own start no longer set. */
+export function withoutStart(draft: GroupsChange, name: string): GroupsChange {
+  const starts = withoutKey(draft.starts ?? {}, name);
+  const { starts: _drop, ...rest } = draft;
+  return Object.keys(starts).length > 0 ? { ...rest, starts } : rest;
 }
 
 /** The draft with automation `r` out of its group and its own switch off with it: in no group an automation
@@ -978,7 +988,10 @@ function AutomationPage({ view, draft, edit, paper, group, name }: { view: Group
   const gspec = g === null ? undefined : draft.groups[g];
   const gWas = g === null ? undefined : startDraft(view).groups[g];
   const groupOn = g === null || gspec?.enabled === true;
-  const start = r.on !== r.m.enabled && r.on ? (r.m.on_from ?? view.next_session) : (r.m.from ?? r.m.start);
+  const staged = draft.starts?.[name];
+  const start = staged ?? (r.on !== r.m.enabled && r.on ? (r.m.on_from ?? view.next_session) : (r.m.from ?? r.m.start));
+  const startLocked = r.m.retired !== null && r.m.retired !== undefined ? "Retired: reinstate it first." : r.m.forward && r.m.start !== null && r.m.start <= view.today ? `Its forward rule reads from ${r.m.start}, which has come, so it stays.` : null;
+  const earliest = r.m.earliest ?? view.next_session;
   const gOn = view.groups.find((x) => x.name === g)?.on_from ?? view.next_session;
   const groupStart = gspec?.enabled && gWas && !gWas.enabled ? laterOf(gspec.start, gOn) : gspec?.start;
   const first = [start, groupStart].filter((d): d is string => typeof d === "string").sort().pop() ?? null;
@@ -1041,6 +1054,24 @@ function AutomationPage({ view, draft, edit, paper, group, name }: { view: Group
                   </option>
                 ))}
               </select>
+            </div>
+            <div className="builder-f">
+              <label className="builder-lbl" htmlFor="auto-start">
+                its own start
+              </label>
+              <input
+                id="auto-start"
+                className="builder-input"
+                type="date"
+                min={earliest}
+                disabled={startLocked !== null}
+                value={staged ?? r.m.start ?? ""}
+                onChange={(e) => {
+                  const v = e.currentTarget.value;
+                  edit(v === "" || v === r.m.start ? withoutStart(draft, name) : { ...draft, starts: { ...(draft.starts ?? {}), [name]: v } });
+                }}
+              />
+              <span className="muted grp-hint">{startLocked ?? `The first session it may enter; the earliest is ${earliest}.`}</span>
             </div>
             <div className="builder-f">
               <span className="builder-lbl">share of the group</span>
@@ -1155,7 +1186,7 @@ function SaveBar({
           Undo all
         </button>
         <button type="button" className="btn btn-primary" disabled={busy || !ready} onClick={() => void save()}>
-          Save
+          {busy ? "Saving…" : "Save"}
         </button>
       </div>
       {(check?.cautions ?? []).length > 0 && problems.length === 0 && (

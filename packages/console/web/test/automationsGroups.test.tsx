@@ -112,6 +112,23 @@ describe("the draft", () => {
     ]);
   });
 
+  it("lists an own start set on the page, sends it, and undoes it alone", () => {
+    const view: GroupsEditView = {
+      ...VIEW,
+      groups: [{ ...VIEW.groups[0]!, members: [m("iron-condor-1345", { start: "2026-12-01", earliest: "2026-11-18" }), m("iron-fly-1000")] }],
+    };
+    const d = { ...startDraft(view), starts: { "iron-condor-1345": "2026-11-18" } };
+    expect(changeItems(view, d).map((c) => [c.where, c.what, c.was, c.becomes])).toEqual([["iron-condor-1345", "its own start", "2026-12-01", "2026-11-18"]]);
+    expect(changeToSend(view, d).starts).toEqual({ "iron-condor-1345": "2026-11-18" });
+    const undone = changeItems(view, d)[0]!.undo(d);
+    expect(undone).toEqual(startDraft(view));
+    expect(changeItems(view, undone)).toEqual([]);
+    // Set back to the start it has, it is no change and nothing is sent.
+    const same = { ...startDraft(view), starts: { "iron-condor-1345": "2026-12-01" } };
+    expect(changeItems(view, same)).toEqual([]);
+    expect("starts" in changeToSend(view, same)).toBe(false);
+  });
+
   it("undoes one change alone", () => {
     const d = startDraft(VIEW);
     const draft = { ...d, members: { "par-a1-fly-1000": "default" }, switches: { "iron-fly-1000": false } };

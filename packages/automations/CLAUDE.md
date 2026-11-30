@@ -88,9 +88,13 @@ session (`groupedit.next_session`: the first not yet open, today's before the 09
 one already waiting; the same budget as today's drops a waiting one.
 **Switching on** (`groupedit.start_for`): an automation switched on starts today when today is a trading
 day and its first entry window (`feed.entry_window`) opens more than `stream_lead_minutes` from now, so
-its chain is asked for in time and it has missed nothing that day; else the next trading day (a 13:00 close is never one). It keeps a
-later start, and one with a forward rule keeps its own. A group switched on starts today only when every
-member it switches on would. The view gives each date as `on_from`, so the page words nothing itself.
+its chain is asked for in time and it has missed nothing that day; else the next trading day (a 13:00
+close is never one). It keeps a later start, and one that has come when it starts today anyway, so a group
+or an automation switched back on keeps the date its record began; one with a forward rule keeps its own.
+A group switched on starts today only when every member it switches on would. An automation's own start
+is set by the proposal's `starts`: any date from `start_for` (the view's `earliest`), never moving a
+forward rule's start once it has come. The view gives each switch-on date as `on_from`, so the page words
+nothing itself.
 An automation moved out of a group takes its share with it: `check` drops it from that group's
 budget, today's and every dated change alike, since the loop refuses a share of an outsider.
 A move that sets an automation trading (from a group that is off into one that runs) starts it
