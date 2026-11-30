@@ -31,14 +31,14 @@ config's now, so the group's record no longer reads that automation either), and
 
 **Switching on starts today while its entry is still ahead.** An automation switched on by a change (or set
 trading by a move: out of a group that is off, into one that is on) is given today as its start when today is
-a trading day and its first entry window opens more than the stream lead (`stream_lead_minutes`) from now,
-so its chain is asked for in time and it has missed nothing that day; else the next trading day
-(`start_for`); a 13:00 close takes no new entries, so it is never a first session. It keeps a later start.
-A group switched on starts today only when every member it switches on would (`_group_start`). An
-automation with a forward rule keeps the start its rule reads from, and `check` says so. A budget change still starts at the next session, the first one not yet open:
-today's before the 09:30 ET open, else the next trading day's (`next_session`), so no session runs on two
-budgets. `view` and `check` read the clock when given no `today`; a `today` given as a date is read as
-after that day's close, so everything starts the next trading day.
+a trading day and its first entry window opens more than the stream lead (`stream_lead_minutes`) from now, so
+its chain is asked for in time and it has missed nothing that day; else the next trading day (`start_for`); a
+13:00 close takes no new entries, so it is never a first session. It keeps a later start. A group switched on
+starts today only when every member it switches on would (`_group_start`). An automation with a forward rule
+keeps the start its rule reads from, and `check` says so. A budget change still starts at the next session,
+the first one not yet open: today's before the 09:30 ET open, else the next trading day's (`next_session`), so
+no session runs on two budgets. `view` and `check` read the clock when given no `today`; a `today` given as a
+date is read as after that day's close, so everything starts the next trading day.
 
 **What a move carries.** `check` gives each move its `cautions`, which a page shows beside the save: the
 automation's record goes with it (a group is read over its members now, past sessions included), any
