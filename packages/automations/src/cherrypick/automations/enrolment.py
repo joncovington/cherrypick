@@ -200,19 +200,65 @@ NO_REPLAY = (
 INTRADAY_STORES = ("-near-1m.db", "-mid-5m.db")
 INTRADAY_CADENCE = "5m"
 
+#: The full set's near store holds every listed expiry from 1 to this many calendar days out (backtest
+#: `fullset.NEAR_DAYS`, pinned by a test). Past it the middle store holds only the standard weeklies
+#: and monthlies, so a rule that lands only inside this range is covered by the near store whatever the
+#: weekday, and one that can land further out on a day the middle store does not hold is not.
+NEAR_DAYS = 7
+NEAR_STORE = "-near-1m.db"
+
+#: Why an entry inside the session on an expiry rule that can land past `NEAR_DAYS` is not covered.
+PAST_NEAR = (
+    f"past {NEAR_DAYS} days out the full set's middle store holds only the standard weeklies and "
+    "monthlies, and this expiry rule can land on another day; keep both expiries within "
+    f"{NEAR_DAYS} days, or take monthlies"
+)
+
+
+def _whole(value) -> bool:
+    return type(value) is int  # a bool is not a number of days
+
+
+def span(rule: dict) -> tuple[int, int] | None:
+    """The fewest and most calendar days out an expiry rule can land, or None where it has no bound
+    (`at_least`, `after_near`, `market_days`, or a rule whose days are not whole numbers)."""
+    kind = rule.get("kind")
+    if kind in ("dte", "calendar") and _whole(rule.get("days")):
+        tol = rule.get("tolerance", 0)
+        return (rule["days"] - tol, rule["days"] + tol) if _whole(tol) else None
+    if kind == "between" and _whole(rule.get("max")):
+        low = rule.get("min", 0)
+        return (low, rule["max"]) if _whole(low) else None
+    return None
+
+
+def _within_near(rule: dict | None) -> bool:
+    """Whether a rule lands only where the near store holds every listed expiry: 1 to `NEAR_DAYS`
+    days out (a same-day expiry is the same-day store's, not the near store's)."""
+    days = span(rule) if rule else None
+    return days is not None and days[0] >= 1 and days[1] <= NEAR_DAYS
+
+
+def asked_expiry(need: dict) -> str | None:
+    """The expiry class coverage is asked for: none for a need held `within` the near store, which
+    holds every listed expiry in its range though no single class names them."""
+    return None if need.get("within") else need.get("expiry")
+
 
 def replays(need: dict, source: src.Source) -> bool:
     """Whether the automation driver can replay `need` from `source`. A chain (and its greeks) on a
     same-day expiry comes from a store in the recorder's schema (`history.StoreHistory`); a later
     expiry at the close from end-of-day chains at the 15:59 tick (`history.DailyChainHistory`), and
-    inside the session from the full set's intraday chain stores (`history.IntradayChainHistory`).
-    Other fields are read as they are."""
+    inside the session from the full set's intraday chain stores (`history.IntradayChainHistory`),
+    the near store alone for a need held `within` it. Other fields are read as they are."""
     if need["field"] not in ("chain", "greeks"):
         return True
     if need.get("expiry") == "0dte":
         return "0dte" in source.expiries and source.probe.backend in ("sqlite", "store_cache")
     if need["cadence"] == "1d":
         return source.cadence == "1d"
+    if need.get("within"):
+        return source.probe.where.endswith(NEAR_STORE)
     return source.probe.where.endswith(INTRADAY_STORES)
 
 
@@ -237,21 +283,33 @@ def needs(arm: dict) -> list[dict]:
     """What a backtest of `arm` reads: [{"field", "expiry"?, "cadence", "far"?}]. The near chain
     comes first. A structure with a far leg also reads the far expiry's chain (`"far": True`): a
     later expiry, so at the close from the end-of-day chains and inside the session from the full
-    set's intraday chain stores."""
+    set's intraday chain stores.
+
+    A chain need inside the session for every expiry (`all`) whose rule cannot land past `NEAR_DAYS`
+    carries `within`: the near store, which holds every listed expiry that close, replays it."""
     expiry, cadence = _expiry_class(arm), _cadence(arm)
     # A later expiry inside the session: the intraday chain stores, the coarser at five minutes.
     chain_cadence = INTRADAY_CADENCE if cadence == "1m" and expiry != "0dte" else cadence
-    out = [{"field": "chain", "expiry": expiry, "cadence": chain_cadence}]
+
+    def held(cls: str, rule: dict | None, cadence: str) -> dict:
+        inside = cadence == INTRADAY_CADENCE and cls == "all" and _within_near(rule)
+        return {"within": NEAR_DAYS} if inside else {}
+
+    near_held = held(expiry, arm.get("expiry"), chain_cadence)
+    out = [{"field": "chain", "expiry": expiry, "cadence": chain_cadence, **near_held}]
     legs = arm["legs"]
     near = [g for g in legs if not _far_leg(g)]
     if any((leg.get("strike") or {}).get("rule") == "delta" for leg in near):
-        out.append({"field": "greeks", "expiry": expiry, "cadence": chain_cadence})
+        out.append({"field": "greeks", "expiry": expiry, "cadence": chain_cadence, **near_held})
     far = [g for g in legs if _far_leg(g)]
     if far and arm.get("far_expiry"):
         far_class, far_cadence = _far_class(arm), INTRADAY_CADENCE if cadence == "1m" else cadence
-        out.append({"field": "chain", "expiry": far_class, "cadence": far_cadence, "far": True})
+        far_held = held(far_class, arm["far_expiry"], far_cadence)
+        out.append({"field": "chain", "expiry": far_class, "cadence": far_cadence, "far": True, **far_held})
         if any((leg.get("strike") or {}).get("rule") == "delta" for leg in far):
-            out.append({"field": "greeks", "expiry": far_class, "cadence": far_cadence, "far": True})
+            out.append(
+                {"field": "greeks", "expiry": far_class, "cadence": far_cadence, "far": True, **far_held}
+            )
     e = arm["entry"]
     intraday_trigger = e.get("kind") == "orb" or (
         e.get("kind") == "trigger" and not (e.get("trigger") or {}).get("daily")
@@ -268,6 +326,21 @@ def run_chain(arm: dict) -> dict:
     chains = [n for n in needs(arm) if n["field"] == "chain"]
     far = next((n for n in chains if n.get("far")), None)
     return far if far is not None and far["cadence"] == INTRADAY_CADENCE else chains[0]
+
+
+def _past_near(need: dict) -> bool:
+    """A chain need inside the session on every expiry that the near store alone does not hold."""
+    return (
+        need["field"] in CHAIN_FIELDS
+        and need.get("expiry") == "all"
+        and need["cadence"] == INTRADAY_CADENCE
+        and not need.get("within")
+    )
+
+
+def _holding(answer: dict) -> bool:
+    """Whether a coverage answer lists a source holding anything (one that comes near)."""
+    return any(s.get("first") for s in answer.get("sources") or [])
 
 
 def suggestion(
@@ -293,14 +366,17 @@ def suggestion(
 
         def ask(licensed: bool, need=need) -> dict:
             return coverage(inventory, need["field"], arm["symbol"], start, end, cadence=need["cadence"],
-                            expiry=need.get("expiry"), licensed=licensed,
+                            expiry=asked_expiry(need), licensed=licensed,
                             only=_reader(need))  # fmt: skip
 
-        got, licensed = ask(False), False
+        got, licensed, nearest_licensed = ask(False), False, False
         if not got.get("covered") and licensed_ok:
             vendor = ask(True)
             if vendor.get("covered"):
                 got, licensed = vendor, True
+            elif not _holding(got) and _holding(vendor):
+                # Not covered either way: the reason names the licensed store that comes nearest.
+                got, nearest_licensed = vendor, True
         row = {**need, "covered": bool(got.get("covered")), "source": got.get("best"), "licensed": licensed}
         if row["covered"]:
             best = next((s for s in got.get("sources") or [] if s.get("source") == got["best"]), {})
@@ -311,6 +387,22 @@ def suggestion(
             near = next((s for s in got.get("sources") or [] if s.get("first")), None)
             if near is not None:
                 row["nearest"] = {k: near.get(k) for k in ("source", "first", "last", "why")}
+                if nearest_licensed:
+                    row["nearest"]["licensed"] = True
+            elif _past_near(need) and _holding(
+                coverage(
+                    inventory,
+                    need["field"],
+                    arm["symbol"],
+                    start,
+                    end,
+                    cadence=need["cadence"],
+                    licensed=licensed_ok,
+                    only=_reader(need),
+                )  # fmt: skip
+            ):
+                # The symbol's intraday stores hold it, only not on every expiry this rule can land on.
+                row["why"] = PAST_NEAR
             elif (
                 need["field"] in ("chain", "greeks")
                 and need.get("expiry") != "0dte"
@@ -321,8 +413,10 @@ def suggestion(
                 row["why"] = (
                     f"none of our stores holds {need.get('expiry') or 'its'} expiries at {need['cadence']}"
                 )
-            if need.get("expiry") == "all":
+            if need.get("expiry") == "all" and not need.get("within"):
                 # Every expiry is asked for since the rule can land on a weekly; monthlies may be held.
+                # A rule held within the near store's reach lands no further out than a week, so
+                # monthlies are no alternative to it.
                 alt = coverage(inventory, need["field"], arm["symbol"], start, end, cadence=need["cadence"],
                                expiry="monthly", licensed=False,
                                only=_reader({**need, "expiry": "monthly"}))  # fmt: skip
@@ -372,11 +466,11 @@ def _window(arm: dict, inventory: dict, start: str, end: str, coverage, source: 
         )
         only = (lambda s, n=need: s.name == source.name and replays(n, s)) if pinned else _reader(need)
         got = coverage(inventory, need["field"], arm["symbol"], start, end, cadence=need["cadence"],
-                       expiry=need.get("expiry"), licensed=source.licensed if pinned else False,
+                       expiry=asked_expiry(need), licensed=source.licensed if pinned else False,
                        only=only, min_density=0.0 if pinned else src.DENSE)  # fmt: skip
         if not got.get("covered") and not pinned and source.licensed:
             got = coverage(inventory, need["field"], arm["symbol"], start, end, cadence=need["cadence"],
-                           expiry=need.get("expiry"), licensed=True, only=only)  # fmt: skip
+                           expiry=asked_expiry(need), licensed=True, only=only)  # fmt: skip
         if not got.get("covered"):
             return None
         row = next((s for s in got.get("sources") or [] if s.get("source") == got.get("best")), {})
@@ -404,7 +498,7 @@ def windows(arm: dict, inventory: dict, today: date, coverage, *, licensed_ok: b
     out: list[dict] = []
     for licensed in (False, True) if licensed_ok else (False,):
         spans = coverage(inventory, "chain", arm["symbol"], EARLIEST, last, cadence=chain["cadence"],
-                         expiry=chain.get("expiry"), licensed=licensed, only=_reader(chain),
+                         expiry=asked_expiry(chain), licensed=licensed, only=_reader(chain),
                          min_density=0.0)  # fmt: skip
         for row in spans.get("sources") or []:
             if not row.get("first") or row.get("licensed", False) != licensed:
