@@ -6,7 +6,7 @@ import { fmtMoney } from "../../lib/format";
 import { useFeatures } from "../../lib/useFeatures";
 import { variantsOffReason } from "../../lib/visibility";
 import { heldOutUsed, useBuilderAct } from "./BuilderResult";
-import { RowAction, gridRowState, plateauWords } from "./BuilderGrid";
+import { BaseMismatchNote, RowAction, gridRowState, plateauWords } from "./BuilderGrid";
 
 /**
  * The advisor's variants (#1548): up to five changes to one saved automation, proposed by a model that
@@ -126,9 +126,7 @@ export function VariantView({
         {batch.family > 0 ? ` and ${batch.family} tried on this run before` : ""}; Holm keeps {batch.holm_survivors}, BH keeps{" "}
         {batch.bh_survivors}.
       </p>
-      {batch.base_matches_run === false && (
-        <p className="error">Replaying the automation did not give the run's own trades again: read these rows with care.</p>
-      )}
+      <BaseMismatchNote matches={batch.base_matches_run} mismatch={batch.base_mismatch} />
       <ol className="builder-ideas-list">
         {batch.rows.map((r) => (
           <VariantItem key={r.id} r={r} busy={busy} onDeclare={onDeclare} onTest={onTest} />

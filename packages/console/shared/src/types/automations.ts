@@ -760,6 +760,15 @@ export interface GridRow {
   held_out_read: GridHeldOutRead | null;
 }
 
+/** Where a replay of the automation parted from its Builder run's trades, each session once. */
+export interface BaseMismatch {
+  only_run: string[];
+  only_replay: string[];
+  differs: string[];
+  /** Those of them that are half days, where the engine now makes no entry. */
+  half_days: string[];
+}
+
 export interface GridBrief {
   name: string;
   automation: string;
@@ -775,6 +784,8 @@ export interface GridBrief {
   bh_survivors: number;
   /** Whether replaying the automation gave the run's own trades again. */
   base_matches_run: boolean;
+  /** Where it did not, by session; absent on a result written before it was recorded. */
+  base_mismatch?: BaseMismatch | null;
   generated_at: string;
   licensed: boolean;
   declared: string[];

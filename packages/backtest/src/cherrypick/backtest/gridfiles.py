@@ -47,7 +47,7 @@ def _find(name: str, rid: str) -> tuple[Path, dict, bool] | None:
 
 BRIEF = (
     "name", "automation", "run", "symbol", "source", "sessions", "split", "base", "tried", "survivors",
-    "holm_survivors", "bh_survivors", "base_matches_run", "generated_at",
+    "holm_survivors", "bh_survivors", "base_matches_run", "base_mismatch", "generated_at",
 )  # fmt: skip
 FULL = ("draws", "null_max_median", "rules", "grid", "refused")
 #: What a result is called in a refusal, by the key its items are named under.

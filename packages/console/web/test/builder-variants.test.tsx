@@ -102,6 +102,13 @@ describe("a batch read", () => {
     expect(out).toContain("Nothing here was tested");
   });
 
+  it("warns of a replay that parted from the run only where something was replayed", () => {
+    expect(html(<VariantView batch={BATCH} />)).not.toContain("builder-base-mismatch");
+    expect(html(<VariantView batch={{ ...BATCH, base_matches_run: null }} />)).not.toContain("builder-base-mismatch");
+    const half = { only_run: ["2025-11-28"], only_replay: [], differs: [], half_days: ["2025-11-28"] };
+    expect(html(<VariantView batch={{ ...BATCH, base_matches_run: false, base_mismatch: half }} />)).toContain("only on a half day (2025-11-28)");
+  });
+
   it("says a pass is a reason to paper-test, never a verdict", () => {
     expect(html(<VariantView batch={BATCH} />)).toContain("never a verdict");
   });

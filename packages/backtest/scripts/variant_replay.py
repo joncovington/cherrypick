@@ -231,7 +231,7 @@ def cmd_run(args) -> int:
         "licensed": licensed,
         "sessions": [start, end],
         "replayed_sessions": sessions,
-        "base_matches_run": eg.matches_run(base_trades, doc) if ran else None,
+        **(eg.matches_run(base_trades, doc) if ran else {"base_matches_run": None, "base_mismatch": None}),
         "batch": {k: batch.get(k) for k in ("sha256", "brief_sha256", "model", "model_id", "created_at")},
         "variants": got["variants"],
         "neighbors": got["leaves"],

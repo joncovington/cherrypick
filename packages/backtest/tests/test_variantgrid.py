@@ -361,6 +361,7 @@ def test_the_replay_runs_each_admitted_variant_and_its_neighbors_and_refuses_a_g
     }, "a reply's written legs are replayed in the engine's spelling"  # fmt: skip
     assert out["variants"]["v1"]["arm"]["size"] == STORED["size"]
     assert out["tried"] == 3 and out["family"] == 0 and out["base_matches_run"] is True
+    assert out["base_mismatch"] is None
     assert out["batch"]["sha256"] == BATCH["sha256"]
     assert {"base", "v1", "v1-", "v1+", "v2", "v2-", "v2+", "v3"} == set(out["trades"])
 

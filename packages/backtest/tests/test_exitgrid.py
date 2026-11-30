@@ -325,6 +325,27 @@ def test_the_driver_replays_the_run_and_every_setting_under_their_own_names(tmp_
     out = json.loads((own / "grid-fly-2611181000.json").read_text(encoding="utf-8"))
     assert seen["prepare"][0] == ["fly"] and seen["prepare"][1] == "x", "the run's own store, its base only"
     assert "fly" in seen["arms"] and all(n == "fly" or n.startswith("fly~") for n in seen["arms"])
-    assert out["base_matches_run"] is True
+    assert out["base_matches_run"] is True and out["base_mismatch"] is None
     assert set(out["trades"]) == {"base", *out["grid"]}
     assert all(t["arm"] == "fly" for t in out["trades"]["base"])
+
+
+def _t(session: str, net: float) -> dict:
+    return {"session": session, "net": {"verdict": net}}
+
+
+def test_the_same_trades_are_no_mismatch_whatever_their_order():
+    run = [_t("2025-11-26", 10.0), _t("2025-12-01", -4.0), _t("2025-12-01", 2.5)]
+    assert exitgrid.base_mismatch(list(reversed(run)), run) is None
+    assert exitgrid.base_mismatch([_t("2025-11-26", 10.004), *run[1:]], run) is None, "to the cent"
+
+
+def test_a_mismatch_names_each_session_once_and_the_half_days_among_them():
+    run = [_t("2025-11-26", 10.0), _t("2025-11-28", 3.0), _t("2025-12-01", -4.0), _t("2025-12-24", 1.0)]
+    base = [_t("2025-11-26", 10.0), _t("2025-12-01", -5.0), _t("2025-12-02", 7.0)]
+    assert exitgrid.base_mismatch(base, run) == {
+        "only_run": ["2025-11-28", "2025-12-24"],
+        "only_replay": ["2025-12-02"],
+        "differs": ["2025-12-01"],
+        "half_days": ["2025-11-28", "2025-12-24"],
+    }

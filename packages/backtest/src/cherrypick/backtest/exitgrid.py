@@ -34,9 +34,10 @@ from __future__ import annotations
 import copy
 import statistics
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from datetime import date
 from typing import Any
 
-from cherrypick.core import robustness, stats, structures
+from cherrypick.core import calendar, robustness, stats, structures
 
 from . import ideasearch
 
@@ -223,6 +224,36 @@ def session_nets(trades: Iterable[Mapping], *, stress: float = 1.0) -> dict[str,
         if s:
             out[s] = out.get(s, 0.0) + _net(t) - (stress - 1.0) * _cost(t)
     return out
+
+
+def _by_session(trades: Iterable[Mapping]) -> dict[str, list[float]]:
+    out: dict[str, list[float]] = {}
+    for t in trades:
+        out.setdefault(str(t.get("session") or "")[:10], []).append(round(_net(t), 2))
+    return {s: sorted(v) for s, v in out.items()}
+
+
+def base_mismatch(base: Iterable[Mapping], run: Iterable[Mapping]) -> dict | None:
+    """Where the replayed base parts from the Builder run's own trades, or None where they are the same
+    trades (each one's entry session and net to the cent). Each session that differs is listed once:
+    `only_run` (the run traded it, the replay did not), `only_replay`, or `differs` (both traded it, other
+    trades). `half_days` names those that are an NYSE early close, where the engine makes no entry: a run
+    made before that rule differs there."""
+    b, r = _by_session(base), _by_session(run)
+    if b == r:
+        return None
+    only_run = sorted(set(r) - set(b))
+    only_replay = sorted(set(b) - set(r))
+    differs = sorted(s for s in set(b) & set(r) if b[s] != r[s])
+    half = [s for s in sorted({*only_run, *only_replay, *differs}) if _early_close(s)]
+    return {"only_run": only_run, "only_replay": only_replay, "differs": differs, "half_days": half}
+
+
+def _early_close(session: str) -> bool:
+    try:
+        return calendar.is_early_close(date.fromisoformat(session))
+    except ValueError:
+        return False
 
 
 def changes(
