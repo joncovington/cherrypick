@@ -20,7 +20,7 @@ import pytest
 
 pytest.importorskip("cherrypick.curve")
 
-from cherrypick.core import bs  # noqa: E402
+from cherrypick.core import bs, fees  # noqa: E402
 from cherrypick.core import calendar as cal  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -631,9 +631,12 @@ def test_a_short_that_finishes_in_the_money_pays_intrinsic_delivers_shares_and_o
     t = at_expiry(25.0, 26.0)  # short 24 in by 1, wing 26 out
     assert t["exit"] == -200.0
     assert t["shares"] == -200.0  # short 200 at 25, bought back at 26
+    # The $5 event plus core's stock fee on the sale at 25 (clearing, SEC, TAF): the expectation
+    # reads core's schedule, so a re-rate moves it with core instead of leaving it stale.
     assert t["settlement"] == pytest.approx(
-        5.0 + 200 * 25.0 * 27.8e-6 + 0.0332, abs=0.006
-    )  # $5 + SEC + TAF on the sale
+        fees.ASSIGNMENT_FEE_PER_SETTLEMENT + fees.stock_trade_fee(200, 25.0, side="sell", ndigits=4),
+        abs=0.006,
+    )
     assert t["net"] == pytest.approx(t["gross"] - t["fees"] - t["slippage"] - t["settlement"])
 
 
