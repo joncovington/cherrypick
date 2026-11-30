@@ -5,7 +5,12 @@
 import path from "node:path";
 import { ENV, MUTANTS } from "./mutants.mjs";
 
-const posix = (p) => p.split(path.sep).join("/");
+// One spelling for a path on any machine: forward slashes, and on Windows one case (a drive letter can
+// arrive either way), so the mutant's file is never missed and left quietly unapplied.
+const posix = (p) => {
+  const slashed = p.split(path.sep).join("/").replace(/\\/g, "/");
+  return process.platform === "win32" ? slashed.toLowerCase() : slashed;
+};
 
 export function guardMutants(workspace, root) {
   const id = process.env[ENV];

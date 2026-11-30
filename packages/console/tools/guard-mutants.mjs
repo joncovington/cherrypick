@@ -50,7 +50,9 @@ const tail = (out, n = 6) => out.split("\n").filter((l) => l.trim()).slice(-n).j
 export function check(mutants, run = runVitest) {
   const baseline = {};
   const results = [];
-  for (const [workspace, ms] of Object.entries(Object.groupBy(mutants, (m) => m.workspace))) {
+  const byWorkspace = new Map();
+  for (const m of mutants) byWorkspace.set(m.workspace, [...(byWorkspace.get(m.workspace) ?? []), m]);
+  for (const [workspace, ms] of byWorkspace) {
     const tests = [...new Set(ms.flatMap((m) => m.tests))];
     const clean = run(workspace, tests);
     baseline[workspace] = { ok: clean.code === 0, ...(clean.code === 0 ? {} : { exit: clean.code, tail: tail(clean.out) }) };
@@ -67,8 +69,9 @@ export function check(mutants, run = runVitest) {
       else results.push({ ...row, verdict: "error", detail: `vitest exit ${r.code}: ${tail(r.out)}` });
     }
   }
-  // A failed clean run already marks each of its mutants an error, so every mutant killed is the verdict.
-  const ok = results.every((r) => r.verdict === "killed");
+  // A failed clean run already marks each of its mutants an error, so every mutant killed is the verdict;
+  // a run of no mutants vouches for nothing.
+  const ok = results.length > 0 && results.every((r) => r.verdict === "killed");
   return { ok, baseline, mutants: results };
 }
 
@@ -77,7 +80,7 @@ function main(argv) {
   const at = argv.indexOf("--only");
   const only = at >= 0 ? argv.slice(at + 1).filter((a) => !a.startsWith("--")) : null;
   const mutants = MUTANTS.filter((m) => !only || only.includes(m.id));
-  if (only && mutants.length !== new Set(only).size) {
+  if (mutants.length === 0 || (only && mutants.length !== new Set(only).size)) {
     console.error(`unknown mutant id; known: ${MUTANTS.map((m) => m.id).join(", ")}`);
     return 2;
   }

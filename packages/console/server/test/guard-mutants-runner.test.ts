@@ -32,6 +32,7 @@ describe("the guard mutant runner", () => {
     expect(report.mutants.map((r: { verdict: string }) => r.verdict)).toEqual(["killed", "survived", "error"]);
     expect(report.ok).toBe(false);
     expect(check([m("dies")], fake({ dies: { code: 1, out: "AssertionError" } })).ok).toBe(true);
+    expect(check([], fake({})).ok).toBe(false); // nothing run vouches for nothing
   });
 
   it("vouches for no mutant when the clean run already fails", () => {
