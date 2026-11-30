@@ -122,3 +122,31 @@ def test_event_data_missing_does_not_block_an_entry_and_is_counted():
     assert quiet["event_data_unknown"] == 0
     _, blind = m.run_gld(arm, m.Intraday(db, None), closes, ctx(EventCalendar()), [MON])
     assert blind["event_data_unknown"] == 1
+
+
+WED, HALF = "2026-11-25", "2026-11-27"  # the Friday after Thanksgiving closes at 13:00
+
+
+def test_a_gld_spread_expiring_on_a_half_day_exits_before_that_days_close():
+    db = chain_db(
+        [
+            ("GLD", WED, HALF, "12:20", 250.0, 1.0, 40.0, 2.1 / 365),
+            ("GLD", HALF, HALF, "12:45", 251.0, 1.0, 40.0, 0.01 / 365),
+        ]
+    )
+    arm = m.arm_mod.load_arms()["gld-call-spread-1dte"]
+    closes = {"2026-11-24": 249.0, WED: 250.0, HALF: 251.0}
+    trades, why = m.run_gld(arm, m.Intraday(db, None), closes, ctx(), [WED, HALF])
+    assert len(trades) == 1, dict(why)
+    assert trades[0]["exit_kind"] == "time" and trades[0]["exit_minute"] == 12 * 60 + 45
+    assert why["exit_unpriced"] == 0
+
+
+def test_the_plan_asks_for_a_half_day_expirys_exit_bar_before_its_close():
+    keys = {
+        (r["symbol"], r["session"], r["expiration"], r["start"], r["end"])
+        for r in m.request_files([WED, "2026-11-06"])["chains"]["requests"]
+    }
+    assert ("GLD", HALF, HALF, "12:45", "12:45") in keys  # the one-day spread, 15 minutes before
+    assert ("GLD", HALF, HALF, "12:00", "12:00") in keys  # the 20-day spread, 60 minutes before
+    assert not any(k[1] == HALF and k[3] in ("15:45", "15:00") for k in keys)
