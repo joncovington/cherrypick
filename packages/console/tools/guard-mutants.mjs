@@ -4,11 +4,12 @@
 // Each workspace's guard tests run once clean, where they must pass, and once under each of its mutants
 // (tools/guard-mutants/mutants.mjs), where they must fail ON AN ASSERTION. A mutant whose tests still pass
 // SURVIVED: the guard no longer catches the regression it was written for. A clean run that fails, a
-// mutant that fails without an assertion (a crash, or an export it can no longer find) and a vitest that
-// will not run are errors. Any of those exits 1; all killed exits 0. CI runs it in the console job.
+// mutant that fails without an assertion (a crash, or source text it can no longer find) and a vitest
+// that will not run are errors. Any of those exits 1; all killed exits 0. CI runs it in the console job.
 //
-// Read-only: the source is never edited. The mutant is swapped in by the workspace's setup file, inside
-// one vitest process, and the tests build their own fixtures.
+// Read-only: the source on disk is never edited. The mutant is applied in memory by the workspace's
+// `vitest.mutants.config.ts` (tools/guard-mutants/plugin.mjs), inside one vitest process, and the tests
+// build their own fixtures.
 //
 //     node tools/guard-mutants.mjs [--only ID ...] [--json]
 
@@ -49,12 +50,10 @@ const tail = (out, n = 6) => out.split("\n").filter((l) => l.trim()).slice(-n).j
 export function check(mutants, run = runVitest) {
   const baseline = {};
   const results = [];
-  const byWorkspace = new Map();
-  for (const m of mutants) byWorkspace.set(m.workspace, [...(byWorkspace.get(m.workspace) ?? []), m]);
-  for (const [workspace, ms] of byWorkspace) {
+  for (const [workspace, ms] of Object.entries(Object.groupBy(mutants, (m) => m.workspace))) {
     const tests = [...new Set(ms.flatMap((m) => m.tests))];
     const clean = run(workspace, tests);
-    baseline[workspace] = { ok: clean.code === 0, exit: clean.code, ...(clean.code === 0 ? {} : { tail: tail(clean.out) }) };
+    baseline[workspace] = { ok: clean.code === 0, ...(clean.code === 0 ? {} : { exit: clean.code, tail: tail(clean.out) }) };
     for (const m of ms) {
       const row = { id: m.id, breaks: m.breaks, workspace };
       if (clean.code !== 0) {
@@ -68,7 +67,8 @@ export function check(mutants, run = runVitest) {
       else results.push({ ...row, verdict: "error", detail: `vitest exit ${r.code}: ${tail(r.out)}` });
     }
   }
-  const ok = Object.values(baseline).every((b) => b.ok) && results.every((r) => r.verdict === "killed");
+  // A failed clean run already marks each of its mutants an error, so every mutant killed is the verdict.
+  const ok = results.every((r) => r.verdict === "killed");
   return { ok, baseline, mutants: results };
 }
 

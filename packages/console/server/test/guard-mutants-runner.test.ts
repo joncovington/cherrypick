@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
-// @ts-ignore -- plain ES modules shared by both workspaces, without types
 import { check, killedByAnAssertion } from "../../tools/guard-mutants.mjs";
-// @ts-ignore
 import { MUTANTS } from "../../tools/guard-mutants/mutants.mjs";
 
 /**
@@ -11,7 +9,7 @@ import { MUTANTS } from "../../tools/guard-mutants/mutants.mjs";
  */
 type Run = (workspace: string, tests: string[], mutantId?: string | null) => { code: number; out: string };
 
-const m = (id: string, workspace = "server") => ({ id, breaks: id, workspace, tests: ["test/a.test.ts"], module: "src/a.ts", name: "a", replace: () => () => true });
+const m = (id: string, workspace = "server") => ({ id, breaks: id, workspace, tests: ["test/a.test.ts"] });
 
 const fake = (byId: Record<string, { code: number; out: string }>, clean = { code: 0, out: "ok" }): Run =>
   (_w, _t, id) => (id ? byId[id] : clean);
@@ -19,7 +17,7 @@ const fake = (byId: Record<string, { code: number; out: string }>, clean = { cod
 describe("the guard mutant runner", () => {
   it("kills a mutant only on an assertion", () => {
     expect(killedByAnAssertion("AssertionError: expected 202 to be 409")).toBe(true);
-    expect(killedByAnAssertion("Error: cannot apply x: src/a.ts has no export a")).toBe(false);
+    expect(killedByAnAssertion("Error: cannot apply x: src/a.ts does not hold its text exactly once")).toBe(false);
   });
 
   it("reports a killed, a survived and a crashed mutant, and fails the run unless every one is killed", () => {
@@ -43,12 +41,13 @@ describe("the guard mutant runner", () => {
     expect(report.ok).toBe(false);
   });
 
-  it("has a table whose ids are unique and whose workspaces exist", () => {
+  it("has a table whose ids are unique, whose workspaces exist, and whose text changes something", () => {
     const ids = MUTANTS.map((x: { id: string }) => x.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const x of MUTANTS as Array<{ workspace: string; tests: string[] }>) {
+    for (const x of MUTANTS as Array<{ workspace: string; tests: string[]; find: string; replace: string }>) {
       expect(["server", "web"]).toContain(x.workspace);
       expect(x.tests.length).toBeGreaterThan(0);
+      expect(x.find).not.toBe(x.replace);
     }
   });
 });
