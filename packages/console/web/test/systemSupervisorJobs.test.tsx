@@ -57,5 +57,6 @@ describe("the supervisor's jobs table", () => {
     const html = render(payload([job("watchdog"), job("review-final")]));
     expect(rows(html)).toEqual([]);
     expect(html).toContain("No job needs attention. All 2 are under");
+    expect(render(payload([]))).toContain("The supervisor's registry holds no job.");
   });
 });

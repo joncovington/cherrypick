@@ -511,9 +511,11 @@ export function SupervisorTab() {
               {jobs.length === 0 && (
                 <tr>
                   <td colSpan={9} className="muted">
-                    {filter === "problems"
-                      ? `No job needs attention. All ${String(data.jobs.length)} are under "all" on the filter.`
-                      : "No job matches this filter."}
+                    {data.jobs.length === 0
+                      ? "The supervisor's registry holds no job."
+                      : filter === "problems"
+                        ? `No job needs attention. All ${String(data.jobs.length)} are under "all" on the filter.`
+                        : "No job matches this filter."}
                   </td>
                 </tr>
               )}
