@@ -457,8 +457,16 @@ def judge(floor: dict, base: dict, rule: dict, *, halves: bool, cover: dict | No
             return {"verdict": "no verdict", "why": f"unreadable ledgers: {', '.join(cover['unreadable'])}"}
     never = [a for a, b in ((BASE, base), (FLOOR, floor)) if not b["own"]["sessions_entered"]]
     if never:
-        return {"verdict": "no verdict", "why": f"{never} never entered"}
+        return {"verdict": "no verdict", "why": f"{' and '.join(never)} never entered"}
     fe, be = floor["own"]["efficiency"], base["own"]["efficiency"]
+    compared = [
+        *(_point(fe) + _point(be)), fe.get("drawdown_p99"), be.get("drawdown_p99"),
+        floor["own"]["net_over_bp"], base["own"]["net_over_bp"], floor["own"]["mean_net"],
+        *(v for h in (("first", "second") if halves else ())
+          for v in _point(floor["halves"][h]) + _point(base["halves"][h])),
+    ]  # fmt: skip
+    if any(isinstance(v, float) and math.isnan(v) for v in compared):
+        return {"verdict": "no verdict", "why": "a compared figure is not a number"}
     f_dd, b_dd = fe.get("drawdown_p99"), be.get("drawdown_p99")  # absent where insufficient
     f_bp, b_bp = floor["own"]["net_over_bp"], base["own"]["net_over_bp"]
     checks = {
@@ -637,37 +645,57 @@ def moved_specs(hashes: dict[str, str | None], report: dict) -> list[str]:
     return [a for a, h in hashes.items() if h is None or stored[a] != h]
 
 
+#: What `study_registry` sets on every arm, so a stored run's recorded params can be held to it.
+DECLARED = {
+    "stop_trigger_ratio": 2.0,
+    "per_side_stop_management": True,
+    "paper_entry_window_start": WINDOW[0],
+    "entry_window_end": WINDOW[1],
+    "stagger_entries": True,
+    "min_minutes_between_entries": SPACING_MINUTES,
+    "daily_ic_trade_target": 1,
+    **RESTING,
+}
+
+
 def arm_problems(report: dict) -> list[str]:
-    """Why a stored run's `n1` and `floor` are not this study's pair, read from the specs the run
-    recorded (not today's config, which may have moved for any other reason since): `n1` holds
-    `pm-200`'s own floors, `floor` holds `FLOORS`, and the two differ in those keys alone."""
+    """Why a stored run's arms are not this study's, read from the specs the run recorded (not today's
+    config, which may have moved for any other reason since): every arm holds `DECLARED`; `n1` holds
+    `pm-200`'s own floors; `floor` and each neighbor the run holds carry their floors and differ from
+    `n1` in those two keys alone."""
     stored = report.get("arms") or {}
 
     def params(a):
         return ((stored.get(a) or {}).get("spec") or {}).get("params")
 
-    n1, floor = params(BASE), params(FLOOR)
-    if not isinstance(n1, dict) or not isinstance(floor, dict):
+    n1 = params(BASE)
+    if not isinstance(n1, dict) or not isinstance(params(FLOOR), dict):
         return [f"the run records no spec for {BASE} or {FLOOR}"]
-    out = []
-    for k, v in BASE_FLOORS.items():
-        if n1.get(k) != v:
-            out.append(f"{BASE} {k} is {n1.get(k)!r}, not {v}")
-    for k, v in FLOORS.items():
-        if floor.get(k) != v:
-            out.append(f"{FLOOR} {k} is {floor.get(k)!r}, not {v}")
-    differ = {k for k in set(n1) | set(floor) if n1.get(k) != floor.get(k)}
-    if differ - set(FLOORS):
-        out.append(f"{BASE} and {FLOOR} also differ in {sorted(differ - set(FLOORS))}")
+    want = {FLOOR: dict(FLOORS)}
+    want.update({a: {k: round(v * s, 6) for k, v in FLOORS.items()} for a, s in NEIGHBORS.items()})
+    out = [f"{BASE} {k} is {n1.get(k)!r}, not {v}" for k, v in BASE_FLOORS.items() if n1.get(k) != v]
+    for a in [BASE, *(a for a in want if isinstance(params(a), dict))]:
+        p = params(a)
+        out += [f"{a} {k} is {p.get(k)!r}, not {v!r}" for k, v in DECLARED.items() if p.get(k) != v]
+        if a == BASE:
+            continue
+        out += [f"{a} {k} is {p.get(k)!r}, not {v}" for k, v in want[a].items() if p.get(k) != v]
+        differ = {k for k in set(n1) | set(p) if n1.get(k) != p.get(k)} - set(FLOORS)
+        if differ:
+            out.append(f"{BASE} and {a} also differ in {sorted(differ)}")
     return out
 
 
 def store_gap(settings: dict, span: tuple[str, str]) -> float:
-    """The share of the window's trading days the store holds no complete session for, read before a
-    run so a thin store never spends the holdout."""
-    conn = store.connect(settings, SYMBOL, CADENCE)
+    """The share of the window's trading days the store holds no complete session with a settlement
+    close for (the runner refuses one without), read before a run so a thin store never spends the
+    holdout. The store is opened read-only: an absent one is all gap, never created here."""
+    db = store.db_path(settings, SYMBOL, CADENCE)
+    if not db.exists():
+        return 1.0
+    conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
     try:
-        have = [d for d, _close in runner.sessions_in(conn, SYMBOL, span[0], span[1])]
+        have = [d for d, close in runner.sessions_in(conn, SYMBOL, span[0], span[1]) if close is not None]
     finally:
         conn.close()
     return coverage(span, have, [])["missing_share"]
@@ -707,11 +735,7 @@ def cmd_study(args) -> int:
     if FLOOR not in arms:
         return refuse("the design did not pass, or is not on record: the holdout is not read")
     # The holdout judges the specs the design passed, whatever today's config says.
-    passed_specs = (
-        {a: ran_hashes(stored_report(design["run_id"]), arms)[a] for a in arms}
-        if window == "holdout"
-        else None
-    )
+    passed_specs = ran_hashes(stored_report(design["run_id"]), arms) if window == "holdout" else None
 
     if args.from_run:
         # Read a stored run again: nothing is replayed and no holdout is spent. It is checked against

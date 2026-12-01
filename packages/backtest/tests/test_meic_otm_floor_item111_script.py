@@ -145,10 +145,14 @@ class _Ran(Exception):
 HASHES = {a: f"h-{a}" for a in m.ARMS}
 #: The params a stored run records: n1 with pm-200's own floors, floor with FLOORS, nothing else apart.
 PARAMS = {
-    "n1": {"min_call_otm_pct": 0.0001, "min_put_otm_pct": 0.0001, "daily_ic_trade_target": 1,
+    "n1": {**m.DECLARED, "min_call_otm_pct": 0.0001, "min_put_otm_pct": 0.0001,
            "quarterly_expiry_min_call_otm_pct": 0.0067},
-    "floor": {"min_call_otm_pct": 0.0035, "min_put_otm_pct": 0.003, "daily_ic_trade_target": 1,
+    "floor": {**m.DECLARED, "min_call_otm_pct": 0.0035, "min_put_otm_pct": 0.003,
               "quarterly_expiry_min_call_otm_pct": 0.0067},
+    "floor-half": {**m.DECLARED, "min_call_otm_pct": 0.00175, "min_put_otm_pct": 0.0015,
+                   "quarterly_expiry_min_call_otm_pct": 0.0067},
+    "floor-1.5x": {**m.DECLARED, "min_call_otm_pct": 0.00525, "min_put_otm_pct": 0.0045,
+                   "quarterly_expiry_min_call_otm_pct": 0.0067},
 }  # fmt: skip
 
 
@@ -260,7 +264,13 @@ def _finished(study_env, sessions: dict[str, dict[str, dict]], condors: list[dic
         (_report("R9", params={"floor": {**PARAMS["floor"], "min_put_otm_pct": 0.004}}),
          "floor min_put_otm_pct"),
         (_report("R9", params={"n1": {**PARAMS["n1"], "min_call_otm_pct": 0.0035}}), "n1 min_call_otm_pct"),
-        (_report("R9", params={"floor": {**PARAMS["floor"], "daily_ic_trade_target": 3}}), "also differ"),
+        (_report("R9", params={"floor": {**PARAMS["floor"], "wing_width_points": 15}}), "also differ"),
+        (_report("R9", params={a: {**PARAMS[a], "stop_trigger_ratio": 1.5} for a in ("n1", "floor")}),
+         "n1 stop_trigger_ratio is 1.5"),
+        (_report("R9", params={a: {**PARAMS[a], "entry_window_end": "15:00"} for a in m.ARMS}),
+         "entry_window_end"),
+        (_report("R9", params={"floor-half": {**PARAMS["floor-half"], "min_call_otm_pct": 0.002}}),
+         "floor-half min_call_otm_pct"),
     ],
 )  # fmt: skip
 def test_from_run_refuses_a_run_that_is_not_this_studys(study_env, capsys, report, why):
@@ -686,3 +696,40 @@ def test_a_missing_bill_leaves_the_verdict_standing():
     out = _analyze(base, base, rate=no_rate)
     assert out["kit_bars_reported"] == {"unavailable": "no Treasury 3-month yield"}
     assert out["verdict"]["floor"] in ("pass", "fail")
+
+
+def test_the_reference_params_are_the_studys_own():
+    # PARAMS is what the tests treat as this study's pair: hold it to study_registry's own build.
+    built = m.study_registry(_registry())["profiles"]
+    for a, p in PARAMS.items():
+        assert {k: built[a].get(k) for k in m.DECLARED} == {k: p[k] for k in m.DECLARED}, a
+        assert {k: built[a][k] for k in m.FLOORS} == pytest.approx({k: p[k] for k in m.FLOORS}), a
+    assert m.arm_problems(_report("R0")) == []
+
+
+def _store(path: Path, rows: list[tuple]) -> None:
+    conn = sqlite3.connect(path)
+    conn.execute("CREATE TABLE vendor_sessions (symbol TEXT, trade_date TEXT, status TEXT)")
+    conn.execute("CREATE TABLE daily_closes (symbol TEXT, trade_date TEXT, close REAL)")
+    for d, close in rows:
+        conn.execute("INSERT INTO vendor_sessions VALUES ('SPX', ?, ?)", (d, m.store.COMPLETE))
+        if close is not None:
+            conn.execute("INSERT INTO daily_closes VALUES ('SPX', ?, ?)", (d, close))
+    conn.commit()
+    conn.close()
+
+
+def test_store_gap_counts_a_session_without_a_close_as_missing(tmp_path, monkeypatch):
+    db = tmp_path / "SPX-60s.db"
+    monkeypatch.setattr(m.store, "db_path", lambda *_a: db)
+    span = ("2024-07-01", "2024-07-05")  # four trading days
+    assert m.store_gap({}, span) == 1.0 and not db.exists()  # absent: all gap, never created
+    _store(db, [("2024-07-01", 5000.0), ("2024-07-02", 5010.0), ("2024-07-03", None), ("2024-07-05", 5020.0)])
+    assert m.store_gap({}, span) == pytest.approx(0.25)  # 07-03 has no close, so the runner refuses it
+
+
+def test_a_nan_figure_is_no_verdict_not_a_silent_fail():
+    floor, base = _blocks()
+    floor["own"]["efficiency"]["mean_over_dd"] = float("nan")
+    out = m.judge(floor, base, FAST, halves=True, cover=None)
+    assert out["verdict"] == "no verdict" and "not a number" in out["why"]
