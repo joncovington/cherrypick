@@ -19,7 +19,6 @@ beyond the latest release.
   on the Report tab, with a line saying why; its holdout counts as spent for any re-test. A new study
   from `tools/study_new.py` cuts everything it reports to the parts its verdict read, through the study
   kit's `reported`.
-
 - **The old advisor loop is retired.** The daily paper experiments are gone: the 17:00 advisor run,
   the console's Advisor page and each module's advisor tab, and the `advised:` books a module built
   beside its control. Its last experiment (earnings' `pead-gate-off`) was stopped on 2026-11-30,
