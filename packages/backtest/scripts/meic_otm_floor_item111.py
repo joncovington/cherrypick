@@ -25,11 +25,12 @@ judged.
 **The verdict** is `EFFICIENCY`, on `floor` against `n1`. One observation is one session; a session
 with no entry counts at zero, net and buying power alike. The checks are listed in `judge`. A window
 under `EFFICIENCY["min_sessions"]`, missing more than `max_missing_share` of its trading days (refused by
-the replay or absent from the store), or with an unreadable ledger, is no verdict. Live's quarterly
-call floor (`quarterly_expiry_min_call_otm_pct`, from the base config) applies to both arms on a
-quarterly expiry, so there the call floor is the same for `n1` and `floor`. The kit's three bars
-(`RULE`) on each arm are reported beside it, never judged: item 84
-already failed `n1` on them. The result names the judged rule `efficiency_rule` and the reported one
+the replay or absent from the store), or with an unreadable ledger, is no verdict; so is one where `n1`
+or `floor` never entered, or where a figure the checks read is NaN. On a quarterly expiry MEIC takes the
+larger of an arm's call floor and live's quarterly call floor (`quarterly_expiry_min_call_otm_pct`, from
+the base config, recorded in the result), so while that is the larger the two arms share it there. The
+kit's three bars (`RULE`) on each arm are reported beside it, never judged: item 84 already failed `n1`
+on them. The result names the judged rule `efficiency_rule` and the reported one
 `kit_bars_reported`, so no tool reads the kit's block as this study's verdict.
 
 `--capital` (local only, never in the repo) adds a sizing read per arm: the most whole condors whose
@@ -41,6 +42,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import numbers
 import os
 import random
 import sqlite3
@@ -118,6 +120,19 @@ FLOORS = {"min_call_otm_pct": 0.0035, "min_put_otm_pct": 0.003}
 #: pm-200's own floors: off in all but name. `n1` must hold them, or it is not live's rule.
 BASE_FLOORS = {"min_call_otm_pct": 0.0001, "min_put_otm_pct": 0.0001}
 NEIGHBORS = {"floor-half": 0.5, "floor-1.5x": 1.5}
+#: pm-200's stop, which the arms are declared on: checked, never set.
+STOP = {"stop_trigger_ratio": 2.0, "per_side_stop_management": True}
+#: What `study_registry` sets on every arm.
+SET_ON_EVERY_ARM = {
+    "paper_entry_window_start": WINDOW[0],
+    "entry_window_end": WINDOW[1],
+    "stagger_entries": True,
+    "min_minutes_between_entries": SPACING_MINUTES,
+    "daily_ic_trade_target": 1,
+    **RESTING,
+}
+#: What every arm of a stored run must carry to be this study's.
+DECLARED = {**STOP, **SET_ON_EVERY_ARM}
 #: Every arm the design replays, in the order results list them.
 ARMS = (BASE, FLOOR, *NEIGHBORS)
 #: MEIC's `entry_attempts.block_detail` words for a floor refusal, held to `paper.py` by a test.
@@ -149,25 +164,25 @@ def study_registry(registry: dict) -> dict:
     if not isinstance(profiles.get(BASE_ARM), dict):
         raise SystemExit(f"the MEIC registry has no {BASE_ARM!r} arm to build on")
     live = {k: v for k, v in profiles[BASE_ARM].items() if not k.startswith("_")}
-    if float(live.get("stop_trigger_ratio", 0)) != 2.0 or not live.get("per_side_stop_management"):
+    if any(live.get(k) != v for k, v in STOP.items()):
         raise SystemExit(f"{BASE_ARM!r} no longer stops at 2.0x: the arms are declared on it")
     for k, v in BASE_FLOORS.items():
         if float(live.get(k, -1)) != v:
             raise SystemExit(f"{BASE_ARM!r} {k} is {live.get(k)!r}, not {v}: n1 would not be live's rule")
-    live.update(
-        enabled=True,
-        paper_entry_window_start=WINDOW[0],
-        entry_window_end=WINDOW[1],
-        stagger_entries=True,
-        min_minutes_between_entries=SPACING_MINUTES,
-        daily_ic_trade_target=1,
-        **RESTING,
-    )
+    live.update(enabled=True, **SET_ON_EVERY_ARM)
     profiles[BASE] = live
-    profiles[FLOOR] = {**live, **FLOORS}
-    for name, scale in NEIGHBORS.items():
-        profiles[name] = {**live, **{k: round(v * scale, 6) for k, v in FLOORS.items()}}
+    for name in (FLOOR, *NEIGHBORS):
+        profiles[name] = {**live, **arm_floors(name)}
     return {**registry, "profiles": profiles}
+
+
+def arm_floors(name: str) -> dict[str, float]:
+    """The two floors an arm carries: `FLOORS` for `floor`, scaled for each neighbor, `pm-200`'s own for
+    `n1`. One definition, read by the build and by the check of a stored run."""
+    if name == BASE:
+        return dict(BASE_FLOORS)
+    scale = 1.0 if name == FLOOR else NEIGHBORS[name]
+    return {k: round(v * scale, 6) for k, v in FLOORS.items()}
 
 
 def read_design(window: tuple[str, str], path: Path | None = None) -> dict | None:
@@ -403,6 +418,15 @@ def _point(block: dict) -> tuple[float | None, float | None]:
     return block.get("mean_net"), block.get("mean_over_dd")
 
 
+def has_nan(obj) -> bool:
+    """Whether any real number inside `obj` (nested dicts and lists) is NaN."""
+    if isinstance(obj, dict):
+        return any(has_nan(v) for v in obj.values())
+    if isinstance(obj, (list, tuple)):
+        return any(has_nan(v) for v in obj)
+    return isinstance(obj, numbers.Real) and not isinstance(obj, bool) and math.isnan(obj)
+
+
 def trading_days(span: tuple[str, str]) -> list[str]:
     """The window's trading days (`core.calendar`, early closes included)."""
     d, end, out = date.fromisoformat(span[0]), date.fromisoformat(span[1]), []
@@ -438,8 +462,9 @@ def judge(floor: dict, base: dict, rule: dict, *, halves: bool, cover: dict | No
     - its summed net over its summed buying power at least `n1`'s;
     - its own mean session net above zero, and still above zero at `pass_stress` times its fees.
     No verdict: a window under `min_sessions`; one missing more than `max_missing_share` of its trading
-    days or holding an unreadable ledger (`cover`, from `coverage`; only the smoke passes None); and
-    one where `n1` or `floor` never entered, which is a broken replay, not a result.
+    days or holding an unreadable ledger (`cover`, from `coverage`; only the smoke passes None); one
+    where `n1` or `floor` never entered, which is a broken replay, not a result; and one where a figure
+    the checks read is NaN, which would otherwise fail every comparison silently.
 
     Two drawdowns are read, on purpose. The efficiency and drawdown checks use the 99th percentile of
     `horizon`-session paths (`efficiency`), the figure a live kill reads. The paired check needs one
@@ -459,13 +484,11 @@ def judge(floor: dict, base: dict, rule: dict, *, halves: bool, cover: dict | No
     if never:
         return {"verdict": "no verdict", "why": f"{' and '.join(never)} never entered"}
     fe, be = floor["own"]["efficiency"], base["own"]["efficiency"]
-    compared = [
-        *(_point(fe) + _point(be)), fe.get("drawdown_p99"), be.get("drawdown_p99"),
-        floor["own"]["net_over_bp"], base["own"]["net_over_bp"], floor["own"]["mean_net"],
-        *(v for h in (("first", "second") if halves else ())
-          for v in _point(floor["halves"][h]) + _point(base["halves"][h])),
-    ]  # fmt: skip
-    if any(isinstance(v, float) and math.isnan(v) for v in compared):
+    # Every number either block holds, so a NaN anywhere the checks could read is caught, not compared.
+    read = [floor["own"], base["own"], floor.get("paired") or {}]
+    if halves:
+        read += [floor["halves"], base["halves"]]
+    if any(has_nan(b) for b in read):
         return {"verdict": "no verdict", "why": "a compared figure is not a number"}
     f_dd, b_dd = fe.get("drawdown_p99"), be.get("drawdown_p99")  # absent where insufficient
     f_bp, b_bp = floor["own"]["net_over_bp"], base["own"]["net_over_bp"]
@@ -645,41 +668,23 @@ def moved_specs(hashes: dict[str, str | None], report: dict) -> list[str]:
     return [a for a, h in hashes.items() if h is None or stored[a] != h]
 
 
-#: What `study_registry` sets on every arm, so a stored run's recorded params can be held to it.
-DECLARED = {
-    "stop_trigger_ratio": 2.0,
-    "per_side_stop_management": True,
-    "paper_entry_window_start": WINDOW[0],
-    "entry_window_end": WINDOW[1],
-    "stagger_entries": True,
-    "min_minutes_between_entries": SPACING_MINUTES,
-    "daily_ic_trade_target": 1,
-    **RESTING,
-}
-
-
-def arm_problems(report: dict) -> list[str]:
-    """Why a stored run's arms are not this study's, read from the specs the run recorded (not today's
-    config, which may have moved for any other reason since): every arm holds `DECLARED`; `n1` holds
-    `pm-200`'s own floors; `floor` and each neighbor the run holds carry their floors and differ from
-    `n1` in those two keys alone."""
+def arm_problems(report: dict, arms: list[str]) -> list[str]:
+    """Why a stored run's `arms` are not this study's, read from the specs the run recorded (not today's
+    config, which may have moved for any other reason since): each arm is recorded and holds `DECLARED`
+    and its own `arm_floors`, and every arm but `n1` differs from `n1` in the two floor keys alone."""
     stored = report.get("arms") or {}
 
     def params(a):
         return ((stored.get(a) or {}).get("spec") or {}).get("params")
 
-    n1 = params(BASE)
-    if not isinstance(n1, dict) or not isinstance(params(FLOOR), dict):
-        return [f"the run records no spec for {BASE} or {FLOOR}"]
-    want = {FLOOR: dict(FLOORS)}
-    want.update({a: {k: round(v * s, 6) for k, v in FLOORS.items()} for a, s in NEIGHBORS.items()})
-    out = [f"{BASE} {k} is {n1.get(k)!r}, not {v}" for k, v in BASE_FLOORS.items() if n1.get(k) != v]
-    for a in [BASE, *(a for a in want if isinstance(params(a), dict))]:
+    missing = [a for a in arms if not isinstance(params(a), dict)]
+    if missing or BASE not in arms:
+        return [f"the run records no spec for {missing or [BASE]}"]
+    n1, out = params(BASE), []
+    for a in arms:
         p = params(a)
         out += [f"{a} {k} is {p.get(k)!r}, not {v!r}" for k, v in DECLARED.items() if p.get(k) != v]
-        if a == BASE:
-            continue
-        out += [f"{a} {k} is {p.get(k)!r}, not {v}" for k, v in want[a].items() if p.get(k) != v]
+        out += [f"{a} {k} is {p.get(k)!r}, not {v}" for k, v in arm_floors(a).items() if p.get(k) != v]
         differ = {k for k in set(n1) | set(p) if n1.get(k) != p.get(k)} - set(FLOORS)
         if differ:
             out.append(f"{BASE} and {a} also differ in {sorted(differ)}")
@@ -689,15 +694,19 @@ def arm_problems(report: dict) -> list[str]:
 def store_gap(settings: dict, span: tuple[str, str]) -> float:
     """The share of the window's trading days the store holds no complete session with a settlement
     close for (the runner refuses one without), read before a run so a thin store never spends the
-    holdout. The store is opened read-only: an absent one is all gap, never created here."""
+    holdout. The store is opened read-only and never created here: an absent, empty or unreadable one is
+    all gap, so the run is refused, never crashed."""
     db = store.db_path(settings, SYMBOL, CADENCE)
     if not db.exists():
         return 1.0
-    conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
     try:
-        have = [d for d, close in runner.sessions_in(conn, SYMBOL, span[0], span[1]) if close is not None]
-    finally:
-        conn.close()
+        conn = sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True)
+        try:
+            have = [d for d, close in runner.sessions_in(conn, SYMBOL, span[0], span[1]) if close is not None]
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return 1.0
     return coverage(span, have, [])["missing_share"]
 
 
@@ -746,7 +755,7 @@ def cmd_study(args) -> int:
             return refuse(f"run {args.from_run} is not a meic {window} run")
         if tuple(report.get("span") or ()) != span:
             return refuse(f"run {args.from_run} spans {report.get('span')}, not {list(span)}")
-        problems = arm_problems(report)
+        problems = arm_problems(report, arms)
         if passed_specs is not None:
             problems += [f"{a} is not the spec the design passed" for a in moved_specs(passed_specs, report)]
         if problems:

@@ -85,7 +85,8 @@ def test_the_chain_smokes_then_runs_the_design_alone():
 
 
 def test_the_chain_is_one_the_queue_accepts():
-    # The backtest package's CI does not install the orchestrator; the chain is checked where it is.
+    # The backtest package's CI does not install the orchestrator, and the orchestrator's tests do not
+    # scan scripts' chains: this runs where both are installed, and queue-chain checks it again.
     studychain = pytest.importorskip("cherrypick.orchestrator.studychain")
     studychain.check(list(m.CHAIN), "CHAIN")
 
@@ -312,9 +313,7 @@ def _trading_window(study_env, n: int) -> list[str]:
     days = m.trading_days(("2023-01-03", "2023-12-29"))[:n]
     windows = {**WINDOWS, "design": [days[0], days[-1]]}
     study_env.monkeypatch.setattr(m._settings, "load", lambda _p: {"windows": windows})
-    study_env.reports["R3"] = _report(
-        "R3", span=(days[0], days[-1]), hashes={a: HASHES[a] for a in ("n1", "floor")}
-    )
+    study_env.reports["R3"] = _report("R3", span=(days[0], days[-1]))
     return days
 
 
@@ -366,7 +365,7 @@ def test_a_full_window_is_judged(study_env):
     doc = _from_run_doc(study_env)
     assert doc["coverage"]["missing_share"] == 0.0
     assert doc["verdict"]["floor"] in ("pass", "fail")
-    assert doc["spec_hashes"] == {"n1": "h-n1", "floor": "h-floor"}
+    assert doc["spec_hashes"] == HASHES
     assert doc["quarterly_call_floor"] == 0.0067
 
 
@@ -707,7 +706,8 @@ def test_the_reference_params_are_the_studys_own():
     for a, p in PARAMS.items():
         assert {k: built[a].get(k) for k in m.DECLARED} == {k: p[k] for k in m.DECLARED}, a
         assert {k: built[a][k] for k in m.FLOORS} == pytest.approx({k: p[k] for k in m.FLOORS}), a
-    assert m.arm_problems(_report("R0")) == []
+    assert m.arm_problems(_report("R0"), list(m.ARMS)) == []
+    assert m.arm_problems(_report("R0"), ["floor", "n1"]) == []
 
 
 def _store(path: Path, rows: list[tuple]) -> None:
@@ -736,3 +736,32 @@ def test_a_nan_figure_is_no_verdict_not_a_silent_fail():
     floor["own"]["efficiency"]["mean_over_dd"] = float("nan")
     out = m.judge(floor, base, FAST, halves=True, cover=None)
     assert out["verdict"] == "no verdict" and "not a number" in out["why"]
+
+
+def test_a_design_from_run_needs_every_declared_arm(study_env, capsys):
+    report = _report("R8")
+    del report["arms"]["floor-half"]
+    study_env.reports["R8"] = report
+    assert m.main(["study", "--window", "design", "--from-run", "R8"]) == 1
+    assert "records no spec for ['floor-half']" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("dirname", ["plain", "data #2 %41"])
+def test_store_gap_refuses_rather_than_crashes(tmp_path, monkeypatch, dirname):
+    folder = tmp_path / dirname
+    folder.mkdir()
+    db = folder / "SPX-60s.db"
+    monkeypatch.setattr(m.store, "db_path", lambda *_a: db)
+    span = ("2024-07-01", "2024-07-05")
+    db.write_bytes(b"")  # an interrupted fetch: the file exists, its tables do not
+    assert m.store_gap({}, span) == 1.0
+    db.unlink()
+    _store(
+        db, [("2024-07-01", 5000.0), ("2024-07-02", 5010.0), ("2024-07-03", 5005.0), ("2024-07-05", 5020.0)]
+    )
+    assert m.store_gap({}, span) == 0.0  # a path with URI characters still opens the right file
+
+
+def test_has_nan_reads_every_number():
+    assert m.has_nan({"a": [1.0, {"b": float("nan")}]})
+    assert not m.has_nan({"a": [1, 2.0, None, "x", True], "b": {"c": float("inf")}})

@@ -10535,7 +10535,8 @@ study.
   - **Coverage:** a window missing a result on more than 5% of its trading days (refused by the replay
     or absent from the store alike), or holding a finished session's ledger that cannot be read, is no
     verdict, since the sessions judged are then no longer the declared window. Sessions whose VIX fell
-    back to the Cboe daily open are counted and reported.
+    back to the Cboe daily open are counted and reported. A window where `n1` or `floor` never entered,
+    or where a figure the checks read is not a number, is no verdict too: a broken replay, not a result.
 - **The holdout** (2025-07-01 to 2026-10-12) is replayed only if `floor` passes the design, with `n1`
   beside it as the paired base. The script reads its own design result through
   `study.holdout_arms.passed` and replays nothing otherwise. It is judged on the same checks without
@@ -10563,8 +10564,9 @@ study.
   - Provisional twice: the design window was seen for this question, and MEIC history has not passed
     validation.
   - The replay ticks once a minute, so a floor that clears between minutes is missed.
-  - On a quarterly expiry, live's own quarterly call floor applies to both arms, so there the call
-    floor is the same for `n1` and `floor`.
+  - On a quarterly expiry MEIC takes the larger of an arm's call floor and live's own quarterly call
+    floor, so while that is the larger the two arms share it there. The value in force is recorded in
+    the result.
   - Paper's `live-shadow` follows live's buying-power cap and does not model the resting stop; `n1`
     models the stop and has no cap that binds at one condor.
 - **Two runs, not one cut at a split, said out loud.** The one-run rule (2026-11-14) is set aside here
