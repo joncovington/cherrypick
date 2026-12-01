@@ -36,7 +36,7 @@ import { fmtFrac } from "../../lib/format";
  * As the plan's decisions set it (2026-10-18): the hard filters hide a row (open interest, the
  * spread; earnings are dropped upstream, by the band file), the soft thresholds are a marker with a
  * "passing only" toggle, and the default sort is history minus implied. A band selector picks which
- * band's strikes drive the rows; the other band's strike and premium a day sit beside them, quieter.
+ * band's strikes drive the rows; the other band's strike and premium per day sit beside them, quieter.
  *
  * Redesign (2026-11-06): each name-side is a trade card (rows on request); side stays as tabs, and the
  * band, passing only, the premium floor, the sort and the symbol search sit behind filter & sort. The
@@ -198,7 +198,7 @@ export function skateModel(v: SkateView, c: SkateConfig | null): TradeCardModel 
       `through ${fmtFrac(p.testedPerMonth, 0)} a month`,
     ],
     foot: [
-      `${BAND_LABEL[v.band]} band${v.best.vsMonthly === null ? "" : ` · ${v.best.vsMonthly.toFixed(2)}× the monthly${beatsMonthly(v.best) ? ", more a day" : ""}`} · ${otherLine(v)}`,
+      `${BAND_LABEL[v.band]} band${v.best.vsMonthly === null ? "" : ` · ${v.best.vsMonthly.toFixed(2)}× the monthly${beatsMonthly(v.best) ? ", more per day" : ""}`} · ${otherLine(v)}`,
       v.row.fund ? "a fund: no earnings" : `earnings ${shortDate(v.row.earnings)}`,
     ],
   };
@@ -220,7 +220,7 @@ export function skateHelp(c: SkateConfig | null): CardHelpContent {
       <>
         <HelpWarn title="Not a tested edge">
           <p>
-            The best expiry ranks premium a day; it is not a tested edge. A 14-day put against the monthly, held, halved or rolled,
+            The best expiry ranks premium per day; it is not a tested edge. A 14-day put against the monthly, held, halved or rolled,
             reached no verdict over history (edge-hypotheses item 25), so the monthly stays the default.
           </p>
           <p>

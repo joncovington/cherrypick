@@ -72,14 +72,14 @@ export interface SkateLeg {
   soft: { skate: boolean; skateRecent: boolean; yield: boolean; all: boolean };
 }
 
-/** `skate.best_expiries` for one band: the hard-passing pick paying the most a day on the bid. */
+/** `skate.best_expiries` for one band: the hard-passing pick paying the most per day on the bid. */
 export interface SkateBest {
   expiry: string;
   strike: number;
   perDayBid: number | null;
   skate: number | null;
   monthly: string | null;
-  /** Its premium a day over the monthly pick's; null when the monthly pick does not pass. */
+  /** Its premium per day over the monthly pick's; null when the monthly pick does not pass. */
   vsMonthly: number | null;
 }
 
