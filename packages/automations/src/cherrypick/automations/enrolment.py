@@ -291,26 +291,25 @@ def _reader(need: dict):
     return lambda source: replays(need, source)
 
 
-def _parts(need: dict) -> list[tuple[int, int]]:
+def _parts(need: dict, symbol: str) -> list[tuple[int, int]]:
     """The ranges a need held `within` N days reads: each claimed range starting no later than N (the
     near store's 1-7, and a middle store's beside it when N is past a week). A position held to its
     near expiry walks down through every one of them."""
-    return sorted(
-        {s.every_expiry for s in src.SOURCES if s.every_expiry and s.every_expiry[0] <= need["within"]}
-    )
+    held = _intraday_sources(symbol)
+    return sorted({s.every_expiry for s in held if s.every_expiry and s.every_expiry[0] <= need["within"]})
 
 
-def _every_part(ask, need: dict) -> dict:
+def _every_part(ask, need: dict, symbol: str) -> dict:
     """`ask(only)`, a coverage answer, for each of a held need's `_parts`, as one answer: covered only
     when every part is, from the farthest part's store, through the earliest any of them reaches and
     at the thinnest density; not covered, the sources of the parts that fall short."""
-    answers = [ask(lambda s, p=p: replays(need, s) and s.every_expiry == p) for p in _parts(need)]
+    answers = [ask(lambda s, p=p: replays(need, s) and s.every_expiry == p) for p in _parts(need, symbol)]
     if len(answers) == 1:
         return answers[0]
     if not all(a.get("covered") for a in answers):
         short = [row for a in answers if not a.get("covered") for row in a.get("sources") or []]
         return {"covered": False, "best": None, "sources": short}
-    rows = [next(r for r in a["sources"] if r.get("source") == a["best"]) for a in answers]
+    rows = [next((r for r in a.get("sources") or [] if r.get("source") == a["best"]), {}) for a in answers]
     far = dict(rows[-1])
     far["through"] = min((r["through"] for r in rows if r.get("through")), default=far.get("through"))
     densities = [r["density"] for r in rows if r.get("density") is not None]
@@ -421,7 +420,7 @@ def suggestion(
                 return coverage(inventory, need["field"], arm["symbol"], start, end, cadence=need["cadence"],
                                 expiry=asked_expiry(need), licensed=licensed, only=only)  # fmt: skip
 
-            return _every_part(call, need) if need.get("within") else call(_reader(need))
+            return _every_part(call, need, arm["symbol"]) if need.get("within") else call(_reader(need))
 
         got, licensed, nearest_licensed = ask(False), False, False
         if not got.get("covered") and licensed_ok:
@@ -520,14 +519,18 @@ def _window(arm: dict, inventory: dict, start: str, end: str, coverage, source: 
         )
         only = (lambda s, n=need: s.name == source.name and replays(n, s)) if pinned else _reader(need)
         if need.get("within"):
-            # Every part of the held range must cover the window; the window's own store is one of them.
-            def held(part_only, n=need):
+            # Every part of the held range must cover the window. The run's own chain is taken at any
+            # density from the window's licence; the other leg's asks our own first, at the floor.
+            def held(part_only, licensed, n=need, floor=0.0 if pinned else src.DENSE):
                 return coverage(
                     inventory, n["field"], arm["symbol"], start, end, cadence=n["cadence"],
-                    expiry=None, licensed=source.licensed, only=part_only, min_density=0.0,
+                    expiry=None, licensed=licensed, only=part_only, min_density=floor,
                 )  # fmt: skip
 
-            got = _every_part(held, need)
+            first = source.licensed if pinned else False
+            got = _every_part(lambda o, lic=first: held(o, lic), need, arm["symbol"])
+            if not got.get("covered") and not pinned and source.licensed:
+                got = _every_part(lambda o: held(o, True), need, arm["symbol"])
         else:
             got = coverage(inventory, need["field"], arm["symbol"], start, end, cadence=need["cadence"],
                            expiry=asked_expiry(need), licensed=source.licensed if pinned else False,

@@ -408,8 +408,9 @@ def test_the_near_store_reach_is_the_full_sets_own():
             assert s.every_expiry == (1, fullset.NEAR_DAYS), s.name
         elif s.probe.where.endswith("-mid-5m.db") and s.every_expiry is not None:
             # A middle store claims every expiry only as far as the plan fetches every trading day.
-            sym = s.symbols[0]
-            assert s.every_expiry == (fullset.MID_DAYS[0], fullset.SPEC[sym]["mid_daily_days"]), s.name
+            daily = fullset.mid_daily_days(s.symbols[0]) if s.symbols else 0
+            assert daily, f"{s.name} claims every expiry, but the plan fetches no daily expiries for it"
+            assert s.every_expiry == (fullset.MID_DAYS[0], daily), s.name
     assert enrolment.every_expiry_days("SPX") >= fullset.NEAR_DAYS
 
 
