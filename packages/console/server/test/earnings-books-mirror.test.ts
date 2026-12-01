@@ -37,6 +37,8 @@ const available = core(probe) !== undefined;
 
 const CASES: Array<[string, string | null]> = [
   ["two strategies", JSON.stringify({ strategies: { iron_fly: {}, iron_condor: {} } })],
+  ["a note beside them", JSON.stringify({ strategies: { iron_fly: {}, _why: "a note" } })],
+  ["only a note", JSON.stringify({ strategies: { _why: "a note" } })],
   ["an empty block", JSON.stringify({ strategies: {} })],
   ["no block", JSON.stringify({ books: { control: {} } })],
   ["a list, not a block", JSON.stringify({ strategies: ["iron_fly"] })],

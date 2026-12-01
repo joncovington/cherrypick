@@ -72,16 +72,16 @@ describe("earnings' per-strategy figures", () => {
     expect(earningsBooks(config)).toEqual(["strat_test:iron_fly"]);
   });
 
-  it("leave every book in when the config cannot say (fail open)", async () => {
+  it("keep the books earnings manages when the config cannot say, never pooling a twin back in", async () => {
     const lost = { ...config, paths: { ...config.paths, fliesConfig: path.join(os.tmpdir(), "no-such-dir", "flies.json") } };
     expect(earningsBooks(lost)).toBeNull();
-    expect(readEarningsAnalytics(lost, "paper", "ALL").kpis.closedTrades).toBe(3);
+    expect(readEarningsAnalytics(lost, "paper", "ALL").kpis.closedTrades).toBe(2);
     // An empty strategies block says nothing either: never an `IN ()` that reads no row.
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "earnings-empty-registry-"));
     fs.writeFileSync(path.join(dir, "earnings.json"), JSON.stringify({ strategies: {} }));
     const empty = { ...config, paths: { ...config.paths, fliesConfig: path.join(dir, "flies.json") } };
     expect(earningsBooks(empty)).toBeNull();
-    expect(readEarningsAnalytics(empty, "paper", "ALL").kpis.closedTrades).toBe(3);
+    expect(readEarningsAnalytics(empty, "paper", "ALL").kpis.closedTrades).toBe(2);
   });
 });
 

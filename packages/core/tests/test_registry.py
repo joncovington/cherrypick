@@ -13,14 +13,14 @@ def _write(d, name, doc):
 
 def test_each_module_shape_is_read(tmp_path, monkeypatch):
     monkeypatch.delenv("MEIC_RISK_CONFIG", raising=False)
-    _write(tmp_path, "bwb.json", {"books": {"control": {}, "delta": {"enabled": False}}})
+    _write(tmp_path, "bwb.json", {"books": {"control": {}, "delta": {"enabled": False}, "_note": "why"}})
     _write(tmp_path, "meic.json", {"profiles": {"not-this": {}}})
     _write(tmp_path, "meic.risk.json", {"profiles": {"control": {}, "width-5": {}}})
     _write(tmp_path, "earnings.json", {"strategies": {"iron_fly": {}, "iron_condor": {}}})
     _write(tmp_path, "calendars.json", {"books": {"control": {}, "path": {}}, "dividends": {"SPY": {}}})
     _write(tmp_path, "automations.json", {"automations": {"iron-fly-1000": {}}, "groups": {"g": {}}})
     got = registry.registries(["bwb", "meic", "earnings", "calendars", "automations"], tmp_path)
-    # An arm switched off is still in the registry: not history.
+    # An arm switched off is still in the registry: not history. A `_` note is no arm.
     assert got["bwb"] == {"control", "delta"}
     assert got["meic"] == {"control", "width-5"}  # its registry file, not meic.json
     assert got["earnings"] == {"strat_test:iron_fly", "strat_test:iron_condor"}

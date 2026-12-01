@@ -44,18 +44,23 @@ def registry_path(module: str, config_dir: Path | None = None) -> Path:
     return Path(config_dir or _home.config_dir()) / name
 
 
+def _names(block: object) -> list[str]:
+    """A block's arm names: its keys, less the `_`-prefixed notes a config keeps beside them."""
+    return [str(k) for k in block if not str(k).startswith("_")] if isinstance(block, dict) else []
+
+
 def arms_in(module: str, doc: object) -> frozenset[str] | None:
     """The arms a module's config `doc` names, by the module's own shape; None when it names none."""
     if not isinstance(doc, dict):
         return None
     if module == "earnings":
-        block = doc.get("strategies")
-        return frozenset(f"{EARNINGS_BOOK}{s}" for s in block) if isinstance(block, dict) and block else None
+        names = _names(doc.get("strategies"))
+        return frozenset(f"{EARNINGS_BOOK}{s}" for s in names) if names else None
     if module == "automations":
-        block = doc.get("automations")
-        return frozenset(str(a) for a in block) if isinstance(block, dict) and block else None
+        names = _names(doc.get("automations"))
+        return frozenset(names) if names else None
     present = any(k in doc for k in _config.ARM_REGISTRY_KEYS)
-    names = _config.registry(doc, label=module)
+    names = _names(_config.registry(doc, label=module))
     if not present or not names:
         return None
     if module == "calendars":

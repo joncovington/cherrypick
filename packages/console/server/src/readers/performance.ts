@@ -93,13 +93,6 @@ export function moduleLedgerPath(config: ConsoleConfig, module: PerformanceModul
   return file === null ? null : path.join(config.paths[MODULE_DIR_KEY[module]], file);
 }
 
-/** A calibration group's tag back to its rows: `core.metrics` names a group `<arm>@<experiment id>`
- *  for rows stamped with an experiment and `<arm>` for the rest. */
-export function flyTagScope(tag: string): { arm: string; experimentId: string | null } {
-  const at = tag.indexOf("@");
-  return at < 0 ? { arm: tag, experimentId: null } : { arm: tag.slice(0, at), experimentId: tag.slice(at + 1) };
-}
-
 function readBreaks(dbPath: string): MeasurementBreak[] {
   return withReadOnlyDb<MeasurementBreak[]>(dbPath, [], (db) => readMeasurementBreaks(db));
 }
@@ -179,7 +172,7 @@ export async function readModulePerformance(
   const groups =
     module === "flies"
       ? withReadOnlyDb(dbPath, plain, (db) =>
-          plain.map((g) => ({ ...g, peakRisk: onPeakRiskOver(peakRiskSessions(db, { ...flyTagScope(g.tag), start })) })),
+          plain.map((g) => ({ ...g, peakRisk: onPeakRiskOver(peakRiskSessions(db, { arm: g.tag, start })) })),
         )
       : plain;
   return {

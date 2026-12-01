@@ -5,7 +5,7 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import { peakRisk, peakRowFrom } from "../src/analytics/fliesPeakRisk.js";
 import { onPeakRiskOver, peakRiskSessions } from "../src/readers/fliesPeakRisk.js";
-import { flyTagScope, readModulePerformance } from "../src/readers/performance.js";
+import { readModulePerformance } from "../src/readers/performance.js";
 import { readFliesAnalytics } from "../src/readers/flies.js";
 import { closePooledDbs } from "../src/readers/db.js";
 import { resetMetricsCache, setMetricsCaller } from "../src/services/metricsBridge.js";
@@ -112,14 +112,14 @@ describe("peak-risk sessions", () => {
     expect(all.peakRisk).toBeCloseTo(600 + vRisk(2.4), 6);
   });
 
-  it("splits an arm by experiment stamp, as core.metrics names its groups", async () => {
-    insert(db, DAY.map((r) => ({ ...r, arm: "advised:x", experiment_id: "exp-1" })));
-    insert(db, [pos({ arm: "advised:x", experiment_id: "exp-2", entry_time: "2026-09-29T10:00:00-04:00", net: 1, credit: 1, fees: 13.44, floor_dollars: -vRisk(1), gross_pnl: 0 })]);
-    expect(flyTagScope("advised:x@exp-1")).toEqual({ arm: "advised:x", experimentId: "exp-1" });
-    expect(flyTagScope("control")).toEqual({ arm: "control", experimentId: null });
-    expect(peakRiskSessions(db, { ...flyTagScope("advised:x@exp-1") })[0]!.peakRisk).toBeCloseTo(vRisk(2.35) + vRisk(2.0), 6);
-    expect(peakRiskSessions(db, { ...flyTagScope("advised:x@exp-2") })[0]!.peakRisk).toBeCloseTo(vRisk(1), 6);
-    expect(peakRiskSessions(db, { ...flyTagScope("advised:x") })).toEqual([]); // no unstamped rows
+  it("reads an arm's rows by the arm alone, an experiment stamp or not, as core.metrics groups them", async () => {
+    // A past advisor book's rows carry an `experiment_id`; the group is the arm (#1579), so none is
+    // left out of its peak.
+    insert(db, DAY);
+    insert(db, DAY.map((r) => ({ ...r, position_id: `${String(r.position_id)}-x`, arm: "advised:x", experiment_id: "exp-1" })));
+    const stamped = peakRiskSessions(db, { arm: "advised:x" });
+    expect(stamped).toHaveLength(1);
+    expect(stamped[0]!.peakRisk).toBeCloseTo(peakRiskSessions(db, { arm: "control" })[0]!.peakRisk, 6);
   });
 
   it("leaves a running session out of the ratio until nothing is open", async () => {
@@ -170,7 +170,7 @@ describe("the flies performance slide and session tile", () => {
     setMetricsCaller((_db, schema) => ({
       ok: true,
       error: null,
-      metrics: { schema, n_records: 6, groups: Object.fromEntries([group("control"), group("advised:x@exp-1")]) },
+      metrics: { schema, n_records: 6, groups: Object.fromEntries([group("control"), group("advised:x")]) },
     }));
 
     const flies = await readModulePerformance(config, "flies", "ALL");
@@ -178,7 +178,8 @@ describe("the flies performance slide and session tile", () => {
     const net = -265 - 13.44 + 25 - 16.89 + 100 - 13.44;
     expect(byTag.get("control")).toMatchObject({ sessions: 1, of: 1, replayed: 1 });
     expect(byTag.get("control")!.ratio).toBeCloseTo(net / (vRisk(2.35) + vRisk(2.0)), 9);
-    expect(byTag.get("advised:x@exp-1")!.net).toBeCloseTo(-13.44 - 16.89 - 13.44, 6);
+    // A past book's rows carry an experiment stamp; its group is the arm, so all of them count.
+    expect(byTag.get("advised:x")!.net).toBeCloseTo(-13.44 - 16.89 - 13.44, 6);
 
     const curve = await readModulePerformance(config, "curve", "ALL");
     expect(curve.groups.every((g) => g.peakRisk === undefined)).toBe(true);
