@@ -14,7 +14,9 @@ the plan is made, so planning again later extends it and a re-run fetches only w
 - **Near expiries** (1 to `NEAR_DAYS` calendar days out), each session 09:30 to the close at one
   minute: `<SYM>-near-1m.db`, by `fetch-intraday-chains`.
 - **Middle expiries** (`MID_DAYS`), the standard monthlies and the weeklies out to `MID_WEEKLY_DAYS`,
-  each session at five minutes: `<SYM>-mid-5m.db`, by `fetch-intraday-chains`.
+  each session at five minutes: `<SYM>-mid-5m.db`, by `fetch-intraday-chains`. An underlying whose
+  spec names `mid_daily_days` (SPX, 28) also takes every trading-day expiry out to that many days,
+  so a calendar entered on any weekday finds both its expiries.
 - **End-of-day chains**, every strike: each weekly, monthly and quarter-end expiry's daily path over
   its life inside the span (monthlies reach back `MONTHLY_PATH_DAYS`, which takes in the LEAPS), by
   `fetch-chain-paths` into `eod_chains.db`; and open interest for every session, by `fetch-oi`.
@@ -46,7 +48,13 @@ SYMBOLS = ("SPX", "QQQ", "XSP", "SPY", "IWM", "GLD", "TLT")
 #: end-of-day chains are stored under, and strikes either side of the money for the near and middle
 #: parts. SPX's weeklies and dailies are SPXW; its AM-settled monthlies are SPX.
 SPEC: dict[str, dict[str, Any]] = {
-    "SPX": {"root": "SPXW", "eod": ("SPXW", "SPX"), "near_strikes": 60, "mid_strikes": 120},
+    "SPX": {
+        "root": "SPXW",
+        "eod": ("SPXW", "SPX"),
+        "near_strikes": 60,
+        "mid_strikes": 120,
+        "mid_daily_days": 28,
+    },
     "QQQ": {"root": "QQQ", "eod": ("QQQ",), "near_strikes": 30, "mid_strikes": 60},
     "XSP": {"root": "XSP", "eod": ("XSP",), "near_strikes": 30, "mid_strikes": 60},
     "SPY": {"root": "SPY", "eod": ("SPY",), "near_strikes": 30, "mid_strikes": 60},
@@ -165,11 +173,19 @@ def near_requests(symbol: str, start: str, through: str) -> dict:
     return {"store": near_store(symbol), "requests": out}
 
 
-def mid_expiries(day: date) -> list[date]:
-    """A session's middle expiries: the monthlies `MID_DAYS` out and the weeklies to `MID_WEEKLY_DAYS`."""
+def mid_daily_days(symbol: str) -> int:
+    """How far out the middle part takes every trading-day expiry for `symbol` (0: none)."""
+    return spec_for(symbol).get("mid_daily_days", 0)
+
+
+def mid_expiries(day: date, daily_days: int = 0) -> list[date]:
+    """A session's middle expiries: the monthlies `MID_DAYS` out, the weeklies to `MID_WEEKLY_DAYS`,
+    and with `daily_days` every trading day from `MID_DAYS[0]` out to that many days (candidates: a
+    day with no listed expiry is answered with nothing, as the near part's are)."""
     lo, hi = day + timedelta(days=MID_DAYS[0]), day + timedelta(days=MID_DAYS[1])
     weekly = weeklies(lo, min(hi, day + timedelta(days=MID_WEEKLY_DAYS)))
-    return sorted(set(weekly) | set(monthlies(lo, hi)))
+    daily = sessions(lo.isoformat(), (day + timedelta(days=daily_days)).isoformat())
+    return sorted(set(weekly) | set(monthlies(lo, hi)) | set(daily))
 
 
 def mid_requests(symbol: str, start: str, through: str) -> dict:
@@ -177,7 +193,7 @@ def mid_requests(symbol: str, start: str, through: str) -> dict:
     spec, out = spec_for(symbol), []
     for d in sessions(start, through):
         lo, hi = _window(d)
-        for e in mid_expiries(d):
+        for e in mid_expiries(d, mid_daily_days(symbol)):
             out.append({"symbol": spec["root"], "session": d.isoformat(), "expiration": e.isoformat(),
                         "start": lo, "end": hi, "interval": MID_INTERVAL,
                         "strike_range": spec["mid_strikes"]})  # fmt: skip
