@@ -137,7 +137,10 @@ def cmd_read(args) -> dict:
     # The market's trend per session costs a stream-cache read, and only the performance tab draws it.
     regime = None
     if getattr(args, "regime", False):
-        regime = _regime_labels(next_day) if records else {"ok": False, "error": "no sessions to label", "labels": {}}
+        if records:
+            regime = _regime_labels(next_day)
+        else:
+            regime = {"ok": False, "error": "no sessions to label", "labels": {}}
 
     def summarize(group: list) -> dict:
         dated = session_nets_dated(group)
