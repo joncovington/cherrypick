@@ -190,13 +190,6 @@ def control_for(
     return candidate
 
 
-def _arm_order(registry: frozenset[str] | None):
-    def order(name: str) -> tuple:
-        return (_registry.is_history(name, registry), name != "control", name)
-
-    return order
-
-
 # --------------------------------------------------------------------------- the reading
 def _r(x: float | None, nd: int = 2) -> float | None:
     return None if x is None else round(x, nd)
@@ -392,7 +385,8 @@ def module_comparison(
         if in_scope(r):
             by_arm.setdefault(r["arm"], []).append(r)
 
-    names = sorted(by_arm, key=_arm_order(registry))
+    # Control first, history last.
+    names = sorted(by_arm, key=lambda n: (_registry.is_history(n, registry), n != "control", n))
     readings = {a: arm_reading(by_arm[a], level=level, resamples=resamples, seed=seed) for a in names}
     arms = []
     for a in names:

@@ -39,7 +39,8 @@ def registry_path(module: str, config_dir: Path | None = None) -> Path:
     """The file a module's registry is read from."""
     name, env = REGISTRY_FILES.get(module, (f"{module}.json", None))
     if env and os.environ.get(env):
-        return Path(os.environ[env])
+        # `~` and `%VAR%`/`$VAR` resolve as the module's own path does (meic `paths.risk_profiles_path`).
+        return Path(os.path.expandvars(os.environ[env])).expanduser()
     return Path(config_dir or _home.config_dir()) / name
 
 
