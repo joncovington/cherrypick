@@ -17,7 +17,10 @@ that core code never forces a network dependency at import time.
 
 from __future__ import annotations
 
+import json
+import logging
 import threading
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -25,6 +28,52 @@ from .credentials import CLIENT_SECRET, REFRESH_TOKEN, CredentialError, Credenti
 
 # A factory turns (client_secret, refresh_token, is_test) into a broker session object.
 SessionFactory = Callable[[str, str, bool], Any]
+
+_log = logging.getLogger("cherrypick.core.auth.session")
+
+#: The scope every session asks the token endpoint for. The OAuth refresh grant narrows the minted
+#: access token to the scopes the request names, and the tastytrade SDK's own `refresh` names none
+#: -- the broker then issues a READ-ONLY token, and every order (a dry run included) is refused
+#: `403 Token has insufficient scopes`. Asking for `read trade` is what lets the suite's one
+#: submission seam place an order; a read-only refresh token refuses it and falls back below.
+TRADE_SCOPE = "read trade"
+
+
+def _token_request_body(client_secret: str, refresh_token: str, scope: str | None = None) -> dict[str, str]:
+    """The `/oauth/token` refresh body, with its scope when one is asked for. Pulled out so the
+    scope the session requests is a pure, testable value rather than a line inside an SDK copy."""
+    body = {
+        "grant_type": "refresh_token",
+        "client_secret": client_secret,
+        "refresh_token": refresh_token,
+    }
+    if scope:
+        body["scope"] = scope
+    return body
+
+
+#: The statuses with which the token endpoint refuses a scope the grant does not hold: OAuth's
+#: `invalid_scope` is a 400, and the broker may also answer 401 or 403. Anything else (a 429, a 5xx)
+#: is not a refusal of the scope and must not mint a read-only token for a trade-capable grant.
+_SCOPE_REFUSED = frozenset({400, 401, 403})
+
+
+def _scope_refused(status_code: int, error_text: str) -> bool:
+    """Whether a scoped refresh was refused because the grant lacks the scope, so the plain body is
+    retried. The status alone is not enough: an expired or revoked refresh token or a wrong client
+    secret answers 400 or 401 too, and must raise from the first call with its own error rather
+    than be logged as read-only. So the error must also name the scope, as `invalid_scope` and
+    `insufficient scopes` do (the console's probe reads the same word). A transient error raises
+    too: the next refresh asks for the trade scope again."""
+    return status_code in _SCOPE_REFUSED and "scope" in error_text.lower()
+
+
+def _error_text(response: Any) -> str:
+    """The token endpoint's error body as text, for `_scope_refused`; empty when there is none."""
+    try:
+        return json.dumps(response.json())
+    except Exception:  # noqa: BLE001 -- a body we cannot parse names no scope
+        return str(getattr(response, "text", "") or "")
 
 
 def user_agent() -> str:
@@ -55,9 +104,62 @@ def brand_session(session: Any) -> Any:
 
 
 def _default_session_factory(client_secret: str, refresh_token: str, is_test: bool) -> Any:
-    from tastytrade import Session  # imported lazily so core imports without the broker SDK
+    # Imported lazily so core imports without the broker SDK.
+    from tastytrade import Session
+    from tastytrade.utils import validate_response
 
-    return brand_session(Session(client_secret, refresh_token, is_test=is_test))
+    class _TradeScopedSession(Session):
+        """The SDK's session, refreshing with the trade scope the SDK itself never asks for.
+
+        Same lock, same one client, same token fields as `Session.refresh`; only the scope differs.
+        A refresh token that is genuinely read-only refuses the trade scope (`_scope_refused`), so
+        the plain SDK body is retried -- read-only modules keep working and only a trade-capable
+        grant mints a token the order endpoints accept. The refusal is remembered for the session,
+        so it is logged once and later refreshes send the plain body alone; a session holds one
+        refresh token, and a grant given `trade` later is stored as a new one. Any other error
+        raises as the SDK's own refresh would, rather than degrading to read-only.
+        """
+
+        #: Set once the token endpoint has refused the trade scope for this session's grant.
+        read_only_grant = False
+
+        async def _request_token(self, scope: str | None) -> Any:
+            request = self._client.build_request(
+                "POST",
+                "/oauth/token",
+                json=_token_request_body(self.provider_secret, self.refresh_token, scope),
+            )
+            # Don't send the Authorization header for this request (the SDK's own rule).
+            request.headers.pop("Authorization", None)
+            return await self._client.send(request)
+
+        async def refresh(self, force: bool = False) -> None:
+            if not force and time.time() < self.session_expiration - 60:
+                return
+            async with self._lock:
+                if not force and time.time() < self.session_expiration - 60:
+                    return
+                if self.read_only_grant:
+                    response = await self._request_token(None)
+                else:
+                    response = await self._request_token(TRADE_SCOPE)
+                    if _scope_refused(response.status_code, _error_text(response)):
+                        self.read_only_grant = True
+                        _log.warning(
+                            "token endpoint refused scope %r (HTTP %s: %s); "
+                            "refreshing read-only, so orders will be refused",
+                            TRADE_SCOPE,
+                            response.status_code,
+                            _error_text(response)[:200],
+                        )
+                        response = await self._request_token(None)
+                validate_response(response)
+                data = response.json()
+                self.session_token = data["access_token"]
+                self.session_expiration = time.time() + data.get("expires_in", 900)
+                self._client.headers.update({"Authorization": f"Bearer {self.session_token}"})
+
+    return brand_session(_TradeScopedSession(client_secret, refresh_token, is_test=is_test))
 
 
 class SessionManager:

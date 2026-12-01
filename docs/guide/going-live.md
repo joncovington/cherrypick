@@ -64,6 +64,28 @@ set nothing). `live.max_open_bp_dollars` caps the buying power the open condors 
 shipped example sets it to 200; with it unset, the arming readout warns you. Live quantity is capped at
 one contract per condor, and the loop refuses to arm if the config asks for more.
 
+## Confirm the credential can trade
+
+The suite holds one OAuth grant. A grant created with the `read` scope alone can read the account and
+cannot place an order: the broker refuses every order, a dry run included, with `403 Token has
+insufficient scopes`. When you create the grant at my.tastytrade.com (Manage → My Profile → API →
+OAuth Applications → Manage → Create Grant), it must include **`trade`** as well as `read`.
+
+Sessions ask the token endpoint for `read trade`. A grant without `trade` is detected and falls back
+to a read-only token, so nothing places. The console reports the detected scope when it starts: a
+read-only grant shows a warning chip in its status bar.
+
+The order path the live loop actually uses is exercised by MEIC's dry-run smoke, during regular
+trading hours. It prints a real 0DTE condor, asks for `DRY-RUN`, and places nothing:
+
+```bash
+python -m cherrypick.meic.live_smoke --symbol SPX --wing_width 10
+```
+
+A pass means the grant can trade and the order construction is accepted. On `403 Token has insufficient
+scopes` the stored grant is read-only: create one with `trade` and store it again with
+`python -m cherrypick.core.auth setup` (blank keeps the client secret).
+
 ## What the per-day arm does
 
 Arming writes an **arm record** for today, `~/.cherrypick/state/meic-live-arm.json`. The orchestrator's
