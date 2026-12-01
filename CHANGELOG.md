@@ -91,9 +91,10 @@ keyboard. This is an ordinary upgrade from v0.14.1 with one thing to do first: c
 - **A study's report no longer shows a holdout its verdict did not read.** Many older studies wrote
   holdout figures beside a verdict that failed the design and left the holdout unread. A study marked
   `holdout_seen` on its register row (`tools/mark_holdout_seen.py`) now shows only its design window
-  on the Report tab, with a line saying why; its holdout counts as spent for any re-test. A new study
-  from `tools/study_new.py` cuts everything it reports to the parts its verdict read, through the study
-  kit's `reported`.
+  on the Report tab, with a line saying why, and its result notes and settings grid on the Studies
+  tab are not shown; `hypotheses --similar` names the mark on a look-alike, and its holdout counts as
+  spent for any re-test. A new study from `tools/study_new.py` cuts everything it reports to the
+  parts its verdict read, through the study kit's `reported`.
 - **The full set plans every SPX expiry 8 to 28 days out.** SPX's middle store holds only the Friday
   weeklies and monthlies past a week, so a calendar entered on another weekday, a 14/28 say, finds
   no expiry. `fetch_full_set.py plan` now also asks for every trading-day expiry 8 to 28 days out;
