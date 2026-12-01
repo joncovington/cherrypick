@@ -129,6 +129,10 @@ class StoreHistory:
     def vix_at(self, session: str, minute: int) -> float | None:
         return self.day(session)["vix"].get(minute)
 
+    def vix_held(self, session: str) -> bool:
+        """Whether the store holds any VIX reading in the session."""
+        return bool(self.day(session)["vix"])
+
     def closes_before(self, session: str) -> list[float]:
         return [self.closes[d] for d in sorted(self.closes) if d < session]
 
@@ -217,6 +221,9 @@ class DailyChainHistory:
 
     def vix_at(self, session: str, minute: int) -> float | None:
         return self.vix_daily.get(session)
+
+    def vix_held(self, session: str) -> bool:
+        return session in self.vix_daily
 
     def closes_before(self, session: str) -> list[float]:
         return [c for d, c in self.closes.items() if d < session]
@@ -404,6 +411,9 @@ class IntradayChainHistory:
         """The same-day store's reading at the minute, or None: never the session's own close,
         which is not known inside it (the driver takes the previous close instead)."""
         return self.zero.vix_at(session, minute) if self._zero_holds(session) else None
+
+    def vix_held(self, session: str) -> bool:
+        return self._zero_holds(session) and self.zero.vix_held(session)
 
     def closes_before(self, session: str) -> list[float]:
         return [c for d, c in sorted(self.closes.items()) if d < session]

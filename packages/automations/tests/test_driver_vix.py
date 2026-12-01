@@ -67,6 +67,22 @@ def test_a_vix_gate_lets_a_backtest_enter_on_a_store_without_readings(tmp_path):
     assert "entered" not in shut.why["iron-fly-1000"]
 
 
+def test_a_minute_missing_inside_a_session_the_store_reads_stays_without_one(tmp_path):
+    """A recorder day whose readings start after 10:00 (a gap is carried forward from the last reading,
+    so only a minute before the first has none): at 10:00 there is no VIX, as live, not the previous
+    close."""
+    sb = StoreBuilder(tmp_path / "gap.db")
+    for d, c in zip(sessions_before(DAY, len(CLOSES)), CLOSES, strict=True):
+        sb.close("SPX", d, c)
+    rows = market_rows(6000.0, ZERO_DTE_YEARS, 0.2)
+    for m in range(570, 611):
+        sb.minute("SPX", DAY, m, DAY, 6000.0, rows, vix=None if m <= 600 else 16.0)
+    sb.close("SPX", DAY, 6003.0)
+    h = history.StoreHistory(tmp_path / "gap.db", "SPX")
+    s = driver.snapshot_at([gated(10, 20)], h, DAY, 600, driver.Book(), events=CALENDAR, vix_daily=VIX_DAILY)
+    assert s.vix is None and s.vix_from_prior_close is False
+
+
 def test_the_intraday_history_never_reads_the_sessions_own_close():
     h = history.IntradayChainHistory("GLD", [], daily=[{"session": DAY, "close": 180.0}])
     assert h.vix_at(DAY, 600) is None
