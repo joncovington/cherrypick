@@ -138,6 +138,10 @@ const STUDIES = {
             stale: true,
             since: [{ on: "2026-11-01", what: "a fix", before_read: true }, { what: "no date" }],
             changed_files: ["packages/backtest/scripts/iwm_condor_item59.py", 7],
+            package_since: [
+              { log: "packages/automations/src/cherrypick/automations/corrections.py", on: "2026-11-27", what: "half days", before_read: false },
+              { on: "2026-11-28", what: "no log" },
+            ],
           },
         },
       ],
@@ -547,6 +551,8 @@ describe("the gate is open", () => {
         since: [{ on: "2026-11-01", what: "a fix", beforeRead: true }],
         // A non-string entry is dropped, not shown.
         changedFiles: ["packages/backtest/scripts/iwm_condor_item59.py"],
+        // Named by its package; one without its log is dropped.
+        packageSince: [{ on: "2026-11-27", what: "half days", beforeRead: false, package: "automations" }],
         error: null,
       },
     });

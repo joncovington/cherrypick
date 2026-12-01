@@ -23,7 +23,7 @@ out = Path(sys.argv[1])
 mode = sys.argv[2]
 if mode == "crash":
     raise SystemExit("TypeError: a chain had no forward")
-value = 2 if mode in ("moved", "more-data", "new-method-moved") else 1
+value = 2 if mode in ("moved", "moved-two", "more-data", "new-method-moved") else 1
 inputs = {"sha256": "b" if mode == "more-data" else "a"}
 if mode.startswith("new-method"):
     inputs = {"method": "read", "sha256": "c", "sessions": 3}
@@ -43,6 +43,8 @@ if mode == "still-provisional":
 if mode.startswith("window"):
     doc["window"] = ["2022-05-16", "2026-11-27" if mode == "window-grew" else "2026-11-13"]
 out.write_text(json.dumps(doc))
+if mode == "moved-two":
+    out.with_name("extra.json").write_text(json.dumps(doc))
 """
 
 
@@ -335,15 +337,19 @@ def test_a_package_entry_explains_nothing_stamped_on_its_day_or_later_or_outside
     assert _run(world)["status"] == "differs"
 
 
-def test_a_package_log_sits_beside_its_modules_and_a_script_has_none():
-    assert m._package_logs(
-        [
-            f"{ENGINE}/driver.py",
-            f"{ENGINE}/arms.py",
-            "packages/core/cherrypick/core/calendar/__init__.py",
-            "packages/backtest/scripts/filtered_condor_item98.py",
-        ]
-    ) == [Path(f"{ENGINE}/corrections.py"), Path("packages/core/cherrypick/core/corrections.py")]
+def test_a_package_entry_must_explain_every_moved_file(world):
+    pytest.importorskip("cherrypick.orchestrator.studyversion")
+    _engine_world(world, "2026-11-21T01:18:39")  # results.json rests on the engine
+    (world["folder"] / "extra.json").write_text(json.dumps(world["recorded"]), encoding="utf-8")
+    other = {
+        "version": 0,
+        "stamped_at": "2026-11-21T01:18:39",
+        "depends": {"packages/backtest/scripts/x.py": "h"},
+    }
+    (world["folder"] / "extra.version.json").write_text(json.dumps(other), encoding="utf-8")
+    _queue(world, "moved-two")
+    out = _run(world)
+    assert sorted(out["moved"]) == ["extra.json", "results.json"] and out["status"] == "differs"
 
 
 def test_the_automations_log_parses():

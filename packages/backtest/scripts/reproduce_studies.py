@@ -26,8 +26,9 @@ non-zero, with its last line) or `skipped` (why).
 **A package's correction log.** A change to shared replay code that moves results (the automations
 engine's half-day rule, say) is logged once, in a `REPLAY_CORRECTIONS` in that package's
 `corrections.py` (`cherrypick/<package>/corrections.py`), in the same form as a script's log. A
-moved file whose stamp depends on any module of that package, and was stamped on a day before an
-entry's date, has that entry to explain it; when every moved file has one, and no window grew and no
+moved file whose stamp depends on any module of that package, and was stamped (or last found
+identical) on a day before an entry's date, has that entry to explain it, as the studies board reads
+it stale (`studyversion.package_corrections`); when every moved file has one, and no window grew and no
 input moved, the study is `expected` and the entries are listed in `corrections`. An entry explains
 every later move in the studies it covers, so it is written only for a change whose moves were read
 and put down to it, and those studies are re-run after it: a stamp from after the entry's day leaves
@@ -264,45 +265,26 @@ def _window_grew(recorded, now) -> bool:
     return bool(a and b and a[0] == b[0] and b[1] > a[1])
 
 
-def _package_logs(depends) -> list[Path]:
-    """The correction log of each package a stamp's `depends` names: `cherrypick/<package>/
-    corrections.py`, beside the package's modules. A study script (no `cherrypick` folder) has none."""
-    logs = set()
-    for rel in depends:
-        parts = Path(rel).parts
-        if "cherrypick" in parts and parts.index("cherrypick") + 2 < len(parts):
-            i = parts.index("cherrypick")
-            logs.add(Path(*parts[: i + 2], "corrections.py"))
-    return sorted(logs)
-
-
 def _package_corrections(before: Path, moved: list[str], repo: Path) -> list[dict] | None:
     """The package log entries that explain every moved file, or None when one has none: an entry
-    of a package its stamp depends on, dated after the day it was stamped. A file with no stamp, or
-    a stamp with no day, is not explained."""
+    of a package its stamp depends on, dated after the stamp's day, as the studies board reads it
+    (`studyversion.package_corrections`). A file with no stamp, a stamp with no day, or a malformed
+    log (the board names it) explains nothing."""
     try:
         from cherrypick.orchestrator import studyversion
     except ImportError:
         return None
     found: dict[tuple, dict] = {}
     for name in moved:
-        stamp = _load(studyversion.stamp_path(before / name))
-        day = str((stamp or {}).get("stamped_at") or "")[:10] if isinstance(stamp, dict) else ""
-        if not day:
+        try:
+            entries = studyversion.package_corrections(_load(studyversion.stamp_path(before / name)), repo)
+        except studyversion.BadLog:
             return None
-        explained = False
-        for log in _package_logs((stamp or {}).get("depends") or {}):
-            try:
-                entries = studyversion.corrections(repo / log)
-            except Exception:  # noqa: BLE001 -- a malformed log explains nothing; the studies board names it
-                continue
-            for e in entries:
-                if e["on"] > day:
-                    explained = True
-                    entry = {"log": log.as_posix(), "on": e["on"], "what": e["what"]}
-                    found[tuple(entry.values())] = entry
-        if not explained:
+        if not entries:
             return None
+        for e in entries:
+            entry = {"log": e["log"], "on": e["on"], "what": e["what"]}
+            found[tuple(entry.values())] = entry
     return sorted(found.values(), key=lambda e: (e["on"], e["log"]))
 
 

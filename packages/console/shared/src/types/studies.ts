@@ -76,6 +76,12 @@ export interface StudyCorrection {
   beforeRead: boolean;
 }
 
+/** A correction from the log of a package a study rests on: the automations engine, say. */
+export interface PackageCorrection extends StudyCorrection {
+  /** The package whose log it is in. */
+  package: string;
+}
+
 export interface StudyVersion {
   /** The version the file was stamped with; null when it was written before stamping began. */
   version: number | null;
@@ -88,7 +94,12 @@ export interface StudyVersion {
   since: StudyCorrection[];
   /** Repo files the result rests on that differ now: code it ran on has changed since (#1082). */
   changedFiles: string[];
-  /** The script's log could not be read. */
+  /**
+   * Corrections logged since the file was stamped in a package it rests on (that package's
+   * `corrections.py`), oldest first, each with the package it is in (#1597).
+   */
+  packageSince: PackageCorrection[];
+  /** The script's log, or a package log it rests on, could not be read. */
   error: string | null;
 }
 

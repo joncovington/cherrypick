@@ -117,6 +117,23 @@ export function VersionNote({ v }: { v: StudyVersion }) {
   }
   const n = v.since.length;
   const changed = v.changedFiles ?? [];
+  const logged = v.packageSince ?? [];
+  if (n === 0 && logged.length > 0) {
+    // Stale on a correction logged in a package it rests on, after it was stamped (#1597).
+    return (
+      <>
+        <span className="chip chip-warn"> stale: a correction landed in code it rests on</span>
+        <ul className="muted" style={{ margin: "0.25em 0 0", paddingLeft: "1.1em" }}>
+          {logged.map((c) => (
+            <li key={`${c.package} ${c.on} ${c.what}`}>
+              {c.on}, {c.package}: {c.what}
+            </li>
+          ))}
+        </ul>
+        <span className="muted"> rerun to read it on the current code</span>
+      </>
+    );
+  }
   if (n === 0 && changed.length > 0) {
     // Stale on code, not on a logged correction: a file it ran on has changed since (#1082).
     return (
