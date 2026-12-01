@@ -51,8 +51,14 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   packages first on `PYTHONPATH`), `python packages/backtest/scripts/reproduce_studies.py run`
   re-runs the standing sample (`SAMPLE`; `--studies` for others) by each study's last queue command
   and compares every result file with the recorded one, restoring the recorded folder whatever
-  happens. Merge on `identical`, or on `expected` (the study's correction log grew); a `differs`
-  is read before anything merges. An `identical` study's stamps are brought to the code it ran on,
+  happens. Merge on `identical`, or on `expected` (the study's correction log grew, or a package it
+  rests on logged one); a `differs` is read before anything merges, and so is a `window_grew` (it
+  read its store to a later day, so nothing was compared). **A change to a package's shared replay
+  that moves results** (the automations engine's half-day rule) gets an entry in that package's
+  `corrections.py` once its moves are read and put down to it, so each study it moved reads
+  `expected`, not `differs`. An entry explains every later move in that package's studies stamped
+  before its day, so those studies are re-run once it lands, and their new stamps leave it nothing
+  to explain. An `identical` study's stamps are brought to the code it ran on,
   so the studies board stops reading it as stale. After the merge, a `reproduce/run` queue row
   confirms the live checkout. Do not run it by hand while the queue runs one of the sample's studies.
 - **A study reports only what its verdict read.** Every figure a result file carries beside the
@@ -61,6 +67,14 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   so a holdout a failed design left unread never appears in a file the console or a person reads. A
   recorded study whose files break this is marked `holdout_seen` on its register row
   (`tools/mark_holdout_seen.py`): its holdout is spent, and the Report tab shows its design rows only.
+- **A run into the holdout needs a design pass on record** where the declaration reads the holdout
+  only after one. A flag alone (`--allow-holdout`) is not enough: the script reads its own design
+  result through `study.holdout.refusal`, which refuses a missing file, another window, or any arm
+  that did not pass (the holdout run writes every arm, so one arm's pass would show the others').
+  Items 59, 62, 63, 64 and 74 are gated this way; the others with the flag have
+  read their holdout already, each at the user's recorded ask or by its declaration. A read the
+  declaration does not allow is a reviewed change to the script, never a flag. The runner's own
+  `--spend-holdout` (once per spec) does not check for a design pass.
 - **The stores have a committed contract** (`storecontract.py`, `store_contract.json`): each table's
   columns and the spellings its coded columns hold (the chain stores spell a right `CALL`/`PUT`,
   the open-interest store `C`/`P`). CI holds each store's DDL and the kit's readers to it; a study's
