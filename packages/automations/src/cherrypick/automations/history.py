@@ -129,6 +129,10 @@ class StoreHistory:
     def vix_at(self, session: str, minute: int) -> float | None:
         return self.day(session)["vix"].get(minute)
 
+    def vix_held(self, session: str) -> bool:
+        """Whether the store holds any VIX reading in the session."""
+        return bool(self.day(session)["vix"])
+
     def closes_before(self, session: str) -> list[float]:
         return [self.closes[d] for d in sorted(self.closes) if d < session]
 
@@ -218,6 +222,9 @@ class DailyChainHistory:
     def vix_at(self, session: str, minute: int) -> float | None:
         return self.vix_daily.get(session)
 
+    def vix_held(self, session: str) -> bool:
+        return session in self.vix_daily
+
     def closes_before(self, session: str) -> list[float]:
         return [c for d, c in self.closes.items() if d < session]
 
@@ -274,7 +281,6 @@ class IntradayChainHistory:
         same_day: str | Path | None = None,
         root: str | None = None,
         daily: list[dict] | None = None,
-        vix_daily: dict[str, float] | None = None,
     ):
         self.symbol = symbol.upper()
         self.root = (root or symbol).upper()
@@ -282,7 +288,6 @@ class IntradayChainHistory:
         self.zero = StoreHistory(same_day, symbol, daily=daily) if same_day else None
         self.daily = sorted(daily or [], key=lambda r: r["session"])
         self.closes = {r["session"]: float(r["close"]) for r in self.daily if r.get("close") is not None}
-        self.vix_daily = vix_daily or {}
         held: set[str] = set(self.zero.sessions) if self.zero else set()
         for path, _ in self.stores:
             held |= set(self._query(path, SESSIONS_SQL, (self.root,)))
@@ -403,9 +408,12 @@ class IntradayChainHistory:
         return list(bars[max(fresh)]) if fresh else []
 
     def vix_at(self, session: str, minute: int) -> float | None:
-        if self._zero_holds(session):
-            return self.zero.vix_at(session, minute)
-        return self.vix_daily.get(session)
+        """The same-day store's reading at the minute, or None: never the session's own close,
+        which is not known inside it (the driver takes the previous close instead)."""
+        return self.zero.vix_at(session, minute) if self._zero_holds(session) else None
+
+    def vix_held(self, session: str) -> bool:
+        return self._zero_holds(session) and self.zero.vix_held(session)
 
     def closes_before(self, session: str) -> list[float]:
         return [c for d, c in sorted(self.closes.items()) if d < session]

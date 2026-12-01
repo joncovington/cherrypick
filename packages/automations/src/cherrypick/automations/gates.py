@@ -81,7 +81,8 @@ def vix_level(ctx, min=None, max=None):
 
 def vix_change_pct(ctx, min=None, max=None):
     s = ctx.snap
-    v = None if s.vix is None or not s.vix_prev_close else _pct(s.vix, s.vix_prev_close)
+    unknown = s.vix is None or s.vix_from_prior_close or not s.vix_prev_close
+    v = None if unknown else _pct(s.vix, s.vix_prev_close)
     return _between(v, min, max), v
 
 

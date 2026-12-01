@@ -155,7 +155,7 @@ def choose_intraday_source(
     raise Refused(f"no intraday chain store covers {symbol} {start}..{end} ({why})")
 
 
-def intraday_history(symbol: str, settings_doc: dict, daily: list[dict], vix_daily: dict):
+def intraday_history(symbol: str, settings_doc: dict, daily: list[dict]):
     """The symbol's intraday chain history: its near (1-minute) and middle (5-minute) stores, and its
     same-day store for the day's own expiry and spot where it holds the session."""
     vendor = paths.vendor_dir(settings_doc)
@@ -168,7 +168,6 @@ def intraday_history(symbol: str, settings_doc: dict, daily: list[dict], vix_dai
         same_day=same if same.exists() else None,
         root=spec.get("root", sym),
         daily=daily,
-        vix_daily=vix_daily,
     )
 
 
@@ -345,7 +344,7 @@ def prepare(
         h = history.StoreHistory(store, symbol, daily=index_daily(symbol))
     elif intraday(chosen):
         store = store_path(source, s)
-        h = intraday_history(symbol, s, stock_daily(symbol) or index_daily(symbol), vix_daily)
+        h = intraday_history(symbol, s, stock_daily(symbol) or index_daily(symbol))
     else:
         store = (
             store_path(source, s) if source.name == "vendor-eod-chains" else Path("dolt/options.option_chain")

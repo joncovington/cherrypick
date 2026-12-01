@@ -88,6 +88,13 @@ keyboard. This is an ordinary upgrade from v0.14.1 with one thing to do first: c
 
 ### In detail
 
+- **A Builder backtest's VIX gate reads a level on every store.** The full set's same-day stores
+  and `SPX-15s.db` hold no VIX readings, so on them a VIX level gate failed every session: a run
+  of the full set with one entered nothing, and said `gate:vix_level`. Where a store holds no
+  reading, the gate now reads the previous session's close, the last level known before the
+  session, and a VIX change gate reads no change. An entry inside the session on a later expiry
+  used to read that session's own close, which isn't known until it ends; it now reads the
+  previous close too. A Builder run made with a VIX gate on those stores is worth running again.
 - **A study's report no longer shows a holdout its verdict did not read.** Many older studies wrote
   holdout figures beside a verdict that failed the design and left the holdout unread. A study marked
   `holdout_seen` on its register row (`tools/mark_holdout_seen.py`) now shows only its design window
