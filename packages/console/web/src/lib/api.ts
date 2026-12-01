@@ -426,8 +426,9 @@ export function useSignalBoard(day: string | null) {
   });
 }
 
-export function useSkate(day: string | null) {
+export function useSkate(day: string | null, enabled = true) {
   return useQuery<SkatePayload>({
+    enabled,
     queryKey: ["skate", day ?? "latest"],
     queryFn: () => getJson<SkatePayload>(`/api/screeners/skate${day ? `?day=${encodeURIComponent(day)}` : ""}`),
     // Two runs a session (12:00 and 15:05 ET).

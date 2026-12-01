@@ -13,6 +13,12 @@ beyond the latest release.
 
 ### What's new
 
+- **Puts & calls shows skate's strike under the names skate measured.** Each row the same session's
+  skate run has a strike for gets one line: the strike on its best expiry, the bid a day, how often
+  past days stayed clear of it against the implied rate, passes or soft miss, both sides, and a link
+  into the skate tab. Opening the row shows both bands. Filter & sort picks the band (fixed by default)
+  or turns the line off. The list's own trade, filters and order are unchanged, and the skate tab stays.
+  Nothing to do.
 - **The old advisor loop is retired.** The daily paper experiments are gone: the 17:00 advisor run,
   the console's Advisor page and each module's advisor tab, and the `advised:` books a module built
   beside its control. Its last experiment (earnings' `pead-gate-off`) was stopped on 2026-11-30,

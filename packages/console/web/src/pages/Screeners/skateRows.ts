@@ -62,5 +62,22 @@ export function skateCounts(rows: SkateRow[], side: SkateSide, band: SkateBand):
   return { read: mine.length, tradable: views.length, passing: views.filter((v) => v.pick.soft.all).length };
 }
 
+/**
+ * What the skate run says of one name on the income list (#994): its band's pick, the same one the
+ * Skate tab would show, or `none` when the run measured the name and no strike passed the hard
+ * filters. A name the run did not measure has no entry. Keyed by symbol, one side at a time.
+ */
+export type SkateLens = { kind: "pick"; view: SkateView } | { kind: "none"; row: SkateRow };
+
+export function skateLens(rows: SkateRow[], side: SkateSide, band: SkateBand): Map<string, SkateLens> {
+  const out = new Map<string, SkateLens>();
+  for (const r of rows) {
+    if (r.side !== side) continue;
+    const v = shown(r, band);
+    out.set(r.symbol, v === null ? { kind: "none", row: r } : { kind: "pick", view: v });
+  }
+  return out;
+}
+
 /** The best expiry pays more a day than the monthly pick (the file's ratio). */
 export const beatsMonthly = (b: SkateBest): boolean => b.vsMonthly !== null && b.vsMonthly > 1;

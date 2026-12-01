@@ -475,6 +475,14 @@ board. Then the income lists: short puts, covered calls and credit spreads, one 
   marked. A **Hide leveraged funds** switch (`?leveraged=hide`, here and on the credit-spread tab) hides the
   rows the file marks `leveraged`, `inverse` or `volatility`; it is off by default so every row the lists are
   judged on stays shown, and the hidden count says how many it took.
+  **The skate line** (#994; `SkateLine.tsx`, `skateRows.skateLens`): under each row the same session's skate run
+  (`GET /api/screeners/skate?day=`, the list's own day, never another) has a strike for, that band's pick as the
+  Skate tab would show it, worded, with the run's `soft.all` and `both_sides` read as they stand; a name the run
+  measured with no strike passing the hard filters says so; a name it never measured adds nothing. The line sits
+  under the row outside its button (the trade card's optional `note`), and an opened row shows both bands
+  (`detail`). `?skate=by-expiry` picks the other band, `?skate=off` drops it; the caption names the run or why there
+  is none. It changes nothing about the list's rows, filters or order, and the Skate tab stays: the names the list
+  does not carry, its own filters and the forward record are there, and each line links to it.
 - **Credit spreads** (`CreditSpreadTab.tsx`, `readCreditSpreadList`): the chart setups'
   fresh entries as spreads, built by `technicals creditspreads.py`. A long setup is a put spread, its
   mirror a call spread, on the 30-45 day monthly. The short is nearest 0.40 delta and the pick is the

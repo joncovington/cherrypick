@@ -41,7 +41,11 @@ thresholds.
 
 - **puts & calls** (`/screeners/income`) has a switch between `short puts` and `covered calls`: for each name
   in the universe, the strike nearest 16 delta, priced at the working price. Put on the cycle monthly 45 to
-  60 days out; call on the monthly 30 to 45 days out, for shares you hold.
+  60 days out; call on the monthly 30 to 45 days out, for shares you hold. Under a name the skate run also
+  measured that session, a line gives skate's strike for it (fixed band by default) with how often past
+  days stayed clear of it, and `in skate ↗` opens the skate tab on that name. Under filter & sort you can
+  pick the band or turn the line off. Most skate strikes are short expiries with small premiums, so with
+  the premium floor on few rows carry one.
 
   ![The puts & calls tab on short puts: one card per name with the credit, the distance to the strike, the proposed order and its annualised return](../images/screeners-income.png)
 
