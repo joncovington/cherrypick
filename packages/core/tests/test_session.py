@@ -239,3 +239,80 @@ def test_a_transient_error_raises_rather_than_minting_a_read_only_token(status):
 
     assert len(client.bodies) == 1
     assert session.session_token != "read-token"
+
+
+@pytest.mark.parametrize(
+    ("status", "payload"),
+    [
+        (400, {"error": {"code": "invalid_grant", "message": "refresh token expired"}}),
+        (401, {"error": {"code": "invalid_client", "message": "client authentication failed"}}),
+    ],
+)
+def test_a_dead_grant_raises_from_the_first_call_and_is_not_called_read_only(status, payload, caplog):
+    """An expired or revoked refresh token, or a wrong client secret, answers 400 or 401 without
+    naming a scope. It must raise its own error from the scoped call, not log a read-only fallback
+    that points the operator at scopes. Shown to fail: with the status alone deciding, the plain
+    body is sent second and the read-only warning logged."""
+    from tastytrade.utils import TastytradeError
+
+    client = _Client([_Response(status, payload), _Response(status, payload)])
+    session = _session_with(client)
+
+    with caplog.at_level("WARNING", logger="cherrypick.core.auth.session"), pytest.raises(TastytradeError):
+        asyncio.run(session.refresh(force=True))
+
+    assert len(client.bodies) == 1
+    assert not [r for r in caplog.records if "read-only" in r.getMessage()]
+
+
+def test_a_read_only_grant_is_remembered_and_warned_once(caplog):
+    """A read-only grant refreshes about every 15 minutes. After the first refusal the session sends
+    the plain body alone and logs nothing more. Shown to fail: without the remembered refusal, the
+    second refresh sends the scoped body again and logs a second warning."""
+    refused = _Response(403, {"error": {"message": "Token has insufficient scopes"}})
+    client = _Client(
+        [
+            refused,
+            _Response(200, {"access_token": "read-1", "expires_in": 900}),
+            _Response(200, {"access_token": "read-2", "expires_in": 900}),
+        ]
+    )
+    session = _session_with(client)
+
+    with caplog.at_level("WARNING", logger="cherrypick.core.auth.session"):
+        asyncio.run(session.refresh(force=True))
+        asyncio.run(session.refresh(force=True))
+
+    assert [("scope" in b) for b in client.bodies] == [True, False, False]
+    assert session.session_token == "read-2"
+    assert len([r for r in caplog.records if "read-only" in r.getMessage()]) == 1
+
+
+def test_a_scoped_refresh_that_succeeds_logs_nothing(caplog):
+    client = _Client([_Response(200, {"access_token": "trade-token", "expires_in": 900})])
+    session = _session_with(client)
+
+    with caplog.at_level("WARNING", logger="cherrypick.core.auth.session"):
+        asyncio.run(session.refresh(force=True))
+
+    assert len(client.bodies) == 1
+    assert not caplog.records
+
+
+def test_a_read_only_fallback_whose_retry_fails_raises():
+    """A scope refusal followed by a failing plain retry raises the retry's error; no token is kept."""
+    from tastytrade.utils import TastytradeError
+
+    client = _Client(
+        [
+            _Response(403, {"error": {"message": "insufficient scopes"}}),
+            _Response(401, {"error": {"code": "invalid_grant", "message": "revoked"}}),
+        ]
+    )
+    session = _session_with(client)
+
+    with pytest.raises(TastytradeError):
+        asyncio.run(session.refresh(force=True))
+
+    assert len(client.bodies) == 2
+    assert session.session_expiration == 0.0
