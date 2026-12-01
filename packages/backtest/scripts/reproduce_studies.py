@@ -27,9 +27,11 @@ non-zero, with its last line) or `skipped` (why).
 engine's half-day rule, say) is logged once, in a `REPLAY_CORRECTIONS` in that package's
 `corrections.py` (`cherrypick/<package>/corrections.py`), in the same form as a script's log. A
 moved file whose stamp depends on any module of that package, and was stamped on a day before an
-entry's date, has that entry to explain it; when every moved file has one, the study is `expected`
-and the entries are listed in `corrections`. An entry explains every later move in that package's
-studies, so it is written only for a change whose moves were read and put down to it. A result recorded with
+entry's date, has that entry to explain it; when every moved file has one, and no window grew and no
+input moved, the study is `expected` and the entries are listed in `corrections`. An entry explains
+every later move in the studies it covers, so it is written only for a change whose moves were read
+and put down to it, and those studies are re-run after it: a stamp from after the entry's day leaves
+the entry nothing to explain. A result recorded with
 an older fingerprint method (`Inputs.FINGERPRINT_METHOD`) is compared without that fingerprint (the
 whole `inputs` block, or each nested one such as `inputs.paths`) and listed in `older_fingerprint`,
 since the two methods count differently. A study found `identical`
@@ -235,7 +237,10 @@ def _as_read_now(recorded, now):
     re-run no longer writes it. A mark the re-run still writes is compared."""
     if not isinstance(recorded, dict) or not isinstance(now, dict):
         return recorded, now
-    from cherrypick.backtest.readout import OLD_MARKS
+    try:
+        from cherrypick.backtest.readout import OLD_MARKS
+    except ImportError:
+        OLD_MARKS = ()
 
     def gone(k):
         return k == "run_id" or (k in OLD_MARKS and k not in now)
@@ -408,25 +413,28 @@ def _rerun(study, rows, scripts, folder: Path, out_root: Path, run, python) -> d
         if out["status"] == "differs":
             now, recorded = _corrections(scripts[-1]), _recorded_version(keep / "before")
             moved = [p for ps in out["moved"].values() for p in ps]
-            logged = _package_corrections(keep / "before", sorted(out["moved"]), REPO)
-            if now is not None and recorded is not None and now > recorded:
+            # Most specific first. A grown window compared nothing, so no log explains it; a package's
+            # log is the broadest explanation, so it is read last and never over a moved input.
+            if out.get("window_grew") == sorted(out["moved"]):
+                out.update(
+                    status="window_grew",
+                    why="it read its store to a later day than the recorded run: the two can't be compared",
+                )
+            elif now is not None and recorded is not None and now > recorded:
                 out.update(status="expected", why=f"its correction log grew from version {recorded} to {now}")
-            elif logged:
+            elif any(p.startswith("inputs.") for p in moved):
+                # The study's own `inputs` fingerprint (the kit's `Inputs`) moved: its declared paths
+                # hold more or other data than when it ran, so the code is not what changed.
+                out.update(status="inputs_changed", why="the inputs it declared hold different data now")
+            elif not out.get("window_grew") and (
+                logged := _package_corrections(keep / "before", sorted(out["moved"]), REPO)
+            ):
                 names = sorted({Path(e["log"]).parent.name for e in logged})
                 out.update(
                     status="expected",
                     why=f"code it rests on logged a correction since it was recorded ({', '.join(names)})",
                     corrections=logged,
                 )
-            elif out.get("window_grew") == sorted(out["moved"]):
-                out.update(
-                    status="window_grew",
-                    why="it read its store to a later day than the recorded run: the two can't be compared",
-                )
-            elif any(p.startswith("inputs.") for p in moved):
-                # The study's own `inputs` fingerprint (the kit's `Inputs`) moved: its declared paths
-                # hold more or other data than when it ran, so the code is not what changed.
-                out.update(status="inputs_changed", why="the inputs it declared hold different data now")
         if out.get("older_fingerprint") and not out.get("why"):
             out["why"] = (
                 "its recorded inputs fingerprint is an older method, so whether its inputs moved is not "

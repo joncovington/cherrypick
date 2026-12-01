@@ -264,6 +264,25 @@ def test_a_window_read_to_a_later_day_is_window_grew_not_differs(world):
     assert out["status"] == "identical" and "window_grew" not in out
 
 
+@pytest.mark.parametrize("log", ["script", "package"])
+def test_a_grown_window_compared_nothing_so_no_correction_makes_it_expected(world, monkeypatch, log):
+    pytest.importorskip("cherrypick.orchestrator.studyversion")
+    if log == "script":
+        monkeypatch.setattr(m, "_corrections", lambda script: 1)
+    else:
+        _engine_world(world, "2026-11-21T01:18:39")
+    _record(world, window=["2022-05-16", "2026-11-13"])
+    _queue(world, "window-grew")
+    assert _run(world)["status"] == "window_grew"
+
+
+def test_a_moved_input_is_inputs_changed_even_with_a_package_correction_since(world):
+    pytest.importorskip("cherrypick.orchestrator.studyversion")
+    _engine_world(world, "2026-11-21T01:18:39")
+    _queue(world, "more-data")
+    assert _run(world)["status"] == "inputs_changed"
+
+
 def test_a_window_is_read_as_a_pair_or_a_from_through_block():
     assert m._window({"window": ["2022-05-16", "2026-11-13"]}) == ("2022-05-16", "2026-11-13")
     assert m._window({"window": {"from": "2022-05-16", "through": "2026-11-20", "splits": []}}) == (

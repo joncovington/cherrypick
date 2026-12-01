@@ -56,8 +56,9 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   read its store to a later day, so nothing was compared). **A change to a package's shared replay
   that moves results** (the automations engine's half-day rule) gets an entry in that package's
   `corrections.py` once its moves are read and put down to it, so each study it moved reads
-  `expected`, not `differs`; an entry explains every later move in that package's studies stamped
-  before its day. An `identical` study's stamps are brought to the code it ran on,
+  `expected`, not `differs`. An entry explains every later move in that package's studies stamped
+  before its day, so those studies are re-run once it lands, and their new stamps leave it nothing
+  to explain. An `identical` study's stamps are brought to the code it ran on,
   so the studies board stops reading it as stale. After the merge, a `reproduce/run` queue row
   confirms the live checkout. Do not run it by hand while the queue runs one of the sample's studies.
 - **A study reports only what its verdict read.** Every figure a result file carries beside the
