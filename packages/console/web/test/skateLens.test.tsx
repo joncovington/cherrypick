@@ -112,7 +112,7 @@ describe("the income list's skate line", () => {
     const html = render("/screeners/income?premium=0&view=rows");
     const pick = item(html, "PICK");
     expect(pick).toContain("95P");
-    expect(pick).toContain("$3.91 a day on the bid");
+    expect(pick).toContain("$3.91 per day on the bid");
     expect(pick).toContain("skated 91.0% of past days");
     expect(pick).toContain("88.0% implied");
     expect(pick).toContain("+3.0 pts");
