@@ -31,6 +31,16 @@ def test_no_result_or_no_pass_hands_on_none():
     assert holdout_arms.passed({"verdict": "pass"}, ARMS) == [], "a single word names no arm"
 
 
+def test_a_pass_in_one_table_and_a_fail_in_another_passes_nothing_for_that_arm():
+    doc = {"arms": {"a": {"verdict": "pass"}, "b": {"verdict": "pass"}}, "verdicts": {"a": "fail"}}
+    assert holdout_arms.passed(doc, ARMS) == ["b"]
+
+
+def test_words_are_read_lower_cased_and_stripped():
+    # Item 40's own copy compares exactly; the studies write lower case, so the two agree on their files.
+    assert holdout_arms.passed({"verdicts": {"a": " Pass ", "b": "PASS"}}, ARMS) == ["a", "b"]
+
+
 def test_the_order_is_the_studys_own():
     doc = {"verdicts": {"c": "pass", "a": "pass"}}
     assert holdout_arms.passed(doc, ARMS) == ["a", "c"]

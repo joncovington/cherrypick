@@ -28,8 +28,9 @@ def _word(x) -> str | None:
 
 
 def passed(design: dict | None, arms) -> list[str]:
-    """The arms of `arms`, in order, whose verdict in the design result `design` is a pass. A missing
-    or unreadable result passes none."""
+    """The arms of `arms`, in order, whose verdict in the design result `design` is a pass in every
+    table that names them: a result that says pass in one place and fail in another passes nothing
+    for that arm. Words are compared lower-cased and stripped. A missing result passes none."""
     doc = design if isinstance(design, dict) else {}
     tables = [
         doc.get("arms"),
@@ -39,7 +40,7 @@ def passed(design: dict | None, arms) -> list[str]:
     ]
     out = []
     for a in arms:
-        words = {_word(t.get(a)) for t in tables if isinstance(t, dict)}
-        if PASS in words:
+        words = {_word(t.get(a)) for t in tables if isinstance(t, dict)} - {None}
+        if words == {PASS}:
             out.append(a)
     return out
