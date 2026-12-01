@@ -30,7 +30,7 @@ beyond the latest release.
   of that many (the deflated Sharpe ratio). `calibrate` carries both. The backtest's study statistics
   read the same deflated Sharpe, unchanged. Nothing to do.
 - **Puts & calls shows skate's strike under the names skate measured.** Each row the same session's
-  skate run has a strike for gets one line: the strike on its best expiry, the bid a day, how often
+  skate run has a strike for gets one line: the strike on its best expiry, the bid per day, how often
   past days stayed clear of it against the implied rate, passes or soft miss, both sides, and a link
   into the skate tab. Opening the row shows the other band. Filter & sort picks the band (fixed by
   default) or turns the line off. The list's own trade, filters and order are unchanged, and the skate

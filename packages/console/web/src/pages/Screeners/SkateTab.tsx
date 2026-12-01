@@ -231,7 +231,7 @@ export function skateHelp(c: SkateConfig | null): CardHelpContent {
         </HelpWarn>
         <HelpSection title="A card">
           <p>
-            One name-side: the band's own strike on its best expiry, the one paying the most a day on the bid among strikes that pass the
+            One name-side: the band's own strike on its best expiry, the one paying the most per day on the bid among strikes that pass the
             hard filters ({hardLine(c)}); expiries spanning an earnings report are dropped before quoting. A row whose pick fails them is
             hidden. The soft thresholds ({softLine(c)}) are a marker, never a filter, unless passing only is on.
           </p>

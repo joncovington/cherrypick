@@ -24,7 +24,7 @@ function skateHref(symbol: string, side: SkateSide, band: SkateBand, day: string
   return `/screeners/skate?${p.toString()}`;
 }
 
-/** One band's read in words: the strike, its best expiry, the bid a day and the skate rate. */
+/** One band's read in words: the strike, its best expiry, the bid per day and the skate rate. */
 function bandWords(row: SkateRow, band: SkateBand): string | null {
   const read = row.bands[band];
   if (read.best === null || read.pick === null || !read.pick.hard) return null;
@@ -34,7 +34,7 @@ function bandWords(row: SkateRow, band: SkateBand): string | null {
     `${p.strike}${row.side}`,
     dayMonth(read.best.expiry),
     `${p.days} d`,
-    p.perDayBid === null ? null : `${skateDollars(p.perDayBid)} a day on the bid`,
+    p.perDayBid === null ? null : `${skateDollars(p.perDayBid)} per day on the bid`,
     p.skate === null ? null : `skated ${fmtFrac(p.skate, 1)} of past days`,
     p.impliedSkate === null ? null : `${fmtFrac(p.impliedSkate, 1)} implied`,
     p.gap === null ? null : skatePoints(p.gap),

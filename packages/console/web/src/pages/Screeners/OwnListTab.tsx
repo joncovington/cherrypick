@@ -266,7 +266,7 @@ export function incomeHelp(list: IncomeList, calls: boolean, dropped: [string, n
         </HelpSection>
         <HelpSection title="The skate line">
           <p>
-            Under a name the same session's skate run has a strike for: that band's strike on its best expiry, the bid a day, how often past
+            Under a name the same session's skate run has a strike for: that band's strike on its best expiry, the bid per day, how often past
             days stayed clear of it against the implied rate, and the run's own markers (passes or soft miss, both sides). It is not a
             tested edge either, and it changes nothing about the list's trade, filters or order. The Skate tab has the rest: the names the
             list does not carry, its own filters and the forward record. Choose the band, or turn the line off, under filter &amp; sort.
