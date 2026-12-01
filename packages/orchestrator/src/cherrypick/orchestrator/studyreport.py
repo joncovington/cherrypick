@@ -408,11 +408,13 @@ def reading(study: dict, rows: list[dict], verdicts: list[dict], failed_steps: l
     if study.get("outcome"):
         say("decision", f"**Decision (the register):** {study['outcome']}")
     if study.get("holdout_seen"):
-        say(
-            "holdout_seen",
+        text = (
             "**Design window only:** the study's files hold figures from a holdout its verdict did not"
-            " read, so they are not shown, and a re-test of this idea has no clean holdout.",
+            " read, so they are not shown, and a re-test of this idea has no clean holdout."
         )
+        if not own:
+            text += " Its files label no figure as the design window's, so nothing is charted here."
+        say("holdout_seen", text)
     entries = [(v["arm"], _file_window(v.get("file") or "", None), v["verdict"]) for v in verdicts]
     if not entries:
         entries = [(r["arm"], r["window"], r["verdict"]) for r in own if r.get("verdict")]

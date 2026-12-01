@@ -270,6 +270,14 @@ def test_a_study_whose_holdout_was_seen_shows_its_design_rows_only_and_says_why(
     assert not any("holdout" in p["text"].lower() and "9" in p["text"] for p in rep["reading"])
 
 
+def test_a_marked_study_with_only_whole_sample_figures_charts_nothing_and_says_so():
+    # A whole-sample figure blends the holdout in, so it goes too; the reading says why the tab is empty.
+    row = {"title": "t", "queue": {"tasks": []}, "holdout_seen": {"on": "2026-11-30", "why": "reported"}}
+    rep = sr.report(row, [{"name": "results.json", "data": {"reported": {"a": {"mean": 3.0, "n": 70}}}}])
+    assert rep["arms"] == [] and rep["windows"] == []
+    assert "nothing is charted" in rep["reading"][0]["text"]
+
+
 def test_an_unmarked_study_still_shows_its_holdout():
     rep = sr.report({"title": "t", "queue": {"tasks": []}}, _seen_files())
     assert {r["window"] for r in rep["arms"]} == {"design", "holdout", "whole"}

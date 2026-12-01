@@ -172,15 +172,29 @@ def test_a_recorded_studys_holdout_is_marked_seen_once_in_words(isolated_registe
         vs.mark_holdout_seen("item89", "again")
     with pytest.raises(vs.Refused, match="no verdict yet"):
         vs.mark_holdout_seen("item90", "not recorded")
-    with pytest.raises(vs.Refused, match="words only"):
-        vs.mark_holdout_seen("item89", "holdout mean $4.20")
+    for figure in ("holdout mean $4.20", "holdout had 20 trades", "mean 9 on the holdout"):
+        with pytest.raises(vs.Refused, match="words only"):
+            vs.mark_holdout_seen("item89", figure)
     with pytest.raises(vs.Refused, match="no register row"):
         vs.mark_holdout_seen("item92", "absent")
     assert "holdout_seen" not in _row("item90")
 
 
+def test_a_hand_edited_mark_is_refused_not_a_crash(isolated_register, register_rows):
+    register_rows([{**ROWS[0], "holdout_seen": "yes"}])
+    with pytest.raises(vs.Refused, match="marked already"):
+        vs.mark_holdout_seen("item89", "again")
+
+
 @pytest.mark.parametrize(
-    "seen", [{"on": "2026-11-30"}, {"on": "30 Nov", "why": "x"}, {"on": "2026-11-30", "why": " "}, "yes"]
+    "seen",
+    [
+        {"on": "2026-11-30"},
+        {"on": "30 Nov", "why": "x"},
+        {"on": "2026-13-45", "why": "x"},
+        {"on": "2026-11-30", "why": " "},
+        "yes",
+    ],
 )
 def test_the_check_refuses_a_malformed_holdout_mark(seen, isolated_register, register_rows):
     register_rows([{**ROWS[0], "holdout_seen": seen}])

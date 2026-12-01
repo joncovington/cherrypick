@@ -167,12 +167,13 @@ def mark_holdout_seen(study: str, why: str, *, now: datetime | None = None) -> d
     `{on, why}`, on its register row. Its result files hold holdout figures written beside a verdict
     that left the holdout unread, so a re-test of the idea has no clean holdout, and the console's
     report shows such a study's design rows only (`studyreport`). Refuses a study that is not
-    recorded yet (a verdict comes first), one marked already, and a reason with a figure."""
+    recorded yet (a verdict comes first), one marked already, and a reason with any digit or dollar
+    sign: the date is the mark's `on`, so a digit in the reason can only be a figure."""
     from . import hypotheses
 
     if not ITEM_STUDY.match(study or ""):
         raise Refused(f"{study!r} is not a study slug like item90")
-    if not isinstance(why, str) or not why.strip() or re.search(r"\d+\.\d|\$", why):
+    if not isinstance(why, str) or not why.strip() or re.search(r"[\d$]", why):
         raise Refused("the reason is words only: no figures")
     target = hypotheses.register_path()
     reg = hypotheses.load()
@@ -182,7 +183,7 @@ def mark_holdout_seen(study: str, why: str, *, now: datetime | None = None) -> d
     if row.get("status") == "declared":
         raise Refused(f"{study} has no verdict yet: record it first")
     if row.get("holdout_seen"):
-        raise Refused(f"{study} is marked already ({row['holdout_seen'].get('on')})")
+        raise Refused(f"{study} is marked already")
     row["holdout_seen"] = {"on": (now or datetime.now(ET)).date().isoformat(), "why": why.strip()}
     write_json_atomic(target, reg, default=None)
     return {"study": study, "holdout_seen": row["holdout_seen"]}

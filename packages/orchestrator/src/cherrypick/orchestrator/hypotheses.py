@@ -257,7 +257,7 @@ def check(reg: dict, *, root: Path | None = None) -> list[str]:
         if held is not None and not (
             isinstance(held, dict)
             and set(held) == {"on", "why"}
-            and re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(held.get("on")))
+            and _is_day(held.get("on"))
             and isinstance(held.get("why"), str)
             and held["why"].strip()
         ):
@@ -287,6 +287,19 @@ def check(reg: dict, *, root: Path | None = None) -> list[str]:
         if missing:
             problems.append(f"rule change {i}: must state {', '.join(missing)}")
     return problems
+
+
+def _is_day(value) -> bool:
+    """A real calendar day written YYYY-MM-DD."""
+    from datetime import date
+
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
 
 
 HEADING = re.compile(r"^(#{1,6}) (.+)$", re.M)
