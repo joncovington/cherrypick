@@ -253,6 +253,15 @@ def check(reg: dict, *, root: Path | None = None) -> list[str]:
             problems += [f"{tag}: {p}" for p in forwardcheck_problems(row["forward"])]
         if row.get("outcome") is not None and not isinstance(row.get("outcome"), str):
             problems.append(f"{tag}: outcome is the decision in words")
+        held = row.get("holdout_seen")
+        if held is not None and not (
+            isinstance(held, dict)
+            and set(held) == {"on", "why"}
+            and _is_day(held.get("on"))
+            and isinstance(held.get("why"), str)
+            and held["why"].strip()
+        ):
+            problems.append(f"{tag}: holdout_seen must be {{on: YYYY-MM-DD, why: words}}")
         pointer = str(row.get("pointer") or "")
         file, _, frag = pointer.partition("#")
         if not file or not frag:
@@ -278,6 +287,19 @@ def check(reg: dict, *, root: Path | None = None) -> list[str]:
         if missing:
             problems.append(f"rule change {i}: must state {', '.join(missing)}")
     return problems
+
+
+def _is_day(value) -> bool:
+    """A real calendar day written YYYY-MM-DD."""
+    from datetime import date
+
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
 
 
 HEADING = re.compile(r"^(#{1,6}) (.+)$", re.M)
@@ -448,7 +470,7 @@ ACTIVE = ("queued", "running")
 TASK_FIELDS = ("id", "kind", "step", "status", "created_at", "started_at", "finished_at")
 BOARD_FIELDS = (
     "id", "study", "title", "status", "legacy", "pointer", "outcome",
-    "measure", "expected", "sample", "rule", "mechanism", "rivals", "scripts", "tests",
+    "measure", "expected", "sample", "rule", "mechanism", "rivals", "scripts", "tests", "holdout_seen",
 )  # fmt: skip
 
 
@@ -552,6 +574,8 @@ def board(
     Results are the register's files, then (2026-11-02) the conclusions the study's finished queue
     rows declared that the register does not list yet, marked `source: "queue"` and only when the
     file is there with a verdict word in it and is not a smoke. The register decides the status.
+    A row marked `holdout_seen` has its results' `FIGURE_FIELDS` (notes, grid) set to None: they
+    can carry the holdout its verdict did not read.
     Where the queue disagrees (a declared row with a task running, or a verdict written but not
     recorded) both are shown; the reader never rewrites the register."""
     by_study: dict[str, list[dict]] = {}
@@ -569,6 +593,11 @@ def board(
             # is a result.
             if found["verdicts"] is not None and not found["smoke"]:
                 results.append(found)
+        if r.get("holdout_seen"):
+            # Its notes and grid can hold figures from the holdout its verdict did not read, so the
+            # board serves neither. The row's own fields are words only (the register check), and stay.
+            for x in results:
+                x.update(dict.fromkeys(FIGURE_FIELDS))
         active = any(q.get("status") in ACTIVE for q in tasks)
         status = r.get("status")
         if status in VERDICTS or status == "retired":

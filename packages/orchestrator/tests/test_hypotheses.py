@@ -299,3 +299,27 @@ def test_home_fills_a_real_path(tmp_path, monkeypatch):
     [row] = plan["queue"]
     assert row["output"].startswith(tmp_path.as_posix()) and row["output"].endswith("item1-retest-2026.json")
     assert "{home}" not in " ".join(row["args"]["args"])
+
+
+def test_a_marked_studys_notes_and_grid_are_shown_nowhere_and_its_words_stay():
+    # Notes beside an old result can hold holdout tables its verdict never read.
+    seen = {"on": "2026-11-30", "why": "its files hold the holdout"}
+    reg = {
+        "hypotheses": [
+            {
+                "id": 91,
+                "study": "item91",
+                "status": "failed",
+                "results": ["{home}/a.json"],
+                "holdout_seen": seen,
+            },
+            {"id": 92, "study": "item92", "status": "failed", "results": ["{home}/b.json"]},
+        ]
+    }
+    data = {"verdict": "fail", "grid": {"rows": [{"setting": 1, "mean": 2.5}]}}
+    out = hy.board(reg, [], read=lambda p: (data, "2026-11-30T10:00:00"), notes=lambda p: "holdout mean")
+    marked, plain = (row["results"][0] for row in sorted(out["rows"], key=lambda r: r["id"]))
+    assert marked["notes"] is None and marked["grid"] is None
+    assert marked["verdicts"] == [{"arm": None, "verdict": "fail"}] and marked["present"] is True
+    assert plain["notes"] == "holdout mean" and plain["grid"] is not None
+    assert next(r for r in out["rows"] if r["id"] == 91)["holdout_seen"] == seen

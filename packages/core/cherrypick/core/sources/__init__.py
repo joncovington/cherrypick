@@ -101,6 +101,11 @@ class Source:
     ongoing: bool = True
     #: Keeps a moving window only, so its first date moves forward.
     rolling: bool = False
+    #: (first, last): the calendar days out over which a chain store holds every listed expiry,
+    #: whatever the weekday, so a rule landing only inside it is covered whichever day it lands on.
+    #: None: only the classes in `expiries` (the full set's middle stores hold the standard weeklies
+    #: and monthlies). Read by the automations' backtest suggestion (`enrolment`).
+    every_expiry: tuple[int, int] | None = None
     note: str = ""
 
 
@@ -108,6 +113,9 @@ _VENDOR = "the data vendor, licensed: kept until the licence's purge date (backt
 #: The full set's underlyings, spelt as the backtest's `fullset.SYMBOLS` (core never imports it; a
 #: backtest test pins the two equal).
 FULL_SET = ("SPX", "QQQ", "XSP", "SPY", "IWM", "GLD", "TLT")
+#: The full set's near stores hold every listed expiry 1 to 7 days out (backtest `fullset.NEAR_DAYS`,
+#: pinned by a backtest test).
+NEAR_EVERY = (1, 7)
 
 SOURCES: tuple[Source, ...] = (
     Source(
@@ -342,15 +350,23 @@ SOURCES: tuple[Source, ...] = (
             licensed=True,
             symbols=(sym,),
             ongoing=False,
+            every_expiry=every,
         )
         for sym in FULL_SET
-        for part, cadence, expiries, what in (
-            ("near", "1m", ("1dte", "weekly"), "expiries 1-7 days out, each session at one minute"),
+        for part, cadence, expiries, what, every in (
+            (
+                "near",
+                "1m",
+                ("1dte", "weekly"),
+                "expiries 1-7 days out, each session at one minute",
+                NEAR_EVERY,
+            ),
             (
                 "mid",
                 "5m",
                 ("weekly", "monthly"),
                 "monthlies 8-90 days out and weeklies to 45, at five minutes",
+                None,
             ),
         )
     ),
@@ -381,14 +397,22 @@ SOURCES: tuple[Source, ...] = (
             writer=_VENDOR,
             licensed=True,
             ongoing=False,
+            every_expiry=every,
         )
-        for part, cadence, expiries, what in (
-            ("near", "1m", ("1dte", "weekly"), "expiries 1-7 days out, each session at one minute"),
+        for part, cadence, expiries, what, every in (
+            (
+                "near",
+                "1m",
+                ("1dte", "weekly"),
+                "expiries 1-7 days out, each session at one minute",
+                NEAR_EVERY,
+            ),
             (
                 "mid",
                 "5m",
                 ("weekly", "monthly"),
                 "monthlies 8-90 days out and weeklies to 45, at five minutes",
+                None,
             ),
         )
     ),

@@ -60,6 +60,22 @@ python tools/record_verdict.py item90 --status failed --outcome "fail: ..., by t
 
 The last form is for a result without the kit's block: read the declared rule, and write words only.
 
+**What a study reports beside its verdict covers only what that verdict read.** When the design fails,
+the holdout is not read, and nothing in the result file may show it: no holdout report, no table by
+year that runs past the split, no trade dump of its dates. A new study cuts every such figure with the
+study kit's `reported` (`tools/study_new.py` writes the cut in). A recorded study whose files do show
+a holdout its verdict left unread is marked on its register row, by hand:
+
+```
+python tools/mark_holdout_seen.py item92 --why "its reported block covers the holdout" --dry-run
+python tools/mark_holdout_seen.py item92 --why "its reported block covers the holdout"
+```
+
+A marked study's holdout is spent: a re-test of the idea has no clean holdout. The console's Report tab
+shows a marked study's design window only and says why; the Studies tab shows its verdict words but
+not its result notes or settings grid, which can carry the holdout too; and `hypotheses --similar`
+names the mark on any look-alike it lists.
+
 Check the register with:
 
 ```

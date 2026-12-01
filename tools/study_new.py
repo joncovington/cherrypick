@@ -12,7 +12,9 @@ script carries everything the process now asks of a study, empty where the decla
 - `CHAIN`, the queue steps (plan, fetch the paths it requests, study), queued with
   `run.py queue-chain --script <path>`;
 - `plan` and `study` subcommands, the study writing the kit's verdict block (one run, cut at the
-  rule's splits) beside the licence note;
+  rule's splits) beside the licence note, and a `reported` block whose every figure is computed
+  from the rows in a part that arm's verdict read (`cherrypick.backtest.study.reported`), so a
+  holdout the verdict left unread is never in a result file;
 - a progress file: `study` opens a `cherrypick.core.progress.Reporter` and hands it to `trades`,
   which counts its sessions overall and per symbol, so the queue shows how far a long run has got,
   its rate and ETA.
@@ -54,6 +56,7 @@ import json
 import sys
 from pathlib import Path
 
+from cherrypick.backtest.study import reported as kit_reported
 from cherrypick.backtest.study import rule as kit_rule
 from cherrypick.backtest.study.inputs import Inputs
 from cherrypick.core import progress as core_progress
@@ -128,6 +131,13 @@ def trades(inputs: Inputs, conn, rep: core_progress.Reporter) -> dict[str, list[
     raise NotImplementedError("item {n}: replay the declared rule")
 
 
+def report(rows: list[dict]) -> dict:
+    """What the study reports beside the verdict for one arm. `cmd_study` hands it only the rows in a
+    part that arm's verdict read (`kit_reported.only_read`), so no figure here shows a holdout the
+    verdict left unread. Counts only, until the declaration names what else is reported."""
+    return {{"n": len(rows)}}
+
+
 def cmd_plan(args) -> int:
     path = Path(args.out) if args.out else out_dir() / "path_requests.json"
     path.write_text(json.dumps({{"requests": requests()}}, indent=1), encoding="utf-8")
@@ -141,11 +151,15 @@ def cmd_study(args) -> int:
     job = "item{n}-smoke" if args.smoke else "item{n}-study"
     try:
         with core_progress.Reporter(job) as rep:
-            block = kit_rule.evaluate(RULE, trades(inputs, conn, rep))
+            arms = trades(inputs, conn, rep)
+            block = kit_rule.evaluate(RULE, arms)
             read = inputs.fingerprint(conn)
     finally:
         conn.close()
     doc = {{"licence": "derived from licensed vendor data: never commit or publish", "item": {n}, **block}}
+    # Everything reported beside the verdict covers only the parts each arm's verdict read.
+    parts = kit_reported.read_parts(block)
+    doc["reported"] = {{a: report(kit_reported.only_read(arms[a], parts[a], RULE["splits"])) for a in arms}}
     doc["inputs"] = read
     if args.smoke:
         # A look at the sample, never a verdict: the queue fails it on an arm with no trades.
