@@ -3,24 +3,31 @@
 The declaration is research/edge-hypotheses-plan.md section 111; this script runs it. Results are
 derived from licensed data and stay under the backtest results directory, never the repo.
 
+    python packages/backtest/scripts/meic_otm_floor_item111.py study --smoke
     python packages/backtest/scripts/meic_otm_floor_item111.py study --window design [--capital N]
     python packages/backtest/scripts/meic_otm_floor_item111.py study --window holdout [--capital N]
+    python packages/backtest/scripts/meic_otm_floor_item111.py study --window W --from-run RUN_ID
 
 Runs the backtest's own MEIC replay (`cherrypick.backtest.runner`, MEIC's own engine over the 60 s
 vendor store), one run per window. The holdout run replays `floor` only if its design passed
 (`study.holdout_arms.passed`), with `n1` beside it as the paired base, and spends nothing otherwise.
+`--from-run` reads a stored run of that window again and replays nothing, so a holdout spent by a run
+whose reading failed is never lost.
 
 **The arms, as declared.** `n1` is live's rule as item 73 built it: the registry's `pm-200` entering
 14:00-14:30, one condor a session (`daily_ic_trade_target` 1, staggered at least ten minutes), its
 stop resting at the broker's model. `floor` is `n1` with live's old OTM floors back: the short call at
 least 0.35% above spot and the short put at least 0.30% below, at the tick it would enter. A tick that
-fails waits for the next. Nothing else differs. `floor-half` and `floor-1.5x` scale both floors by a
-half and by one and a half, replayed in the design window only, reported and never judged.
+fails waits for the next. Nothing else differs. `floor-half` and `floor-1.5x` (the neighbors) scale
+both floors by a half and by one and a half, replayed in the design window only, reported and never
+judged.
 
 **The verdict** is `EFFICIENCY`, on `floor` against `n1`. One observation is one session; a session
-with no entry counts at zero, net and buying power alike. The checks are listed in `judge`. A part
-under `EFFICIENCY["min_sessions"]` is no verdict. The kit's three bars (`RULE`) on each arm are reported
-beside it, never judged: item 84 already failed `n1` on them.
+with no entry counts at zero, net and buying power alike. The checks are listed in `judge`. A window
+under `EFFICIENCY["min_sessions"]`, or with more than `max_refused_share` of its sessions refused, is no
+verdict. The kit's three bars (`RULE`) on each arm are reported beside it, never judged: item 84
+already failed `n1` on them. The result names the judged rule `efficiency_rule` and the reported one
+`kit_bars_reported`, so no tool reads the kit's block as this study's verdict.
 
 `--capital` (local only, never in the repo) adds a sizing read per arm: the most whole condors whose
 99th-percentile 100-session drawdown stays within `SIZING_DD_SHARE` of it. Reported, never judged.
@@ -70,6 +77,7 @@ RULE = {
 #: The judged rule, fixed by the declaration before any run.
 EFFICIENCY = {
     "min_sessions": 100,
+    "max_refused_share": 0.05,  # more of the window's sessions refused by the replay = no verdict
     "horizon": 100,  # sessions in the drawdown bootstrap's path
     "resamples": 10_000,  # the drawdown bootstrap
     "seed": 111,
@@ -105,9 +113,9 @@ RESTING = {"stop_resting": True, "stop_resting_limit_frac": 0.1}
 FLOORS = {"min_call_otm_pct": 0.0035, "min_put_otm_pct": 0.003}
 #: pm-200's own floors: off in all but name. `n1` must hold them, or it is not live's rule.
 BASE_FLOORS = {"min_call_otm_pct": 0.0001, "min_put_otm_pct": 0.0001}
-NEIGHBOURS = {"floor-half": 0.5, "floor-1.5x": 1.5}
+NEIGHBORS = {"floor-half": 0.5, "floor-1.5x": 1.5}
 #: Every arm the design replays, in the order results list them.
-ARMS = (BASE, FLOOR, *NEIGHBOURS)
+ARMS = (BASE, FLOOR, *NEIGHBORS)
 #: MEIC's `entry_attempts.block_detail` words for a floor refusal, held to `paper.py` by a test.
 FLOOR_REASONS = ("call_otm_below_floor", "put_otm_below_floor")
 SYMBOL = "SPX"
@@ -132,7 +140,7 @@ def result_path(step: str) -> Path:
 
 
 def study_registry(registry: dict) -> dict:
-    """The machine's MEIC arm registry with `n1`, `floor` and the two neighbours added."""
+    """The machine's MEIC arm registry with `n1`, `floor` and the two neighbors added."""
     profiles = dict(registry.get("profiles") or {})
     if not isinstance(profiles.get(BASE_ARM), dict):
         raise SystemExit(f"the MEIC registry has no {BASE_ARM!r} arm to build on")
@@ -153,28 +161,21 @@ def study_registry(registry: dict) -> dict:
     )
     profiles[BASE] = live
     profiles[FLOOR] = {**live, **FLOORS}
-    for name, scale in NEIGHBOURS.items():
+    for name, scale in NEIGHBORS.items():
         profiles[name] = {**live, **{k: round(v * scale, 6) for k, v in FLOORS.items()}}
     return {**registry, "profiles": profiles}
 
 
-def arms_for(window: str, design: dict | None) -> list[str]:
-    """The arms one run replays. The design window replays all four. The holdout replays `floor` only
-    if its design passed, with `n1` as its paired base, and nothing otherwise."""
-    if window == "design":
-        return list(ARMS)
-    # The arms come straight from the gate call: tests/test_holdout_spend_guard.py reads this source.
-    arms = holdout_arms.passed(design, [FLOOR]) + [BASE]
-    return arms if FLOOR in arms else []
-
-
-def read_design(window: tuple[str, str]) -> dict | None:
-    """The design result, if it is the declared design window's."""
-    f = result_path("design")
-    if not f.exists():
+def read_design(window: tuple[str, str], path: Path | None = None) -> dict | None:
+    """The design result, if it is the declared design window's; None when absent or unreadable."""
+    f = path or result_path("design")
+    try:
+        doc = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
         return None
-    doc = json.loads(f.read_text(encoding="utf-8"))
-    return doc if list(doc.get("span") or []) == list(window) else None
+    if not isinstance(doc, dict) or doc.get("smoke") or list(doc.get("span") or []) != list(window):
+        return None
+    return doc
 
 
 # --------------------------------------------------------------------------- reading the run
@@ -194,21 +195,27 @@ def session_rows(run_id: str) -> dict[str, dict[str, dict]]:
         conn.close()
 
 
-def ledger(ledger_dir: Path) -> tuple[list[dict], dict[str, dict[str, int]]]:
-    """Every condor the run's per-session ledgers hold, and per arm the count of each floor refusal."""
-    rows, refusals = [], {}
+def ledger(ledger_dir: Path) -> tuple[list[dict], dict[str, dict[str, int]], list[str]]:
+    """Every condor the run's finished session ledgers hold, per arm the count of each floor refusal,
+    and the ledgers skipped. A session counts only with its `.ok.json` marker beside it (the runner
+    writes it when the session replayed whole), so a refused session's partial ledger is never read;
+    a ledger without MEIC's tables is skipped and named, never fatal."""
+    rows, refusals, skipped = [], {}, []
     for db in sorted(ledger_dir.glob("*.db")):
+        if not db.with_suffix(".ok.json").exists():
+            skipped.append(db.name)
+            continue
         conn = sqlite3.connect(db)
         conn.row_factory = sqlite3.Row
         try:
             arm_col = core_db.arm_column(conn, "ic_trades")
+            att_col = core_db.arm_column(conn, "entry_attempts")
             for r in conn.execute(
                 f"SELECT {arm_col} AS arm, trade_date, entry_time, put_strike, call_strike, wing_width,"
                 " net_credit, quantity, put_stop_cost, call_stop_cost FROM ic_trades"
             ):
                 rows.append(dict(r))
             q = ",".join("?" * len(FLOOR_REASONS))
-            att_col = core_db.arm_column(conn, "entry_attempts")
             for arm, reason, n in conn.execute(
                 f"SELECT {att_col}, block_detail, COUNT(*) FROM entry_attempts WHERE block_detail IN ({q})"
                 f" GROUP BY {att_col}, block_detail",
@@ -216,9 +223,11 @@ def ledger(ledger_dir: Path) -> tuple[list[dict], dict[str, dict[str, int]]]:
             ):
                 by = refusals.setdefault(arm, {})
                 by[reason] = by.get(reason, 0) + n
+        except sqlite3.Error:
+            skipped.append(db.name)
         finally:
             conn.close()
-    return rows, refusals
+    return rows, refusals, skipped
 
 
 def condor_bp(r: dict) -> float:
@@ -274,6 +283,16 @@ def midpoint(start: str, end: str) -> str:
     return date.fromordinal((a.toordinal() + b.toordinal()) // 2).isoformat()
 
 
+def ratio(mean: float, dd: float | None) -> float | None:
+    """Mean over drawdown. A drawdown of zero with a positive mean is infinitely efficient, as
+    `path_efficiency` reads it; with a mean at or below zero there is no ratio."""
+    if dd:
+        return mean / dd
+    if dd is None:
+        return None
+    return math.inf if mean > 0 else None
+
+
 def efficiency(nets: list[float], rule: dict) -> dict:
     """Mean session net over the 99th-percentile drawdown of a `horizon`-session path, from the
     stationary bootstrap of whole sessions (`killcriteria.derive`, mean block five sessions). The values
@@ -286,12 +305,7 @@ def efficiency(nets: list[float], rule: dict) -> dict:
         return {"insufficient": True, "n": len(nets)}
     p99 = dr.get("drawdown_block")
     mean = statistics.fmean(nets)
-    return {
-        "n": len(nets),
-        "mean_net": mean,
-        "drawdown_p99": p99,
-        "mean_over_dd": mean / p99 if p99 else None,
-    }
+    return {"n": len(nets), "mean_net": mean, "drawdown_p99": p99, "mean_over_dd": ratio(mean, p99)}
 
 
 def better(a: tuple[float | None, float | None], b: tuple[float | None, float | None], *, tie: bool) -> bool:
@@ -310,16 +324,13 @@ def better(a: tuple[float | None, float | None], b: tuple[float | None, float | 
 
 
 def path_efficiency(nets: list[float]) -> tuple[float, float | None] | None:
-    """(mean, mean over the worst peak-to-trough fall of the path, the peak starting at zero). A path
-    that earns and never falls is infinitely efficient; one that never falls and does not earn has no
-    ratio. None for an empty path."""
+    """(mean, mean over the worst peak-to-trough fall of the path, the peak starting at zero), the
+    ratio read by `ratio`. None for an empty path."""
     if not nets:
         return None
     dd, _ = killcriteria.drawdown_and_streak(nets)
     mean = statistics.fmean(nets)
-    if dd > 0:
-        return mean, mean / dd
-    return mean, (math.inf if mean > 0 else None)
+    return mean, ratio(mean, dd)
 
 
 def paired_share(a: list[float], b: list[float], rule: dict) -> dict:
@@ -382,7 +393,7 @@ def _point(block: dict) -> tuple[float | None, float | None]:
     return block.get("mean_net"), block.get("mean_over_dd")
 
 
-def judge(floor: dict, base: dict, rule: dict, *, halves: bool) -> dict:
+def judge(floor: dict, base: dict, rule: dict, *, halves: bool, refused_share: float = 0.0) -> dict:
     """`floor` against `n1` on one window, all must hold:
     - its mean session net over its 99th-percentile drawdown at least `n1`'s;
     - its 99th-percentile drawdown below `n1`'s;
@@ -390,6 +401,8 @@ def judge(floor: dict, base: dict, rule: dict, *, halves: bool) -> dict:
     - with `halves` (the design; the holdout is not split), the first check in each time-half;
     - its summed net over its summed buying power at least `n1`'s;
     - its own mean session net above zero, and still above zero at `pass_stress` times its fees.
+    A window under `min_sessions`, or with more than `max_refused_share` of its sessions refused, is no
+    verdict.
 
     Two drawdowns are read, on purpose. The efficiency and drawdown checks use the 99th percentile of
     `horizon`-session paths (`efficiency`), the figure a live kill reads. The paired check needs one
@@ -397,19 +410,19 @@ def judge(floor: dict, base: dict, rule: dict, *, halves: bool) -> dict:
     n = floor["own"]["n"]
     if n < rule["min_sessions"]:
         return {"verdict": "no verdict", "why": f"{n} sessions < {rule['min_sessions']}"}
+    if refused_share > rule["max_refused_share"]:
+        return {"verdict": "no verdict", "why": f"{refused_share:.1%} of sessions refused"}
     fe, be = floor["own"]["efficiency"], base["own"]["efficiency"]
     f_dd, b_dd = fe.get("drawdown_p99"), be.get("drawdown_p99")  # absent where insufficient
+    f_bp, b_bp = floor["own"]["net_over_bp"], base["own"]["net_over_bp"]
     checks = {
         "efficiency_at_least_n1": better(_point(fe), _point(be), tie=True),
         "drawdown_below_n1": f_dd is not None and b_dd is not None and f_dd < b_dd,
         "paired_share_at_bar": (floor["paired"]["share"] or 0) >= rule["paired_share"],
-        "net_over_bp_at_least_n1": (
-            floor["own"]["net_over_bp"] is not None and base["own"]["net_over_bp"] is not None
-            and floor["own"]["net_over_bp"] >= base["own"]["net_over_bp"]
-        ),
+        "net_over_bp_at_least_n1": f_bp is not None and b_bp is not None and f_bp >= b_bp,
         "own_mean_positive": (floor["own"]["mean_net"] or 0) > 0,
         "own_survives_fee_stress": bool(floor["own"]["cost_stress"]["survives"]),
-    }  # fmt: skip
+    }
     if halves:
         checks["efficiency_at_least_n1_each_half"] = all(
             better(_point(floor["halves"][h]), _point(base["halves"][h]), tie=True)
@@ -458,6 +471,10 @@ def kit_rows(rows: list[dict], rate) -> list[dict]:
     ]
 
 
+class NoRate(LookupError):
+    """No Treasury 3-month yield close enough before a session."""
+
+
 def rate_reader():
     seen: dict[str, float] = {}
 
@@ -465,11 +482,19 @@ def rate_reader():
         if session not in seen:
             got = treasury.yield_before(session, "3m")
             if got is None or (date.fromisoformat(session) - got[0]).days > RATE_STALE_DAYS:
-                raise SystemExit(f"no Treasury 3-month yield within {RATE_STALE_DAYS} days before {session}")
+                raise NoRate(f"no Treasury 3-month yield within {RATE_STALE_DAYS} days before {session}")
             seen[session] = got[1] / 100.0
         return seen[session]
 
     return rate
+
+
+def kit_bars(rows: dict[str, list[dict]], rate) -> dict:
+    """The kit's three bars, reported only: a missing bill reads unavailable, never fails the study."""
+    try:
+        return kit_rule.evaluate(RULE, {a: kit_rows(r, rate) for a, r in rows.items()})
+    except NoRate as exc:
+        return {"unavailable": str(exc)}
 
 
 def sizing(block: dict, capital: float | None) -> dict | None:
@@ -483,8 +508,9 @@ def sizing(block: dict, capital: float | None) -> dict | None:
 # --------------------------------------------------------------------------- the study
 
 
-def analyse(window: str, span: tuple[str, str], per_arm: dict, condors: dict, refusals: dict, rate,
-            capital: float | None, rep: core_progress.Reporter, rule: dict = EFFICIENCY) -> dict:  # fmt: skip
+def analyze(window: str, span: tuple[str, str], per_arm: dict, condors: dict, refusals: dict, rate,
+            capital: float | None, rep: core_progress.Reporter, rule: dict = EFFICIENCY,
+            refused_share: float = 0.0) -> dict:  # fmt: skip
     """The verdict and the reported blocks for one run's arms."""
     start, end = span
     days = sorted({d for a in per_arm.values() for d in a})
@@ -494,7 +520,7 @@ def analyse(window: str, span: tuple[str, str], per_arm: dict, condors: dict, re
     rep.split("arms", [SYMBOL] * len(names), unit="arms")
     blocks = {}
     for a in names:
-        b = {"own": own(rows[a], start, end, rule)}
+        b = {"n": len(rows[a]), "own": own(rows[a], start, end, rule)}
         if halves:
             b["halves"] = halves_efficiency(rows[a], start, end, rule)
         if a != BASE and BASE in rows:
@@ -507,13 +533,14 @@ def analyse(window: str, span: tuple[str, str], per_arm: dict, condors: dict, re
         rep.advance("arms", key=SYMBOL, current=a)
     verdict = {}
     if FLOOR in blocks and BASE in blocks:
-        blocks[FLOOR].update(judge(blocks[FLOOR], blocks[BASE], rule, halves=halves))
+        blocks[FLOOR].update(
+            judge(blocks[FLOOR], blocks[BASE], rule, halves=halves, refused_share=refused_share)
+        )
         verdict[FLOOR] = blocks[FLOOR]["verdict"]
-    bars = kit_rule.evaluate(RULE, {a: kit_rows(rows[a], rate) for a in names})
     return {
         "arms": blocks,
         "verdict": verdict,
-        "kit_bars_reported": bars,
+        "kit_bars_reported": kit_bars(rows, rate),
         "sessions": len(days),
     }
 
@@ -526,41 +553,68 @@ def floor_binds(body: dict) -> bool:
     return bool(f.get("floor_refusals")) and any(changed.get(k) for k in ("skipped", "moved", "only_floor"))
 
 
+def stored_report(run_id: str) -> dict:
+    """A stored run's report, as `runner.run` wrote it beside its ledgers."""
+    f = paths.results_dir() / "runs" / f"{run_id}.json"
+    try:
+        return json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"no readable run report at {f}: {exc}") from None
+
+
 def cmd_study(args) -> int:
     s = _settings.load(None)
     window = "design" if args.smoke else args.window
     if window is None:
         raise SystemExit("--window is required unless --smoke")
     span = SMOKE_SPAN if args.smoke else tuple(s["windows"][window])
-    design = read_design(tuple(s["windows"]["design"])) if window == "holdout" else None
-    arms = arms_for(window, design)
-    if not arms:
-        print(
-            json.dumps({"refused": "the design did not pass (or is not on record): the holdout is not read"})
-        )
-        return 1
-    registry = json.loads((home.config_dir() / "meic.risk.json").read_text(encoding="utf-8"))
-    reg_path = out_dir() / f"meic.risk.{window}.json"
-    reg_path.write_text(json.dumps(study_registry(registry), indent=1), encoding="utf-8")
-    os.environ["MEIC_RISK_CONFIG"] = str(reg_path)
 
-    report = runner.run(
-        s,
-        arms,
-        window,
-        module="meic",
-        cadence=CADENCE,
-        start=span[0] if args.smoke else None,
-        end=span[1] if args.smoke else None,
-        spend_holdout=window == "holdout",
-        workers=args.workers,
-        log=lambda m: print(m, file=sys.stderr),
-    )
-    per_arm = {a: v for a, v in session_rows(report["run_id"]).items() if a in arms}
-    rows, refusals = ledger(paths.results_dir() / "runs" / report["run_id"])
+    if args.from_run:
+        # Read a stored run again: nothing is replayed and no holdout is spent.
+        report = stored_report(args.from_run)
+        if report.get("module") != "meic" or report.get("window") != window:
+            raise SystemExit(f"run {args.from_run} is not a meic {window} run")
+        arms = [a for a in ARMS if a in (report.get("arms") or {})]
+        span = tuple(report.get("span") or span)
+    else:
+        # The holdout's arms come straight from the gate call, here where the runner is handed them:
+        # tests/test_holdout_spend_guard.py reads this source.
+        design = read_design(tuple(s["windows"]["design"])) if window == "holdout" else None
+        arms = list(ARMS) if window == "design" else holdout_arms.passed(design, [FLOOR]) + [BASE]
+        if FLOOR not in arms:
+            print(
+                json.dumps(
+                    {"refused": "the design did not pass, or is not on record: the holdout is not read"}
+                )
+            )
+            return 1
+        registry = json.loads((home.config_dir() / "meic.risk.json").read_text(encoding="utf-8"))
+        reg_path = out_dir() / f"meic.risk.{window}.json"
+        reg_path.write_text(json.dumps(study_registry(registry), indent=1), encoding="utf-8")
+        os.environ["MEIC_RISK_CONFIG"] = str(reg_path)
+        report = runner.run(
+            s,
+            arms,
+            window,
+            module="meic",
+            cadence=CADENCE,
+            start=span[0] if args.smoke else None,
+            end=span[1] if args.smoke else None,
+            spend_holdout=window == "holdout",
+            workers=args.workers,
+            log=lambda m: print(m, file=sys.stderr),
+        )
+
+    run_id = report["run_id"]
+    per_arm = {a: v for a, v in session_rows(run_id).items() if a in arms}
+    rows, refusals, skipped = ledger(paths.results_dir() / "runs" / run_id)
     condors = by_arm_day([r for r in rows if r["arm"] in arms])
+    refused = len(report.get("refused") or {})
+    requested = int(report.get("sessions_requested") or 0)
+    refused_share = refused / requested if requested else 0.0
     with core_progress.Reporter(f"item{ITEM}-{'smoke' if args.smoke else window}") as rep:
-        body = analyse(window, span, per_arm, condors, refusals, rate_reader(), args.capital, rep)
+        body = analyze(window, span, per_arm, condors, refusals, rate_reader(), args.capital, rep,
+                       refused_share=refused_share)  # fmt: skip
     binds = floor_binds(body)
     if args.smoke:
         # A look at a calm stretch, never a verdict: it shows the floor refusing ticks and moving entries.
@@ -570,10 +624,13 @@ def cmd_study(args) -> int:
         "item": ITEM,
         "window": window,
         "span": list(span),
-        "run_id": report["run_id"],
-        "refused_sessions": len(report.get("refused") or {}),
+        "run_id": run_id,
+        "sessions_requested": requested,
+        "refused_sessions": refused,
+        "refused_share": round(refused_share, 4),
         "vix_fallback_sessions": report.get("vix_fallback_sessions"),
-        "rule": EFFICIENCY,
+        "ledgers_skipped": skipped,
+        "efficiency_rule": EFFICIENCY,
         **body,
     }
     path = Path(args.out) if args.out else result_path("smoke" if args.smoke else window)
@@ -591,6 +648,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("study")
     p.add_argument("--window", choices=("design", "holdout"), default=None)
     p.add_argument("--smoke", action="store_true", help=f"the design rule over {SMOKE_SPAN}, never a verdict")
+    p.add_argument("--from-run", default=None, help="read this stored run again; replays and spends nothing")
     p.add_argument("--workers", type=int, default=default_workers())
     p.add_argument("--capital", type=float, default=None, help="a sizing read only; never in the repo")
     p.add_argument(

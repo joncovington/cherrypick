@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import random
+import sqlite3
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -19,6 +21,7 @@ _spec.loader.exec_module(m)
 
 #: A small bootstrap for the tests: the declared counts are for the run.
 FAST = {**m.EFFICIENCY, "resamples": 300, "paired_draws": 200}
+WINDOWS = {"design": ["2022-05-16", "2025-06-30"], "holdout": ["2025-07-01", "2026-10-12"]}
 
 
 def _registry(**pm200) -> dict:
@@ -49,8 +52,7 @@ def _sessions(nets: list[float], fee: float = 5.0) -> dict[str, dict]:
 def _condors(arm: str, nets: list[float], width: float = 10.0, credit: float = 2.0) -> dict[str, list[dict]]:
     return {
         d: [{"arm": arm, "trade_date": d, "entry_time": f"{d} 14:00", "put_strike": 100.0,
-             "call_strike": 110.0,
-             "wing_width": width, "net_credit": credit, "quantity": 1}]
+             "call_strike": 110.0, "wing_width": width, "net_credit": credit, "quantity": 1}]
         for d, x in zip(_days(len(nets)), nets, strict=True)
         if x
     }  # fmt: skip
@@ -64,10 +66,14 @@ class _Rep:
         pass
 
 
+# --------------------------------------------------------------------------- the declaration's literals
+
+
 def test_the_rules_are_complete():
     kit_rule.check_rule(m.RULE)
     assert set(m.EFFICIENCY) == {
-        "min_sessions", "horizon", "resamples", "seed", "paired_draws", "paired_share", "pass_stress"
+        "min_sessions", "max_refused_share", "horizon", "resamples", "seed", "paired_draws",
+        "paired_share", "pass_stress",
     }  # fmt: skip
 
 
@@ -80,6 +86,11 @@ def test_the_chain_smokes_then_runs_the_design_alone():
     studychain.check(list(m.CHAIN), "CHAIN")
 
 
+def test_the_chain_writes_where_the_script_reads():
+    assert m.CHAIN[0]["output"].endswith("/" + m.result_path("smoke").name)
+    assert m.CHAIN[1]["output"].endswith("/" + m.result_path("design").name)
+
+
 def test_the_smoke_span_sits_inside_the_design_window():
     from cherrypick.backtest import settings
 
@@ -87,12 +98,15 @@ def test_the_smoke_span_sits_inside_the_design_window():
     assert lo <= m.SMOKE_SPAN[0] < m.SMOKE_SPAN[1] <= hi
 
 
-def test_floor_binds_needs_a_refusal_and_a_changed_entry():
-    on = {"floor_refusals": {"put_otm_below_floor": 3}, "entries_vs_n1": {"skipped": 1, "moved": 0}}
-    assert m.floor_binds({"arms": {"floor": on}})
-    assert not m.floor_binds({"arms": {"floor": {**on, "floor_refusals": {}}}})
-    assert not m.floor_binds({"arms": {"floor": {**on, "entries_vs_n1": {"same": 10}}}})
-    assert not m.floor_binds({"arms": {}})
+def test_the_floor_reasons_are_meics_own_words():
+    # The study may not import MEIC, so it spells the refusal words; MEIC's source must still say them.
+    paper = Path(__file__).resolve().parents[2] / "meic" / "src" / "cherrypick" / "meic" / "paper.py"
+    source = paper.read_text(encoding="utf-8")
+    for reason in m.FLOOR_REASONS:
+        assert f'last_reason = "{reason}"' in source, reason
+
+
+# --------------------------------------------------------------------------- the arms
 
 
 def test_floor_is_n1_with_the_two_floors_and_nothing_else():
@@ -120,16 +134,115 @@ def test_the_guard_refuses_another_stop():
         m.study_registry(_registry(stop_trigger_ratio=1.5))
 
 
-def test_the_holdout_replays_the_floor_only_after_its_design_passed():
-    assert m.arms_for("design", None) == ["n1", "floor", "floor-half", "floor-1.5x"]
-    assert m.arms_for("holdout", None) == []
-    failed = {"arms": {"floor": {"verdict": "fail"}}, "verdict": {"floor": "fail"}}
-    assert m.arms_for("holdout", failed) == []
-    passed = {"arms": {"floor": {"verdict": "pass"}}, "verdict": {"floor": "pass"}}
-    assert m.arms_for("holdout", passed) == ["floor", "n1"]
-    # A result that says pass in one table and fail in another passes nothing.
-    mixed = {"arms": {"floor": {"verdict": "pass"}}, "verdict": {"floor": "fail"}}
-    assert m.arms_for("holdout", mixed) == []
+class _Ran(Exception):
+    def __init__(self, arms, kw):
+        super().__init__("ran")
+        self.arms, self.kw = arms, kw
+
+
+@pytest.fixture
+def study_env(tmp_path, monkeypatch):
+    """`cmd_study` with the settings, registry and results dir faked, and the runner stopped where it
+    is handed its arms."""
+    (tmp_path / "meic.risk.json").write_text(json.dumps(_registry()), encoding="utf-8")
+    monkeypatch.setattr(m._settings, "load", lambda _p: {"windows": WINDOWS})
+    monkeypatch.setattr(m.home, "config_dir", lambda: tmp_path)
+    monkeypatch.setattr(m, "out_dir", lambda: tmp_path)
+    monkeypatch.delenv("MEIC_RISK_CONFIG", raising=False)
+
+    def run(_s, arms, _window, **kw):
+        raise _Ran(arms, kw)
+
+    monkeypatch.setattr(m.runner, "run", run)
+    return tmp_path
+
+
+def _design(tmp: Path, word: str, other: str | None = None) -> None:
+    doc = {
+        "span": WINDOWS["design"],
+        "arms": {"floor": {"verdict": word}},
+        "verdict": {"floor": other or word},
+    }
+    (tmp / "study-design.json").write_text(json.dumps(doc), encoding="utf-8")
+
+
+def test_the_design_run_replays_every_arm_and_spends_nothing(study_env):
+    with pytest.raises(_Ran) as ran:
+        m.main(["study", "--window", "design"])
+    assert ran.value.arms == ["n1", "floor", "floor-half", "floor-1.5x"]
+    assert ran.value.kw["spend_holdout"] is False
+
+
+@pytest.mark.parametrize("word,other", [(None, None), ("fail", None), ("pass", "fail")])
+def test_the_holdout_is_refused_without_a_design_pass(study_env, capsys, word, other):
+    # No design result, a failed one, and one that says pass in one table and fail in the other.
+    if word:
+        _design(study_env, word, other)
+    assert m.main(["study", "--window", "holdout"]) == 1
+    assert "not read" in capsys.readouterr().out
+
+
+def test_the_holdout_replays_the_floor_and_its_base_after_a_pass(study_env):
+    _design(study_env, "pass")
+    with pytest.raises(_Ran) as ran:
+        m.main(["study", "--window", "holdout"])
+    assert ran.value.arms == ["floor", "n1"]
+    assert ran.value.kw["spend_holdout"] is True
+
+
+def test_the_smoke_runs_its_own_span(study_env):
+    with pytest.raises(_Ran) as ran:
+        m.main(["study", "--smoke"])
+    assert (ran.value.kw["start"], ran.value.kw["end"]) == m.SMOKE_SPAN
+    assert ran.value.kw["spend_holdout"] is False
+
+
+def test_read_design(tmp_path):
+    f = tmp_path / "d.json"
+    assert m.read_design(tuple(WINDOWS["design"]), f) is None  # absent
+    f.write_text("{not json", encoding="utf-8")
+    assert m.read_design(tuple(WINDOWS["design"]), f) is None  # corrupt
+    f.write_text(json.dumps({"span": ["2024-06-03", "2024-06-14"]}), encoding="utf-8")
+    assert m.read_design(tuple(WINDOWS["design"]), f) is None  # another span
+    f.write_text(json.dumps({"span": WINDOWS["design"], "smoke": True}), encoding="utf-8")
+    assert m.read_design(tuple(WINDOWS["design"]), f) is None  # a smoke is never a design
+    f.write_text(json.dumps({"span": WINDOWS["design"], "verdict": {"floor": "pass"}}), encoding="utf-8")
+    assert m.read_design(tuple(WINDOWS["design"]), f)["verdict"] == {"floor": "pass"}
+
+
+# --------------------------------------------------------------------------- reading the run
+
+
+def _ledger(path: Path, rows: list[tuple], attempts: list[tuple], *, ok: bool = True) -> None:
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE ic_trades (arm TEXT, trade_date TEXT, entry_time TEXT, put_strike REAL,"
+        " call_strike REAL, wing_width REAL, net_credit REAL, quantity INTEGER, put_stop_cost REAL,"
+        " call_stop_cost REAL)"
+    )
+    conn.execute("CREATE TABLE entry_attempts (arm TEXT, block_detail TEXT)")
+    conn.executemany("INSERT INTO ic_trades VALUES (?,?,?,?,?,?,?,?,?,?)", rows)
+    conn.executemany("INSERT INTO entry_attempts VALUES (?,?)", attempts)
+    conn.commit()
+    conn.close()
+    if ok:
+        path.with_suffix(".ok.json").write_text("{}", encoding="utf-8")
+
+
+def test_the_ledger_reads_finished_sessions_only(tmp_path):
+    trade = ("floor", "2024-06-04", "2024-06-04 14:13", 5265.0, 5300.0, 10.0, 2.0, 1, None, 3.1)
+    _ledger(tmp_path / "2024-06-04.db", [trade],
+            [("floor", "call_otm_below_floor"), ("floor", "call_otm_below_floor"),
+             ("floor", "put_otm_below_floor"), ("n1", "outside_entry_window")])  # fmt: skip
+    # A refused session's partial ledger: no marker, never read.
+    _ledger(tmp_path / "2024-06-05.db", [trade], [("floor", "call_otm_below_floor")], ok=False)
+    # A marked ledger without MEIC's tables is skipped, never fatal.
+    sqlite3.connect(tmp_path / "2024-06-06.db").close()
+    (tmp_path / "2024-06-06.ok.json").write_text("{}", encoding="utf-8")
+    rows, refusals, skipped = m.ledger(tmp_path)
+    assert [(r["arm"], r["trade_date"], r["call_stop_cost"]) for r in rows] == [("floor", "2024-06-04", 3.1)]
+    assert refusals == {"floor": {"call_otm_below_floor": 2, "put_otm_below_floor": 1}}
+    assert skipped == ["2024-06-05.db", "2024-06-06.db"]
 
 
 def test_series_counts_a_session_without_an_entry_at_zero():
@@ -140,12 +253,42 @@ def test_series_counts_a_session_without_an_entry_at_zero():
     assert [r["trades"] for r in rows] == [1, 0, 0]
 
 
-def test_path_efficiency_and_net_over_bp():
+def test_compare_entries():
+    days = _days(4)
+    base = {days[0]: [{"entry_time": "14:00", "put_strike": 1, "call_strike": 2}],
+            days[1]: [{"entry_time": "14:00", "put_strike": 1, "call_strike": 2}],
+            days[2]: [{"entry_time": "14:00", "put_strike": 1, "call_strike": 2}]}  # fmt: skip
+    floor = {days[0]: base[days[0]], days[2]: [{"entry_time": "14:07", "put_strike": 0, "call_strike": 3}],
+             days[3]: [{"entry_time": "14:20", "put_strike": 0, "call_strike": 3}]}  # fmt: skip
+    assert m.compare_entries(floor, base, days) == {
+        "same": 1, "skipped": 1, "moved": 1, "only_floor": 1, "neither": 0
+    }  # fmt: skip
+
+
+def test_floor_binds_needs_a_refusal_and_a_changed_entry():
+    on = {"floor_refusals": {"put_otm_below_floor": 3}, "entries_vs_n1": {"skipped": 1, "moved": 0}}
+    assert m.floor_binds({"arms": {"floor": on}})
+    assert not m.floor_binds({"arms": {"floor": {**on, "floor_refusals": {}}}})
+    assert not m.floor_binds({"arms": {"floor": {**on, "entries_vs_n1": {"same": 10}}}})
+    assert not m.floor_binds({"arms": {}})
+
+
+# --------------------------------------------------------------------------- the measures
+
+
+def test_ratio_and_path_efficiency():
+    assert m.ratio(10.0, 100.0) == pytest.approx(0.1)
+    assert m.ratio(10.0, 0.0) == float("inf")  # earns and never falls
+    assert m.ratio(0.0, 0.0) is None
+    assert m.ratio(10.0, None) is None
     assert m.path_efficiency([]) is None
-    assert m.path_efficiency([10.0, 10.0]) == (10.0, float("inf"))  # earns and never falls
+    assert m.path_efficiency([10.0, 10.0]) == (10.0, float("inf"))
     assert m.path_efficiency([0.0, 0.0]) == (0.0, None)
     assert m.path_efficiency([10.0, -20.0, 10.0]) == (0.0, pytest.approx(0.0))
     assert m.path_efficiency([30.0, -10.0, 10.0]) == (10.0, pytest.approx(10.0 / 10.0))
+
+
+def test_net_over_bp():
     rows = [{"net": 20.0, "bp": 800.0}, {"net": 0.0, "bp": 0.0}, {"net": -10.0, "bp": 800.0}]
     assert m.net_over_bp(rows) == pytest.approx(10.0 / 1600.0)
     assert m.net_over_bp([{"net": 0.0, "bp": 0.0}]) is None
@@ -164,7 +307,6 @@ def test_a_path_that_does_not_earn_never_wins():
 
 
 def test_paired_share_is_seeded_and_strict():
-
     rng = random.Random(3)
     a = [rng.gauss(60, 100) for _ in range(150)]
     assert m.paired_share(a, a, FAST)["share"] == 0.0  # a tie never counts as a win
@@ -174,28 +316,111 @@ def test_paired_share_is_seeded_and_strict():
         m.paired_share(a, a[:-1], FAST)
 
 
-def test_compare_entries():
-    days = _days(4)
-    base = {days[0]: [{"entry_time": "14:00", "put_strike": 1, "call_strike": 2}],
-            days[1]: [{"entry_time": "14:00", "put_strike": 1, "call_strike": 2}],
-            days[2]: [{"entry_time": "14:00", "put_strike": 1, "call_strike": 2}]}  # fmt: skip
-    floor = {days[0]: base[days[0]], days[2]: [{"entry_time": "14:07", "put_strike": 0, "call_strike": 3}],
-             days[3]: [{"entry_time": "14:20", "put_strike": 0, "call_strike": 3}]}  # fmt: skip
-    assert m.compare_entries(floor, base, days) == {
-        "same": 1, "skipped": 1, "moved": 1, "only_floor": 1, "neither": 0
+def test_sizing_needs_a_capital():
+    block = {"own": {"efficiency": {"drawdown_p99": 2000.0}}}
+    assert m.sizing(block, None) is None
+    assert m.sizing(block, 10_000.0) == {"dd_share": 0.3, "condors": 1}
+    assert m.sizing({"own": {"efficiency": {"insufficient": True}}}, 10_000.0)["condors"] == 0
+
+
+# --------------------------------------------------------------------------- the verdict, check by check
+
+
+def _eff(mean: float, dd: float) -> dict:
+    return {"n": 200, "mean_net": mean, "drawdown_p99": dd, "mean_over_dd": mean / dd}
+
+
+def _blocks():
+    """A floor that passes every check against its base: less drawdown, more per unit of it."""
+    floor = {
+        "own": {"n": 200, "mean_net": 10.0, "net_over_bp": 0.02, "cost_stress": {"survives": True},
+                "efficiency": _eff(10.0, 100.0)},
+        "paired": {"share": 0.99},
+        "halves": {"first": _eff(10.0, 100.0), "second": _eff(10.0, 100.0)},
     }  # fmt: skip
+    base = {
+        "own": {"n": 200, "mean_net": 12.0, "net_over_bp": 0.01, "cost_stress": {"survives": True},
+                "efficiency": _eff(12.0, 200.0)},
+        "halves": {"first": _eff(12.0, 200.0), "second": _eff(12.0, 200.0)},
+    }  # fmt: skip
+    return floor, base
 
 
-def _analyse(base_nets, floor_nets, rule=FAST, window="design"):
+def test_the_reference_blocks_pass():
+    floor, base = _blocks()
+    out = m.judge(floor, base, FAST, halves=True)
+    assert out["verdict"] == "pass", out["checks"]
+
+
+def _break(check: str, floor: dict, base: dict) -> None:
+    if check == "efficiency_at_least_n1":
+        base["own"]["efficiency"] = _eff(12.0, 80.0)  # n1 more efficient, its drawdown still deeper
+        base["own"]["efficiency"]["drawdown_p99"] = 150.0
+    elif check == "drawdown_below_n1":
+        floor["own"]["efficiency"] = _eff(30.0, 250.0)  # more efficient, but a deeper drawdown
+    elif check == "paired_share_at_bar":
+        floor["paired"]["share"] = 0.94
+    elif check == "net_over_bp_at_least_n1":
+        floor["own"]["net_over_bp"] = 0.009
+    elif check == "own_mean_positive":
+        floor["own"]["mean_net"] = 0.0
+    elif check == "own_survives_fee_stress":
+        floor["own"]["cost_stress"]["survives"] = False
+    elif check == "efficiency_at_least_n1_each_half":
+        floor["halves"]["second"] = _eff(1.0, 100.0)
+
+
+@pytest.mark.parametrize(
+    "check",
+    [
+        "efficiency_at_least_n1", "drawdown_below_n1", "paired_share_at_bar", "net_over_bp_at_least_n1",
+        "own_mean_positive", "own_survives_fee_stress", "efficiency_at_least_n1_each_half",
+    ],
+)  # fmt: skip
+def test_each_judged_check_fails_the_verdict_alone(check):
+    # Every check, shown to fail: break it alone and the verdict turns, with only that check false.
+    floor, base = _blocks()
+    _break(check, floor, base)
+    out = m.judge(floor, base, FAST, halves=True)
+    assert out["verdict"] == "fail"
+    assert [k for k, v in out["checks"].items() if not v] == [check]
+
+
+def test_a_hair_below_is_not_rounded_into_a_tie():
+    floor, base = _blocks()
+    base["own"]["efficiency"] = {**_eff(10.0, 100.0), "drawdown_p99": 120.0}
+    base["own"]["efficiency"]["mean_over_dd"] = 0.1 + 1e-9
+    assert not m.judge(floor, base, FAST, halves=True)["checks"]["efficiency_at_least_n1"]
+
+
+def test_the_holdout_is_judged_without_halves():
+    floor, base = _blocks()
+    _break("efficiency_at_least_n1_each_half", floor, base)
+    out = m.judge(floor, base, FAST, halves=False)
+    assert "efficiency_at_least_n1_each_half" not in out["checks"]
+    assert out["verdict"] == "pass"
+
+
+def test_too_few_or_too_many_refused_sessions_is_no_verdict():
+    floor, base = _blocks()
+    assert m.judge(floor, base, FAST, halves=True, refused_share=0.05)["verdict"] == "pass"
+    assert m.judge(floor, base, FAST, halves=True, refused_share=0.051)["verdict"] == "no verdict"
+    floor["own"]["n"] = 99
+    assert m.judge(floor, base, FAST, halves=True)["verdict"] == "no verdict"
+
+
+# --------------------------------------------------------------------------- the whole read
+
+
+def _analyze(base_nets, floor_nets, rule=FAST, window="design", rate=lambda d: 0.04):
     days = _days(len(base_nets))
     per_arm = {"n1": _sessions(base_nets), "floor": _sessions(floor_nets)}
     condors = {"n1": _condors("n1", base_nets), "floor": _condors("floor", floor_nets)}
-    return m.analyse(window, (days[0], days[-1]), per_arm, condors, {"floor": {"call_otm_below_floor": 7}},
-                     lambda d: 0.04, None, _Rep(), rule)  # fmt: skip
+    return m.analyze(window, (days[0], days[-1]), per_arm, condors, {"floor": {"call_otm_below_floor": 7}},
+                     rate, None, _Rep(), rule)  # fmt: skip
 
 
 def _book(n: int, seed: int) -> list[float]:
-
     rng = random.Random(seed)
     return [200.0 if rng.random() < 0.7 else -300.0 for _ in range(n)]
 
@@ -207,52 +432,30 @@ def test_a_floor_that_skips_only_losing_days_passes():
     for x in base:
         losses += x < 0
         floor.append(0.0 if x < 0 and losses % 4 == 0 else x)
-    out = _analyse(base, floor)
+    out = _analyze(base, floor)
     v = out["arms"]["floor"]
     assert v["verdict"] == "pass", v["checks"]
     assert out["verdict"] == {"floor": "pass"}
+    assert v["n"] == 240  # the arm's count at its top, where the queue's zero-trade check reads it
     assert v["floor_refusals"] == {"call_otm_below_floor": 7}
     assert v["entries_vs_n1"]["skipped"] == sum(1 for b, f in zip(base, floor, strict=True) if b and not f)
     assert set(out["kit_bars_reported"]["verdict"]) == {"n1", "floor"}
+    assert "verdict" not in out["arms"]["n1"]
 
 
 def test_a_floor_that_skips_winning_days_fails():
     base = _book(240, 12)
     floor = [0.0 if x > 0 and i % 3 == 0 else x for i, x in enumerate(base)]
-    v = _analyse(base, floor)["arms"]["floor"]
+    v = _analyze(base, floor)["arms"]["floor"]
     assert v["verdict"] == "fail"
     assert not v["checks"]["efficiency_at_least_n1"]
 
 
-def test_too_few_sessions_is_no_verdict():
-    base = _book(60, 13)
-    v = _analyse(base, base)["arms"]["floor"]
-    assert v["verdict"] == "no verdict"
+def test_a_missing_bill_leaves_the_verdict_standing():
+    def no_rate(_d):
+        raise m.NoRate("no Treasury 3-month yield")
 
-
-def test_the_holdout_is_judged_without_halves():
-    base = _book(240, 14)
-    floor = [0.0 if x < 0 and i % 2 == 0 else x for i, x in enumerate(base)]
-    v = _analyse(base, floor, window="holdout")["arms"]["floor"]
-    assert "efficiency_at_least_n1_each_half" not in v["checks"]
-    assert "halves" not in v
-
-
-def test_sizing_needs_a_capital():
-    block = {"own": {"efficiency": {"drawdown_p99": 2000.0}}}
-    assert m.sizing(block, None) is None
-    assert m.sizing(block, 10_000.0) == {"dd_share": 0.3, "condors": 1}
-    assert m.sizing({"own": {"efficiency": {"insufficient": True}}}, 10_000.0)["condors"] == 0
-
-
-def test_the_floor_reasons_are_meics_own_words():
-    # The study may not import MEIC, so it spells the refusal words; MEIC's source must still say them.
-    paper = Path(__file__).resolve().parents[2] / "meic" / "src" / "cherrypick" / "meic" / "paper.py"
-    source = paper.read_text(encoding="utf-8")
-    for reason in m.FLOOR_REASONS:
-        assert f'last_reason = "{reason}"' in source, reason
-
-
-def test_the_chain_writes_where_the_script_reads():
-    assert m.CHAIN[0]["output"].endswith("/" + m.result_path("smoke").name)
-    assert m.CHAIN[1]["output"].endswith("/" + m.result_path("design").name)
+    base = _book(240, 15)
+    out = _analyze(base, base, rate=no_rate)
+    assert out["kit_bars_reported"] == {"unavailable": "no Treasury 3-month yield"}
+    assert out["verdict"]["floor"] in ("pass", "fail")
