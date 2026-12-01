@@ -66,7 +66,8 @@ keyboard. This is an ordinary upgrade from v0.14.1 with one thing to do first: c
 - **No new entries on a half day** for automations, in paper and in the backtest, for the weekly put, and
   for the ladder, in paper and live.
 - **The research queue and the studies:** a chain fetch skips non-trading days, `queue-list` says why a
-  lane is idle, and a study's inputs fingerprint counts what it can read.
+  lane is idle, a study's inputs fingerprint counts what it can read, and a study's report shows only
+  what its verdict read.
 - **The ladder's dry run is checked by the broker**, and `ladder shadow` lays the dry-run buys beside
   paper.
 - **Switching an automation on starts it today** while its first entry is still ahead, and the Groups page
@@ -87,6 +88,12 @@ keyboard. This is an ordinary upgrade from v0.14.1 with one thing to do first: c
 
 ### In detail
 
+- **A study's report no longer shows a holdout its verdict did not read.** Many older studies wrote
+  holdout figures beside a verdict that failed the design and left the holdout unread. A study marked
+  `holdout_seen` on its register row (`tools/mark_holdout_seen.py`) now shows only its design window
+  on the Report tab, with a line saying why; its holdout counts as spent for any re-test. A new study
+  from `tools/study_new.py` cuts everything it reports to the parts its verdict read, through the study
+  kit's `reported`.
 - **The old advisor loop is retired.** The daily paper experiments are gone: the 17:00 advisor run,
   the console's Advisor page and each module's advisor tab, and the `advised:` books a module built
   beside its control. Its last experiment (earnings' `pead-gate-off`) was stopped on 2026-11-30,

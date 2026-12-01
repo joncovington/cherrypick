@@ -79,6 +79,22 @@ def test_the_study_reports_its_progress(repo):
     assert "rep.split(" in doc and "key=symbol" in doc, "trades says to count overall and per symbol"
 
 
+def test_what_the_study_reports_is_cut_to_the_parts_its_verdict_read(repo):
+    # A figure over every row beside a verdict that left the holdout unread shows that holdout.
+    script, _ = sn.write("item78", "dividend_spread", repo=repo)
+    tree = ast.parse((repo / script).read_text(encoding="utf-8"))
+    study = _function(tree, "cmd_study")
+    reported = [
+        n
+        for n in ast.walk(study)
+        if isinstance(n, ast.Assign) and any(ast.unparse(t) == "doc['reported']" for t in n.targets)
+    ]
+    assert reported, "cmd_study writes no reported block"
+    calls = [ast.unparse(c) for c in ast.walk(reported[0].value) if isinstance(c, ast.Call)]
+    assert any(c.startswith("report(kit_reported.only_read(") for c in calls), calls
+    assert "kit_reported.read_parts(block)" in ast.unparse(study)
+
+
 def test_it_prints_the_plan_sections_register_row_with_its_files(repo):
     paths = sn.write("item78", "dividend_spread", repo=repo)
     block = sn.register_block(paths)
