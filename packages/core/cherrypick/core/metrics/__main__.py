@@ -21,8 +21,7 @@ Output: {"ok": true, "schema": ..., "n_records": N,
                            "trade_nets": [net, ...],
                            "money": {trades, unrecorded, gross, fees, settlement, slippage, net,
                                      slippage_inside_fill}}}}
-where `tag` is the record's profile, or `<profile>@<experiment_id>` for an advised row stamped
-with the experiment it ran under (see cmd_read).
+where `tag` is the record's arm.
 
     trades --db PATH --schema SCHEMA [--start --end --era] [--tag TAG]
 
@@ -78,16 +77,10 @@ def _records(args) -> tuple[list[dict] | None, dict | None]:
             why = f"schema {args.schema!r} records carry no era; --era cannot scope it"
             return None, {"ok": False, "error": why}
         records = [r for r in records if r.get("era") == era]
-    # One group per EXPERIMENT for stamped advised rows (2026-09-16): the `advised:<base>` tag
-    # names an arm, and every experiment on that base reuses it in turn, so grouping by tag
-    # alone pooled three experiments' rows into one line. Rows carrying an experiment_id group
-    # under `<tag>@<experiment_id>`; rows written before the stamp existed (experiment_id None)
-    # stay under the bare tag, which the console labels as unstamped history rather than
-    # inferring their experiment from dates. Display grouping only: `arm` on the record is
-    # untouched, so calibrate/report/verdicts see exactly what they always did.
+    # One group per arm. Each past advisor book is its own arm, one experiment each, so the arm
+    # alone keeps them apart (an `experiment_id` column some ledgers keep is inert history).
     for r in records:
-        exp = r.get("experiment_id")
-        r["group_tag"] = f"{r['arm']}@{exp}" if exp else r["arm"]
+        r["group_tag"] = r["arm"]
     return records, None
 
 
@@ -269,7 +262,7 @@ def main(argv: list[str] | None = None) -> int:
         if name == "read":
             p.add_argument("--regime", action="store_true", help="each session's market trend, and net by it")
         if name == "trades":
-            p.add_argument("--tag", default=None, help="one group's trades (an arm, or <arm>@<experiment>)")
+            p.add_argument("--tag", default=None, help="one arm's trades")
     args = ap.parse_args(argv)
     fn = {"read": cmd_read, "trades": cmd_trades, "mae-net": cmd_mae_net}[args.cmd]
     result = fn(args)

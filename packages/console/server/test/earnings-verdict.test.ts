@@ -6,7 +6,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Verdict } from "@console/shared";
 import type { ConsoleConfig } from "../src/config.js";
 import { closePooledDbs } from "../src/readers/db.js";
-import { readEarnings, readEarningsAnalytics } from "../src/readers/earnings.js";
+import { earningsBooks, readEarnings, readEarningsAnalytics } from "../src/readers/earnings.js";
 import { readVerdict, resetVerdictCache, setVerdictCaller } from "../src/services/verdictBridge.js";
 
 /**
@@ -46,8 +46,15 @@ beforeAll(() => {
   ins.run("twin-acn", "ACN", -120, "advised:take-earlier:iron_fly");
   ins.run("ctl-crm", "CRM", -100, "strat_test:iron_fly");
   db.close();
+  // The registry: earnings books one `strat_test:<strategy>` per strategy its config names.
+  fs.mkdirSync(path.join(tmp, "config"));
+  fs.writeFileSync(path.join(tmp, "config", "earnings.json"), JSON.stringify({ strategies: { iron_fly: {} } }));
   config = {
-    paths: { earningsDir: path.join(tmp, "earnings"), orchestratorConfig: path.join(tmp, "none.json") },
+    paths: {
+      earningsDir: path.join(tmp, "earnings"),
+      orchestratorConfig: path.join(tmp, "none.json"),
+      fliesConfig: path.join(tmp, "config", "flies.json"),
+    },
   } as unknown as ConsoleConfig;
 });
 
@@ -58,10 +65,23 @@ afterEach(() => {
 });
 
 describe("earnings' per-strategy figures", () => {
-  it("count the control arm only, never its advised twin", async () => {
+  it("count the books the registry holds, never a past twin (history, #1579)", async () => {
     const a = readEarningsAnalytics(config, "paper", "ALL");
     expect(a.kpis.closedTrades).toBe(2);
     expect(a.strategies).toEqual([expect.objectContaining({ strategy: "iron_fly", trades: 2, net: -200 })]);
+    expect(earningsBooks(config)).toEqual(["strat_test:iron_fly"]);
+  });
+
+  it("keep the books earnings manages when the config cannot say, never pooling a twin back in", async () => {
+    const lost = { ...config, paths: { ...config.paths, fliesConfig: path.join(os.tmpdir(), "no-such-dir", "flies.json") } };
+    expect(earningsBooks(lost)).toBeNull();
+    expect(readEarningsAnalytics(lost, "paper", "ALL").kpis.closedTrades).toBe(2);
+    // An empty strategies block says nothing either: never an `IN ()` that reads no row.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "earnings-empty-registry-"));
+    fs.writeFileSync(path.join(dir, "earnings.json"), JSON.stringify({ strategies: {} }));
+    const empty = { ...config, paths: { ...config.paths, fliesConfig: path.join(dir, "flies.json") } };
+    expect(earningsBooks(empty)).toBeNull();
+    expect(readEarningsAnalytics(empty, "paper", "ALL").kpis.closedTrades).toBe(2);
   });
 });
 

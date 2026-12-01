@@ -13,6 +13,14 @@ beyond the latest release.
 
 ### What's new
 
+- **An arm a module's config no longer holds is history, on every compare surface.** Compare marks
+  it `history`, reads it on its own and pairs it with nothing, and Changes lists no row for it. This
+  covers a past advisor book and an arm deleted from a config alike (MEIC's `open`, pmcc's `roll`), so
+  those arms no longer show a difference against control. The arm guide gives each one summary.
+  Performance and analysis group by arm alone: a past advisor book reads under its own name, with no
+  experiment id beside it. No reader opens the advisor's store any more. An arm switched off
+  (`enabled: false`) is still in the config and reads as before.
+
 - **An arm's performance shows how it is holding up and where it loses.** Its page, or the module's
   performance tab once an arm is picked, adds three cards. One is the 20-session rolling mean and
   Sharpe per session, restarting at each era start with one line per era. One is the cumulative net

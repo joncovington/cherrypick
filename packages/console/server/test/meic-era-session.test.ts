@@ -59,7 +59,6 @@ beforeAll(async () => {
       reviewDir: path.join(tmp, "review"),
       manageDir: path.join(tmp, "manage"),
       overviewDir: path.join(tmp, "overview"),
-      advisorDir: path.join(tmp, "advisor"),
       meicRiskConfig: path.join(tmp, "r.json"),
       fliesConfig: path.join(tmp, "f.json"),
     },

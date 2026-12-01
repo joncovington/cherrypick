@@ -6,6 +6,10 @@ a mirror with a test against the module itself. These are the current ones.
 - `server/test/pmcc-mirror.test.ts` — open count, book set and each book's net vs `run.py headline`,
   to the cent. Compares empty against empty until pmcc opens a position under its current design, so
   treat it as armed, not as evidence.
+- `server/test/earnings-books-mirror.test.ts` — `readers/earnings.ts`'s `earningsBooks` (the books
+  earnings runs now, `strat_test:<strategy>` from its config; every other arm is history and stays
+  out of its per-strategy figures) vs `core.registry.module_arms("earnings")`, on the same config
+  files, empty and unreadable ones included.
 - `server/test/meic-mirror.test.ts` — `readers/meic.ts` (the largest mirror) per-arm trades,
   sessions, gross, fees and net vs `python run.py headline --era ALL`. Resolved rows are an
   allow-list (`pnl IS NOT NULL`), never a deny-list of statuses, or open rows leak fees with no gross.

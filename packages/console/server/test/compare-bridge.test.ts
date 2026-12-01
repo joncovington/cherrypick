@@ -52,7 +52,11 @@ beforeAll(async () => {
       pmccDir: dir("pmcc"),
       earningsDir: dir("earnings"),
       contangoDir: dir("contango"),
-      advisorDir: dir("advisor"),
+      weeklyputDir: dir("weeklyput"),
+      automationsDir: dir("automations"),
+      ladderDir: dir("ladder"),
+      fliesConfig: path.join(tmp, "config", "flies.json"),
+      meicRiskConfig: path.join(tmp, "config", "meic.risk.json"),
     },
   } as unknown as ConsoleConfig;
   app = Fastify();
@@ -179,19 +183,23 @@ describe("the CLI's own failure reaches the page", () => {
 });
 
 describe("the memo", () => {
-  it("stamps every module ledger and the advisor store", async () => {
+  it("stamps every module ledger and each module's registry, never the advisor's store", async () => {
     const stores = compareStores(config).map((p) => path.relative(tmp, p).replace(/\\/g, "/"));
+    const modules = ["automations", "bwb", "calendars", "contango", "curve", "earnings", "flies", "ladder", "meic", "pmcc", "weeklyput"];
     expect(stores).toEqual([
-      "data/flies/paper_trades.db",
-      "data/meic/paper_trades.db",
-      "data/bwb/paper_trades.db",
-      "data/curve/paper_trades.db",
-      "data/calendars/paper_trades.db",
-      "data/pmcc/paper_trades.db",
-      "data/earnings/paper_trades.db",
-      "data/contango/paper_trades.db",
-      "data/advisor/advisor.db",
+      ...modules.map((m) => `data/${m}/paper_trades.db`),
+      ...modules.map((m) => (m === "meic" ? "config/meic.risk.json" : `config/${m}.json`)),
     ]);
+  });
+
+  it("re-runs when an arm is added to or deleted from a module's config", async () => {
+    setCompareCaller(okCaller);
+    await readCompare(config, "era", "2026-10-14");
+    const pmcc = path.join(tmp, "config", "automations.json");
+    fs.mkdirSync(path.dirname(pmcc), { recursive: true });
+    fs.writeFileSync(pmcc, JSON.stringify({ books: { control: {} } }));
+    await readCompare(config, "era", "2026-10-14");
+    expect(calls).toHaveLength(2);
   });
 
   it("serves a poll from memory, and re-runs when any ledger moves or the session turns", async () => {
@@ -200,9 +208,9 @@ describe("the memo", () => {
     await readCompare(config, "era", "2026-10-12");
     expect(calls).toHaveLength(1);
 
-    // A trade closing in the LAST store of the list -- one the memo would miss if it stamped only
+    // A trade closing in the LAST ledger of the list -- one the memo would miss if it stamped only
     // the first.
-    const contango = path.join(config.paths.contangoDir, "paper_trades.db");
+    const contango = path.join(config.paths.weeklyputDir, "paper_trades.db");
     fs.mkdirSync(path.dirname(contango), { recursive: true });
     fs.writeFileSync(contango, "x");
     await readCompare(config, "era", "2026-10-12");

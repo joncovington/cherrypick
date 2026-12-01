@@ -16,7 +16,7 @@ regime history the entries are joined to (`core.regime`), for every schema but f
 Output: {"ok": true, "schema": ..., "version": N, "n_records": N,
          "allocations": {"module", "path", "error"}, "regime": {"joined", "history_db", "reason"},
          "groups": {tag: <arm_reading>}}
-where `tag` is the arm, or `<arm>@<experiment_id>` for an advised row stamped with its experiment.
+where `tag` is the arm.
 An unknown schema or an unreadable db returns {"ok": false, "error": ...}, never a traceback.
 """
 
@@ -89,11 +89,10 @@ def cmd_read(args) -> dict:
         joined = buckets.attach_regime(records, lambda ts: regime.markets_at(ts, history_db=history_db))
         path = str(history_db or regime.default_history_db())
         regime_join = {"joined": joined, "history_db": path, "reason": None}
-    # Grouped as core.metrics' CLI groups them (see its cmd_read): one group per experiment on an
-    # advised arm, so the two bridges always describe the same set of records.
+    # Grouped as core.metrics' CLI groups them (see its `_records`): one group per arm, so the two
+    # bridges always describe the same set of records.
     for r in records:
-        exp = r.get("experiment_id")
-        r["group_tag"] = f"{r['arm']}@{exp}" if exp else r["arm"]
+        r["group_tag"] = r["arm"]
     # The module's declared allocations, by arm. A malformed file applies nothing and says why at
     # the top level: the rest of the analysis does not depend on it, so it is not a refusal.
     module = getattr(args, "module", None)
@@ -107,8 +106,7 @@ def cmd_read(args) -> dict:
             allocations["error"] = str(exc)
 
     def summarize(group: list) -> dict:
-        # Every record in a group shares its arm; an experiment's book reads its base arm's line,
-        # and its arm's window.
+        # Every record in a group shares its arm, and reads its arm's line and window.
         arm = group[0]["arm"]
         return {**arm_reading(group, declared.get(arm)), "window": arm_window[arm]}
 

@@ -176,31 +176,25 @@ function order(entries: ExperimentGuideEntry[]): ExperimentGuideEntry[] {
   return entries.sort((a, b) => rank(a) - rank(b));
 }
 
-/** A book the retired advisor loop ran beside its base (`advised:<name>`): history, never config. */
-export function isAdvisedTag(name: string): boolean {
-  return name.startsWith("advised:");
-}
-
-const ADVISED_SUMMARY =
-  "A paper book the advisor's old experiment loop ran beside its base until the loop retired. Its rows stay as history.";
+/** What every arm the config does not hold reads as: history, whatever it once was (#1579). */
+export const HISTORY_SUMMARY = "Not in the config now. Its rows stay as history, read on their own and never beside a running arm.";
 
 /**
  * Rows in the ledger that the config no longer mentions. Without these the guide silently omits
  * profiles the History tab still shows — MEIC's book carries four (`large-spx`, `small-xsp`, …)
- * that were removed from config months ago, and a reader meeting one has nowhere to look it up.
+ * that were removed from config months ago, and a reader meeting one has nowhere to look it up. A
+ * past advisor book and a deleted arm are the same thing here: no prefix is read.
  */
 function removedEntries(seen: Map<string, LedgerRow>, known: Set<string>): ExperimentGuideEntry[] {
   const out: ExperimentGuideEntry[] = [];
   for (const [name, row] of seen) {
     if (known.has(name)) continue;
-    // A past advised book was never in the config, so it is retired history, not a config arm gone missing.
-    const advised = isAdvisedTag(name);
     out.push({
       name,
       enabled: false,
-      retired: advised,
-      removed: !advised,
-      summary: advised ? ADVISED_SUMMARY : null,
+      retired: false,
+      removed: true,
+      summary: HISTORY_SUMMARY,
       since: null,
       retiredOn: null,
       notes: [],

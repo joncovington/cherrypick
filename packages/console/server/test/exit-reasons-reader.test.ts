@@ -35,7 +35,6 @@ function tmpConfig(): { config: ConsoleConfig; tmp: string } {
       reviewDir: "",
       manageDir: "",
       overviewDir: "",
-      advisorDir: "",
       meicRiskConfig: "",
       fliesConfig: "",
       pmccConfigCandidates: [],

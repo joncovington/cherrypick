@@ -375,9 +375,13 @@ alone):
     (loopback Host, CSRF, JSON content type), deliberately **not** on the broker credential scope — a
     config file is not the broker.
 - **The advisor's old experiment loop is retired, and the console has no Advisor page.** Its
-  `advised:*` books stay in the module ledgers as history and nothing reads them as running: the arm
-  guide lists one as a book the config does not hold (`readers/experimentGuide.ts`, `isAdvisedTag`),
-  and earnings' per-strategy figures keep leaving the twins out (`earnings-verdict.test.ts`). `/advisor`
+  `advised:*` books stay in the module ledgers as history, read by core's one rule: an arm the
+  module's registry does not hold is history (`core.registry`). Compare marks it (`history`) and pairs
+  it with nothing, the arm guide gives every arm the config does not hold one summary
+  (`HISTORY_SUMMARY`), and earnings' per-strategy figures keep the books its config names
+  (`earningsBooks`, pinned to core by `earnings-books-mirror.test.ts`), or the `strat_test:` books its
+  loop manages where the config cannot say, so a lost config never pools a twin back in
+  (`earnings-verdict.test.ts`); none reads the advisor's store. `/advisor`
   and its old deep links redirect home. The advisor's one surface is the Builder's Variants panel.
 - **The ladder's Live mode (the header's Paper/Live selector, paper by default) reads the live path and nothing else.** It shows `live_loop --status` through
   `services/ladderLiveBridge.ts` (the gates, mode, arm, halt flag, held submissions and the last tick's

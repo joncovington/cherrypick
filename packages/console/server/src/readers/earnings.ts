@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { EarningsPayload, EarningsTradeRow, EarningsTradeTotals, EntryReviewRow, TradingMode } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
+import { registryFile } from "./armStatus.js";
 import { suiteEra, withReadOnlyDb, num, str, armColumnOf, hasColumn, type DatabaseHandle } from "./db.js";
 import { pageArray, FIRST_PAGE, type PageRequest, type SortAccessors } from "./paging.js";
 import { readMeasurementBreaks, readSchemaDrift } from "./integrity.js";
@@ -31,15 +32,39 @@ function onOrAfter(stamp: unknown, since: string | null): boolean {
   return session === null || session >= since;
 }
 
+/** How earnings names a strategy's book (`strat_test:<strategy>`). */
+const STRAT_TEST = "strat_test:";
+
 /**
- * SQL that keeps the control arms and drops the advised twins (`advised:<experiment>:<strategy>`).
- * A twin opens beside its control with identical legs, so summing both per strategy counted every
- * paired trade twice -- iron_fly read −$6,489 where its control alone was −$2,851 (2026-10-23).
- * Twins are judged only against their control, as paired differences, on the strategies page.
+ * The books earnings runs now: one `strat_test:<strategy>` per strategy in its config, as
+ * `core.registry.arms_in` reads it (`earnings-books-mirror.test.ts`). Null when the config cannot say.
  */
-function controlArmsOnly(db: DatabaseHandle): string {
+export function earningsBooks(config: ConsoleConfig): string[] | null {
+  try {
+    const doc = JSON.parse(fs.readFileSync(registryFile(config, "earnings"), "utf8")) as Record<string, unknown>;
+    const block = doc["strategies"];
+    if (block === null || typeof block !== "object" || Array.isArray(block)) return null;
+    const names = Object.keys(block).filter((k) => !k.startsWith("_")); // a `_` key is a note
+    return names.length ? names.map((s) => `${STRAT_TEST}${s}`) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * SQL that keeps the books the registry holds and drops history (`core.registry`, #1579): a past
+ * advisor twin opened beside its book with identical legs, so summing both per strategy counted every
+ * paired trade twice -- iron_fly read −$6,489 where its book alone was −$2,851 (2026-10-23). A row
+ * with no arm at all predates the column and stays. Where the config cannot say which books run,
+ * the books are those earnings' loop manages (`paper_loop.managed_book`: a `strat_test:` book), so a
+ * lost config never pools the twins back in.
+ */
+function registryBooksOnly(db: DatabaseHandle, config: ConsoleConfig): string {
+  const books = earningsBooks(config);
   const arm = armColumnOf(db, "trades");
-  return `(${arm} IS NULL OR substr(${arm}, 1, 8) <> 'advised:')`;
+  if (books === null) return `(${arm} IS NULL OR substr(${arm}, 1, ${STRAT_TEST.length}) = '${STRAT_TEST}')`;
+  const list = books.map((b) => `'${b.replace(/'/g, "''")}'`).join(", ");
+  return `(${arm} IS NULL OR ${arm} IN (${list}))`;
 }
 
 function round2(v: number): number {
@@ -313,7 +338,7 @@ export function readEarningsDetail(
       .prepare<[], Record<string, unknown>>(
         `SELECT strategy, symbol, opened_at, closed_at, entry_iv, exit_iv, entry_context, capital_at_risk,
                 pnl - COALESCE(entry_cost, 0) - COALESCE(exit_cost, 0) AS net
-           FROM trades WHERE closed_at IS NOT NULL AND pnl IS NOT NULL AND ${controlArmsOnly(db)} ORDER BY closed_at`,
+           FROM trades WHERE closed_at IS NOT NULL AND pnl IS NOT NULL AND ${registryBooksOnly(db, config)} ORDER BY closed_at`,
       )
       .all()
       .filter((r) => onOrAfter(r["opened_at"], since));
@@ -496,7 +521,7 @@ export function readEarningsAnalytics(
       .prepare<[], Record<string, unknown>>(
         `SELECT opened_at, closed_at, strategy,
                 pnl - COALESCE(entry_cost, 0) - COALESCE(exit_cost, 0) AS net
-           FROM trades WHERE closed_at IS NOT NULL AND pnl IS NOT NULL AND ${controlArmsOnly(db)}`,
+           FROM trades WHERE closed_at IS NOT NULL AND pnl IS NOT NULL AND ${registryBooksOnly(db, config)}`,
       )
       .all()
       // Era-bounded on the ENTRY stamp; open positions below stay unbounded because "open" is

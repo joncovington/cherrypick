@@ -59,8 +59,8 @@ describe("RegimeSummary", () => {
     expect(html).toMatch(/<td>-\$700\.00<\/td>/);
   });
 
-  it("finds an advised book's arm under its experiment tag", () => {
-    const html = text(<RegimeSummary payload={ok([arm("advised:x")])} tag="advised:x@exp-2026-10-01-flies-1" />);
+  it("finds a history arm's cut by its name", () => {
+    const html = text(<RegimeSummary payload={ok([arm("advised:x")])} tag="advised:x" />);
     expect(html).toContain("positive");
   });
 

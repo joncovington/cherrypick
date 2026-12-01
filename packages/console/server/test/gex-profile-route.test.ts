@@ -59,7 +59,6 @@ beforeAll(async () => {
       earningsDir: path.join(tmp, "earnings"), gexDir: path.join(tmp, "gex"),
       reviewDir: path.join(tmp, "review"), overviewDir: path.join(tmp, "overview"),
       manageDir: path.join(tmp, "manage"), overviewDir: path.join(tmp, "overview"),
-      advisorDir: path.join(tmp, "advisor"),
       meicRiskConfig: path.join(tmp, "r.json"), fliesConfig: path.join(tmp, "f.json"),
     },
   } as unknown as ConsoleConfig;

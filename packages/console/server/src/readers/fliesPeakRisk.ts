@@ -23,8 +23,6 @@ import { PEAK_ROW_COLUMNS, peakRisk, peakRowFrom, type PeakRow } from "../analyt
  */
 export interface PeakScope {
   arm: string | null;
-  /** Undefined: every row. Null: rows with no experiment stamp. A string: rows stamped with it. */
-  experimentId?: string | null;
   start?: string | null;
   end?: string | null;
 }
@@ -42,13 +40,6 @@ export function peakRiskSessions(db: Database.Database, scope: PeakScope): LiveR
   if (scope.arm !== null) {
     where.push("arm = ?");
     params.push(scope.arm);
-  }
-  if (scope.experimentId !== undefined && hasColumn(db, "fly_positions", "experiment_id")) {
-    if (scope.experimentId === null) where.push("experiment_id IS NULL");
-    else {
-      where.push("experiment_id = ?");
-      params.push(scope.experimentId);
-    }
   }
   if (scope.start != null) {
     where.push("trade_date >= ?");

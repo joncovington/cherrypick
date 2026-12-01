@@ -2,9 +2,10 @@
 
     python -m cherrypick.core.compare --json [--scope era|all] [--session YYYY-MM-DD] [--module M ...]
 
-Without `--json` it prints a plain table. Read-only over every ledger and the advisor's store. A
-failure never crosses the subprocess boundary as a traceback: it is `{"ok": false, "error": ...}`
-on stdout and exit code 1, so the console can say what broke.
+Without `--json` it prints a plain table. Read-only over every ledger and each module's config, whose
+registry says which arms are history (`core.registry`). A failure never crosses the subprocess
+boundary as a traceback: it is `{"ok": false, "error": ...}` on stdout and exit code 1, so the console
+can say what broke.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import json
 import sys
 
 from cherrypick.core import compare as _compare
+from cherrypick.core import registry as _registry
 
 
 def _money(x) -> str:
@@ -64,7 +66,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--module", action="append", choices=sorted(_compare.MODULE_SCHEMAS))
     args = ap.parse_args(argv)
     try:
-        doc = _compare.compare(args.module, session=args.session, scope=args.scope)
+        modules = args.module or list(_compare.MODULE_SCHEMAS)
+        doc = _compare.compare(
+            modules, session=args.session, scope=args.scope, registries=_registry.registries(modules)
+        )
     except Exception as exc:  # noqa: BLE001 -- a bridge reports, it never tracebacks
         print(json.dumps({"ok": False, "error": f"{type(exc).__name__}: {exc}"}))
         return 1

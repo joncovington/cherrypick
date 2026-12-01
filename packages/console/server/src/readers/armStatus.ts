@@ -3,8 +3,9 @@ import path from "node:path";
 import type { ArmModule, RetiredArmsPayload } from "@console/shared";
 import { meicRiskConfigPath, type ConsoleConfig } from "../config.js";
 
-/** Where each module keeps its arm registry. The module configs sit together in the config dir. */
-export function registryFile(config: ConsoleConfig, module: ArmModule | "calendars"): string {
+/** Where each module keeps its arm registry (`core.registry.registry_path`): `<module>.json` in the
+ *  config dir, which the module configs share, except MEIC's risk config. */
+export function registryFile(config: ConsoleConfig, module: string): string {
   if (module === "meic") return meicRiskConfigPath(config);
   return path.join(path.dirname(config.paths.fliesConfig), `${module}.json`);
 }
