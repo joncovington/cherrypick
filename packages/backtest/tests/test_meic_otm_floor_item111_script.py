@@ -8,6 +8,7 @@ import random
 import sqlite3
 from datetime import date, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -72,7 +73,7 @@ class _Rep:
 def test_the_rules_are_complete():
     kit_rule.check_rule(m.RULE)
     assert set(m.EFFICIENCY) == {
-        "min_sessions", "max_refused_share", "horizon", "resamples", "seed", "paired_draws",
+        "min_sessions", "max_missing_share", "horizon", "resamples", "seed", "paired_draws",
         "paired_share", "pass_stress",
     }  # fmt: skip
 
@@ -140,26 +141,43 @@ class _Ran(Exception):
         self.arms, self.kw = arms, kw
 
 
+#: The spec hashes the faked `study_hashes` gives each arm, as the study builds it "now".
+HASHES = {a: f"h-{a}" for a in m.ARMS}
+
+
+def _report(run_id="R1", window="design", span=None, hashes=None, module="meic") -> dict:
+    """A stored run report in the runner's shape."""
+    return {
+        "run_id": run_id, "module": module, "window": window, "span": list(span or WINDOWS[window]),
+        "arms": {a: {"spec_hash": h} for a, h in (hashes or HASHES).items()},
+        "refused": {}, "sessions_requested": 0, "vix_fallback_sessions": 0,
+    }  # fmt: skip
+
+
 @pytest.fixture
 def study_env(tmp_path, monkeypatch):
-    """`cmd_study` with the settings, registry and results dir faked, and the runner stopped where it
-    is handed its arms."""
-    (tmp_path / "meic.risk.json").write_text(json.dumps(_registry()), encoding="utf-8")
+    """`cmd_study` with the settings, results dir, spec hashing and stored reports faked, and the
+    runner stopped where it is handed its arms."""
     monkeypatch.setattr(m._settings, "load", lambda _p: {"windows": WINDOWS})
-    monkeypatch.setattr(m.home, "config_dir", lambda: tmp_path)
     monkeypatch.setattr(m, "out_dir", lambda: tmp_path)
-    monkeypatch.delenv("MEIC_RISK_CONFIG", raising=False)
+    # study_hashes points MEIC at the study's registry through the environment; monkeypatch owns the
+    # variable so it is restored after the test, whatever the script set.
+    monkeypatch.setenv("MEIC_RISK_CONFIG", str(tmp_path / "unset.json"))
+    monkeypatch.setattr(m, "study_hashes", lambda _w, arms: {a: HASHES[a] for a in arms})
+    reports = {"D1": _report("D1")}
+    monkeypatch.setattr(m, "stored_report", lambda rid: reports[rid])
 
     def run(_s, arms, _window, **kw):
         raise _Ran(arms, kw)
 
     monkeypatch.setattr(m.runner, "run", run)
-    return tmp_path
+    return SimpleNamespace(dir=tmp_path, reports=reports)
 
 
 def _design(tmp: Path, word: str, other: str | None = None) -> None:
     doc = {
         "span": WINDOWS["design"],
+        "run_id": "D1",
         "arms": {"floor": {"verdict": word}},
         "verdict": {"floor": other or word},
     }
@@ -177,13 +195,13 @@ def test_the_design_run_replays_every_arm_and_spends_nothing(study_env):
 def test_the_holdout_is_refused_without_a_design_pass(study_env, capsys, word, other):
     # No design result, a failed one, and one that says pass in one table and fail in the other.
     if word:
-        _design(study_env, word, other)
+        _design(study_env.dir, word, other)
     assert m.main(["study", "--window", "holdout"]) == 1
     assert "not read" in capsys.readouterr().out
 
 
 def test_the_holdout_replays_the_floor_and_its_base_after_a_pass(study_env):
-    _design(study_env, "pass")
+    _design(study_env.dir, "pass")
     with pytest.raises(_Ran) as ran:
         m.main(["study", "--window", "holdout"])
     assert ran.value.arms == ["floor", "n1"]
@@ -195,6 +213,80 @@ def test_the_smoke_runs_its_own_span(study_env):
         m.main(["study", "--smoke"])
     assert (ran.value.kw["start"], ran.value.kw["end"]) == m.SMOKE_SPAN
     assert ran.value.kw["spend_holdout"] is False
+
+
+def test_the_holdout_is_not_spent_on_specs_that_moved_since_the_design(study_env, capsys):
+    _design(study_env.dir, "pass")
+    study_env.reports["D1"] = _report("D1", hashes={**HASHES, "floor": "h-old"})
+    assert m.main(["study", "--window", "holdout"]) == 1  # the runner is never reached
+    assert "differ from the design run's specs" in capsys.readouterr().out
+
+
+def _finished(study_env, monkeypatch, sessions: dict[str, dict[str, dict]], condors: list[dict]):
+    """Let a command run past the runner: its run's session results and ledgers faked."""
+    monkeypatch.setattr(m, "session_rows", lambda _rid: sessions)
+    monkeypatch.setattr(
+        m, "ledger", lambda _d: {"rows": condors, "refusals": {}, "unfinished": [], "unreadable": []}
+    )
+    monkeypatch.setattr(m, "rate_reader", lambda: lambda _d: 0.04)
+
+
+@pytest.mark.parametrize(
+    "report,why",
+    [
+        (_report("R9", module="flies"), "is not a meic design run"),
+        (_report("R9", window="holdout"), "is not a meic design run"),
+        (_report("R9", span=m.SMOKE_SPAN), "spans"),
+        (_report("R9", hashes={**HASHES, "n1": "h-other"}), "other specs"),
+    ],
+)
+def test_from_run_refuses_a_run_that_is_not_this_studys(study_env, capsys, report, why):
+    study_env.reports["R9"] = report
+    assert m.main(["study", "--window", "design", "--from-run", "R9"]) == 1
+    assert why in capsys.readouterr().out
+
+
+def test_from_run_reads_the_holdout_only_after_a_design_pass(study_env, capsys):
+    study_env.reports["H1"] = _report("H1", window="holdout", hashes={"floor": "h-floor", "n1": "h-n1"})
+    assert m.main(["study", "--window", "holdout", "--from-run", "H1"]) == 1
+    assert "the holdout is not read" in capsys.readouterr().out
+
+
+def test_from_run_reads_a_stored_run_and_replays_nothing(study_env, monkeypatch, capsys):
+    study_env.reports["R2"] = _report("R2")
+    days = _days(3)
+    sessions = {a: {d: {"net": 10.0, "fees": 1.0, "trades": 1} for d in days} for a in m.ARMS}
+    condors = [c for a in m.ARMS for v in _condors(a, [10.0, 10.0, 10.0]).values() for c in v]
+    _finished(study_env, monkeypatch, sessions, condors)
+    assert m.main(["study", "--window", "design", "--from-run", "R2"]) == 0  # runner.run would raise
+    doc = json.loads((study_env.dir / "study-design.json").read_text(encoding="utf-8"))
+    assert doc["run_id"] == "R2" and doc["spec_hashes"] == HASHES
+    assert doc["coverage"]["judged"] == 3 and doc["coverage"]["missing_share"] > 0.05
+    assert doc["verdict"] == {"floor": "no verdict"}  # three sessions judge nothing
+
+
+def test_a_smoke_fails_when_an_arm_never_enters(study_env, monkeypatch, capsys):
+    days = _days(3)
+    sessions = {a: {d: {"net": 10.0, "fees": 1.0, "trades": 1} for d in days} for a in m.ARMS}
+    sessions["floor-1.5x"] = {d: {"net": 0.0, "fees": 0.0, "trades": 0} for d in days}
+    condors = [c for a in m.ARMS if a != "floor-1.5x" for v in _condors(a, [10.0] * 3).values() for c in v]
+    _finished(study_env, monkeypatch, sessions, condors)
+    monkeypatch.setattr(m.runner, "run", lambda *_a, **_k: _report("S1", span=m.SMOKE_SPAN))
+    assert m.main(["study", "--smoke"]) == 1
+    doc = json.loads((study_env.dir / "smoke.json").read_text(encoding="utf-8"))
+    assert doc["arms_never_entered"] == ["floor-1.5x"] and doc["verdict"] == "smoke"
+
+
+def test_coverage_counts_trading_days_not_requested_sessions():
+    # 2024-07-01..05: four trading days (the 4th is a holiday). Two judged, so half are missing.
+    cover = m.coverage(("2024-07-01", "2024-07-05"), ["2024-07-01", "2024-07-02"], [])
+    assert cover == {"trading_days": 4, "judged": 2, "missing_share": 0.5, "unreadable": []}
+
+
+def test_the_result_file_holds_no_bare_infinity():
+    doc = {"a": float("inf"), "b": [1.0, float("-inf")], "c": {"d": 2.0}}
+    assert m.finite(doc) == {"a": "inf", "b": [1.0, "-inf"], "c": {"d": 2.0}}
+    json.loads(json.dumps(m.finite(doc), allow_nan=False))
 
 
 def test_read_design(tmp_path):
@@ -236,13 +328,16 @@ def test_the_ledger_reads_finished_sessions_only(tmp_path):
              ("floor", "put_otm_below_floor"), ("n1", "outside_entry_window")])  # fmt: skip
     # A refused session's partial ledger: no marker, never read.
     _ledger(tmp_path / "2024-06-05.db", [trade], [("floor", "call_otm_below_floor")], ok=False)
-    # A marked ledger without MEIC's tables is skipped, never fatal.
+    # A marked ledger without MEIC's tables is unreadable: named apart, never fatal, nothing kept from it.
     sqlite3.connect(tmp_path / "2024-06-06.db").close()
     (tmp_path / "2024-06-06.ok.json").write_text("{}", encoding="utf-8")
-    rows, refusals, skipped = m.ledger(tmp_path)
-    assert [(r["arm"], r["trade_date"], r["call_stop_cost"]) for r in rows] == [("floor", "2024-06-04", 3.1)]
-    assert refusals == {"floor": {"call_otm_below_floor": 2, "put_otm_below_floor": 1}}
-    assert skipped == ["2024-06-05.db", "2024-06-06.db"]
+    read = m.ledger(tmp_path)
+    assert [(r["arm"], r["trade_date"], r["call_stop_cost"]) for r in read["rows"]] == [
+        ("floor", "2024-06-04", 3.1)
+    ]
+    assert read["refusals"] == {"floor": {"call_otm_below_floor": 2, "put_otm_below_floor": 1}}
+    assert read["unfinished"] == ["2024-06-05.db"]
+    assert read["unreadable"] == ["2024-06-06.db"]
 
 
 def test_series_counts_a_session_without_an_entry_at_zero():
@@ -401,10 +496,15 @@ def test_the_holdout_is_judged_without_halves():
     assert out["verdict"] == "pass"
 
 
-def test_too_few_or_too_many_refused_sessions_is_no_verdict():
+def _cover(missing: float, unreadable=()) -> dict:
+    return {"trading_days": 200, "judged": 200, "missing_share": missing, "unreadable": list(unreadable)}
+
+
+def test_thin_or_unreadable_windows_are_no_verdict():
     floor, base = _blocks()
-    assert m.judge(floor, base, FAST, halves=True, refused_share=0.05)["verdict"] == "pass"
-    assert m.judge(floor, base, FAST, halves=True, refused_share=0.051)["verdict"] == "no verdict"
+    assert m.judge(floor, base, FAST, halves=True, cover=_cover(0.05))["verdict"] == "pass"
+    assert m.judge(floor, base, FAST, halves=True, cover=_cover(0.051))["verdict"] == "no verdict"
+    assert m.judge(floor, base, FAST, halves=True, cover=_cover(0.0, ["x.db"]))["verdict"] == "no verdict"
     floor["own"]["n"] = 99
     assert m.judge(floor, base, FAST, halves=True)["verdict"] == "no verdict"
 
@@ -436,7 +536,6 @@ def test_a_floor_that_skips_only_losing_days_passes():
     v = out["arms"]["floor"]
     assert v["verdict"] == "pass", v["checks"]
     assert out["verdict"] == {"floor": "pass"}
-    assert v["n"] == 240  # the arm's count at its top, where the queue's zero-trade check reads it
     assert v["floor_refusals"] == {"call_otm_below_floor": 7}
     assert v["entries_vs_n1"]["skipped"] == sum(1 for b, f in zip(base, floor, strict=True) if b and not f)
     assert set(out["kit_bars_reported"]["verdict"]) == {"n1", "floor"}

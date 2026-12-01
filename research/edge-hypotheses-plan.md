@@ -10532,9 +10532,10 @@ study.
     100` a condor) is at least `n1`'s.
   - **its own net:** `floor`'s mean session net is above zero, and still above zero at 1.5x its fees.
   - At least 100 sessions, or no verdict.
-  - **Coverage:** a window where the replay refused more than 5% of its sessions is no verdict, since
-    the sessions judged are then no longer the declared window. Sessions whose VIX fell back to the
-    Cboe daily open are counted and reported.
+  - **Coverage:** a window missing a result on more than 5% of its trading days (refused by the replay
+    or absent from the store alike), or holding a finished session's ledger that cannot be read, is no
+    verdict, since the sessions judged are then no longer the declared window. Sessions whose VIX fell
+    back to the Cboe daily open are counted and reported.
 - **The holdout** (2025-07-01 to 2026-10-12) is replayed only if `floor` passes the design, with `n1`
   beside it as the paired base. The script reads its own design result through
   `study.holdout_arms.passed` and replays nothing otherwise. It is judged on the same checks without
@@ -10542,8 +10543,9 @@ study.
 - **Reported, never judged:**
   - the kit's three bars (`RULE`: capital against the 3-month bill on the buying power held for a day,
     tail, no delta bar) on every arm. Item 84 already failed `n1` on them;
-  - per arm: its own mean, t and halves, the fee stress, the stopped share, and the count of floor
-    refusals by side;
+  - per arm: its own mean, t and halves, the fee stress, the stopped share, and the floor refusals MEIC
+    recorded, by side: the first floor a tick's last candidate failed (the call's is checked first, so a
+    tick failing both counts as a call refusal);
   - how the floor changed the entries against `n1`: the same condor, skipped, moved to a later tick or
     other strikes, or entered where `n1` did not;
   - the two neighbors' efficiency;
@@ -10561,6 +10563,8 @@ study.
   - Provisional twice: the design window was seen for this question, and MEIC history has not passed
     validation.
   - The replay ticks once a minute, so a floor that clears between minutes is missed.
+  - On a quarterly expiry, live's own quarterly call floor applies to both arms, so there the call
+    floor is the same for `n1` and `floor`.
   - Paper's `live-shadow` follows live's buying-power cap and does not model the resting stop; `n1`
     models the stop and has no cap that binds at one condor.
 - **Two runs, not one cut at a split, said out loud.** The one-run rule (2026-11-14) is set aside here
@@ -10592,7 +10596,7 @@ study.
   "measure": "session net in $ at one contract a condor (a session with no entry at zero), floor against n1: pm-200 entering 14:00-14:30, one condor a session, its 2.0x per-side stop resting at the broker's model (n1), and the same with the short call at least 0.35% above spot and the short put at least 0.30% below at the entry tick (floor); judged on the mean over the 99th-percentile 100-session drawdown, the drawdown itself and net over buying power",
   "expected": "the floor skips or delays calm afternoons whose condors are stopped more, cutting the drawdown more than the net: efficiency and net over buying power at least n1's, drawdown below it",
   "sample": "design 2022-05-16..2025-06-30 over the 60 s vendor store, then the holdout 2025-07-01..2026-10-12 only after a design pass; the design window was split by this floor in chat on 2026-11-30 before the rule was fixed, so a pass is provisional; MEIC history unvalidated; < 100 sessions = no verdict",
-  "rule": "EFFICIENCY, all must hold, floor against n1: mean session net over the 99th-percentile 100-session drawdown (stationary session bootstrap, mean block 5, 10,000 resamples, seed 111) at least n1's, an arm that does not earn never passing; the drawdown below n1's; the floor's path efficiency strictly ahead of n1's in at least 95% of 2,000 paired draws; the efficiency check in each time-half (design); summed net over summed buying power at least n1's; its own mean net above zero and at 1.5x its fees; more than 5% of the window's sessions refused = no verdict. Holdout: the same checks without the halves, read only after a design pass. Reported, never judged: the kit's three bars, the neighbors at half and one and a half the floors, the entry changes, a sizing read against a local capital",
+  "rule": "EFFICIENCY, all must hold, floor against n1: mean session net over the 99th-percentile 100-session drawdown (stationary session bootstrap, mean block 5, 10,000 resamples, seed 111) at least n1's, an arm that does not earn never passing; the drawdown below n1's; the floor's path efficiency strictly ahead of n1's in at least 95% of 2,000 paired draws; the efficiency check in each time-half (design); summed net over summed buying power at least n1's; its own mean net above zero and at 1.5x its fees; more than 5% of the window's trading days without a result, or an unreadable ledger = no verdict. Holdout: the same checks without the halves, read only after a design pass. Reported, never judged: the kit's three bars, the neighbors at half and one and a half the floors, the entry changes, a sizing read against a local capital",
   "mechanism": "a 16-delta short close to spot marks a calm, low-implied-volatility afternoon whose condor is stopped more often for its credit, so refusing it removes more drawdown than net",
   "rivals": [
     {
