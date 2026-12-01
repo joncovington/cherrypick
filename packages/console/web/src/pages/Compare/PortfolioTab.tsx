@@ -16,28 +16,36 @@ import { isModuleVisible } from "../../lib/visibility";
 /**
  * Compare's portfolio tab (packages/core/docs/module-map.md): one chosen arm per module held
  * together, read by core.portfolio. The arms within a module are alternatives, not holdings, so the
- * picker takes one each. Its default -- `control`, else the module's first arm that is not an
- * advised experiment -- is a starting point, not a judgement of which arm is the strategy.
+ * picker takes one each. Its default -- `control`, else the module's first arm its config still
+ * holds -- is a starting point, not a judgement of which arm is the strategy.
  *
  * Every figure says how many periods it rests on, and one under core's `min_periods` is marked thin.
  */
 
-/** The arms each module traded in the calendar's window, by module. */
-export function armsByModule(days: PnlDay[], visible: (m: string) => boolean): Map<string, string[]> {
-  const out = new Map<string, Set<string>>();
-  for (const d of days) {
-    if (!visible(d.module)) continue;
-    const set = out.get(d.module) ?? new Set<string>();
-    set.add(d.tag);
-    out.set(d.module, set);
-  }
-  return new Map([...out.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([m, s]) => [m, [...s].sort()]));
+/** A module's arms in the calendar's window, and which of them its config no longer holds. */
+export interface ModuleArms {
+  tags: string[];
+  history: Set<string>;
 }
 
-/** `control` if the module has one, else its first arm that is not an advised experiment. */
-export function defaultArm(tags: string[]): string | null {
-  if (tags.includes("control")) return "control";
-  return tags.find((t) => !t.startsWith("advised:") && !t.includes("@")) ?? null;
+/** The arms each module traded in the calendar's window, by module. */
+export function armsByModule(days: PnlDay[], visible: (m: string) => boolean): Map<string, ModuleArms> {
+  const out = new Map<string, ModuleArms>();
+  for (const d of days) {
+    if (!visible(d.module)) continue;
+    const arms = out.get(d.module) ?? { tags: [], history: new Set<string>() };
+    if (!arms.tags.includes(d.tag)) arms.tags.push(d.tag);
+    if (d.history) arms.history.add(d.tag);
+    out.set(d.module, arms);
+  }
+  for (const arms of out.values()) arms.tags.sort();
+  return new Map([...out.entries()].sort(([a], [b]) => a.localeCompare(b)));
+}
+
+/** `control` if the module runs one, else its first arm that is not history. */
+export function defaultArm({ tags, history }: ModuleArms): string | null {
+  const current = tags.filter((t) => !history.has(t));
+  return current.includes("control") ? "control" : (current[0] ?? null);
 }
 
 /** One backtest arm the picker offers: its key, what it reads as, and the run behind it. */
@@ -369,8 +377,8 @@ const PICK_HELP: CardHelpContent = {
     <>
       <HelpSection title="One arm per module">
         <p>
-          Each module's arms are alternatives, so pick one each (or none). The default is control, else the module's first arm that is not an
-          advised experiment: a starting point, not a judgement of which arm is the strategy.
+          Each module's arms are alternatives, so pick one each (or none). The default is control, else the module's first arm its config still
+          holds (an arm it no longer holds is marked history): a starting point, not a judgement of which arm is the strategy.
         </p>
       </HelpSection>
       <HelpSection title="Backtests beside paper">
@@ -405,11 +413,11 @@ export function PortfolioTab() {
   const [backtests, setBacktests] = useState<string[]>([]);
   const sources = usePortfolioSources();
   const options = sources.data?.ok === true ? backtestOptions(sources.data.sources) : [];
-  const pick = (module: string, tags: string[]) => (module in chosen ? chosen[module] ?? "" : (defaultArm(tags) ?? ""));
-  const paperArms = [...modules.entries()].map(([m, tags]) => [m, pick(m, tags)] as const).filter(([, t]) => t !== "").map(([m, t]) => `${m}:${t}`);
+  const pick = (module: string, arms: ModuleArms) => (module in chosen ? chosen[module] ?? "" : (defaultArm(arms) ?? ""));
+  const paperArms = [...modules.entries()].map(([m, a]) => [m, pick(m, a)] as const).filter(([, t]) => t !== "").map(([m, t]) => `${m}:${t}`);
   const arms = [...paperArms, ...backtests];
   const { data, isLoading, isError, dataUpdatedAt } = usePortfolio(arms, period, weights, mode);
-  const changedPicks = [...modules.entries()].filter(([m, tags]) => pick(m, tags) !== (defaultArm(tags) ?? "")).length;
+  const changedPicks = [...modules.entries()].filter(([m, a]) => pick(m, a) !== (defaultArm(a) ?? "")).length;
   const changed = changedPicks + backtests.length + (period !== "day" ? 1 : 0) + (weights !== "equal_risk" ? 1 : 0);
   const filter = useFilterPanel({
     parts: [
@@ -428,14 +436,14 @@ export function PortfolioTab() {
       <>
         {modules.size > 0 && (
         <FilterGroup title="arms" note="one per module">
-          {[...modules.entries()].map(([m, tags]) => (
+          {[...modules.entries()].map(([m, a]) => (
             <label key={m} style={{ fontSize: 12, display: "block", marginBottom: "0.35rem" }}>
               {m}{" "}
-              <select className="chip review-session-select" aria-label={`${m} arm`} value={pick(m, tags)} onChange={(e) => setChosen({ ...chosen, [m]: e.target.value })}>
+              <select className="chip review-session-select" aria-label={`${m} arm`} value={pick(m, a)} onChange={(e) => setChosen({ ...chosen, [m]: e.target.value })}>
                 <option value="">none</option>
-                {tags.map((t) => (
+                {a.tags.map((t) => (
                   <option key={t} value={t}>
-                    {t}
+                    {a.history.has(t) ? `${t} (history)` : t}
                   </option>
                 ))}
               </select>

@@ -10,6 +10,7 @@ import type {
 import { readExcursionAsync } from "../services/excursionBridge.js";
 import { readTraceAsync } from "../services/traceBridge.js";
 import type { ConsoleConfig } from "../config.js";
+import { isHistory, registryArms } from "./armStatus.js";
 import { suiteEra } from "./db.js";
 import { LIVE_LEDGER, MODULE_ERA, MODULE_SCHEMA, moduleLedgerPath } from "./performance.js";
 import { readModuleMetricsAsync, readModuleTradesAsync } from "../services/metricsBridge.js";
@@ -46,8 +47,10 @@ export async function readPnlCalendar(config: ConsoleConfig, mode: TradingMode =
       failures.push({ module, error: res.error ?? "calibration reading unavailable" });
       return;
     }
+    const registry = registryArms(config, module);
     for (const [tag, group] of Object.entries(res.metrics.groups)) {
-      for (const [session, net] of group.session_nets) days.push({ module, tag, session, net });
+      const history = isHistory(tag, registry);
+      for (const [session, net] of group.session_nets) days.push({ module, tag, session, net, history });
     }
   });
   return { mode, from: suite.from, note: suite.note, days, failures };

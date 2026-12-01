@@ -16,6 +16,7 @@ import type {
   PmccShortLeg,
 } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
+import { isHistory, registryArms } from "./armStatus.js";
 import { hasColumn, num, obj, readJson, str, type DatabaseHandle, withReadOnlyDb } from "./db.js";
 import { unrealisedByPosition, NO_UNREALISED } from "./unrealised.js";
 import { armMoney, entryOutcomes } from "./armCosts.js";
@@ -402,7 +403,7 @@ function readOpenPositions(db: DatabaseHandle): PmccOpenPosition[] {
  * Net is `SUM(gross) - SUM(fees)` — the same single subtraction `cherrypick.core.ledgers` performs
  * for the `pmcc` schema. One convention, stated in one place, computed identically here.
  */
-function readBooks(db: DatabaseHandle, era: string = CURRENT_ERA): PmccArmCell[] {
+function readBooks(db: DatabaseHandle, era: string, registry: Set<string> | null): PmccArmCell[] {
   const scoped = era !== "ALL" && hasColumn(db, "pmcc_positions", "era");
   const sql = `SELECT arm, symbol, COUNT(*) AS n, SUM(gross_pnl) AS gross, SUM(fees) AS fees,
               SUM(gross_pnl) - SUM(fees) AS net, SUM((gross_pnl - fees) > 0) AS wins,
@@ -415,8 +416,10 @@ function readBooks(db: DatabaseHandle, era: string = CURRENT_ERA): PmccArmCell[]
   return rows.map((r) => {
     const n = Number(r["n"] ?? 0);
     const wins = num(r["wins"]);
+    const arm = str(r["arm"]) ?? "";
     return {
-      arm: str(r["arm"]) ?? "",
+      arm,
+      history: isHistory(arm, registry),
       symbol: str(r["symbol"]) ?? "",
       positions: n,
       grossPnl: num(r["gross"]),
@@ -608,7 +611,7 @@ export function readPmcc(config: ConsoleConfig, era: string | null = null): Pmcc
       dbPresent: true,
       openPositions,
       openCount: openPositions.length,
-      arms: readBooks(db, scope),
+      arms: readBooks(db, scope, registryArms(config, "pmcc")),
       eras: readEras(db),
       currentEra: CURRENT_ERA,
       eraScope: scope,

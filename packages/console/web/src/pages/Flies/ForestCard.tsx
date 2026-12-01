@@ -58,7 +58,8 @@ interface Forest {
   tradeDate: string | null;
   /** The day's traded underlying — drives the live-spot subscription. */
   symbol: string | null;
-  arms: Array<{ arm: string; curve: PayoffCurve }>;
+  /** `history`: flies' config no longer holds the arm (`core.registry`); false where it cannot say. */
+  arms: Array<{ arm: string; curve: PayoffCurve; history: boolean }>;
   settlement: { price: number; source: string | null } | null;
   lastTickSpot: number | null;
 }
@@ -80,6 +81,25 @@ function nearestIndex(prices: number[], price: number): number {
     if (Math.abs(p - price) < Math.abs(prices[best]! - price)) best = i;
   });
   return best;
+}
+
+/**
+ * Each arm whose curve equals an earlier arm's point for point (a past experiment's book before it
+ * diverged), mapped to the arm it is identical to. It is drawn dashed and named as identical, so a
+ * line hidden under another line is never mistaken for a missing one, or for a divergence that has
+ * not happened. An arm the config no longer holds is always the twin, never the base, whatever order
+ * the arms sort in; with several experiments on one base (2026-09-17) each is named as the base's
+ * twin, never as each other's, because twins are only ever matched against arms that are not twins.
+ * Where the config cannot say, nothing is history and the first in name order is the base.
+ */
+export function twinsOf(arms: Forest["arms"]): Map<string, string> {
+  const twinOf = new Map<string, string>();
+  const bases = [...arms].sort((a, b) => Number(a.history) - Number(b.history));
+  bases.forEach((a, i) => {
+    const base = bases.slice(0, i).find((b) => !twinOf.has(b.arm) && sameCurve(a.curve, b.curve));
+    if (base !== undefined) twinOf.set(a.arm, base.arm);
+  });
+  return twinOf;
 }
 
 /**
@@ -177,7 +197,7 @@ function structureLabel(s: StructureCurve): string {
   return `${shape} ${s.center.toFixed(0)}`;
 }
 
-/** Point-for-point equal curves: the advisor's synthetic twin before it diverges from its base. */
+/** Point-for-point equal curves: a past experiment's book before it diverged from its base. */
 function sameCurve(a: PayoffCurve, b: PayoffCurve): boolean {
   return a.prices.length === b.prices.length && a.prices.every((p, i) => p === b.prices[i] && a.pnl[i] === b.pnl[i]);
 }
@@ -235,19 +255,7 @@ export function ForestCard({
   const allArms = data?.arms ?? [];
   const shown = allArms.filter((a) => !a.curve.empty && a.curve.prices.length > 0);
   const colorOf = (arm: string) => ARM_COLORS[allArms.findIndex((a) => a.arm === arm) % ARM_COLORS.length]!;
-  // An arm whose curve equals an earlier arm's point for point (an advisor experiment's
-  // synthetic book before it diverges) is drawn dashed and named as identical, so a line hidden
-  // under another line is never mistaken for a missing one — or for a divergence that has not
-  // happened. A synthetic arm is always the twin, never the base: `advised:<experiment>` is
-  // identical to its base, not the other way round, whatever order the arms sort in — and with
-  // several experiments on one base (2026-09-17) each is named as the base's twin, never as
-  // each other's, because twins are only ever matched against arms that are not twins.
-  const twinOf = new Map<string, string>();
-  const bases = [...shown].sort((a, b) => Number(a.arm.startsWith("advised:")) - Number(b.arm.startsWith("advised:")));
-  bases.forEach((a, i) => {
-    const base = bases.slice(0, i).find((b) => !twinOf.has(b.arm) && sameCurve(a.curve, b.curve));
-    if (base !== undefined) twinOf.set(a.arm, base.arm);
-  });
+  const twinOf = twinsOf(shown);
   // Per-structure overlay only on a single arm: the point is to read one book's flat sum back
   // into its tents and its stranded verticals, and several arms' parts on top of each other
   // would say nothing.

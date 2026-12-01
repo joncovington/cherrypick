@@ -557,6 +557,8 @@ export interface PmccOpenPosition {
 /** Per-arm, per-symbol results over CLOSED positions — `analytics.headline()`. */
 export interface PmccArmCell {
   arm: string;
+  /** Pmcc's config no longer holds this arm (`core.registry`); false where it cannot say. */
+  history: boolean;
   symbol: string;
   positions: number;
   grossPnl: number | null;

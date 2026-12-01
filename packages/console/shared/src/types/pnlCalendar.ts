@@ -12,6 +12,9 @@ export interface PnlDay {
   tag: string;
   session: string;
   net: number;
+  /** The module's config no longer holds this arm (`core.registry`): its days are its own, never
+   *  a default pick. False wherever the config cannot say. */
+  history: boolean;
 }
 
 export interface PnlCalendarResult {

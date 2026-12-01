@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { EarningsPayload, EarningsTradeRow, EarningsTradeTotals, EntryReviewRow, TradingMode } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
-import { registryFile } from "./armStatus.js";
+import { registryArms } from "./armStatus.js";
 import { suiteEra, withReadOnlyDb, num, str, armColumnOf, hasColumn, type DatabaseHandle } from "./db.js";
 import { pageArray, FIRST_PAGE, type PageRequest, type SortAccessors } from "./paging.js";
 import { readMeasurementBreaks, readSchemaDrift } from "./integrity.js";
@@ -36,22 +36,6 @@ function onOrAfter(stamp: unknown, since: string | null): boolean {
 const STRAT_TEST = "strat_test:";
 
 /**
- * The books earnings runs now: one `strat_test:<strategy>` per strategy in its config, as
- * `core.registry.arms_in` reads it (`earnings-books-mirror.test.ts`). Null when the config cannot say.
- */
-export function earningsBooks(config: ConsoleConfig): string[] | null {
-  try {
-    const doc = JSON.parse(fs.readFileSync(registryFile(config, "earnings"), "utf8")) as Record<string, unknown>;
-    const block = doc["strategies"];
-    if (block === null || typeof block !== "object" || Array.isArray(block)) return null;
-    const names = Object.keys(block).filter((k) => !k.startsWith("_")); // a `_` key is a note
-    return names.length ? names.map((s) => `${STRAT_TEST}${s}`) : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
  * SQL that keeps the books the registry holds and drops history (`core.registry`, #1579): a past
  * advisor twin opened beside its book with identical legs, so summing both per strategy counted every
  * paired trade twice -- iron_fly read −$6,489 where its book alone was −$2,851 (2026-10-23). A row
@@ -60,10 +44,10 @@ export function earningsBooks(config: ConsoleConfig): string[] | null {
  * lost config never pools the twins back in.
  */
 function registryBooksOnly(db: DatabaseHandle, config: ConsoleConfig): string {
-  const books = earningsBooks(config);
+  const books = registryArms(config, "earnings");
   const arm = armColumnOf(db, "trades");
   if (books === null) return `(${arm} IS NULL OR substr(${arm}, 1, ${STRAT_TEST.length}) = '${STRAT_TEST}')`;
-  const list = books.map((b) => `'${b.replace(/'/g, "''")}'`).join(", ");
+  const list = [...books].map((b) => `'${b.replace(/'/g, "''")}'`).join(", ");
   return `(${arm} IS NULL OR ${arm} IN (${list}))`;
 }
 
