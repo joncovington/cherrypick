@@ -89,7 +89,10 @@ keeps `REPLAY_CORRECTIONS`: one entry per fix, with the date, the change, the re
 who decided, and whether it came before any arm or outcome was read. The research queue stamps each
 output with the version that wrote it (`results.version.json`), and the studies board marks a result
 stale once the log grows past its stamp, or once a file it imports changes, other than those that only
-find folders or report progress (`orchestrator.studyversion`). A reproduce run that finds the result
-identical re-stamps it on the code now. A fix to how a replay reads its
-data, chooses a strike or gates a run lands with its entry in the same PR. The plan's prose and the
+find folders or report progress (`orchestrator.studyversion`). A change to a package's shared replay
+(the automations engine) is logged once, in that package's `corrections.py`, in the same form: a
+result whose stamp depends on any module of that package reads stale once an entry is dated after its
+stamp, and the reproduce step reads its moves `expected`. A reproduce run that finds the result
+identical re-stamps it on the code now, and its day then counts as the stamp's. A fix to how a replay
+reads its data, chooses a strike or gates a run lands with its entry in the same PR. The plan's prose and the
 commit say why; the log is what lets a result say which replay produced it.

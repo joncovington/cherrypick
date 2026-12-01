@@ -243,7 +243,7 @@ describe("studies tab", () => {
         { arm: "w25", verdict: "pass" },
       ],
       summary: "mixed",
-      version: { version: 2, current: 3, commit: null, stale: true, since: [{ on: "2026-10-30", what: "fees per leg", beforeRead: true }], changedFiles: [], error: null },
+      version: { version: 2, current: 3, commit: null, stale: true, since: [{ on: "2026-10-30", what: "fees per leg", beforeRead: true }], changedFiles: [], packageSince: [], error: null },
     });
     const m = tileModel(row({ results: [stale], provisional: true }));
     expect(m.stale).toBe(true);
@@ -540,7 +540,28 @@ describe("links between the tabs", () => {
 });
 
 describe("a stale result says why (#1082)", () => {
-  const base = { version: 1, current: 1, commit: null, stale: true, since: [], changedFiles: [], error: null };
+  const base = { version: 1, current: 1, commit: null, stale: true, since: [], changedFiles: [], packageSince: [], error: null };
+  const halfDay = { on: "2026-11-27", what: "no entries on a half day", beforeRead: false, package: "automations" };
+  it("names an unreadable log and still says why a stale result is stale", () => {
+    const out = html(<VersionNote v={{ ...base, changedFiles: ["packages/x.py"], error: "corrections.py: bad" }} />);
+    expect(out).toContain("replay log unreadable: corrections.py: bad");
+    expect(out).toContain("code it ran on has changed");
+    const quiet = html(<VersionNote v={{ ...base, stale: false, error: "corrections.py: bad" }} />);
+    expect(quiet).toContain("replay log unreadable");
+  });
+  it("names a correction logged in a package it rests on (#1597)", () => {
+    const out = html(<VersionNote v={{ ...base, packageSince: [halfDay] }} />);
+    expect(out).toContain("a correction landed in code it rests on");
+    expect(out).toContain("2026-11-27, automations: no entries on a half day");
+  });
+  it("puts the script's own correction first, then a package's, then a changed file", () => {
+    const own = html(<VersionNote v={{ ...base, current: 2, since: [{ on: "2026-11-14", what: "a fix", beforeRead: true }], packageSince: [halfDay] }} />);
+    expect(own).toContain("now v2");
+    expect(own).toContain("2026-11-27, automations: no entries on a half day");
+    const pkg = html(<VersionNote v={{ ...base, packageSince: [halfDay], changedFiles: ["packages/x.py"] }} />);
+    expect(pkg).toContain("code it rests on");
+    expect(pkg).not.toContain("code it ran on has changed");
+  });
   it("names the files that changed when no correction was logged", () => {
     const out = html(<VersionNote v={{ ...base, changedFiles: ["packages/backtest/scripts/iwm_condor_item59.py"] }} />);
     expect(out).toContain("code it ran on has changed");
