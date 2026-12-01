@@ -23,7 +23,8 @@ the inputs are licensed.
 - stop7's own mean net is still positive at 1.5x costs (a better loser is not a trade).
 Fewer than 50 paired trades, or more than 5% of entries without an exit mark in either arm, is no
 verdict. The holdout (entries after 2021-12-31) is refused without --allow-holdout, and the
-declaration reads it only after a design pass.
+declaration reads it only after a design pass, so with it a run is refused too unless the design
+window's result names a pass (`study.holdout.refusal`).
 """
 
 from __future__ import annotations
@@ -43,6 +44,7 @@ from cherrypick.core import progress as core_progress
 
 from cherrypick.backtest import paths
 from cherrypick.backtest import settings as _settings
+from cherrypick.backtest.study import holdout as kit_holdout
 
 _ITEM59 = Path(__file__).resolve().parent / "iwm_condor_item59.py"
 
@@ -57,6 +59,15 @@ def _load_item59():
 ic = _load_item59()
 
 DESIGN = ic.DESIGN
+
+
+def design_result() -> Path:
+    """The design window's result, as `main` writes it: the holdout gate reads its verdict."""
+    return (
+        home.data_dir("backtest") / "results" / "research" / "item63" / f"study-{DESIGN[0]}-{DESIGN[1]}.json"
+    )
+
+
 STOP_DAYS = 7
 NEIGHBOUR_STOPS = (5, 10, 14)
 ARMS = ("base", "stop7")
@@ -254,6 +265,9 @@ def main(argv: list[str] | None = None) -> int:
             "pass --allow-holdout",
             file=sys.stderr,
         )
+        return 2
+    if args.end > DESIGN[1] and (why := kit_holdout.refusal(design_result(), DESIGN)):
+        print(f"refused: {why}", file=sys.stderr)
         return 2
     cfg = _settings.load()
     vendor = paths.ensure_vendor_dir(cfg)

@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### What's new
 
+- **A study's `--allow-holdout` no longer reads a holdout its design did not earn.** Items 59, 62
+  (the fade), 63, 64 and 74 read their holdout only after a design pass, but the flag alone let a run
+  past the design window read it. Each now also reads its own design-window result and refuses unless
+  it names a pass (the study kit's `holdout`). Their results are unchanged.
 - **Puts & calls shows skate's strike under the names skate measured.** Each row the same session's
   skate run has a strike for gets one line: the strike on its best expiry, the bid a day, how often
   past days stayed clear of it against the implied rate, passes or soft miss, both sides, and a link

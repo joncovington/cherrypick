@@ -61,6 +61,13 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   so a holdout a failed design left unread never appears in a file the console or a person reads. A
   recorded study whose files break this is marked `holdout_seen` on its register row
   (`tools/mark_holdout_seen.py`): its holdout is spent, and the Report tab shows its design rows only.
+- **A run into the holdout needs a design pass on record** where the declaration reads the holdout
+  only after one. A flag alone (`--allow-holdout`) is not enough: the script reads its own design
+  result through `study.holdout.refusal`, which refuses a missing file, another window, or no
+  passing verdict. Items 59, 62, 63, 64 and 74 are gated this way; the others with the flag have
+  read their holdout already, each at the user's recorded ask or by its declaration. A read the
+  declaration does not allow is a reviewed change to the script, never a flag. The runner's own
+  `--spend-holdout` (once per spec) does not check for a design pass.
 - **The stores have a committed contract** (`storecontract.py`, `store_contract.json`): each table's
   columns and the spellings its coded columns hold (the chain stores spell a right `CALL`/`PUT`,
   the open-interest store `C`/`P`). CI holds each store's DDL and the kit's readers to it; a study's

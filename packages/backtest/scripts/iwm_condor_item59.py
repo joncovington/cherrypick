@@ -30,7 +30,8 @@ priced exit is skipped and counted.
 the window positive, and the mean still positive at 1.5x costs. Fewer than 50 trades in a window,
 or more than 5% of its entries skipped for want of an exit mark, is no verdict. The holdout (entries
 after 2021-12-31) is refused without --allow-holdout, and the declaration reads it only after a
-design pass.
+design pass, so with it a run is refused too unless the design window's result names a pass
+(`study.holdout.refusal`).
 """
 
 from __future__ import annotations
@@ -52,9 +53,19 @@ from cherrypick.core import stats as core_stats
 
 from cherrypick.backtest import paths
 from cherrypick.backtest import settings as _settings
+from cherrypick.backtest.study import holdout as kit_holdout
 
 SYMBOL = "IWM"
 DESIGN = ("2016-01-01", "2021-12-31")
+
+
+def design_result() -> Path:
+    """The design window's result, as `main` writes it: the holdout gate reads its verdict."""
+    return (
+        home.data_dir("backtest") / "results" / "research" / "item59" / f"study-{DESIGN[0]}-{DESIGN[1]}.json"
+    )
+
+
 ENTRY_DTE = 45
 ENTRY_BAND = (42, 48)
 SHORT_DELTA = 0.16
@@ -456,6 +467,9 @@ def main(argv: list[str] | None = None) -> int:
             "pass --allow-holdout",
             file=sys.stderr,
         )
+        return 2
+    if args.end > DESIGN[1] and (why := kit_holdout.refusal(design_result(), DESIGN)):
+        print(f"refused: {why}", file=sys.stderr)
         return 2
     cfg = _settings.load()
     vendor = paths.ensure_vendor_dir(cfg)

@@ -38,7 +38,8 @@ and Holm at 5% across five tests (the four structures and D less C); positive in
 and the raw return on capital still positive at 1.5x costs. The fifth test is D's return on capital
 less C's, per cycle, over names that entered both: does calendarizing pay for its extra capital?
 Fewer than 50 cycles, or more than 5% of entries without an exit mark, is no verdict. The holdout
-(entries after 2021-12-31) is refused without --allow-holdout.
+(entries after 2021-12-31) is refused without --allow-holdout, and with it unless the design
+window's result names a pass (`study.holdout.refusal`).
 """
 
 from __future__ import annotations
@@ -59,6 +60,7 @@ from cherrypick.core import stats as core_stats
 
 from cherrypick.backtest import paths
 from cherrypick.backtest import settings as _settings
+from cherrypick.backtest.study import holdout as kit_holdout
 
 _ITEM59 = Path(__file__).resolve().parent / "iwm_condor_item59.py"
 
@@ -74,6 +76,15 @@ ic = _load_item59()
 
 NAMES = ("WMT", "KMB", "PG", "KO", "PEP", "JNJ", "MCD", "COST", "TJX", "CL")
 DESIGN = ("2016-01-01", "2021-12-31")
+
+
+def design_result() -> Path:
+    """The design window's result, as `main` writes it: the holdout gate reads its verdict."""
+    return (
+        home.data_dir("backtest") / "results" / "research" / "item64" / f"study-{DESIGN[0]}-{DESIGN[1]}.json"
+    )
+
+
 LAST_EXPIRY = date(2026, 12, 18)
 PATH_DAYS = 85
 ENTRY_DTE = 45
@@ -510,6 +521,9 @@ def main(argv: list[str] | None = None) -> int:
             "pass --allow-holdout",
             file=sys.stderr,
         )
+        return 2
+    if args.end > DESIGN[1] and (why := kit_holdout.refusal(design_result(), DESIGN)):
+        print(f"refused: {why}", file=sys.stderr)
         return 2
     cfg = _settings.load()
     vendor = paths.ensure_vendor_dir(cfg)
