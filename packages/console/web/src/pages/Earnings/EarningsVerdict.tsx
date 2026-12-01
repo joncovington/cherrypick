@@ -331,7 +331,7 @@ export function EarningsVerdict({ era }: { era: string | null }) {
   );
 }
 
-
+/** Trade nets in fixed-width bins, a bar per bin coloured by the bin's side of zero. */
 function NetHistogram({ arm }: { arm: VerdictArm }) {
   const nets = arm.trades.map((t) => t.net);
   if (nets.length === 0) return <p className="muted">no trades</p>;

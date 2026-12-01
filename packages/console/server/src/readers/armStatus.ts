@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { ArmModule, RetiredArmsPayload } from "@console/shared";
 import { meicRiskConfigPath, type ConsoleConfig } from "../config.js";
+import { readJson } from "./db.js";
 
 /** Where each module keeps its arm registry (`core.registry.registry_path`): `<module>.json` in the
  *  config dir, which the module configs share, except MEIC's risk config. */
@@ -10,17 +11,18 @@ export function registryFile(config: ConsoleConfig, module: string): string {
   return path.join(path.dirname(config.paths.fliesConfig), `${module}.json`);
 }
 
+/** The suite's accepted registry spellings, in core's order (`config.ARM_REGISTRY_KEYS`). */
+const ARM_REGISTRY_KEYS = ["arms", "books", "profiles"] as const;
+
 /** The registry under whichever spelling the file uses: the suite reads `arms`, `books` and
  *  `profiles` alike (`cherrypick.core.config`), so this does too. */
 export function registryOf(doc: Record<string, unknown>): Record<string, unknown> {
-  for (const key of ["arms", "books", "profiles"]) {
+  for (const key of ARM_REGISTRY_KEYS) {
     const v = doc[key];
     if (v !== null && typeof v === "object" && !Array.isArray(v)) return v as Record<string, unknown>;
   }
   return {};
 }
-
-const ARM_REGISTRY_KEYS = ["arms", "books", "profiles"] as const;
 
 /** A block's arm names: its keys, less the `_`-prefixed notes a config keeps beside them. */
 function namesOf(block: unknown): string[] {
@@ -54,9 +56,9 @@ export function armsIn(module: string, doc: unknown): Set<string> | null {
 /** The arms `module`'s config names now, or null (fail open) when it is missing or unreadable. */
 export function registryArms(config: ConsoleConfig, module: string): Set<string> | null {
   try {
-    return armsIn(module, JSON.parse(fs.readFileSync(registryFile(config, module), "utf8")));
+    return armsIn(module, readJson(registryFile(config, module)));
   } catch {
-    return null;
+    return null; // no config dir to resolve the file in
   }
 }
 
