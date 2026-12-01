@@ -103,7 +103,8 @@ def meic_db(tmp_path):
     conn = sqlite3.connect(path)
     conn.execute(
         "CREATE TABLE ic_trades (ic_order_id TEXT, symbol TEXT, risk_profile TEXT, pnl REAL, fees REAL, "
-        "exit_time TEXT, slippage_dollars REAL, wing_width REAL, net_credit REAL, quantity INTEGER, dollar_multiplier REAL)"
+        "exit_time TEXT, slippage_dollars REAL, wing_width REAL, net_credit REAL, quantity INTEGER, "
+        "dollar_multiplier REAL)"
     )
     rows = [
         (
