@@ -39,6 +39,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
+from cherrypick.core import db as core_db
 from cherrypick.core import home, killcriteria, robustness, treasury
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
@@ -105,6 +106,9 @@ FLOORS = {"min_call_otm_pct": 0.0035, "min_put_otm_pct": 0.003}
 #: pm-200's own floors: off in all but name. `n1` must hold them, or it is not live's rule.
 BASE_FLOORS = {"min_call_otm_pct": 0.0001, "min_put_otm_pct": 0.0001}
 NEIGHBOURS = {"floor-half": 0.5, "floor-1.5x": 1.5}
+#: Every arm the design replays, in the order results list them.
+ARMS = (BASE, FLOOR, *NEIGHBOURS)
+#: MEIC's `entry_attempts.block_detail` words for a floor refusal, held to `paper.py` by a test.
 FLOOR_REASONS = ("call_otm_below_floor", "put_otm_below_floor")
 SYMBOL = "SPX"
 CADENCE = 60
@@ -119,8 +123,9 @@ def out_dir() -> Path:
     return d
 
 
-def result_path(window: str) -> Path:
-    return out_dir() / f"study-{window}.json"
+def result_path(step: str) -> Path:
+    """Where a step writes: `smoke.json` for the smoke, `study-<window>.json` for a window."""
+    return out_dir() / ("smoke.json" if step == "smoke" else f"study-{step}.json")
 
 
 # --------------------------------------------------------------------------- the arms
@@ -157,7 +162,8 @@ def arms_for(window: str, design: dict | None) -> list[str]:
     """The arms one run replays. The design window replays all four. The holdout replays `floor` only
     if its design passed, with `n1` as its paired base, and nothing otherwise."""
     if window == "design":
-        return [BASE, FLOOR, *NEIGHBOURS]
+        return list(ARMS)
+    # The arms come straight from the gate call: tests/test_holdout_spend_guard.py reads this source.
     arms = holdout_arms.passed(design, [FLOOR]) + [BASE]
     return arms if FLOOR in arms else []
 
@@ -195,15 +201,17 @@ def ledger(ledger_dir: Path) -> tuple[list[dict], dict[str, dict[str, int]]]:
         conn = sqlite3.connect(db)
         conn.row_factory = sqlite3.Row
         try:
+            arm_col = core_db.arm_column(conn, "ic_trades")
             for r in conn.execute(
-                "SELECT arm, trade_date, entry_time, put_strike, call_strike, wing_width, net_credit,"
-                " quantity, put_stop_cost, call_stop_cost FROM ic_trades"
+                f"SELECT {arm_col} AS arm, trade_date, entry_time, put_strike, call_strike, wing_width,"
+                " net_credit, quantity, put_stop_cost, call_stop_cost FROM ic_trades"
             ):
                 rows.append(dict(r))
             q = ",".join("?" * len(FLOOR_REASONS))
+            att_col = core_db.arm_column(conn, "entry_attempts")
             for arm, reason, n in conn.execute(
-                f"SELECT arm, block_detail, COUNT(*) FROM entry_attempts WHERE block_detail IN ({q})"
-                " GROUP BY arm, block_detail",
+                f"SELECT {att_col}, block_detail, COUNT(*) FROM entry_attempts WHERE block_detail IN ({q})"
+                f" GROUP BY {att_col}, block_detail",
                 FLOOR_REASONS,
             ):
                 by = refusals.setdefault(arm, {})
@@ -268,7 +276,8 @@ def midpoint(start: str, end: str) -> str:
 
 def efficiency(nets: list[float], rule: dict) -> dict:
     """Mean session net over the 99th-percentile drawdown of a `horizon`-session path, from the
-    stationary bootstrap of whole sessions (`killcriteria.derive`, mean block five sessions)."""
+    stationary bootstrap of whole sessions (`killcriteria.derive`, mean block five sessions). The values
+    are kept unrounded: `judge` compares them, and a rounding could turn a hair below into a tie."""
     dr = killcriteria.derive(
         list(nets), sessions=len(nets) or None, horizon=rule["horizon"], resamples=rule["resamples"],
         seed=rule["seed"],
@@ -279,9 +288,9 @@ def efficiency(nets: list[float], rule: dict) -> dict:
     mean = statistics.fmean(nets)
     return {
         "n": len(nets),
-        "mean_net": round(mean, 4),
+        "mean_net": mean,
         "drawdown_p99": p99,
-        "mean_over_dd": round(mean / p99, 6) if p99 else None,
+        "mean_over_dd": mean / p99 if p99 else None,
     }
 
 
@@ -332,8 +341,9 @@ def paired_share(a: list[float], b: list[float], rule: dict) -> dict:
 
 
 def net_over_bp(rows: list[dict]) -> float | None:
+    """Summed net over summed buying power, unrounded (`judge` compares it)."""
     held = sum(r["bp"] for r in rows)
-    return round(sum(r["net"] for r in rows) / held, 6) if held > 0 else None
+    return sum(r["net"] for r in rows) / held if held > 0 else None
 
 
 def own(rows: list[dict], start: str, end: str, rule: dict) -> dict:
@@ -372,25 +382,26 @@ def _point(block: dict) -> tuple[float | None, float | None]:
     return block.get("mean_net"), block.get("mean_over_dd")
 
 
-def judge(floor: dict, base: dict, rule: dict) -> dict:
+def judge(floor: dict, base: dict, rule: dict, *, halves: bool) -> dict:
     """`floor` against `n1` on one window, all must hold:
     - its mean session net over its 99th-percentile drawdown at least `n1`'s;
     - its 99th-percentile drawdown below `n1`'s;
     - the paired bootstrap: its path efficiency beats `n1`'s in at least `paired_share` of the draws;
-    - that efficiency at least `n1`'s in each time-half (design only; the holdout is not split);
+    - with `halves` (the design; the holdout is not split), the first check in each time-half;
     - its summed net over its summed buying power at least `n1`'s;
-    - its own mean session net above zero, and still above zero at `pass_stress` times its fees."""
+    - its own mean session net above zero, and still above zero at `pass_stress` times its fees.
+
+    Two drawdowns are read, on purpose. The efficiency and drawdown checks use the 99th percentile of
+    `horizon`-session paths (`efficiency`), the figure a live kill reads. The paired check needs one
+    path per draw, so it reads each drawn path's own worst fall (`path_efficiency`)."""
     n = floor["own"]["n"]
     if n < rule["min_sessions"]:
         return {"verdict": "no verdict", "why": f"{n} sessions < {rule['min_sessions']}"}
     fe, be = floor["own"]["efficiency"], base["own"]["efficiency"]
+    f_dd, b_dd = fe.get("drawdown_p99"), be.get("drawdown_p99")  # absent where insufficient
     checks = {
         "efficiency_at_least_n1": better(_point(fe), _point(be), tie=True),
-        "drawdown_below_n1": (
-            not fe.get("insufficient") and not be.get("insufficient")
-            and fe["drawdown_p99"] is not None and be["drawdown_p99"] is not None
-            and fe["drawdown_p99"] < be["drawdown_p99"]
-        ),
+        "drawdown_below_n1": f_dd is not None and b_dd is not None and f_dd < b_dd,
         "paired_share_at_bar": (floor["paired"]["share"] or 0) >= rule["paired_share"],
         "net_over_bp_at_least_n1": (
             floor["own"]["net_over_bp"] is not None and base["own"]["net_over_bp"] is not None
@@ -399,7 +410,7 @@ def judge(floor: dict, base: dict, rule: dict) -> dict:
         "own_mean_positive": (floor["own"]["mean_net"] or 0) > 0,
         "own_survives_fee_stress": bool(floor["own"]["cost_stress"]["survives"]),
     }  # fmt: skip
-    if "halves" in floor:
+    if halves:
         checks["efficiency_at_least_n1_each_half"] = all(
             better(_point(floor["halves"][h]), _point(base["halves"][h]), tie=True)
             for h in ("first", "second")
@@ -414,7 +425,7 @@ def compare_entries(floor: dict[str, list[dict]], base: dict[str, list[dict]], d
     def key(rs):
         return [(r.get("entry_time"), r.get("put_strike"), r.get("call_strike")) for r in rs]
 
-    same = skipped = later = only_floor = neither = 0
+    same = skipped = moved = only_floor = neither = 0
     for d in days:
         f, b = floor.get(d, []), base.get(d, [])
         if not f and not b:
@@ -426,8 +437,8 @@ def compare_entries(floor: dict[str, list[dict]], base: dict[str, list[dict]], d
         elif key(f) == key(b):
             same += 1
         else:
-            later += 1
-    return {"same": same, "skipped": skipped, "moved": later, "only_floor": only_floor, "neither": neither}
+            moved += 1
+    return {"same": same, "skipped": skipped, "moved": moved, "only_floor": only_floor, "neither": neither}
 
 
 def stopped_share(condors: dict[str, list[dict]]) -> float | None:
@@ -477,13 +488,14 @@ def analyse(window: str, span: tuple[str, str], per_arm: dict, condors: dict, re
     """The verdict and the reported blocks for one run's arms."""
     start, end = span
     days = sorted({d for a in per_arm.values() for d in a})
-    names = [a for a in (BASE, FLOOR, *NEIGHBOURS) if a in per_arm]
+    names = [a for a in ARMS if a in per_arm]
     rows = {a: series(per_arm[a], condors.get(a, {}), days) for a in names}
+    halves = window == "design"
     rep.split("arms", [SYMBOL] * len(names), unit="arms")
     blocks = {}
     for a in names:
         b = {"own": own(rows[a], start, end, rule)}
-        if window == "design":
+        if halves:
             b["halves"] = halves_efficiency(rows[a], start, end, rule)
         if a != BASE and BASE in rows:
             b["paired"] = paired_share([r["net"] for r in rows[a]], [r["net"] for r in rows[BASE]], rule)
@@ -495,11 +507,12 @@ def analyse(window: str, span: tuple[str, str], per_arm: dict, condors: dict, re
         rep.advance("arms", key=SYMBOL, current=a)
     verdict = {}
     if FLOOR in blocks and BASE in blocks:
-        verdict[FLOOR] = judge(blocks[FLOOR], blocks[BASE], rule)
+        blocks[FLOOR].update(judge(blocks[FLOOR], blocks[BASE], rule, halves=halves))
+        verdict[FLOOR] = blocks[FLOOR]["verdict"]
     bars = kit_rule.evaluate(RULE, {a: kit_rows(rows[a], rate) for a in names})
     return {
-        "arms": {a: {**blocks[a], **verdict.get(a, {})} for a in names},
-        "verdict": {a: v["verdict"] for a, v in verdict.items()},
+        "arms": blocks,
+        "verdict": verdict,
         "kit_bars_reported": bars,
         "sessions": len(days),
     }
@@ -548,9 +561,9 @@ def cmd_study(args) -> int:
     condors = by_arm_day([r for r in rows if r["arm"] in arms])
     with core_progress.Reporter(f"item{ITEM}-{'smoke' if args.smoke else window}") as rep:
         body = analyse(window, span, per_arm, condors, refusals, rate_reader(), args.capital, rep)
+    binds = floor_binds(body)
     if args.smoke:
         # A look at a calm stretch, never a verdict: it shows the floor refusing ticks and moving entries.
-        binds = floor_binds(body)
         body = {**body, "smoke": True, "floor_binds": binds, "verdict": "smoke"}
     doc = {
         "licence": "derived from licensed vendor data: never commit or publish",
@@ -563,10 +576,10 @@ def cmd_study(args) -> int:
         "rule": EFFICIENCY,
         **body,
     }
-    path = Path(args.out) if args.out else (out_dir() / "smoke.json" if args.smoke else result_path(window))
+    path = Path(args.out) if args.out else result_path("smoke" if args.smoke else window)
     path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
     print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
-    if args.smoke and not doc["floor_binds"]:
+    if args.smoke and not binds:
         print("the floor never bound on the smoke's sessions: the replay does not read it", file=sys.stderr)
         return 1
     return 0
@@ -580,7 +593,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--smoke", action="store_true", help=f"the design rule over {SMOKE_SPAN}, never a verdict")
     p.add_argument("--workers", type=int, default=default_workers())
     p.add_argument("--capital", type=float, default=None, help="a sizing read only; never in the repo")
-    p.add_argument("--out", default=None)
+    p.add_argument(
+        "--out",
+        default=None,
+        help="write the result here instead; --window holdout reads only the default design path",
+    )
     p.set_defaults(fn=cmd_study)
     args = ap.parse_args(argv)
     return args.fn(args)

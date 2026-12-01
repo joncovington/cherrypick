@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import random
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -163,7 +164,6 @@ def test_a_path_that_does_not_earn_never_wins():
 
 
 def test_paired_share_is_seeded_and_strict():
-    import random
 
     rng = random.Random(3)
     a = [rng.gauss(60, 100) for _ in range(150)]
@@ -195,7 +195,6 @@ def _analyse(base_nets, floor_nets, rule=FAST, window="design"):
 
 
 def _book(n: int, seed: int) -> list[float]:
-    import random
 
     rng = random.Random(seed)
     return [200.0 if rng.random() < 0.7 else -300.0 for _ in range(n)]
@@ -244,3 +243,16 @@ def test_sizing_needs_a_capital():
     assert m.sizing(block, None) is None
     assert m.sizing(block, 10_000.0) == {"dd_share": 0.3, "condors": 1}
     assert m.sizing({"own": {"efficiency": {"insufficient": True}}}, 10_000.0)["condors"] == 0
+
+
+def test_the_floor_reasons_are_meics_own_words():
+    # The study may not import MEIC, so it spells the refusal words; MEIC's source must still say them.
+    paper = Path(__file__).resolve().parents[2] / "meic" / "src" / "cherrypick" / "meic" / "paper.py"
+    source = paper.read_text(encoding="utf-8")
+    for reason in m.FLOOR_REASONS:
+        assert f'last_reason = "{reason}"' in source, reason
+
+
+def test_the_chain_writes_where_the_script_reads():
+    assert m.CHAIN[0]["output"].endswith("/" + m.result_path("smoke").name)
+    assert m.CHAIN[1]["output"].endswith("/" + m.result_path("design").name)
