@@ -17,6 +17,7 @@ that core code never forces a network dependency at import time.
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from collections.abc import Callable
@@ -26,6 +27,8 @@ from .credentials import CLIENT_SECRET, REFRESH_TOKEN, CredentialError, Credenti
 
 # A factory turns (client_secret, refresh_token, is_test) into a broker session object.
 SessionFactory = Callable[[str, str, bool], Any]
+
+_log = logging.getLogger("cherrypick.core.auth.session")
 
 #: The scope every session asks the token endpoint for. The OAuth refresh grant narrows the minted
 #: access token to the scopes the request names, and the tastytrade SDK's own `refresh` names none
@@ -46,6 +49,18 @@ def _token_request_body(client_secret: str, refresh_token: str, scope: str | Non
     if scope:
         body["scope"] = scope
     return body
+
+
+#: The statuses with which the token endpoint refuses a scope the grant does not hold: OAuth's
+#: `invalid_scope` is a 400, and the broker may also answer 401 or 403. Anything else (a 429, a 5xx)
+#: is not a refusal of the scope and must not mint a read-only token for a trade-capable grant.
+_SCOPE_REFUSED = frozenset({400, 401, 403})
+
+
+def _scope_refused(status_code: int) -> bool:
+    """Whether a scoped refresh's status means the grant lacks the scope, so the plain body is
+    retried. A transient error raises instead: the next refresh asks for the trade scope again."""
+    return status_code in _SCOPE_REFUSED
 
 
 def user_agent() -> str:
@@ -84,9 +99,10 @@ def _default_session_factory(client_secret: str, refresh_token: str, is_test: bo
         """The SDK's session, refreshing with the trade scope the SDK itself never asks for.
 
         Same lock, same one client, same token fields as `Session.refresh`; only the scope differs.
-        A refresh token that is genuinely read-only refuses the trade scope (a 4xx on the token
-        call), so the plain SDK body is retried -- read-only modules keep working and only a
-        trade-capable grant mints a token the order endpoints accept.
+        A refresh token that is genuinely read-only refuses the trade scope (a 400, 401 or 403 on
+        the token call), so the plain SDK body is retried with a logged warning -- read-only modules
+        keep working and only a trade-capable grant mints a token the order endpoints accept. Any
+        other error raises as the SDK's own refresh would, rather than degrading to read-only.
         """
 
         async def refresh(self, force: bool = False) -> None:
@@ -103,7 +119,13 @@ def _default_session_factory(client_secret: str, refresh_token: str, is_test: bo
                 # Don't send the Authorization header for this request (the SDK's own rule).
                 request.headers.pop("Authorization", None)
                 response = await self._client.send(request)
-                if response.status_code >= 400:
+                if _scope_refused(response.status_code):
+                    _log.warning(
+                        "token endpoint refused scope %r (HTTP %s); "
+                        "refreshing read-only, so orders will be refused",
+                        TRADE_SCOPE,
+                        response.status_code,
+                    )
                     request = self._client.build_request(
                         "POST",
                         "/oauth/token",

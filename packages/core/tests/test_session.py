@@ -122,7 +122,7 @@ def test_the_default_factory_brands_the_token_client_with_product_slash_version(
     assert session_mod.brand_session({"stub": True}) == {"stub": True}
 
 
-# --------------------------------------------------------------------------- trade scope (2026-11-30)
+# --------------------------------------------------------------------------- trade scope
 class _Response:
     def __init__(self, status_code, payload):
         self.status_code = status_code
@@ -200,3 +200,42 @@ def test_a_read_only_grant_falls_back_to_the_plain_refresh():
     assert client.bodies[0]["scope"] == "read trade"
     assert "scope" not in client.bodies[1]
     assert session.session_token == "read-token"
+
+
+def test_the_read_only_fallback_is_logged(caplog):
+    """A grant that loses `trade` must show in the module's log, not first at an order's 403."""
+    client = _Client(
+        [
+            _Response(400, {"error": {"code": "invalid_scope", "message": "invalid scope"}}),
+            _Response(200, {"access_token": "read-token", "expires_in": 900}),
+        ]
+    )
+    session = _session_with(client)
+
+    with caplog.at_level("WARNING", logger="cherrypick.core.auth.session"):
+        asyncio.run(session.refresh(force=True))
+
+    assert any("read-only" in r.getMessage() and "400" in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.parametrize("status", [429, 500, 503])
+def test_a_transient_error_raises_rather_than_minting_a_read_only_token(status):
+    """A 429 or 5xx is not a refusal of the scope. Falling back on it would hand a trade-capable
+    grant a read-only token for its whole lifetime, and an armed loop's entries and stops would be
+    refused 403 until the next refresh. Shown to fail: with the fallback on any status >= 400, the
+    second (plain) body is sent and the read-only token stored."""
+    from tastytrade.utils import TastytradeError
+
+    client = _Client(
+        [
+            _Response(status, {"error": {"message": "try again"}}),
+            _Response(200, {"access_token": "read-token", "expires_in": 900}),
+        ]
+    )
+    session = _session_with(client)
+
+    with pytest.raises(TastytradeError):
+        asyncio.run(session.refresh(force=True))
+
+    assert len(client.bodies) == 1
+    assert session.session_token != "read-token"
