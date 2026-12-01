@@ -360,6 +360,9 @@ an arm, only for what an arm reads (`feed.reads`).
   2026-11-30, the first session after #1491; no automations position was opened on 2026-11-27): a
   replay of a journal from before it, or a backtest, treats a half day's entry differently from
   before, so results are not pooled across it.
+- **A change to the engine that moves a recorded study** is logged in `corrections.py`
+  (`REPLAY_CORRECTIONS`, a study script's log form) once the moves are read and put down to it, so the
+  reproduce step reads each study it moved as `expected` (backtest CLAUDE.md).
 - **The replay record.** Every decision tick writes one line to
   `~/.cherrypick/data/automations/replay/<session>.jsonl`: the compact snapshot, the arms as they stood and the
   decisions. `python run.py replay <file>` runs them again through `paper.replay` and lists where the
