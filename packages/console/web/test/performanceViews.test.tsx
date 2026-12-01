@@ -33,6 +33,15 @@ describe("the rolling card", () => {
   });
 });
 
+describe("the rolling card with no era long enough", () => {
+  it("draws no empty charts and says why", () => {
+    const html = text(<RollingCard eras={[era("2026-11-16", "2026-11-30", 9, 0)]} />);
+    expect(html).not.toContain("<svg");
+    expect(html).toContain("No era has 20 sessions yet");
+    expect(html).toContain("9 of 20 sessions");
+  });
+});
+
 describe("the regime card", () => {
   it("draws a session with no label as unmeasured, never as a trend", () => {
     const nets = days(3, 9);

@@ -82,10 +82,16 @@ export function RollingCard({ eras }: { eras: RollingEra[] }) {
         />
         <Tile label="eras" value={String(eras.length)} note={eras.map((e) => `${dayMonth(e.start)}: ${String(e.sessions)}`).join(" · ")} />
       </TileGrid>
-      <div className="pv-axis-label muted">net per session, {WINDOW}-session mean</div>
-      {chart((p) => p[1], means, `${String(WINDOW)}-session rolling mean net per session, one line per era`, "var(--accent)")}
-      <div className="pv-axis-label muted">Sharpe per session, {WINDOW}-session window</div>
-      {chart((p) => p[2], sharpes, `${String(WINDOW)}-session rolling per-session Sharpe, one line per era`, "var(--chart-special)")}
+      {all.length === 0 ? (
+        <p className="muted pv-note">No era has {WINDOW} sessions yet, so there is no line to draw.</p>
+      ) : (
+        <>
+          <div className="pv-axis-label muted">net per session, {WINDOW}-session mean</div>
+          {chart((p) => p[1], means, `${String(WINDOW)}-session rolling mean net per session, one line per era`, "var(--accent)")}
+          <div className="pv-axis-label muted">Sharpe per session, {WINDOW}-session window</div>
+          {chart((p) => p[2], sharpes, `${String(WINDOW)}-session rolling per-session Sharpe, one line per era`, "var(--chart-special)")}
+        </>
+      )}
       <p className="muted pv-note">
         Amber lines are where an era starts; each era&apos;s window starts over there, so no window mixes two set-ups. An era under{" "}
         {WINDOW} sessions draws no line.
@@ -130,7 +136,7 @@ export function RegimeCard({ sessionNets, regime, byRegime }: { sessionNets: Arr
           return (
             <span key={k} className="pv-legend-item">
               <span className="pv-swatch" style={{ background: REGIME_FILL[k] }} aria-hidden="true" />
-              {k} · {r.sessions} sessions{k === "unmeasured" ? "" : <> · <span className={tone(r.mean) === "pos" ? "pnl-pos" : tone(r.mean) === "neg" ? "pnl-neg" : undefined}>{fmtCash(r.mean)}</span> per session</>}
+              {k} · {r.sessions} {r.sessions === 1 ? "session" : "sessions"}{k === "unmeasured" ? "" : <> · <span className={tone(r.mean) === "pos" ? "pnl-pos" : tone(r.mean) === "neg" ? "pnl-neg" : undefined}>{fmtCash(r.mean)}</span> per session</>}
             </span>
           );
         })}
