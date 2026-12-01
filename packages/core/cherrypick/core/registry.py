@@ -1,0 +1,91 @@
+"""Which arms a module runs now: its config's registry, and the one rule that reads a ledger by it.
+
+**An arm the module's registry does not hold is history.** It is shown on its own, never paired with
+or added into a registry arm, and needs no prefix to say so: a past `advised:` book of the retired
+advisor loop and an arm deleted from a config read the same way. An arm switched off
+(`enabled: false`) is still in the registry, so it is not history.
+
+Each module names its arms in its own config under the suite's accepted spellings
+(`config.ARM_REGISTRY_KEYS`), with three shapes of its own:
+
+- **meic** keeps its registry in `meic.risk.json` (`$MEIC_RISK_CONFIG` when set), not `meic.json`.
+- **earnings** books each strategy as `strat_test:<strategy>`, from its `strategies` block.
+- **calendars** runs the same books again under a `friday:` prefix (its Friday entry regime).
+- **automations** names each automation in its `automations` block; that name is the arm.
+
+**Fail open.** A config that is missing, unreadable or names no registry is `None`, and `None` makes
+nothing history: a lost file must never hide or unpair a live arm. Read by the CLIs alone; the
+readers take the registry as a parameter, so a test never reads this machine's config.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from collections.abc import Iterable
+from pathlib import Path
+
+from cherrypick.core import config as _config
+from cherrypick.core import home as _home
+
+#: Where a module's registry lives when it is not `<module>.json`, with the env var that moves it.
+REGISTRY_FILES: dict[str, tuple[str, str | None]] = {"meic": ("meic.risk.json", "MEIC_RISK_CONFIG")}
+
+EARNINGS_BOOK = "strat_test:"
+FRIDAY_PREFIX = "friday:"
+
+
+def registry_path(module: str, config_dir: Path | None = None) -> Path:
+    """The file a module's registry is read from."""
+    name, env = REGISTRY_FILES.get(module, (f"{module}.json", None))
+    if env and os.environ.get(env):
+        return Path(os.environ[env])
+    return Path(config_dir or _home.config_dir()) / name
+
+
+def arms_in(module: str, doc: object) -> frozenset[str] | None:
+    """The arms a module's config `doc` names, by the module's own shape; None when it names none."""
+    if not isinstance(doc, dict):
+        return None
+    if module == "earnings":
+        block = doc.get("strategies")
+        return frozenset(f"{EARNINGS_BOOK}{s}" for s in block) if isinstance(block, dict) and block else None
+    if module == "automations":
+        block = doc.get("automations")
+        return frozenset(str(a) for a in block) if isinstance(block, dict) and block else None
+    present = any(k in doc for k in _config.ARM_REGISTRY_KEYS)
+    names = _config.registry(doc, label=module)
+    if not present or not names:
+        return None
+    if module == "calendars":
+        return frozenset(names) | frozenset(f"{FRIDAY_PREFIX}{b}" for b in names)
+    return frozenset(names)
+
+
+def module_arms(module: str, config_dir: Path | None = None) -> frozenset[str] | None:
+    """The arms the module's config names now, or None (fail open) when it cannot be read."""
+    try:
+        doc = json.loads(registry_path(module, config_dir).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return arms_in(module, doc)
+
+
+def registries(modules: Iterable[str], config_dir: Path | None = None) -> dict[str, frozenset[str] | None]:
+    """`{module: its arms or None}` for each module."""
+    return {m: module_arms(m, config_dir) for m in modules}
+
+
+def is_history(arm: str | None, registry: frozenset[str] | set[str] | None) -> bool:
+    """Whether `arm` is history: the registry is known and does not hold it."""
+    return registry is not None and arm not in registry
+
+
+__all__ = [
+    "REGISTRY_FILES",
+    "arms_in",
+    "is_history",
+    "module_arms",
+    "registries",
+    "registry_path",
+]

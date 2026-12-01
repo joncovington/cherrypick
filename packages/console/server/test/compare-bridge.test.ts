@@ -52,7 +52,8 @@ beforeAll(async () => {
       pmccDir: dir("pmcc"),
       earningsDir: dir("earnings"),
       contangoDir: dir("contango"),
-      advisorDir: dir("advisor"),
+      fliesConfig: path.join(tmp, "config", "flies.json"),
+      meicRiskConfig: path.join(tmp, "config", "meic.risk.json"),
     },
   } as unknown as ConsoleConfig;
   app = Fastify();
@@ -179,7 +180,7 @@ describe("the CLI's own failure reaches the page", () => {
 });
 
 describe("the memo", () => {
-  it("stamps every module ledger and the advisor store", async () => {
+  it("stamps every module ledger and each module's registry, never the advisor's store", async () => {
     const stores = compareStores(config).map((p) => path.relative(tmp, p).replace(/\\/g, "/"));
     expect(stores).toEqual([
       "data/flies/paper_trades.db",
@@ -190,8 +191,25 @@ describe("the memo", () => {
       "data/pmcc/paper_trades.db",
       "data/earnings/paper_trades.db",
       "data/contango/paper_trades.db",
-      "data/advisor/advisor.db",
+      "config/flies.json",
+      "config/meic.risk.json",
+      "config/bwb.json",
+      "config/curve.json",
+      "config/calendars.json",
+      "config/pmcc.json",
+      "config/earnings.json",
+      "config/contango.json",
     ]);
+  });
+
+  it("re-runs when an arm is added to or deleted from a module's config", async () => {
+    setCompareCaller(okCaller);
+    await readCompare(config, "era", "2026-10-14");
+    const pmcc = path.join(tmp, "config", "pmcc.json");
+    fs.mkdirSync(path.dirname(pmcc), { recursive: true });
+    fs.writeFileSync(pmcc, JSON.stringify({ books: { control: {} } }));
+    await readCompare(config, "era", "2026-10-14");
+    expect(calls).toHaveLength(2);
   });
 
   it("serves a poll from memory, and re-runs when any ledger moves or the session turns", async () => {

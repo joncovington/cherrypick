@@ -84,9 +84,9 @@ export interface CompareVsControl extends ComparePairedBlock {
 
 export interface CompareArm {
   arm: string;
-  advised: boolean;
-  experiment_id: string | null;
-  experiment_status: string | null;
+  /** Outside the module's registry now (a past advisor book, or an arm deleted from its config):
+   *  read on its own, with no control and never one (`core.registry`, #1579). */
+  history: boolean;
   start: string | null;
   start_reason: "era" | "arm_added" | "era_stamp" | "first_row";
   trades: number;

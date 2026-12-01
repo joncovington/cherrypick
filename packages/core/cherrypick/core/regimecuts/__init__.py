@@ -280,7 +280,7 @@ def _bucket_sort_key(b: dict) -> tuple:
 
 
 def _arm_sort_key(name: str) -> tuple:
-    return (name != "control", name.startswith("advised:"), name)
+    return (name != "control", name)
 
 
 def assemble(

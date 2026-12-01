@@ -13,6 +13,14 @@ beyond the latest release.
 
 ### What's new
 
+- **An arm a module's config no longer holds is history, on every compare surface.** Compare marks
+  it `history`, reads it on its own and pairs it with nothing, and Changes lists no row for it. This
+  covers a past advisor book and an arm deleted from a config alike (MEIC's `open`, pmcc's `roll`), so
+  those arms no longer show a difference against control. The arm guide gives each one summary.
+  Performance and analysis group by arm alone: a past advisor book reads under its own name, with no
+  experiment id beside it. No reader opens the advisor's store any more. An arm switched off
+  (`enabled: false`) is still in the config and reads as before.
+
 - **A study that spends the holdout through the backtest runner must hand it only the arms whose
   design passed.** The runner spends the holdout once per spec but has no verdict of its own. The
   study kit's `holdout_arms.passed` reads a study's design result for those arms, and a test reading

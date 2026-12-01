@@ -31,14 +31,17 @@ realised.
 windows (the later first session to the earlier last), the sessions on which BOTH closed trades
 (`core.stats.paired_diffs(fill=None)`). Sessions only one side closed are dropped and counted
 (`arm_only_sessions`, `control_only_sessions`), because no ledger records whether an arm was RUNNING
-on a day it closed nothing: an advised book whose artifact was not applied that day would otherwise
-read as a zero against control's whole session (on MEIC, tens of thousands of dollars of
-difference that the parameter never caused). The cost is that a gate which blocked an entire day
-loses that day from its pair; the counts say how many. The control is `control` in the same
-module; for `advised:<name>` books it is the
-experiment's own `base_profile` from the advisor's store (earnings appends the strategy); for a
-`<prefix>:<arm>` arm it is `<prefix>:control` when one exists. Earnings' `strat_test:<strategy>`
-books are each a strategy's own baseline and have no control.
+on a day it closed nothing: an arm whose rule kept it out that day would otherwise read as a zero
+against control's whole session (on MEIC, tens of thousands of dollars of difference that the
+parameter never caused). The cost is that a gate which blocked an entire day loses that day from its
+pair; the counts say how many. The control is `control` in the same module; for a `<prefix>:<arm>`
+arm it is `<prefix>:control` when one exists. Earnings' `strat_test:<strategy>` books are each a
+strategy's own baseline and have no control.
+
+**An arm the module's registry does not hold is history** (`core.registry`): a past advisor book or an
+arm deleted from the config. It is read on its own (`history`), listed after the registry's arms, and
+never paired with one, either way. The registry is passed in (`registry`, `registries`); none known
+makes nothing history.
 
 **Size-normalised figures.** A paired difference in dollars a session compares books of whatever
 size they are: MEIC's capped arms read -$22k to -$31k a session behind a control that takes ~270
@@ -67,6 +70,7 @@ from cherrypick.core import home as _home
 from cherrypick.core import ledgers as _ledgers
 from cherrypick.core import metrics as _metrics
 from cherrypick.core import regimecuts as _regimecuts
+from cherrypick.core import registry as _registry
 from cherrypick.core import stats as _stats
 
 SCHEMA_VERSION = 1
@@ -128,40 +132,6 @@ def read_breaks(conn: sqlite3.Connection) -> list[dict]:
     return [{"break_date": r[0], "scope": "*", "kind": r[1], "reason": r[2], "new_value": r[3]} for r in rows]
 
 
-def experiments_index(path: Path | None = None) -> dict[tuple[str, str], dict]:
-    """`{(module, tag): {id, base_profile, name, status}}` from the advisor's store, read-only. An
-    absent or unreadable store is an empty index: advised books then pair by their legacy tag."""
-    path = path or (_home.data_dir("advisor") / "advisor.db")
-    if not Path(path).exists():
-        return {}
-    try:
-        conn = _ledgers.connect_ro(path)
-    except sqlite3.Error:
-        return {}
-    try:
-        cols = _cols(conn, "experiments")
-        if not {"module", "base_profile", "name"} <= cols:
-            return {}
-        tag_col = "tag" if "tag" in cols else "NULL"
-        out: dict[tuple[str, str], dict] = {}
-        for r in conn.execute(
-            f"SELECT id, module, base_profile, name, status, {tag_col} AS tag FROM experiments"
-        ):
-            tag = r["tag"] or (f"advised:{r['name']}" if r["name"] else None)
-            if tag:
-                out[(r["module"], tag)] = {
-                    "id": r["id"],
-                    "base_profile": r["base_profile"],
-                    "name": r["name"],
-                    "status": r["status"],
-                }
-        return out
-    except sqlite3.Error:
-        return {}
-    finally:
-        conn.close()
-
-
 # --------------------------------------------------------------------------- windows
 def era_window(module: str, breaks: list[dict], session: str) -> dict:
     """The module's evidence window as of `session`: `{start, bounding_break, arm_starts, caveats,
@@ -202,31 +172,29 @@ def current_era_stamp(breaks: list[dict], session: str) -> str | None:
 
 # --------------------------------------------------------------------------- controls
 def control_for(
-    module: str, arm: str, arms: Iterable[str], experiments: Mapping[tuple[str, str], dict]
+    module: str, arm: str, arms: Iterable[str], registry: frozenset[str] | None = None
 ) -> str | None:
-    """The arm this one is compared against, or None (it is itself a control, or its control has
-    no rows in scope)."""
+    """The arm this one is compared against, or None: it is itself a control, its control has no
+    rows in scope, or either is history (outside `registry`)."""
+    if _registry.is_history(arm, registry):
+        return None
     present = set(arms)
     candidate: str | None = None
-    if arm.startswith("advised:"):
-        tag, strategy = arm, None
-        if module == "earnings" and arm.count(":") >= 2:
-            tag, strategy = arm.rsplit(":", 1)
-        exp = experiments.get((module, tag))
-        base = exp["base_profile"] if exp else tag[len("advised:") :]
-        candidate = f"{base}:{strategy}" if strategy else base
-    elif ":" in arm and module != "earnings":
+    if ":" in arm and module != "earnings":
         prefix = arm.rsplit(":", 1)[0]
         candidate = f"{prefix}:control"
     elif arm != "control":
         candidate = "control"
-    if candidate == arm or candidate not in present:
+    if candidate == arm or candidate not in present or _registry.is_history(candidate, registry):
         return None
     return candidate
 
 
-def _arm_order(name: str) -> tuple:
-    return (name != "control", name.startswith("advised:"), name)
+def _arm_order(registry: frozenset[str] | None):
+    def order(name: str) -> tuple:
+        return (_registry.is_history(name, registry), name != "control", name)
+
+    return order
 
 
 # --------------------------------------------------------------------------- the reading
@@ -379,13 +347,14 @@ def module_comparison(
     db_path: Path | None = None,
     session: str | None = None,
     scope: str = "era",
-    experiments: Mapping[tuple[str, str], dict] | None = None,
+    registry: frozenset[str] | None = None,
     level: float = LEVEL,
     resamples: int = RESAMPLES,
     seed: int = SEED,
 ) -> dict:
     """Every arm of one module in scope, each with its own reading and its paired difference with
-    its control. `status` is `ok`, `absent` (no ledger here) or `failed` (with `reason`)."""
+    its control. `status` is `ok`, `absent` (no ledger here) or `failed` (with `reason`). An arm
+    outside `registry` is history (`history`), read alone; no registry makes none history."""
     schema = MODULE_SCHEMAS[module]
     session = session or _dt.date.today().isoformat()
     path = Path(db_path) if db_path else _home.data_dir(module) / "paper_trades.db"
@@ -423,15 +392,12 @@ def module_comparison(
         if in_scope(r):
             by_arm.setdefault(r["arm"], []).append(r)
 
-    experiments = experiments if experiments is not None else {}
-    names = sorted(by_arm, key=_arm_order)
+    names = sorted(by_arm, key=_arm_order(registry))
     readings = {a: arm_reading(by_arm[a], level=level, resamples=resamples, seed=seed) for a in names}
     arms = []
     for a in names:
         reading = readings[a]
-        ctl = control_for(module, a, names, experiments)
-        tag = a.rsplit(":", 1)[0] if (module == "earnings" and a.count(":") >= 2) else a
-        exp = experiments.get((module, tag)) if a.startswith("advised:") else None
+        ctl = control_for(module, a, names, registry)
         start, start_reason = None, "first_row"
         if scope == "era" and schema in _ledgers.ERA_SCHEMAS:
             start_reason = "era_stamp"
@@ -441,9 +407,7 @@ def module_comparison(
             start, start_reason = era["start"], "era"
         entry: dict[str, Any] = {
             "arm": a,
-            "advised": a.startswith("advised:"),
-            "experiment_id": exp["id"] if exp else None,
-            "experiment_status": exp["status"] if exp else None,
+            "history": _registry.is_history(a, registry),
             "start": start,
             "start_reason": start_reason,
             **reading,
@@ -465,14 +429,15 @@ def compare(
     session: str | None = None,
     scope: str = "era",
     db_paths: Mapping[str, Path] | None = None,
-    advisor_db: Path | None = None,
+    registries: Mapping[str, frozenset[str] | None] | None = None,
     generated_at: str | None = None,
 ) -> dict:
-    """The whole document the bridge prints."""
+    """The whole document the bridge prints. `registries` is each module's arms now
+    (`core.registry.registries`); a module it does not name makes nothing history."""
     if scope not in ("era", "all"):
         raise ValueError(f"compare: scope must be 'era' or 'all', not {scope!r}")
     session = session or _dt.date.today().isoformat()
-    experiments = experiments_index(advisor_db)
+    registries = registries or {}
     db_paths = db_paths or {}
     wanted = list(modules) if modules else list(MODULE_SCHEMAS)
     return {
@@ -487,7 +452,7 @@ def compare(
         "costs_note": COSTS_NOTE,
         "modules": [
             module_comparison(
-                m, db_path=db_paths.get(m), session=session, scope=scope, experiments=experiments
+                m, db_path=db_paths.get(m), session=session, scope=scope, registry=registries.get(m)
             )
             for m in wanted
         ],
@@ -504,7 +469,6 @@ __all__ = [
     "control_for",
     "current_era_stamp",
     "era_window",
-    "experiments_index",
     "module_comparison",
     "normalised_session_values",
     "pair_with_control",

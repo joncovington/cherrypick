@@ -233,7 +233,7 @@ def cmd_ahead(args) -> int:
         return _print({"ok": False, "error": f"no automation named {args.name!r}"})
     start = date.fromisoformat(args.start) if args.start else now_et().date()
     calendar = events.load_calendar((config.get("events") or {}).get("path"))
-    comp = compare.module_comparison("automations", session=start.isoformat(), experiments={})
+    comp = compare.module_comparison("automations", session=start.isoformat())
     row = next((a for a in comp.get("arms") or [] if a.get("arm") == args.name), None)
     nets = [(s, n) for s, n in (row or {}).get("session_nets") or []]
     return _print(
@@ -260,7 +260,7 @@ def cmd_conditions(args) -> int:
     if args.name not in arms:
         return _print({"ok": False, "error": f"no automation named {args.name!r}"})
     session = args.session or now_et().date().isoformat()
-    comp = compare.module_comparison("automations", session=session, experiments={})
+    comp = compare.module_comparison("automations", session=session)
     era_start = (comp.get("era") or {}).get("start")
     trades: list[dict] = []
     if Path(db.resolve_path(args.db)).exists():

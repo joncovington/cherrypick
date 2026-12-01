@@ -11,7 +11,6 @@ import { usePnlCalendar, usePnlExcursion, usePnlTrades } from "../../lib/api";
 import { Spark } from "../../components/chart/Spark";
 import { TradeTrace } from "./TradeTrace";
 import { useMode } from "../../lib/useMode";
-import { armOfTag } from "../../lib/armTag";
 import { useFeatures } from "../../lib/useFeatures";
 import { isModuleVisible } from "../../lib/visibility";
 
@@ -417,7 +416,7 @@ function useCalendarFilter(data: PnlCalendarResult | undefined, visible: (module
   const [arm, setArm] = useState<string | null>(null);
   const shown = data === undefined ? [] : data.days.filter((d) => visible(d.module));
   const modules = [...new Set(shown.map((d) => d.module))].sort();
-  const arms = module === null ? [] : [...new Set(shown.filter((d) => d.module === module).map((d) => armOfTag(d.tag)))].sort();
+  const arms = module === null ? [] : [...new Set(shown.filter((d) => d.module === module).map((d) => d.tag))].sort();
   const changed = (module !== null ? 1 : 0) + (arm !== null ? 1 : 0);
   const panel = useFilterPanel({
     parts: [module ?? "every module", ...(module !== null ? [arm ?? "every arm"] : [])],
@@ -479,7 +478,7 @@ export function CalendarView({
 }) {
   const [picked, setPicked] = useState<string | null>(null);
   const shown = data.days.filter((d) => visible(d.module));
-  const rows = shown.filter((d) => (module === null || d.module === module) && (arm === null || armOfTag(d.tag) === arm));
+  const rows = shown.filter((d) => (module === null || d.module === module) && (arm === null || d.tag === arm));
   const totals = totalsBySession(rows);
   const months = [...new Set(rows.map((d) => d.session.slice(0, 7)))].sort().reverse();
   const failures = data.failures.filter((f) => visible(f.module));

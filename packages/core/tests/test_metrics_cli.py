@@ -92,9 +92,9 @@ def test_unreadable_db_fails_cleanly_not_a_traceback(tmp_path):
     assert "cannot read" in out["error"]
 
 
-def test_stamped_advised_rows_group_per_experiment_and_unstamped_stay_on_the_tag(tmp_path):
-    """Three experiments ran on `advised:control` in turn; the tag pools them, the stamp splits
-    them. Rows from before the stamp existed stay on the bare tag -- never inferred by date."""
+def test_rows_group_by_their_arm_alone_whatever_experiment_they_carry(tmp_path):
+    """An `experiment_id` column is inert history: each past advisor book is its own arm, so the
+    arm alone is the group (#1579), and the console parses no `@experiment` tag."""
     path = tmp_path / "meic_paper.db"
     conn = sqlite3.connect(path)
     conn.execute(
@@ -115,14 +115,9 @@ def test_stamped_advised_rows_group_per_experiment_and_unstamped_stay_on_the_tag
     conn.close()
     out = cli.cmd_read(_args(db=str(path), schema="meic_ic"))
     assert out["ok"]
-    assert set(out["groups"]) == {
-        "control",
-        "advised:control",
-        "advised:control@exp-2026-09-09-meic-1",
-        "advised:control@exp-2026-09-14-meic-1",
-    }
-    assert out["groups"]["advised:control@exp-2026-09-09-meic-1"]["trade_nets"] == [29.0, -6.0]
-    assert out["groups"]["advised:control"]["trade_nets"] == [19.0]
+    assert set(out["groups"]) == {"control", "advised:control"}
+    assert out["groups"]["advised:control"]["trade_nets"] == [19.0, 29.0, -6.0, 6.0]
+    assert out["groups"]["control"]["trade_nets"] == [9.0]
 
 
 def test_a_ledger_without_the_column_reads_with_no_experiment(meic_db):

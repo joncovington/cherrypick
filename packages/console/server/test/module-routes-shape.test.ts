@@ -38,7 +38,6 @@ beforeAll(async () => {
       reviewDir: "",
       manageDir: "",
       overviewDir: "",
-      advisorDir: "",
       meicRiskConfig: "",
       fliesConfig: "",
       pmccConfigCandidates: [],

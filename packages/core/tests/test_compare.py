@@ -58,22 +58,9 @@ def flies_db(tmp_path):
 
 
 @pytest.fixture
-def advisor_db(tmp_path):
-    path = tmp_path / "advisor.db"
-    conn = sqlite3.connect(path)
-    conn.execute(
-        "CREATE TABLE experiments (id TEXT, module TEXT, base_profile TEXT, name TEXT, status TEXT, tag TEXT)"
-    )
-    conn.executemany(
-        "INSERT INTO experiments VALUES (?, ?, ?, ?, ?, ?)",
-        [
-            ("exp-1", "flies", "control", "try-it", "active", "advised:try-it"),
-            ("exp-2", "earnings", "strat_test", "fly-early", "active", "advised:fly-early"),
-        ],
-    )
-    conn.commit()
-    conn.close()
-    return path
+def registry():
+    """The arms flies' config names now: `advised:try-it` is a past advisor book, so history."""
+    return frozenset({"control", "gate", "late"})
 
 
 def _arm(doc, module, arm):
@@ -81,9 +68,9 @@ def _arm(doc, module, arm):
     return next(a for a in m["arms"] if a["arm"] == arm)
 
 
-def _doc(flies_db, advisor_db, scope="era", session="2026-10-12"):
+def _doc(flies_db, registry, scope="era", session="2026-10-12"):
     return compare.compare(
-        ["flies"], session=session, scope=scope, db_paths={"flies": flies_db}, advisor_db=advisor_db
+        ["flies"], session=session, scope=scope, db_paths={"flies": flies_db}, registries={"flies": registry}
     )
 
 
@@ -94,8 +81,8 @@ def test_every_ledger_schema_is_compared():
 
 
 # --------------------------------------------------------------------------- the window
-def test_era_starts_at_the_latest_book_wide_break_and_ignores_damage_and_future_breaks(flies_db, advisor_db):
-    doc = _doc(flies_db, advisor_db)
+def test_era_starts_at_the_latest_book_wide_break_and_ignores_damage_and_future_breaks(flies_db, registry):
+    doc = _doc(flies_db, registry)
     m = doc["modules"][0]
     assert m["status"] == "ok"
     assert m["era"]["start"] == "2026-10-05"
@@ -107,27 +94,27 @@ def test_era_starts_at_the_latest_book_wide_break_and_ignores_damage_and_future_
     assert control["start"] == "2026-10-05" and control["start_reason"] == "era"
 
 
-def test_an_arm_added_later_starts_at_its_own_break(flies_db, advisor_db):
-    late = _arm(_doc(flies_db, advisor_db), "flies", "late")
+def test_an_arm_added_later_starts_at_its_own_break(flies_db, registry):
+    late = _arm(_doc(flies_db, registry), "flies", "late")
     assert late["start"] == "2026-10-07" and late["start_reason"] == "arm_added"
     assert late["first"] == "2026-10-07" and late["trades"] == 3  # its 10-06 row is before it
 
 
-def test_scope_all_reads_every_closed_row(flies_db, advisor_db):
-    doc = _doc(flies_db, advisor_db, scope="all")
+def test_scope_all_reads_every_closed_row(flies_db, registry):
+    doc = _doc(flies_db, registry, scope="all")
     assert _arm(doc, "flies", "control")["trades"] == 11
     assert _arm(doc, "flies", "late")["trades"] == 4
     assert _arm(doc, "flies", "control")["start"] is None
 
 
-def test_a_session_after_the_as_of_date_is_not_read(flies_db, advisor_db):
-    doc = _doc(flies_db, advisor_db, session="2026-10-06")
+def test_a_session_after_the_as_of_date_is_not_read(flies_db, registry):
+    doc = _doc(flies_db, registry, session="2026-10-06")
     assert _arm(doc, "flies", "control")["last"] == "2026-10-06"
 
 
 # --------------------------------------------------------------------------- the reading
-def test_money_rows_add_up_and_drawdown_is_per_session(flies_db, advisor_db):
-    control = _arm(_doc(flies_db, advisor_db), "flies", "control")
+def test_money_rows_add_up_and_drawdown_is_per_session(flies_db, registry):
+    control = _arm(_doc(flies_db, registry), "flies", "control")
     assert control["gross"] - control["costs"] == pytest.approx(control["net"])
     assert control["net"] == pytest.approx(5 * (100 - 20 - 8))
     assert control["session_nets"][0] == ["2026-10-05", 72.0]
@@ -136,8 +123,8 @@ def test_money_rows_add_up_and_drawdown_is_per_session(flies_db, advisor_db):
     assert control["session_net_ci"] == [72.0, 72.0] and control["session_net_ci_excludes_zero"] is True
 
 
-def test_gate_is_paired_on_common_sessions_and_the_blocked_day_is_counted(flies_db, advisor_db):
-    gate = _arm(_doc(flies_db, advisor_db), "flies", "gate")
+def test_gate_is_paired_on_common_sessions_and_the_blocked_day_is_counted(flies_db, registry):
+    gate = _arm(_doc(flies_db, registry), "flies", "gate")
     vs = gate["vs_control"]
     assert gate["control"] == "control"
     assert vs["sessions"] == 4 and vs["control_only_sessions"] == 1 and vs["arm_only_sessions"] == 0
@@ -147,32 +134,53 @@ def test_gate_is_paired_on_common_sessions_and_the_blocked_day_is_counted(flies_
     assert vs["paired_on"] == "session"
 
 
-def test_an_advised_book_pairs_with_its_experiments_base(flies_db, advisor_db):
-    adv = _arm(_doc(flies_db, advisor_db), "flies", "advised:try-it")
-    assert adv["control"] == "control" and adv["experiment_id"] == "exp-1" and adv["advised"] is True
-    assert adv["vs_control"]["sessions"] == 2  # its own window, not control's whole era
-    assert adv["vs_control"]["first"] == "2026-10-08"
+def test_an_arm_outside_the_registry_is_history_read_alone_and_last(flies_db, registry):
+    doc = _doc(flies_db, registry)
+    past = _arm(doc, "flies", "advised:try-it")
+    assert past["history"] is True and past["control"] is None and past["vs_control"] is None
+    assert past["trades"] == 2  # its own reading stands
+    assert [a["arm"] for a in doc["modules"][0]["arms"]][-1] == "advised:try-it"
+    assert _arm(doc, "flies", "gate")["history"] is False
+    # A registry arm's own reading and pair do not move with it.
+    without = _doc(flies_db, frozenset({"control", "gate", "late", "advised:try-it"}))
+    for arm in ("control", "gate", "late"):
+        assert _arm(doc, "flies", arm) == _arm(without, "flies", arm)
 
 
-def test_a_control_has_no_pair(flies_db, advisor_db):
-    assert _arm(_doc(flies_db, advisor_db), "flies", "control")["vs_control"] is None
+def test_no_registry_makes_nothing_history(flies_db):
+    doc = _doc(flies_db, None)
+    assert not any(a["history"] for a in doc["modules"][0]["arms"])
+    assert _arm(doc, "flies", "gate")["control"] == "control"
+
+
+def test_a_control_has_no_pair(flies_db, registry):
+    assert _arm(_doc(flies_db, registry), "flies", "control")["vs_control"] is None
 
 
 # --------------------------------------------------------------------------- controls
 def test_control_resolution_rules():
-    exps = {("earnings", "advised:fly-early"): {"base_profile": "strat_test"}}
-    arms = ["control", "path", "friday:control", "friday:path", "strat_test:iron_fly", "advised:x"]
-    assert compare.control_for("calendars", "path", arms, {}) == "control"
-    assert compare.control_for("calendars", "friday:path", arms, {}) == "friday:control"
-    assert compare.control_for("calendars", "control", arms, {}) is None
-    assert compare.control_for("calendars", "friday:control", arms, {}) is None
-    assert compare.control_for("flies", "advised:x", arms, {}) is None  # no experiment, no `x` book
-    assert compare.control_for("flies", "advised:control", arms, {}) == "control"  # legacy advised:<base>
+    arms = ["control", "path", "friday:control", "friday:path", "strat_test:iron_fly"]
+    assert compare.control_for("calendars", "path", arms) == "control"
+    assert compare.control_for("calendars", "friday:path", arms) == "friday:control"
+    assert compare.control_for("calendars", "control", arms) is None
+    assert compare.control_for("calendars", "friday:control", arms) is None
     earnings = ["strat_test:iron_fly", "strat_test:iron_condor", "advised:fly-early:iron_fly"]
-    assert (
-        compare.control_for("earnings", "advised:fly-early:iron_fly", earnings, exps) == "strat_test:iron_fly"
-    )
-    assert compare.control_for("earnings", "strat_test:iron_fly", earnings, exps) is None
+    assert compare.control_for("earnings", "strat_test:iron_fly", earnings) is None
+    assert compare.control_for("earnings", "advised:fly-early:iron_fly", earnings) is None
+
+
+def test_history_is_never_paired_with_a_registry_arm_either_way():
+    # A past book's own prefix rule would find `advised:control`; history pairs with nothing.
+    arms = ["control", "path", "advised:control", "advised:late"]
+    reg = frozenset({"control", "path"})
+    assert compare.control_for("flies", "advised:late", arms, reg) is None
+    assert compare.control_for("flies", "advised:control", arms, reg) is None
+    # An arm deleted from the config (pmcc's `roll`) would find `control` by the plain rule; it is history.
+    assert compare.control_for("pmcc", "roll", ["control", "roll"], frozenset({"control"})) is None
+    assert compare.control_for("pmcc", "roll", ["control", "roll"]) == "control"  # no registry: as before
+    # A registry arm whose control was deleted from the config pairs with nothing either.
+    assert compare.control_for("flies", "path", arms, frozenset({"path"})) is None
+    assert compare.control_for("flies", "path", arms, reg) == "control"
 
 
 # --------------------------------------------------------------------------- key/value journals
@@ -284,8 +292,8 @@ def test_per_dollar_of_risk_separates_what_per_entry_cannot(tmp_path):
     assert narrow["vs_control"]["per_100_risk"]["mean_diff"] == 2.0
 
 
-def test_no_recorded_capital_is_no_risk_figure_never_zero(flies_db, advisor_db):
-    gate = _arm(_doc(flies_db, advisor_db), "flies", "gate")
+def test_no_recorded_capital_is_no_risk_figure_never_zero(flies_db, registry):
+    gate = _arm(_doc(flies_db, registry), "flies", "gate")
     assert gate["capital"] is None and gate["capital_known_trades"] == 0 and gate["net_per_100_risk"] is None
     assert gate["vs_control"]["per_100_risk"] is None
     assert gate["vs_control"]["per_entry"]["sessions"] == gate["vs_control"]["sessions"]
@@ -321,17 +329,24 @@ def test_absent_ledger_is_reported_not_raised(tmp_path):
     assert m["status"] == "absent" and m["arms"] == []
 
 
-def test_cli_json_round_trips(flies_db, advisor_db, monkeypatch, capsys):
+def test_cli_json_round_trips(flies_db, registry, monkeypatch, capsys):
     real = compare.compare
+    asked = []
+    # The CLI resolves each module's registry; a test never reads this machine's config.
+    monkeypatch.setattr(
+        cli._registry, "registries", lambda modules: asked.append(list(modules)) or {"flies": registry}
+    )
     monkeypatch.setattr(
         compare,
         "compare",
-        lambda modules, **kw: real(["flies"], db_paths={"flies": flies_db}, advisor_db=advisor_db, **kw),
+        lambda modules, **kw: real(["flies"], db_paths={"flies": flies_db}, **kw),
     )
-    assert cli.main(["--json", "--session", "2026-10-12"]) == 0
+    assert cli.main(["--json", "--session", "2026-10-12", "--module", "flies"]) == 0
     doc = json.loads(capsys.readouterr().out)
     assert doc["ok"] is True and doc["scope"] == "era" and doc["schema"] == compare.SCHEMA_VERSION
-    assert {a["arm"] for a in doc["modules"][0]["arms"]} == {"control", "gate", "late", "advised:try-it"}
+    assert asked == [["flies"]]
+    arms = {a["arm"]: a["history"] for a in doc["modules"][0]["arms"]}
+    assert arms == {"control": False, "gate": False, "late": False, "advised:try-it": True}
 
 
 def test_cli_reports_a_failure_as_json(monkeypatch, capsys):

@@ -6,7 +6,7 @@ import Database from "better-sqlite3";
 import Fastify, { type FastifyInstance } from "fastify";
 import type { ConsoleConfig } from "../src/config.js";
 import { closePooledDbs } from "../src/readers/db.js";
-import { armMeta, isBookModule, readBookGuide } from "../src/readers/experimentGuide.js";
+import { armMeta, HISTORY_SUMMARY, isBookModule, readBookGuide } from "../src/readers/experimentGuide.js";
 
 /**
  * The arm guide for the book modules (2026-10-27, docs/history/progress-queue-arms-plan.md (tag archive/docs-2026-11) phase 3): the same
@@ -66,7 +66,6 @@ beforeAll(() => {
     paths: {
       cherrypick: tmp,
       curveDir: dir,
-      advisorDir: path.join(tmp, "advisor"),
       fliesConfig: path.join(tmp, "config", "flies.json"),
       meicRiskConfig: path.join(tmp, "config", "meic.risk.json"),
     },
@@ -113,7 +112,7 @@ describe("a book module's arm guide", () => {
   });
 
   it("lists an arm the ledger has but the config lost", () => {
-    expect(arm("gone")).toMatchObject({ removed: true, positions: 1, summary: null });
+    expect(arm("gone")).toMatchObject({ removed: true, positions: 1, summary: HISTORY_SUMMARY });
   });
 
   it("reads the newer one-setting-a-row measurement breaks", () => {

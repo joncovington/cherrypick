@@ -40,7 +40,6 @@ function fakeConfig(pmccDir: string): ConsoleConfig {
       overviewDir: "",
       reviewDir: "",
       manageDir: "",
-      advisorDir: "",
       streamerDir: "",
     },
   } as unknown as ConsoleConfig;

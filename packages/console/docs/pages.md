@@ -586,9 +586,8 @@ current session run and the slippage breakeven. Read from and peak risk sit in t
 the open arm's line. The two reads stay separate: `core.compare`'s scope and the risk reading's window
 differ wherever an arm's era break and its module's era are not the same, so the risk columns never
 repeat a net, sessions or drawdown
-beside the row's own. `pages/Compare/joinRisk.ts` finds an arm's row: its own tag, or the one
-`<arm>@<experiment>` group that names the experiment compare pairs it with (`core.analysis` splits an
-advised arm by experiment); a split it cannot pin is a dash, never a guess. A module whose risk read
+beside the row's own. `pages/Compare/joinRisk.ts` finds an arm's row by its tag, which is the arm
+alone (`core.analysis` groups by arm); no row, or more than one, is a dash, never a guess. A module whose risk read
 fails is named in its section, and a failed risk read leaves the comparison standing. Fields are
 PICKED from each module's reading (`riskRow`), never computed; each module read is the one its
 analysis tab memoises. The analysis reads are ASYNC (`services/moduleCli.ts::spawnModuleCliAsync`,
@@ -657,8 +656,10 @@ the intervals, paired differences, t bounds, sign tests and projections are `cor
 
 - Field names stay the bridge's snake_case, verbatim (`shared/src/types/compare.ts`). A schema other than
   1 is refused, never half-rendered; every failure is `{ok: false, error}`, never an empty table.
-- Memoised on every module's paper ledger, the advisor's store (core's compare names a past advised
-  book's base from it) and the New York session (a break
+- An arm the module's config does not hold (a past advisor book, an arm deleted from the config) is
+  history (`core.registry`): marked `history` beside its name, read on its own, with no control.
+- Memoised on every module's paper ledger, each module's registry file (an arm added or deleted moves
+  what is history) and the New York session (a break
   dated ahead binds from its own date). A bad `scope` is a 400 and never runs the bridge.
 - **No verdicts.** Tone comes only from a number's sign; interval ends, the t bound, the sign-test p
   and the projections are never toned, and a test fails on any verdict-like class. A null is an em
@@ -1436,10 +1437,10 @@ the bridge passes `--module`, never the file). Bridged, never mirrored.
 
 The advisor's experiment loop is retired. Each experiment wrote its own paper book, `advised:<experiment
 name>` (earnings `advised:<name>:<strategy>`; older rows the legacy `advised:<base>`), and those rows stay
-in the ledgers as history. No surface pairs them with a base or calls one running: the arm guide lists
-each as a book the config does not hold (`readers/experimentGuide.ts`, `isAdvisedTag`), earnings'
-per-strategy figures leave the twins out, and a module's `changes` tab shows whatever `core.changes`
-still reports for them.
+in the ledgers as history, read as any arm the config does not hold is (`core.registry`): Compare
+marks it `history` and pairs it with nothing, the arm guide gives it the one summary every such arm
+gets (`readers/experimentGuide.ts`, `HISTORY_SUMMARY`), earnings' per-strategy figures keep only the
+books its config names, and a module's `changes` tab lists no row for it.
 
 ## Book-review read surfaces
 
