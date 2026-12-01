@@ -24,7 +24,7 @@ the inputs are licensed.
 Fewer than 50 paired trades, or more than 5% of entries without an exit mark in either arm, is no
 verdict. The holdout (entries after 2021-12-31) is refused without --allow-holdout, and the
 declaration reads it only after a design pass, so with it a run is refused too unless the design
-window's result names a pass (`study.holdout.refusal`).
+window's result passes every arm (`study.holdout.refusal`).
 """
 
 from __future__ import annotations

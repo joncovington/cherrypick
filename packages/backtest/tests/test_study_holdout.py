@@ -21,18 +21,21 @@ def _write(tmp_path, **doc):
     "doc",
     [
         {"verdict": "pass"},
-        {"verdict": {"a": "fail", "b": "PASS"}},
+        {"verdict": {"a": "pass", "b": "PASS"}},
         {"verdict": {"a": {"verdict": "pass"}}},
-        {"verdicts": {"a": "fail", "b": "pass"}},
+        {"verdicts": {"a": "pass", "b": "pass"}},
     ],
 )
-def test_a_design_pass_in_any_shape_opens_the_holdout(tmp_path, doc):
+def test_every_arm_passing_in_any_shape_opens_the_holdout(tmp_path, doc):
     assert holdout.refusal(_write(tmp_path, **doc), DESIGN) is None
 
 
 @pytest.mark.parametrize(
     "doc, why",
     [
+        # One arm's pass would show the failed arms' holdout, since the run writes every arm.
+        ({"verdicts": {"a": "fail", "b": "pass"}}, "only some arms passed"),
+        ({"verdict": {"a": {"verdict": "pass"}, "b": {"verdict": "no verdict"}}}, "only some arms passed"),
         ({"verdict": "fail"}, "did not pass"),
         ({"verdict": "no verdict"}, "did not pass"),
         ({"verdicts": {"a": "fail", "b": "no verdict"}}, "did not pass"),

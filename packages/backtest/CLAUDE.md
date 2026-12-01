@@ -63,8 +63,9 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   (`tools/mark_holdout_seen.py`): its holdout is spent, and the Report tab shows its design rows only.
 - **A run into the holdout needs a design pass on record** where the declaration reads the holdout
   only after one. A flag alone (`--allow-holdout`) is not enough: the script reads its own design
-  result through `study.holdout.refusal`, which refuses a missing file, another window, or no
-  passing verdict. Items 59, 62, 63, 64 and 74 are gated this way; the others with the flag have
+  result through `study.holdout.refusal`, which refuses a missing file, another window, or any arm
+  that did not pass (the holdout run writes every arm, so one arm's pass would show the others').
+  Items 59, 62, 63, 64 and 74 are gated this way; the others with the flag have
   read their holdout already, each at the user's recorded ask or by its declaration. A read the
   declaration does not allow is a reviewed change to the script, never a flag. The runner's own
   `--spend-holdout` (once per spec) does not check for a design pass.

@@ -24,7 +24,7 @@ never into the repo: the inputs are licensed.
   trail's high and low from 09:30. Signal +1 when spot is below it, -1 above; the outcome is the
   signal times (close - 13:45 spot), in index points. A pass needs a positive mean with t above 2 in
   both design halves, then the holdout. A run past the design end needs --allow-holdout and a design
-  result that names a pass (`study.holdout.refusal`).
+  result that passes (`study.holdout.refusal`).
 """
 
 from __future__ import annotations

@@ -30,7 +30,7 @@ priced exit is skipped and counted.
 the window positive, and the mean still positive at 1.5x costs. Fewer than 50 trades in a window,
 or more than 5% of its entries skipped for want of an exit mark, is no verdict. The holdout (entries
 after 2021-12-31) is refused without --allow-holdout, and the declaration reads it only after a
-design pass, so with it a run is refused too unless the design window's result names a pass
+design pass, so with it a run is refused too unless the design window's result passes every arm
 (`study.holdout.refusal`).
 """
 

@@ -39,7 +39,7 @@ and the raw return on capital still positive at 1.5x costs. The fifth test is D'
 less C's, per cycle, over names that entered both: does calendarizing pay for its extra capital?
 Fewer than 50 cycles, or more than 5% of entries without an exit mark, is no verdict. The holdout
 (entries after 2021-12-31) is refused without --allow-holdout, and with it unless the design
-window's result names a pass (`study.holdout.refusal`).
+window's result passes every arm (`study.holdout.refusal`).
 """
 
 from __future__ import annotations

@@ -40,7 +40,7 @@ net return on capital > 0 with its stationary-bootstrap one-sided 95% lower boun
 on capital > 0 with its lower bound > 0 and Holm at 5% across the four arms; excess positive in both
 time-halves; net and excess still positive at 1.5x costs. Fewer than 50 cycles, or more than 5% of
 entries without an exit mark, is no verdict. The holdout (entries after 2021-12-31) is refused
-without --allow-holdout, and with it unless the design window's result names a pass
+without --allow-holdout, and with it unless the design window's result passes every arm
 (`study.holdout.refusal`).
 
 Reported, never judged: the put spread alone and the call side alone per dollar of their own capital;
