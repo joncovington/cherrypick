@@ -80,7 +80,8 @@ async function spawnCallerAsync(
   return shape(await spawnModuleCliAsync(argvFor(dbPath, schema, start, end, era), UNAVAILABLE), schema);
 }
 
-function shape(res: SpawnedJson, schema: string): ModuleMetricsResult {
+/** The CLI's answer as the page reads it. Exported for its tests. */
+export function shape(res: SpawnedJson, schema: string): ModuleMetricsResult {
   if (!res.ok || res.json === null) return { ok: false, metrics: null, error: res.error };
   // The CLI itself reports {"ok": false, "error": ...} for an unknown schema or an unreadable db
   // (never a traceback across the subprocess boundary) -- surface that the same way a spawn
@@ -96,6 +97,7 @@ function shape(res: SpawnedJson, schema: string): ModuleMetricsResult {
       n_records: typeof res.json["n_records"] === "number" ? (res.json["n_records"] as number) : 0,
       groups: (res.json["groups"] ?? {}) as Record<string, ModuleMetricsGroup>,
       money: (res.json["money"] ?? null) as GroupMoney | null,
+      ...(res.json["regime"] ? { regime: res.json["regime"] as SessionRegime } : {}),
     },
     error: null,
   };
