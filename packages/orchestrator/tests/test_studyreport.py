@@ -244,3 +244,42 @@ def test_an_arms_scorecard_rides_through_on_its_row():
     assert "scorecard" not in rows["c"], "another shape is left out, never guessed at"
     # The scorecard's own numbers are never read as the arm's figures.
     assert rows["a"]["mean"] == 2.0 and rows["b"]["n"] == 30
+
+
+def _seen_files():
+    return [
+        {
+            "name": "results.json",
+            "data": {
+                "arms": {"a": {"design": {"mean": -5.0, "n": 50}, "holdout": {"mean": 9.0, "n": 20}}},
+                "reported": {"a": {"mean": 3.0, "n": 70}},
+                "verdict": {"a": "fail"},
+            },
+        },
+        {"name": "holdout.json", "data": {"verdict": {"a": "pass"}}},
+    ]
+
+
+def test_a_study_whose_holdout_was_seen_shows_its_design_rows_only_and_says_why():
+    row = {"title": "t", "queue": {"tasks": []}, "holdout_seen": {"on": "2026-11-30", "why": "reported"}}
+    rep = sr.report(row, _seen_files())
+    assert {r["window"] for r in rep["arms"]} == {"design"}, "no holdout row, no whole-sample row"
+    assert rep["windows"] == ["design"]
+    assert all(v["file"] != "holdout.json" for v in rep["verdicts"]), "nor a holdout file's word"
+    assert rep["reading"][0]["kind"] == "holdout_seen"
+    assert not any("holdout" in p["text"].lower() and "9" in p["text"] for p in rep["reading"])
+
+
+def test_a_marked_study_with_only_whole_sample_figures_charts_nothing_and_says_so():
+    # A whole-sample figure blends the holdout in, so it goes too; the reading says why the tab is empty.
+    row = {"title": "t", "queue": {"tasks": []}, "holdout_seen": {"on": "2026-11-30", "why": "reported"}}
+    rep = sr.report(row, [{"name": "results.json", "data": {"reported": {"a": {"mean": 3.0, "n": 70}}}}])
+    assert rep["arms"] == [] and rep["windows"] == []
+    assert "nothing is charted" in rep["reading"][0]["text"]
+
+
+def test_an_unmarked_study_still_shows_its_holdout():
+    rep = sr.report({"title": "t", "queue": {"tasks": []}}, _seen_files())
+    assert {r["window"] for r in rep["arms"]} == {"design", "holdout", "whole"}
+    assert any(v["file"] == "holdout.json" for v in rep["verdicts"])
+    assert all(p["kind"] != "holdout_seen" for p in rep["reading"])
