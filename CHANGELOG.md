@@ -13,6 +13,13 @@ beyond the latest release.
 
 ### What's new
 
+- **An arm's performance shows how it is holding up and where it loses.** Its page, or the module's
+  performance tab once an arm is picked, adds three cards. One is the 20-session rolling mean and
+  Sharpe per session, restarting at each era start with one line per era. One is the cumulative net
+  over the market's trend each session, with net per session under each trend. The third is the
+  session nets with the sessions the CVaR averages shaded (report-only). Under the MAE/MFE card, a
+  new card plots each position's worst open loss against its net, with the MAE quarters, and says
+  how many positions had no matching trade. Every figure is computed in `core.metrics`.
 - **A study that spends the holdout through the backtest runner must hand it only the arms whose
   design passed.** The runner spends the holdout once per spec but has no verdict of its own. The
   study kit's `holdout_arms.passed` reads a study's design result for those arms, and a test reading
