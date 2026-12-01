@@ -79,11 +79,14 @@ def test_the_rules_are_complete():
 
 
 def test_the_chain_smokes_then_runs_the_design_alone():
-    from cherrypick.orchestrator import studychain
-
     assert [s["step"] for s in m.CHAIN] == ["smoke", "study-design"]
     assert m.CHAIN[0]["args"] == ["study", "--smoke"]
     assert m.CHAIN[1]["args"] == ["study", "--window", "design"]
+
+
+def test_the_chain_is_one_the_queue_accepts():
+    # The backtest package's CI does not install the orchestrator; the chain is checked where it is.
+    studychain = pytest.importorskip("cherrypick.orchestrator.studychain")
     studychain.check(list(m.CHAIN), "CHAIN")
 
 
