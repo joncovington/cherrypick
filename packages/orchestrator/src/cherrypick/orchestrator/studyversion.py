@@ -295,6 +295,24 @@ def stamp_day(stamped: dict | None) -> str | None:
     return max(days) if days else None
 
 
+#: Each package log as last parsed, by path, with the file's mtime then: one board build reads the
+#: same few logs for every result, so each is parsed once until it changes.
+_PACKAGE_LOGS: dict[Path, tuple[int | None, list[dict]]] = {}
+
+
+def _package_log(path: Path) -> list[dict]:
+    try:
+        mtime: int | None = path.stat().st_mtime_ns
+    except OSError:
+        mtime = None
+    hit = _PACKAGE_LOGS.get(path)
+    if hit is not None and hit[0] == mtime:
+        return hit[1]
+    log = corrections(path) if mtime is not None else []
+    _PACKAGE_LOGS[path] = (mtime, log)
+    return log
+
+
 def package_corrections(stamped: dict | None, root: Path) -> list[dict]:
     """Each entry of a package log (`package_logs`) the result's stamp depends on, dated after its
     `stamp_day`, oldest first, with the log it is in. Empty for a stamp with no day. A malformed log
@@ -304,7 +322,7 @@ def package_corrections(stamped: dict | None, root: Path) -> list[dict]:
         return []
     out = []
     for log in package_logs((stamped or {}).get("depends") or {}):
-        for e in corrections(Path(root) / log):
+        for e in _package_log(Path(root) / log):
             if e["on"] > day:
                 out.append({"log": log, **{k: e[k] for k in ("on", "what", "before_read")}})
     return sorted(out, key=lambda e: (e["on"], e["log"]))

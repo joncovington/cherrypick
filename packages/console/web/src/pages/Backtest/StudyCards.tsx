@@ -111,7 +111,9 @@ export function Verdicts({ row }: { row: StudyRow }) {
  * file predates it, so its verdict is not the current replay's. Each correction it predates is listed.
  */
 export function VersionNote({ v }: { v: StudyVersion }) {
-  if (v.error) return <span className="pnl-neg"> replay log unreadable: {v.error}</span>;
+  // An unreadable log is named, and a result stale for another reason still says why.
+  const err = v.error ? <span className="pnl-neg"> replay log unreadable: {v.error}</span> : null;
+  if (err && !v.stale) return err;
   if (!v.stale) {
     return v.version !== null ? <span className="muted"> · replay v{v.version}</span> : null;
   }
@@ -122,6 +124,7 @@ export function VersionNote({ v }: { v: StudyVersion }) {
     // Stale on a correction logged in a package it rests on, after it was stamped (#1597).
     return (
       <>
+        {err}
         <span className="chip chip-warn"> stale: a correction landed in code it rests on</span>
         <ul className="muted" style={{ margin: "0.25em 0 0", paddingLeft: "1.1em" }}>
           {logged.map((c) => (
@@ -138,6 +141,7 @@ export function VersionNote({ v }: { v: StudyVersion }) {
     // Stale on code, not on a logged correction: a file it ran on has changed since (#1082).
     return (
       <>
+        {err}
         <span className="chip chip-warn"> stale: code it ran on has changed</span>
         <ul className="muted" style={{ margin: "0.25em 0 0", paddingLeft: "1.1em" }}>
           {changed.map((f) => (
@@ -152,6 +156,7 @@ export function VersionNote({ v }: { v: StudyVersion }) {
   }
   return (
     <>
+      {err}
       <span className="chip chip-warn">
         {" "}
         stale: {v.version === null ? "written before stamping" : `replay v${v.version}`}, now v{v.current}
@@ -161,6 +166,12 @@ export function VersionNote({ v }: { v: StudyVersion }) {
           <li key={`${c.on} ${c.what}`}>
             {c.on}: {c.what}
             {c.beforeRead ? "" : " (made after a read)"}
+          </li>
+        ))}
+        {/* A package's corrections since are listed too: rerunning for the first must not hide them. */}
+        {logged.map((c) => (
+          <li key={`${c.package} ${c.on} ${c.what}`}>
+            {c.on}, {c.package}: {c.what}
           </li>
         ))}
       </ul>
