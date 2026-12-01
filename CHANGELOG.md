@@ -161,8 +161,9 @@ beyond the latest release.
   own fetch record, so quotes another study's fetch stored inside a study's dates moved its result
   while the fingerprint stayed put (item 70's reproduce `differs`). It now counts the trading-day
   sessions and quote rows inside each declared path, and says `method: read`. The reproduce step
-  compares a result fingerprinted the older way without its `inputs` and lists it in
-  `older_fingerprint`. Nothing to do.
+  compares a result fingerprinted the older way without that fingerprint, whether it is the whole
+  `inputs` block or one nested per input (`inputs.paths`, `inputs.listing`), still compares the
+  rest of `inputs`, and lists the result in `older_fingerprint`. Nothing to do.
 - **The full set's same-day progress counts only days with a same-day expiry.** The fetch asks only
   for days the underlying lists an expiry that day, but the progress counted every session, so a
   fund with weekly expiries read about a third done when nothing was missing. Every session fetch
