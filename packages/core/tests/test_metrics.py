@@ -520,3 +520,40 @@ def test_slippage_survival_requires_full_coverage():
     rule = {"require_slippage_survival": True}
     partial = qualify_readings({"conservative": _good_reading(slippage_coverage=20)}, rule=rule)
     assert partial["conservative"]["checks"]["slippage_survival"]["pass"] is False
+
+
+def _dated(nets, start=1):
+    return [(f"2026-06-{i + start:02d}", v) for i, v in enumerate(nets)]
+
+
+def test_deflated_sharpe_is_the_psr_for_one_trial_and_falls_as_trials_grow():
+    """The luck hurdle for one try is zero, so one trial's DSR is its PSR; best of many must clear more."""
+    edge = [12.0, -8.0, 15.0, -10.0, 6.0] * 4
+    psr = metrics.probabilistic_sharpe(edge)
+    assert metrics.deflated_sharpe(edge, 1) == pytest.approx(psr, abs=1e-4)
+    one, ten, hundred = (metrics.deflated_sharpe(edge, n) for n in (1, 10, 100))
+    assert one > ten > hundred
+    assert metrics.deflated_sharpe(edge[: metrics.MIN_EFFECTIVE_N - 1], 5) is None
+
+
+def test_with_trials_names_the_arms_and_sessions_read_together():
+    """Every group of one read was run beside the others: the count is the groups, the sessions any of
+    them traded, and each group's DSR is deflated for that many arms."""
+    a = _dated([12.0, -8.0, 15.0, -10.0, 6.0] * 4)
+    b = _dated([3.0, -2.0, 4.0, -3.0, 2.0] * 4, start=5)  # four sessions later: 24 distinct in all
+    c = _dated([1.0, -1.0] * 10)
+    readings = {
+        tag: {"psr": metrics.probabilistic_sharpe([v for _, v in n])}
+        for tag, n in (("a", a), ("b", b), ("c", c))
+    }
+    out = metrics.with_trials(readings, {"a": a, "b": b, "c": c})
+    assert set(out) == {"a", "b", "c"}
+    for r in out.values():
+        assert r["trials"] == {"arms": 3, "sessions": 24}
+    # Read alone, the same arm is deflated for nothing.
+    alone = metrics.with_trials({"a": readings["a"]}, {"a": a})["a"]
+    assert alone["trials"] == {"arms": 1, "sessions": 20}
+    assert alone["dsr"] == pytest.approx(readings["a"]["psr"], abs=1e-4)
+    assert out["a"]["dsr"] < alone["dsr"]
+    # Every other figure is the reading's own.
+    assert out["a"]["psr"] == readings["a"]["psr"]

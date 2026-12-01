@@ -97,3 +97,15 @@ def test_missing_db_reported_not_fatal(tmp_path):
     assert out["ok"] is True
     assert out["modules"]["meic"]["ok"] is False
     assert "not found" in out["modules"]["meic"]["reason"]
+
+
+def test_each_reading_says_how_many_arms_it_was_read_among(tmp_path):
+    """#996: a reading picked from several concurrent arms carries the count and its deflated Sharpe."""
+    _rows_to_db(tmp_path, _winning_rows("experimental", 20) + _winning_rows("conservative", 20))
+    cfg = _cfg(tmp_path, {"rule": {"min_days": 14}})
+    profiles = calibrate.run(cfg)["modules"]["meic"]["profiles"]
+    for tag in ("experimental", "conservative"):
+        reading = profiles[tag]["reading"]
+        assert reading["trials"]["arms"] == 2
+        assert reading["trials"]["sessions"] >= reading["sessions"]
+        assert "dsr" in reading

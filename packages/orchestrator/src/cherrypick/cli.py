@@ -70,7 +70,7 @@ Subcommands:
                        hidden-input tool) and select the live-trading account. Never trades.
   account              List (--module), set (--set <last4|index>), or clear (--clear) a module's
                        designated live-trading account. Masked; never trades.
-  calibrate            Per-profile paper calibration readings + advisory promotion recommendations.
+  calibrate            Per-arm paper calibration readings and their qualification checks; judges no arm.
   run-earnings-entry   Run EarningsAgent's paper entry now (invoked by its daily task).
   run-earnings-exit    Run EarningsAgent's paper exit now (invoked by its daily task).
   ensure-dolt          Start any module's declared Dolt server if down (invoked by its keep-alive task).

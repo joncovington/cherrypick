@@ -23,6 +23,7 @@ import random
 import statistics
 from collections.abc import Sequence
 
+from cherrypick.core import metrics as core_metrics
 from cherrypick.core import stats as core_stats
 
 EULER_GAMMA = 0.5772156649015329
@@ -65,29 +66,14 @@ def psr(values: Sequence[float], benchmark: float = 0.0) -> float | None:
 
 
 def expected_max_sharpe(trials: int, sharpe_variance: float) -> float:
-    """The Sharpe the best of `trials` tries reaches by luck, given the variance of Sharpe across them."""
-    if trials <= 1 or sharpe_variance <= 0:
-        return 0.0
-    sd = math.sqrt(sharpe_variance)
-    return sd * (
-        (1 - EULER_GAMMA) * _N.inv_cdf(1 - 1.0 / trials)
-        + EULER_GAMMA * _N.inv_cdf(1 - 1.0 / (trials * math.e))
-    )
+    """The Sharpe the best of `trials` tries reaches by luck (`core.metrics.expected_max_sharpe`)."""
+    return core_metrics.expected_max_sharpe(trials, sharpe_variance)
 
 
 def dsr(values: Sequence[float], trials: int, trial_sharpes: Sequence[float] | None = None) -> float | None:
-    """PSR against the luck hurdle for `trials`. The variance of Sharpe across trials comes from the
-    trials' own per-session Sharpes when two or more are known, otherwise from this series' own
-    sampling variance, (1 + SR^2/2) / (n - 1), the null's spread."""
-    m = moments(values)
-    if m is None:
-        return None
-    known = [s for s in (trial_sharpes or []) if s is not None]
-    if len(known) >= 2:
-        var = statistics.variance(known)
-    else:
-        var = (1 + m["sharpe"] ** 2 / 2) / (m["n"] - 1)
-    return _psr_from(m, expected_max_sharpe(max(int(trials), 1), var))
+    """PSR against the luck hurdle for `trials`: `core.metrics.deflated_sharpe`, from two values up as
+    the study statistics always read it."""
+    return core_metrics.deflated_sharpe(values, trials, trial_sharpes, min_n=2)
 
 
 def min_track_record(

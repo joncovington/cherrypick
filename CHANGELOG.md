@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### What's new
 
+- **A reading says how many arms it was picked from.** The performance tiles' P(sharpe > 0) now reads
+  "picked from 10 arms over 18 sessions" beneath it, with the same chance deflated for picking the best
+  of that many (the deflated Sharpe ratio). `calibrate` carries both. The backtest's study statistics
+  read the same deflated Sharpe, unchanged. Nothing to do.
 - **Puts & calls shows skate's strike under the names skate measured.** Each row the same session's
   skate run has a strike for gets one line: the strike on its best expiry, the bid a day, how often
   past days stayed clear of it against the implied rate, passes or soft miss, both sides, and a link
