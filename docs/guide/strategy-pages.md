@@ -65,7 +65,7 @@ Each MEIC arm has its own page, `/meic/arm/<name>`, reached from its name in the
 
 ## Earnings (`/earnings`)
 
-Defined-risk trades around earnings announcements, **paper-only from v0.12.0**: it places no order. Tabs: `summary` ("today"), `positions`, `history`, `decisions`, `screening`, `strategies`, `performance`, `costs`, `changes` and `guide` ("help"). `performance` reads each strategy per trade, and `costs` lays out each one's gross, fees, settlement, slippage and net so the rows add up. `screening` shows the upcoming earnings scan with a tier on each name, the reasons names were rejected, and entry reviews. `strategies` compares the structures against each other, net of costs. It needs the local Dolt market data to be set up.
+Defined-risk trades around earnings announcements, **paper-only from v0.12.0**: it places no order. Tabs: `summary` ("today"), `positions`, `history`, `decisions`, `screening`, `strategies`, `performance`, `analysis`, `costs`, `changes` and `guide` ("help"). `performance` reads each strategy per trade, `analysis` is the suite's strategy analysis for one strategy at a time, and `costs` lays out each one's gross, fees, settlement, slippage and net so the rows add up. `screening` shows the upcoming earnings scan with a tier on each name, the reasons names were rejected, and entry reviews. `strategies` compares the structures against each other, net of costs. It needs the local Dolt market data to be set up.
 
 ## Calendars (`/calendars`)
 

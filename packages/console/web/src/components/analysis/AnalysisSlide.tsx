@@ -529,7 +529,8 @@ const BREAKDOWN_HELP: CardHelpContent = {
       </HelpWarn>
       <HelpSection title="Unknown and unmeasured">
         <p>
-          A release day the calendar cannot vouch for reads &quot;unknown&quot;, never &quot;none&quot;. An entry the regime
+          A release day the calendar cannot vouch for reads &quot;unknown&quot;, never &quot;none&quot;: every day before
+          2025-01-01, where the bundled FOMC dates begin, and any year whose release files are not on disk. An entry the regime
           recorder did not cover (before 2026-08-24, or an outage) reads &quot;unmeasured&quot;, never a calm day.
         </p>
       </HelpSection>
