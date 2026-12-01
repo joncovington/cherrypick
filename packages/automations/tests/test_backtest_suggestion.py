@@ -531,3 +531,38 @@ def test_the_reach_follows_what_the_registry_says_each_store_holds(monkeypatch):
     assert {n["source"] for n in short["needs"] if n["field"] == "chain"} == {"vendor-near-spx"}
     claim((10, 28))
     assert enrolment.every_expiry_days("SPX") == 7
+
+
+def test_a_rule_held_past_a_week_needs_the_near_store_as_well_as_the_middle_one(monkeypatch):
+    """A 14/28 held to its near expiry walks down through the near store's days too, so both must
+    cover a window: the near store stopping early ends every window there, and missing, refuses it."""
+    import dataclasses
+
+    out = tuple(
+        dataclasses.replace(s, every_expiry=(8, 28)) if s.name == "vendor-mid-spx" else s for s in src.SOURCES
+    )
+    monkeypatch.setattr(src, "SOURCES", out)
+
+    def held(**ends):
+        doc = {}
+        for name, last in ends.items():
+            span = {"first": "2020-01-02", "last": last, "sessions": src.trading_days("2020-01-02", last)}
+            doc[name] = {"symbols": {"SPX": span}, "store": span}
+        return {"sources": doc}
+
+    arm = _double_calendar(14, 28, exit={"close_before_expiry_min": 85})
+    early = held(**{"vendor-near-spx": "2026-10-30", "vendor-mid-spx": "2026-11-13"})
+    s = enrolment.suggestion(arm, early, TODAY, src.coverage, licensed_ok=True)
+    chain = next(n for n in s["needs"] if n["field"] == "chain")
+    assert s["possible"] is False and chain["nearest"]["source"] == "vendor-near-spx"
+    assert s["windows"] and {w["end"] for w in s["windows"]} == {"2026-10-30"}
+    alone = held(**{"vendor-mid-spx": "2026-11-13"})
+    s = enrolment.suggestion(arm, alone, TODAY, src.coverage, licensed_ok=True)
+    assert s["possible"] is False and s["windows"] == []
+    both = held(**{"vendor-near-spx": "2026-11-13", "vendor-mid-spx": "2026-11-13"})
+    s = enrolment.suggestion(arm, both, TODAY, src.coverage, licensed_ok=True)
+    assert s["possible"] is True and s["window"][1] == "2026-11-13"
+    # A near store a few sessions behind still covers, and the run ends where it stops.
+    behind = held(**{"vendor-near-spx": "2026-11-10", "vendor-mid-spx": "2026-11-13"})
+    s = enrolment.suggestion(arm, behind, TODAY, src.coverage, licensed_ok=True)
+    assert s["possible"] is True and s["window"][1] == "2026-11-10"

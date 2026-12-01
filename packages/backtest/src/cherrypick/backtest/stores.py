@@ -151,9 +151,7 @@ STORES: list[dict[str, str]] = [
             {
                 "file": fullset.mid_store(sym),
                 "holds": f"{sym} monthlies {fullset.MID_DAYS[0]}-{fullset.MID_DAYS[1]} days out and "
-                f"weeklies to {fullset.MID_WEEKLY_DAYS}"
-                + (f", every expiry to {fullset.mid_daily_days(sym)}" if fullset.mid_daily_days(sym) else "")
-                + f", each session at five minutes, from {fullset.START}",
+                f"weeklies to {fullset.MID_WEEKLY_DAYS}, each session at five minutes, from {fullset.START}",
                 "built_by": "packages/backtest/scripts/fetch_full_set.py (its CHAIN, research queue)",
                 "used_by": "any study of the set (monthly premium, calendars)",
             },

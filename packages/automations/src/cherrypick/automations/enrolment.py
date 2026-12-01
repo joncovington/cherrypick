@@ -273,9 +273,8 @@ def replays(need: dict, source: src.Source) -> bool:
     same-day expiry comes from a store in the recorder's schema (`history.StoreHistory`); a later
     expiry at the close from end-of-day chains at the 15:59 tick (`history.DailyChainHistory`), and
     inside the session from the full set's intraday chain stores (`history.IntradayChainHistory`).
-    A need held `within` N days is asked of the store holding every listed expiry N days out: the
-    run reads the symbol's near and middle stores together, which are fetched as one set over the
-    same sessions, so that store's span stands for both. Other fields are read as they are."""
+    A need held `within` N days reads each store claiming every listed expiry from a day out to N
+    (`_parts`), and each of them must cover it (`_every_part`). Other fields are read as they are."""
     if need["field"] not in ("chain", "greeks"):
         return True
     if need.get("expiry") == "0dte":
@@ -283,14 +282,40 @@ def replays(need: dict, source: src.Source) -> bool:
     if need["cadence"] == "1d":
         return source.cadence == "1d"
     if need.get("within"):
-        every = source.every_expiry
-        return bool(every) and every[0] <= need["within"] <= every[1]
+        return source.every_expiry is not None  # which of them, `_parts` says
     return source.probe.where.endswith(INTRADAY_STORES)
 
 
 def _reader(need: dict):
     """`replays` for one need, as `coverage`'s `only`."""
     return lambda source: replays(need, source)
+
+
+def _parts(need: dict) -> list[tuple[int, int]]:
+    """The ranges a need held `within` N days reads: each claimed range starting no later than N (the
+    near store's 1-7, and a middle store's beside it when N is past a week). A position held to its
+    near expiry walks down through every one of them."""
+    return sorted(
+        {s.every_expiry for s in src.SOURCES if s.every_expiry and s.every_expiry[0] <= need["within"]}
+    )
+
+
+def _every_part(ask, need: dict) -> dict:
+    """`ask(only)`, a coverage answer, for each of a held need's `_parts`, as one answer: covered only
+    when every part is, from the farthest part's store, through the earliest any of them reaches and
+    at the thinnest density; not covered, the sources of the parts that fall short."""
+    answers = [ask(lambda s, p=p: replays(need, s) and s.every_expiry == p) for p in _parts(need)]
+    if len(answers) == 1:
+        return answers[0]
+    if not all(a.get("covered") for a in answers):
+        short = [row for a in answers if not a.get("covered") for row in a.get("sources") or []]
+        return {"covered": False, "best": None, "sources": short}
+    rows = [next(r for r in a["sources"] if r.get("source") == a["best"]) for a in answers]
+    far = dict(rows[-1])
+    far["through"] = min((r["through"] for r in rows if r.get("through")), default=far.get("through"))
+    densities = [r["density"] for r in rows if r.get("density") is not None]
+    far["density"] = min(densities) if densities else far.get("density")
+    return {"covered": True, "best": answers[-1]["best"], "sources": [far]}
 
 
 def _far_class(arm: dict) -> str:
@@ -392,9 +417,11 @@ def suggestion(
     for need in needs(arm):
 
         def ask(licensed: bool, need=need) -> dict:
-            return coverage(inventory, need["field"], arm["symbol"], start, end, cadence=need["cadence"],
-                            expiry=asked_expiry(need), licensed=licensed,
-                            only=_reader(need))  # fmt: skip
+            def call(only):
+                return coverage(inventory, need["field"], arm["symbol"], start, end, cadence=need["cadence"],
+                                expiry=asked_expiry(need), licensed=licensed, only=only)  # fmt: skip
+
+            return _every_part(call, need) if need.get("within") else call(_reader(need))
 
         got, licensed, nearest_licensed = ask(False), False, False
         if not got.get("covered") and licensed_ok:
@@ -492,10 +519,20 @@ def _window(arm: dict, inventory: dict, start: str, end: str, coverage, source: 
             need["cadence"] == "1d" or bool(need.get("far")) == bool(run.get("far"))
         )
         only = (lambda s, n=need: s.name == source.name and replays(n, s)) if pinned else _reader(need)
-        got = coverage(inventory, need["field"], arm["symbol"], start, end, cadence=need["cadence"],
-                       expiry=asked_expiry(need), licensed=source.licensed if pinned else False,
-                       only=only, min_density=0.0 if pinned else src.DENSE)  # fmt: skip
-        if not got.get("covered") and not pinned and source.licensed:
+        if need.get("within"):
+            # Every part of the held range must cover the window; the window's own store is one of them.
+            def held(part_only, n=need):
+                return coverage(
+                    inventory, n["field"], arm["symbol"], start, end, cadence=n["cadence"],
+                    expiry=None, licensed=source.licensed, only=part_only, min_density=0.0,
+                )  # fmt: skip
+
+            got = _every_part(held, need)
+        else:
+            got = coverage(inventory, need["field"], arm["symbol"], start, end, cadence=need["cadence"],
+                           expiry=asked_expiry(need), licensed=source.licensed if pinned else False,
+                           only=only, min_density=0.0 if pinned else src.DENSE)  # fmt: skip
+        if not got.get("covered") and not pinned and source.licensed and not need.get("within"):
             got = coverage(inventory, need["field"], arm["symbol"], start, end, cadence=need["cadence"],
                            expiry=asked_expiry(need), licensed=True, only=only)  # fmt: skip
         if not got.get("covered"):
