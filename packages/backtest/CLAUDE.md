@@ -73,8 +73,15 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   that did not pass (the holdout run writes every arm, so one arm's pass would show the others').
   Items 59, 62, 63, 64 and 74 are gated this way; the others with the flag have
   read their holdout already, each at the user's recorded ask or by its declaration. A read the
-  declaration does not allow is a reviewed change to the script, never a flag. The runner's own
-  `--spend-holdout` (once per spec) does not check for a design pass.
+  declaration does not allow is a reviewed change to the script, never a flag.
+- **A study that spends the holdout through the runner hands it only the arms whose design passed.**
+  The runner spends once per spec but holds no verdict, so the script reads its own design result
+  and passes `study.holdout_arms.passed(...)` as the arms (item 40's script does it with its own
+  copy), spending nothing when none passed. `tests/test_holdout_spend_guard.py` reads every script's
+  source and fails on one that passes `spend_holdout` without it; the finished runner studies (21,
+  23, 24, 41 to 44, 50, 68, 72) are listed there, every arm's holdout already spent, so the runner
+  refuses any rerun. `run --spend-holdout` from the command line is a person's own spend and is not
+  gated.
 - **The stores have a committed contract** (`storecontract.py`, `store_contract.json`): each table's
   columns and the spellings its coded columns hold (the chain stores spell a right `CALL`/`PUT`,
   the open-interest store `C`/`P`). CI holds each store's DDL and the kit's readers to it; a study's

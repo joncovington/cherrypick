@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### What's new
 
+- **A study that spends the holdout through the backtest runner must hand it only the arms whose
+  design passed.** The runner spends the holdout once per spec but has no verdict of its own. The
+  study kit's `holdout_arms.passed` reads a study's design result for those arms, and a test reading
+  every study script's source refuses one that spends without it. The finished runner studies are
+  listed there: every arm they name has spent its holdout already, so the runner refuses any rerun.
 - **A study's `--allow-holdout` no longer reads a holdout its design did not earn.** Items 59, 62
   (the fade), 63, 64 and 74 read their holdout only after a design pass, but the flag alone let a run
   past the design window read it. Each now also reads its own design-window result and refuses unless
