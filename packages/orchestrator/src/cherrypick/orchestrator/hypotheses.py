@@ -574,6 +574,8 @@ def board(
     Results are the register's files, then (2026-11-02) the conclusions the study's finished queue
     rows declared that the register does not list yet, marked `source: "queue"` and only when the
     file is there with a verdict word in it and is not a smoke. The register decides the status.
+    A row marked `holdout_seen` has its results' `FIGURE_FIELDS` (notes, grid) set to None: they
+    can carry the holdout its verdict did not read.
     Where the queue disagrees (a declared row with a task running, or a verdict written but not
     recorded) both are shown; the reader never rewrites the register."""
     by_study: dict[str, list[dict]] = {}
@@ -591,6 +593,10 @@ def board(
             # is a result.
             if found["verdicts"] is not None and not found["smoke"]:
                 results.append(found)
+        if r.get("holdout_seen"):
+            # Its notes and grid can hold the holdout its verdict did not read: shown on no surface.
+            for x in results:
+                x.update(dict.fromkeys(FIGURE_FIELDS))
         active = any(q.get("status") in ACTIVE for q in tasks)
         status = r.get("status")
         if status in VERDICTS or status == "retired":

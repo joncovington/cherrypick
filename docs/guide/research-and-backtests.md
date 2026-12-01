@@ -72,7 +72,9 @@ python tools/mark_holdout_seen.py item92 --why "its reported block covers the ho
 ```
 
 A marked study's holdout is spent: a re-test of the idea has no clean holdout. The console's Report tab
-shows a marked study's design window only and says why.
+shows a marked study's design window only and says why; the Studies tab shows its verdict words but
+not its result notes or settings grid, which can carry the holdout too; and `hypotheses --similar`
+names the mark on any look-alike it lists.
 
 Check the register with:
 

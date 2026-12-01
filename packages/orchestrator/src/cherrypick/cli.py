@@ -2399,7 +2399,8 @@ def cmd_hypotheses(cfg, args) -> None:
     if args.similar:
         proposal = json.loads(args.similar)
         out["similar_rejected"] = [
-            {k: r.get(k) for k in ("id", "study", "title", "pointer")}
+            # `holdout_seen`: a look-alike whose holdout is spent, so a re-test has none clean.
+            {k: r.get(k) for k in ("id", "study", "title", "pointer", "holdout_seen")}
             for r in hypotheses.similar(reg, proposal)
         ]
         out["taken"] = hypotheses.taken(proposal, reg)
