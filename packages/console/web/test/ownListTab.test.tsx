@@ -50,6 +50,8 @@ let payload: IncomeListPayload;
 vi.mock("../src/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/api")>()),
   useIncomeList: () => ({ data: payload, isLoading: false, isError: false }),
+  // No skate run: the lens says so in the caption and adds no line (tests/skateLens.test.tsx covers it).
+  useSkate: () => ({ data: undefined, isLoading: false, isError: false }),
 }));
 
 const { OwnListTab, IncomeListsTab, INCOME_LIST_SORTS, applyFilters, incomeHelp } = await import("../src/pages/Screeners/OwnListTab");

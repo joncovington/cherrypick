@@ -1,15 +1,17 @@
 import type { ReactNode } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
-import type { FairValueFields, IncomeList, IncomeListRow } from "@console/shared";
+import type { SkateBand, SkatePayload, FairValueFields, IncomeList, IncomeListRow } from "@console/shared";
+import { SkateNote, SkateOtherBand } from "./SkateLine";
+import { SKATE_BAND_LABEL, sameSessionRun, skateLens } from "./skateRows";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
 import { FilterGroup, FilterSwitch, SortSection, sortRows, useSortChoice, type SortOption } from "../../components/FilterSort";
 import { PremiumSlider, defaultFloor, useMinPremium } from "../../components/PremiumSlider";
 import { Pager, usePage } from "../../components/ScopeBar";
 import { useViewChoice } from "../../components/ViewSwitch";
-import { useIncomeList } from "../../lib/api";
+import { useIncomeList, useSkate } from "../../lib/api";
 import { writePref } from "../../lib/prefs";
 import { TradeCards, dayMonth, type TradeCardModel } from "../Live/TradeCard";
-import { ScreenerCard, ScreenerLayout, SessionSelect, SymbolSearch, Tabs, useParamState } from "./ScreenerParts";
+import { PanelChoice, ScreenerCard, ScreenerLayout, SessionSelect, SymbolSearch, Tabs, useParamState } from "./ScreenerParts";
 import { Section } from "../../components/Section";
 import { GuideLink } from "../../components/GuideLink";
 import { fmtFrac, fmtGrouped } from "../../lib/format";
@@ -262,6 +264,14 @@ export function incomeHelp(list: IncomeList, calls: boolean, dropped: [string, n
         <HelpSection title="Counting what is hidden">
           <p>Each hidden name is counted once, under the first filter it fails, in the order the filters sit: liquid trade, earnings, fit, premium floor.</p>
         </HelpSection>
+        <HelpSection title="The skate line">
+          <p>
+            Under a name the same session's skate run has a strike for: that band's strike on its best expiry, the bid a day, how often past
+            days stayed clear of it against the implied rate, and the run's own markers (passes or soft miss, both sides). It is not a
+            tested edge either, and it changes nothing about the list's trade, filters or order. The Skate tab has the rest: the names the
+            list does not carry, its own filters and the forward record. Choose the band, or turn the line off, under filter &amp; sort.
+          </p>
+        </HelpSection>
         <HelpSection title="Fair value">
           <p>{FAIR_TITLE} A dagger marks a flag from the builder.</p>
         </HelpSection>
@@ -276,6 +286,22 @@ export function incomeHelp(list: IncomeList, calls: boolean, dropped: [string, n
   };
 }
 
+/** Where the skate lines come from, in the caption: the run, or why there are none. */
+export function skateCaption(
+  payload: SkatePayload | undefined,
+  isError: boolean,
+  day: string,
+  counts: { pick: number; none: number },
+): string {
+  // A refetch that failed after a good read keeps that read's lines, so the caption keeps them too.
+  if (payload === undefined) return isError ? "the skate run could not be read" : "reading the skate run…";
+  // The server answers another day's run when the list's session has none: name only this session's.
+  if (payload.status === "unreadable" && payload.day === day) return `the skate run for ${day} would not parse${payload.problem ? ` (${payload.problem})` : ""}`;
+  if (sameSessionRun(payload, day) === null) return `no skate run for ${day}, so no skate lines`;
+  const incomplete = payload.complete === false ? `, incomplete${payload.problem ? ` (${payload.problem})` : ""}` : "";
+  return `skate lines from the ${day} run ${payload.run ?? ""}${incomplete} · ${counts.pick} shown with a skate strike, ${counts.none} measured with none passing`;
+}
+
 export function OwnListTab({ list, tabs }: { list: IncomeList; tabs?: ReactNode }) {
   const { params, set, clear } = useParamState();
   const dayParam = params.get("day");
@@ -287,6 +313,11 @@ export function OwnListTab({ list, tabs }: { list: IncomeList; tabs?: ReactNode 
   const allFit = params.get("fit") === "all";
   const hideLeveraged = params.get("leveraged") === "hide";
   const q = (params.get("q") ?? "").trim().toUpperCase();
+  // The skate line (#994): the band whose pick it shows, fixed by default as on the Skate tab, or off.
+  const skateParam = params.get("skate");
+  const lensBand: SkateBand | null = skateParam === "off" ? null : skateParam === "by-expiry" ? "byExpiry" : "fixed";
+  const skate = useSkate(data?.day ?? null, lensBand !== null && Boolean(data?.day));
+  const skateRun = sameSessionRun(skate.data, data?.day ?? null);
 
   const all = data?.rows ?? [];
   const minPremium = useMinPremium(list, params.get("premium"));
@@ -299,17 +330,23 @@ export function OwnListTab({ list, tabs }: { list: IncomeList; tabs?: ReactNode 
   const { page, setOffset, setLimit } = usePage([list, data?.day, allTrades, allEarnings, allFit, hideLeveraged, minPremium, q, sort.id, sort.reversed], 48);
   const rows = sorted.slice(page.offset, page.offset + page.limit);
   const calls = list === "covered-calls";
+  const lens = lensBand !== null && skateRun !== null ? skateLens(skateRun.rows, calls ? "C" : "P", lensBand) : null;
+  const lensCounts = { pick: 0, none: 0 };
+  for (const r of shown) {
+    const k = lens?.get(r.symbol)?.kind;
+    if (k !== undefined) lensCounts[k] += 1;
+  }
   const farthest = Math.max(0, ...shown.map((r) => Math.abs(r.distanceFraction)));
   const latest = data?.days[0] ?? null;
   const dropped = Object.entries(data?.dropped ?? {});
 
   const sortChanged = sort.id !== "symbol" || sort.reversed;
   const changed =
-    (sortChanged ? 1 : 0) + (allTrades ? 1 : 0) + (allEarnings ? 1 : 0) + (data?.fitBasis && allFit ? 1 : 0) + (minPremium !== defaultFloor(list) ? 1 : 0) + (hideLeveraged ? 1 : 0) + (q !== "" ? 1 : 0);
+    (sortChanged ? 1 : 0) + (allTrades ? 1 : 0) + (allEarnings ? 1 : 0) + (data?.fitBasis && allFit ? 1 : 0) + (minPremium !== defaultFloor(list) ? 1 : 0) + (hideLeveraged ? 1 : 0) + (q !== "" ? 1 : 0) + (lensBand !== "fixed" ? 1 : 0);
   const reset = () => {
     void setSort({ id: "symbol", reversed: false });
     void writePref(`minPremium.${list}`, undefined);
-    clear(["trade", "earnings", "fit", "premium", "leveraged", "q"]);
+    clear(["trade", "earnings", "fit", "premium", "leveraged", "q", "skate"]);
   };
   const sortLabel = INCOME_LIST_SORTS.find((s) => s.id === sort.id)?.label ?? sort.id;
   const hiddenTotal = thin + inTrade + unfit + small + leveraged + unmatched;
@@ -333,6 +370,7 @@ export function OwnListTab({ list, tabs }: { list: IncomeList; tabs?: ReactNode 
               ...(data?.fitBasis && !allFit ? ["fits"] : []),
               minPremium === 0 ? "any premium" : `≥ $${minPremium.toLocaleString()}`,
               ...(hideLeveraged ? ["no leveraged funds"] : []),
+              lensBand === null ? "no skate line" : `skate · ${SKATE_BAND_LABEL[lensBand]}`,
             ],
             note: data?.day
               ? `${shown.length} of ${all.length} names${
@@ -386,6 +424,18 @@ export function OwnListTab({ list, tabs }: { list: IncomeList; tabs?: ReactNode 
                     onChange={(on) => set("leveraged", on ? "hide" : null)}
                   />
                 </FilterGroup>
+                <FilterGroup title="skate line" note="the same session's skate run">
+                  <PanelChoice
+                    label="Skate line"
+                    value={lensBand ?? "off"}
+                    options={[
+                      { id: "off", label: "off", title: "No skate line" },
+                      { id: "fixed", label: SKATE_BAND_LABEL.fixed, title: "The fixed band's strike, as the Skate tab shows by default" },
+                      { id: "byExpiry", label: SKATE_BAND_LABEL.byExpiry, title: "The by-expiry band's strike" },
+                    ]}
+                    onChange={(b) => set("skate", b === "fixed" ? null : b === "off" ? "off" : "by-expiry")}
+                  />
+                </FilterGroup>
                 <FilterGroup title="premium floor" note="one contract's credit">
                   <PremiumSlider
                     list={list}
@@ -406,6 +456,7 @@ export function OwnListTab({ list, tabs }: { list: IncomeList; tabs?: ReactNode 
             <p className="muted pf-caption" style={{ marginTop: 0 }}>
               session {data.day}
               {data.chainTakenAt ? ` · quoted ${new Date(data.chainTakenAt).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" })} ET` : ""}
+              {lensBand === null ? null : <> · {skateCaption(skate.data, skate.isError, data.day, lensCounts)}</>}
             </p>
           )}
           {noLotHeld && !allFit && (
@@ -426,7 +477,14 @@ export function OwnListTab({ list, tabs }: { list: IncomeList; tabs?: ReactNode 
               built from them at 15:10.
             </p>
           )}
-          <TradeCards models={rows.map((r) => incomeModel(r, calls, farthest))} />
+          <TradeCards
+            models={rows.map((r) => {
+              const m = incomeModel(r, calls, farthest);
+              const read = lens?.get(r.symbol);
+              if (read === undefined || lensBand === null) return m;
+              return { ...m, note: <SkateNote lens={read} band={lensBand} day={data?.day ?? null} />, detail: <SkateOtherBand lens={read} band={lensBand} /> };
+            })}
+          />
           {shown.length > PAGE_SIZES[0] && (
             <Pager offset={page.offset} limit={page.limit} total={shown.length} pageSizes={PAGE_SIZES} onOffset={setOffset} onLimit={setLimit} />
           )}

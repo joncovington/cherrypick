@@ -11,6 +11,15 @@ beyond the latest release.
 
 ## [Unreleased]
 
+### What's new
+
+- **Puts & calls shows skate's strike under the names skate measured.** Each row the same session's
+  skate run has a strike for gets one line: the strike on its best expiry, the bid a day, how often
+  past days stayed clear of it against the implied rate, passes or soft miss, both sides, and a link
+  into the skate tab. Opening the row shows the other band. Filter & sort picks the band (fixed by
+  default) or turns the line off. The list's own trade, filters and order are unchanged, and the skate
+  tab stays. Nothing to do.
+
 ## v0.15.0 — 2026-11-30 — variants and pre-open checks
 The advisor has a new job. The daily paper experiments it ran beside each module's control are retired,
 and in their place the Builder can ask a model for variants of a saved automation. Each variant is

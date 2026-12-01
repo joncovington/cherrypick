@@ -10513,6 +10513,57 @@ button.chip[aria-pressed][data-hue="special"],
 }
 .lt-loop .pf-tiles-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
+/* The income list's skate line (issue 994, pages/Screeners/SkateLine.tsx): under a list row and on its
+   card, what the same session's skate run found for the name. */
+.tr-note {
+  padding: 0 12px 10px 36px;
+}
+@container trlist (max-width: 640px) {
+  .tr-note {
+    padding-left: 12px;
+  }
+}
+.tc-note,
+.tc-detail {
+  margin: 6px 0 2px;
+}
+.sk-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 11.5px;
+  padding: 5px 10px;
+  border-left: 2px solid var(--accent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--surface-sunken) 70%, var(--surface));
+}
+.sk-note.is-none {
+  color: var(--text-muted);
+  border-left-color: var(--border-strong);
+  background: none;
+}
+.sk-note-head {
+  font-weight: 600;
+}
+.sk-note-link {
+  margin-left: auto;
+}
+.sk-band {
+  display: grid;
+  gap: 3px;
+  padding: 8px 10px;
+  font-size: 11.5px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.sk-band-name {
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
 /* redesign: screeners-b
    The Screeners pages' shared parts (pages/Screeners/ScreenerParts.tsx): the lightbox button on a trade
    card's floor, the forward record's bands and z meters, and the fair-value list (rows and cards). */

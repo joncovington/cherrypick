@@ -48,6 +48,11 @@ export interface TradeCardModel {
   faded?: boolean;
   /** A button or two under the foot (a lightbox the card opens); drawn on the card, not on its row. */
   extra?: ReactNode;
+  /** A line another reading adds under the trade (the income list's skate line): on the card above its
+   *  foot, and under the row itself, outside the row's button, so it shows before the row is opened. */
+  note?: ReactNode;
+  /** More of that reading, on the card only (an opened row shows it). */
+  detail?: ReactNode;
 }
 
 export function TradeCard({ m }: { m: TradeCardModel }) {
@@ -117,6 +122,8 @@ export function TradeCard({ m }: { m: TradeCardModel }) {
           </div>
         </li>
       </ol>
+      {m.note ? <div className="tc-note">{m.note}</div> : null}
+      {m.detail ? <div className="tc-detail">{m.detail}</div> : null}
       <span className="pos-card-foot">
         <span>{m.foot[0]}</span>
         <span className="pos-card-reason">{m.foot[1]}</span>
@@ -182,6 +189,7 @@ function TradeRows({ models }: { models: TradeCardModel[] }) {
             <span className="tr-after">{m.after.join(" · ")}</span>
             <span className="tr-chips">{m.chips}</span>
           </button>
+          {m.note && !open.has(m.key) ? <div className="tr-note">{m.note}</div> : null}
           {open.has(m.key) ? (
             <div className="tr-open">
               <TradeCard m={m} />
