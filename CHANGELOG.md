@@ -11,7 +11,77 @@ beyond the latest release.
 
 ## [Unreleased]
 
+## v0.15.0 — 2026-11-30 — variants and pre-open checks
+The advisor has a new job. The daily paper experiments it ran beside each module's control are retired,
+and in their place the Builder can ask a model for variants of a saved automation. Each variant is
+replayed and judged by the settings grid's rules, and every held-out test on a run counts against the
+next. A config a loop would refuse now shows up the evening before: automations, MEIC, earnings, weekly
+put and the ladder each have a `check` that the watchdog runs on every change. The broker session the
+live loops use now asks for a token that can trade, which it never did; the console's probe always
+had. Half days are no longer traded by automations or the weekly put, and the ladder's dry run asks the
+broker to check each order it would send. The rest is fixes: the watchdog on early closes, review's
+overnight carry, the research queue and the study kit's sessions, and the console's dialogs and
+keyboard. This is an ordinary upgrade from v0.14.1 with one thing to do first: close any open
+`advised:` position.
+
+### Upgrading
+
+- **From v0.14.x:** `python packages/orchestrator/run.py upgrade` (or `upgrade.cmd` / `./upgrade.sh`).
+  It refuses while a live loop is armed or holds a position, as every upgrade does. Afterwards run
+  `python run.py supervise --restart` (the 17:00 advisor job is gone and the watchdog runs the new
+  config checks), restart any resident job, and restart the console. No data migration.
+- **Before you upgrade, close any open `advised:` position.** No module builds or manages an advised
+  book after this release, so one still open would stay open. MEIC's settle step names any it finds
+  as `unknown_arms`. The advised history stays on disk and still shows as its own books.
+- **The old `advisor.*` keys and each module's `advice` block are ignored.** A config that carries
+  them loads as before; delete them if you like. `advisor.deep_model` still names the model the
+  variants ask.
+- **The live loops' broker session asks for the `trade` scope.** Your stored grant must include `trade`
+  for a live order, a dry run included, to be accepted. A read-only grant still reads, and its session
+  logs one warning. To confirm, run a preflight (`python -m cherrypick.core.preflight`) or MEIC's
+  `live_smoke` during regular hours; see
+  [going-live](docs/guide/going-live.md#confirm-the-credential-can-trade).
+- **The ladder's live job.** The shipped suite config now carries `modules.ladder.live.task_name` (with
+  its `status_argv`, `tick_argv`, `disarm_time` 20:00 and the rest), so the supervisor derives the
+  `ladder-live` job and an armed day ticks. Your own `config.json` keeps what it says: copy the block
+  from `packages/orchestrator/config.example.json` if you want the job. In dry run, the ladder now sends
+  each new intent to the broker's own dry run (`live.validate_dry_run`, on unless it is `false`), which
+  places nothing.
+- **`account --set` and `--clear` refuse while a live loop is armed or holds a book.** Disarm and go
+  flat first.
+- **Measurement boundaries** fall on 2026-11-30 and 2026-12-04 (table below). Don't pool a series across
+  them.
+
 ### What's new
+
+- **Variants of a saved automation, from the Builder.** Suggest variants asks a model, which reads only
+  the automation's rules and what was already tried, for up to five changes. Each is replayed and
+  scored like a setting in the grid, with Declare and Test once. It needs the `claude` capability.
+- **The old advisor loop is retired**, along with the console's Advisor page and each module's advisor
+  tab.
+- **Config checks before the open** for automations, MEIC, earnings, weekly put and the ladder, and a
+  save of `automations.json` that the loop would refuse is refused.
+- **The broker session can trade.** It asks for `read trade`, and falls back to read-only only when the
+  broker refuses the scope.
+- **No new entries on a half day** for automations, in paper and in the backtest, and for the weekly put.
+- **The ladder's dry run is checked by the broker**, and `ladder shadow` lays the dry-run buys beside
+  paper.
+- **Switching an automation on starts it today** while its first entry is still ahead, and the Groups page
+  sets an automation's own start.
+- **The watchdog follows an early close**, and review's reconcile checks what each session carried
+  overnight.
+- **The console:** System › supervisor opens on what needs attention, Compare's risk tab joins the arms
+  tab, the queue tab separates failures a later run fixed, and the dialogs keep the keyboard inside.
+
+**Measurement boundaries.** A series breaks at each of these dates.
+
+| Area | Date | What it splits |
+|---|---|---|
+| Arms (every module that had an advisor) | 2026-11-30 | No `advised:` book is built any more, so which arms exist changed. Don't pool an arm's paper record across this date with advised rows. |
+| Automations (paper and backtest) | 2026-11-30 | No entry on a half day (`half_day_no_entries`). A backtest or Builder run skips every historical half day, so a pinned reference that traded one will not match a rerun. |
+| Weekly put | 2026-12-04 | A half-day entry session is not traded: its names are missed as `half_day_no_entries`. Entries before may include one, as the four puts of 2026-11-27 do. |
+
+### In detail
 
 - **The old advisor loop is retired.** The daily paper experiments are gone: the 17:00 advisor run,
   the console's Advisor page and each module's advisor tab, and the `advised:` books a module built
@@ -217,6 +287,47 @@ beyond the latest release.
   dry-run default, the adapter's refusals (gates unmet, a buy under the halt flag), the tick's gate
   check, the arm gate, half days, the drawdown breaker, the caps and the orphan sweep; each guard's
   tests must fail under its mutant. Nothing to do.
+- **The broker session the live loops use asks for a token that can trade.** The broker SDK's refresh
+  named no scope, so the broker minted a read-only token and refused every order, a dry run included,
+  with `403 Token has insufficient scopes`, while the console's probe, which asks for `read trade`,
+  reported the credential healthy. The shared session now asks for `read trade`. It falls back to a
+  read-only token only when the broker refuses that scope by name; it remembers the refusal for the
+  session and logs one warning. Any other error on the token call (an expired grant, a 429, a 5xx)
+  raises as before, so a trade-capable grant is never left read-only by a passing hiccup. The going-live
+  guide says the grant must include `trade` and how to confirm it.
+- **Automations and the weekly put make no entry on a half day.** An NYSE early close is not traded: the
+  automations engine refuses every arm whose entry is due with `half_day_no_entries`, in paper and in the
+  backtest driver alike, and marks it missed by the close. The weekly put records the cycle's names
+  missed with the same reason and asks the stream for nothing that cycle; `--force` never overrides it.
+  Both are measurement boundaries (table above). Nothing to do.
+- **The ladder's arm ticks on a shipped config, and its dry run is checked by the broker.** The shipped
+  suite config had no `live.task_name` for the ladder, so an arm on a default config succeeded and no loop
+  ran. It now derives the `ladder-live` job (see Upgrading). In dry run each new intent goes to the
+  broker's own dry run, which checks the order type and states its buying-power effect and fees, and
+  places nothing; the answer is journaled with the intent. `ladder shadow [--arm A] [--since DATE]` lays
+  each day's dry-run buys beside the paper lots of the live arm, read-only. Nothing to do.
+- **The watchdog's session window ends at the day's own close.** On an early close every in-session
+  check stayed live until 16:00, so earnings warned "no paper write" thirteen times after its 13:00 stop.
+  Nothing to do.
+- **Switching an automation on starts it today while its first entry is still ahead.** The Groups check
+  gave the next trading day to anything switched on, even before the open. Now it starts today when its
+  first entry window opens more than the stream lead from now, else the next trading day (never a half
+  day). A group or automation switched back on keeps the date its record began, and an automation's own
+  start can be set on the Groups page. Nothing to do.
+- **MEIC's modelled close is held to the side's wing.** When a minute's quotes put a side above its wing,
+  a stop, a resting stop the market ran through or a force-close was booked at the quote, so a replayed
+  session could lose more than the condor's max loss. The charge is now capped at the wing. The paper and
+  live ledgers hold no such stop; a stored replay made before this changes when it is replayed. Nothing
+  to do.
+- **Item 75's GLD time exit on a half-day expiry reads that day's close.** It used a fixed 16:00, found no
+  bar after the 13:00 close and settled at the expiry. The script carries a correction entry. Nothing to do.
+- **The console's queue tab moves a failure a later run fixed to its own section,** so "Failed or stopped"
+  lists only what still needs a look, and a rate's unit reads singular ("s/study"). Nothing to do.
+- **The console's dialogs keep the keyboard inside.** The card help, the filter panel, the card lightbox
+  and the arm dialog share one frame that keeps Tab inside and returns focus to the button that opened
+  it. One Esc closes one thing, popovers included. The global shortcuts do nothing while a dialog or
+  popover is open. The arm dialog cannot be closed while arming or switching off is in flight, so a
+  refusal is always seen, and toasts are capped. Nothing to do.
 
 ## v0.14.1 — 2026-11-26 — held queue rows and corrupt windows
 Fixes to v0.14.0: one that stopped the research queue behind a fetch that could never finish, one
