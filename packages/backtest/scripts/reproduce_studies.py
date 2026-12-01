@@ -17,8 +17,9 @@ A study is `identical`, `differs` (with the JSON paths that moved, never their v
 version wrote the result), `inputs_changed` (it differs, and its own `inputs` fingerprint moved: the
 paths it declared hold other data now, so its code is not what changed; the study kit's `Inputs`),
 `failed` (its run exited non-zero, with its last line) or `skipped` (why). A result recorded with
-an older fingerprint method (`Inputs.FINGERPRINT_METHOD`) is compared without its `inputs` and
-listed in `older_fingerprint`, since the two methods count differently. A study found `identical`
+an older fingerprint method (`Inputs.FINGERPRINT_METHOD`) is compared without that fingerprint (the
+whole `inputs` block, or each nested one such as `inputs.paths`) and listed in `older_fingerprint`,
+since the two methods count differently. A study found `identical`
 has each result file's stamp brought to the code now (`studyversion.restamp`, listed in
 `restamped`), so the studies board stops reading it as stale, but only from a clean checkout whose
 HEAD is on `origin/main` (a PR's worktree says why in `restamp_skipped`).
@@ -140,22 +141,52 @@ def _load(p: Path):
         return None
 
 
-def _older_fingerprint(recorded, now) -> bool:
-    """Whether a recorded result's `inputs` fingerprint was taken by an older method than the re-run's:
-    the two cannot be compared, so neither says whether the inputs moved."""
+def _fingerprints(node, path: str = "inputs") -> dict[str, dict]:
+    """Each fingerprint in an `inputs` block by its JSON path: the block itself when it holds a
+    `sha256`, else every dict under it that does (a study with several inputs nests one per input,
+    as `inputs.paths` and `inputs.listing`). A fingerprint's own fields are not searched further."""
+    if not isinstance(node, dict):
+        return {}
+    if "sha256" in node:
+        return {path: node}
+    out: dict[str, dict] = {}
+    for k, v in node.items():
+        out.update(_fingerprints(v, f"{path}.{k}"))
+    return out
+
+
+def _older_fingerprints(recorded, now) -> list[str]:
+    """The JSON paths to leave out of the comparison: each recorded fingerprint taken by an older
+    method (no `method` is the oldest) where the re-run fingerprints the same input by the current one.
+    The two cannot be compared, so neither says whether those inputs moved. Where the re-run's
+    fingerprint sits at the same path, that path; where it has since been split per input under it,
+    the old fingerprint's own fields and the re-run's fingerprints there, so a sibling such as
+    `inputs.window` is still compared. Empty when no fingerprint is older."""
     from cherrypick.backtest.study.inputs import FINGERPRINT_METHOD
 
-    def method(doc):
-        inputs = doc.get("inputs") if isinstance(doc, dict) else None
-        return inputs.get("method") if isinstance(inputs, dict) and "sha256" in inputs else FINGERPRINT_METHOD
+    def inputs(doc):
+        return doc.get("inputs") if isinstance(doc, dict) else None
 
-    return method(now) == FINGERPRINT_METHOD and method(recorded) != FINGERPRINT_METHOD
+    current = [q for q, fp in _fingerprints(inputs(now)).items() if fp.get("method") == FINGERPRINT_METHOD]
+    out: set[str] = set()
+    for path, fp in _fingerprints(inputs(recorded)).items():
+        if fp.get("method") == FINGERPRINT_METHOD:
+            continue
+        if path in current:
+            out.add(path)
+        elif split := [q for q in current if _under(q, path)]:
+            out.update([f"{path}.{k}" for k in fp] + split)
+    return sorted(out)
+
+
+def _under(path: str, prefix: str) -> bool:
+    return path == prefix or path.startswith((f"{prefix}.", f"{prefix}["))
 
 
 def compare_folders(before: Path, after: Path, since: float) -> dict:
     """Compare the JSON files the run wrote (modified at or after `since`) with their recorded copies.
-    A file whose recorded `inputs` fingerprint is an older method has its `inputs` left out, and is
-    listed in `older_fingerprint`."""
+    A file whose recorded fingerprint is an older method has that fingerprint left out, the rest of
+    its `inputs` still compared, and is listed in `older_fingerprint`."""
     written = {k: p for k, p in _json_files(after).items() if p.stat().st_mtime >= since}
     if not written:
         return {"status": "skipped", "why": "the run wrote no JSON file"}
@@ -168,9 +199,10 @@ def compare_folders(before: Path, after: Path, since: float) -> dict:
             continue
         recorded, now = _load(old), _load(p)
         d = diff_paths(recorded, now)
-        if _older_fingerprint(recorded, now):
+        stale = _older_fingerprints(recorded, now)
+        if stale:
             older.append(name)
-            d = [x for x in d if x != "inputs" and not x.startswith("inputs.")]
+            d = [x for x in d if not any(_under(x, prefix) for prefix in stale)]
         if d:
             moved[name] = d[:MAX_PATHS] + ([f"... {len(d) - MAX_PATHS} more"] if len(d) > MAX_PATHS else [])
     out = {"status": "differs" if moved else "identical", "files": sorted(written), "moved": moved}

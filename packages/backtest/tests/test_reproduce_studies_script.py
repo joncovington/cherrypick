@@ -27,6 +27,12 @@ value = 2 if mode in ("moved", "more-data", "new-method-moved") else 1
 inputs = {"sha256": "b" if mode == "more-data" else "a"}
 if mode.startswith("new-method"):
     inputs = {"method": "read", "sha256": "c", "sessions": 3}
+if mode.startswith("nested"):
+    inputs = {
+        "paths": {"method": "read", "sha256": "d", "rows": 9},
+        "listing": {"method": "read", "sha256": "e", "rows": 4},
+        "window": "2026-11-27" if mode == "nested-window-moved" else "2026-11-13",
+    }
 doc = {"verdict": {"A": "fail"}, "arms": {"A": {"mean": value}}, "inputs": inputs, "at": "now"}
 out.write_text(json.dumps(doc))
 """
@@ -162,6 +168,50 @@ def test_a_result_fingerprinted_by_the_older_method_is_compared_without_its_inpu
     _queue(world, "new-method-moved", rid=2)
     out = _run(world)
     assert out["status"] == "differs" and out["moved"] == {"results.json": ["arms.A.mean"]}
+
+
+def test_a_nested_fingerprint_by_the_older_method_is_left_out_and_the_rest_of_inputs_compared(world):
+    # A study with several inputs nests one fingerprint each (items 103 and 104), recorded before the
+    # fingerprint carried its method.
+    recorded = {
+        **world["recorded"],
+        "inputs": {
+            "paths": {"sha256": "x", "rows": 7},
+            "listing": {"sha256": "y", "rows": 4},
+            "window": "2026-11-13",
+        },
+    }
+    (world["folder"] / "results.json").write_text(json.dumps(recorded), encoding="utf-8")
+    _queue(world, "nested")
+    out = _run(world)
+    assert out["status"] == "identical" and out["older_fingerprint"] == ["results.json"]
+    # A move in `inputs` outside the older fingerprints is still a move of the inputs.
+    (world["folder"] / "results.json").write_text(json.dumps(recorded), encoding="utf-8")
+    _queue(world, "nested-window-moved", rid=2)
+    out = _run(world)
+    assert out["status"] == "inputs_changed" and out["moved"] == {"results.json": ["inputs.window"]}
+
+
+def test_fingerprints_are_found_at_the_top_or_nested_and_only_an_older_method_is_named():
+    from cherrypick.backtest.study.inputs import FINGERPRINT_METHOD as cur
+
+    assert m._older_fingerprints({"inputs": {"sha256": "a"}}, {"inputs": {"method": cur, "sha256": "b"}}) == [
+        "inputs"
+    ]
+    was = {"inputs": {"a": {"sha256": "1"}, "b": {"method": cur, "sha256": "2"}}}
+    now = {"inputs": {"a": {"method": cur, "sha256": "3"}, "b": {"method": cur, "sha256": "4"}}}
+    assert m._older_fingerprints(was, now) == ["inputs.a"]
+    assert m._older_fingerprints(now, now) == []
+    assert m._older_fingerprints({"inputs": {}}, now) == []  # a fingerprint new in the re-run is not older
+    # One recorded fingerprint, since split per input: its own fields and the new ones are left out,
+    # and a sibling of them is still compared.
+    split = m._older_fingerprints(
+        {"inputs": {"sha256": "a", "rows": 3}}, {"inputs": {**now["inputs"], "window": "x"}}
+    )
+    assert split == ["inputs.a", "inputs.b", "inputs.rows", "inputs.sha256"]
+    assert not any(m._under("inputs.window", p) for p in split)
+    assert m._under("inputs.a.rows", "inputs.a") and m._under("inputs.a", "inputs.a")
+    assert not m._under("inputs.ab", "inputs.a")
 
 
 def test_a_difference_after_a_logged_correction_is_expected(world, monkeypatch):
