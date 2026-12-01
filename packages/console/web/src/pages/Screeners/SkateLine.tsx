@@ -18,6 +18,8 @@ function skateHref(symbol: string, side: SkateSide, band: SkateBand, day: string
   if (day !== null) p.set("day", day);
   if (side === "P") p.set("side", "puts");
   if (band === "byExpiry") p.set("band", "by-expiry");
+  // The Skate tab's own remembered premium floor could hide the very name the line names.
+  p.set("premium", "0");
   p.set("q", symbol);
   return `/screeners/skate?${p.toString()}`;
 }
@@ -27,7 +29,18 @@ function bandWords(row: SkateRow, band: SkateBand): string | null {
   const read = row.bands[band];
   if (read.best === null || read.pick === null || !read.pick.hard) return null;
   const p = read.pick;
-  return `${p.strike}${row.side} · ${dayMonth(read.best.expiry)} · ${p.days} d · ${skateDollars(p.perDayBid)} a day on the bid · skated ${fmtFrac(p.skate, 1)} of past days · ${fmtFrac(p.impliedSkate, 1)} implied · ${skatePoints(p.gap)}`;
+  // A rate the run did not record is left out of the sentence, never printed as a dash in it.
+  return [
+    `${p.strike}${row.side}`,
+    dayMonth(read.best.expiry),
+    `${p.days} d`,
+    p.perDayBid === null ? null : `${skateDollars(p.perDayBid)} a day on the bid`,
+    p.skate === null ? null : `skated ${fmtFrac(p.skate, 1)} of past days`,
+    p.impliedSkate === null ? null : `${fmtFrac(p.impliedSkate, 1)} implied`,
+    p.gap === null ? null : skatePoints(p.gap),
+  ]
+    .filter((s): s is string => s !== null)
+    .join(" · ");
 }
 
 /** The line under a list row: the chosen band's pick with its verdicts, or why there is none. */

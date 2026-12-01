@@ -117,7 +117,7 @@ describe("the income list's skate line", () => {
     expect(pick).toContain("88.0% implied");
     expect(pick).toContain("+3.0 pts");
     expect(pick).toContain(">passes<");
-    expect(pick).toContain("/screeners/skate?day=2026-10-20&amp;side=puts&amp;q=PICK");
+    expect(pick).toContain("/screeners/skate?day=2026-10-20&amp;side=puts&amp;premium=0&amp;q=PICK");
     // The line sits outside the row's button, so it shows before the row is opened.
     expect(pick.indexOf("sk-note")).toBeGreaterThan(pick.indexOf("</button>"));
   });
@@ -135,7 +135,7 @@ describe("the income list's skate line", () => {
     const html = render("/screeners/income?premium=0&view=rows");
     expect(item(html, "NONE")).toContain("no strike in the fixed band passes its hard filters");
     expect(item(html, "UNMEASURED")).not.toContain("sk-note");
-    expect(html).toContain("2 on this list with a skate strike, 1 measured with none passing");
+    expect(html).toContain("2 shown with a skate strike, 1 measured with none passing");
   });
 
   it("follows the band the panel picks, and is off when asked", () => {
@@ -144,6 +144,26 @@ describe("the income list's skate line", () => {
     const off = render("/screeners/income?premium=0&view=rows&skate=off");
     expect(off).not.toContain("sk-note");
     expect(off).toContain("no skate line");
+  });
+
+  it("counts only the rows on screen, and leaves a missing rate out of the line", () => {
+    skate = skatePayload("2026-10-20", [
+      srow("PICK", band({ strike: 95, skate: null, gap: null }), band(null)),
+      ...skateRows.filter((r) => r.symbol !== "PICK"),
+    ]);
+    const html = render("/screeners/income?premium=0&view=rows&q=PICK");
+    const pick = item(html, "PICK");
+    expect(pick).toContain("88.0% implied");
+    expect(pick).not.toContain("skated");
+    expect(pick).not.toContain("· — ");
+    expect(html).toContain("1 shown with a skate strike, 0 measured with none passing");
+  });
+
+  it("never blames the list's session for another day's unreadable run", () => {
+    skate = { ...skatePayload("2026-10-21"), status: "unreadable" };
+    const html = render("/screeners/income?premium=0&view=rows");
+    expect(html).not.toContain("would not parse");
+    expect(html).toContain("no skate run for 2026-10-20, so no skate lines");
   });
 
   it("reads only the list's own session: another day's run adds no line and says so", () => {

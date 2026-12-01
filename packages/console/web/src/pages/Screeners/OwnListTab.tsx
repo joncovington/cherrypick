@@ -293,12 +293,13 @@ export function skateCaption(
   day: string,
   counts: { pick: number; none: number },
 ): string {
-  if (isError) return "the skate run could not be read";
-  if (payload === undefined) return "reading the skate run…";
-  if (payload.status === "unreadable") return `the skate run for ${day} would not parse${payload.problem ? ` (${payload.problem})` : ""}`;
+  // A refetch that failed after a good read keeps that read's lines, so the caption keeps them too.
+  if (payload === undefined) return isError ? "the skate run could not be read" : "reading the skate run…";
+  // The server answers another day's run when the list's session has none: name only this session's.
+  if (payload.status === "unreadable" && payload.day === day) return `the skate run for ${day} would not parse${payload.problem ? ` (${payload.problem})` : ""}`;
   if (sameSessionRun(payload, day) === null) return `no skate run for ${day}, so no skate lines`;
   const incomplete = payload.complete === false ? `, incomplete${payload.problem ? ` (${payload.problem})` : ""}` : "";
-  return `skate lines from the ${day} run ${payload.run ?? ""}${incomplete} · ${counts.pick} on this list with a skate strike, ${counts.none} measured with none passing`;
+  return `skate lines from the ${day} run ${payload.run ?? ""}${incomplete} · ${counts.pick} shown with a skate strike, ${counts.none} measured with none passing`;
 }
 
 export function OwnListTab({ list, tabs }: { list: IncomeList; tabs?: ReactNode }) {
@@ -331,7 +332,7 @@ export function OwnListTab({ list, tabs }: { list: IncomeList; tabs?: ReactNode 
   const calls = list === "covered-calls";
   const lens = lensBand !== null && skateRun !== null ? skateLens(skateRun.rows, calls ? "C" : "P", lensBand) : null;
   const lensCounts = { pick: 0, none: 0 };
-  for (const r of all) {
+  for (const r of shown) {
     const k = lens?.get(r.symbol)?.kind;
     if (k !== undefined) lensCounts[k] += 1;
   }
