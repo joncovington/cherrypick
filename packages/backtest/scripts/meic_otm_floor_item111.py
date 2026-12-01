@@ -56,7 +56,7 @@ from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
 from cherrypick.core.procs import default_workers
 
-from cherrypick.backtest import paths, results, runner
+from cherrypick.backtest import paths, results, runner, store
 from cherrypick.backtest import settings as _settings
 from cherrypick.backtest.study import holdout_arms
 from cherrypick.backtest.study import rule as kit_rule
@@ -403,24 +403,33 @@ def _point(block: dict) -> tuple[float | None, float | None]:
     return block.get("mean_net"), block.get("mean_over_dd")
 
 
-def coverage(span: tuple[str, str], judged: list[str], unreadable: list[str]) -> dict:
-    """How much of the window the run judged: its trading days (`core.calendar`, early closes
-    included), the sessions with results, the share missing (refused by the replay or absent from the
-    store alike) and the marked ledgers that could not be read."""
-    d, end, days = date.fromisoformat(span[0]), date.fromisoformat(span[1]), 0
+def trading_days(span: tuple[str, str]) -> list[str]:
+    """The window's trading days (`core.calendar`, early closes included)."""
+    d, end, out = date.fromisoformat(span[0]), date.fromisoformat(span[1]), []
     while d <= end:
-        days += core_calendar.is_trading_day(d)
+        if core_calendar.is_trading_day(d):
+            out.append(d.isoformat())
         d += timedelta(days=1)
-    have = len(set(judged))
+    return out
+
+
+def coverage(span: tuple[str, str], judged: list[str], unreadable: list[str]) -> dict:
+    """How much of the window the run judged: its trading days, those with results, the share missing
+    (refused by the replay or absent from the store alike, kept unrounded since `judge` compares it),
+    any judged date that is not a trading day (a stored placeholder never makes up for a missing day),
+    and the finished ledgers that could not be read."""
+    days = trading_days(span)
+    have = set(judged) & set(days)
     return {
-        "trading_days": days,
-        "judged": have,
-        "missing_share": round(max(0, days - have) / days, 4) if days else 1.0,
+        "trading_days": len(days),
+        "judged": len(have),
+        "missing_share": (len(days) - len(have)) / len(days) if days else 1.0,
+        "off_calendar": sorted(set(judged) - set(days)),
         "unreadable": list(unreadable),
     }
 
 
-def judge(floor: dict, base: dict, rule: dict, *, halves: bool, cover: dict | None = None) -> dict:
+def judge(floor: dict, base: dict, rule: dict, *, halves: bool, cover: dict | None) -> dict:
     """`floor` against `n1` on one window, all must hold:
     - its mean session net over its 99th-percentile drawdown at least `n1`'s;
     - its 99th-percentile drawdown below `n1`'s;
@@ -428,8 +437,9 @@ def judge(floor: dict, base: dict, rule: dict, *, halves: bool, cover: dict | No
     - with `halves` (the design; the holdout is not split), the first check in each time-half;
     - its summed net over its summed buying power at least `n1`'s;
     - its own mean session net above zero, and still above zero at `pass_stress` times its fees.
-    A window under `min_sessions`, missing more than `max_missing_share` of its trading days, or with any
-    unreadable ledger (`cover`, from `coverage`) is no verdict.
+    No verdict: a window under `min_sessions`; one missing more than `max_missing_share` of its trading
+    days or holding an unreadable ledger (`cover`, from `coverage`; only the smoke passes None); and
+    one where `n1` or `floor` never entered, which is a broken replay, not a result.
 
     Two drawdowns are read, on purpose. The efficiency and drawdown checks use the 99th percentile of
     `horizon`-session paths (`efficiency`), the figure a live kill reads. The paired check needs one
@@ -441,10 +451,13 @@ def judge(floor: dict, base: dict, rule: dict, *, halves: bool, cover: dict | No
         if cover["missing_share"] > rule["max_missing_share"]:
             return {
                 "verdict": "no verdict",
-                "why": f"{cover['missing_share']:.1%} of the window's days not judged",
+                "why": f"{cover['missing_share']:.2%} of the window's trading days not judged",
             }
         if cover["unreadable"]:
             return {"verdict": "no verdict", "why": f"unreadable ledgers: {', '.join(cover['unreadable'])}"}
+    never = [a for a, b in ((BASE, base), (FLOOR, floor)) if not b["own"]["sessions_entered"]]
+    if never:
+        return {"verdict": "no verdict", "why": f"{never} never entered"}
     fe, be = floor["own"]["efficiency"], base["own"]["efficiency"]
     f_dd, b_dd = fe.get("drawdown_p99"), be.get("drawdown_p99")  # absent where insufficient
     f_bp, b_bp = floor["own"]["net_over_bp"], base["own"]["net_over_bp"]
@@ -542,8 +555,8 @@ def sizing(block: dict, capital: float | None) -> dict | None:
 
 
 def analyze(window: str, span: tuple[str, str], per_arm: dict, condors: dict, refusals: dict, rate,
-            capital: float | None, rep: core_progress.Reporter, rule: dict = EFFICIENCY,
-            cover: dict | None = None) -> dict:  # fmt: skip
+            capital: float | None, rep: core_progress.Reporter, rule: dict = EFFICIENCY, *,
+            cover: dict | None) -> dict:  # fmt: skip
     """The verdict and the reported blocks for one run's arms. Each arm's `floor_refusals` counts the
     ticks MEIC recorded as refused by a floor: the first floor its last candidate failed (the call's is
     checked first), so a tick failing both counts as a call refusal."""
@@ -595,28 +608,76 @@ def stored_report(run_id: str) -> dict:
         raise SystemExit(f"no readable run report at {f}: {exc}") from None
 
 
-def study_hashes(window: str, arms: list[str]) -> dict[str, str]:
-    """Build the study's registry, point MEIC's replay at it, and return each arm's spec hash as the
-    runner keys it (`runner.spec_hash` of the merged params), so a stored run can be checked for being
-    this study's arms as built now."""
+def point_meic_at_study_registry(window: str) -> None:
+    """Build the study's registry (its guards refuse a `pm-200` that is no longer live's rule) and point
+    MEIC's replay at it through `MEIC_RISK_CONFIG`, as the runner's subprocess reads it."""
     registry = json.loads((home.config_dir() / "meic.risk.json").read_text(encoding="utf-8"))
     reg_path = out_dir() / f"meic.risk.{window}.json"
     reg_path.write_text(json.dumps(study_registry(registry), indent=1), encoding="utf-8")
     os.environ["MEIC_RISK_CONFIG"] = str(reg_path)
+
+
+def current_hashes(arms: list[str]) -> dict[str, str]:
+    """Each arm's spec hash as the runner would key it now: `runner.run`'s own computation
+    (`mod.load`, `mod.spec_for`, `runner.spec_hash`) over the registry `MEIC_RISK_CONFIG` names."""
     mod = runner.MODULES["meic"]
     config, _paths = mod.load()
     return {a: runner.spec_hash(mod.spec_for(config, a, cadence=CADENCE)) for a in arms}
 
 
-def moved_specs(hashes: dict[str, str], report: dict) -> list[str]:
-    """The arms whose spec in a stored run's report is not `hashes`' (absent counts as moved)."""
+def ran_hashes(report: dict, arms: list[str]) -> dict[str, str | None]:
+    """The spec hash a stored run recorded for each arm (None where it holds no such arm)."""
     stored = report.get("arms") or {}
-    return [a for a, h in hashes.items() if (stored.get(a) or {}).get("spec_hash") != h]
+    return {a: (stored.get(a) or {}).get("spec_hash") for a in arms}
+
+
+def moved_specs(hashes: dict[str, str | None], report: dict) -> list[str]:
+    """The arms whose spec in a stored run's report is not `hashes`' (absent counts as moved)."""
+    stored = ran_hashes(report, list(hashes))
+    return [a for a, h in hashes.items() if h is None or stored[a] != h]
+
+
+def arm_problems(report: dict) -> list[str]:
+    """Why a stored run's `n1` and `floor` are not this study's pair, read from the specs the run
+    recorded (not today's config, which may have moved for any other reason since): `n1` holds
+    `pm-200`'s own floors, `floor` holds `FLOORS`, and the two differ in those keys alone."""
+    stored = report.get("arms") or {}
+
+    def params(a):
+        return ((stored.get(a) or {}).get("spec") or {}).get("params")
+
+    n1, floor = params(BASE), params(FLOOR)
+    if not isinstance(n1, dict) or not isinstance(floor, dict):
+        return [f"the run records no spec for {BASE} or {FLOOR}"]
+    out = []
+    for k, v in BASE_FLOORS.items():
+        if n1.get(k) != v:
+            out.append(f"{BASE} {k} is {n1.get(k)!r}, not {v}")
+    for k, v in FLOORS.items():
+        if floor.get(k) != v:
+            out.append(f"{FLOOR} {k} is {floor.get(k)!r}, not {v}")
+    differ = {k for k in set(n1) | set(floor) if n1.get(k) != floor.get(k)}
+    if differ - set(FLOORS):
+        out.append(f"{BASE} and {FLOOR} also differ in {sorted(differ - set(FLOORS))}")
+    return out
+
+
+def store_gap(settings: dict, span: tuple[str, str]) -> float:
+    """The share of the window's trading days the store holds no complete session for, read before a
+    run so a thin store never spends the holdout."""
+    conn = store.connect(settings, SYMBOL, CADENCE)
+    try:
+        have = [d for d, _close in runner.sessions_in(conn, SYMBOL, span[0], span[1])]
+    finally:
+        conn.close()
+    return coverage(span, have, [])["missing_share"]
 
 
 def finite(obj):
-    """`obj` with every infinite float written as the string "inf": strict JSON readers (the console)
-    refuse the bare token json.dumps would write."""
+    """`obj` with every infinite float written as the string "inf" and every NaN as None: strict JSON
+    readers (the console) refuse the bare tokens json.dumps would write."""
+    if isinstance(obj, float) and math.isnan(obj):
+        return None
     if isinstance(obj, float) and math.isinf(obj):
         return "inf" if obj > 0 else "-inf"
     if isinstance(obj, dict):
@@ -645,26 +706,38 @@ def cmd_study(args) -> int:
     arms = list(ARMS) if window == "design" else holdout_arms.passed(design, [FLOOR]) + [BASE]
     if FLOOR not in arms:
         return refuse("the design did not pass, or is not on record: the holdout is not read")
-    hashes = study_hashes(window, arms)
+    # The holdout judges the specs the design passed, whatever today's config says.
+    passed_specs = (
+        {a: ran_hashes(stored_report(design["run_id"]), arms)[a] for a in arms}
+        if window == "holdout"
+        else None
+    )
 
     if args.from_run:
-        # Read a stored run again: nothing is replayed and no holdout is spent. It must be this
-        # window's run of this study's arms as built now, or its reading would stand for another rule.
+        # Read a stored run again: nothing is replayed and no holdout is spent. It is checked against
+        # what it recorded, never against today's config, so an unrelated edit since (a live setting)
+        # cannot make a spent holdout unreadable.
         report = stored_report(args.from_run)
         if report.get("module") != "meic" or report.get("window") != window:
             return refuse(f"run {args.from_run} is not a meic {window} run")
         if tuple(report.get("span") or ()) != span:
             return refuse(f"run {args.from_run} spans {report.get('span')}, not {list(span)}")
-        moved = moved_specs(hashes, report)
-        if moved:
-            return refuse(f"run {args.from_run} holds other specs for {moved} than this study builds now")
+        problems = arm_problems(report)
+        if passed_specs is not None:
+            problems += [f"{a} is not the spec the design passed" for a in moved_specs(passed_specs, report)]
+        if problems:
+            return refuse(f"run {args.from_run} is not this study's: {'; '.join(problems)}")
     else:
-        if window == "holdout":
-            # The holdout must judge the specs the design passed: a config edit in between would
-            # spend it on another rule.
-            moved = moved_specs(hashes, stored_report(design["run_id"]))
+        point_meic_at_study_registry(window)
+        if passed_specs is not None:
+            # A config edit since the design would spend the holdout on another rule.
+            moved = [a for a, h in current_hashes(arms).items() if h != passed_specs[a]]
             if moved:
                 return refuse(f"{moved} differ from the design run's specs: the holdout is not spent")
+        if not args.smoke:
+            gap = store_gap(s, span)
+            if gap > EFFICIENCY["max_missing_share"]:
+                return refuse(f"the store lacks {gap:.2%} of the window's trading days: nothing is run")
         report = runner.run(
             s,
             arms,
@@ -688,17 +761,25 @@ def cmd_study(args) -> int:
         body = analyze(window, span, per_arm, condors, read["refusals"], rate_reader(), args.capital, rep,
                        cover=None if args.smoke else cover)  # fmt: skip
     binds = floor_binds(body)
-    dead = [a for a, b in body["arms"].items() if not b["own"]["sessions_entered"]]
+    never = [a for a, b in body["arms"].items() if not b["own"]["sessions_entered"]]
+    # Only the judged pair failing to enter breaks the smoke: a neighbor's tighter floor may refuse
+    # every calm afternoon of the span and says nothing about the replay.
+    dead = [a for a in (BASE, FLOOR) if a in never]
     if args.smoke:
         # A look at a calm stretch, never a verdict: it shows the floor refusing ticks and moving entries.
-        body = {**body, "smoke": True, "floor_binds": binds, "arms_never_entered": dead, "verdict": "smoke"}
+        body = {**body, "smoke": True, "floor_binds": binds, "verdict": "smoke"}
+    n1_params = (((report.get("arms") or {}).get(BASE) or {}).get("spec") or {}).get("params") or {}
     doc = {
         "licence": "derived from licensed vendor data: never commit or publish",
         "item": ITEM,
         "window": window,
         "span": list(span),
         "run_id": run_id,
-        "spec_hashes": hashes,
+        # what ran, as the runner recorded it: the arms this run holds
+        "spec_hashes": {a: h for a, h in ran_hashes(report, arms).items() if h is not None},
+        # MEIC takes the larger of an arm's call floor and this on a quarterly expiry.
+        "quarterly_call_floor": n1_params.get("quarterly_expiry_min_call_otm_pct"),
+        "arms_never_entered": never,
         "coverage": cover,
         "refused_sessions": len(report.get("refused") or {}),
         "vix_fallback_sessions": report.get("vix_fallback_sessions"),
@@ -707,7 +788,7 @@ def cmd_study(args) -> int:
         **body,
     }
     path = Path(args.out) if args.out else result_path("smoke" if args.smoke else window)
-    path.write_text(json.dumps(finite(doc), indent=1, default=str), encoding="utf-8")
+    path.write_text(json.dumps(finite(doc), indent=1, default=str, allow_nan=False), encoding="utf-8")
     print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
     if args.smoke and (not binds or dead):
         print(
