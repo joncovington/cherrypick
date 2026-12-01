@@ -13,11 +13,11 @@ import { getJson } from "../../lib/api";
  * edge after costs, and how sure are we -- drawn from the module's own derivation
  * (`strategy_report --json`, `cherrypick.earnings.verdict`); nothing here computes a figure.
  *
- * It replaced three tabs that disagreed with each other: `strategies` pooled the advised twins
- * into their controls, labelled any arm with 30 trades "significant", and repeated its own
- * comparison table twice; `performance` overlapped its break labels; `analysis` was generic. The
- * interval resamples earnings EVENTS, because every strategy opens on the same name the same
- * night -- ten trades on one report are one draw. `?arm=` opens one arm's drill-down.
+ * The verdict is this board's alone; the shared `performance` and `analysis` tabs beside it describe
+ * the same ledger and judge nothing. Each arm is read on its own, never pooled into its control, and
+ * no trade count is called "significant". The interval resamples earnings EVENTS, because every
+ * strategy opens on the same name the same night -- ten trades on one report are one draw. `?arm=`
+ * opens one arm's drill-down.
  */
 
 export function useVerdict(era: string | null, flagged: boolean) {
