@@ -10563,8 +10563,12 @@ study.
   - The replay ticks once a minute, so a floor that clears between minutes is missed.
   - Paper's `live-shadow` follows live's buying-power cap and does not model the resting stop; `n1`
     models the stop and has no cap that binds at one condor.
+- **Two runs, not one cut at a split, said out loud.** The one-run rule (2026-11-14) is set aside here
+  by the user's choice (2026-11-30). The runner's whole-history run reads and spends the holdout's dates
+  before any design verdict exists. Run apart, the holdout is replayed only after a design pass, so
+  nothing about it is computed otherwise.
 - **Data and results:** `packages/backtest/scripts/meic_otm_floor_item111.py study --window design`,
-  queued with `run.py queue-chain`. The holdout is queued by hand after a design pass. Licensed: results
+  queued with `run.py queue-chain` after its smoke. The holdout is queued by hand after a design pass. Licensed: results
   stay under `~/.cherrypick/data/backtest/results/research/item111/`, and this plan records the verdict
   without figures.
 - **Forward check:** if both windows pass, `live-plus-otmfloor`'s paper net per session from
