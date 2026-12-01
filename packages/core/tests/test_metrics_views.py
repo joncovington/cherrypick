@@ -131,7 +131,7 @@ def meic_db(tmp_path):
 
 
 def _args(**kw):
-    defaults = {"start": None, "end": None, "era": None}
+    defaults = {"start": None, "end": None, "era": None, "regime": True}
     defaults.update(kw)
     return argparse.Namespace(**defaults)
 
@@ -153,6 +153,16 @@ def test_read_carries_each_groups_views_and_the_session_regime(meic_db, monkeypa
     assert out["regime"]["labels"] == {"2026-09-01": "uptrend"}
 
 
+def test_read_reads_no_regime_unless_asked(meic_db, monkeypatch):
+    def refuse(through):
+        raise AssertionError("a plain read must not open the stream cache")
+
+    monkeypatch.setattr(cli, "_regime_labels", refuse)
+    out = cli.cmd_read(_args(db=meic_db, schema="meic_ic", regime=False))
+    assert out["ok"] is True and "regime" not in out
+    assert all("by_regime" not in g for g in out["groups"].values())
+
+
 def test_mae_net_pairs_on_the_position_id_and_counts_what_it_cannot(meic_db, monkeypatch):
     positions = [
         {"id": "o1", "tag": "control", "mae": -50.0},
@@ -167,3 +177,11 @@ def test_mae_net_pairs_on_the_position_id_and_counts_what_it_cannot(meic_db, mon
     assert len(out["pairs"]) == 2
     assert out["unmatched"] == 1  # 999 has no trade: counted, never given a net
     assert out["pairs"][0]["net"] == round(records[0]["net_pnl"], 2)
+
+
+def test_mae_net_pairs_a_position_once_however_often_it_is_handed_over(meic_db, monkeypatch):
+    positions = [{"id": "o1", "tag": "control", "mae": -50.0}, {"id": "o1", "tag": "control", "mae": -50.0}]
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"positions": positions})))
+    out = cli.cmd_mae_net(_args(db=meic_db, schema="meic_ic"))
+    assert len(out["pairs"]) == 1
+    assert out["unmatched"] == 1

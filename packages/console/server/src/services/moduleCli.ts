@@ -143,6 +143,9 @@ export function spawnModuleCliAsync(
         },
       );
       // Input a command reads on stdin (`core.metrics mae-net`'s positions); none closes it at once.
+      // A child that exits before reading it (a refused read) breaks the pipe; that is its answer,
+      // not the server's error, so the stream's error is swallowed rather than left unhandled.
+      child.stdin?.on("error", () => undefined);
       child.stdin?.end(stdin ?? "");
     } catch (err) {
       resolve({ ok: false, json: null, error: `${unavailableMessage} (${(err as Error).message})` });

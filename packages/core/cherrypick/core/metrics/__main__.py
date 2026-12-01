@@ -134,7 +134,10 @@ def cmd_read(args) -> dict:
     breaks, break_schema = _breaks(args.db)
     as_of = max((r.get("session") or "" for r in records), default=None) or None
     next_day = (date.fromisoformat(as_of) + timedelta(days=1)).isoformat() if as_of else None
-    regime = _regime_labels(next_day)
+    # The market's trend per session costs a stream-cache read, and only the performance tab draws it.
+    regime = None
+    if getattr(args, "regime", False):
+        regime = _regime_labels(next_day) if records else {"ok": False, "error": "no sessions to label", "labels": {}}
 
     def summarize(group: list) -> dict:
         dated = session_nets_dated(group)
@@ -147,7 +150,7 @@ def cmd_read(args) -> dict:
             # by the market's trend, each computed here so the page only draws them.
             "rolling": rolling_eras(dated, starts),
             "tail": cvar_tail([v for _, v in dated]),
-            "by_regime": net_by_label(dated, regime["labels"]),
+            **({"by_regime": net_by_label(dated, regime["labels"])} if regime is not None else {}),
             # An unrecorded net (n/r) is no trade's result; the reading's `unscored` counts it.
             "trade_nets": [round(r["net_pnl"], 2) for r in group if r.get("net_pnl") is not None],
             # The group's money laid out to add up: the costs tab's rows (`money`).
@@ -170,7 +173,7 @@ def cmd_read(args) -> dict:
         # Every group together, so a costs tab totals nothing itself.
         "money": money(records),
         # Each session's market trend, for the ribbon (#996); its labels are what `by_regime` split by.
-        "regime": regime,
+        **({"regime": regime} if regime is not None else {}),
     }
 
 
@@ -227,10 +230,12 @@ def cmd_mae_net(args) -> dict:
         pid, net = r.get("position_id"), r.get("net_pnl")
         if pid is not None and net is not None:
             nets[str(pid)] += net
-    pairs, unmatched = [], 0
+    pairs, unmatched, paired = [], 0, set()
     for p in doc.get("positions") or []:
         pid, mae = str(p.get("id") or ""), p.get("mae")
-        if pid in nets and isinstance(mae, (int, float)):
+        # A position's net is paired once: a repeated id would count one trade twice.
+        if pid in nets and pid not in paired and isinstance(mae, (int, float)):
+            paired.add(pid)
             pairs.append({"id": pid, "tag": p.get("tag") or "", "mae": mae, "net": round(nets[pid], 2)})
         else:
             unmatched += 1
@@ -258,6 +263,8 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--start", default=None)
         p.add_argument("--end", default=None)
         p.add_argument("--era", default=None, help="one stamped era (ERA_SCHEMAS only), or ALL")
+        if name == "read":
+            p.add_argument("--regime", action="store_true", help="each session's market trend, and net by it")
         if name == "trades":
             p.add_argument("--tag", default=None, help="one group's trades (an arm, or <arm>@<experiment>)")
     args = ap.parse_args(argv)

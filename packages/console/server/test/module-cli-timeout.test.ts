@@ -43,6 +43,11 @@ describe.skipIf(!hasPython)("spawnModuleCliAsync's stdin", () => {
     expect(res).toEqual({ ok: true, json: { got: { positions: [1, 2] } }, error: null });
   });
 
+  it("survives a read that exits without reading its input (a broken pipe is its answer)", async () => {
+    const res = await spawnModuleCliAsync(["-c", "import sys; sys.exit(3)"], MESSAGE, [0], 20_000, "x".repeat(8_000_000));
+    expect(res.ok).toBe(false);
+  });
+
   it("closes stdin at once when there is no input, so a read of it never waits", async () => {
     const res = await spawnModuleCliAsync(["-c", "import json, sys; print(json.dumps({'got': sys.stdin.read()}))"], MESSAGE, [0], 5_000);
     expect(res).toEqual({ ok: true, json: { got: "" }, error: null });

@@ -152,10 +152,17 @@ export async function readModulePerformance(
   const excursionsRead = readExcursions(module, dbPath, module in MODULE_ERA ? (moduleEra ?? "ALL") : null);
   const [excursions, res, maeNet] = await Promise.all([
     excursionsRead,
-    readModuleMetricsAsync(dbPath, schema, start, null, moduleEra),
+    readModuleMetricsAsync(dbPath, schema, start, null, moduleEra, Date.now(), true),
     excursionsRead.then((x) =>
       x.ok && x.data !== null
-        ? readMaeNetAsync(dbPath, schema, start, moduleEra, x.data.positions.map((p) => ({ id: p.id, tag: p.tag, mae: p.mae })))
+        ? readMaeNetAsync(
+            dbPath,
+            schema,
+            start,
+            moduleEra,
+            // An unmarked position has no MAE to set against its net; the MAE/MFE card counts it.
+            x.data.positions.filter((p) => p.unmarked !== true).map((p) => ({ id: p.id, tag: p.tag, mae: p.mae })),
+          )
         : undefined,
     ),
   ]);

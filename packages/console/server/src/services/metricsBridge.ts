@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
 import type { CvarTail, MaeNetResult, RegimeNet, RollingEra, SessionRegime, GroupMoney, PnlTrade } from "@console/shared";
 import { spawnModuleCli, spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
+import { AsyncMemo } from "./asyncMemo.js";
 
 /**
  * The shared calibration-reading bundle, read from the module that owns the math.
@@ -51,12 +51,14 @@ export interface ModuleMetricsResult {
 const UNAVAILABLE =
   "calibration metrics unavailable — cherrypick-core must be installed (pip install -e packages/core)";
 
-function argvFor(dbPath: string, schema: string, start: string | null, end: string | null, era: string | null): string[] {
+function argvFor(dbPath: string, schema: string, start: string | null, end: string | null, era: string | null, regime = false): string[] {
   const argv = ["-m", "cherrypick.core.metrics", "read", "--db", dbPath, "--schema", schema];
   if (start !== null) argv.push("--start", start);
   if (end !== null) argv.push("--end", end);
   // The module's own stamped era (`ledgers.ERA_SCHEMAS` only -- the CLI refuses any other schema).
   if (era !== null) argv.push("--era", era);
+  // The market's trend per session: a stream-cache read only the performance tab draws.
+  if (regime) argv.push("--regime");
   return argv;
 }
 
@@ -77,8 +79,9 @@ async function spawnCallerAsync(
   start: string | null,
   end: string | null,
   era: string | null = null,
+  regime = false,
 ): Promise<ModuleMetricsResult> {
-  return shape(await spawnModuleCliAsync(argvFor(dbPath, schema, start, end, era), UNAVAILABLE), schema);
+  return shape(await spawnModuleCliAsync(argvFor(dbPath, schema, start, end, era, regime), UNAVAILABLE), schema);
 }
 
 /** The CLI's answer as the page reads it. Exported for its tests. */
@@ -113,7 +116,7 @@ let asyncCaller = spawnCallerAsync;
 /** Swap the subprocess out in tests (both paths). Pass nothing to restore the real ones. */
 export function setMetricsCaller(fn?: typeof spawnCaller): void {
   caller = fn ?? spawnCaller;
-  asyncCaller = fn === undefined ? spawnCallerAsync : (...args) => Promise.resolve(fn(...args));
+  asyncCaller = fn === undefined ? spawnCallerAsync : (dbPath, schema, start, end, era) => Promise.resolve(fn(dbPath, schema, start, end, era));
 }
 
 // A calibration reading replays a whole ledger through ~20 metric functions, and the answer moves
@@ -142,7 +145,8 @@ export function readModuleMetrics(
 const inflight = new Map<string, Promise<ModuleMetricsResult>>();
 
 /** `readModuleMetrics` without blocking the server: the same cache, one subprocess per key at a time
- *  (the P&L calendar reads every module's ledger at once through this). */
+ *  (the P&L calendar reads every module's ledger at once through this). `regime` adds each session's
+ *  market trend and net by it, a stream-cache read only the performance tab asks for. */
 export function readModuleMetricsAsync(
   dbPath: string,
   schema: string,
@@ -150,24 +154,19 @@ export function readModuleMetricsAsync(
   end: string | null,
   era: string | null = null,
   now = Date.now(),
+  regime = false,
 ): Promise<ModuleMetricsResult> {
-  const key = `${dbPath}|${schema}|${start ?? ""}|${end ?? ""}|${era ?? ""}`;
+  const key = `${dbPath}|${schema}|${start ?? ""}|${end ?? ""}|${era ?? ""}${regime ? "|regime" : ""}`;
   const hit = cache.get(key);
   if (hit !== undefined && now - hit.at < TTL_MS) return Promise.resolve(hit.value);
-  return once(inflight, key, () => asyncCaller(dbPath, schema, start, end, era), (value) => cache.set(key, { at: Date.now(), value }));
-}
-
-/** One run per key at a time: a second caller for a key in flight waits on the first. `done` sees the
- *  result (to memoise it) before any caller does. */
-function once<T>(pending: Map<string, Promise<T>>, key: string, run: () => Promise<T>, done: (value: T) => void): Promise<T> {
-  const running = pending.get(key);
-  if (running !== undefined) return running;
-  const read = run().then((value) => {
-    done(value);
+  const pending = inflight.get(key);
+  if (pending !== undefined) return pending;
+  const read = asyncCaller(dbPath, schema, start, end, era, regime).then((value) => {
+    cache.set(key, { at: Date.now(), value });
     return value;
   });
-  pending.set(key, read);
-  void read.finally(() => pending.delete(key));
+  inflight.set(key, read);
+  void read.finally(() => inflight.delete(key));
   return read;
 }
 
@@ -218,12 +217,18 @@ export function readModuleTradesAsync(
 /**
  * `python -m cherrypick.core.metrics mae-net`: a module's excursions (MAE per position, on stdin) beside
  * each position's net from the same ledger, joined in core on the position id, with core's MAE
- * quartiles (#996 part 3). Memoised like the reading, keyed on the ledger and a hash of the positions
- * handed over (a changed MAE is a new key); a failure is not memoised, so the next poll retries.
+ * quartiles (#996 part 3). Memoised on the ledger alone, like the excursions it is handed (which
+ * move on the same TTL); a failure is not remembered, so the next poll retries.
  */
-const maeCache = new Map<string, { at: number; value: MaeNetResult }>();
-const maeInflight = new Map<string, Promise<MaeNetResult>>();
+const maeMemo = new AsyncMemo<MaeNetResult>();
 const MAE_FAILED: Omit<MaeNetResult, "error"> = { ok: false, pairs: [], unmatched: 0, quartiles: null, byTag: {} };
+
+/** A failed read, thrown inside the memo so it is never memoised, and handed back as the result. */
+class MaeNetFailed extends Error {
+  constructor(readonly result: MaeNetResult) {
+    super(result.error ?? "mae-net failed");
+  }
+}
 
 export function readMaeNetAsync(
   dbPath: string,
@@ -233,13 +238,14 @@ export function readMaeNetAsync(
   positions: ReadonlyArray<{ id: string; tag: string; mae: number }>,
   now = Date.now(),
 ): Promise<MaeNetResult> {
-  const input = JSON.stringify({ positions });
-  const key = `${dbPath}|${schema}|${start ?? ""}|${era ?? ""}|${createHash("sha1").update(input).digest("hex")}`;
-  const hit = maeCache.get(key);
-  if (hit !== undefined && now - hit.at < TTL_MS) return Promise.resolve(hit.value);
-  return once(maeInflight, key, () => spawnMaeNet(dbPath, schema, start, era, input), (value) => {
-    if (value.ok) maeCache.set(key, { at: Date.now(), value });
-  });
+  const key = `${dbPath}|${schema}|${start ?? ""}|${era ?? ""}`;
+  return maeMemo
+    .get(key, TTL_MS, now, async () => {
+      const value = await spawnMaeNet(dbPath, schema, start, era, JSON.stringify({ positions }));
+      if (!value.ok) throw new MaeNetFailed(value);
+      return value;
+    })
+    .catch((err: unknown) => (err instanceof MaeNetFailed ? err.result : { ...MAE_FAILED, error: String(err) }));
 }
 
 async function spawnMaeNet(dbPath: string, schema: string, start: string | null, era: string | null, input: string): Promise<MaeNetResult> {
@@ -262,7 +268,6 @@ async function spawnMaeNet(dbPath: string, schema: string, start: string | null,
 /** Drop the memoised readings. Tests only. */
 export function resetMetricsCache(): void {
   cache.clear();
-  maeCache.clear();
+  maeMemo.clear();
   inflight.clear();
-  maeInflight.clear();
 }

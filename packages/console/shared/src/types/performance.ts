@@ -149,7 +149,10 @@ export interface ExcursionPosition {
   id: string;
   tag: string;
   symbol: string;
+  /** 0 where the module had no marks for it; `unmarked` says which. */
   mae: number;
+  /** The module read no MAE for it (no marks): its 0 is a placeholder, never a measurement. */
+  unmarked?: true;
   mfe: number;
   n: number | null;
 }

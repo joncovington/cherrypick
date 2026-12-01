@@ -107,6 +107,11 @@ describe("the MAE-against-net card", () => {
     expect(html).toContain("2 with no matching trade, left out");
   });
 
+  it("says a tag with no positions is a tag mismatch, not an arm without marks", () => {
+    const html = text(<MaeNetCard maeNet={MAE} tag="double_calendar" />);
+    expect(html).toContain("No marked position is tagged double_calendar");
+  });
+
   it("finds an earnings arm's positions by its strategy", () => {
     expect(excursionTag(MAE, "strat_test:iron_fly")).toBe("iron_fly");
     expect(excursionTag(MAE, null)).toBeNull();

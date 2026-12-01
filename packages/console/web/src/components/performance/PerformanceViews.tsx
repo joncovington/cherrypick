@@ -209,7 +209,8 @@ export function MaeNetCard({ maeNet, tag }: { maeNet: MaeNetResult; tag: string 
   if (!maeNet.ok) return <p className="muted">{maeNet.error ?? "Could not pair the excursions with their nets."}</p>;
   const pairs = tag === null ? maeNet.pairs : maeNet.pairs.filter((p) => p.tag === tag);
   const q = tag === null ? maeNet.quartiles : (maeNet.byTag[tag] ?? null);
-  if (pairs.length === 0) return <p className="muted">No position of this arm carries marks to pair.</p>;
+  if (pairs.length === 0)
+    return <p className="muted">{tag === null ? "No position carries marks to pair." : `No marked position is tagged ${tag}, so there is nothing to pair for this arm.`}</p>;
   const SH = 220;
   const mLo = Math.min(...pairs.map((p) => p.mae), 0);
   const nLo = Math.min(...pairs.map((p) => p.net), 0);
