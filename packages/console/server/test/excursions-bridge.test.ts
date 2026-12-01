@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
 import {
+  ledgerModuleNormalize,
   readExcursions,
   resetExcursionsCache,
   setExcursionsCaller,
@@ -32,6 +33,14 @@ describe("the excursions bridge", () => {
     const out = await readExcursions("curve", "/db/curve.db", null, 1_000);
     expect(out.ok).toBe(true);
     expect(out.data?.positions[0]).toEqual({ id: "p1", tag: "control", symbol: "VXX", mae: -20.0, mfe: 40.0, n: 4 });
+  });
+
+  it("marks a position with no MAE as unmarked, so its placeholder 0 is never paired as a measurement", () => {
+    const data = ledgerModuleNormalize("position_id", "arm")({
+      excursions: { positions: [{ position_id: 1, arm: "control", mae: -12 }, { position_id: 2, arm: "control", mae: null }] },
+    });
+    expect(data.positions.map((p) => p.unmarked)).toEqual([undefined, true]);
+    expect(data.positions[1]?.mae).toBe(0);
   });
 
   it("reports an unavailable module (meic/flies/bwb) as an error, never an empty result", async () => {

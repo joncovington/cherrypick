@@ -12,7 +12,7 @@ import {
 } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { suiteEra, withReadOnlyDb } from "./db.js";
-import { readModuleMetricsAsync, type ModuleMetricsGroup } from "../services/metricsBridge.js";
+import { readMaeNetAsync, readModuleMetricsAsync, type ModuleMetricsGroup } from "../services/metricsBridge.js";
 import { readExitReasons } from "./exitReasons.js";
 import { readMeasurementBreaks } from "./integrity.js";
 import { readExcursions } from "../services/excursionsBridge.js";
@@ -147,9 +147,24 @@ export async function readModulePerformance(
   const exits = readExitReasons(config, module, file, moduleEra);
   const breaks = readBreaks(dbPath);
   // pmcc's own verb defaults to its current era, so ALL has to be asked for to widen it.
-  const [excursions, res] = await Promise.all([
-    readExcursions(module, dbPath, module in MODULE_ERA ? (moduleEra ?? "ALL") : null),
-    readModuleMetricsAsync(dbPath, schema, start, null, moduleEra),
+  // Each excursion's net is joined in core on the position id (#996); it needs only the excursions,
+  // so it runs beside the metrics read rather than after it.
+  const excursionsRead = readExcursions(module, dbPath, module in MODULE_ERA ? (moduleEra ?? "ALL") : null);
+  const [excursions, res, maeNet] = await Promise.all([
+    excursionsRead,
+    readModuleMetricsAsync(dbPath, schema, start, null, moduleEra, Date.now(), true),
+    excursionsRead.then((x) =>
+      x.ok && x.data !== null
+        ? readMaeNetAsync(
+            dbPath,
+            schema,
+            start,
+            moduleEra,
+            // An unmarked position has no MAE to set against its net; the MAE/MFE card counts it.
+            x.data.positions.filter((p) => p.unmarked !== true).map((p) => ({ id: p.id, tag: p.tag, mae: p.mae })),
+          )
+        : undefined,
+    ),
   ]);
   if (!res.ok || res.metrics === null) {
     return {
@@ -173,6 +188,9 @@ export async function readModulePerformance(
     sessionNets: g.session_nets,
     tradeNets: g.trade_nets,
     ...(g.money ? { money: g.money } : {}),
+    ...(g.rolling ? { rolling: g.rolling } : {}),
+    ...(g.tail !== undefined ? { tail: g.tail } : {}),
+    ...(g.by_regime ? { byRegime: g.by_regime } : {}),
   }));
   // Flies has no per-trade capital, so `return_on_capital` is always empty for it; return on peak
   // risk stands in, per group, over the same window the reading covers.
@@ -195,6 +213,8 @@ export async function readModulePerformance(
     heldBack: exits.heldBack,
     breaks,
     excursions,
+    ...(maeNet ? { maeNet } : {}),
+    ...(res.metrics.regime ? { regime: res.metrics.regime } : {}),
     error: null,
   };
 }

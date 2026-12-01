@@ -623,6 +623,28 @@ chosen arm per module held together, plus any backtest arms, a bridge.
 - **Labelling:** every figure shows its periods. Thin rows are dimmed and carry no tone, and
   equal-risk scale factors are shown per arm.
 
+**The performance slide's shape cards** (`components/performance/PerformanceViews.tsx`, from
+`GET /api/performance/:module`). Every figure comes from `core.metrics read`; the cards only draw it.
+They show on an arm's page, or on a module's performance tab once one arm is picked. With none
+picked, the tab says to pick one.
+- **Rolling · 20 sessions:** mean net per session and Sharpe per session over the last 20 sessions.
+  The window restarts at each era start, so the chart has one line per era. An era under 20 sessions
+  draws no line and says how far it has got ("18 of 20 sessions"). Caveat breaks
+  (`partial_session`, `gex_surface`) are not restarts.
+- **Cumulative net by regime:** the arm's running net over a ribbon of each session's market trend
+  (`core.marketregime`'s uptrend / range / downtrend, from SPX daily bars before the session). A
+  session with no label is drawn as unmeasured, never as a trend, and the tiles give net per session
+  under each label. The regime describes the market; it gates nothing.
+- **Session nets and the tail:** the session nets binned, with the sessions the CVaR averages
+  shaded. Core gives the count and the cut, so the band is exactly the CVaR's tail ("6 of 67
+  sessions"). Report-only. Under 20 sessions it says how many it has.
+- **Worst open loss against net:** this card sits under the MAE/MFE card, on the tab as well as the
+  arm page. Each position's MAE is plotted against its net from the same ledger. The two are joined in
+  core (`core.metrics mae-net`, which reads the positions on stdin) on the position id, with core's
+  MAE quarters. A position with no trade of that id is counted and said, never given a net. An
+  earnings arm (`<profile>:<strategy>`) finds its positions by the strategy its excursions are tagged
+  with.
+
 **Compare's calendar tab** (`/compare/calendar`, `pages/Compare/CalendarTab.tsx` over
 `GET /api/calendar` → `readers/pnlCalendar.ts`) — every arm's settled net per session as a Mon–Fri
 month grid with a weekly total, filterable by module and arm, a day drilling to the arms that

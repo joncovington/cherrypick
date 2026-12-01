@@ -438,12 +438,94 @@ def cvar(
 ) -> float | None:
     """Expected shortfall over per-session nets: the mean of the worst `quantile` of sessions
     (at least one). Refuses (None) below `min_n` sessions — see the constants above."""
+    worst = _cvar_worst(values, quantile, min_n)
+    return None if worst is None else round(sum(worst) / len(worst), 2)
+
+
+def _cvar_worst(values: Sequence[float], quantile: float, min_n: int) -> list[float] | None:
+    """The sessions `cvar` averages, worst first: the one definition `cvar` and `cvar_tail` share."""
     n = len(values)
     if n < min_n:
         return None
-    k = max(1, int(n * quantile))
-    worst = sorted(values)[:k]
-    return round(sum(worst) / k, 2)
+    return sorted(values)[: max(1, int(n * quantile))]
+
+
+def cvar_tail(
+    values: Sequence[float], quantile: float = CVAR_QUANTILE, min_n: int = CVAR_MIN_SESSIONS
+) -> dict | None:
+    """The sessions `cvar` averages, as a count and the cut-off (the best of them), so a chart of the
+    tail marks exactly what the number is over. None where `cvar` refuses."""
+    worst = _cvar_worst(values, quantile, min_n)
+    if worst is None:
+        return None
+    return {"count": len(worst), "of": len(values), "cut": round(worst[-1], 2), "quantile": quantile}
+
+
+#: The rolling window the performance tab draws (#996), in sessions.
+ROLLING_WINDOW = 20
+
+
+def rolling_eras(
+    dated_nets: Sequence[tuple[str, float]], starts: Sequence[str], window: int = ROLLING_WINDOW
+) -> list[dict]:
+    """A `window`-session rolling mean session net and per-session Sharpe, restarting at each era
+    start (#996): no window mixes sessions from two set-ups. `starts` are the dates an era began after
+    the first (`analysis.windows.era_starts`). Each era: {start, end, sessions, points}, a point
+    [session, mean, sharpe] from its `window`-th session on; an era shorter than `window` has none,
+    and says how many it holds. Sharpe is None over a flat window."""
+    ordered = sorted(dated_nets, key=lambda p: p[0])
+    bounds = sorted(set(starts))
+    eras: list[list[tuple[str, float]]] = []
+    for session, net in ordered:
+        if not eras or any(eras[-1][-1][0] < b <= session for b in bounds):
+            eras.append([])
+        eras[-1].append((session, net))
+    out = []
+    for era in eras:
+        points = []
+        for i in range(window - 1, len(era)):
+            w = [v for _, v in era[i - window + 1 : i + 1]]
+            sd = statistics.stdev(w) if len(w) > 1 else 0.0
+            mean = statistics.fmean(w)
+            points.append([era[i][0], round(mean, 2), None if sd == 0 else round(mean / sd, 3)])
+        out.append({"start": era[0][0], "end": era[-1][0], "sessions": len(era), "points": points})
+    return out
+
+
+def net_by_label(dated_nets: Sequence[tuple[str, float]], labels: Mapping[str, str | None]) -> dict:
+    """Session nets split by a label each session carries (a market regime): {label: {sessions, net,
+    mean}}, with an unlabelled session under "unmeasured", never folded into a label."""
+    out: dict[str, dict] = {}
+    for session, net in dated_nets:
+        key = labels.get(session) or "unmeasured"
+        row = out.setdefault(key, {"sessions": 0, "net": 0.0})
+        row["sessions"] += 1
+        row["net"] += net
+    for row in out.values():
+        row["net"] = round(row["net"], 2)
+        row["mean"] = round(row["net"] / row["sessions"], 2)
+    return out
+
+
+def mae_quartiles(pairs: Sequence[tuple[float, float]]) -> dict | None:
+    """Over (mae, net) per position: the worst quarter by MAE and the best quarter, each with how
+    many closed above zero, and the MAE that bounds it. One rule for every module's position size.
+    None under four positions (no quarter to speak of)."""
+    n = len(pairs)
+    if n < 4:
+        return None
+    by_mae = sorted(pairs, key=lambda p: p[0])
+    q = n // 4
+    worst, best = by_mae[:q], by_mae[-q:]
+
+    def quarter(side: Sequence[tuple[float, float]], bound: str, mae: float) -> dict:
+        return {"positions": q, "closed_above": sum(1 for _, net in side if net > 0), bound: round(mae, 2)}
+
+    return {
+        "positions": n,
+        "worst": quarter(worst, "mae_at_most", worst[-1][0]),
+        "best": quarter(best, "mae_at_least", best[0][0]),
+    }
 
 
 def drawdown_span(values: Sequence[float]) -> dict:
