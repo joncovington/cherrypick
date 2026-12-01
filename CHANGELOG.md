@@ -18,9 +18,9 @@ replayed and judged by the settings grid's rules, and every held-out test on a r
 next. A config a loop would refuse now shows up the evening before: automations, MEIC, earnings, weekly
 put and the ladder each have a `check` that the watchdog runs on every change. The broker session the
 live loops use now asks for a token that can trade, which it never did; the console's probe always
-had. Half days are no longer traded by automations or the weekly put, and the ladder's dry run asks the
-broker to check each order it would send. The rest is fixes: the watchdog on early closes, review's
-overnight carry, the research queue and the study kit's sessions, and the console's dialogs and
+had. Half days are no longer traded by automations, the weekly put or the ladder, and the ladder's dry
+run asks the broker to check each order it would send. The rest is fixes: the watchdog on early closes,
+review's overnight carry, the research queue and the studies' inputs, and the console's dialogs and
 keyboard. This is an ordinary upgrade from v0.14.1 with one thing to do first: close any open
 `advised:` position.
 
@@ -49,7 +49,7 @@ keyboard. This is an ordinary upgrade from v0.14.1 with one thing to do first: c
   places nothing.
 - **`account --set` and `--clear` refuse while a live loop is armed or holds a book.** Disarm and go
   flat first.
-- **Measurement boundaries** fall on 2026-11-30 and 2026-12-04 (table below). Don't pool a series across
+- **Measurement boundaries** fall on 2026-11-30, 2026-12-04 and 2026-12-24 (table below). Don't pool a series across
   them.
 
 ### What's new
@@ -63,7 +63,10 @@ keyboard. This is an ordinary upgrade from v0.14.1 with one thing to do first: c
   save of `automations.json` that the loop would refuse is refused.
 - **The broker session can trade.** It asks for `read trade`, and falls back to read-only only when the
   broker refuses the scope.
-- **No new entries on a half day** for automations, in paper and in the backtest, and for the weekly put.
+- **No new entries on a half day** for automations, in paper and in the backtest, for the weekly put, and
+  for the ladder, in paper and live.
+- **The research queue and the studies:** a chain fetch skips non-trading days, `queue-list` says why a
+  lane is idle, and a study's inputs fingerprint counts what it can read.
 - **The ladder's dry run is checked by the broker**, and `ladder shadow` lays the dry-run buys beside
   paper.
 - **Switching an automation on starts it today** while its first entry is still ahead, and the Groups page
@@ -80,6 +83,7 @@ keyboard. This is an ordinary upgrade from v0.14.1 with one thing to do first: c
 | Arms (every module that had an advisor) | 2026-11-30 | No `advised:` book is built any more, so which arms exist changed. Don't pool an arm's paper record across this date with advised rows. |
 | Automations (paper and backtest) | 2026-11-30 | No entry on a half day (`half_day_no_entries`). A backtest or Builder run skips every historical half day, so a pinned reference that traded one will not match a rerun. |
 | Weekly put | 2026-12-04 | A half-day entry session is not traded: its names are missed as `half_day_no_entries`. Entries before may include one, as the four puts of 2026-11-27 do. |
+| Ladder (paper and live) | 2026-12-24 | No new lot on a half day (`half_day_no_entries`), extended hours included; held lots are still marked and sold. The rule landed after the 2026-11-27 close, so 2026-12-24 is the first half day it governs, and a lot bought on 2026-11-27 was bought under the old rule. |
 
 ### In detail
 
@@ -295,11 +299,13 @@ keyboard. This is an ordinary upgrade from v0.14.1 with one thing to do first: c
   session and logs one warning. Any other error on the token call (an expired grant, a 429, a 5xx)
   raises as before, so a trade-capable grant is never left read-only by a passing hiccup. The going-live
   guide says the grant must include `trade` and how to confirm it.
-- **Automations and the weekly put make no entry on a half day.** An NYSE early close is not traded: the
-  automations engine refuses every arm whose entry is due with `half_day_no_entries`, in paper and in the
-  backtest driver alike, and marks it missed by the close. The weekly put records the cycle's names
-  missed with the same reason and asks the stream for nothing that cycle; `--force` never overrides it.
-  Both are measurement boundaries (table above). Nothing to do.
+- **Automations, the weekly put and the ladder make no entry on a half day.** An NYSE early close is not
+  traded: the automations engine refuses every arm whose entry is due with `half_day_no_entries`, in paper
+  and in the backtest driver alike, and marks it missed by the close. The weekly put records the cycle's
+  names missed with the same reason and asks the stream for nothing that cycle; `--force` never overrides
+  it. The ladder takes no new lot all day, extended hours included: paper records `half_day_no_entries`
+  for each arm and fund, and the live planner places no buy and cancels the resting ones; held lots are
+  still marked and sold. All three are measurement boundaries (table above). Nothing to do.
 - **The ladder's arm ticks on a shipped config, and its dry run is checked by the broker.** The shipped
   suite config had no `live.task_name` for the ladder, so an arm on a default config succeeded and no loop
   ran. It now derives the `ladder-live` job (see Upgrading). In dry run each new intent goes to the
@@ -317,8 +323,8 @@ keyboard. This is an ordinary upgrade from v0.14.1 with one thing to do first: c
 - **MEIC's modelled close is held to the side's wing.** When a minute's quotes put a side above its wing,
   a stop, a resting stop the market ran through or a force-close was booked at the quote, so a replayed
   session could lose more than the condor's max loss. The charge is now capped at the wing. The paper and
-  live ledgers hold no such stop; a stored replay made before this changes when it is replayed. Nothing
-  to do.
+  live ledgers hold no such stop; a stored replay made before this changes when it is replayed. It is a
+  fix to a number recorded wrong, so it is not a measurement boundary. Nothing to do.
 - **Item 75's GLD time exit on a half-day expiry reads that day's close.** It used a fixed 16:00, found no
   bar after the 13:00 close and settled at the expiry. The script carries a correction entry. Nothing to do.
 - **The console's queue tab moves a failure a later run fixed to its own section,** so "Failed or stopped"
