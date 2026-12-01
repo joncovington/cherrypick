@@ -218,3 +218,11 @@ def test_trades_carry_an_unrecorded_field_as_none_never_zero(meic_db):
 def test_trades_refuse_what_read_refuses(meic_db):
     out = cli.cmd_trades(_args(db=meic_db, schema="meic_ic", era="current"))
     assert out["ok"] is False and "no era" in out["error"]
+
+
+def test_each_group_says_how_many_arms_it_was_read_among(meic_db):
+    """#996: every group of one read carries the trials and a dsr key, from `with_trials`."""
+    out = cli.cmd_read(_args(db=meic_db, schema="meic_ic"))
+    for g in out["groups"].values():
+        assert g["reading"]["trials"] == {"arms": 3, "scored": 0, "sessions": 3}
+        assert g["reading"]["dsr"] is None  # three sessions: no arm has a Sharpe to deflate

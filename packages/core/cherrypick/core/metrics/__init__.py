@@ -22,6 +22,7 @@ Pure functions; no I/O, no config.
 
 from __future__ import annotations
 
+import math
 import statistics
 from collections.abc import Mapping, Sequence
 
@@ -274,6 +275,13 @@ def probabilistic_sharpe(
     reads less certain than its Sharpe suggests, which is the reason to show this beside it. Feed
     it `session_nets`; rows within a day are not draws. None below `min_n`, on a flat series, or
     where the moments drive the variance term non-positive (no defined probability)."""
+    p = _psr(values, benchmark, min_n)
+    return None if p is None else round(p, 4)
+
+
+def _psr(values: Sequence[float], benchmark: float, min_n: int) -> float | None:
+    """`probabilistic_sharpe` unrounded: the deflated Sharpe and the backtest's study figures read it at
+    full precision."""
     n = len(values)
     if n < min_n:
         return None
@@ -288,7 +296,81 @@ def probabilistic_sharpe(
     if var_term <= 0:
         return None
     z = (sr - benchmark) * (n - 1) ** 0.5 / var_term**0.5
-    return round(statistics.NormalDist().cdf(z), 4)
+    return statistics.NormalDist().cdf(z)
+
+
+EULER_GAMMA = 0.5772156649015329
+
+
+def expected_max_sharpe(trials: int, sharpe_variance: float) -> float:
+    """The Sharpe the best of `trials` tries reaches by luck, given the variance of Sharpe across them
+    (Bailey & López de Prado, 2014). Zero for one trial: there is nothing to be lucky against."""
+    if trials <= 1 or sharpe_variance <= 0:
+        return 0.0
+    norm = statistics.NormalDist()
+    sd = sharpe_variance**0.5
+    return sd * (
+        (1 - EULER_GAMMA) * norm.inv_cdf(1 - 1.0 / trials)
+        + EULER_GAMMA * norm.inv_cdf(1 - 1.0 / (trials * math.e))
+    )
+
+
+def deflated_sharpe(
+    values: Sequence[float],
+    trials: int,
+    trial_sharpes: Sequence[float | None] | None = None,
+    min_n: int = MIN_EFFECTIVE_N,
+) -> float | None:
+    """Deflated Sharpe Ratio (Bailey & López de Prado, 2014): the PSR against the Sharpe the best of
+    `trials` would reach by luck, rather than against zero. The variance of Sharpe across the trials
+    comes from the trials' own per-session Sharpes when two or more are known, else from this series'
+    own sampling variance, (1 + SR^2/2) / (n - 1), the null's spread. Unrounded; None where the PSR
+    is (below `min_n`, a flat series, an undefined variance term). One copy for the suite: the
+    backtest's study statistics call it with their own minimum."""
+    n = len(values)
+    if n < max(min_n, 2):
+        return None
+    known = [s for s in (trial_sharpes or []) if s is not None]
+    if len(known) >= 2:
+        var = statistics.variance(known)
+    else:
+        sd = statistics.stdev(values)
+        if sd == 0:
+            return None
+        sr = statistics.fmean(values) / sd
+        var = (1 + sr**2 / 2) / (n - 1)
+    return _psr(values, expected_max_sharpe(max(int(trials), 1), var), min_n)
+
+
+def with_trials(groups: Mapping[str, Mapping], dated_nets: Mapping[str, Sequence[tuple[str, float]]]) -> dict:
+    """Each group's reading with the trials it was read among (#996): every group of one read is an
+    arm run side by side with the others, so picking the best of them and reading its Sharpe at face
+    value is the selection-bias case.
+
+    `trials` is {arms, scored, sessions}: the groups read together, those of them with a per-session
+    Sharpe (`MIN_EFFECTIVE_N` sessions or more) -- the only ones a Sharpe could have picked, so the
+    trial count -- and the distinct sessions any group traded. `dsr` is each group's PSR against the
+    luck hurdle for `scored` trials, the variance from those groups' own per-session Sharpes,
+    unrounded as the backtest's study statistics feed them. Pure; returns new readings keyed as
+    `groups`, every other figure as it was."""
+    sessions = len({s for nets in dated_nets.values() for s, _ in nets})
+    plain = {tag: [v for _, v in dated_nets.get(tag, [])] for tag in groups}
+    sharpes = {tag: _session_sharpe_unrounded(v) for tag, v in plain.items()}
+    known = [s for s in sharpes.values() if s is not None]
+    trials = {"arms": len(groups), "scored": len(known), "sessions": sessions}
+    out: dict = {}
+    for tag, reading in groups.items():
+        d = deflated_sharpe(plain[tag], max(len(known), 1), known)
+        out[tag] = {**reading, "trials": dict(trials), "dsr": None if d is None else round(d, 4)}
+    return out
+
+
+def _session_sharpe_unrounded(values: Sequence[float], min_n: int = MIN_EFFECTIVE_N) -> float | None:
+    """`session_sharpe` at full precision: the spread of a few small Sharpes is too fine for 3 decimals."""
+    if len(values) < max(min_n, 2):
+        return None
+    sd = statistics.stdev(values)
+    return None if sd == 0 else statistics.fmean(values) / sd
 
 
 def session_nets_dated(records: Sequence[Mapping]) -> list[tuple[str, float]]:

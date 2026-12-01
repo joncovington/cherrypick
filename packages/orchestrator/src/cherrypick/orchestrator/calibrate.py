@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from cherrypick.core.metrics import calibration_reading
+from cherrypick.core.metrics import calibration_reading, session_nets_dated, with_trials
 from cherrypick.core.profiles import (
     group_by_tag,
     qualification_rule,
@@ -38,8 +38,10 @@ _reading = calibration_reading
 
 
 def _group_readings(records: list[dict]) -> dict:
-    """Group closed trades by attribution tag and build a reading per group (shared group_by_tag)."""
-    return group_by_tag(records, tag_key="arm", summarize=_reading)
+    """Group closed trades by attribution tag and build a reading per group (shared group_by_tag), each
+    with the arms it was read among and its deflated Sharpe (`core.metrics.with_trials`, #996)."""
+    groups = group_by_tag(records, tag_key="arm", summarize=lambda g: (_reading(g), session_nets_dated(g)))
+    return with_trials({t: r for t, (r, _) in groups.items()}, {t: n for t, (_, n) in groups.items()})
 
 
 # --------------------------------------------------------------------------- entrypoint

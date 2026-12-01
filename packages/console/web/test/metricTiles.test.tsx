@@ -82,6 +82,19 @@ describe("MetricTiles", () => {
     expect(html).toContain("20 sessions");
   });
 
+  it("says how many arms a reading was picked from, with its deflated figure (#996)", () => {
+    const reading = { ...READING, sessions: 20, session_sharpe: 0.31, psr: 0.9123, dsr: 0.4411, trials: { arms: 10, scored: 6, sessions: 22 } };
+    const html = text(<MetricTiles reading={reading} />);
+    expect(html).toContain("picked from 6 arms over 22 sessions, 4 more too short to count");
+    expect(html).toContain("deflated for them 44.1%");
+    const alone = text(<MetricTiles reading={{ ...reading, trials: { arms: 1, scored: 1, sessions: 20 } }} />);
+    expect(alone).toContain("the only arm read, over 20 sessions");
+    expect(alone).not.toContain("deflated for them");
+    // A reading from before the field says nothing rather than a count it does not have.
+    const { trials: _t, dsr: _d, ...old } = reading;
+    expect(text(<MetricTiles reading={old} />)).not.toContain("picked from");
+  });
+
   it("tones win rate and profit factor by nothing: a 50% or 1.0 threshold is a verdict, not a sign", () => {
     for (const reading of [READING, { ...READING, win_rate: 0.3, profit_factor: 0.6 }]) {
       const html = text(<MetricTiles reading={reading} />);

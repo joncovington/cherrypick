@@ -24,6 +24,11 @@ beyond the latest release.
   every arm in it passed (the study kit's `holdout`), since the run writes every arm's holdout. Item
   64's one passing test (D less C, provisional) therefore no longer opens it: reading that test alone
   needs a change to the script. Their results are unchanged.
+- **A reading says how many arms it was picked from.** The performance tiles' P(sharpe > 0) now reads
+  "picked from 5 arms over 18 sessions, 5 more too short to count" beneath it (an arm too short for a
+  per-session Sharpe is read but not counted), with the same chance deflated for picking the best
+  of that many (the deflated Sharpe ratio). `calibrate` carries both. The backtest's study statistics
+  read the same deflated Sharpe, unchanged. Nothing to do.
 - **Puts & calls shows skate's strike under the names skate measured.** Each row the same session's
   skate run has a strike for gets one line: the strike on its best expiry, the bid a day, how often
   past days stayed clear of it against the implied rate, passes or soft miss, both sides, and a link

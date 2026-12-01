@@ -44,7 +44,7 @@ import sys
 from cherrypick.core import ledgers
 from cherrypick.core.profiles import group_by_tag
 
-from . import calibration_reading, money, session_nets_dated
+from . import calibration_reading, money, session_nets_dated, with_trials
 
 
 def _records(args) -> tuple[list[dict] | None, dict | None]:
@@ -97,6 +97,12 @@ def cmd_read(args) -> dict:
         }
 
     groups = group_by_tag(records, tag_key="group_tag", summarize=summarize)
+    # Each reading with the arms it was read among and its deflated Sharpe (#996).
+    readings = with_trials(
+        {tag: g["reading"] for tag, g in groups.items()},
+        {tag: [tuple(p) for p in g["session_nets"]] for tag, g in groups.items()},
+    )
+    groups = {tag: {**g, "reading": readings[tag]} for tag, g in groups.items()}
     return {
         "ok": True,
         "schema": args.schema,
