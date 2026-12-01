@@ -19,6 +19,12 @@ beyond the latest release.
   on the Report tab, with a line saying why; its holdout counts as spent for any re-test. A new study
   from `tools/study_new.py` cuts everything it reports to the parts its verdict read, through the study
   kit's `reported`.
+- **The full set plans every SPX expiry 8 to 28 days out.** SPX's middle store held only the Friday
+  weeklies and monthlies past a week, so a calendar entered on another weekday, a 14/28 say, found
+  no expiry. `fetch_full_set.py plan` now also asks for every trading-day expiry 8 to 28 days out;
+  the other underlyings are as they were. The Builder reads how far each store holds every expiry
+  from the source registry, and SPX's middle store claims 8 to 28 only once that fetch is in.
+  To fetch it: plan again and queue SPX's middle step.
 - **The old advisor loop is retired.** The daily paper experiments are gone: the 17:00 advisor run,
   the console's Advisor page and each module's advisor tab, and the `advised:` books a module built
   beside its control. Its last experiment (earnings' `pead-gate-off`) was stopped on 2026-11-30,

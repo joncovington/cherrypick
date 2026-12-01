@@ -200,19 +200,39 @@ NO_REPLAY = (
 INTRADAY_STORES = ("-near-1m.db", "-mid-5m.db")
 INTRADAY_CADENCE = "5m"
 
-#: The full set's near store holds every listed expiry from 1 to this many calendar days out (backtest
-#: `fullset.NEAR_DAYS`, pinned by a test). Past it the middle store holds only the standard weeklies
-#: and monthlies, so a rule that lands only inside this range is covered by the near store whatever the
-#: weekday, and one that can land further out on a day the middle store does not hold is not.
-NEAR_DAYS = 7
-NEAR_STORE = "-near-1m.db"
 
-#: Why an entry inside the session on an expiry rule that can land past `NEAR_DAYS` is not covered.
-PAST_NEAR = (
-    f"past {NEAR_DAYS} days out the full set's middle store holds only the standard weeklies and "
-    "monthlies, and this expiry rule can land on another day; keep both expiries within "
-    f"{NEAR_DAYS} days, or take monthlies"
-)
+def _intraday_sources(symbol: str) -> list[src.Source]:
+    """The full set's intraday chain stores that hold `symbol`: its own, or for an underlying added to
+    the set the shared additions' stores, which name no symbols."""
+    sym = symbol.upper()
+    out = []
+    for s in src.SOURCES:
+        if s.probe.where.endswith(INTRADAY_STORES):
+            if sym in s.symbols or (not s.symbols and sym not in src.FULL_SET):
+                out.append(s)
+    return out
+
+
+def every_expiry_days(symbol: str) -> int:
+    """How many calendar days out the symbol's intraday stores hold every listed expiry, without a
+    gap from a day out (the registry's `every_expiry`: the near store's 1-7, and a middle store's own
+    range where it declares one); 0 where none does. Past it they hold only the standard weeklies and
+    monthlies, so a rule that lands only inside it is covered whatever the weekday, and one that can
+    land further out on a day those do not hold is not."""
+    reach = 0
+    for first, last in sorted(s.every_expiry for s in _intraday_sources(symbol) if s.every_expiry):
+        if first <= reach + 1:
+            reach = max(reach, last)
+    return reach
+
+
+def past_reach(days: int) -> str:
+    """Why an entry inside the session on a rule that can land past `days` is not covered."""
+    return (
+        f"past {days} days out the full set's intraday stores hold only the standard weeklies and "
+        f"monthlies for this underlying, and this expiry rule can land on another day; keep both "
+        f"expiries within {days} days, or take monthlies"
+    )
 
 
 def _whole(value) -> bool:
@@ -232,16 +252,19 @@ def span(rule: dict) -> tuple[int, int] | None:
     return None
 
 
-def _within_near(rule: dict | None) -> bool:
-    """Whether a rule lands only where the near store holds every listed expiry: 1 to `NEAR_DAYS`
-    days out (a same-day expiry is the same-day store's, not the near store's)."""
+def _held_to(rule: dict | None, symbol: str) -> int | None:
+    """The farthest day out a rule lands when the symbol's intraday stores hold every listed expiry
+    over all of its days (1 to `every_expiry_days`; a same-day expiry is the same-day store's); else
+    None."""
     days = span(rule) if rule else None
-    return days is not None and days[0] >= 1 and days[1] <= NEAR_DAYS
+    if days is None or days[0] < 1 or days[1] > every_expiry_days(symbol):
+        return None
+    return days[1]
 
 
 def asked_expiry(need: dict) -> str | None:
-    """The expiry class coverage is asked for: none for a need held `within` the near store, which
-    holds every listed expiry in its range though no single class names them."""
+    """The expiry class coverage is asked for: none for a need held `within` the stores that hold
+    every listed expiry over its days, though no single class names them."""
     return None if need.get("within") else need.get("expiry")
 
 
@@ -249,8 +272,10 @@ def replays(need: dict, source: src.Source) -> bool:
     """Whether the automation driver can replay `need` from `source`. A chain (and its greeks) on a
     same-day expiry comes from a store in the recorder's schema (`history.StoreHistory`); a later
     expiry at the close from end-of-day chains at the 15:59 tick (`history.DailyChainHistory`), and
-    inside the session from the full set's intraday chain stores (`history.IntradayChainHistory`),
-    the near store alone for a need held `within` it. Other fields are read as they are."""
+    inside the session from the full set's intraday chain stores (`history.IntradayChainHistory`).
+    A need held `within` N days is asked of the store holding every listed expiry N days out: the
+    run reads the symbol's near and middle stores together, which are fetched as one set over the
+    same sessions, so that store's span stands for both. Other fields are read as they are."""
     if need["field"] not in ("chain", "greeks"):
         return True
     if need.get("expiry") == "0dte":
@@ -258,7 +283,8 @@ def replays(need: dict, source: src.Source) -> bool:
     if need["cadence"] == "1d":
         return source.cadence == "1d"
     if need.get("within"):
-        return source.probe.where.endswith(NEAR_STORE)
+        every = source.every_expiry
+        return bool(every) and every[0] <= need["within"] <= every[1]
     return source.probe.where.endswith(INTRADAY_STORES)
 
 
@@ -285,15 +311,16 @@ def needs(arm: dict) -> list[dict]:
     later expiry, so at the close from the end-of-day chains and inside the session from the full
     set's intraday chain stores.
 
-    A chain need inside the session for every expiry (`all`) whose rule cannot land past `NEAR_DAYS`
-    carries `within`: the near store, which holds every listed expiry that close, replays it."""
+    A chain need inside the session for every expiry (`all`) whose rule lands only where the symbol's
+    intraday stores hold every listed expiry (`every_expiry_days`) carries `within`: the farthest day
+    out it lands, which names the store asked for it (`replays`)."""
     expiry, cadence = _expiry_class(arm), _cadence(arm)
     # A later expiry inside the session: the intraday chain stores, the coarser at five minutes.
     chain_cadence = INTRADAY_CADENCE if cadence == "1m" and expiry != "0dte" else cadence
 
     def held(cls: str, rule: dict | None, cadence: str) -> dict:
-        inside = cadence == INTRADAY_CADENCE and cls == "all" and _within_near(rule)
-        return {"within": NEAR_DAYS} if inside else {}
+        to = _held_to(rule, arm["symbol"]) if cadence == INTRADAY_CADENCE and cls == "all" else None
+        return {"within": to} if to else {}
 
     near_held = held(expiry, arm.get("expiry"), chain_cadence)
     out = [{"field": "chain", "expiry": expiry, "cadence": chain_cadence, **near_held}]
@@ -402,7 +429,7 @@ def suggestion(
                 )  # fmt: skip
             ):
                 # The symbol's intraday stores hold it, only not on every expiry this rule can land on.
-                row["why"] = PAST_NEAR
+                row["why"] = past_reach(every_expiry_days(arm["symbol"]))
             elif (
                 need["field"] in ("chain", "greeks")
                 and need.get("expiry") != "0dte"

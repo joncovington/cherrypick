@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 import importlib.util
 import json
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -171,3 +171,19 @@ def test_progress_reads_the_plan_against_each_ledger(tmp_path):
     out = fp.progress(vendor, where)
     assert out["by_symbol"]["SPX"]["zero"] == {"done": 1, "total": 1, "refused": 0, "share": 1.0}
     assert out["by_symbol"]["QQQ"]["zero"]["total"] == 2
+
+
+def test_spx_middle_expiries_take_every_trading_day_to_28_days_and_the_others_do_not():
+    day = date(2026, 10, 26)  # a Monday
+    daily = fullset.mid_daily_days("SPX")
+    assert daily == 28 and fullset.mid_daily_days("QQQ") == 0
+    spx = fullset.mid_expiries(day, daily)
+    lo, hi = day + timedelta(days=fullset.MID_DAYS[0]), day + timedelta(days=daily)
+    every = [d for d in fullset.sessions(lo.isoformat(), hi.isoformat())]
+    assert set(every) <= set(spx) and date(2026, 11, 9) in spx  # a Monday 14 days out
+    assert set(fullset.mid_expiries(day)) <= set(spx)  # the weeklies and monthlies stay
+    assert date(2026, 11, 9) not in fullset.mid_expiries(day)
+    plan = fullset.mid_requests("SPX", "2026-10-26", "2026-10-26")["requests"]
+    assert {r["expiration"] for r in plan} == {e.isoformat() for e in spx}
+    qqq = fullset.mid_requests("QQQ", "2026-10-26", "2026-10-26")["requests"]
+    assert {r["expiration"] for r in qqq} == {e.isoformat() for e in fullset.mid_expiries(day)}

@@ -403,8 +403,14 @@ def test_an_expiry_rule_spans_the_days_it_can_land_on_or_has_no_bound():
 
 def test_the_near_store_reach_is_the_full_sets_own():
     fullset = pytest.importorskip("cherrypick.backtest.fullset")
-    assert enrolment.NEAR_DAYS == fullset.NEAR_DAYS
-    assert enrolment.NEAR_STORE == fullset.near_store("SPX").removeprefix("SPX")
+    for s in src.SOURCES:
+        if s.probe.where.endswith("-near-1m.db"):
+            assert s.every_expiry == (1, fullset.NEAR_DAYS), s.name
+        elif s.probe.where.endswith("-mid-5m.db") and s.every_expiry is not None:
+            # A middle store claims every expiry only as far as the plan fetches every trading day.
+            sym = s.symbols[0]
+            assert s.every_expiry == (fullset.MID_DAYS[0], fullset.SPEC[sym]["mid_daily_days"]), s.name
+    assert enrolment.every_expiry_days("SPX") >= fullset.NEAR_DAYS
 
 
 def test_a_calendar_inside_the_near_stores_reach_is_covered_by_it_whatever_the_weekday():
@@ -412,7 +418,8 @@ def test_a_calendar_inside_the_near_stores_reach_is_covered_by_it_whatever_the_w
     out, so it covers both; coverage is asked with no expiry class, since none names that."""
     arm = _double_calendar(2, 7)
     chains = [n for n in enrolment.needs(arm) if n["field"] in ("chain", "greeks")]
-    assert chains and all(n["expiry"] == "all" and n["within"] == enrolment.NEAR_DAYS for n in chains)
+    assert chains and all(n["expiry"] == "all" and n["within"] in (2, 7) for n in chains)
+    assert {n["within"] for n in chains if n.get("far")} == {7}
     s = enrolment.suggestion(arm, _full_set_spx(), TODAY, src.coverage, licensed_ok=True)
     assert s["possible"] is True and s["licensed"] is True
     assert {n["source"] for n in s["needs"] if n["field"] in ("chain", "greeks")} == {"vendor-near-spx"}
@@ -427,7 +434,8 @@ def test_a_rule_that_can_land_past_the_near_store_is_refused_and_says_why():
     assert not any(n.get("within") for n in enrolment.needs(arm))
     s = enrolment.suggestion(arm, _full_set_spx(), TODAY, src.coverage, licensed_ok=True)
     chain = next(n for n in s["needs"] if n["field"] == "chain")
-    assert s["possible"] is False and chain["why"] == enrolment.PAST_NEAR and s["windows"] == []
+    reason = enrolment.past_reach(enrolment.every_expiry_days("SPX"))
+    assert s["possible"] is False and chain["why"] == reason and s["windows"] == []
     # A near rule inside the reach beside a far one outside it: the far need alone falls short.
     mixed = enrolment.suggestion(_double_calendar(2, 14), _full_set_spx(), TODAY, src.coverage,
                                  licensed_ok=True)  # fmt: skip
@@ -481,7 +489,7 @@ def test_a_far_leg_inside_the_near_stores_reach_is_held_by_it_beside_a_same_day_
     within seven days the near store holds it."""
     arm = _double_calendar(0, 5)
     far = [n for n in enrolment.needs(arm) if n.get("far")]
-    assert far and all(n.get("within") == enrolment.NEAR_DAYS for n in far)
+    assert far and all(n.get("within") == 5 for n in far)
     near = next(n for n in enrolment.needs(arm) if n["field"] == "chain" and not n.get("far"))
     assert near["expiry"] == "0dte" and "within" not in near
 
@@ -492,3 +500,34 @@ def test_the_past_seven_days_reason_is_only_for_a_symbol_the_intraday_stores_hol
     s = enrolment.suggestion(arm, _full_set_spx(), TODAY, src.coverage, licensed_ok=True)
     chain = next(n for n in s["needs"] if n["field"] == "chain")
     assert s["possible"] is False and chain["why"] == enrolment.NO_REPLAY
+
+
+def test_the_reach_follows_what_the_registry_says_each_store_holds(monkeypatch):
+    """Every listed expiry is held as far as the symbol's stores claim it without a gap from a day
+    out: the near store's 1-7 alone, a middle store's 8-28 beside it, but not one that leaves a gap."""
+    import dataclasses
+
+    assert enrolment.every_expiry_days("SPX") == 7 and enrolment.every_expiry_days("ABC") == 7
+
+    def claim(every):
+        out = tuple(
+            dataclasses.replace(s, every_expiry=every) if s.name == "vendor-mid-spx" else s
+            for s in src.SOURCES
+        )
+        monkeypatch.setattr(src, "SOURCES", out)
+
+    claim((8, 28))
+    assert enrolment.every_expiry_days("SPX") == 28 and enrolment.every_expiry_days("QQQ") == 7
+    arm = _double_calendar(14, 28, exit={"close_before_expiry_min": 85})
+    needs = [n for n in enrolment.needs(arm) if n["field"] in ("chain", "greeks")]
+    assert {n["within"] for n in needs} == {14, 28}
+    s = enrolment.suggestion(arm, _full_set_spx(), TODAY, src.coverage, licensed_ok=True)
+    assert s["possible"] is True
+    assert {n["source"] for n in s["needs"] if n["field"] in ("chain", "greeks")} == {"vendor-mid-spx"}
+    # The 2/7 still reads the near store: the middle one holds nothing a week out.
+    short = enrolment.suggestion(
+        _double_calendar(2, 7), _full_set_spx(), TODAY, src.coverage, licensed_ok=True
+    )
+    assert {n["source"] for n in short["needs"] if n["field"] == "chain"} == {"vendor-near-spx"}
+    claim((10, 28))
+    assert enrolment.every_expiry_days("SPX") == 7
