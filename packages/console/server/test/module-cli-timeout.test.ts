@@ -30,3 +30,21 @@ describe.skipIf(!hasPython)("spawnModuleCliAsync's limit", () => {
     expect(res).toEqual({ ok: true, json: { ok: true }, error: null });
   });
 });
+
+describe.skipIf(!hasPython)("spawnModuleCliAsync's stdin", () => {
+  it("hands a read its input on stdin (core.metrics mae-net's positions)", async () => {
+    const res = await spawnModuleCliAsync(
+      ["-c", "import json, sys; print(json.dumps({'got': json.load(sys.stdin)}))"],
+      MESSAGE,
+      [0],
+      20_000,
+      JSON.stringify({ positions: [1, 2] }),
+    );
+    expect(res).toEqual({ ok: true, json: { got: { positions: [1, 2] } }, error: null });
+  });
+
+  it("closes stdin at once when there is no input, so a read of it never waits", async () => {
+    const res = await spawnModuleCliAsync(["-c", "import json, sys; print(json.dumps({'got': sys.stdin.read()}))"], MESSAGE, [0], 5_000);
+    expect(res).toEqual({ ok: true, json: { got: "" }, error: null });
+  });
+});

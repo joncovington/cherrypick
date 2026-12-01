@@ -1,4 +1,4 @@
-import type { GroupMoney, PnlTrade } from "@console/shared";
+import type { CvarTail, MaeNetResult, RegimeNet, RollingEra, SessionRegime, GroupMoney, PnlTrade } from "@console/shared";
 import { spawnModuleCli, spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
 
 /**
@@ -26,6 +26,10 @@ export interface ModuleMetricsGroup {
   trade_nets: number[];
   /** The group's money laid out to add up (`core.metrics.money`); absent from an older core. */
   money?: GroupMoney;
+  /** #996 part 3 (`core.metrics`): the rolling eras, the CVaR's tail, net by the market's trend. */
+  rolling?: RollingEra[];
+  tail?: CvarTail | null;
+  by_regime?: Record<string, RegimeNet>;
 }
 
 export interface ModuleMetrics {
@@ -33,6 +37,8 @@ export interface ModuleMetrics {
   n_records: number;
   groups: Record<string, ModuleMetricsGroup>;
   money: GroupMoney | null;
+  /** Each session's market trend (`core.marketregime`); absent from an older core. */
+  regime?: SessionRegime;
 }
 
 export interface ModuleMetricsResult {
@@ -196,8 +202,48 @@ export function readModuleTradesAsync(
   return tradesCaller(dbPath, schema, session, tag, era);
 }
 
+// ------------------------------------------------------------------ each excursion's net
+/**
+ * `python -m cherrypick.core.metrics mae-net`: a module's excursions (MAE per position, on stdin) beside
+ * each position's net from the same ledger, joined in core on the position id, with core's MAE
+ * quartiles (#996 part 3). Memoised like the reading, on the ledger and the positions handed over.
+ */
+const maeCache = new Map<string, { at: number; value: MaeNetResult }>();
+
+export async function readMaeNetAsync(
+  dbPath: string,
+  schema: string,
+  start: string | null,
+  era: string | null,
+  positions: ReadonlyArray<{ id: string; tag: string; mae: number }>,
+  now = Date.now(),
+): Promise<MaeNetResult> {
+  const key = `${dbPath}|${schema}|${start ?? ""}|${era ?? ""}|${String(positions.length)}|${positions[positions.length - 1]?.id ?? ""}`;
+  const hit = maeCache.get(key);
+  if (hit !== undefined && now - hit.at < TTL_MS) return hit.value;
+  const argv = ["-m", "cherrypick.core.metrics", "mae-net", "--db", dbPath, "--schema", schema];
+  if (start !== null) argv.push("--start", start);
+  if (era !== null) argv.push("--era", era);
+  const res = await spawnModuleCliAsync(argv, UNAVAILABLE, [0], 30_000, JSON.stringify({ positions }));
+  const j = (res.json ?? {}) as Record<string, unknown>;
+  const value: MaeNetResult =
+    res.ok && j["ok"] === true
+      ? {
+          ok: true,
+          pairs: (j["pairs"] as MaeNetResult["pairs"]) ?? [],
+          unmatched: typeof j["unmatched"] === "number" ? j["unmatched"] : 0,
+          quartiles: (j["quartiles"] as MaeNetResult["quartiles"]) ?? null,
+          byTag: (j["by_tag"] as MaeNetResult["byTag"]) ?? {},
+          error: null,
+        }
+      : { ok: false, pairs: [], unmatched: 0, quartiles: null, byTag: {}, error: res.error ?? String(j["error"] ?? "mae-net failed") };
+  maeCache.set(key, { at: Date.now(), value });
+  return value;
+}
+
 /** Drop the memoised readings. Tests only. */
 export function resetMetricsCache(): void {
   cache.clear();
+  maeCache.clear();
   inflight.clear();
 }

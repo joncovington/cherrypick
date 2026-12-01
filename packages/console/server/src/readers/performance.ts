@@ -12,7 +12,7 @@ import {
 } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { suiteEra, withReadOnlyDb } from "./db.js";
-import { readModuleMetricsAsync, type ModuleMetricsGroup } from "../services/metricsBridge.js";
+import { readMaeNetAsync, readModuleMetricsAsync, type ModuleMetricsGroup } from "../services/metricsBridge.js";
 import { readExitReasons } from "./exitReasons.js";
 import { readMeasurementBreaks } from "./integrity.js";
 import { readExcursions } from "../services/excursionsBridge.js";
@@ -173,7 +173,14 @@ export async function readModulePerformance(
     sessionNets: g.session_nets,
     tradeNets: g.trade_nets,
     ...(g.money ? { money: g.money } : {}),
+    ...(g.rolling ? { rolling: g.rolling } : {}),
+    ...(g.tail !== undefined ? { tail: g.tail } : {}),
+    ...(g.by_regime ? { byRegime: g.by_regime } : {}),
   }));
+  // Each excursion's net, joined in core on the position id, where the module has excursions (#996).
+  const maeNet = excursions.ok && excursions.data !== null
+    ? await readMaeNetAsync(dbPath, schema, start, moduleEra, excursions.data.positions.map((p) => ({ id: p.id, tag: p.tag, mae: p.mae })))
+    : undefined;
   // Flies has no per-trade capital, so `return_on_capital` is always empty for it; return on peak
   // risk stands in, per group, over the same window the reading covers.
   const groups =
@@ -195,6 +202,8 @@ export async function readModulePerformance(
     heldBack: exits.heldBack,
     breaks,
     excursions,
+    ...(maeNet ? { maeNet } : {}),
+    ...(res.metrics.regime ? { regime: res.metrics.regime } : {}),
     error: null,
   };
 }
