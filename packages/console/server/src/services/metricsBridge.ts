@@ -1,5 +1,6 @@
-import type { GroupMoney, PnlTrade } from "@console/shared";
+import type { CvarTail, MaeNetResult, RegimeNet, RollingEra, SessionRegime, GroupMoney, PnlTrade } from "@console/shared";
 import { spawnModuleCli, spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
+import { AsyncMemo } from "./asyncMemo.js";
 
 /**
  * The shared calibration-reading bundle, read from the module that owns the math.
@@ -26,6 +27,10 @@ export interface ModuleMetricsGroup {
   trade_nets: number[];
   /** The group's money laid out to add up (`core.metrics.money`); absent from an older core. */
   money?: GroupMoney;
+  /** #996 part 3 (`core.metrics`): the rolling eras, the CVaR's tail, net by the market's trend. */
+  rolling?: RollingEra[];
+  tail?: CvarTail | null;
+  by_regime?: Record<string, RegimeNet>;
 }
 
 export interface ModuleMetrics {
@@ -33,6 +38,8 @@ export interface ModuleMetrics {
   n_records: number;
   groups: Record<string, ModuleMetricsGroup>;
   money: GroupMoney | null;
+  /** Each session's market trend (`core.marketregime`); absent from an older core. */
+  regime?: SessionRegime;
 }
 
 export interface ModuleMetricsResult {
@@ -44,12 +51,14 @@ export interface ModuleMetricsResult {
 const UNAVAILABLE =
   "calibration metrics unavailable — cherrypick-core must be installed (pip install -e packages/core)";
 
-function argvFor(dbPath: string, schema: string, start: string | null, end: string | null, era: string | null): string[] {
+function argvFor(dbPath: string, schema: string, start: string | null, end: string | null, era: string | null, regime = false): string[] {
   const argv = ["-m", "cherrypick.core.metrics", "read", "--db", dbPath, "--schema", schema];
   if (start !== null) argv.push("--start", start);
   if (end !== null) argv.push("--end", end);
   // The module's own stamped era (`ledgers.ERA_SCHEMAS` only -- the CLI refuses any other schema).
   if (era !== null) argv.push("--era", era);
+  // The market's trend per session: a stream-cache read only the performance tab draws.
+  if (regime) argv.push("--regime");
   return argv;
 }
 
@@ -70,11 +79,13 @@ async function spawnCallerAsync(
   start: string | null,
   end: string | null,
   era: string | null = null,
+  regime = false,
 ): Promise<ModuleMetricsResult> {
-  return shape(await spawnModuleCliAsync(argvFor(dbPath, schema, start, end, era), UNAVAILABLE), schema);
+  return shape(await spawnModuleCliAsync(argvFor(dbPath, schema, start, end, era, regime), UNAVAILABLE), schema);
 }
 
-function shape(res: SpawnedJson, schema: string): ModuleMetricsResult {
+/** The CLI's answer as the page reads it. Exported for its tests. */
+export function shape(res: SpawnedJson, schema: string): ModuleMetricsResult {
   if (!res.ok || res.json === null) return { ok: false, metrics: null, error: res.error };
   // The CLI itself reports {"ok": false, "error": ...} for an unknown schema or an unreadable db
   // (never a traceback across the subprocess boundary) -- surface that the same way a spawn
@@ -83,13 +94,17 @@ function shape(res: SpawnedJson, schema: string): ModuleMetricsResult {
     const err = res.json["error"];
     return { ok: false, metrics: null, error: typeof err === "string" ? err : `${UNAVAILABLE} — refused` };
   }
+  // Every field the CLI reads passes through (`regime` and whatever core adds next), so a new one is
+  // never dropped here by omission; only the fields the page leans on get a default.
+  const { ok: _ok, error: _error, ...fields } = res.json;
   return {
     ok: true,
     metrics: {
-      schema: typeof res.json["schema"] === "string" ? (res.json["schema"] as string) : schema,
-      n_records: typeof res.json["n_records"] === "number" ? (res.json["n_records"] as number) : 0,
-      groups: (res.json["groups"] ?? {}) as Record<string, ModuleMetricsGroup>,
-      money: (res.json["money"] ?? null) as GroupMoney | null,
+      ...(fields as Partial<ModuleMetrics>),
+      schema: typeof fields["schema"] === "string" ? fields["schema"] : schema,
+      n_records: typeof fields["n_records"] === "number" ? fields["n_records"] : 0,
+      groups: (fields["groups"] ?? {}) as Record<string, ModuleMetricsGroup>,
+      money: (fields["money"] ?? null) as GroupMoney | null,
     },
     error: null,
   };
@@ -101,7 +116,7 @@ let asyncCaller = spawnCallerAsync;
 /** Swap the subprocess out in tests (both paths). Pass nothing to restore the real ones. */
 export function setMetricsCaller(fn?: typeof spawnCaller): void {
   caller = fn ?? spawnCaller;
-  asyncCaller = fn === undefined ? spawnCallerAsync : (...args) => Promise.resolve(fn(...args));
+  asyncCaller = fn === undefined ? spawnCallerAsync : (dbPath, schema, start, end, era) => Promise.resolve(fn(dbPath, schema, start, end, era));
 }
 
 // A calibration reading replays a whole ledger through ~20 metric functions, and the answer moves
@@ -130,7 +145,8 @@ export function readModuleMetrics(
 const inflight = new Map<string, Promise<ModuleMetricsResult>>();
 
 /** `readModuleMetrics` without blocking the server: the same cache, one subprocess per key at a time
- *  (the P&L calendar reads every module's ledger at once through this). */
+ *  (the P&L calendar reads every module's ledger at once through this). `regime` adds each session's
+ *  market trend and net by it, a stream-cache read only the performance tab asks for. */
 export function readModuleMetricsAsync(
   dbPath: string,
   schema: string,
@@ -138,13 +154,14 @@ export function readModuleMetricsAsync(
   end: string | null,
   era: string | null = null,
   now = Date.now(),
+  regime = false,
 ): Promise<ModuleMetricsResult> {
-  const key = `${dbPath}|${schema}|${start ?? ""}|${end ?? ""}|${era ?? ""}`;
+  const key = `${dbPath}|${schema}|${start ?? ""}|${end ?? ""}|${era ?? ""}${regime ? "|regime" : ""}`;
   const hit = cache.get(key);
   if (hit !== undefined && now - hit.at < TTL_MS) return Promise.resolve(hit.value);
   const pending = inflight.get(key);
   if (pending !== undefined) return pending;
-  const read = asyncCaller(dbPath, schema, start, end, era).then((value) => {
+  const read = asyncCaller(dbPath, schema, start, end, era, regime).then((value) => {
     cache.set(key, { at: Date.now(), value });
     return value;
   });
@@ -196,8 +213,61 @@ export function readModuleTradesAsync(
   return tradesCaller(dbPath, schema, session, tag, era);
 }
 
+// ------------------------------------------------------------------ each excursion's net
+/**
+ * `python -m cherrypick.core.metrics mae-net`: a module's excursions (MAE per position, on stdin) beside
+ * each position's net from the same ledger, joined in core on the position id, with core's MAE
+ * quartiles (#996 part 3). Memoised on the ledger alone, like the excursions it is handed (which
+ * move on the same TTL); a failure is not remembered, so the next poll retries.
+ */
+const maeMemo = new AsyncMemo<MaeNetResult>();
+const MAE_FAILED: Omit<MaeNetResult, "error"> = { ok: false, pairs: [], unmatched: 0, quartiles: null, byTag: {} };
+
+/** A failed read, thrown inside the memo so it is never memoised, and handed back as the result. */
+class MaeNetFailed extends Error {
+  constructor(readonly result: MaeNetResult) {
+    super(result.error ?? "mae-net failed");
+  }
+}
+
+export function readMaeNetAsync(
+  dbPath: string,
+  schema: string,
+  start: string | null,
+  era: string | null,
+  positions: ReadonlyArray<{ id: string; tag: string; mae: number }>,
+  now = Date.now(),
+): Promise<MaeNetResult> {
+  const key = `${dbPath}|${schema}|${start ?? ""}|${era ?? ""}`;
+  return maeMemo
+    .get(key, TTL_MS, now, async () => {
+      const value = await spawnMaeNet(dbPath, schema, start, era, JSON.stringify({ positions }));
+      if (!value.ok) throw new MaeNetFailed(value);
+      return value;
+    })
+    .catch((err: unknown) => (err instanceof MaeNetFailed ? err.result : { ...MAE_FAILED, error: String(err) }));
+}
+
+async function spawnMaeNet(dbPath: string, schema: string, start: string | null, era: string | null, input: string): Promise<MaeNetResult> {
+  const argv = ["-m", "cherrypick.core.metrics", "mae-net", "--db", dbPath, "--schema", schema];
+  if (start !== null) argv.push("--start", start);
+  if (era !== null) argv.push("--era", era);
+  const res = await spawnModuleCliAsync(argv, UNAVAILABLE, [0], 30_000, input);
+  const j = (res.json ?? {}) as Record<string, unknown>;
+  if (!res.ok || j["ok"] !== true) return { ...MAE_FAILED, error: res.error ?? String(j["error"] ?? "mae-net failed") };
+  return {
+    ok: true,
+    pairs: (j["pairs"] as MaeNetResult["pairs"] | undefined) ?? [],
+    unmatched: typeof j["unmatched"] === "number" ? j["unmatched"] : 0,
+    quartiles: (j["quartiles"] as MaeNetResult["quartiles"] | undefined) ?? null,
+    byTag: (j["by_tag"] as MaeNetResult["byTag"] | undefined) ?? {},
+    error: null,
+  };
+}
+
 /** Drop the memoised readings. Tests only. */
 export function resetMetricsCache(): void {
   cache.clear();
+  maeMemo.clear();
   inflight.clear();
 }

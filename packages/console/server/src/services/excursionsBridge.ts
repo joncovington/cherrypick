@@ -43,7 +43,8 @@ function distribution(raw: unknown): ExcursionsDistribution {
   return { median, n };
 }
 
-function ledgerModuleNormalize(idKey: string, tagKey: string): Spec["normalize"] {
+/** A ledger module's excursions as the page reads them. Exported for its tests. */
+export function ledgerModuleNormalize(idKey: string, tagKey: string): Spec["normalize"] {
   return (json) => {
     const excursions = (json["excursions"] ?? {}) as Record<string, unknown>;
     const rows = Array.isArray(excursions["positions"]) ? excursions["positions"] : [];
@@ -52,6 +53,7 @@ function ledgerModuleNormalize(idKey: string, tagKey: string): Spec["normalize"]
       tag: String(r[tagKey] ?? r["book"] ?? ""), // `book` until the 2026-09-23 rename
       symbol: typeof r["symbol"] === "string" ? r["symbol"] : "",
       mae: typeof r["mae"] === "number" ? r["mae"] : 0,
+      ...(typeof r["mae"] === "number" ? {} : { unmarked: true as const }),
       mfe: typeof r["mfe"] === "number" ? r["mfe"] : 0,
       n: typeof r["n"] === "number" ? r["n"] : null,
     }));
@@ -87,6 +89,7 @@ const SPECS: Partial<Record<PerformanceModuleId, Spec>> = {
         tag: typeof r["strategy"] === "string" ? r["strategy"] : "",
         symbol: typeof r["symbol"] === "string" ? r["symbol"] : "",
         mae: typeof r["mae"] === "number" ? r["mae"] : 0,
+        ...(typeof r["mae"] === "number" ? {} : { unmarked: true as const }),
         mfe: typeof r["mfe"] === "number" ? r["mfe"] : 0,
         n: null, // earnings mirrors two stored columns, not a derived tick series -- no count to carry
       }));

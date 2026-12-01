@@ -50,6 +50,66 @@ export interface ModulePerformanceGroup {
    * Absent for every other module.
    */
   peakRisk?: OnPeakRisk;
+  /** #996 part 3, each computed in core (`core.metrics`): the rolling window restarting at each era,
+   *  the sessions the CVaR averages, and net by the market's trend. Absent from an older core. */
+  rolling?: RollingEra[];
+  tail?: CvarTail | null;
+  byRegime?: Record<string, RegimeNet>;
+}
+
+/** One era of the rolling window (`core.metrics.rolling_eras`): a point [session, mean, sharpe] from
+ *  its 20th session; an era shorter than the window has none. */
+export interface RollingEra {
+  start: string;
+  end: string;
+  sessions: number;
+  points: Array<[string, number, number | null]>;
+}
+
+/** The sessions `cvar` averages (`core.metrics.cvar_tail`): how many of how many, and the best of them. */
+export interface CvarTail {
+  count: number;
+  of: number;
+  cut: number;
+  quantile: number;
+}
+
+/** Session nets under one market-trend label (`core.metrics.net_by_label`). */
+export interface RegimeNet {
+  sessions: number;
+  net: number;
+  mean: number;
+}
+
+/** Each session's market trend (`core.marketregime`, SPX daily bars before the session). */
+export interface SessionRegime {
+  ok: boolean;
+  labels: Record<string, string | null>;
+  error?: string;
+}
+
+/** A position's MAE beside its net (`core.metrics mae-net`), and the quartiles of MAE. */
+export interface MaePair {
+  id: string;
+  tag: string;
+  mae: number;
+  net: number;
+}
+
+export interface MaeQuartiles {
+  positions: number;
+  worst: { positions: number; closed_above: number; mae_at_most: number };
+  best: { positions: number; closed_above: number; mae_at_least: number };
+}
+
+export interface MaeNetResult {
+  ok: boolean;
+  pairs: MaePair[];
+  /** Positions with no trade of that id: counted, never given a net. */
+  unmatched: number;
+  quartiles: MaeQuartiles | null;
+  byTag: Record<string, MaeQuartiles | null>;
+  error: string | null;
 }
 
 /** Σ settled net / Σ session peak risk over the finished sessions that have a peak. */
@@ -89,7 +149,10 @@ export interface ExcursionPosition {
   id: string;
   tag: string;
   symbol: string;
+  /** 0 where the module had no marks for it; `unmarked` says which. */
   mae: number;
+  /** The module read no MAE for it (no marks): its 0 is a placeholder, never a measurement. */
+  unmarked?: true;
   mfe: number;
   n: number | null;
 }
@@ -139,5 +202,9 @@ export interface ModulePerformanceResult {
   /** MAE/MFE per closed position -- `services/excursionsBridge.ts`. `ok: false` for a module with
    * no Python excursions support (meic/flies/bwb), never a fabricated empty result. */
   excursions: ExcursionsResult;
+  /** Each excursion's net from this ledger (#996 part 3); absent where there are no excursions. */
+  maeNet?: MaeNetResult;
+  /** Each session's market trend, the labels `byRegime` splits by; absent from an older core. */
+  regime?: SessionRegime;
   error: string | null;
 }
