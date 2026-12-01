@@ -594,7 +594,8 @@ def board(
             if found["verdicts"] is not None and not found["smoke"]:
                 results.append(found)
         if r.get("holdout_seen"):
-            # Its notes and grid can hold the holdout its verdict did not read: shown on no surface.
+            # Its notes and grid can hold figures from the holdout its verdict did not read, so the
+            # board serves neither. The row's own fields are words only (the register check), and stay.
             for x in results:
                 x.update(dict.fromkeys(FIGURE_FIELDS))
         active = any(q.get("status") in ACTIVE for q in tasks)
