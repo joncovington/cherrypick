@@ -33,7 +33,15 @@ if mode.startswith("nested"):
         "listing": {"method": "read", "sha256": "e", "rows": 4},
         "window": "2026-11-27" if mode == "nested-window-moved" else "2026-11-13",
     }
+if mode == "window-grew":
+    value = 2
 doc = {"verdict": {"A": "fail"}, "arms": {"A": {"mean": value}}, "inputs": inputs, "at": "now"}
+if mode == "run-id":
+    doc["run_id"] = "run-new"
+if mode == "still-provisional":
+    doc["provisional"] = False
+if mode.startswith("window"):
+    doc["window"] = ["2022-05-16", "2026-11-27" if mode == "window-grew" else "2026-11-13"]
 out.write_text(json.dumps(doc))
 """
 
@@ -218,6 +226,111 @@ def test_a_difference_after_a_logged_correction_is_expected(world, monkeypatch):
     _queue(world, "moved")
     monkeypatch.setattr(m, "_corrections", lambda script: 1)  # the log grew to version 1; the stamp says 0
     assert _run(world)["status"] == "expected"
+
+
+def _record(world, **extra):
+    (world["folder"] / "results.json").write_text(
+        json.dumps({**world["recorded"], **extra}), encoding="utf-8"
+    )
+
+
+def test_a_run_id_and_an_old_mark_the_rerun_no_longer_writes_are_not_a_difference(world):
+    # Items 33 and 82: a backtest run's id is new on every run, and old runs carry a `provisional`
+    # mark the runner no longer writes (the readout leaves it out too).
+    _record(world, run_id="run-old", provisional=True)
+    _queue(world, "run-id")
+    assert _run(world)["status"] == "identical"
+    # A mark the re-run still writes is compared: kept on both sides, a match and a move.
+    _record(world, provisional=False)
+    _queue(world, "still-provisional", rid=2)
+    assert _run(world)["status"] == "identical"
+    _record(world, provisional=True)
+    _queue(world, "still-provisional", rid=3)
+    out = _run(world)
+    assert out["status"] == "differs" and out["moved"] == {"results.json": ["provisional"]}
+
+
+def test_a_window_read_to_a_later_day_is_window_grew_not_differs(world):
+    # Item 75 reads whatever its store holds: the re-run's window ends later, so it cannot match.
+    _record(world, window=["2022-05-16", "2026-11-13"])
+    _queue(world, "window-grew")
+    out = _run(world)
+    assert out["status"] == "window_grew" and out["window_grew"] == ["results.json"]
+    assert out["moved"] == {"results.json": ["arms.A.mean", "window[1]"]}
+    # The same window is compared as any other field.
+    _record(world, window=["2022-05-16", "2026-11-13"])
+    _queue(world, "window-same", rid=2)
+    out = _run(world)
+    assert out["status"] == "identical" and "window_grew" not in out
+
+
+def test_a_window_is_read_as_a_pair_or_a_from_through_block():
+    assert m._window({"window": ["2022-05-16", "2026-11-13"]}) == ("2022-05-16", "2026-11-13")
+    assert m._window({"window": {"from": "2022-05-16", "through": "2026-11-20", "splits": []}}) == (
+        "2022-05-16",
+        "2026-11-20",
+    )
+    assert m._window({"window": "2022-05-16..2025-06-30"}) is None
+    assert not m._window_grew(
+        {"window": ["2022-05-16", "2026-11-13"]}, {"window": ["2022-06-01", "2026-11-27"]}
+    )
+    assert not m._window_grew(
+        {"window": ["2022-05-16", "2026-11-27"]}, {"window": ["2022-05-16", "2026-11-13"]}
+    )
+
+
+ENGINE = "packages/automations/src/cherrypick/automations"
+LOG = """REPLAY_CORRECTIONS = (
+    {"on": "2026-11-27", "what": "no entries on a half day", "why": "the rule", "decided": "user",
+     "before_read": False},
+)
+"""
+
+
+def _engine_world(world, stamped_at, depends=(f"{ENGINE}/driver.py",)):
+    (world["repo"] / ENGINE).mkdir(parents=True, exist_ok=True)
+    (world["repo"] / ENGINE / "corrections.py").write_text(LOG, encoding="utf-8")
+    stamp = {"version": 0, "stamped_at": stamped_at, "depends": {d: "h" for d in depends}}
+    (world["folder"] / "results.version.json").write_text(json.dumps(stamp), encoding="utf-8")
+
+
+def test_a_move_after_a_correction_in_a_package_it_rests_on_is_expected(world):
+    pytest.importorskip("cherrypick.orchestrator.studyversion")
+    # Items 97 and 98: the automations engine stopped entering on half days after they were stamped.
+    _engine_world(world, "2026-11-21T01:18:39")
+    _queue(world, "moved")
+    out = _run(world)
+    assert out["status"] == "expected" and "automations" in out["why"]
+    assert out["corrections"] == [
+        {"log": f"{ENGINE}/corrections.py", "on": "2026-11-27", "what": "no entries on a half day"}
+    ]
+
+
+def test_a_package_entry_explains_nothing_stamped_on_its_day_or_later_or_outside_the_package(world):
+    pytest.importorskip("cherrypick.orchestrator.studyversion")
+    _engine_world(world, "2026-11-27T10:00:00")
+    _queue(world, "moved")
+    assert _run(world)["status"] == "differs"
+    _engine_world(world, "2026-11-21T01:18:39", depends=("packages/core/cherrypick/core/home.py",))
+    _queue(world, "moved", rid=2)
+    assert _run(world)["status"] == "differs"
+
+
+def test_a_package_log_sits_beside_its_modules_and_a_script_has_none():
+    assert m._package_logs(
+        [
+            f"{ENGINE}/driver.py",
+            f"{ENGINE}/arms.py",
+            "packages/core/cherrypick/core/calendar/__init__.py",
+            "packages/backtest/scripts/filtered_condor_item98.py",
+        ]
+    ) == [Path(f"{ENGINE}/corrections.py"), Path("packages/core/cherrypick/core/corrections.py")]
+
+
+def test_the_automations_log_parses():
+    studyversion = pytest.importorskip("cherrypick.orchestrator.studyversion")
+    log = Path(__file__).resolve().parents[3] / ENGINE / "corrections.py"
+    assert studyversion.corrections(log), "the automations engine's correction log reads as entries"
 
 
 def test_the_newest_row_of_each_study_step_reruns_in_queue_order(world):

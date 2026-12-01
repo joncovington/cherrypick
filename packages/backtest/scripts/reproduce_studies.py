@@ -8,15 +8,28 @@ with the one recorded:
 1. the study's result folder is copied aside;
 2. the study runs (its script writes where it always writes);
 3. each JSON file the study wrote is compared field by field with its recorded copy, run-time fields
-   ignored (`VOLATILE`);
+   ignored (`VOLATILE`, and a top-level `run_id`, new on every run), and an old validation mark the
+   re-run no longer writes (`readout.OLD_MARKS`) left out of the recorded copy, as the readout does;
 4. the folder is put back exactly as it was, whatever happened, and the re-run's files are kept beside
    it under `reproduce/<stamp>/<study>/` for a look.
 
 A study is `identical`, `differs` (with the JSON paths that moved, never their values), `expected`
-(it differs, and its script's correction log grew since the recorded run: the stamp says which
-version wrote the result), `inputs_changed` (it differs, and its own `inputs` fingerprint moved: the
-paths it declared hold other data now, so its code is not what changed; the study kit's `Inputs`),
-`failed` (its run exited non-zero, with its last line) or `skipped` (why). A result recorded with
+(it differs, and a correction was logged since the recorded run: its script's own log grew, the
+stamp saying which version wrote the result, or a package it rests on logged one, below),
+`window_grew` (it differs, and each file that moved reads a window from the same start to a later
+end: the study reads whatever its store holds, so the two cannot be compared, and its other moves are
+not known either; every such file is listed in `window_grew` whatever the status),
+`inputs_changed` (it differs, and its own `inputs` fingerprint moved: the paths it declared hold
+other data now, so its code is not what changed; the study kit's `Inputs`), `failed` (its run exited
+non-zero, with its last line) or `skipped` (why).
+
+**A package's correction log.** A change to shared replay code that moves results (the automations
+engine's half-day rule, say) is logged once, in a `REPLAY_CORRECTIONS` in that package's
+`corrections.py` (`cherrypick/<package>/corrections.py`), in the same form as a script's log. A
+moved file whose stamp depends on any module of that package, and was stamped on a day before an
+entry's date, has that entry to explain it; when every moved file has one, the study is `expected`
+and the entries are listed in `corrections`. An entry explains every later move in that package's
+studies, so it is written only for a change whose moves were read and put down to it. A result recorded with
 an older fingerprint method (`Inputs.FINGERPRINT_METHOD`) is compared without that fingerprint (the
 whole `inputs` block, or each nested one such as `inputs.paths`) and listed in `older_fingerprint`,
 since the two methods count differently. A study found `identical`
@@ -192,12 +205,13 @@ def compare_folders(before: Path, after: Path, since: float) -> dict:
         return {"status": "skipped", "why": "the run wrote no JSON file"}
     moved: dict[str, list[str]] = {}
     older: list[str] = []
+    grew: list[str] = []
     for name, p in written.items():
         old = before / name
         if not old.is_file():
             moved[name] = ["(new file)"]
             continue
-        recorded, now = _load(old), _load(p)
+        recorded, now = _as_read_now(_load(old), _load(p))
         d = diff_paths(recorded, now)
         stale = _older_fingerprints(recorded, now)
         if stale:
@@ -205,10 +219,86 @@ def compare_folders(before: Path, after: Path, since: float) -> dict:
             d = [x for x in d if not any(_under(x, prefix) for prefix in stale)]
         if d:
             moved[name] = d[:MAX_PATHS] + ([f"... {len(d) - MAX_PATHS} more"] if len(d) > MAX_PATHS else [])
+            if _window_grew(recorded, now):
+                grew.append(name)
     out = {"status": "differs" if moved else "identical", "files": sorted(written), "moved": moved}
     if older:
         out["older_fingerprint"] = sorted(older)
+    if grew:
+        out["window_grew"] = sorted(grew)
     return out
+
+
+def _as_read_now(recorded, now):
+    """Both results as a reader takes them now: a top-level `run_id` (new on every run) left out of
+    each, and an old validation mark (`readout.OLD_MARKS`) left out of the recorded one where the
+    re-run no longer writes it. A mark the re-run still writes is compared."""
+    if not isinstance(recorded, dict) or not isinstance(now, dict):
+        return recorded, now
+    from cherrypick.backtest.readout import OLD_MARKS
+
+    def gone(k):
+        return k == "run_id" or (k in OLD_MARKS and k not in now)
+
+    return {k: v for k, v in recorded.items() if not gone(k)}, {k: v for k, v in now.items() if k != "run_id"}
+
+
+def _window(doc) -> tuple[str, str] | None:
+    """A result's top-level window as (first, last) day: `[from, to]` or `{"from", "through"}`."""
+    w = doc.get("window") if isinstance(doc, dict) else None
+    if isinstance(w, list) and len(w) == 2 and all(isinstance(x, str) for x in w):
+        return w[0], w[1]
+    if isinstance(w, dict) and isinstance(w.get("from"), str) and isinstance(w.get("through"), str):
+        return w["from"], w["through"]
+    return None
+
+
+def _window_grew(recorded, now) -> bool:
+    """The re-run read from the same first day to a later last one."""
+    a, b = _window(recorded), _window(now)
+    return bool(a and b and a[0] == b[0] and b[1] > a[1])
+
+
+def _package_logs(depends) -> list[Path]:
+    """The correction log of each package a stamp's `depends` names: `cherrypick/<package>/
+    corrections.py`, beside the package's modules. A study script (no `cherrypick` folder) has none."""
+    logs = set()
+    for rel in depends:
+        parts = Path(rel).parts
+        if "cherrypick" in parts and parts.index("cherrypick") + 2 < len(parts):
+            i = parts.index("cherrypick")
+            logs.add(Path(*parts[: i + 2], "corrections.py"))
+    return sorted(logs)
+
+
+def _package_corrections(before: Path, moved: list[str], repo: Path) -> list[dict] | None:
+    """The package log entries that explain every moved file, or None when one has none: an entry
+    of a package its stamp depends on, dated after the day it was stamped. A file with no stamp, or
+    a stamp with no day, is not explained."""
+    try:
+        from cherrypick.orchestrator import studyversion
+    except ImportError:
+        return None
+    found: dict[tuple, dict] = {}
+    for name in moved:
+        stamp = _load(studyversion.stamp_path(before / name))
+        day = str((stamp or {}).get("stamped_at") or "")[:10] if isinstance(stamp, dict) else ""
+        if not day:
+            return None
+        explained = False
+        for log in _package_logs((stamp or {}).get("depends") or {}):
+            try:
+                entries = studyversion.corrections(repo / log)
+            except Exception:  # noqa: BLE001 -- a malformed log explains nothing; the studies board names it
+                continue
+            for e in entries:
+                if e["on"] > day:
+                    explained = True
+                    entry = {"log": log.as_posix(), "on": e["on"], "what": e["what"]}
+                    found[tuple(entry.values())] = entry
+        if not explained:
+            return None
+    return sorted(found.values(), key=lambda e: (e["on"], e["log"]))
 
 
 def _corrections(script: Path) -> int | None:
@@ -318,8 +408,21 @@ def _rerun(study, rows, scripts, folder: Path, out_root: Path, run, python) -> d
         if out["status"] == "differs":
             now, recorded = _corrections(scripts[-1]), _recorded_version(keep / "before")
             moved = [p for ps in out["moved"].values() for p in ps]
+            logged = _package_corrections(keep / "before", sorted(out["moved"]), REPO)
             if now is not None and recorded is not None and now > recorded:
                 out.update(status="expected", why=f"its correction log grew from version {recorded} to {now}")
+            elif logged:
+                names = sorted({Path(e["log"]).parent.name for e in logged})
+                out.update(
+                    status="expected",
+                    why=f"code it rests on logged a correction since it was recorded ({', '.join(names)})",
+                    corrections=logged,
+                )
+            elif out.get("window_grew") == sorted(out["moved"]):
+                out.update(
+                    status="window_grew",
+                    why="it read its store to a later day than the recorded run: the two can't be compared",
+                )
             elif any(p.startswith("inputs.") for p in moved):
                 # The study's own `inputs` fingerprint (the kit's `Inputs`) moved: its declared paths
                 # hold more or other data than when it ran, so the code is not what changed.
