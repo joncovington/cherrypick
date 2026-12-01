@@ -147,9 +147,17 @@ export async function readModulePerformance(
   const exits = readExitReasons(config, module, file, moduleEra);
   const breaks = readBreaks(dbPath);
   // pmcc's own verb defaults to its current era, so ALL has to be asked for to widen it.
-  const [excursions, res] = await Promise.all([
-    readExcursions(module, dbPath, module in MODULE_ERA ? (moduleEra ?? "ALL") : null),
+  // Each excursion's net is joined in core on the position id (#996); it needs only the excursions,
+  // so it runs beside the metrics read rather than after it.
+  const excursionsRead = readExcursions(module, dbPath, module in MODULE_ERA ? (moduleEra ?? "ALL") : null);
+  const [excursions, res, maeNet] = await Promise.all([
+    excursionsRead,
     readModuleMetricsAsync(dbPath, schema, start, null, moduleEra),
+    excursionsRead.then((x) =>
+      x.ok && x.data !== null
+        ? readMaeNetAsync(dbPath, schema, start, moduleEra, x.data.positions.map((p) => ({ id: p.id, tag: p.tag, mae: p.mae })))
+        : undefined,
+    ),
   ]);
   if (!res.ok || res.metrics === null) {
     return {
@@ -177,10 +185,6 @@ export async function readModulePerformance(
     ...(g.tail !== undefined ? { tail: g.tail } : {}),
     ...(g.by_regime ? { byRegime: g.by_regime } : {}),
   }));
-  // Each excursion's net, joined in core on the position id, where the module has excursions (#996).
-  const maeNet = excursions.ok && excursions.data !== null
-    ? await readMaeNetAsync(dbPath, schema, start, moduleEra, excursions.data.positions.map((p) => ({ id: p.id, tag: p.tag, mae: p.mae })))
-    : undefined;
   // Flies has no per-trade capital, so `return_on_capital` is always empty for it; return on peak
   // risk stands in, per group, over the same window the reading covers.
   const groups =

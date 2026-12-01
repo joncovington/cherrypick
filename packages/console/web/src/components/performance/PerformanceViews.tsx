@@ -1,6 +1,8 @@
 import type { CvarTail, MaeNetResult, RegimeNet, RollingEra, SessionRegime } from "@console/shared";
 import { histogramBins } from "../../pages/Compare/NetHistogram";
 import { fmtCash, fmtNum } from "../../lib/format";
+import { signTone } from "../../lib/bridged";
+import { dayMonth } from "../../pages/Live/TradeCard";
 import { Tile } from "./Tile";
 import { TileGrid } from "./TileGrid";
 
@@ -17,12 +19,6 @@ const PAD = 8;
 
 const tone = (v: number | null): "pos" | "neg" | undefined => (v === null ? undefined : v > 0 ? "pos" : v < 0 ? "neg" : undefined);
 
-/** "2026-10-26" -> "26 Oct". */
-function dayMonth(iso: string): string {
-  const names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  return `${Number(iso.slice(8, 10))} ${names[Number(iso.slice(5, 7)) - 1] ?? ""}`;
-}
-
 /** y for a value over [lo, hi] (lo and hi include zero, so the zero line is always on the chart). */
 function scaleY(lo: number, hi: number, h = VH) {
   const span = hi - lo || 1;
@@ -30,7 +26,8 @@ function scaleY(lo: number, hi: number, h = VH) {
 }
 
 // ------------------------------------------------------------------ rolling
-export const WINDOW = 20;
+/** `core.metrics.ROLLING_WINDOW`: where each era's line starts. */
+const WINDOW = 20;
 
 /** One line per era, restarting at each era start; an era under the window draws none and says so. */
 export function RollingCard({ eras }: { eras: RollingEra[] }) {
@@ -39,8 +36,13 @@ export function RollingCard({ eras }: { eras: RollingEra[] }) {
   const x = (i: number) => +(PAD + ((VW - 2 * PAD) * i) / Math.max(sessions - 1, 1)).toFixed(1);
   // Each era's first session's position on the shared axis.
   const offsets: number[] = [];
-  eras.reduce((n, e) => (offsets.push(n), n + e.sessions), 0);
+  let seen = 0;
+  for (const e of eras) {
+    offsets.push(seen);
+    seen += e.sessions;
+  }
   const current = eras[eras.length - 1] as RollingEra;
+  const now = current.points[current.points.length - 1];
   const lastDrawn = [...eras].reverse().find((e) => e.points.length > 0);
   const lastPoint = lastDrawn?.points[lastDrawn.points.length - 1];
   const all = eras.flatMap((e) => e.points);
@@ -70,9 +72,9 @@ export function RollingCard({ eras }: { eras: RollingEra[] }) {
       <TileGrid count={3}>
         <Tile
           label="this era"
-          value={current.points.length > 0 ? fmtCash(current.points[current.points.length - 1]?.[1] ?? null) : `${String(current.sessions)} of ${String(WINDOW)} sessions`}
-          tone={current.points.length > 0 ? tone(current.points[current.points.length - 1]?.[1] ?? null) : "dim"}
-          note={current.points.length > 0 ? `net per session, last ${String(WINDOW)}` : `from ${dayMonth(current.start)}: its line starts at the ${String(WINDOW)}th`}
+          value={now !== undefined ? fmtCash(now[1]) : `${String(current.sessions)} of ${String(WINDOW)} sessions`}
+          tone={now !== undefined ? tone(now[1]) : "dim"}
+          note={now !== undefined ? `net per session, last ${String(WINDOW)}` : `from ${dayMonth(current.start)}: its line starts at the ${String(WINDOW)}th`}
         />
         <Tile
           label={lastDrawn === undefined ? "no era long enough" : `${dayMonth(lastDrawn.start)} – ${dayMonth(lastDrawn.end)}, last window`}
@@ -107,7 +109,8 @@ const REGIME_FILL: Record<string, string> = {
   downtrend: "var(--amber-line)",
   unmeasured: "var(--surface-hover)",
 };
-const REGIME_ORDER = ["uptrend", "range", "downtrend", "unmeasured"];
+/** The legend's order is the fill table's. */
+const REGIME_ORDER = Object.keys(REGIME_FILL);
 
 /** The arm's cumulative net with the market's trend each session as a ribbon under it. */
 export function RegimeCard({ sessionNets, regime, byRegime }: { sessionNets: Array<[string, number]>; regime: SessionRegime | undefined; byRegime: Record<string, RegimeNet> | undefined }) {
@@ -115,7 +118,8 @@ export function RegimeCard({ sessionNets, regime, byRegime }: { sessionNets: Arr
   if (regime === undefined || !regime.ok) return <p className="muted">{regime?.error ?? "The market regime could not be read."}</p>;
   const n = sessionNets.length;
   const cum: number[] = [];
-  sessionNets.reduce((s, [, v]) => (cum.push(s + v), s + v), 0);
+  let run = 0;
+  for (const [, v] of sessionNets) cum.push((run += v));
   const y = scaleY(Math.min(0, ...cum), Math.max(0, ...cum));
   const x = (i: number) => +(PAD + ((VW - 2 * PAD) * i) / Math.max(n - 1, 1)).toFixed(1);
   const w = (VW - 2 * PAD) / Math.max(n - 1, 1);
@@ -136,7 +140,7 @@ export function RegimeCard({ sessionNets, regime, byRegime }: { sessionNets: Arr
           return (
             <span key={k} className="pv-legend-item">
               <span className="pv-swatch" style={{ background: REGIME_FILL[k] }} aria-hidden="true" />
-              {k} · {r.sessions} {r.sessions === 1 ? "session" : "sessions"}{k === "unmeasured" ? "" : <> · <span className={tone(r.mean) === "pos" ? "pnl-pos" : tone(r.mean) === "neg" ? "pnl-neg" : undefined}>{fmtCash(r.mean)}</span> per session</>}
+              {k} · {r.sessions} {r.sessions === 1 ? "session" : "sessions"}{k === "unmeasured" ? "" : <> · <span className={signTone(r.mean)}>{fmtCash(r.mean)}</span> per session</>}
             </span>
           );
         })}

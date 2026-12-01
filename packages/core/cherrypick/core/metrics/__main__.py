@@ -40,6 +40,8 @@ import argparse
 import json
 import sqlite3
 import sys
+from collections import defaultdict
+from datetime import date, timedelta
 
 from cherrypick.core import ledgers
 from cherrypick.core.profiles import group_by_tag
@@ -131,11 +133,7 @@ def cmd_read(args) -> dict:
 
     breaks, break_schema = _breaks(args.db)
     as_of = max((r.get("session") or "" for r in records), default=None) or None
-    next_day = None
-    if as_of:
-        import datetime as _dt
-
-        next_day = (_dt.date.fromisoformat(as_of) + _dt.timedelta(days=1)).isoformat()
+    next_day = (date.fromisoformat(as_of) + timedelta(days=1)).isoformat() if as_of else None
     regime = _regime_labels(next_day)
 
     def summarize(group: list) -> dict:
@@ -224,11 +222,11 @@ def cmd_mae_net(args) -> dict:
         doc = json.loads(sys.stdin.read() or "{}")
     except ValueError as exc:
         return {"ok": False, "error": f"positions are not JSON: {exc}"}
-    nets: dict[str, float] = {}
+    nets: dict[str, float] = defaultdict(float)
     for r in records:
         pid, net = r.get("position_id"), r.get("net_pnl")
         if pid is not None and net is not None:
-            nets[str(pid)] = nets.get(str(pid), 0.0) + net
+            nets[str(pid)] += net
     pairs, unmatched = [], 0
     for p in doc.get("positions") or []:
         pid, mae = str(p.get("id") or ""), p.get("mae")
@@ -236,14 +234,15 @@ def cmd_mae_net(args) -> dict:
             pairs.append({"id": pid, "tag": p.get("tag") or "", "mae": mae, "net": round(nets[pid], 2)})
         else:
             unmatched += 1
-    tags = sorted({p["tag"] for p in pairs})
-    by_tag = {t: mae_quartiles([(p["mae"], p["net"]) for p in pairs if p["tag"] == t]) for t in tags}
+    per_tag: dict[str, list[tuple[float, float]]] = defaultdict(list)
+    for p in pairs:
+        per_tag[p["tag"]].append((p["mae"], p["net"]))
     return {
         "ok": True,
         "pairs": pairs,
         "unmatched": unmatched,
-        "quartiles": mae_quartiles([(p["mae"], p["net"]) for p in pairs]),
-        "by_tag": by_tag,
+        "quartiles": mae_quartiles([pair for side in per_tag.values() for pair in side]),
+        "by_tag": {t: mae_quartiles(per_tag[t]) for t in sorted(per_tag)},
     }
 
 

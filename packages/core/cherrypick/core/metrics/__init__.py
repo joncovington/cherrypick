@@ -438,12 +438,16 @@ def cvar(
 ) -> float | None:
     """Expected shortfall over per-session nets: the mean of the worst `quantile` of sessions
     (at least one). Refuses (None) below `min_n` sessions — see the constants above."""
+    worst = _cvar_worst(values, quantile, min_n)
+    return None if worst is None else round(sum(worst) / len(worst), 2)
+
+
+def _cvar_worst(values: Sequence[float], quantile: float, min_n: int) -> list[float] | None:
+    """The sessions `cvar` averages, worst first: the one definition `cvar` and `cvar_tail` share."""
     n = len(values)
     if n < min_n:
         return None
-    k = max(1, int(n * quantile))
-    worst = sorted(values)[:k]
-    return round(sum(worst) / k, 2)
+    return sorted(values)[: max(1, int(n * quantile))]
 
 
 def cvar_tail(
@@ -451,12 +455,10 @@ def cvar_tail(
 ) -> dict | None:
     """The sessions `cvar` averages, as a count and the cut-off (the best of them), so a chart of the
     tail marks exactly what the number is over. None where `cvar` refuses."""
-    n = len(values)
-    if n < min_n:
+    worst = _cvar_worst(values, quantile, min_n)
+    if worst is None:
         return None
-    k = max(1, int(n * quantile))
-    worst = sorted(values)[:k]
-    return {"count": k, "of": n, "cut": round(worst[-1], 2), "quantile": quantile}
+    return {"count": len(worst), "of": len(values), "cut": round(worst[-1], 2), "quantile": quantile}
 
 
 #: The rolling window the performance tab draws (#996), in sessions.
@@ -515,18 +517,14 @@ def mae_quartiles(pairs: Sequence[tuple[float, float]]) -> dict | None:
     by_mae = sorted(pairs, key=lambda p: p[0])
     q = n // 4
     worst, best = by_mae[:q], by_mae[-q:]
+
+    def quarter(side: Sequence[tuple[float, float]], bound: str, mae: float) -> dict:
+        return {"positions": q, "closed_above": sum(1 for _, net in side if net > 0), bound: round(mae, 2)}
+
     return {
         "positions": n,
-        "worst": {
-            "positions": q,
-            "closed_above": sum(1 for _, net in worst if net > 0),
-            "mae_at_most": round(worst[-1][0], 2),
-        },
-        "best": {
-            "positions": q,
-            "closed_above": sum(1 for _, net in best if net > 0),
-            "mae_at_least": round(best[0][0], 2),
-        },
+        "worst": quarter(worst, "mae_at_most", worst[-1][0]),
+        "best": quarter(best, "mae_at_least", best[0][0]),
     }
 
 

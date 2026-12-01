@@ -203,6 +203,8 @@ export function PerformanceSlide({
   // The arm picker, applied to what was read. Control stays on the cumulative chart as the line the
   // picked arm is read against; it is drawn there only, not given a card of its own.
   const shown = data.groups.filter((g) => matchesArm(g.tag, arm));
+  // The shape cards each read one arm: shown only when exactly one is picked.
+  const only = shown.length === 1 ? shown[0] : undefined;
   const control = arm !== null && reference !== null && arm !== reference ? groupByTag.get(reference) : undefined;
   const charted = control !== undefined ? [...shown, control] : shown;
 
@@ -272,19 +274,19 @@ export function PerformanceSlide({
           </Section>
           )}
 
-          {shown.length === 1 && shown[0] !== undefined ? (
+          {only !== undefined ? (
             <Section concept="risk" tag="shape" question="Is it holding up, and where does it lose?">
               <Card title="rolling · 20 sessions" collapseKey={`performance-${module}-rolling`} updatedAt={dataUpdatedAt}>
-                <RollingCard eras={shown[0].rolling ?? []} />
+                <RollingCard eras={only.rolling ?? []} />
               </Card>
               <Card title="cumulative net by regime" collapseKey={`performance-${module}-regime`} updatedAt={dataUpdatedAt}>
-                <RegimeCard sessionNets={shown[0].sessionNets} regime={data.regime} byRegime={shown[0].byRegime} />
+                <RegimeCard sessionNets={only.sessionNets} regime={data.regime} byRegime={only.byRegime} />
               </Card>
               <Card title="session nets and the tail" collapseKey={`performance-${module}-tail`} updatedAt={dataUpdatedAt} flag="report-only">
                 <TailCard
-                  sessionNets={shown[0].sessionNets}
-                  tail={shown[0].tail}
-                  cvar={typeof shown[0].reading["cvar"] === "number" ? (shown[0].reading["cvar"] as number) : null}
+                  sessionNets={only.sessionNets}
+                  tail={only.tail}
+                  cvar={typeof only.reading["cvar"] === "number" ? (only.reading["cvar"] as number) : null}
                 />
               </Card>
             </Section>

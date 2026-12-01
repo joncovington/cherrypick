@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { CvarTail, MaeNetResult, RegimeNet, RollingEra, SessionRegime, GroupMoney, PnlTrade } from "@console/shared";
 import { spawnModuleCli, spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
 
@@ -90,14 +91,17 @@ export function shape(res: SpawnedJson, schema: string): ModuleMetricsResult {
     const err = res.json["error"];
     return { ok: false, metrics: null, error: typeof err === "string" ? err : `${UNAVAILABLE} — refused` };
   }
+  // Every field the CLI reads passes through (`regime` and whatever core adds next), so a new one is
+  // never dropped here by omission; only the fields the page leans on get a default.
+  const { ok: _ok, error: _error, ...fields } = res.json;
   return {
     ok: true,
     metrics: {
-      schema: typeof res.json["schema"] === "string" ? (res.json["schema"] as string) : schema,
-      n_records: typeof res.json["n_records"] === "number" ? (res.json["n_records"] as number) : 0,
-      groups: (res.json["groups"] ?? {}) as Record<string, ModuleMetricsGroup>,
-      money: (res.json["money"] ?? null) as GroupMoney | null,
-      ...(res.json["regime"] ? { regime: res.json["regime"] as SessionRegime } : {}),
+      ...(fields as Partial<ModuleMetrics>),
+      schema: typeof fields["schema"] === "string" ? fields["schema"] : schema,
+      n_records: typeof fields["n_records"] === "number" ? fields["n_records"] : 0,
+      groups: (fields["groups"] ?? {}) as Record<string, ModuleMetricsGroup>,
+      money: (fields["money"] ?? null) as GroupMoney | null,
     },
     error: null,
   };
@@ -150,14 +154,20 @@ export function readModuleMetricsAsync(
   const key = `${dbPath}|${schema}|${start ?? ""}|${end ?? ""}|${era ?? ""}`;
   const hit = cache.get(key);
   if (hit !== undefined && now - hit.at < TTL_MS) return Promise.resolve(hit.value);
-  const pending = inflight.get(key);
-  if (pending !== undefined) return pending;
-  const read = asyncCaller(dbPath, schema, start, end, era).then((value) => {
-    cache.set(key, { at: Date.now(), value });
+  return once(inflight, key, () => asyncCaller(dbPath, schema, start, end, era), (value) => cache.set(key, { at: Date.now(), value }));
+}
+
+/** One run per key at a time: a second caller for a key in flight waits on the first. `done` sees the
+ *  result (to memoise it) before any caller does. */
+function once<T>(pending: Map<string, Promise<T>>, key: string, run: () => Promise<T>, done: (value: T) => void): Promise<T> {
+  const running = pending.get(key);
+  if (running !== undefined) return running;
+  const read = run().then((value) => {
+    done(value);
     return value;
   });
-  inflight.set(key, read);
-  void read.finally(() => inflight.delete(key));
+  pending.set(key, read);
+  void read.finally(() => pending.delete(key));
   return read;
 }
 
@@ -208,11 +218,14 @@ export function readModuleTradesAsync(
 /**
  * `python -m cherrypick.core.metrics mae-net`: a module's excursions (MAE per position, on stdin) beside
  * each position's net from the same ledger, joined in core on the position id, with core's MAE
- * quartiles (#996 part 3). Memoised like the reading, on the ledger and the positions handed over.
+ * quartiles (#996 part 3). Memoised like the reading, keyed on the ledger and a hash of the positions
+ * handed over (a changed MAE is a new key); a failure is not memoised, so the next poll retries.
  */
 const maeCache = new Map<string, { at: number; value: MaeNetResult }>();
+const maeInflight = new Map<string, Promise<MaeNetResult>>();
+const MAE_FAILED: Omit<MaeNetResult, "error"> = { ok: false, pairs: [], unmatched: 0, quartiles: null, byTag: {} };
 
-export async function readMaeNetAsync(
+export function readMaeNetAsync(
   dbPath: string,
   schema: string,
   start: string | null,
@@ -220,27 +233,30 @@ export async function readMaeNetAsync(
   positions: ReadonlyArray<{ id: string; tag: string; mae: number }>,
   now = Date.now(),
 ): Promise<MaeNetResult> {
-  const key = `${dbPath}|${schema}|${start ?? ""}|${era ?? ""}|${String(positions.length)}|${positions[positions.length - 1]?.id ?? ""}`;
+  const input = JSON.stringify({ positions });
+  const key = `${dbPath}|${schema}|${start ?? ""}|${era ?? ""}|${createHash("sha1").update(input).digest("hex")}`;
   const hit = maeCache.get(key);
-  if (hit !== undefined && now - hit.at < TTL_MS) return hit.value;
+  if (hit !== undefined && now - hit.at < TTL_MS) return Promise.resolve(hit.value);
+  return once(maeInflight, key, () => spawnMaeNet(dbPath, schema, start, era, input), (value) => {
+    if (value.ok) maeCache.set(key, { at: Date.now(), value });
+  });
+}
+
+async function spawnMaeNet(dbPath: string, schema: string, start: string | null, era: string | null, input: string): Promise<MaeNetResult> {
   const argv = ["-m", "cherrypick.core.metrics", "mae-net", "--db", dbPath, "--schema", schema];
   if (start !== null) argv.push("--start", start);
   if (era !== null) argv.push("--era", era);
-  const res = await spawnModuleCliAsync(argv, UNAVAILABLE, [0], 30_000, JSON.stringify({ positions }));
+  const res = await spawnModuleCliAsync(argv, UNAVAILABLE, [0], 30_000, input);
   const j = (res.json ?? {}) as Record<string, unknown>;
-  const value: MaeNetResult =
-    res.ok && j["ok"] === true
-      ? {
-          ok: true,
-          pairs: (j["pairs"] as MaeNetResult["pairs"]) ?? [],
-          unmatched: typeof j["unmatched"] === "number" ? j["unmatched"] : 0,
-          quartiles: (j["quartiles"] as MaeNetResult["quartiles"]) ?? null,
-          byTag: (j["by_tag"] as MaeNetResult["byTag"]) ?? {},
-          error: null,
-        }
-      : { ok: false, pairs: [], unmatched: 0, quartiles: null, byTag: {}, error: res.error ?? String(j["error"] ?? "mae-net failed") };
-  maeCache.set(key, { at: Date.now(), value });
-  return value;
+  if (!res.ok || j["ok"] !== true) return { ...MAE_FAILED, error: res.error ?? String(j["error"] ?? "mae-net failed") };
+  return {
+    ok: true,
+    pairs: (j["pairs"] as MaeNetResult["pairs"] | undefined) ?? [],
+    unmatched: typeof j["unmatched"] === "number" ? j["unmatched"] : 0,
+    quartiles: (j["quartiles"] as MaeNetResult["quartiles"] | undefined) ?? null,
+    byTag: (j["by_tag"] as MaeNetResult["byTag"] | undefined) ?? {},
+    error: null,
+  };
 }
 
 /** Drop the memoised readings. Tests only. */
@@ -248,4 +264,5 @@ export function resetMetricsCache(): void {
   cache.clear();
   maeCache.clear();
   inflight.clear();
+  maeInflight.clear();
 }
