@@ -10564,6 +10564,36 @@ button.chip[aria-pressed][data-hue="special"],
   color: var(--text-muted);
 }
 
+/* The performance tab's shape cards (issue 996 part 3, components/performance/PerformanceViews.tsx). */
+.pv-card {
+  display: grid;
+  gap: 8px;
+}
+.pv-axis-label {
+  font-size: 11px;
+}
+.pv-note {
+  font-size: 12px;
+  margin: 0;
+}
+.pv-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 12px;
+}
+.pv-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pv-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  border: 1px solid var(--border);
+}
+
 /* redesign: screeners-b
    The Screeners pages' shared parts (pages/Screeners/ScreenerParts.tsx): the lightbox button on a trade
    card's floor, the forward record's bands and z meters, and the fair-value list (rows and cards). */

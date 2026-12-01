@@ -12,6 +12,7 @@ import { MetricTiles } from "./MetricTiles";
 import { ExcursionsCard } from "./ExcursionsCard";
 import { CumulativeCard } from "./CumulativeCard";
 import { TradeNetHistogram } from "./TradeNetHistogram";
+import { MaeNetCard, RegimeCard, RollingCard, TailCard, excursionTag } from "./PerformanceViews";
 import { GuideLink } from "../GuideLink";
 
 /** A row's win rate as a fraction, or null for an empty row. */
@@ -271,6 +272,26 @@ export function PerformanceSlide({
           </Section>
           )}
 
+          {shown.length === 1 && shown[0] !== undefined ? (
+            <Section concept="risk" tag="shape" question="Is it holding up, and where does it lose?">
+              <Card title="rolling · 20 sessions" collapseKey={`performance-${module}-rolling`} updatedAt={dataUpdatedAt}>
+                <RollingCard eras={shown[0].rolling ?? []} />
+              </Card>
+              <Card title="cumulative net by regime" collapseKey={`performance-${module}-regime`} updatedAt={dataUpdatedAt}>
+                <RegimeCard sessionNets={shown[0].sessionNets} regime={data.regime} byRegime={shown[0].byRegime} />
+              </Card>
+              <Card title="session nets and the tail" collapseKey={`performance-${module}-tail`} updatedAt={dataUpdatedAt} flag="report-only">
+                <TailCard
+                  sessionNets={shown[0].sessionNets}
+                  tail={shown[0].tail}
+                  cvar={typeof shown[0].reading["cvar"] === "number" ? (shown[0].reading["cvar"] as number) : null}
+                />
+              </Card>
+            </Section>
+          ) : (
+            <p className="muted pf-pointer">Pick an arm for its rolling, regime and tail cards: each reads one arm&apos;s sessions.</p>
+          )}
+
           <Section concept="hist" tag="over time" question="How did it get here?">
             <Card
               title="cumulative net P&L"
@@ -298,6 +319,11 @@ export function PerformanceSlide({
       {data.excursions.ok && (
         <Section concept="risk" question="How far did positions swing?">
           <ExcursionsCard excursions={data.excursions} />
+          {data.maeNet !== undefined && (
+            <Card title="worst open loss against net" collapseKey={`performance-${module}-mae-net`} updatedAt={dataUpdatedAt}>
+              <MaeNetCard maeNet={data.maeNet} tag={excursionTag(data.maeNet, arm)} />
+            </Card>
+          )}
         </Section>
       )}
       {tabs.length > 0 && <FliesBoxHost lb={lb} boxes={[box]} />}
