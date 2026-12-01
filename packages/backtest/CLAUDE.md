@@ -55,6 +55,12 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   is read before anything merges. An `identical` study's stamps are brought to the code it ran on,
   so the studies board stops reading it as stale. After the merge, a `reproduce/run` queue row
   confirms the live checkout. Do not run it by hand while the queue runs one of the sample's studies.
+- **A study reports only what its verdict read.** Every figure a result file carries beside the
+  kit's block (a breakdown by year or band, other fills, neighbours, a placebo, worst trades, a
+  planned MDE, a trade dump) is computed from the rows `study.reported.only_read` keeps for that arm,
+  so a holdout a failed design left unread never appears in a file the console or a person reads. A
+  recorded study whose files break this is marked `holdout_seen` on its register row
+  (`tools/mark_holdout_seen.py`): its holdout is spent, and the Report tab shows its design rows only.
 - **The stores have a committed contract** (`storecontract.py`, `store_contract.json`): each table's
   columns and the spellings its coded columns hold (the chain stores spell a right `CALL`/`PUT`,
   the open-interest store `C`/`P`). CI holds each store's DDL and the kit's readers to it; a study's

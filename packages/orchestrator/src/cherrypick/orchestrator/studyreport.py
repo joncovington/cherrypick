@@ -407,6 +407,12 @@ def reading(study: dict, rows: list[dict], verdicts: list[dict], failed_steps: l
     own = [r for r in rows if not is_comparison(r)]
     if study.get("outcome"):
         say("decision", f"**Decision (the register):** {study['outcome']}")
+    if study.get("holdout_seen"):
+        say(
+            "holdout_seen",
+            "**Design window only:** the study's files hold figures from a holdout its verdict did not"
+            " read, so they are not shown, and a re-test of this idea has no clean holdout.",
+        )
     entries = [(v["arm"], _file_window(v.get("file") or "", None), v["verdict"]) for v in verdicts]
     if not entries:
         entries = [(r["arm"], r["window"], r["verdict"]) for r in own if r.get("verdict")]
@@ -597,6 +603,11 @@ def report(row: dict, files: list[dict]) -> dict:
         rows += arms(f["data"], f["name"])
         if isinstance(f["data"], dict) and not any(k in f["name"].lower() for k in CHECK_FILES):
             verdicts += verdict_rows(f["data"], f["name"])
+    if row.get("holdout_seen"):
+        # Its files hold a holdout its verdict did not read: the design rows only, never a holdout
+        # row or a whole-sample one that blends the holdout in.
+        rows = [r for r in rows if r["window"] == "design"]
+        verdicts = [v for v in verdicts if _file_window(v["file"], None) != "holdout"]
     provisional = hypotheses.is_provisional(row)
     steps = failed_steps((row.get("queue") or {}).get("tasks") or [])
     text = " ".join(str(row.get(k) or "") for k in ("title", "measure", "rule", "mechanism"))

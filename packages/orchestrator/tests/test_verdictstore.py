@@ -159,3 +159,30 @@ def test_the_register_lives_in_the_home_and_a_home_without_one_reads_empty(isola
     register_rows(ROWS)
     assert [r["study"] for r in hypotheses.load()["hypotheses"]] == ["item89", "item90", "item91"]
     assert not (hypotheses.repo_root() / "research" / "hypotheses.json").exists(), "never in the repo"
+
+
+def test_a_recorded_studys_holdout_is_marked_seen_once_in_words(isolated_register, register_rows):
+    register_rows(ROWS)
+    when = datetime(2026, 11, 30, 10, 0, tzinfo=vs.ET)
+    out = vs.mark_holdout_seen("item89", "its reported years run past the split", now=when)
+    assert out["holdout_seen"] == {"on": "2026-11-30", "why": "its reported years run past the split"}
+    assert _row("item89")["holdout_seen"] == out["holdout_seen"]
+    assert _row("item89")["outcome"] == "fail: kept", "the verdict is untouched"
+    with pytest.raises(vs.Refused, match="marked already"):
+        vs.mark_holdout_seen("item89", "again")
+    with pytest.raises(vs.Refused, match="no verdict yet"):
+        vs.mark_holdout_seen("item90", "not recorded")
+    with pytest.raises(vs.Refused, match="words only"):
+        vs.mark_holdout_seen("item89", "holdout mean $4.20")
+    with pytest.raises(vs.Refused, match="no register row"):
+        vs.mark_holdout_seen("item92", "absent")
+    assert "holdout_seen" not in _row("item90")
+
+
+@pytest.mark.parametrize(
+    "seen", [{"on": "2026-11-30"}, {"on": "30 Nov", "why": "x"}, {"on": "2026-11-30", "why": " "}, "yes"]
+)
+def test_the_check_refuses_a_malformed_holdout_mark(seen, isolated_register, register_rows):
+    register_rows([{**ROWS[0], "holdout_seen": seen}])
+    problems = hypotheses.check(hypotheses.load())
+    assert any("holdout_seen must be" in p for p in problems), problems

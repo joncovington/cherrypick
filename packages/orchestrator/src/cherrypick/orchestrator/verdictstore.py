@@ -14,6 +14,9 @@ result without the kit's block is refused here and recorded by hand with its sta
 The status is `passed` when an arm passed, `no_verdict` when no arm was judged, else `failed`; the
 outcome is words (each arm and its word, never a figure); the result file is a `{home}/` path. A study
 is recorded once: a row that is not `declared` is refused, so a re-run never rewrites a verdict.
+
+A recorded study whose result files show a holdout its verdict did not read is marked
+`holdout_seen` (`mark_holdout_seen`, `tools/mark_holdout_seen.py`): a re-test has no clean holdout.
 """
 
 from __future__ import annotations
@@ -157,3 +160,29 @@ def record_finished(study: str, output: str | Path, doc: dict | None, *, item: i
     except (KeyError, TypeError, ValueError):
         drafted = None
     return record(study, status_of(verdicts), outcome_of(verdicts), result, by=by, paragraph=drafted)
+
+
+def mark_holdout_seen(study: str, why: str, *, now: datetime | None = None) -> dict:
+    """Mark a recorded study's holdout as seen though its verdict did not read it: `holdout_seen`,
+    `{on, why}`, on its register row. Its result files hold holdout figures written beside a verdict
+    that left the holdout unread, so a re-test of the idea has no clean holdout, and the console's
+    report shows such a study's design rows only (`studyreport`). Refuses a study that is not
+    recorded yet (a verdict comes first), one marked already, and a reason with a figure."""
+    from . import hypotheses
+
+    if not ITEM_STUDY.match(study or ""):
+        raise Refused(f"{study!r} is not a study slug like item90")
+    if not isinstance(why, str) or not why.strip() or re.search(r"\d+\.\d|\$", why):
+        raise Refused("the reason is words only: no figures")
+    target = hypotheses.register_path()
+    reg = hypotheses.load()
+    row = next((r for r in reg.get("hypotheses", []) if r.get("study") == study), None)
+    if row is None:
+        raise Refused(f"no register row for {study}")
+    if row.get("status") == "declared":
+        raise Refused(f"{study} has no verdict yet: record it first")
+    if row.get("holdout_seen"):
+        raise Refused(f"{study} is marked already ({row['holdout_seen'].get('on')})")
+    row["holdout_seen"] = {"on": (now or datetime.now(ET)).date().isoformat(), "why": why.strip()}
+    write_json_atomic(target, reg, default=None)
+    return {"study": study, "holdout_seen": row["holdout_seen"]}

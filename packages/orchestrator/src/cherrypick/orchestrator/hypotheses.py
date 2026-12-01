@@ -253,6 +253,15 @@ def check(reg: dict, *, root: Path | None = None) -> list[str]:
             problems += [f"{tag}: {p}" for p in forwardcheck_problems(row["forward"])]
         if row.get("outcome") is not None and not isinstance(row.get("outcome"), str):
             problems.append(f"{tag}: outcome is the decision in words")
+        held = row.get("holdout_seen")
+        if held is not None and not (
+            isinstance(held, dict)
+            and set(held) == {"on", "why"}
+            and re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(held.get("on")))
+            and isinstance(held.get("why"), str)
+            and held["why"].strip()
+        ):
+            problems.append(f"{tag}: holdout_seen must be {{on: YYYY-MM-DD, why: words}}")
         pointer = str(row.get("pointer") or "")
         file, _, frag = pointer.partition("#")
         if not file or not frag:
@@ -448,7 +457,7 @@ ACTIVE = ("queued", "running")
 TASK_FIELDS = ("id", "kind", "step", "status", "created_at", "started_at", "finished_at")
 BOARD_FIELDS = (
     "id", "study", "title", "status", "legacy", "pointer", "outcome",
-    "measure", "expected", "sample", "rule", "mechanism", "rivals", "scripts", "tests",
+    "measure", "expected", "sample", "rule", "mechanism", "rivals", "scripts", "tests", "holdout_seen",
 )  # fmt: skip
 
 
