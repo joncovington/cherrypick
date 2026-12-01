@@ -339,6 +339,51 @@
       "config_changes": [],
       "measurement_boundaries": [],
       "migrations": []
+    },
+    "v0.15.0": {
+      "upgrading": [
+        "An ordinary upgrade from v0.14.1: run `python run.py upgrade`, then `python run.py supervise --restart` (the 17:00 advisor job is gone and the watchdog runs the new config checks), restart any resident job and restart the console. No data migration.",
+        "Before you upgrade, close any open `advised:` position. The old advisor loop is retired: no module builds or manages an advised book any more, so one still open would stay open; MEIC's settle step names any it finds as `unknown_arms`. The advised history stays on disk and still shows as its own books. The Builder's Suggest variants replaces it, and needs the `claude` capability.",
+        "The old `advisor.*` keys and each module's `advice` block are ignored where a config still carries them; `advisor.deep_model` still names the model the variants ask.",
+        "The live loops' broker session now asks for the `trade` scope. Your stored grant must include `trade` for a live order, a dry run included, to be accepted; a read-only grant still reads and its session logs one warning. Confirm with `python -m cherrypick.core.preflight` or MEIC's `live_smoke` during regular hours.",
+        "The shipped suite config carries `modules.ladder.live.task_name`, so the supervisor derives the `ladder-live` job. Your own config.json keeps what it says: copy the block from packages/orchestrator/config.example.json to get the job. In dry run the ladder sends each new intent to the broker's own dry run (`live.validate_dry_run`, on unless false), which places nothing.",
+        "`account --set` and `--clear` refuse while a live loop is armed or holds a book.",
+        "Automations, the weekly put and the ladder (paper and live) make no new entry on a half day (measurement boundaries below)."
+      ],
+      "manual_steps": [
+        "Close any open `advised:` position before upgrading.",
+        "Run `python run.py supervise --restart`, then restart any resident job and the console.",
+        "Optional: copy `modules.ladder.live` from packages/orchestrator/config.example.json into your config.json to get the ladder-live job."
+      ],
+      "config_changes": [
+        {
+          "file": "config.json",
+          "key": "advisor",
+          "note": "Retired keys: enabled, paused, checkpoints, deep_at, light_model, timeout_seconds, the experiment counts and modules are ignored where an older config carries them. deep_model stays, the model the Builder's variants ask."
+        },
+        {
+          "file": "config.json",
+          "key": "modules.ladder.live.task_name",
+          "note": "Shipped in the example with status_argv, tick_argv, log, freshness_minutes, tick_interval_seconds, disarm_time 20:00 and disarm_grace_minutes, so the supervisor derives the ladder-live job. A config of your own without it derives no job."
+        },
+        {
+          "file": "config.json",
+          "key": "modules.<module>.config_check_argv",
+          "note": "New and optional: the watchdog's config check. automations, meic, earnings, weeklyput and ladder have a default in code; an empty list turns it off."
+        },
+        {
+          "file": "ladder.json",
+          "key": "live.validate_dry_run",
+          "note": "New, on unless it is the literal false: while live.dry_run is true each new intent is sent to the broker's dry run, which places nothing. False makes no broker call for intents."
+        }
+      ],
+      "measurement_boundaries": [
+        "2026-11-30, every module that had an advisor: no `advised:` book is built any more, so which arms exist changed. Don't pool an arm's paper record across this date with advised rows.",
+        "2026-11-30, automations (paper and backtest): no entry on a half day (`half_day_no_entries`); a backtest skips every historical half day, so a pinned reference that traded one will not match a rerun.",
+        "2026-12-04, weekly put: a half-day entry session is not traded; entries before may include one, as the four puts of 2026-11-27 do.",
+        "2026-12-24, ladder (paper and live): no new lot on a half day, extended hours included; held lots are still marked and sold. The rule landed after the 2026-11-27 close, so 2026-12-24 is the first half day it governs."
+      ],
+      "migrations": []
     }
   }
 }
