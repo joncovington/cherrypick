@@ -83,12 +83,12 @@ describe("MetricTiles", () => {
   });
 
   it("says how many arms a reading was picked from, with its deflated figure (#996)", () => {
-    const reading = { ...READING, sessions: 20, session_sharpe: 0.31, psr: 0.9123, dsr: 0.4411, trials: { arms: 10, sessions: 18 } };
+    const reading = { ...READING, sessions: 20, session_sharpe: 0.31, psr: 0.9123, dsr: 0.4411, trials: { arms: 10, scored: 6, sessions: 22 } };
     const html = text(<MetricTiles reading={reading} />);
-    expect(html).toContain("picked from 10 arms over 18 sessions");
+    expect(html).toContain("picked from 6 arms over 22 sessions, 4 more too short to count");
     expect(html).toContain("deflated for them 44.1%");
-    const alone = text(<MetricTiles reading={{ ...reading, trials: { arms: 1, sessions: 18 } }} />);
-    expect(alone).toContain("the only arm read, 18 sessions");
+    const alone = text(<MetricTiles reading={{ ...reading, trials: { arms: 1, scored: 1, sessions: 20 } }} />);
+    expect(alone).toContain("the only arm read, over 20 sessions");
     expect(alone).not.toContain("deflated for them");
     // A reading from before the field says nothing rather than a count it does not have.
     const { trials: _t, dsr: _d, ...old } = reading;

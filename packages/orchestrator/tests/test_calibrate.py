@@ -101,11 +101,15 @@ def test_missing_db_reported_not_fatal(tmp_path):
 
 def test_each_reading_says_how_many_arms_it_was_read_among(tmp_path):
     """#996: a reading picked from several concurrent arms carries the count and its deflated Sharpe."""
-    _rows_to_db(tmp_path, _winning_rows("experimental", 20) + _winning_rows("conservative", 20))
+    # Winners and losers alternating, so each arm has a Sharpe to deflate.
+    rows = [("experimental", 30.0 if i % 3 else -15.0, 5.0, f"2026-06-{1 + i:02d}T15:45") for i in range(20)]
+    rows += [("conservative", 12.0 if i % 2 else -6.0, 2.0, f"2026-06-{1 + i:02d}T15:45") for i in range(20)]
+    _rows_to_db(tmp_path, rows)
     cfg = _cfg(tmp_path, {"rule": {"min_days": 14}})
     profiles = calibrate.run(cfg)["modules"]["meic"]["profiles"]
     for tag in ("experimental", "conservative"):
         reading = profiles[tag]["reading"]
         assert reading["trials"]["arms"] == 2
         assert reading["trials"]["sessions"] >= reading["sessions"]
-        assert "dsr" in reading
+        assert reading["trials"]["scored"] == 2
+        assert reading["dsr"] is not None and reading["dsr"] < reading["psr"]

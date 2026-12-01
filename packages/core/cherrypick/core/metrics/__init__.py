@@ -345,23 +345,32 @@ def deflated_sharpe(
 def with_trials(groups: Mapping[str, Mapping], dated_nets: Mapping[str, Sequence[tuple[str, float]]]) -> dict:
     """Each group's reading with the trials it was read among (#996): every group of one read is an
     arm run side by side with the others, so picking the best of them and reading its Sharpe at face
-    value is the selection-bias case. Adds `trials` {arms, sessions} -- the groups read together and
-    the distinct sessions any of them traded -- and `dsr`, each group's PSR against the luck hurdle
-    for that many arms, the variance taken from the groups' own per-session Sharpes. Pure; returns new
-    readings keyed as `groups`, and leaves every other figure as it was."""
-    arms = len(groups)
+    value is the selection-bias case.
+
+    `trials` is {arms, scored, sessions}: the groups read together, those of them with a per-session
+    Sharpe (`MIN_EFFECTIVE_N` sessions or more) -- the only ones a Sharpe could have picked, so the
+    trial count -- and the distinct sessions any group traded. `dsr` is each group's PSR against the
+    luck hurdle for `scored` trials, the variance from those groups' own per-session Sharpes,
+    unrounded as the backtest's study statistics feed them. Pure; returns new readings keyed as
+    `groups`, every other figure as it was."""
     sessions = len({s for nets in dated_nets.values() for s, _ in nets})
     plain = {tag: [v for _, v in dated_nets.get(tag, [])] for tag in groups}
-    sharpes = [session_sharpe(v) for v in plain.values()]
+    sharpes = {tag: _session_sharpe_unrounded(v) for tag, v in plain.items()}
+    known = [s for s in sharpes.values() if s is not None]
+    trials = {"arms": len(groups), "scored": len(known), "sessions": sessions}
     out: dict = {}
     for tag, reading in groups.items():
-        d = deflated_sharpe(plain[tag], arms, sharpes)
-        out[tag] = {
-            **reading,
-            "trials": {"arms": arms, "sessions": sessions},
-            "dsr": None if d is None else round(d, 4),
-        }
+        d = deflated_sharpe(plain[tag], max(len(known), 1), known)
+        out[tag] = {**reading, "trials": dict(trials), "dsr": None if d is None else round(d, 4)}
     return out
+
+
+def _session_sharpe_unrounded(values: Sequence[float], min_n: int = MIN_EFFECTIVE_N) -> float | None:
+    """`session_sharpe` at full precision: the spread of a few small Sharpes is too fine for 3 decimals."""
+    if len(values) < max(min_n, 2):
+        return None
+    sd = statistics.stdev(values)
+    return None if sd == 0 else statistics.fmean(values) / sd
 
 
 def session_nets_dated(records: Sequence[Mapping]) -> list[tuple[str, float]]:

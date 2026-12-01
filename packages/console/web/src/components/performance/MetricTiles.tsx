@@ -29,10 +29,15 @@ export function trialsNote(reading: Record<string, unknown>): string[] | undefin
   if (t === null || typeof t !== "object") return undefined;
   const arms = (t as Record<string, unknown>)["arms"];
   const sessions = (t as Record<string, unknown>)["sessions"];
+  const scored = (t as Record<string, unknown>)["scored"];
   if (typeof arms !== "number" || typeof sessions !== "number") return undefined;
   const dsr = num(reading, "dsr");
-  const picked = arms <= 1 ? `the only arm read, ${String(sessions)} sessions` : `picked from ${String(arms)} arms over ${String(sessions)} sessions`;
-  return arms <= 1 ? [picked] : [picked, `deflated for them ${dsr === null ? "—" : fmtPct(pctFraction(dsr), 1)}`];
+  // The trials are the arms with a per-session Sharpe: a shorter one was read, but no Sharpe picked it.
+  const trials = typeof scored === "number" ? scored : arms;
+  const short = arms - trials;
+  const over = `over ${String(sessions)} sessions${short > 0 ? `, ${String(short)} more too short to count` : ""}`;
+  if (trials <= 1) return [`${arms <= 1 ? "the only arm read" : "the only arm with a Sharpe"}, ${over}`];
+  return [`picked from ${String(trials)} arms ${over}`, `deflated for them ${dsr === null ? "—" : fmtPct(pctFraction(dsr), 1)}`];
 }
 
 function count(reading: Record<string, unknown>, key: string): number | null {

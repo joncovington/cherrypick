@@ -26,7 +26,6 @@ from collections.abc import Sequence
 from cherrypick.core import metrics as core_metrics
 from cherrypick.core import stats as core_stats
 
-EULER_GAMMA = 0.5772156649015329
 _N = statistics.NormalDist()
 
 

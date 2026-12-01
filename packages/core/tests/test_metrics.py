@@ -549,11 +549,23 @@ def test_with_trials_names_the_arms_and_sessions_read_together():
     out = metrics.with_trials(readings, {"a": a, "b": b, "c": c})
     assert set(out) == {"a", "b", "c"}
     for r in out.values():
-        assert r["trials"] == {"arms": 3, "sessions": 24}
+        assert r["trials"] == {"arms": 3, "scored": 3, "sessions": 24}
     # Read alone, the same arm is deflated for nothing.
     alone = metrics.with_trials({"a": readings["a"]}, {"a": a})["a"]
-    assert alone["trials"] == {"arms": 1, "sessions": 20}
+    assert alone["trials"] == {"arms": 1, "scored": 1, "sessions": 20}
     assert alone["dsr"] == pytest.approx(readings["a"]["psr"], abs=1e-4)
     assert out["a"]["dsr"] < alone["dsr"]
     # Every other figure is the reading's own.
     assert out["a"]["psr"] == readings["a"]["psr"]
+
+
+def test_with_trials_counts_as_trials_only_the_arms_a_sharpe_could_pick():
+    """An arm too short for a per-session Sharpe was read, but no Sharpe picked it: it is counted as
+    read and left out of the deflation, so five stubs never deflate the one arm with a record."""
+    a = _dated([12.0, -8.0, 15.0, -10.0, 6.0] * 4)
+    stubs = {f"s{i}": _dated([5.0, -3.0, 4.0]) for i in range(5)}
+    readings = {t: {} for t in ["a", *stubs]}
+    out = metrics.with_trials(readings, {"a": a, **stubs})
+    assert out["a"]["trials"] == {"arms": 6, "scored": 1, "sessions": 20}
+    assert out["a"]["dsr"] == pytest.approx(metrics.probabilistic_sharpe([v for _, v in a]), abs=1e-4)
+    assert out["s0"]["dsr"] is None
