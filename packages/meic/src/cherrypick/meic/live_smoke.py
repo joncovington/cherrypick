@@ -162,7 +162,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--symbol", default="XSP", help="0DTE index/ETF symbol (default XSP)")
     ap.add_argument("--quantity", type=int, default=1)
-    ap.add_argument("--wing_width", type=float, default=None)
+    ap.add_argument("--wing_width", type=int, default=None)
     ap.add_argument(
         "--yes", action="store_true", help="Skip the interactive confirmation (still a dry run, always)"
     )
