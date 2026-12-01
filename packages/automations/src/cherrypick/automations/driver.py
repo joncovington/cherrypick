@@ -104,7 +104,13 @@ def snapshot_at(
     quotes = {e: rows for e in sorted(wanted) if (rows := history.rows(session, e, minute))}
     trail = history.trail(session, minute)
     day_open = history.day_open(session, minute)
+    wants_vix = any(n["vix"] for n in needs)
     vix_prior = volindex.before(vix_daily or {}, session, 1)
+    prior_close = vix_prior[-1] if vix_prior and wants_vix else None
+    vix = history.vix_at(session, minute) if wants_vix else None
+    # A store without a VIX reading at the minute (the full set's same-day stores hold none): the
+    # previous session's close, the last level known before the session, flagged as such.
+    from_prior = vix is None and prior_close is not None
     return build(
         session=session,
         minute=minute,
@@ -115,8 +121,9 @@ def snapshot_at(
         quotes=quotes,
         trail=trail,
         closes=history.closes_before(session),
-        vix=history.vix_at(session, minute) if any(n["vix"] for n in needs) else None,
-        vix_prev_close=vix_prior[-1] if vix_prior and any(n["vix"] for n in needs) else None,
+        vix=prior_close if from_prior else vix,
+        vix_prev_close=prior_close,
+        vix_from_prior_close=from_prior,
         events=events,
         entries={k: recent_entries(v, session) for k, v in book.entries.items()},
         open_positions=book.open_positions(),

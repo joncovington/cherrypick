@@ -100,6 +100,10 @@ class Snapshot:
     closes: list[float]
     vix: float | None = None
     vix_prev_close: float | None = None
+    #: A backtest's VIX taken from the previous session's close, where its store holds no reading at
+    #: the minute: the level is the last one known before the session, and its change since that
+    #: close is unknown (`gates.vix_change_pct` reads none).
+    vix_from_prior_close: bool = False
     gex: dict[str, list[dict]] = field(default_factory=dict)
     events: object = None
     entries: dict[str, list[str]] = field(default_factory=dict)

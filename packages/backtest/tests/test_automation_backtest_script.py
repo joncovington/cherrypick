@@ -206,6 +206,6 @@ def test_an_entry_inside_the_session_on_a_later_expiry_reads_the_full_sets_intra
 
 def test_the_intraday_history_reads_the_symbols_three_stores(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "vendor_dir", lambda s: tmp_path)
-    h = ab.intraday_history("spx", {}, [], {})
+    h = ab.intraday_history("spx", {}, [])
     assert [p.name for p, _ in h.stores] == ["SPX-near-1m.db", "SPX-mid-5m.db"]
     assert [step for _, step in h.stores] == [1, 5] and h.root == "SPXW" and h.zero is None
