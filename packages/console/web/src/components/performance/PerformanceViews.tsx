@@ -49,7 +49,7 @@ export function RollingCard({ eras }: { eras: RollingEra[] }) {
   const chart = (pick: (p: RollingEra["points"][number]) => number | null, values: number[], label: string, colour: string) => {
     const y = scaleY(Math.min(0, ...values), Math.max(0, ...values));
     return (
-      <svg width="100%" viewBox={`0 0 ${VW} ${VH}`} role="img" aria-label={label}>
+      <svg className="pv-stretch" width="100%" height={VH} preserveAspectRatio="none" viewBox={`0 0 ${VW} ${VH}`} role="img" aria-label={label}>
         <line x1={PAD} x2={VW - PAD} y1={y(0)} y2={y(0)} stroke="var(--chart-grid-strong)" />
         {eras.map((e, k) => (
           <line key={`b${e.start}`} x1={x(offsets[k] ?? 0)} x2={x(offsets[k] ?? 0)} y1={4} y2={VH - 4} stroke="var(--amber-line)" />
@@ -116,7 +116,7 @@ export function RegimeCard({ sessionNets, regime, byRegime }: { sessionNets: Arr
   const d = cum.map((v, i) => `${i === 0 ? "M" : "L"}${x(i)},${y(v)}`).join(" ");
   return (
     <div className="pv-card">
-      <svg width="100%" viewBox={`0 0 ${VW} ${VH + 22}`} role="img" aria-label="cumulative net with the market's trend each session under it">
+      <svg className="pv-stretch" width="100%" height={VH + 22} preserveAspectRatio="none" viewBox={`0 0 ${VW} ${VH + 22}`} role="img" aria-label="cumulative net with the market's trend each session under it">
         <line x1={PAD} x2={VW - PAD} y1={y(0)} y2={y(0)} stroke="var(--chart-grid-strong)" />
         <path d={d} fill="none" stroke="var(--pos)" strokeWidth={1.8} />
         {sessionNets.map(([s], i) => {
@@ -167,7 +167,7 @@ export function TailCard({ sessionNets, tail, cvar }: { sessionNets: Array<[stri
         <Tile label="worst session" value={fmtCash(worst)} tone={tone(worst)} />
         <Tile label="best session" value={fmtCash(best)} tone={tone(best)} />
       </TileGrid>
-      <svg width="100%" viewBox={`0 0 ${VW} ${VH}`} role="img" aria-label="session nets binned, the worst sessions the CVaR averages banded">
+      <svg className="pv-stretch" width="100%" height={VH} preserveAspectRatio="none" viewBox={`0 0 ${VW} ${VH}`} role="img" aria-label="session nets binned, the worst sessions the CVaR averages banded">
         {tail ? <rect x={x(lo)} y={4} width={Math.max(0, x(tail.cut) - x(lo))} height={VH - 26} fill="var(--chart-orange)" fillOpacity={0.16} data-tail={tail.count} /> : null}
         {bins.map((b) => {
           const h = ((VH - 30) * b.count) / top;
@@ -219,7 +219,7 @@ export function MaeNetCard({ maeNet, tag }: { maeNet: MaeNetResult; tag: string 
         {maeNet.unmatched > 0 ? `${String(maeNet.unmatched)} with no matching trade, left out.` : "Every position paired with its trade."}
         {q === null ? " Under four positions: no quarters yet." : ""}
       </p>
-      <svg width="100%" viewBox={`0 0 ${VW} ${SH}`} role="img" aria-label="each position's worst open loss against its net">
+      <svg className="pv-scatter" width="100%" viewBox={`0 0 ${VW} ${SH}`} role="img" aria-label="each position's worst open loss against its net">
         <line x1={PAD} x2={VW - PAD} y1={y(0)} y2={y(0)} stroke="var(--chart-grid-strong)" />
         {pairs.map((p) => (
           <circle key={p.id} cx={x(p.mae)} cy={y(p.net)} r={2.4} fill={p.net > 0 ? "var(--verdict-pass)" : "var(--chart-orange)"} fillOpacity={0.75} />

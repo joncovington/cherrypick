@@ -10569,6 +10569,14 @@ button.chip[aria-pressed][data-hue="special"],
   display: grid;
   gap: 8px;
 }
+/* Line and bar charts stretch across at their drawn height; strokes keep their width. */
+.pv-stretch :is(path, line, rect) {
+  vector-effect: non-scaling-stroke;
+}
+/* The scatter keeps its aspect, so its dots stay round; capped so it never towers. */
+.pv-scatter {
+  max-width: 760px;
+}
 .pv-axis-label {
   font-size: 11px;
 }
