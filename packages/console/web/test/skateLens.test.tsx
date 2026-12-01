@@ -78,18 +78,14 @@ function render(url = "/screeners/income?premium=0"): string {
   const rows = url.includes("view=rows");
   void writePref("view.income-short-puts", rows ? "rows" : undefined);
   try {
-    return renderString(url);
+    return renderToString(
+      <MemoryRouter initialEntries={[url]}>
+        <OwnListTab list="short-puts" />
+      </MemoryRouter>,
+    ).replace(/<!-- -->/g, "");
   } finally {
     void writePref("view.income-short-puts", undefined);
   }
-}
-
-function renderString(url: string): string {
-  return renderToString(
-    <MemoryRouter initialEntries={[url]}>
-      <OwnListTab list="short-puts" />
-    </MemoryRouter>,
-  ).replace(/<!-- -->/g, "");
 }
 
 /** One list item of the rows view, by symbol. */

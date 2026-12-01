@@ -10,7 +10,18 @@ import { TradeCards, type TradeCardModel } from "../Live/TradeCard";
 import { PanelChoice, ScreenerCard, ScreenerLayout, SessionSelect, SymbolSearch, Tabs, useParamState } from "./ScreenerParts";
 import { Section } from "../../components/Section";
 import { SkateRecordSection } from "./SkateRecord";
-import { beatsMonthly, otherBand, skateCounts, skateViews, type SkateView } from "./skateRows";
+import {
+  BOTH_SIDES_TITLE,
+  SKATE_BAND_LABEL as BAND_LABEL,
+  SOFT_PASS_TITLE,
+  beatsMonthly,
+  otherBand,
+  skateCounts,
+  skateDollars as dollars,
+  skatePoints as points,
+  skateViews,
+  type SkateView,
+} from "./skateRows";
 import { GuideLink } from "../../components/GuideLink";
 import { chartHref } from "../Chart/chartRoute";
 import { fmtFrac } from "../../lib/format";
@@ -36,25 +47,13 @@ const SIDES: { id: "calls" | "puts"; side: SkateSide; label: string }[] = [
   { id: "calls", side: "C", label: "calls" },
   { id: "puts", side: "P", label: "puts" },
 ];
-const BAND_LABEL: Record<SkateBand, string> = { fixed: "fixed", byExpiry: "by expiry" };
 const PAGE_SIZES = [24, 48, 96, 192] as const;
 
 const DASH = "—";
 
-/** A rate difference in points: +4.2 pts. */
-function points(v: number | null): string {
-  if (v === null) return DASH;
-  const p = v * 100;
-  return `${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(p).toFixed(1)} pts`;
-}
-
 /** The strike against the spot at the quote, as a fraction: a display figure, judged by nothing here. */
 function distance(v: SkateView): number | null {
   return v.row.spot === null || v.row.spot === 0 ? null : v.pick.strike / v.row.spot - 1;
-}
-
-function dollars(v: number | null, digits = 2): string {
-  return v === null ? DASH : `$${v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 }
 
 /** "2026-11-13" -> "Nov 13". */
@@ -158,7 +157,7 @@ export function skateModel(v: SkateView, c: SkateConfig | null): TradeCardModel 
     chips: (
       <>
         {p.soft.all ? (
-          <span className="chip chip-ok" title="Passes every soft threshold">
+          <span className="chip chip-ok" title={SOFT_PASS_TITLE}>
             soft pass
           </span>
         ) : (
@@ -167,7 +166,7 @@ export function skateModel(v: SkateView, c: SkateConfig | null): TradeCardModel 
           </span>
         )}
         {v.bothSides ? (
-          <span className="chip chip-ok" title="The run marks this name: its best call and its best put both pass every soft threshold on this band, so the range brackets it from both sides at once">
+          <span className="chip chip-ok" title={BOTH_SIDES_TITLE}>
             both sides
           </span>
         ) : null}

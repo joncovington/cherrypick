@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import type { SkateBand, SkatePayload, FairValueFields, IncomeList, IncomeListRow } from "@console/shared";
-import { SKATE_BAND_LABEL, SkateNote, SkateOtherBand } from "./SkateLine";
-import { skateLens } from "./skateRows";
+import { SkateNote, SkateOtherBand } from "./SkateLine";
+import { SKATE_BAND_LABEL, sameSessionRun, skateLens } from "./skateRows";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
 import { FilterGroup, FilterSwitch, SortSection, sortRows, useSortChoice, type SortOption } from "../../components/FilterSort";
 import { PremiumSlider, defaultFloor, useMinPremium } from "../../components/PremiumSlider";
@@ -291,15 +291,14 @@ export function skateCaption(
   payload: SkatePayload | undefined,
   isError: boolean,
   day: string,
-  counts: { pick: number; none: number } | null,
+  counts: { pick: number; none: number },
 ): string {
   if (isError) return "the skate run could not be read";
   if (payload === undefined) return "reading the skate run…";
   if (payload.status === "unreadable") return `the skate run for ${day} would not parse${payload.problem ? ` (${payload.problem})` : ""}`;
-  if (payload.status !== "ok" || payload.day !== day) return `no skate run for ${day}, so no skate lines`;
+  if (sameSessionRun(payload, day) === null) return `no skate run for ${day}, so no skate lines`;
   const incomplete = payload.complete === false ? `, incomplete${payload.problem ? ` (${payload.problem})` : ""}` : "";
-  const c = counts ?? { pick: 0, none: 0 };
-  return `skate lines from the ${day} run ${payload.run ?? ""}${incomplete} · ${c.pick} on this list with a skate strike, ${c.none} measured with none passing`;
+  return `skate lines from the ${day} run ${payload.run ?? ""}${incomplete} · ${counts.pick} on this list with a skate strike, ${counts.none} measured with none passing`;
 }
 
 export function OwnListTab({ list, tabs }: { list: IncomeList; tabs?: ReactNode }) {
@@ -316,9 +315,8 @@ export function OwnListTab({ list, tabs }: { list: IncomeList; tabs?: ReactNode 
   // The skate line (#994): the band whose pick it shows, fixed by default as on the Skate tab, or off.
   const skateParam = params.get("skate");
   const lensBand: SkateBand | null = skateParam === "off" ? null : skateParam === "by-expiry" ? "byExpiry" : "fixed";
-  // The same session's run only: a line from another day would price the name against another close.
   const skate = useSkate(data?.day ?? null, lensBand !== null && Boolean(data?.day));
-  const skateRun = skate.data?.status === "ok" && skate.data.day === data?.day ? skate.data : null;
+  const skateRun = sameSessionRun(skate.data, data?.day ?? null);
 
   const all = data?.rows ?? [];
   const minPremium = useMinPremium(list, params.get("premium"));
@@ -332,7 +330,11 @@ export function OwnListTab({ list, tabs }: { list: IncomeList; tabs?: ReactNode 
   const rows = sorted.slice(page.offset, page.offset + page.limit);
   const calls = list === "covered-calls";
   const lens = lensBand !== null && skateRun !== null ? skateLens(skateRun.rows, calls ? "C" : "P", lensBand) : null;
-  const lensCounts = lens === null ? null : { pick: all.filter((r) => lens.get(r.symbol)?.kind === "pick").length, none: all.filter((r) => lens.get(r.symbol)?.kind === "none").length };
+  const lensCounts = { pick: 0, none: 0 };
+  for (const r of all) {
+    const k = lens?.get(r.symbol)?.kind;
+    if (k !== undefined) lensCounts[k] += 1;
+  }
   const farthest = Math.max(0, ...shown.map((r) => Math.abs(r.distanceFraction)));
   const latest = data?.days[0] ?? null;
   const dropped = Object.entries(data?.dropped ?? {});

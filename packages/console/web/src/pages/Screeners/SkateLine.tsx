@@ -1,7 +1,8 @@
 import type { SkateBand, SkateRow, SkateSide } from "@console/shared";
 import { Link } from "react-router-dom";
 import { fmtFrac } from "../../lib/format";
-import { otherBand, type SkateLens } from "./skateRows";
+import { dayMonth } from "../Live/TradeCard";
+import { BOTH_SIDES_TITLE, SKATE_BAND_LABEL, SOFT_PASS_TITLE, otherBand, skateDollars, skatePoints, type SkateLens } from "./skateRows";
 
 /**
  * The income list's skate line (#994): what the same session's skate run found for a name the list
@@ -11,29 +12,8 @@ import { otherBand, type SkateLens } from "./skateRows";
  * does not carry, its own filters and the forward record. The line links there.
  */
 
-export const SKATE_BAND_LABEL: Record<SkateBand, string> = { fixed: "fixed", byExpiry: "by expiry" };
-
-const DASH = "—";
-
-/** "2026-12-04" -> "4 Dec". */
-function dayMonth(iso: string | null): string {
-  if (iso === null) return DASH;
-  return new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-}
-
-function dollars(v: number | null): string {
-  return v === null ? DASH : `$${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
-/** A rate difference in points: +4.2 pts. */
-function points(v: number | null): string {
-  if (v === null) return DASH;
-  const p = v * 100;
-  return `${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(p).toFixed(1)} pts`;
-}
-
 /** The Skate tab, opened on this name, side, band and session. */
-export function skateHref(symbol: string, side: SkateSide, band: SkateBand, day: string | null): string {
+function skateHref(symbol: string, side: SkateSide, band: SkateBand, day: string | null): string {
   const p = new URLSearchParams();
   if (day !== null) p.set("day", day);
   if (side === "P") p.set("side", "puts");
@@ -47,7 +27,7 @@ function bandWords(row: SkateRow, band: SkateBand): string | null {
   const read = row.bands[band];
   if (read.best === null || read.pick === null || !read.pick.hard) return null;
   const p = read.pick;
-  return `${p.strike}${row.side} · ${dayMonth(read.best.expiry)} · ${p.days} d · ${dollars(p.perDayBid)} a day on the bid · skated ${fmtFrac(p.skate, 1)} of past days · ${fmtFrac(p.impliedSkate, 1)} implied · ${points(p.gap)}`;
+  return `${p.strike}${row.side} · ${dayMonth(read.best.expiry)} · ${p.days} d · ${skateDollars(p.perDayBid)} a day on the bid · skated ${fmtFrac(p.skate, 1)} of past days · ${fmtFrac(p.impliedSkate, 1)} implied · ${skatePoints(p.gap)}`;
 }
 
 /** The line under a list row: the chosen band's pick with its verdicts, or why there is none. */
@@ -70,7 +50,7 @@ export function SkateNote({ lens, band, day }: { lens: SkateLens; band: SkateBan
       <b className="sk-note-head">skate</b>
       <span>{bandWords(v.row, band)}</span>
       {v.pick.soft.all ? (
-        <span className="chip chip-ok" title="Passes every soft threshold">
+        <span className="chip chip-ok" title={SOFT_PASS_TITLE}>
           passes
         </span>
       ) : (
@@ -80,7 +60,7 @@ export function SkateNote({ lens, band, day }: { lens: SkateLens; band: SkateBan
       )}
       {/* The run's own flag (`both_sides`), never worked out here from the name's other side. */}
       {v.bothSides ? (
-        <span className="chip chip-ok" title="The run marks this name: its best call and its best put both pass every soft threshold on this band">
+        <span className="chip chip-ok" title={BOTH_SIDES_TITLE}>
           both sides
         </span>
       ) : null}
