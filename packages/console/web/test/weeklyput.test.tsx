@@ -279,6 +279,15 @@ describe("weeklyput's models", () => {
     expect(m.after.join(" ")).toContain("fees $0.65 · settlement $2.00 · slippage $3.00");
     expect(m.legs[0]).toMatchObject({ buy: false, tag: "STO" });
   });
+
+  it("draws a spread as two legs at its net credit, and the naked put as one", () => {
+    const m = putModel(put({ strike: 661, entryMid: 0.71, entryValue: 55, longStrike: 652, longMid: 0.16, longDelta: -0.031 }));
+    expect(m.shape).toContain("put credit spread");
+    expect(m.legs.map((l) => l.tag)).toEqual(["STO", "BTO"]);
+    expect(m.legs[1]!.text).toContain("652P @ 0.16");
+    expect(m.open.price).toBe("0.55 cr"); // the credit over the contracts, never the short leg's 0.71
+    expect(putModel(put({})).legs).toHaveLength(1);
+  });
 });
 
 describe("weeklyput's place in the console", () => {

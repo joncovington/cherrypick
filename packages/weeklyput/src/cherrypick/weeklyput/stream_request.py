@@ -13,7 +13,8 @@ subscription budget, `packages/streamer/CLAUDE.md`):
   The default window is 30 strikes a side, about 2% on SPX, which does not reach a 7-day 10-delta
   put; a per-symbol `window_hints` would widen every SPX window in the suite, 0DTE included, so
   the puts are named one by one instead, on the one session they are read.
-- `leg_sources`: every open put, from this module's own ledger, so marks continue to expiry.
+- `leg_sources`: every open leg, from this module's own ledger (a spread's long put included), so
+  marks continue on both legs to expiry.
 - `window_events`: Quote only. Delta is computed here from mids on the parity forward (item 46's
   rule), so the streamer's greeks are never read.
 
@@ -90,9 +91,7 @@ def write(config: dict, conn, db_path: str, *, cache_path: str, today: date | No
         _MODULE,
         syms,
         legs=need["legs"],
-        leg_sources=[
-            _sr.leg_source(db_path, "SELECT streamer_symbol FROM weeklyput_positions WHERE status = 'open'")
-        ],
+        leg_sources=[_sr.leg_source(db_path, db.OPEN_LEGS_SQL)],
         expirations=need["expirations"],
         window_events={s: ["Quote"] for s in syms},
         nearest_window={s: False for s in syms},

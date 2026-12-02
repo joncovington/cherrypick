@@ -21,7 +21,8 @@ from cherrypick.core import home as _home
 from cherrypick.core import ledgerstore as _ledgerstore
 
 _SCHEMA = """
--- One row per short put. `position_id` = "<arm>:<symbol>:<expiration>". Money is signed cash
+-- One row per short put (with, on a spread arm, the put bought below it: the `long_*` columns added
+-- by migration). `position_id` = "<arm>:<symbol>:<expiration>". Money is signed cash
 -- flow, whole-position dollars: entry_value is the credit (+), exit_value the settlement value (-),
 -- entry_value + exit_value = gross_pnl; gross_pnl - fees - settlement - slippage = net_pnl.
 -- net_bp is net over the entry forward notional (100 x F x quantity), item 57's measure.
@@ -168,8 +169,25 @@ CREATE TABLE IF NOT EXISTS measurement_breaks (
 );
 """
 
-# Columns added after the first release, per table. Empty at birth.
-_ADDED_COLUMNS: dict[str, dict[str, str]] = {"weeklyput_positions": {}}
+# Columns added after the first release, per table.
+# A spread arm (item 112) buys a lower put with the short one: its leg is the `long_*` columns, null on
+# the naked put, and `capital` is the spread's buying power (the width x 100 x quantity less the
+# credit). The naked put leaves `capital` null; the read side takes its cash-secured strike instead.
+_LONG_LEG = {
+    "long_strike": "REAL",
+    "long_streamer_symbol": "TEXT",
+    "long_occ_symbol": "TEXT",
+    "long_bid": "REAL",
+    "long_ask": "REAL",
+    "long_mid": "REAL",
+    "long_iv": "REAL",
+    "long_delta": "REAL",
+    "capital": "REAL",
+}
+_ADDED_COLUMNS: dict[str, dict[str, str]] = {
+    "weeklyput_positions": _LONG_LEG,
+    "weeklyput_marks": {"long_bid": "REAL", "long_ask": "REAL", "long_mid": "REAL"},
+}
 
 _ENV = "WEEKLYPUT_DB_PATH"
 
@@ -235,13 +253,17 @@ def open_position_count(conn) -> int:
     return int(conn.execute("SELECT COUNT(*) FROM weeklyput_positions WHERE status = 'open'").fetchone()[0])
 
 
+#: Every open leg's streamer symbol, the short puts and a spread's long ones. The stream request's
+#: leg source runs this same query on the ledger, so marks continue on both legs to expiry.
+OPEN_LEGS_SQL = (
+    "SELECT streamer_symbol FROM weeklyput_positions WHERE status = 'open' "
+    "UNION SELECT long_streamer_symbol FROM weeklyput_positions "
+    "WHERE status = 'open' AND long_streamer_symbol IS NOT NULL"
+)
+
+
 def open_streamer_symbols(conn) -> list[str]:
-    return [
-        r[0]
-        for r in conn.execute(
-            "SELECT DISTINCT streamer_symbol FROM weeklyput_positions WHERE status = 'open' ORDER BY 1"
-        )
-    ]
+    return sorted(r[0] for r in conn.execute(OPEN_LEGS_SQL))
 
 
 def open_expirations(conn) -> list[str]:

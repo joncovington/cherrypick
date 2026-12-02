@@ -172,9 +172,12 @@ found each gate gave up more return than its floor allows, mostly to switching c
 Sells the put nearest 10 delta on SPX, SPY, QQQ and IWM, seven calendar days before each weekly
 expiry that is not a standard monthly, in the last minutes of the session, and holds it to the
 expiry's posted close: no hedge, no stop. It is the one arm that [research item](glossary.md) 57 passed, on weekly
-expiries item 46 never read. One arm, `unhedged`; item 69 reads paper against item 57's replay of
-the same trades, so the paper run measures execution, not the premium again. Early assignment of
-the ETF puts is measured, never modelled. Paper-only and credential-free.
+expiries item 46 never read. The arm is `unhedged`; item 69 reads paper against item 57's replay of
+the same trades, so the paper run measures execution, not the premium again. A second arm,
+`spread-long3` (off in the example), sells the same put and buys the put nearest 3 delta below it, on
+SPY, QQQ and IWM: item 78's defined-risk version, which failed its backtest, run in paper as item 112
+with no tested edge and read as net over the capital each spread holds. Early assignment of the ETF
+puts is measured, never modelled. Paper-only and credential-free.
 
 → Depth: [`weeklyput/README.md`](../packages/weeklyput/README.md), [`weeklyput/CLAUDE.md`](../packages/weeklyput/CLAUDE.md).
 

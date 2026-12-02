@@ -52,6 +52,8 @@ function cycleName(raw: Json): WeeklyputCycleName {
   return {
     status: str(raw["status"]) ?? "",
     strike: num(raw["strike"]) ?? 0,
+    longStrike: num(raw["long_strike"]),
+    netOnCapital: num(raw["net_on_capital"]),
     entryDelta: num(raw["entry_delta"]),
     entryValue: num(raw["entry_value"]) ?? 0,
     exitValue: num(raw["exit_value"]),
@@ -83,6 +85,7 @@ export function normaliseCycles(j: Json): WeeklyputCycle[] {
       ),
       finished: c["finished"] === true,
       cycleNetBp: num(c["cycle_net_bp"]),
+      cycleNetOnCapital: num(c["cycle_net_on_capital"]),
       netPnl: num(c["net_pnl"]),
     };
   });
@@ -94,6 +97,7 @@ function armSummary(a: Json): WeeklyputArmSummary {
   return {
     cycles: num(a["cycles"]) ?? 0,
     meanBp: num(a["mean_bp"]),
+    meanOnCapital: num(a["mean_on_capital"]),
     stdevBp: num(a["stdev_bp"]),
     positiveShare: num(a["positive_share"]),
     worst: str(worst["expiration"]) === null || num(worst["cycle_net_bp"]) === null

@@ -5,7 +5,9 @@
 
 weeklyput sells the index put nearest 10 delta, seven days before each weekly expiry that is not a
 standard monthly, on SPX, SPY, QQQ and IWM, and holds it to expiry. It is the arm that passed
-research item 57; item 69 declares it for paper. One arm, `unhedged`.
+research item 57; item 69 declares it for paper, as the arm `unhedged`. A second arm,
+`spread-long3`, off in the example config, buys the put nearest 3 delta below the same short put on
+SPY, QQQ and IWM: item 78's spread, which failed its backtest, run in paper as item 112.
 
 Its console page is `/weeklyput`. See [CLAUDE.md](CLAUDE.md) for the rule, what paper adds to it,
 the money layout and the stream needs.

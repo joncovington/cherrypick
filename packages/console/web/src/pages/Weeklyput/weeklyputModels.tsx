@@ -74,6 +74,24 @@ export function cycleRows(
   });
 }
 
+/** A position's strikes as one label: the short put's, or a spread's short over its long ("661/652"). */
+export function strikeLabel(strike: number, longStrike: number | null | undefined, digits = 2): string {
+  const f = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(digits));
+  return longStrike == null ? f(strike) : `${f(strike)}/${f(longStrike)}`;
+}
+
+/** Whether `arm` trades a spread, read from its own positions (a long leg on any of its cycles'
+ *  names), never from its name. */
+export function isSpreadArm(cycles: readonly WeeklyputCycle[], arm: string): boolean {
+  return cycles.some((c) => c.arm === arm && Object.values(c.names).some((n) => n.longStrike != null));
+}
+
+/** The net over the capital held, as a percentage with its sign (a spread arm's measure). */
+export function fmtOnCapital(v: number | null | undefined): string {
+  if (v === null || v === undefined) return "—";
+  return `${v >= 0 ? "+" : "-"}${Math.abs(v * 100).toFixed(2)}%`;
+}
+
 /** How far spot sits from the strike, as a share of spot: positive is out of the money. */
 export function distanceToStrike(p: WeeklyputPosition): number | null {
   const spot = p.mark?.spot ?? null;
@@ -114,7 +132,10 @@ export function putModel(p: WeeklyputPosition): TradeCardModel {
   const open = p.status === "open";
   const q = p.quantity;
   const mid = p.entryMid;
-  const price = mid === null ? "—" : `${mid.toFixed(2)} cr`;
+  const spread = p.longStrike != null;
+  // The net price: the put's mid, or a spread's credit over its contracts (short mid less long mid).
+  const net = spread ? p.entryValue / (100 * q) : mid;
+  const price = net === null ? "—" : `${net.toFixed(2)} cr`;
   const spot = p.mark?.spot ?? null;
   const quote = [
     p.entryBid !== null || p.entryAsk !== null ? `${p.entryBid ?? "—"} / ${p.entryAsk ?? "—"}` : "",
@@ -143,7 +164,7 @@ export function putModel(p: WeeklyputPosition): TradeCardModel {
     key: p.positionId,
     symbol: p.symbol,
     spot: spot === null ? null : spot.toFixed(2),
-    shape: `short put · ${p.entryDelta === null ? "10" : (p.entryDelta * 100).toFixed(0)}Δ · exp ${p.expiration} · ${p.settlementStyle === "cash" ? "cash-settled" : "delivered"}`,
+    shape: `${spread ? "put credit spread" : "short put"} · ${p.entryDelta === null ? "10" : (Math.abs(p.entryDelta) * 100).toFixed(0)}Δ${spread && p.longDelta != null ? `/${(Math.abs(p.longDelta) * 100).toFixed(0)}Δ` : ""} · exp ${p.expiration} · ${p.settlementStyle === "cash" ? "cash-settled" : "delivered"}`,
     chips,
     // An open put's headline is the credit it took in; a settled one's is its net.
     cash: open ? p.entryValue : p.netPnl,
@@ -153,9 +174,16 @@ export function putModel(p: WeeklyputPosition): TradeCardModel {
     bar: null,
     hideBar: true,
     barTitle: "",
-    label: open ? distanceWords(p) : `posted close ${p.settlePrice === null ? "—" : p.settlePrice.toFixed(2)} against a ${p.strike} strike`,
+    label: open
+      ? distanceWords(p)
+      : `posted close ${p.settlePrice === null ? "—" : p.settlePrice.toFixed(2)} against ${spread ? `the ${strikeLabel(p.strike, p.longStrike)} strikes` : `a ${p.strike} strike`}`,
     open: { date: p.entrySession, price },
-    legs: [{ buy: false, tag: "STO", text: `${q} ${p.expiration} ${p.strike}P${mid === null ? "" : ` @ ${mid.toFixed(2)}`}`, quote: quote || null }],
+    legs: [
+      { buy: false, tag: "STO", text: `${q} ${p.expiration} ${p.strike}P${mid === null ? "" : ` @ ${mid.toFixed(2)}`}`, quote: quote || null },
+      ...(spread
+        ? [{ buy: true, tag: "BTO", text: `${q} ${p.expiration} ${p.longStrike}P${p.longMid == null ? "" : ` @ ${p.longMid.toFixed(2)}`}`, quote: null }]
+        : []),
+    ],
     after: open
       ? [
           `now · close at mid ${p.mark?.value == null ? "—" : fmtCash(p.mark.value)}`,

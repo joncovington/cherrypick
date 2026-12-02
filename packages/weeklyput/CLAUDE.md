@@ -7,6 +7,10 @@ credential-free, no live path** (posture: root file). Ledger:
 `~/.cherrypick/data/weeklyput/paper_trades.db`. Declared for paper as item 69
 (`research/edge-hypotheses-plan.md`).
 
+A second arm, `spread-long3`, sells the same put and buys the put nearest 3 delta below it at the
+same close: item 78's `long3`, which **failed** its backtest on every bar. It runs in paper as item
+112, at the user's choice, as a record with no tested edge.
+
 ## Why it exists
 
 Item 46 passed one cell of forty, the equity-index 10-delta put at 7 days on the monthly expiries,
@@ -32,6 +36,29 @@ and the **unhedged** arm passed every check (Holm across the two arms, both time
   net against item 57's `trade_pair` to the cent.
 - **Measured:** net in bp of the entry forward notional (100 x F); per cycle, the equal-weight mean
   over the names that traded it (`analytics.cycles`).
+
+## The spread arm (item 78's `long3`, item 112)
+
+- **Arms are config.** An arm block may carry `long_delta` (a delta strictly between 0 and the
+  short's 0.10; anything else is a config error `cli check` names) and `names` (a list that may only
+  narrow the configured names). `spread-long3` is `long_delta` 0.03 on SPY, QQQ and IWM. SPX is left
+  out: its spread is tens of points wide, so one contract risks several thousand dollars. It ships
+  off in `config.example.json`.
+- **The short leg is the unhedged arm's put, unchanged.** The long leg (`engine.pick_long`) is the
+  priced put strictly below the short whose delta is nearest `long_delta`. Two refusals, each retried
+  on the next window tick: `long_not_bracketed` (no quoted put below the short on one side of the
+  target, because the band may stop short of it; the 1.5% to 12% band holds a 3-delta 7-day put up
+  to an implied vol of about 45%) and `no_credit` (the long mid at or over the short's).
+- **Money:** the credit is the two mids' difference; slippage on both legs; the opening fee for two
+  legs with one sold; at the posted close the short leg's intrinsic less the long's, and each
+  in-the-money leg's settlement charge (an upper bound on an ETF when both are, item 78's
+  convention). `capital` is the width x 100 x quantity less the credit.
+  `test_spread_matches_item78.py` checks pick, credit, payoff, costs, net and capital against item
+  78's own `spread_trade` to the cent, so this package's CI job installs `packages/backtest`.
+- **Measured:** net over `capital` per cycle (`cycle_net_on_capital`), item 78's measure, read by
+  item 112's forward check (`net_pnl` per `capital`, judged on paper alone). `core.ledgers` reads a
+  spread's stored capital and the naked put's strike x 100.
+- **Marks** need both legs: a spread with either leg's quote stale or unusable is a refused mark.
 
 ## What paper adds, and says
 
@@ -67,7 +94,8 @@ and the **unhedged** arm passed every check (Holm across the two arms, both time
 
 ## The money layout
 
-A position is one short put. Signed cash flow, whole-position dollars:
+A position is one short put, or on a spread arm one short put and the put bought below it. Signed
+cash flow, whole-position dollars:
 `entry_value` (the credit, +) + `exit_value` (minus the intrinsic paid, or 0) = `gross_pnl`;
 `gross_pnl` − `fees` − `settlement` − `slippage` = `net_pnl`. `exit_reason` is `expired`,
 `settled` (SPX in the money) or `assigned` (an ETF in the money). `net_bp` is net over `notional`.
@@ -77,7 +105,8 @@ A position is one short put. Signed cash flow, whole-position dollars:
 The four names as underlyings, Quote-only, `nearest_window` false; the cycle's expiry only from the
 session before its entry session through the entry session; on the entry session alone, the listed
 puts `put_band` below spot (1.5% to 12%), named one by one, because a per-symbol `window_hints`
-would widen every SPX window in the suite; every open put through a ledger `leg_source`. About 300
+would widen every SPX window in the suite; every open leg, a spread's long put included, through a
+ledger `leg_source` (`db.OPEN_LEGS_SQL`). About 300
 extra subscriptions on an entry session and a handful the rest of the week.
 
 ## Layout
@@ -95,6 +124,12 @@ Commands to run the package, its tests and its lint are in [README.md](README.md
 
 ## Boundaries
 
-Measurement-affecting changes (the window, the band, the names, the delta, the settlement print)
-go to a declared boundary with a `measurement_breaks` row. The rule is item 57's: a change to it is
-a different trade from the one judged, and needs its own item.
+Measurement-affecting changes (the window, the band, the names, the delta, the settlement print,
+which arms exist) go to a declared boundary with a `measurement_breaks` row. The rule is item 57's
+(and the spread arm's, item 78's): a change to it is a different trade from the one judged, and
+needs its own item. `spread-long3` starts on 2026-12-04, its first entry session, with the row
+`arm_added:spread-long3`; its record is never pooled with the unhedged arm's.
+
+The console's weeklyput readers are tested against `console/server/test/fixtures/weeklyput-ledger-schema.sql`,
+generated from `db.connect` and pinned by `tests/test_console_schema_fixture.py` (regenerate with
+`REGEN_CONSOLE_FIXTURE=1` after a schema change).

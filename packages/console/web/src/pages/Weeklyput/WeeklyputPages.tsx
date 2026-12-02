@@ -34,8 +34,11 @@ import {
   distanceWords,
   entryRefusedWords,
   fmtBp,
+  fmtOnCapital,
+  isSpreadArm,
   pickCycle,
   putModel,
+  strikeLabel,
 } from "./weeklyputModels";
 import { GuideLink } from "../../components/GuideLink";
 
@@ -107,7 +110,7 @@ function OpenPutsTable({ positions, loading, title = "open puts" }: { positions:
           <tr key={p.positionId}>
             <td>{p.symbol}</td>
             <td>{p.expiration}</td>
-            <td>{fmtNum(p.strike, 2)}</td>
+            <td>{strikeLabel(p.strike, p.longStrike)}</td>
             <td>{p.entryDelta === null ? "—" : p.entryDelta.toFixed(3)}</td>
             <td>{fmtCash(p.entryValue)}</td>
             <td>{p.mark?.value == null ? "—" : fmtCash(p.mark.value)}</td>
@@ -206,7 +209,7 @@ export function WeeklyputToday({
               <td className="muted" style={{ textAlign: "left" }}>
                 {r.refusal ?? (r.outcome === "none" ? "the register has no row until the entry session" : "—")}
               </td>
-              <td>{r.position === null ? "—" : fmtNum(r.position.strike, 2)}</td>
+              <td>{r.position === null ? "—" : strikeLabel(r.position.strike, r.position.longStrike)}</td>
               <td>{r.position?.entryDelta == null ? "—" : r.position.entryDelta.toFixed(3)}</td>
               <td>{r.position === null ? "—" : fmtCash(r.position.entryValue)}</td>
             </tr>
@@ -229,7 +232,11 @@ function NameCell({ cycle, symbol }: { cycle: WeeklyputCycle; symbol: string }) 
   }
   if (n.status !== "closed") return <span className="muted">open</span>;
   return (
-    <span title={`${n.exitReason ?? ""} · strike ${String(n.strike)}`}>
+    <span
+      title={`${n.exitReason ?? ""} · ${n.longStrike == null ? "strike" : "strikes"} ${strikeLabel(n.strike, n.longStrike)}${
+        n.netOnCapital == null || n.longStrike == null ? "" : ` · ${fmtOnCapital(n.netOnCapital)} on its capital`
+      }`}
+    >
       <span className={n.netBp !== null && n.netBp < 0 ? "pnl-neg" : "pnl-pos"}>{fmtBp(n.netBp)}</span>
       <br />
       <span className="muted">{n.netPnl === null ? "—" : fmtCash(n.netPnl)}</span>
@@ -337,6 +344,17 @@ export function WeeklyputPerformance({ summary, cycles }: { summary: WeeklyputSu
               tone={a.meanBp === null ? "dim" : a.meanBp >= 0 ? "pos" : "neg"}
               foot={a.stdevBp === null ? "equal-weight mean of the names that traded" : `spread (standard deviation) ${fmtBp(a.stdevBp).replace(/^\+/, "")}`}
             />,
+            ...(isSpreadArm(cycles?.cycles ?? [], arm)
+              ? [
+                  <FliesTile
+                    key={`${arm}-cap`}
+                    title="mean on capital per cycle"
+                    value={a.meanOnCapital === null ? null : fmtOnCapital(a.meanOnCapital)}
+                    tone={a.meanOnCapital === null ? "dim" : a.meanOnCapital >= 0 ? "pos" : "neg"}
+                    foot="net over the buying power each spread holds: the width less the credit"
+                  />,
+                ]
+              : []),
             <FliesTile
               key={`${arm}-pos`}
               title="positive cycles"
@@ -492,7 +510,7 @@ const MONEY = tradeMoneyColumns<WeeklyputHistoryRow>("the put sold at mid per sh
 const HISTORY_COLUMNS: ColumnDef<WeeklyputHistoryRow>[] = [
   { id: "expiry", header: "expiry", kind: "describe", render: (r) => r.expiration, sortValue: (r) => r.expiration },
   { id: "symbol", header: "name", kind: "describe", render: (r) => r.symbol, sortValue: (r) => r.symbol },
-  { id: "strike", header: "strike", kind: "describe", numeric: true, render: (r) => fmtNum(r.strike, 2), sortValue: (r) => r.strike },
+  { id: "strike", header: "strike", kind: "describe", numeric: true, render: (r) => strikeLabel(r.strike, r.longStrike), sortValue: (r) => r.strike },
   {
     id: "settled",
     header: "posted close",
@@ -609,6 +627,11 @@ export function WeeklyputHelp({ status }: { status: WeeklyputStatus | undefined 
             </p>
             <p>
               It is judged by the cycle, not the put: each expiry&apos;s equal-weight mean of net in basis points over the names that traded it.
+            </p>
+            <p>
+              A spread arm sells the same put and buys a lower one at the same close (the put nearest 3 delta below it), on SPY, QQQ and IWM. SPX is
+              left out: one contract of its spread risks several thousand dollars. A spread holds less capital, the width less the credit, so it is read
+              as net over that capital. Its backtest failed: it runs in paper as a record, with no tested edge.
             </p>
           </div>
         </Card>

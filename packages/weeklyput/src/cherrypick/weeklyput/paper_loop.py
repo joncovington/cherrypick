@@ -88,6 +88,33 @@ def enabled_arms(config: dict) -> list[str]:
     return [a for a, block in declared.items() if (block or {}).get("enabled", True)]
 
 
+def long_delta(params: dict) -> float | None:
+    """The delta of the put a spread arm buys below its short one (item 78's `long3` is 0.03), or
+    None for the naked put. A value that is not a delta strictly between 0 and the short's 0.10 is a
+    config error, raised so `cli check` names it before a session does."""
+    raw = params.get("long_delta")
+    if raw is None:
+        return None
+    value = float(raw)
+    if not 0.0 < value < engine.TARGET_DELTA:
+        raise ValueError(f"weeklyput arm {params['arm']!r}: long_delta {raw!r} is not between 0 and 0.10")
+    return value
+
+
+def arm_names(config: dict, arm: str) -> dict[str, dict]:
+    """The names `arm` sells: every configured name, or the arm's own `names` list, which may only
+    narrow it (a name the config does not declare is an error, raised so `cli check` names it)."""
+    every = stream_request.names(config)
+    own = merged_params(config, arm).get("names")
+    if own is None:
+        return every
+    picked = [str(s).strip().upper() for s in own]
+    unknown = [s for s in picked if s not in every]
+    if unknown:
+        raise ValueError(f"weeklyput arm {arm!r}: names {unknown} are not configured names")
+    return {s: every[s] for s in picked}
+
+
 def config_steps(config: dict) -> None:
     """Every read of the config a tick makes, run at once, so `cli check` can say ahead of the open
     whether a tick would stop on it. Kept here, beside the tick: a config read added to the tick belongs
@@ -97,7 +124,10 @@ def config_steps(config: dict) -> None:
     clock.decision_window(clock.now_et().date(), base)
     stream_request.names(config)
     for arm in enabled_arms(config):
-        float(merged_params(config, arm)["max_quote_age_seconds"])  # each arm's entry
+        params = merged_params(config, arm)
+        float(params["max_quote_age_seconds"])  # each arm's entry
+        long_delta(params)  # a spread arm's long leg
+        arm_names(config, arm)  # the arm's names
 
 
 # --------------------------------------------------------------------------- settle
@@ -202,14 +232,17 @@ def run_marks(config: dict, conn, *, cache_path: str, when: datetime, force: boo
         since = _minutes_since(db.last_mark_ts(conn, pos["position_id"]), when)
         if not force and since is not None and since < float(params["mark_interval_minutes"]):
             continue
-        q = provider.leg_mark(
-            cache_path, pos["streamer_symbol"], max_quote_age_seconds=float(params["max_quote_age_seconds"])
+        age = float(params["max_quote_age_seconds"])
+        q = provider.leg_mark(cache_path, pos["streamer_symbol"], max_quote_age_seconds=age)
+        spread = pos.get("long_streamer_symbol") is not None
+        lq = (
+            provider.leg_mark(cache_path, pos["long_streamer_symbol"], max_quote_age_seconds=age)
+            if spread
+            else {}
         )
-        spot = provider.read_spot(
-            cache_path, pos["symbol"], max_age_seconds=float(params["max_quote_age_seconds"])
-        )
+        spot = provider.read_spot(cache_path, pos["symbol"], max_age_seconds=age)
         now = clock.now_iso()
-        if q is None:
+        if q is None or lq is None:  # a spread is marked on both legs or not at all
             db.record_mark(
                 conn,
                 position_id=pos["position_id"],
@@ -222,21 +255,24 @@ def run_marks(config: dict, conn, *, cache_path: str, when: datetime, force: boo
             written += 1
             continue
         m = engine.mid(q.get("bid"), q.get("ask"))
-        value = engine.mark_value(m, pos["quantity"])
+        lm = engine.mid(lq.get("bid"), lq.get("ask")) if spread else None
+        usable = m is not None and (lm is not None or not spread)
+        value = engine.mark_value(m, pos["quantity"], lm) if usable else None
         ext = engine.extrinsic(m, spot, float(pos["strike"]))
         db.record_mark(
             conn,
             position_id=pos["position_id"],
             ts=now,
             session_date=when.date().isoformat(),
-            usable=1 if m is not None else 0,
-            refusal=None if m is not None else "unusable_quote",
+            usable=1 if usable else 0,
+            refusal=None if usable else "unusable_quote",
             bid=q.get("bid"),
             ask=q.get("ask"),
             mid=m,
             spot=spot,
             mark_value=value,
             extrinsic=ext,
+            **({"long_bid": lq.get("bid"), "long_ask": lq.get("ask"), "long_mid": lm} if spread else {}),
         )
         written += 1
         update = {}
@@ -260,7 +296,7 @@ def run_marks(config: dict, conn, *, cache_path: str, when: datetime, force: boo
 # --------------------------------------------------------------------------- enter
 def _ensure_pending(conn, config: dict, cycle: date, day: date) -> None:
     for arm in enabled_arms(config):
-        for sym in stream_request.names(config):
+        for sym in arm_names(config, arm):
             if db.entry(conn, arm, sym, cycle.isoformat()) is None:
                 db.save_entry(
                     conn,
@@ -292,7 +328,7 @@ def _refuse(conn, arm: str, sym: str, cycle: date, day: date, reason: str, detai
 def enter_one(config: dict, conn, arm: str, sym: str, *, cycle: date, day: date, cache_path: str) -> str:
     """One name's sale for one arm on one tick: 'entered' or 'pending'."""
     params = merged_params(config, arm)
-    spec = stream_request.names(config)[sym]
+    spec = arm_names(config, arm)[sym]
     if spec["settlement"] not in STYLES:
         return _refuse(conn, arm, sym, cycle, day, "unknown_settlement", spec["settlement"])
     snap = provider.cycle_chain(
@@ -321,10 +357,12 @@ def enter_one(config: dict, conn, arm: str, sym: str, *, cycle: date, day: date,
         fee_symbol=spec["fee_symbol"],
         quantity=int(params["quantity"]),
         costs=config,
+        long_delta=long_delta(params),
     )
     if not plan["ok"]:
         return _refuse(conn, arm, sym, cycle, day, plan["reason"], {"forward": plan.get("forward")})
     ids = snap["symbols"][(plan["strike"], "P")]
+    long_ids = snap["symbols"][(plan["long_strike"], "P")] if plan.get("long_strike") is not None else None
     now = clock.now_iso()
     pid = f"{arm}:{sym}:{cycle.isoformat()}"
     db.open_new_position(
@@ -365,6 +403,7 @@ def enter_one(config: dict, conn, arm: str, sym: str, *, cycle: date, day: date,
             "entry_slippage": plan["entry_slippage"],
             "notional": plan["notional"],
             "status": "open",
+            **_long_leg_columns(plan, long_ids),
         },
         entry_row={
             "arm": arm,
@@ -387,17 +426,36 @@ def enter_one(config: dict, conn, arm: str, sym: str, *, cycle: date, day: date,
         accepted=True,
         detail=json.dumps({"strike": plan["strike"], "delta": round(plan["delta"], 4), "mid": plan["mid"]}),
     )
+    bought = f", bought the {plan['long_strike']:g}P at {plan['long_mid']:.2f}" if long_ids else ""
     _log(
-        f"{arm} {sym}: sold {plan['quantity']} {cycle.isoformat()} {plan['strike']:g}P at {plan['mid']:.2f} "
-        f"(delta {plan['delta']:.3f}, iv {plan['iv']:.3f}, fwd {plan['forward']:.2f})"
+        f"{arm} {sym}: sold {plan['quantity']} {cycle.isoformat()} {plan['strike']:g}P at {plan['mid']:.2f}"
+        f"{bought} (delta {plan['delta']:.3f}, iv {plan['iv']:.3f}, fwd {plan['forward']:.2f})"
     )
     return "entered"
+
+
+def _long_leg_columns(plan: dict, long_ids: dict | None) -> dict:
+    """A spread's long put and its buying power as ledger columns; nothing for the naked put, whose
+    columns stay null."""
+    if long_ids is None:
+        return {}
+    return {
+        "long_strike": plan["long_strike"],
+        "long_streamer_symbol": long_ids["streamer_symbol"],
+        "long_occ_symbol": long_ids["occ_symbol"],
+        "long_bid": plan["long_bid"],
+        "long_ask": plan["long_ask"],
+        "long_mid": plan["long_mid"],
+        "long_iv": round(plan["long_iv"], 6),
+        "long_delta": round(plan["long_delta"], 6),
+        "capital": plan["capital"],
+    }
 
 
 def run_entries(config: dict, conn, *, cycle: date, day: date, cache_path: str, final: bool) -> dict:
     out = {}
     for arm in enabled_arms(config):
-        for sym in stream_request.names(config):
+        for sym in arm_names(config, arm):
             row = db.entry(conn, arm, sym, cycle.isoformat())
             if row and row["outcome"] != "pending":
                 continue
@@ -542,8 +600,12 @@ def run_status(config: dict, conn, *, cache_path: str) -> dict:
         "next_entry_session": clock.entry_session(cycle).isoformat() if cycle else None,
         "arms": enabled_arms(config),
         "names": list(stream_request.names(config)),
+        "arm_names": {a: list(arm_names(config, a)) for a in enabled_arms(config)},
         "open_positions": [
-            {k: p[k] for k in ("position_id", "strike", "entry_mid", "entry_delta", "expiration")}
+            {
+                k: p.get(k)
+                for k in ("position_id", "strike", "long_strike", "entry_mid", "entry_delta", "expiration")
+            }
             for p in db.open_positions(conn)
         ],
         "today_entries": [e for e in db.entries(conn) if e["entry_session"] == today.isoformat()],
