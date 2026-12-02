@@ -14,6 +14,8 @@ import { ageLabel, fmtCash, fmtMoney } from "../../lib/format";
 import { price, targetText, whenEt } from "./ladderModels";
 import { useLadderLiveDay } from "../../lib/api";
 import { LadderLiveDayView, useDayParam } from "./LadderDay";
+import { isSelfDisarm } from "./ladderDayWords";
+import { etToday } from "../../lib/etTime";
 
 /**
  * The ladder's pages under the frame's Live mode (issue #1337): the live loop's state and its own
@@ -480,7 +482,9 @@ export function LadderLiveToday({ live, status }: { live: LadderLivePayload | un
   const gates = status?.gates ?? [];
   const showJournal = live === undefined || (live.ledger !== "absent" && live.journal.length > 0);
   const showOrders = live === undefined || (live.ledger !== "absent" && live.orders.length > 0);
-  const ended = day.data?.data?.armed.disarm_reason === "past_disarm_at" ? (day.data.data.armed.disarmed_at ?? null) : null;
+  // The gates are today's: a session's self-disarm explains the arm record's gate only when it is today's.
+  const d = day.data?.data ?? null;
+  const ended = d !== null && d.date === etToday() && isSelfDisarm(d.armed.disarm_reason) ? d.armed.disarmed_at : null;
   const detail = (
     <Section concept="dir" tag="detail" question="Every gate, check and journal row">
       <StateTiles live={live} status={status} />
@@ -494,9 +498,12 @@ export function LadderLiveToday({ live, status }: { live: LadderLivePayload | un
     <div className="pf-layout">
       <LiveLedgerNotes live={live} status={status} />
       {live?.ledger === "absent" ? (
-        <p className="muted" role="note">
-          {ledgerLine(live, "")}
-        </p>
+        <>
+          <p className="muted" role="note">
+            {ledgerLine(live, "")}
+          </p>
+          {detail}
+        </>
       ) : (
         <LadderLiveDayView res={day.data} status={status} detail={detail} />
       )}

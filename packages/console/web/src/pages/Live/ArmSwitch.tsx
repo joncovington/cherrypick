@@ -54,7 +54,8 @@ export function stripModel(l: LiveTodayLoop, sw: LiveLoopSwitch, attempt: ArmAtt
   // An arm that already ended this session (the arm journal's disarm): the session was armed, and says so.
   const ended = l.arm.endedToday ?? null;
   if (ended !== null) {
-    const how = ended.reason === "past_disarm_at" ? "self-disarmed" : "disarmed";
+    // Every self-disarm slug starts `past_disarm` (`past_disarm_at`, `..._gates_unmet`, core's `past_disarm_time`).
+    const how = ended.reason?.startsWith("past_disarm") ? "self-disarmed" : "disarmed";
     return {
       state: "unarmed",
       on: false,

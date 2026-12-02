@@ -13,6 +13,7 @@ vi.mock("../src/lib/prefs", () => ({
 }));
 
 const words = await import("../src/pages/Ladder/ladderDayWords");
+const { etToday } = await import("../src/lib/etTime");
 const { LadderPaperDay, LadderLiveDayView, chartModel, gateChips } = await import("../src/pages/Ladder/LadderDay");
 
 const html = (el: React.ReactElement) =>
@@ -52,6 +53,7 @@ const quiet = (over: Partial<LadderDay> = {}): LadderDay => ({
   funds: { TQQQ: fund() },
   fills: [],
   skipped: [],
+  drops: { session: 0.07, once: 0.05, chain: 0.07 },
   arms: [
     { arm: "session", live: true, enabled: true, bought: 0, sold: 0, gross_pnl: 0, fees: 0, net_pnl: 0, open_at_close: 0, marked_change: 0, unrealized: 0, unmarked: 0, open_lots: [] },
     { arm: "chain", live: false, enabled: true, bought: 0, sold: 0, gross_pnl: 0, fees: 0, net_pnl: 0, open_at_close: 1, marked_change: 96.6, unrealized: -21.9, unmarked: 0, open_lots: [] },
@@ -107,6 +109,12 @@ describe("the ladder day's words", () => {
     expect(words.fillNet(two)).toBe("+$39.13 / +$41.00");
   });
 
+  it("words each arm's level with its own drop from the config", () => {
+    const buy: LadderDayFill = { side: "buy", at: "x", time: "10:00", symbol: "TQQQ", price: 47.85, how: "crossed", lots: [{ arm: "once", position_id: "a", shares: 20, level: 47.85, basis: "prev_close", ref_close: 50.37 }] };
+    expect(words.fillWhy(buy, { once: 0.05 })).toBe("Level 47.85: 5% under the previous close, 50.37.");
+    expect(words.nextWhy({ price: 47.85, basis: "prev_close", arms: ["once"], held: 0 }, { once: 0.05 })).toBe("5% under the previous close");
+  });
+
   it("says why chain's next level sits far under the rest", () => {
     expect(words.nextWhy(quiet().next_buys["TQQQ"]![1]!)).toBe("chain buys 7% under its last lot (25.99) while it still holds one; its 45.81 lot from 2026-11-19 is open");
   });
@@ -148,6 +156,7 @@ const liveDay = (over: Partial<LadderLiveDay> = {}): LadderLiveDay => ({
   arm: "session",
   funds: ["TQQQ"],
   dry_run: true,
+  hours: { start: "08:15", end: "20:00" },
   armed: { armed_at: "02:11", armed_by: "live-ladder-start", disarmed_at: "20:00", disarmed_by: "ladder-tick", disarm_reason: "past_disarm_at" },
   intents: [{ kind: "place", side: "buy", symbol: "TQQQ", client_id: "ldr.b.TQQQ.20261201.1.10x4684", from: "08:15", to: "08:15", occurrences: 1, shares: 10, limit: 46.84, tif: "Ext", why: "level 1 at 46.84", validated: true }],
   blocked: [
@@ -176,7 +185,9 @@ const gates = (armOk: boolean) =>
 describe("the ladder's live day", () => {
   it("tells the dry-run session: armed, a buy it would rest, not reached, no fills", () => {
     const s = words.liveStory(liveDay());
-    expect(s.headline).toBe("Armed all session in dry-run. It would have rested 1 buy, 10 TQQQ at 46.84, and the price never came near it. No orders sent, no fills.");
+    expect(s.headline).toBe("Armed 02:11–20:00 in dry-run. It would have rested 1 buy, 10 TQQQ at 46.84, and the price never came near it. No orders sent, no fills.");
+    // an early disarm by hand reads as its own span, never "all session"
+    expect(words.liveStory(liveDay({ armed: { ...liveDay().armed, disarmed_at: "11:00", disarm_reason: null } })).headline).toMatch(/^Armed 02:11–11:00 in dry-run\./);
     expect(s.tiles.map((t) => `${t.k}:${t.v}`)).toEqual(["Net today:$0.00", "Would rest:1 buy", "Broker checks:all clear", "Against paper:same"]);
   });
 
@@ -189,11 +200,16 @@ describe("the ladder's live day", () => {
     expect(rows.some((r) => r.why.includes("after_disarm_at"))).toBe(false);
   });
 
-  it("reads the arm record's gate as the day ending after a normal self-disarm, and as a failure otherwise", () => {
-    expect(gateChips(gates(false), liveDay()).find((c) => c.name.startsWith("today"))).toEqual({ name: "today's arm: ended 20:00", tone: "end" });
+  it("reads the arm record's gate as the day ending after today's self-disarm, and as a failure otherwise", () => {
+    const today = "2026-12-01";
+    expect(gateChips(gates(false), liveDay(), today).find((c) => c.name.startsWith("today"))).toEqual({ name: "today's arm: ended 20:00", tone: "end" });
+    const unmet = liveDay({ armed: { ...liveDay().armed, disarm_reason: "past_disarm_at_gates_unmet" } });
+    expect(gateChips(gates(false), unmet, today).some((c) => c.tone === "end")).toBe(true); // also a self-disarm
     const odd = liveDay({ armed: { ...liveDay().armed, disarm_reason: "record_not_today" } });
-    expect(gateChips(gates(false), odd).find((c) => c.name === "arm.record")?.tone).toBe("bad");
-    const out = html(<LadderLiveDayView res={{ ok: true, data: liveDay(), error: null }} status={gates(false)} detail={null} />);
+    expect(gateChips(gates(false), odd, today).find((c) => c.name === "arm.record")?.tone).toBe("bad");
+    // stepping back to a past session never excuses today's arm record
+    expect(gateChips(gates(false), liveDay(), "2026-12-02").find((c) => c.name === "arm.record")?.tone).toBe("bad");
+    const out = html(<LadderLiveDayView res={{ ok: true, data: liveDay({ date: etToday() }), error: null }} status={gates(false)} detail={null} />);
     expect(out).toContain("Ready for the next session?");
     expect(out).toContain("1 of 2 gates hold. Today&#x27;s arm ended at 20:00");
     expect(out).not.toContain("not ready");

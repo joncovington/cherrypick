@@ -33,6 +33,7 @@ import json
 import re
 from datetime import date, datetime
 
+from cherrypick.core import clock as _et
 from cherrypick.core import live as _live
 from cherrypick.core.clock import hhmm_to_min
 
@@ -87,7 +88,7 @@ def _stepper(all_days: list[str], day: str) -> dict:
 def _pick_day(all_days: list[str], day: str | None) -> str:
     if day:
         return date.fromisoformat(day).isoformat()
-    return all_days[-1] if all_days else date.today().isoformat()
+    return all_days[-1] if all_days else _et.today_iso()
 
 
 def _round(x: float) -> float:
@@ -157,7 +158,7 @@ def _gaps(rows: list[dict], day: str, base: dict) -> list[dict]:
             close_run()
         prev_minute = m
     close_run()
-    is_today = day == date.today().isoformat()
+    is_today = day == _et.today_iso()
     if rows and not is_today and end - (prev_minute or start) > GAP_MINUTES:
         gaps.append({"start": _clock(prev_minute or start), "end": _clock(end), "kind": "no_ticks"})
     if not rows and not is_today:
@@ -254,7 +255,8 @@ SKIP_REASONS = (
 )
 
 
-def _skipped(conn, day: str, params: dict[str, dict]) -> list[dict]:
+def _skipped(conn, day: str, params: dict[str, dict], names: dict[str, dict]) -> list[dict]:
+    """`params` are the arms'; a fund's own caps (`names`) are laid over them, as the loop reads them."""
     rows = conn.execute(
         "SELECT arm, symbol, reason, occurrences, first_ts, last_ts, detail FROM ladder_decisions "
         "WHERE trade_date = ? AND mode = 'entry' AND accepted = 0 ORDER BY first_ts, id",
@@ -269,7 +271,8 @@ def _skipped(conn, day: str, params: dict[str, dict]) -> list[dict]:
         except ValueError:
             d = {}
         cap_key = "max_open_lots" if reason == "name_cap_full" else "max_open_lots_total"
-        cap = (params.get(arm) or {}).get(cap_key) if reason in ("name_cap_full", "arm_cap_full") else None
+        p = paper_loop.name_params(params[arm], names.get(symbol, {})) if arm in params else {}
+        cap = p.get(cap_key) if reason in ("name_cap_full", "arm_cap_full") else None
         key = (symbol, reason, _hm(first), _hm(last), d.get("level"), d.get("held"))
         g = groups.setdefault(
             key,
@@ -470,7 +473,9 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
         },
         "funds": fund_days,
         "fills": _fills(lots, day),
-        "skipped": _skipped(conn, day, params),
+        "skipped": _skipped(conn, day, params, names),
+        # Each arm's own drop, so the page words the level it worked ("7% under") from the config.
+        "drops": {arm: float(p["drop"]) for arm, p in params.items()},
         "arms": [arm_rows[a] | {"live": a == live_arm, "enabled": a in params} for a in order],
         "next_buys": next_buys,
     }
@@ -569,9 +574,10 @@ def live_day(config: dict, live, paper, day: str | None = None) -> dict:
     lots = [
         dict(r)
         for r in live.execute(
+            # Bought or sold this session, held now, or held through this session's close and sold later.
             "SELECT * FROM ladder_positions WHERE buy_session = ? OR sell_session = ? OR status = 'open' "
-            "ORDER BY buy_time, id",
-            (day, day),
+            "OR (buy_session <= ? AND sell_session > ?) ORDER BY buy_time, id",
+            (day, day, day, day),
         )
     ]
     orders = (
@@ -620,6 +626,11 @@ def live_day(config: dict, live, paper, day: str | None = None) -> dict:
         "arm": arm,
         "funds": pilot,
         "dry_run": block.get("dry_run") is not False,
+        # The window the live loop works in: its session start and its own disarm time.
+        "hours": {
+            "start": str(block.get("session_start") or paper_loop.defaults(config)["session_start"]),
+            "end": str(block.get("disarm_at") or "20:00"),
+        },
         "armed": _armed(_live.arm_events("ladder", date=day)),
         "intents": intents,
         "blocked": blocked,

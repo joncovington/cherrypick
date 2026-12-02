@@ -207,6 +207,20 @@ def test_the_lowest_ask_and_highest_bid_come_with_their_times(ledger, cfg):
     assert f["ref_close"] == 50.0 and f["path"][0][0] == "08:15"
 
 
+def test_a_skip_names_the_funds_own_cap_where_it_sets_one(ledger, cfg):
+    cfg = {**cfg, "names": {"TQQQ": {"max_open_lots": 5}}}
+    _full_day(ledger, TUE, [47.0] * 12)
+    _refusal(ledger, TUE, "session", "name_cap_full", detail={"level": 46.5, "held": 5})
+    (skip,) = day.paper_day(cfg, ledger, TUE)["skipped"]
+    assert (skip["held"], skip["cap"]) == (5, 5)
+
+
+def test_the_day_carries_each_arms_drop(ledger, cfg):
+    cfg = {**cfg, "arms": {**cfg["arms"], "once": {"entry": "once", "target": "fixed", "drop": 0.05}}}
+    drops = day.paper_day(cfg, ledger, TUE)["drops"]
+    assert drops["once"] == 0.05 and drops["chain"] == 0.07
+
+
 def test_skips_fold_across_arms_with_the_cap_they_hit(ledger, cfg):
     _full_day(ledger, TUE, [47.0] * 12)
     for arm in ("session", "decay"):
@@ -357,6 +371,14 @@ def test_the_live_day_reads_its_arm_its_intents_and_paper_beside_it(live, ledger
     assert out["paper_lows"]["TQQQ"] == {"low_ask": 50.85, "low_at": "09:36"}
     assert out["dry_run"] is True and out["arm"] == "session" and out["net"]["sold"] == 0
     assert out["checks"] is None  # the checks file is another day's (or absent)
+
+
+def test_a_live_lot_held_through_a_past_session_is_open_at_its_close(live, ledger, cfg):
+    _journal(live, TUE, "blocked", "name_cap_full")
+    _lot(live, "session:TQQQ:1", "session", qty=21, level=46.5, buy=46.5, bought=MON, sold=WED, sell=48.36)
+    out = day.live_day(cfg, live, ledger, TUE)
+    assert out["net"]["open_at_close"] == 1 and out["net"]["bought"] == 0 and out["net"]["sold"] == 0
+    assert out["hours"] == {"start": "08:15", "end": "20:00"}
 
 
 def test_the_live_day_counts_paper_twin_lots_on_the_pilot_funds_only(live, ledger, cfg):

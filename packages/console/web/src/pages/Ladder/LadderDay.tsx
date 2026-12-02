@@ -5,8 +5,10 @@ import { Card } from "../../components/DataTable";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
 import { TabLink } from "../Flies/FliesFilter";
+import { etToday } from "../../lib/etTime";
 import {
   fillArms,
+  isSelfDisarm,
   fillNet,
   fillWhy,
   liveRows,
@@ -306,14 +308,14 @@ function paperRows(day: LadderDay): Row[] {
       kind: f.side === "buy" ? "BUY" : "SELL",
       tone: f.side,
       what: `${f.symbol} ${sharesText(f)} at ${price(f.price)}`,
-      why: fillWhy(f),
+      why: fillWhy(f, day.drops),
       arms: fillArms(f),
       end: fillNet(f),
     });
   }
   for (const s of day.skipped) {
     rows.push({
-      key: `skip-${s.symbol}-${s.reason}-${s.from ?? ""}`,
+      key: `skip-${s.symbol}-${s.reason}-${s.from ?? ""}-${String(s.level)}-${String(s.held)}-${s.arms.join(",")}`,
       time: s.from !== null && s.to !== null && s.from !== s.to ? `${s.from}–${s.to}` : (s.from ?? ""),
       kind: "SKIP",
       tone: "plain",
@@ -388,7 +390,7 @@ function NextBuys({ day }: { day: LadderDay }) {
               <div key={`${r.basis}-${String(r.price)}-${r.arms.join(",")}`} className="ld-next-row">
                 <span className="mono ld-next-price">{r.price === null ? "—" : price(r.price)}</span>
                 <span className="mono ld-small">{r.arms.join(" · ")}</span>
-                <span className="muted ld-small ld-next-why">{nextWhy(r)}</span>
+                <span className="muted ld-small ld-next-why">{nextWhy(r, day.drops)}</span>
               </div>
             ))}
           </div>
@@ -436,7 +438,7 @@ export function LadderPaperDay({ res }: { res: BridgedResult<LadderDay> | undefi
         </Card>
       </Section>
       <Section concept="add" tag="next" question="Where would each arm buy next?">
-        <Card title="next buys" collapseKey="ladder-day-next" className="wh-wide ld-card" help={note("Next buys", "Each arm's next level at this session's close, from the module's own rule. Arms at the same level share a line. The chain arm buys 7% under its last lot while it holds one, so its level can sit far under the others.")}>
+        <Card title="next buys" collapseKey="ladder-day-next" className="wh-wide ld-card" help={note("Next buys", "Each arm's next level at this session's close, from the module's own rule. Arms at the same level share a line. The chain arm buys under its last lot while it holds one, so its level can sit far under the others.")}>
           <NextBuys day={day} />
           <div className="pf-mores">
             <TabLink to="/ladder/positions">Open lots</TabLink>
@@ -453,8 +455,8 @@ export function LadderPaperDay({ res }: { res: BridgedResult<LadderDay> | undefi
 function ArmedStrip({ day }: { day: LadderLiveDay }) {
   const a = day.armed;
   const pct = (hm: string) => (minuteOf(hm) / (24 * 60)) * 100;
-  const start = "08:15";
-  const end = "20:00";
+  const start = day.hours.start;
+  const end = day.hours.end;
   return (
     <div className="ld-strip-wrap">
       <div className="ld-strip" aria-hidden="true">
@@ -473,7 +475,7 @@ function ArmedStrip({ day }: { day: LadderLiveDay }) {
       <span className="muted ld-small">
         {a.armed_at === null
           ? "Not armed this session."
-          : `Armed at ${a.armed_at}${a.disarmed_at !== null ? ` · ${a.disarm_reason === "past_disarm_at" ? "self-disarmed" : "disarmed"} at ${a.disarmed_at}` : " · still armed"}`}
+          : `Armed at ${a.armed_at}${a.disarmed_at !== null ? ` · ${isSelfDisarm(a.disarm_reason) ? "self-disarmed" : "disarmed"} at ${a.disarmed_at}` : " · still armed"}`}
       </span>
     </div>
   );
@@ -481,8 +483,9 @@ function ArmedStrip({ day }: { day: LadderLiveDay }) {
 
 /** The gates in one line: each holds, or one that failed. An arm record that ended with a normal
  *  self-disarm is the day ending, not a failure, and reads so. */
-export function gateChips(status: LadderLiveStatus | undefined, day: LadderLiveDay | null): { name: string; tone: "ok" | "end" | "bad" }[] {
-  const ended = day?.armed.disarm_reason === "past_disarm_at";
+export function gateChips(status: LadderLiveStatus | undefined, day: LadderLiveDay | null, today: string = etToday()): { name: string; tone: "ok" | "end" | "bad" }[] {
+  // The gates are today's: only today's own self-disarm explains today's arm record.
+  const ended = day !== null && day.date === today && isSelfDisarm(day.armed.disarm_reason);
   return (status?.gates ?? []).map((g) => ({
     name: g.name === "arm.record" && !g.ok && ended ? `today's arm: ended ${day?.armed.disarmed_at ?? ""}` : g.name,
     tone: g.ok ? "ok" : g.name === "arm.record" && ended ? "end" : "bad",

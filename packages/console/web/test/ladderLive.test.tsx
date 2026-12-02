@@ -302,6 +302,15 @@ describe("the tabs with no live read", () => {
   });
 });
 
+describe("before the live loop's first tick", () => {
+  it("still shows every gate and the loop's state when there is no live ledger yet", () => {
+    const out = html(<LadderLiveToday live={payload({ ledger: "absent", journal: [], orders: [] })} status={status()} />);
+    expect(out).toContain("No live ledger on this machine yet.");
+    expect(out).toContain("the live gates");
+    expect(out).toContain("held submissions");
+  });
+});
+
 describe("a card with no data is left out", () => {
   it("draws no gates, checks, journal or orders card when the module reports none", () => {
     const bare = status({ gates: [], checks: null });

@@ -16,6 +16,13 @@ export const signed = (v: number | null | undefined): string => fmtCash(v ?? nul
 
 const plural = (n: number, one: string, many = `${one}s`) => `${String(n)} ${n === 1 ? one : many}`;
 
+/** The loop disarmed itself at the end of its day (`past_disarm_at`, `past_disarm_at_gates_unmet`,
+ *  core's `past_disarm_time`), as opposed to a person or another stop. */
+export const isSelfDisarm = (reason: string | null | undefined): boolean => typeof reason === "string" && reason.startsWith("past_disarm");
+
+/** An arm's drop as the page says it: `7%`. The config's figure, 7% when the read has none. */
+export const dropText = (drop: number | undefined): string => `${String(Math.round((drop ?? 0.07) * 1000) / 10)}%`;
+
 export function longDate(iso: string): string {
   const d = new Date(`${iso}T12:00:00Z`);
   return d.toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
@@ -148,7 +155,7 @@ function distinct<T>(xs: T[]): T[] {
 }
 
 /** Why a fill is where it is, in a sentence. */
-export function fillWhy(f: LadderDayFill): string {
+export function fillWhy(f: LadderDayFill, drops: Record<string, number> = {}): string {
   if (f.side === "buy") {
     // The level most of the fill's lots rested at leads; an arm at another is named beside it.
     const counts = new Map<number, number>();
@@ -158,9 +165,10 @@ export function fillWhy(f: LadderDayFill): string {
     const lv = `Level ${p2(main)}${others.length > 0 ? ` (${distinct(others).join(", ")})` : ""}`;
     if (f.how === "gap") return `${lv}. The fund was already under it, so the buy filled at the ask.`;
     const lot = f.lots[0];
-    if (lot?.basis === "last_lot") return `${lv}: 7% under the last lot bought, ${p2(lot.anchor)}.`;
-    if (lot?.basis === "session_step") return `${lv}: the session's step ${String(lot.step ?? "?")}, 7% under the step before.`;
-    return `${lv}: 7% under the previous close${lot?.ref_close != null ? `, ${p2(lot.ref_close)}` : ""}.`;
+    const d = dropText(lot ? drops[lot.arm] : undefined);
+    if (lot?.basis === "last_lot") return `${lv}: ${d} under the last lot bought, ${p2(lot.anchor)}.`;
+    if (lot?.basis === "session_step") return `${lv}: the session's step ${String(lot.step ?? "?")}, ${d} under the step before.`;
+    return `${lv}: ${d} under the previous close${lot?.ref_close != null ? `, ${p2(lot.ref_close)}` : ""}.`;
   }
   const targets = distinct(f.lots.map((l) => l.target ?? null).filter((x): x is number => x !== null));
   const t = `Target ${targets.map(p2).join(" / ") || "—"}`;
@@ -206,14 +214,15 @@ export function skipWhat(s: LadderDaySkip): string {
 }
 
 /** Where an arm buys next, in words, at this session's close. */
-export function nextWhy(r: LadderDayNextBuy): string {
+export function nextWhy(r: LadderDayNextBuy, drops: Record<string, number> = {}): string {
+  const d = dropText(drops[r.arms[0] ?? ""]);
   switch (r.basis) {
     case "prev_close":
-      return "7% under the previous close";
+      return `${d} under the previous close`;
     case "last_lot":
-      return `chain buys 7% under its last lot (${p2(r.anchor)}) while it still holds one${r.oldest_open != null ? `; its ${p2(r.oldest_open)} lot from ${r.oldest_open_session ?? "?"} is open` : ""}`;
+      return `chain buys ${d} under its last lot (${p2(r.anchor)}) while it still holds one${r.oldest_open != null ? `; its ${p2(r.oldest_open)} lot from ${r.oldest_open_session ?? "?"} is open` : ""}`;
     case "session_step":
-      return `the session's step ${String(r.step ?? "?")}: 7% under the step before`;
+      return `the session's step ${String(r.step ?? "?")}: ${d} under the step before`;
     case "once_done":
       return "bought its one lot this session";
     case "name_cap_full":
@@ -285,7 +294,7 @@ export function liveRows(day: LadderLiveDay): LiveRow[] {
     rows.push({ time: x.from ?? "", kind: x.mode === "refused" ? "REFUSED" : "ALERT", tone: "warn", what: x.symbol === "-" ? "The loop" : x.symbol, why: x.reason, end: "" });
   }
   if (a.disarmed_at !== null) {
-    const normal = a.disarm_reason === "past_disarm_at";
+    const normal = isSelfDisarm(a.disarm_reason);
     rows.push({
       time: a.disarmed_at,
       kind: "DISARMED",
@@ -318,7 +327,7 @@ export function liveStory(day: LadderLiveDay): DayStory {
   });
   const parts: string[] = [];
   if (a.armed_at === null) parts.push("Not armed this session.");
-  else parts.push(`Armed ${a.disarmed_at !== null ? "all session" : "today"}${day.dry_run ? " in dry-run" : ""}.`);
+  else parts.push(`Armed ${a.disarmed_at !== null ? `${a.armed_at}–${a.disarmed_at}` : `from ${a.armed_at}`}${day.dry_run ? " in dry-run" : ""}.`);
   if (day.fills.length > 0) {
     parts.push(`${plural(day.net.bought, "lot")} bought and ${plural(day.net.sold, "lot")} sold.`);
   } else if (placing.length > 0) {
