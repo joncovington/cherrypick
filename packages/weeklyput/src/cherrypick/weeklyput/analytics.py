@@ -16,6 +16,16 @@ import statistics
 from cherrypick.weeklyput import db
 
 
+def capital(p: dict) -> float | None:
+    """What the position holds: a spread's stored buying power (the width less the credit), else the
+    naked put's cash-secured strike x 100 x quantity. `core.ledgers` reads it the same way."""
+    if p.get("capital") is not None:
+        return float(p["capital"])
+    if p.get("strike") is None:
+        return None
+    return round(float(p["strike"]) * 100 * int(p.get("quantity") or 1), 2)
+
+
 def cycles(conn, arm: str | None = None) -> list[dict]:
     """One row per (arm, expiry), newest first: each name's net, the cycle's mean, what is open."""
     by_key: dict[tuple[str, str], dict] = {}
@@ -29,6 +39,7 @@ def cycles(conn, arm: str | None = None) -> list[dict]:
                 "names": {},
             },
         )
+        cap = capital(p)
         row["names"][p["symbol"]] = {
             "status": p["status"],
             "strike": p["strike"],
@@ -41,6 +52,9 @@ def cycles(conn, arm: str | None = None) -> list[dict]:
             "slippage": p["slippage"] if p["slippage"] is not None else p["entry_slippage"],
             "net_pnl": p["net_pnl"],
             "net_bp": p["net_bp"],
+            "long_strike": p.get("long_strike"),
+            "capital": cap,
+            "net_on_capital": round(p["net_pnl"] / cap, 6) if p["net_pnl"] is not None and cap else None,
             "exit_reason": p["exit_reason"],
             "assignment_exposed": p["assignment_exposed_at"] is not None,
         }
@@ -68,6 +82,10 @@ def cycles(conn, arm: str | None = None) -> list[dict]:
             round(statistics.fmean(n["net_bp"] for n in closed), 4) if row["finished"] else None
         )
         row["net_pnl"] = round(sum(n["net_pnl"] for n in closed), 2) if row["finished"] else None
+        on_cap = [n["net_on_capital"] for n in closed if n["net_on_capital"] is not None]
+        row["cycle_net_on_capital"] = (
+            round(statistics.fmean(on_cap), 6) if row["finished"] and on_cap else None
+        )
         out.append(row)
     return sorted(out, key=lambda r: (r["expiration"], r["arm"]), reverse=True)
 
@@ -91,9 +109,11 @@ def summary(conn, arm: str | None = None) -> dict:
         gross = dollars["entry_value"] + dollars["exit_value"]
         net = gross - dollars["fees"] - dollars["settlement"] - dollars["slippage"]
         worst = min(mine, key=lambda c: c["cycle_net_bp"]) if mine else None
+        on_cap = [c["cycle_net_on_capital"] for c in mine if c["cycle_net_on_capital"] is not None]
         arms[a] = {
             "cycles": len(mine),
             "mean_bp": round(statistics.fmean(vals), 4) if vals else None,
+            "mean_on_capital": round(statistics.fmean(on_cap), 6) if on_cap else None,
             "stdev_bp": round(statistics.stdev(vals), 4) if len(vals) > 1 else None,
             "positive_share": round(sum(v > 0 for v in vals) / len(vals), 4) if vals else None,
             "worst": {"expiration": worst["expiration"], "cycle_net_bp": worst["cycle_net_bp"]}

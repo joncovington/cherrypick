@@ -68,7 +68,9 @@ what it may write. The package's own CLAUDE.md holds the detail.
   nearest 10 delta on SPX (SPXW), SPY, QQQ and IWM, sold in the last minutes of the session seven
   days before each weekly expiry that is not a standard monthly, held to the expiry's posted close,
   unhedged. **Paper-only, credential-free**, a stream-cache consumer; declared as item 69, which
-  reads paper against item 57's replay. Settles only on a posted close (`stream_summary`), never a
+  reads paper against item 57's replay. A second arm, `spread-long3` (off in the example), adds the
+  3-delta put below it on SPY, QQQ and IWM: item 78's failed spread, in paper as item 112, still paper
+  only. Settles only on a posted close (`stream_summary`), never a
   last trade. Early assignment of the ETF puts is measured, never modelled (an upper bound). Off by
   default in the example. No live path.
 - **packages/automations** — ⚠️ EXPERIMENTAL. A rules engine for short-dated option arms, declared as
