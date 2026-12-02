@@ -45,12 +45,12 @@ export const TESTED_STATUS: Readonly<Record<string, TestedStatus>> = {
   },
   ladder: {
     words:
-      "Not a tested edge: on daily bars (item 26) and on minute bars (item 95) every arm failed against random entry. Only the decay target's fix for long holds passed (item 27). Paper watches it trade at real quotes.",
+      "Not a tested edge: on daily bars and on minute bars every arm failed against random entry. Only the decay target's fix for long holds passed. Paper watches it trade at real quotes.",
     source: "packages/ladder/CLAUDE.md",
   },
   automations: {
     words:
-      "The arms are a third-party portfolio's rules, read over all history in one pass (item 75). Paper reads them forward, and a few weeks of paper is a forward read, not a verdict.",
+      "Each automation trades its own rules in its own book at real quotes. Several come from a third-party portfolio's rules, backtested over all history in one pass. A few weeks of paper is a forward read, not a verdict.",
     source: "packages/automations/CLAUDE.md",
   },
   contango: {

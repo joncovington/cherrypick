@@ -28,18 +28,6 @@ export function pctOfCost(v: number | null): string {
   return v === null ? "—" : `${v >= 0 ? "+" : ""}${v.toFixed(2)}%`;
 }
 
-/**
- * How far the latest bid sits from an arm's next buy level, as a share of the level. A buy fills when the
- * ask reaches the level, so a bid above it is a fall still to come; at or under it the level has been
- * reached. No bid or no level reads as a dash.
- */
-export function bidFromLevel(bid: number | null, level: number | null): { text: string; tone: "pos" | "dim" } | null {
-  if (bid === null || level === null || level <= 0) return null;
-  const pct = ((bid - level) / level) * 100;
-  if (pct <= 0) return { text: pct === 0 ? "at the level" : `${Math.abs(pct).toFixed(1)}% under it`, tone: "pos" };
-  return { text: `${pct.toFixed(1)}% above`, tone: "dim" };
-}
-
 const STAGE: Record<string, string> = { gain: "+4%", breakeven: "breakeven", floor: "95% of cost" };
 
 /** The target and, for the decay arm, the step it has reached. */

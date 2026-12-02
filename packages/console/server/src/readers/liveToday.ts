@@ -34,6 +34,7 @@
  *
  * Read-only, files and SQLite only; nothing here touches an order or spawns a process.
  */
+import fs from "node:fs";
 import path from "node:path";
 import type Database from "better-sqlite3";
 import { sumIfAllRecorded } from "@console/shared";
@@ -46,6 +47,7 @@ import type {
   LiveMeicOpenRow,
   LiveMeicReadiness,
   LiveTodayArm,
+  LadderLivePayload,
   LiveTodayLoop,
   LiveTodayMoney,
   LiveTodayOverdue,
@@ -89,6 +91,62 @@ function round2(v: number): number {
 function liveBlock(doc: Record<string, unknown> | null): Record<string, unknown> {
   const live = doc?.["live"];
   return typeof live === "object" && live !== null && !Array.isArray(live) ? (live as Record<string, unknown>) : {};
+}
+
+/**
+ * The session's arm that has ended, from the suite's arm journal (`core.live.arm_events`: one JSON
+ * object a line, an `arm` row with `armed_for`, a `disarm` row with `record_date`). The arm record
+ * is deleted at the disarm, so after it only the journal says the session was armed. ET times are
+ * the rows' own (`at` is written with its offset). Null with no disarm for the session.
+ */
+export function endedArm(config: ConsoleConfig, module: string, session: string): LiveTodayArm["endedToday"] {
+  let text: string;
+  try {
+    text = fs.readFileSync(path.join(config.paths.cherrypick, "data", "live", "arm_events.jsonl"), "utf-8");
+  } catch {
+    return null;
+  }
+  let armedAt: string | null = null;
+  let ended: { endedAt: string; reason: string | null } | null = null;
+  for (const line of text.split("\n")) {
+    let row: Record<string, unknown>;
+    try {
+      row = JSON.parse(line) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    if (row["module"] !== module) continue;
+    const at = str(row["at"]);
+    const hm = at !== null && at.length >= 16 ? at.slice(11, 16) : null;
+    if (row["event"] === "arm" && row["armed_for"] === session && armedAt === null) armedAt = hm;
+    if (row["event"] === "disarm" && row["record_date"] === session && hm !== null) ended = { endedAt: hm, reason: str(row["reason"]) };
+  }
+  return ended === null ? null : { armedAt, ...ended };
+}
+
+const INTENT = /^would place (buy|sell) (\S+) /;
+
+/** The ladder's session beside its money: lots bought and sold, and each buy a dry-run loop would rest
+ *  (the journal's `dry_run` rows, their terms as the module wrote them). */
+export function ladderDayLines(journal: LadderLivePayload["journal"], session: string, bought: number, sold: number): { label: string; value: string }[] {
+  const lines = [
+    { label: "Bought", value: String(bought) },
+    { label: "Sold", value: String(sold) },
+  ];
+  for (const r of journal) {
+    if (r.tradeDate !== session || r.mode !== "dry_run") continue;
+    const m = INTENT.exec(r.reason);
+    if (m === null || m[1] !== "buy") continue;
+    let d: Record<string, unknown> = {};
+    try {
+      d = JSON.parse(r.detail ?? "{}") as Record<string, unknown>;
+    } catch {
+      d = {};
+    }
+    const limit = num(d["limit"]);
+    lines.push({ label: "Would have rested", value: `buy ${String(num(d["shares"]) ?? "?")} ${m[2]!} at ${limit === null ? "?" : limit.toFixed(2)}` });
+  }
+  return lines;
 }
 
 /** The arm record's own fields, measured against `session` / `minute` (the composer's clock, not the wall's). */
@@ -542,6 +600,7 @@ function readLadderToday(config: ConsoleConfig, now: Date, session: string, minu
     readModuleGate(config, "ladder").liveEnabled,
     symbols.length === 0 ? null : symbols.join("/"),
   );
+  arm.endedToday = endedArm(config, "ladder", session);
   const base = {
     loop: "ladder" as const,
     to: "/ladder/live",
@@ -584,6 +643,12 @@ function readLadderToday(config: ConsoleConfig, now: Date, session: string, minu
     worstCase: p.openLots.length === 0 ? 0 : round2(p.openLots.reduce((s, l) => s + l.entryValue, 0)),
     entriesToday: p.openLots.filter((l) => l.buySession === session).length + p.closedLots.filter((r) => r.buySession === session).length,
     today: money,
+    dayLines: ladderDayLines(
+      p.journal,
+      session,
+      p.openLots.filter((l) => l.buySession === session).length + p.closedLots.filter((r) => r.buySession === session).length,
+      todays.length,
+    ),
     pairs: pairsOf(
       todays.map((r) => ({ arm: r.arm, symbol: r.symbol, gross: r.grossPnl, fees: r.fees, settlementFees: r.settlementFees })),
       p.openLots,

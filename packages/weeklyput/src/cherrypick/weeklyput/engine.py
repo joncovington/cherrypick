@@ -81,58 +81,100 @@ def nearest(puts: list[dict], target: float) -> dict | None:
     return min(puts, key=lambda c: (abs(abs(c["delta"]) - target), c["strike"]))
 
 
+def _bracketed(puts: list[dict], target: float) -> bool:
+    """A quoted put on each side of `target`'s delta: without one, the nearest quoted put is a
+    different trade from the rule's (the stream band may stop short of the target)."""
+    return any(abs(c["delta"]) < target for c in puts) and any(abs(c["delta"]) > target for c in puts)
+
+
 def pick_put(chain, fwd: float, years: float, target: float = TARGET_DELTA) -> dict:
-    """{"ok": True, "leg": put, "neighbours": {...}} or {"ok": False, "reason": ...}."""
+    """{"ok": True, "leg": put, "neighbours": {...}, "puts": every priced put} or
+    {"ok": False, "reason": ...}."""
     puts = priced_puts(chain, fwd, years)
     if not puts:
         return {"ok": False, "reason": "no_priced_put"}
     leg = nearest(puts, target)
-    below = any(abs(c["delta"]) < target for c in puts)
-    above = any(abs(c["delta"]) > target for c in puts)
-    if not (below and above):
+    if not _bracketed(puts, target):
         return {"ok": False, "reason": "delta_not_bracketed", "nearest": leg}
     return {
         "ok": True,
         "leg": leg,
         "neighbours": {f"put{round(d * 100)}": nearest(puts, d) for d in NEIGHBOUR_DELTAS},
         "puts_priced": len(puts),
+        "puts": puts,
     }
 
 
-def plan_entry(*, chain, years: float, fee_symbol: str, quantity: int = 1, costs: dict | None = None) -> dict:
+def pick_long(puts: list[dict], *, short_strike: float, target: float) -> dict:
+    """Item 78's long leg: among the priced puts (`pick_put`'s) strictly below the short, the one
+    whose delta is nearest `target`. {"ok": True, "leg": put} or {"ok": False, "reason": ...}.
+    Refused when no quoted put below the short sits on each side of the target
+    (`long_not_bracketed`)."""
+    below_short = [c for c in puts if c["strike"] < short_strike]
+    if not below_short:
+        return {"ok": False, "reason": "no_long_leg"}
+    leg = nearest(below_short, target)
+    if not _bracketed(below_short, target):
+        return {"ok": False, "reason": "long_not_bracketed", "nearest": leg}
+    return {"ok": True, "leg": leg}
+
+
+def plan_entry(
+    *,
+    chain,
+    years: float,
+    fee_symbol: str,
+    quantity: int = 1,
+    costs: dict | None = None,
+    long_delta: float | None = None,
+) -> dict:
     """The sale of one cycle's put on one name, or a refusal. `costs` is the config whose
-    `tastytrade_costs` may override `core.fees`' defaults (none do by default)."""
+    `tastytrade_costs` may override `core.fees`' defaults (none do by default). With `long_delta`
+    the sale is item 78's spread: the same short put, a lower put bought nearest that delta, the
+    credit the two mids' difference, slippage on both legs and the fee for two legs with one sold.
+    `capital` is the spread's buying power, the width less the credit (None for the naked put)."""
     fwd = forward(chain)
     if fwd is None or fwd <= 0:
         return {"ok": False, "reason": "no_forward"}
     pick = pick_put(chain, fwd, years)
     if not pick["ok"]:
         return {**pick, "forward": fwd}
-    leg = pick["leg"]
+    short = pick["leg"]
     q = int(quantity)
-    premium = round(MULTIPLIER * q * leg["mid"], 4)
+    legs = [short]
+    if long_delta is not None:
+        lp = pick_long(pick["puts"], short_strike=short["strike"], target=float(long_delta))
+        if not lp["ok"]:
+            return {**lp, "forward": fwd}
+        legs.append(lp["leg"])
+    # The credit is the short mid less any long one; slippage on every leg; the fee for the legs
+    # with one sold. The fee keeps four places, as item 57's and item 78's to-the-cent checks do.
+    credit = round(MULTIPLIER * q * (short["mid"] - sum(x["mid"] for x in legs[1:])), 4)
+    if credit <= 0:
+        return {"ok": False, "reason": "no_credit", "forward": fwd}
     slippage = fees.slippage_dollars(
-        [{"bid": leg["bid"], "ask": leg["ask"]}], q, costs or {}, symbol=fee_symbol
+        [{"bid": x["bid"], "ask": x["ask"]} for x in legs], q, costs or {}, symbol=fee_symbol
     )
-    fee = fees.ic_open_fee(fee_symbol, q, legs=1, sell_legs=1, ndigits=4)
-    return {
+    fee = fees.ic_open_fee(fee_symbol, q, legs=len(legs), sell_legs=1, ndigits=4)
+    plan = {
         "ok": True,
         "forward": fwd,
         "years": years,
-        "strike": leg["strike"],
-        "bid": leg["bid"],
-        "ask": leg["ask"],
-        "mid": leg["mid"],
-        "iv": leg["iv"],
-        "delta": leg["delta"],
+        **{k: short[k] for k in ("strike", "bid", "ask", "mid", "iv", "delta")},
         "neighbours": pick["neighbours"],
         "puts_priced": pick["puts_priced"],
         "quantity": q,
-        "entry_value": premium,
+        "entry_value": credit,
         "entry_fees": round(fee, 4),
         "entry_slippage": round(slippage, 4),
         "notional": round(MULTIPLIER * q * fwd, 2),
+        "capital": None,
     }
+    if len(legs) == 2:
+        long = legs[1]
+        plan.update({f"long_{k}": long[k] for k in ("strike", "bid", "ask", "mid", "iv", "delta")})
+        plan["capital"] = round(MULTIPLIER * q * (short["strike"] - long["strike"]) - credit, 4)
+    return plan
 
 
 def settlement_fee(style: str, strike: float, price: float, quantity: int) -> float:
@@ -150,11 +192,18 @@ def settlement_fee(style: str, strike: float, price: float, quantity: int) -> fl
 
 
 def settle(position: dict, price: float, style: str) -> dict:
-    """The settled position's money at the expiry's print. `position` carries the entry columns."""
+    """The settled position's money at the expiry's print. `position` carries the entry columns. A
+    spread (`long_strike` set) owes the short leg's intrinsic less the long leg's, and each leg in
+    the money pays its own settlement charge (item 78's, an upper bound on an ETF when both are)."""
     q = int(position["quantity"])
     intrinsic = bs.intrinsic(price, float(position["strike"]), "P")
+    settle_cost = settlement_fee(style, float(position["strike"]), price, q)
+    long_strike = position.get("long_strike")
+    if long_strike is not None:
+        intrinsic -= bs.intrinsic(price, float(long_strike), "P")
+        settle_cost += settlement_fee(style, float(long_strike), price, q)
     exit_value = round(-MULTIPLIER * q * intrinsic, 4)
-    settle_cost = round(settlement_fee(style, float(position["strike"]), price, q), 4)
+    settle_cost = round(settle_cost, 4)
     gross = round(float(position["entry_value"]) + exit_value, 4)
     fee = float(position["entry_fees"] or 0.0)
     slip = float(position["entry_slippage"] or 0.0)
@@ -184,6 +233,9 @@ def extrinsic(mark_mid: float | None, spot: float | None, strike: float) -> floa
     return mark_mid - bs.intrinsic(spot, strike, "P")
 
 
-def mark_value(mark_mid: float | None, quantity: int) -> float | None:
-    """The open short's value as a signed cash flow to close it at mid."""
-    return None if mark_mid is None else round(-MULTIPLIER * int(quantity) * mark_mid, 4)
+def mark_value(mark_mid: float | None, quantity: int, long_mid: float | None = None) -> float | None:
+    """The open position's value as a signed cash flow to close it at mid: buy back the short and,
+    for a spread, sell the long (`long_mid`)."""
+    if mark_mid is None:
+        return None
+    return round(-MULTIPLIER * int(quantity) * (mark_mid - (0.0 if long_mid is None else long_mid)), 4)

@@ -1,5 +1,6 @@
 -- weeklyput's ledger schema, as its own db.connect builds it. GENERATED -- do not edit by hand.
--- Same recipe as contango-ledger-schema.sql; the module has no pinning test for it yet.
+-- Pinned by packages/weeklyput/tests/test_console_schema_fixture.py; regenerate with
+-- REGEN_CONSOLE_FIXTURE=1 there after a schema change.
 CREATE TABLE measurement_breaks (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     break_date  TEXT NOT NULL,
@@ -61,7 +62,7 @@ CREATE TABLE weeklyput_marks (
     spot           REAL,
     mark_value     REAL,
     extrinsic      REAL
-);
+, long_bid REAL, long_ask REAL, long_mid REAL);
 CREATE TABLE weeklyput_positions (
     id                  INTEGER PRIMARY KEY AUTOINCREMENT,
     position_id         TEXT NOT NULL UNIQUE,
@@ -107,7 +108,7 @@ CREATE TABLE weeklyput_positions (
     assignment_exposed_at TEXT,
     created_at          TEXT,
     updated_at          TEXT
-);
+, long_strike REAL, long_streamer_symbol TEXT, long_occ_symbol TEXT, long_bid REAL, long_ask REAL, long_mid REAL, long_iv REAL, long_delta REAL, capital REAL);
 CREATE TABLE weeklyput_snapshots (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     ts            TEXT NOT NULL,

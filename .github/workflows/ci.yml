@@ -164,6 +164,10 @@ jobs:
           elif [ "${{ matrix.package }}" == "automations" ]; then
             # automations reads core only (its indicators are core.indicators).
             uv pip install -e ../core -e ".[dev]"
+          elif [ "${{ matrix.package }}" == "weeklyput" ]; then
+            # weeklyput's tests pin its engine to items 57's and 78's trades, to the cent, by loading
+            # those studies from packages/backtest/scripts; item 78's reads the backtest study kit.
+            uv pip install -e ../core -e ../backtest -e ".[dev]"
           elif [ "${{ matrix.package }}" == "backtest" ]; then
             # item 75's driver and tests load the automations engine; several scripts read technicals;
             # item 95's replay imports the ladder's rules (pure).

@@ -19,9 +19,18 @@ watching: the exact order JSON is printed and must be confirmed by typing DRY-RU
 anything is sent. Afterwards, verify in the tastytrade UI that no working order exists —
 the one check only a human on the broker side can make.
 
+The orchestrator can also run it unattended each morning (`meic-live-smoke`, off unless
+`modules.meic.paper.live_smoke.enabled`), with `--yes`. Nobody watches that run or checks the
+broker UI after it; a failure is a scheduled-job failure notice quoting the last stderr line.
+
 Usage:
     python src/live_smoke.py                 # XSP, 1 contract, interactive confirm
     python src/live_smoke.py --symbol SPX --wing_width 10
+    python src/live_smoke.py --symbol SPX --wing_width 10 --deploy_limit_pct 50
+
+`--deploy_limit_pct` exercises the deploy governor at that limit for this dry run alone; the
+configured `account_deploy_limit_pct` is neither used nor changed, and `tt` refuses the flag on a live
+submit.
 """
 
 from __future__ import annotations
@@ -94,12 +103,13 @@ def spec_from_strategy(strategy: dict, quantity: int = 1) -> dict:
     }
 
 
-def evaluate(result: dict, expect_account: str | None) -> list[dict]:
+def evaluate(result: dict, expect_account: str | None, deploy_limit_pct: float | None = None) -> list[dict]:
     """PASS/FAIL checks over the execute_trade dry-run response. Pure.
 
     The checks encode what the smoke exists to prove: the submission stayed a dry run, the
     preflight priced a real buying-power effect, it landed on the designated account, and
-    the deploy governor produced a verdict (or is visibly off — a note, not a failure).
+    the deploy governor produced a verdict (or is visibly off — a note, not a failure). With
+    `deploy_limit_pct` given the governor was asked for, so no verdict is a failure.
     """
     checks = []
 
@@ -138,15 +148,32 @@ def evaluate(result: dict, expect_account: str | None) -> list[dict]:
             "no designated account — run `cherrypick account --module meic --set <last4>` first",
         )
     gov = result.get("governor")
-    if gov is None:
+    if deploy_limit_pct is not None:
+        # Asked for, only an enforced verdict counts: `unverified` means it could not read the
+        # account, so the governor was not exercised.
+        enforced = isinstance(gov, dict) and gov.get("deploy_governor") == "enforced"
+        add(
+            f"deploy governor verdict at {deploy_limit_pct:g}%",
+            enforced,
+            json.dumps(gov) if gov else "the preflight returned no governor verdict",
+        )
+    elif gov is None:
         add(
             "deploy governor verdict (informational)",
             True,
-            "governor OFF (account_deploy_limit_pct=0) — set a positive % to exercise it",
+            "governor OFF (account_deploy_limit_pct=0) — pass --deploy_limit_pct (e.g. 50) to exercise it",
         )
     else:
         add("deploy governor verdict (informational)", True, json.dumps(gov))
     return checks
+
+
+def _fail(reason: str) -> int:
+    """A failure before the checks: on stdout for the person watching, and as the last stderr line,
+    which is what a scheduled run's failure notice quotes. Returns the exit code."""
+    print(f"FAIL: {reason}")
+    print(f"live smoke FAILED: {reason}", file=sys.stderr)
+    return 1
 
 
 def _designated_account() -> str | None:
@@ -162,19 +189,27 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--symbol", default="XSP", help="0DTE index/ETF symbol (default XSP)")
     ap.add_argument("--quantity", type=int, default=1)
-    ap.add_argument("--wing_width", type=float, default=None)
+    ap.add_argument("--wing_width", type=int, default=None)
+    ap.add_argument(
+        "--deploy_limit_pct",
+        type=float,
+        default=None,
+        help="Exercise the deploy governor at this %% of account capacity for this dry run only "
+        "(config is not touched; default: the configured account_deploy_limit_pct)",
+    )
     ap.add_argument(
         "--yes", action="store_true", help="Skip the interactive confirmation (still a dry run, always)"
     )
     args = ap.parse_args()
+    if args.deploy_limit_pct is not None and not 0 < args.deploy_limit_pct <= 100:
+        ap.error("--deploy_limit_pct must be above 0 and at most 100")
 
     print("== core.broker dry-run smoke (nothing will be placed) ==\n")
 
     print("[1/4] broker connection…")
     conn = _run_tt(["get_connection_status"])
     if not conn.get("ok"):
-        print(f"FAIL: {conn.get('error', 'connection check failed')}")
-        return 1
+        return _fail(str(conn.get("error", "connection check failed")))
     print("      connected.")
 
     designated = _designated_account()
@@ -189,20 +224,16 @@ def main() -> int:
         scan_args += ["--wing_width", str(args.wing_width)]
     strategy = _run_tt(scan_args, timeout=180)
     if not strategy.get("ok"):
-        print(f"FAIL: {strategy.get('error', 'scan failed')}")
-        return 1
+        return _fail(str(strategy.get("error", "scan failed")))
     if strategy.get("dte") != 0:
-        print(f"FAIL: nearest expiration is dte={strategy.get('dte')} — not a 0DTE session/symbol")
-        return 1
+        return _fail(f"nearest expiration is dte={strategy.get('dte')} — not a 0DTE session/symbol")
     if not strategy.get("quotes_complete"):
-        print("FAIL: quotes incomplete — start the streamer / retry during regular hours")
-        return 1
+        return _fail("quotes incomplete — start the streamer / retry during regular hours")
 
     try:
         spec = spec_from_strategy(strategy, quantity=args.quantity)
     except (KeyError, ValueError) as exc:
-        print(f"FAIL: could not build order spec: {exc}")
-        return 1
+        return _fail(f"could not build order spec: {exc}")
 
     print(f"      credit ~${strategy.get('net_credit')}, POP ~{strategy.get('estimated_pop')}")
     print("\n[3/4] the EXACT order that will be preflighted (dry run):")
@@ -217,9 +248,11 @@ def main() -> int:
     exec_args = ["execute_trade", "--order", json.dumps(spec)]
     if designated:
         exec_args += ["--account_number", designated]
+    if args.deploy_limit_pct is not None:
+        exec_args += ["--deploy_limit_pct", str(args.deploy_limit_pct)]
     result = _run_tt(exec_args, timeout=120)
 
-    checks = evaluate(result, designated)
+    checks = evaluate(result, designated, args.deploy_limit_pct)
     print()
     failed = 0
     for c in checks:
@@ -231,11 +264,18 @@ def main() -> int:
         "\nManual verification (only a human on the broker side can do these):\n"
         "  1. tastytrade UI -> confirm NO working order and NO new position exists.\n"
         "  2. config.json -> confirm enable_live_trading is still false.\n"
-        "  3. If the governor read 'OFF', consider setting account_deploy_limit_pct (e.g. 50)\n"
-        "     and re-running so the live loop is built against an exercised governor."
+        "  3. If the governor read 'OFF', re-run with --deploy_limit_pct (e.g. 50) so the live\n"
+        "     loop is built against an exercised governor."
     )
-    print(f"\n{'SMOKE PASSED' if failed == 0 else f'SMOKE FAILED ({failed} check(s))'}")
-    return 0 if failed == 0 else 1
+    if failed == 0:
+        print("\nSMOKE PASSED")
+        return 0
+    print(f"\nSMOKE FAILED ({failed} check(s))")
+    # The last stderr line is what a scheduled run's failure notice quotes: the first failed check,
+    # with its detail, since the broker's refusal there usually explains the rest.
+    first = next(c for c in checks if not c["ok"])
+    print(f"live smoke FAILED ({failed} check(s)): {first['check']}: {first['detail']}", file=sys.stderr)
+    return 1
 
 
 if __name__ == "__main__":

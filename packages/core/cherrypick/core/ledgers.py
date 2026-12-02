@@ -70,10 +70,12 @@ formula from `capital` alone.
                  net_pnl as stored (gross - fees - slippage: fills are at mid and slippage is its
                  own column there, so `cost` here is fees + slippage); tag = arm; capital = the
                  stint's purchase (shares x entry mid), all of it at risk in a fund.
-  - "weeklyput_put": weeklyput's `weeklyput_positions`, one short index put held to the expiry's
-                 posted close; closed = status 'closed'; net = net_pnl as stored (gross - fees -
-                 settlement - slippage, each its own column; fills at mid); tag = arm; capital =
-                 strike x 100 x quantity, the put's cash-secured maximum loss; the session is the
+  - "weeklyput_put": weeklyput's `weeklyput_positions`, one short index put (on a spread arm, with
+                 the put bought below it) held to the expiry's posted close; closed = status
+                 'closed'; net = net_pnl as stored (gross - fees - settlement - slippage, each its
+                 own column; fills at mid); tag = arm; capital = a spread's stored buying power
+                 (width x 100 x quantity less the credit), else strike x 100 x quantity, the naked
+                 put's cash-secured maximum loss; the session is the
                  expiry (the print may post, and the row close, on the next morning); `outcome`
                  is `exit_reason` (expired / settled / assigned).
   - "automations_trade": the automations' `automations_positions`, one defined-risk structure (any arm)
@@ -976,11 +978,13 @@ def _weeklyput_closed(conn, start: str | None = None, end: str | None = None) ->
     ent_col, has_ent = _entry_select(conn, "weeklyput_positions")
     # net_bp (net over the entry forward notional) is item 57's own measure, read by its forward
     # check (orchestrator/forwardcheck.py); an older file without the column reads None.
-    has_bp = "net_bp" in _table_cols(conn, "weeklyput_positions")
+    cols = _table_cols(conn, "weeklyput_positions")
+    has_bp = "net_bp" in cols
     bp_col = ", net_bp" if has_bp else ""
+    cap_col = _weeklyput_capital_col(cols)
     rows = conn.execute(
         "SELECT arm, symbol, strike, quantity, entry_value, gross_pnl, fees, settlement, slippage, "
-        f"net_pnl, exit_reason, settle_session{bp_col}{ent_col}"
+        f"net_pnl, exit_reason, settle_session{bp_col}{cap_col}{ent_col}"
         f"{_trade_select(conn, 'weeklyput_positions', 'weeklyput_put')} "
         f"FROM weeklyput_positions WHERE status = 'closed'{where}",
         params,
@@ -1014,8 +1018,17 @@ def _weeklyput_closed(conn, start: str | None = None, end: str | None = None) ->
     return out
 
 
+def _weeklyput_capital_col(cols) -> str:
+    """The stored buying power, selected as `stored_capital`, where the ledger has the column: a
+    spread arm (item 112) writes it; an older file, or the naked put, leaves it out or null."""
+    return ", capital AS stored_capital" if "capital" in cols else ", NULL AS stored_capital"
+
+
 def _weeklyput_capital(r) -> float | None:
-    """Cash securing the short put: strike x 100 x quantity, its defined maximum loss."""
+    """What the position holds: a spread's stored buying power (the width x 100 x quantity less the
+    credit, its defined maximum loss), else the naked put's cash securing it, strike x 100 x quantity."""
+    if r["stored_capital"] is not None:
+        return round(float(r["stored_capital"]), 2)
     if r["strike"] is None:
         return None
     return round(float(r["strike"]) * 100 * int(r["quantity"] or 1), 2)
@@ -1024,8 +1037,10 @@ def _weeklyput_capital(r) -> float | None:
 def _weeklyput_open(conn, as_of: str | None = None) -> list[dict]:
     """weeklyput's open short puts: sold seven days before the expiry, so each is held overnight."""
     where, params = _held_where(as_of, "status = 'open'", "entry_session", "settle_session")
+    cap_col = _weeklyput_capital_col(_table_cols(conn, "weeklyput_positions"))
     rows = conn.execute(
-        "SELECT arm, symbol, strike, quantity, entry_session FROM weeklyput_positions WHERE " + where,
+        f"SELECT arm, symbol, strike, quantity, entry_session{cap_col} FROM weeklyput_positions WHERE "
+        + where,
         params,
     ).fetchall()
     return [

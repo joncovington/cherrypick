@@ -9,7 +9,8 @@ import type { MeasurementBreak, TradeMoney, TradeTotals } from "./modules.js";
  * `readers/weeklyput.ts` and `services/weeklyputBridge.ts`.
  */
 
-/** One short put, with the latest mark the loop took of it. Money is whole-position, signed cash flow. */
+/** One short put (on a spread arm, with the put bought below it), with the latest mark the loop took
+ *  of it. Money is whole-position, signed cash flow. */
 export interface WeeklyputPosition {
   positionId: string;
   arm: string;
@@ -19,6 +20,14 @@ export interface WeeklyputPosition {
   entrySession: string;
   entryTime: string | null;
   strike: number;
+  /** A spread's long put, bought at the same close; null on the naked put. */
+  longStrike: number | null;
+  longMid: number | null;
+  longDelta: number | null;
+  /** A spread's buying power, the width less the credit; null on the naked put. */
+  capital: number | null;
+  /** The one per-share figure: the credit over the contracts (a spread's short mid less its long). */
+  entryNetPrice: number | null;
   quantity: number;
   /** SPX settles in cash; an ETF put is delivered. */
   settlementStyle: string;
@@ -28,7 +37,7 @@ export interface WeeklyputPosition {
   entryBid: number | null;
   entryAsk: number | null;
   entryMid: number | null;
-  /** The credit taken in, whole position, +. */
+  /** The credit taken in, whole position, + (a spread's is the two mids' difference). */
   entryValue: number;
   entryFees: number;
   entrySlippage: number;
@@ -103,6 +112,9 @@ export interface WeeklyputStatus {
 export interface WeeklyputCycleName {
   status: string;
   strike: number;
+  longStrike: number | null;
+  /** Net over the capital the position holds (a spread's buying power, the naked put's strike). */
+  netOnCapital: number | null;
   entryDelta: number | null;
   entryValue: number;
   exitValue: number | null;
@@ -139,6 +151,8 @@ export interface WeeklyputCycles {
 export interface WeeklyputArmSummary {
   cycles: number;
   meanBp: number | null;
+  /** The mean cycle net over capital: what a spread arm is measured on. */
+  meanOnCapital: number | null;
   stdevBp: number | null;
   positiveShare: number | null;
   worst: { expiration: string; cycleNetBp: number } | null;
@@ -172,6 +186,8 @@ export interface WeeklyputHistoryRow extends TradeMoney {
   entrySession: string;
   settleSession: string | null;
   strike: number;
+  /** A spread's long put; null on the naked put. */
+  longStrike: number | null;
   entryDelta: number | null;
   settlePrice: number | null;
   netBp: number | null;
