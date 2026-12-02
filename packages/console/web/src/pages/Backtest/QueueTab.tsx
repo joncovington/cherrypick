@@ -24,7 +24,8 @@ import { GuideLink } from "../../components/GuideLink";
  * runs started by hand in the last month. A study's finished rows live on its card on the studies
  * tab, beside its verdict, so this tab no longer lists them by study.
  *
- * As cards (2026-11-03): the running task large with its phase meters, runs by hand beside it, then
+ * As cards: each lane that runs something (vendor, local, and runs by hand while one is live) with its
+ * tasks large and their phase meters side by side, a lane with nothing running left out, then
  * up next (numbered, each with the orchestrator's own reason for waiting), the last week's failures
  * and the last month's runs by hand. A card opens a lightbox (`?task=`): overview, arguments,
  * result and the log's tail.
@@ -832,35 +833,50 @@ export function QueueCards({ q, nowMs = etNowMs(), studies }: { q: ResearchQueue
   const attention = of("attention");
   const resolved = of("resolved");
   const handRecent = of("hand-recent");
+  // Only what is in use takes a column: a lane with a task running, and the runs by hand while one
+  // is live. With nothing running anywhere, one idle tile says whether anything is about to start.
+  const inUse = LANES.map((l) => ({ ...l, here: tasksOf(running).filter((i) => laneOf(i.t) === l.lane) })).filter((l) => l.here.length > 0);
+  const columns = inUse.length + (handLive.length > 0 ? 1 : 0);
   return (
     <>
       <div className="q-top">
-        {LANES.map(({ lane, title, note }) => {
-          const here = tasksOf(running).filter((i) => laneOf(i.t) === lane);
-          const waiting = tasksOf(next).some((i) => laneOf(i.t) === lane);
-          return (
-            <section key={lane} className="q-lane" data-lane={lane} aria-label={title}>
-              <span className="q-lane-title">
-                {title} <span className="muted">· {note}</span>
-              </span>
-              {here.length > 0 ? (
-                here.map((i) => <RunningTile key={i.key} t={i.t} studies={studies} nowMs={nowMs} onOpen={open(i)} />)
-              ) : (
-                <div className="study-tile study-hero q-hero q-idle">
-                  <span className="study-tile-status muted">Nothing running</span>
-                  <span className="study-tile-sub">{waiting ? "Its top ready row starts at the next tick." : "Nothing is queued in this lane."}</span>
-                </div>
-              )}
-            </section>
-          );
-        })}
-        <div className="q-side">
-          {handLive.map((i) => (i.kind === "hand" ? <HandTile key={i.key} p={i.p} nowMs={nowMs} live onOpen={open(i)} /> : null))}
-          <div className="q-note">
-            Two lanes: fetches one at a time on the vendor&apos;s one session, and scripts two at a time beside them. A chain&apos;s order holds across the lanes, so a study still waits for its fetch.
+        {inUse.map(({ lane, title, note, here }) => (
+          <section key={lane} className="q-lane" data-lane={lane} aria-label={title} style={{ flexGrow: here.length, flexBasis: `${String(here.length * 280)}px` }}>
+            <span className="q-lane-title">
+              {title} <span className="muted">· {note}</span>
+            </span>
+            <div className="q-lane-tiles">
+              {here.map((i) => (
+                <RunningTile key={i.key} t={i.t} studies={studies} nowMs={nowMs} onOpen={open(i)} />
+              ))}
+            </div>
+          </section>
+        ))}
+        {handLive.length > 0 && (
+          <section className="q-lane q-side" data-lane="hand" aria-label="Started by hand">
+            <span className="q-lane-title">
+              By hand <span className="muted">· runs started outside the queue</span>
+            </span>
+            <div className="q-lane-tiles">
+              {handLive.map((i) => (i.kind === "hand" ? <HandTile key={i.key} p={i.p} nowMs={nowMs} live onOpen={open(i)} /> : null))}
+            </div>
+          </section>
+        )}
+        {columns === 0 && (
+          <div className="study-tile study-hero q-hero q-idle">
+            <span className="study-tile-status muted">Nothing running</span>
+            <span className="study-tile-sub">{tasksOf(next).some((i) => i.t.waits === "ready")
+                ? "The top ready row starts at the next tick."
+                : next.length > 0
+                  ? "Everything queued is waiting; each row says why below."
+                  : "Nothing is queued."}</span>
           </div>
-        </div>
+        )}
       </div>
+      <p className="muted q-lanes-note">
+        Two lanes: fetches one at a time on the vendor&apos;s one session, and scripts two at a time beside them; a lane shows here while it runs something. A
+        chain&apos;s order holds across the lanes, so a study still waits for its fetch.
+      </p>
       {LANES.map(({ lane, title }) => {
         const mine = tasksOf(next).filter((i) => laneOf(i.t) === lane);
         if (mine.length === 0) return null;

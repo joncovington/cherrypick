@@ -6396,20 +6396,29 @@ select.text-input {
   font-size: 15px;
 }
 
+/* Only the lanes in use are drawn. Each takes width by the tiles it runs (its flex-grow is their
+   count), its tiles side by side, and a lane wraps to its own line on a narrow screen. */
 .q-top {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.8fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 12px;
 }
+.q-top > .q-idle {
+  flex: 1 1 100%;
+}
 
-/* One lane of the research queue: its name above its running task (or an idle tile). */
+/* One lane of the research queue: its name above the tasks it runs. */
 .q-lane {
   display: flex;
   flex-direction: column;
+  flex: 1 1 280px;
   gap: 8px;
   min-width: 0;
 }
-.q-lane > .study-tile {
+.q-lane-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
   flex: 1 1 auto;
 }
 .q-lane-title {
@@ -6422,15 +6431,6 @@ select.text-input {
   font-weight: 400;
   letter-spacing: 0;
   text-transform: none;
-}
-
-@media (max-width: 900px) {
-  .q-top {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-  .q-top .q-side {
-    grid-column: 1 / -1;
-  }
 }
 
 .q-top .study-hero {
@@ -6455,13 +6455,10 @@ select.text-input {
   min-height: 150px;
 }
 
-.q-note {
-  padding: 18px;
-  border: 1px dashed var(--border-strong);
-  border-radius: 16px;
-  font-size: 13px;
+.q-lanes-note {
+  margin: 8px 0 0;
+  font-size: 12px;
   line-height: 1.5;
-  color: var(--text-muted);
 }
 
 .q-section {
