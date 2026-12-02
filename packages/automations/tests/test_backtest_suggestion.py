@@ -520,7 +520,7 @@ def test_the_reach_follows_what_the_registry_says_each_store_holds(monkeypatch):
 
     claim((8, 28))  # as shipped, stated here so the test pins the logic, not the registry
     arm = _double_calendar(14, 28, exit={"close_before_expiry_min": 85})
-    needs =[n for n in enrolment.needs(arm) if n["field"] in ("chain", "greeks")]
+    needs = [n for n in enrolment.needs(arm) if n["field"] in ("chain", "greeks")]
     assert {n["within"] for n in needs} == {14, 28}
     s = enrolment.suggestion(arm, _full_set_spx(), TODAY, src.coverage, licensed_ok=True)
     assert s["possible"] is True
