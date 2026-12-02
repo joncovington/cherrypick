@@ -46,7 +46,8 @@ describe("ExcursionsCard", () => {
     expect(html.match(/<circle/g)?.length).toBe(1);
     expect(html).toContain("control · VXX — MAE -$20.00");
     expect(html).not.toContain("noflip · VXX");
-    expect(html).toContain('aria-label="other arms&#x27; positions"');
+    const d = /data-layer="other-arms"/.test(html) ? /<path d="([^"]*)"[^>]*data-layer="other-arms"/.exec(html)?.[1] : undefined;
+    expect(d).toMatch(/^M[\d.-]+,[\d.-]+h0$/); // the one other position, the picked arm's left out
     expect(html).toContain("other arms (1)");
     expect(html).toContain("MAE median · all arms");
   });
@@ -55,6 +56,7 @@ describe("ExcursionsCard", () => {
     const html = text(<ExcursionsCard excursions={OK} arm="absent" />);
     expect(html.match(/<circle/g)?.length).toBe(2);
     expect(html).not.toContain("other arms");
+    expect(html).toContain("no priced position for absent in this window, so every arm is drawn");
   });
 
   it("shows the error message rather than a crash when unavailable", () => {

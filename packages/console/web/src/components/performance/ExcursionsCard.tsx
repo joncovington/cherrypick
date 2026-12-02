@@ -50,7 +50,8 @@ export function ExcursionsCard({ excursions, arm = null }: { excursions: Excursi
   // path rather than an element per position -- MEIC's paper tab holds ~19,000.
   const picked = arm !== null && tags.includes(arm) ? arm : null;
   const shown = picked === null ? positions : positions.filter((p) => p.tag === picked);
-  const others = picked === null ? [] : positions.filter((p) => p.tag !== picked);
+  const others = picked === null ? [] : positions.filter((p) => p.tag !== picked && Number.isFinite(p.mae) && Number.isFinite(p.mfe));
+  const absent = arm !== null && picked === null;
 
   const width = 1150;
   const height = 320;
@@ -108,7 +109,8 @@ export function ExcursionsCard({ excursions, arm = null }: { excursions: Excursi
             strokeLinecap="round"
             opacity={0.22}
             fill="none"
-            aria-label="other arms' positions"
+            aria-hidden="true"
+            data-layer="other-arms"
           />
         )}
         {shown.map((p) => (
@@ -129,6 +131,11 @@ export function ExcursionsCard({ excursions, arm = null }: { excursions: Excursi
       {unpriced.length > 0 && (
         <p className="muted" style={{ marginTop: "0.4rem", fontSize: 12 }}>
           not priced, so left out: {unpriced.map(([reason, n]) => `${String(n)} — ${reason}`).join("; ")}
+        </p>
+      )}
+      {absent && positions.length > 0 && (
+        <p className="muted" style={{ marginTop: "0.4rem", fontSize: 12 }}>
+          no priced position for {arm} in this window, so every arm is drawn
         </p>
       )}
       {positions.length === 0 ? (
