@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import inspect
+import sqlite3
 from contextlib import contextmanager
 
 from test_excursions_quote_history import DAY, MEIC_QUOTES, _history, _meic
@@ -47,8 +49,19 @@ def _price(tmp_path, records, hist, where=None):
 
 
 def _read(tmp_path, records):
-    price, stored = store.pricer_for("meic_ic", tmp_path / "meic.db", tmp_path / "store.db")
+    conn = connect_ro(tmp_path / "meic.db")
+    try:
+        price, stored = store.pricer_for("meic_ic", conn, tmp_path / "meic.db", tmp_path / "store.db")
+    finally:
+        conn.close()
     return excursions.positions(None, "meic_ic", records, price=price), stored["priced_at"]
+
+
+def _edit(tmp_path, sql, *params):
+    w = sqlite3.connect(tmp_path / "meic.db")
+    with w:
+        w.execute(sql, params)
+    w.close()
 
 
 def test_a_priced_condor_reads_from_the_store_as_it_would_be_priced(tmp_path):
@@ -90,12 +103,43 @@ def test_a_pricer_version_change_prices_it_again(tmp_path, monkeypatch):
     assert len(_read(tmp_path, [REC])[0]["positions"]) == 1
 
 
-def test_a_condor_settled_again_is_priced_again(tmp_path):
+def test_a_condor_settled_again_is_priced_again_even_with_the_same_gross(tmp_path):
     hist = _history(tmp_path, MEIC_QUOTES)
     _price(tmp_path, [REC], hist)
-    resettled = {**REC, "gross_pnl": -75.0}
-    assert _read(tmp_path, [resettled])[0]["not_priced"] == {store.NOT_PRICED_YET: 1}
-    assert _price(tmp_path, [resettled], hist)["priced"] == 1
+    # P&L moved between the sides, the total unchanged: the path changes, so it prices again.
+    _edit(tmp_path, "UPDATE ic_spread_legs SET pnl = pnl + 10 WHERE side = 'put'")
+    _edit(tmp_path, "UPDATE ic_spread_legs SET pnl = pnl - 10 WHERE side = 'call'")
+    assert _read(tmp_path, [REC])[0]["not_priced"] == {store.NOT_PRICED_YET: 1}
+    assert _price(tmp_path, [REC], hist)["priced"] == 1
+    assert _read(tmp_path, [REC])[0]["positions"][0]["mae"] == -80.0
+
+
+def test_a_session_before_the_quote_history_is_kept_not_tried_again(tmp_path, monkeypatch):
+    hist = _history(tmp_path, MEIC_QUOTES)
+    _ledger(tmp_path)
+    _edit(tmp_path, "UPDATE ic_trades SET trade_date = '2026-10-01'")
+    assert _price(tmp_path, [REC], hist)["not_priced"] == 1
+    assert _read(tmp_path, [REC])[0]["not_priced"] == {excursions.BEFORE_QUOTES: 1}
+    calls = []
+    real = store.price_one
+    monkeypatch.setattr(store, "price_one", lambda *a: calls.append(a) or real(*a))
+    assert _price(tmp_path, [REC], hist)["kept"] == 1 and calls == []
+
+
+#: The sha256 of `store.PRICER_SOURCES`' source, per pricer version. A change to that code fails this
+#: test: bump `store.PRICER_VERSION` (the store then prices every position again) and add the new
+#: hash under it.
+PRICER_SOURCE_SHA = {
+    2: "d294d46898d29b181321fcdfae570dda2ee5cd7b89d9601dd3d6a0c0ba35887e",
+}
+
+
+def test_the_pricer_source_is_pinned_to_its_version():
+    got = hashlib.sha256("\n".join(inspect.getsource(f) for f in store.PRICER_SOURCES).encode()).hexdigest()
+    assert store.PRICER_VERSION == max(PRICER_SOURCE_SHA), "add this version's hash to PRICER_SOURCE_SHA"
+    assert got == PRICER_SOURCE_SHA[store.PRICER_VERSION], (
+        f"the pricing code changed ({got}): bump store.PRICER_VERSION and pin the new hash"
+    )
 
 
 def test_a_stored_refusal_reads_its_reason_and_is_tried_again_every_run(tmp_path):

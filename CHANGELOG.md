@@ -25,8 +25,8 @@ beyond the latest release.
   trade that closed at its worst shows it. A position that cannot be priced is counted under its
   reason, never drawn as a 0. MEIC's condors, minutes to price from the quote history, are priced
   each night at 18:30 ET by the new `excursions-meic` job into core's excursions store, which the
-  card reads; a condor closed since the last run reads as not priced yet. The modules' own
-  excursions verbs are gone.
+  card reads; a condor closed since the last run reads as not priced yet, and one whose ledger
+  values change is priced again. The modules' own excursions verbs are gone.
 - **The ladder's today tab says what happened.** One sentence and four tiles for the session, each
   fund's price against its previous close and levels with every fill on it, one row per fill (the
   arms that shared it on one row, with why it filled where it did), each arm's money with the live arm
