@@ -826,6 +826,33 @@ the shared lightbox (`?arm=`): *forest* (the forest card narrowed to the arm, it
 beneath), *attempts* (rail, timeline and strike occupancy for the arm) and *trades* (its positions).
 It sits after `today` and replaces `forest` in the simple view; `forest` and `attempts` stay as tabs.
 
+**Automations' `today` tab** (`pages/Automations/AutomationsDay.tsx` over `GET /api/automations/day?date=`
+→ `readers/automationsDay.ts` → `python -m cherrypick.automations.cli day`) is one session as it
+happened. Every state and figure is the module's `day.read`; the page words and draws them and adds
+nothing up. `?date=` picks the session (no date is today, or the latest the ledger holds), and the
+stepper's ‹ › step through the sessions the ledger holds.
+
+- **What happened?** A sentence from the module's counts (entered, passed, no data, still to decide,
+  closed, expired and settling), a line for a stretch with no prices (the underlyings that missed the
+  same stretch on one line) and for a settling position whose last mark is older than the price its
+  estimate uses, then five tiles: entered (of those due), closed or settled, realized net, settling
+  estimated and the open positions' change today. Below them, a chart per underlying held: its path a
+  minute at a time, the short strikes of the positions expiring that session from the minute each was
+  sold, the entries, a settling position's last mark, the last price and the stretch with no prices.
+- **What did each automation do?** A card per automation due or holding something, settling first: its
+  state (entered, held, passed, no data, pending, closed, settled, expired · settling), its legs in
+  words, and its money. An open position shows its entry, its last mark, the change today and the
+  unrealized at the mid; a settling one the engine's own settlement at the last recorded price, labelled
+  estimated, with its fees, settlement charge and slippage; a closed or settled one the ledger's exit and
+  net. A decision that did not enter is the module's words for its last reason: a gate in the Builder's
+  words with the value it read, a missing input as no data. One line under the cards names the
+  automations not due that weekday and counts those switched off and retired, with a link to Groups.
+- **What did the book make today?** One row per automation with money: realized net, settling
+  estimated net, the open positions' marked change today and unrealized at the mid, and the book's row.
+  Each automation holds its own positions, so the rows add up.
+- **What happens next session?** The module's list: what settles in the morning, what its exit closes
+  and when, and each automation due, with its filter gates in words and what it holds of its limit.
+
 **A summary slide is a module's own.** MEIC's summary slide is the pattern — one-read payload
 computed server-side to the cent, presentation arithmetic only in the component, money in the
 suite's one layout, tone from a number's sign — and each module's summary carries its own KPIs in

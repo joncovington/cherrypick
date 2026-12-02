@@ -71,6 +71,26 @@ tick got. A Builder run's `summary.reasons` are the driver's last reasons in the
 `--run-reasons` cuts the run by the same steps and `causes` sets the two side by side. Read-only;
 no ledger reads as no sessions.
 
+**One session as it happened** (`day.py`; `cli day [--date]`, the console's today tab). Over the
+ledger read-only: each automation due that session (the register; today, also those whose window is
+still to come, by `stream_request.active_arms`) or holding something, its decision and its positions.
+A reason that did not enter is sorted by `entries.step`: a missing input (`data`, or a gate that read
+no value) is no data, anything else the automation's own rule; a gate reads in the Builder's words
+(`words.GATES` filled as `ahead.value_gates` fills it) with the value it read. Each position as it
+stood at the end of the session: entered, held, closed or settled (the ledger's exit and net), or
+settling, once past its expiry's close and not settled. A settling position is estimated by
+`engine.settle_position` at the last spot the loop recorded at or before that close, the call the loop
+makes when the close posts, so its fees, settlement charge and slippage are the engine's; the estimate
+is labelled with its spot and minute and is dropped once the ledger holds the settlement. Open
+positions carry their session's last mark, the change since the previous session's (or since entry)
+and the unrealized at the mid. Per automation and for the book: realized, settling, change and
+unrealized, which add up because each automation holds its own positions. Also the price path a minute
+at a time with any stretch after the open with no price, the switched-on automations not due that
+weekday, the counts switched off and retired, and the next session: what settles, what an exit closes
+and when, and who is due with their filter gates in words. The entry window is the automation's own
+rule: the journal's timestamps are the loop's wall clock, not the tick's minute. No ledger reads as
+absent.
+
 **The sessions ahead** (`ahead.py`, pure; `cli ahead --name N [--start]`). The automation's dated rules for `core.ahead`: its weekdays, its `skip_events` labels and its exits' `avoid_events` (on the session before), answered by its own event calendar, so a label with no dates there reads unknown as it does at entry; its filter gates in the Builder's words (`words.GATES`). Only an avoided event's eve keeps a record: a skipped day holds no trade. The record is the automation's per-session nets from `core.compare` over the era. Reads only.
 
 **Today's conditions** (`conditions.py`, pure; `cli conditions --name N [--session]`). The ledger records no regime at entry, so each closed trade's entry session is labelled here, each time, by its underlying's daily-bar trend and volatility (`core.marketregime` over the stream cache's `daily_bars`, each session from the bars before it; today from every bar before today). The trades over the `core.compare` era are cut by those labels and `core.regimecuts` assembles the document (`thin`, `fragile`, `underpowered` at `core.metrics.MIN_EFFECTIVE_N` sessions, `degenerate`) and stamps today's label against each cut (`stamp_today`). A trade whose session has no label is `untagged`; an underlying with too few bars says why under `today.labels`. Context, not a forecast. Reads only.

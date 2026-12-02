@@ -84,3 +84,12 @@ a mirror with a test against the module itself. These are the current ones.
   `selector-sessions` (departures and the model's procedure-v2 intervals). The module's JSON is
   passed through in its own snake_case inside a `BridgedResult`; a failed read is an error, never
   an empty table. The verbs open ledgers read-only.
+- **An automations session is bridged** (`readers/automationsDay.ts`, memoised 30 s):
+  `python -m cherrypick.automations.cli day [--date]` gives Automations' `today` tab every automation's
+  decision in words, its positions and their money, the estimated settlement of a position past its
+  expiry's close (the engine's own `settle_position` at the last recorded price), the book's totals
+  and the next session. The reader turns the keys to camelCase and changes nothing else; a dead or
+  malformed answer is `{ok: false, error}`, never an empty day, and a date not in `YYYY-MM-DD` is
+  refused before a process starts. `server/test/automations-day.test.ts` pins the shape and, last,
+  runs the module's own `day.read` over a ledger the paper loop's own test world writes (this checkout's
+  source), skipping visibly when Python cannot.

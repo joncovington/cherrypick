@@ -86,6 +86,7 @@ import { getFeatures } from "../services/featuresBridge.js";
 import { readAutomationReadingFor } from "../readers/automationReading.js";
 import { readAllAutomationReadings } from "../readers/automationReadings.js";
 import { readAutomationEntriesFor, readAutomationsEntries } from "../readers/automationEntries.js";
+import { SESSION, readAutomationsDay } from "../readers/automationsDay.js";
 import { readAutomationConditionsFor } from "../readers/automationConditions.js";
 import { readGroupUnits } from "../readers/automationGroupsRead.js";
 import { readArmReading } from "../readers/armReading.js";
@@ -553,6 +554,14 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   app.get("/api/automations/readings", async () => readAllAutomationReadings());
   // How often each automation enters and where the rest stopped (the automations package computes it).
   app.get("/api/automations/entries", async () => readAutomationsEntries());
+  // One session as it happened: each automation's decision and money, the book, the next session (the
+  // automations package works it out, settling estimates included). `date` is optional, YYYY-MM-DD.
+  app.get("/api/automations/day", async (req, reply) => {
+    const q = (req.query ?? {}) as Record<string, unknown>;
+    const date = typeof q["date"] === "string" && q["date"] !== "" ? q["date"] : null;
+    if (date !== null && !SESSION.test(date)) return reply.code(400).send({ error: "date: YYYY-MM-DD" });
+    return readAutomationsDay(date);
+  });
   // Every group as one unit (the automations package computes it).
   app.get("/api/automations/groups/read", async () => readGroupUnits());
   // A module arm against the stored run whose arm has its settings (the backtest package computes it).

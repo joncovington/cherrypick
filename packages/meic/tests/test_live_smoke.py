@@ -98,28 +98,79 @@ def test_evaluate_fails_without_buying_power_effect():
     assert checks["preflight priced a buying-power effect"]["ok"] is False
 
 
-def test_cli_passes_wing_width_as_an_int(monkeypatch, capsys):
-    # tt get_strategies takes an int width: a float like 10.0 is an argparse error, so the
-    # smoke cannot get as far as the dry-run preflight on the documented 10-wide example.
-    called = []
+def test_evaluate_fails_when_a_requested_governor_returns_no_verdict():
+    # Asked for with --deploy_limit_pct, a missing verdict means the flag did nothing: not a pass.
+    name = "deploy governor verdict at 50%"
+    checks = _by_check(live_smoke.evaluate(_result(governor=None), "5WT00001", 50.0))
+    assert checks[name]["ok"] is False
+    # `unverified` (balances unreadable) is not an exercised governor either.
+    unverified = {"deploy_governor": "unverified", "reason": "balances unavailable"}
+    checks = _by_check(live_smoke.evaluate(_result(governor=unverified), "5WT00001", 50.0))
+    assert checks[name]["ok"] is False
+    asked = _by_check(live_smoke.evaluate(_result(), "5WT00001", 50.0))
+    assert asked[name]["ok"] is True
+
+
+def _run_main(monkeypatch, capsys, *argv, execute_result=None):
+    """Run the smoke's CLI against a fake tt; returns ({command: argv}, exit code)."""
+    called = {}
 
     def fake_run_tt(args, timeout=90):
-        called.append(args)
+        called[args[0]] = args
         if args[0] == "get_connection_status":
             return {"ok": True}
         if args[0] == "get_strategies":
             return {**STRATEGY, "dte": 0, "quotes_complete": True}
         if args[0] == "execute_trade":
-            return _result()
+            return execute_result or _result()
         raise AssertionError(f"unexpected tt command: {args[0]}")
 
-    monkeypatch.setattr(sys, "argv", ["live_smoke", "--symbol", "SPX", "--wing_width", "10", "--yes"])
+    monkeypatch.setattr(sys, "argv", ["live_smoke", *argv, "--yes"])
     monkeypatch.setattr(live_smoke, "_designated_account", lambda: "5WT00001")
     monkeypatch.setattr(live_smoke, "_run_tt", fake_run_tt)
+    code = live_smoke.main()
+    return called, code
 
-    assert live_smoke.main() == 0
-    capsys.readouterr()
-    assert called[1] == [
+
+def test_a_failed_run_ends_stderr_with_its_reason(monkeypatch, capsys):
+    # A scheduled run's stdout is discarded; the failure notice quotes stderr's last line.
+    refused = _result(ok=False, dry_run=None, error="instruments_stopped_trading")
+    _, code = _run_main(monkeypatch, capsys, execute_result=refused)
+    assert code == 1
+    last = capsys.readouterr().err.strip().splitlines()[-1]
+    assert last.startswith("live smoke FAILED (") and "instruments_stopped_trading" in last
+
+
+def test_a_passing_run_writes_nothing_to_stderr(monkeypatch, capsys):
+    _, code = _run_main(monkeypatch, capsys)
+    assert code == 0 and capsys.readouterr().err == ""
+
+
+def test_cli_passes_the_deploy_limit_to_the_dry_run_preflight(monkeypatch, capsys):
+    called, code = _run_main(monkeypatch, capsys, "--deploy_limit_pct", "50")
+    assert code == 0
+    exec_args = called["execute_trade"]
+    assert exec_args[exec_args.index("--deploy_limit_pct") + 1] == "50.0"
+    assert "--live" not in exec_args
+
+
+def test_cli_without_a_deploy_limit_sends_none(monkeypatch, capsys):
+    called, _ = _run_main(monkeypatch, capsys)
+    assert "--deploy_limit_pct" not in called["execute_trade"]
+
+
+@pytest.mark.parametrize("pct", ["0", "-5", "101"])
+def test_cli_refuses_a_deploy_limit_out_of_range(monkeypatch, capsys, pct):
+    with pytest.raises(SystemExit):
+        _run_main(monkeypatch, capsys, "--deploy_limit_pct", pct)
+
+
+def test_cli_passes_wing_width_as_an_int(monkeypatch, capsys):
+    # tt get_strategies takes an int width: a float like 10.0 is an argparse error, so the
+    # smoke cannot get as far as the dry-run preflight on the documented 10-wide example.
+    called, code = _run_main(monkeypatch, capsys, "--symbol", "SPX", "--wing_width", "10")
+    assert code == 0
+    assert called["get_strategies"] == [
         "get_strategies",
         "--symbol",
         "SPX",

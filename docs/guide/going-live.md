@@ -82,6 +82,16 @@ trading hours. It prints a real 0DTE condor, asks for `DRY-RUN`, and places noth
 python -m cherrypick.meic.live_smoke --symbol SPX --wing_width 10
 ```
 
+Add `--deploy_limit_pct 50` to see the account deploy governor's verdict at 50% of capacity. It
+applies to that dry run only and leaves `account_deploy_limit_pct` in the config as it is.
+
+To have it run by itself each trading morning, copy the `live_smoke` block from
+`packages/orchestrator/config.example.json` into `modules.meic.paper` in `~/.cherrypick/config.json`
+and set `enabled` to true (it ships false), then restart the supervisor. The supervisor then runs the
+same smoke at 09:45 ET with `--yes`. A failure reaches you as a scheduled-job notice with the reason.
+Nobody looks at the broker after an unattended run, so the manual checks it prints are yours to do
+when you want them.
+
 A pass means the grant can trade and the order construction is accepted. On `403 Token has insufficient
 scopes` the stored grant is read-only: create one with `trade` and store it again with
 `python -m cherrypick.core.auth setup` (blank keeps the client secret).

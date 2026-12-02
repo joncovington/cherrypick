@@ -1,0 +1,151 @@
+"""`day.read`: one session as it happened, over ledgers the real paper loop wrote. Invented numbers; no
+network, no broker, no order."""
+
+from __future__ import annotations
+
+from datetime import date
+
+from test_paper_loop import DAY, NEXT, at, tick, world
+
+from cherrypick.automations import day, db, engine, paper_loop
+
+MONDAY = date.fromisoformat(DAY)
+AFTER_CLOSE = 16 * 60 + 5
+MIDDAY = 12 * 60
+
+
+def read(w, session=DAY, *, today=MONDAY, now=AFTER_CLOSE):
+    return day.read(w.arms, w.conn, session=session, today=today, now_minute=now)
+
+
+def card(doc, name):
+    return next(c for c in doc["cards"] if c["name"] == name)
+
+
+def entered_world(tmp_path):
+    w = world(tmp_path)
+    assert tick(w, at(10, 0))["entries"] == {"iron-fly-1000": "entered"}
+    tick(w, at(10, 30))  # a mark and another minute of the trail
+    return w
+
+
+def test_a_position_past_its_close_is_settling_with_the_engines_own_estimate(tmp_path):
+    w = entered_world(tmp_path)
+    before = db.position(w.conn, f"iron-fly-1000:{DAY}")
+    doc = read(w)
+    view = card(doc, "iron-fly-1000")["positions"][0]
+    assert view["state"] == "settling" and card(doc, "iron-fly-1000")["state"] == "settling"
+    est = view["settling"]
+    minute, spot = day.last_spot(w.conn, "SPX", DAY)
+    trade = engine.settle_position(paper_loop._position(before), spot, DAY)
+    assert est["estimated"] is True and est["spot"] == spot and est["minute"] == minute
+    assert est["net"] == trade["net"]["verdict"] and est["settlement"] == trade["settlement"]
+    assert est["net"] == round(est["gross"] - est["fees"] - est["settlement"] - est["slippage"], 2)
+    assert round(before["entry_value"] + est["exit_value"], 2) == est["gross"]
+    # the read wrote nothing: the position is as the loop left it
+    assert db.position(w.conn, before["position_id"]) == before
+    assert doc["book"]["settling"] == est["net"] and doc["book"]["realized"] is None
+
+
+def test_before_the_close_a_same_day_position_is_entered_not_settling(tmp_path):
+    w = entered_world(tmp_path)
+    view = card(read(w, now=MIDDAY), "iron-fly-1000")["positions"][0]
+    assert view["state"] == "entered" and view["settling"] is None
+
+
+def test_once_settled_the_ledgers_figures_replace_the_estimate(tmp_path):
+    w = entered_world(tmp_path)
+    w.cache.summary("SPX", NEXT, prev_close=6003.0)
+    paper_loop.run_settlements(w.config, w.conn, cache_path=w.cache_path, when=at(9, 31, NEXT))
+    done = db.position(w.conn, f"iron-fly-1000:{DAY}")
+    doc = read(w, today=date.fromisoformat(NEXT), now=MIDDAY)
+    c = card(doc, "iron-fly-1000")
+    view = c["positions"][0]
+    assert view["state"] == "settled" and view["settling"] is None
+    assert view["exit"]["net"] == done["net_pnl"] and view["exit"]["settle_price"] == 6003.0
+    assert c["realized"] == done["net_pnl"] and doc["book"]["realized"] == done["net_pnl"]
+    assert doc["book"]["settling"] is None
+
+
+def test_a_gate_that_said_no_reads_in_the_builders_words(tmp_path):
+    w = world(tmp_path, spot=6100.0)  # past the arm's +/-1.1 standard deviations
+    tick(w, at(10, 0))
+    tick(w, at(10, 5))  # the window closes: missed
+    d = card(read(w), "iron-fly-1000")["decision"]
+    assert d["state"] == "passed" and d["step"] == "gates"
+    assert d["gate"]["gate"] == "sd_change" and d["gate"]["rule"].startswith("It enters only when")
+    assert "gate:" not in d["words"] and d["gate"]["label"] in d["words"]
+    assert d["window"] == "10:00–10:04" and d["checks"] == 1
+
+
+def test_a_missing_input_is_no_data_not_a_rule(tmp_path):
+    w = world(tmp_path)
+    tick(w, at(10, 5))  # the loop never ran in the 10:00 window
+    d = card(read(w), "iron-fly-1000")["decision"]
+    assert d["state"] == "no_data" and d["step"] == "data"
+    doc = read(w)
+    assert doc["counts"]["no_data"] == 1 and doc["counts"]["passed"] == 0
+
+
+def test_due_with_no_row_is_pending_before_its_window_and_no_data_after(tmp_path):
+    w = world(tmp_path)  # the loop never ticked: no register row
+    assert card(read(w, now=9 * 60 + 40), "iron-fly-1000")["decision"]["state"] == "pending"
+    late = card(read(w, now=MIDDAY), "iron-fly-1000")["decision"]
+    assert late["state"] == "no_data" and late["step"] == "data"
+
+
+def test_a_held_position_with_no_mark_the_session_before_has_no_change_today(tmp_path):
+    w = entered_world(tmp_path)
+    pid = f"iron-fly-1000:{DAY}"
+    w.conn.execute("UPDATE automations_positions SET expiration = '2026-11-20' WHERE position_id = ?", (pid,))
+    w.conn.execute("DELETE FROM automations_marks WHERE position_id = ?", (pid,))
+    w.conn.execute(
+        "INSERT INTO automations_marks (position_id, ts, session_date, usable, spot, mark_value) "
+        "VALUES (?, ?, ?, 1, 6000.0, -100.0)",
+        (pid, f"{NEXT}T12:00:00-05:00", NEXT),
+    )
+    w.conn.commit()
+    view = card(read(w, session=NEXT, today=date.fromisoformat(NEXT), now=MIDDAY), "iron-fly-1000")[
+        "positions"
+    ][0]
+    assert view["state"] == "held" and view["unrealized"] is not None and view["change_today"] is None
+
+
+def test_an_early_close_next_session_lists_no_entries(tmp_path):
+    w = world(tmp_path)
+    wednesday = date(2026, 11, 25)  # the next session is the half day after Thanksgiving
+    nxt = read(w, session=wednesday.isoformat(), today=wednesday)["ahead"]
+    assert nxt["session"] == "2026-11-27"
+    assert [i["kind"] for i in nxt["items"]] == ["half_day"]
+
+
+def test_a_late_trail_is_a_stretch_with_no_prices(tmp_path):
+    w = world(tmp_path)
+    tick(w, at(11, 52))
+    path = read(w)["paths"]["SPX"]
+    assert path["gap"]["from"] == "09:30" and path["gap"]["to"] == "11:52"
+
+
+def test_the_book_is_the_sum_of_its_automations(tmp_path):
+    w = entered_world(tmp_path)
+    doc = read(w, now=MIDDAY)
+    for key in ("realized", "settling", "change", "unrealized"):
+        vals = [c[key] for c in doc["cards"] if c[key] is not None]
+        assert doc["book"][key] == (round(sum(vals), 2) if vals else None)
+
+
+def test_the_day_lists_its_neighbours_and_the_next_session(tmp_path):
+    w = entered_world(tmp_path)
+    doc = read(w)
+    assert doc["sessions"] == [DAY] and doc["previous"] is None and doc["next"] is None
+    nxt = doc["ahead"]
+    assert nxt["session"] == NEXT
+    assert any(i["kind"] == "settles" and i["name"] == "iron-fly-1000" for i in nxt["items"])
+
+
+def test_an_off_automation_is_counted_not_listed(tmp_path):
+    w = world(tmp_path)
+    doc = read(w)
+    names = {c["name"] for c in doc["cards"]} | {n["name"] for n in doc["not_due"]}
+    off = [n for n, a in w.arms.items() if not a.get("enabled", True) and not a.get("retired")]
+    assert off and not names & set(off) and doc["off"] == len(off)
