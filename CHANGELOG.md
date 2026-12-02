@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### What's new
 
+- **Earnings has an analysis tab.** The same strategy analysis the other modules show (streaks,
+  drawdowns, durability, stress, breakdowns, days held, capital), one strategy at a time. The
+  breakdowns' help now says where the release calendar stops: an event cell before 2025-01-01
+  reads unknown.
 - **An arm a module's config no longer holds is history, on every compare surface.** Compare marks
   it `history`, reads it on its own and pairs it with nothing, and Changes lists no row for it. This
   covers a past advisor book and an arm deleted from a config alike (MEIC's `open`, pmcc's `roll`), so
