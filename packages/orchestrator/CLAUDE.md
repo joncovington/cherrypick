@@ -344,7 +344,11 @@ filename; override with `paper.sla_state_prefix`.
   `account-alerts` resident job (`cherrypick.core.live.account_alerts`: the designated
   account's order stream plus a REST read of today's orders, through every trading session, so a
   resting stop's fill after the disarm or a manual order is heard; it records, never acts, and gets
-  a seam with its live gate shut). A new one needs an equally explicit reason.
+  a seam with its live gate shut), and `meic-live-smoke` (MEIC's dry-run smoke each trading morning,
+  off unless `modules.meic.paper.live_smoke.enabled`; the reason is that a person asked for the order
+  path to be checked daily. `jobspec.live_smoke_job` builds its argv from the fixed module, four
+  checked values and `--yes`, never a config argv, and the smoke has no `--live` path). A new one
+  needs an equally explicit reason.
 - **The settings surface (`settings`, port 8804) is the suite's only mutating HTTP surface.**
   Loopback-only; every route checks the `Host` header (DNS rebinding); every POST needs a per-session
   CSRF token and `application/json` (no CORS headers are sent). Config writes (`configedit.py`) splice
@@ -564,7 +568,8 @@ filename; override with `paper.sla_state_prefix`.
   `telegram_webhook` URL, and `notify.secrets.PUSH_CHANNELS` is the tuple every push-channel
   enumeration reads);
   never files, env vars or logs.
-- **Paper mode never calls `execute_trade`** (even a dry-run performs a real margin check); module
+- **Paper mode never calls `execute_trade`** (even a dry-run performs a real margin check). The one
+  scheduled dry run is `meic-live-smoke`, the opt-in broker smoke above, which is not paper; module
   live-order tools are gated behind `enable_live_trading: true`. Earnings is **defined-risk only**.
 - **Correlation risk is only PARTLY guarded.** `tests/test_symbol_correlation_lint.py` refuses two
   vehicles on the SAME index (SPX + XSP), reading `state/stream_requests/`, except a pair one module

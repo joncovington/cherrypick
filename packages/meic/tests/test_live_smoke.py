@@ -129,8 +129,21 @@ def _run_main(monkeypatch, capsys, *argv, execute_result=None):
     monkeypatch.setattr(live_smoke, "_designated_account", lambda: "5WT00001")
     monkeypatch.setattr(live_smoke, "_run_tt", fake_run_tt)
     code = live_smoke.main()
-    capsys.readouterr()
     return called, code
+
+
+def test_a_failed_run_ends_stderr_with_its_reason(monkeypatch, capsys):
+    # A scheduled run's stdout is discarded; the failure notice quotes stderr's last line.
+    refused = _result(ok=False, dry_run=None, error="instruments_stopped_trading")
+    _, code = _run_main(monkeypatch, capsys, execute_result=refused)
+    assert code == 1
+    last = capsys.readouterr().err.strip().splitlines()[-1]
+    assert last.startswith("live smoke FAILED (") and "instruments_stopped_trading" in last
+
+
+def test_a_passing_run_writes_nothing_to_stderr(monkeypatch, capsys):
+    _, code = _run_main(monkeypatch, capsys)
+    assert code == 0 and capsys.readouterr().err == ""
 
 
 def test_cli_passes_the_deploy_limit_to_the_dry_run_preflight(monkeypatch, capsys):

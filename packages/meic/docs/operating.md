@@ -86,7 +86,10 @@ python -m cherrypick.meic.live_loop --status    # gates, caps, orphans, holds â€
 A held IC settles only on the official close; the hourly `settle-overdue-live` job catches up a
 session the machine missed (`live_loop --settle-overdue`). Each morning `meic-fee-reconcile` writes
 the broker's fees to settled live rows (`python -m cherrypick.meic.fee_reconcile`, dry run without
-`--apply`). The console's **Live** page has a MEIC tab while MEIC's live switch is on.
+`--apply`). With `modules.meic.paper.live_smoke.enabled` true in the suite config (it ships false),
+`meic-live-smoke` runs the dry-run broker smoke unattended each trading morning at 09:45, and a failure
+arrives as a scheduled-job notice. The console's **Live** page has a MEIC tab while MEIC's live switch
+is on.
 
 ---
 
