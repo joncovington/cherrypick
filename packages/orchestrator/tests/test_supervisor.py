@@ -1207,10 +1207,35 @@ def test_a_job_switched_on_after_its_window_is_not_stamped_missed(spawned, fixed
     sup.pass_once(now=_at(7, 0))
     assert "enabled_since" not in sup._state["slotted"]
     assert sup._state["slotted"]["off_since"] == _at(7, 0).isoformat()
+    sup.pass_once(now=_at(8, 59))  # the supervisor running, the job still off
     fixed_jobs[-1] = _slotted()
-    sup.pass_once(now=_at(9, 0))
+    sup.pass_once(now=_at(9, 0))  # switched on in config, seen a pass later
     assert sup._state["slotted"]["enabled_since"] == _at(9, 0).isoformat()
     assert sup._state["slotted"].get("missed") is None
+
+
+def test_a_job_switched_on_across_a_gap_is_still_missed(spawned, fixed_jobs):
+    # Off at 07:00, then nothing until 09:00 (asleep, or the supervisor down), and on at 09:00. It
+    # may have come on at 07:01 and missed its 07:45 window, so the switch cannot be dated.
+    fixed_jobs.append(_off(_slotted()))
+    sup = supervisor.Supervisor(base_cfg())
+    sup.pass_once(now=_at(7, 0))
+    fixed_jobs[-1] = _slotted()
+    sup.pass_once(now=_at(9, 0))
+    st = sup._state["slotted"]
+    assert "enabled_since" not in st and st["missed"]
+
+
+def test_a_failed_derivation_is_not_a_switch(spawned, fixed_jobs, monkeypatch):
+    fixed_jobs.append(_slotted())
+    sup = supervisor.Supervisor(base_cfg())
+    sup._state["slotted"] = {"enabled": True}
+    off = _off(_slotted())
+    monkeypatch.setattr(
+        supervisor.jobspec, "derive_jobs", lambda cfg, **kw: ([off], {"slotted": "bad block"})
+    )
+    sup.pass_once(now=_at(7, 0))
+    assert "off_since" not in sup._state["slotted"]
 
 
 def test_a_job_switched_off_and_on_after_its_window_opened_is_still_missed(spawned, fixed_jobs):
@@ -1219,6 +1244,7 @@ def test_a_job_switched_off_and_on_after_its_window_opened_is_still_missed(spawn
     sup = supervisor.Supervisor(base_cfg())
     sup._state["slotted"] = {"enabled": True}
     sup.pass_once(now=_at(7, 50))
+    sup.pass_once(now=_at(8, 59))
     fixed_jobs[-1] = _slotted()
     sup.pass_once(now=_at(9, 0))
     assert sup._state["slotted"]["missed"]

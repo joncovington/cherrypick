@@ -157,7 +157,14 @@ def test_a_job_on_before_its_catchup_closed_is_still_missed():
     assert not fire and "missed" in reason and patch["missed"]
 
 
-@pytest.mark.parametrize("since", ["not a time", "2026-08-10T22:48:00"])  # unreadable, or no zone
+@pytest.mark.parametrize(
+    "since",
+    [
+        "not a time",
+        "2026-08-10T22:48:00",  # no zone
+        "2026-08-11T09:00:00-04:00",  # later than now: a clock stepped back, or a hand edit
+    ],
+)
 def test_an_unreadable_enabled_since_reads_as_a_miss(since):
     _, _, patch = jobspec.should_start(daily_spec(), {"enabled_since": since}, et(2026, 8, 10, 22, 50))
     assert patch["missed"]

@@ -45,9 +45,10 @@ first run. The slot that matters at `now` is the latest time already passed, and
 `catchup_minutes`) ends at the earlier of its own limit and the next slot, so a missed slot is stamped
 missed but never run late once a later slot has begun. A failed run's retries are counted per slot.
 An occurrence the job was off for, from its time to the close of its catch-up (`enabled_since` and
-`off_since`, kept by the supervisor), is skipped without the `missed` stamp, so adding a job in the
-evening raises no `jobs.missed`. A new row counts as coming on only when the registry was read at
-start, and a row with no `enabled_since` reads as before.
+`off_since`, kept by `Supervisor._track_switch`), is skipped without the `missed` stamp, so adding a
+job in the evening raises no `jobs.missed`. Only a switch the supervisor can date counts: a new row
+only when the registry was read at start, an off-to-on only when the previous pass was moments ago
+(not after sleep or downtime), never a failed derivation. Anything else reads as a miss, as before.
 Jobs that differ in argv, gate or trigger stay separate jobs. A bare-date stamp from before a job had
 several times covers the slots that had begun when it last started, so the first pass after a restart
 does not run the day again.

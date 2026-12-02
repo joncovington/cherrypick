@@ -821,6 +821,8 @@ def _past_window(
     is not wiped. With no readable `enabled_since` (a row from before it existed) it is a miss, as it
     always was."""
     came_on = _stamp_time(state.get("enabled_since"))
+    if came_on is not None and came_on > now:
+        came_on = None  # a stamp from the future (a clock stepped back, a hand edit) dates nothing
     went_off = _stamp_time(state.get("off_since"))
     off_all_window = came_on is not None and came_on >= closed and (went_off is None or went_off <= opened)
     if off_all_window:
