@@ -265,12 +265,13 @@ def main() -> int:
         "  1. tastytrade UI -> confirm NO working order and NO new position exists.\n"
         "  2. config.json -> confirm enable_live_trading is still false."
     )
-    # The governor hint only where it applies: not asked for, and off. Asked for, its own check
-    # above already says whether it gave a verdict.
-    if args.deploy_limit_pct is None and result.get("governor") is None:
+    # The governor hint only where it applies: not asked for, and off on a preflight the broker
+    # accepted. A refused preflight never reached the governor, and asked for, the governor's own
+    # check above already says whether it gave a verdict.
+    if args.deploy_limit_pct is None and result.get("ok") is True and result.get("governor") is None:
         print(
-            "  3. The governor read OFF: re-run with --deploy_limit_pct (e.g. 50) so the live\n"
-            "     loop is built against an exercised governor."
+            "\nNote: the deploy governor is OFF in config. Re-run with --deploy_limit_pct (e.g. 50)\n"
+            "so the live loop is built against an exercised governor."
         )
     if failed == 0:
         print("\nSMOKE PASSED")

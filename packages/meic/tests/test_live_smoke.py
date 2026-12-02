@@ -156,6 +156,10 @@ def test_the_governor_hint_shows_only_when_it_was_off_and_not_asked_for(monkeypa
     # Not asked for, but configured on: the governor gave a verdict, so no hint.
     _run_main(monkeypatch, capsys)
     assert hint not in capsys.readouterr().out
+    # A refused preflight never reached the governor: saying it read OFF would point the wrong way.
+    refused = _result(ok=False, dry_run=None, governor=None, error="instruments_stopped_trading")
+    _run_main(monkeypatch, capsys, execute_result=refused)
+    assert hint not in capsys.readouterr().out
 
 
 def test_cli_passes_the_deploy_limit_to_the_dry_run_preflight(monkeypatch, capsys):
