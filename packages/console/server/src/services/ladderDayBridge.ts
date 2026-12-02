@@ -1,0 +1,72 @@
+import path from "node:path";
+import type { BridgedResult, LadderDay, LadderLiveDay } from "@console/shared";
+import type { ConsoleConfig } from "../config.js";
+import { AsyncMemo } from "./asyncMemo.js";
+import { spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
+
+/**
+ * One ladder session as what happened, asked of the module (`python -m cherrypick.ladder.cli day`):
+ * the fills folded across the arms that shared them, each arm's realized money and marks, the levels
+ * skipped at a cap, the quote gaps and the next buys at the close (`day.paper_day`); with `--live`,
+ * the live ledger's session: its arm and disarm, the dry-run intents, its lots and paper's twin
+ * (`day.live_day`). Every figure and every fold is the module's; the page words them.
+ *
+ * "Mirror a query, bridge a derivation": the folding, the marks (`rules.money`) and the next levels
+ * (`rules.buy_level`, chain's anchor) are derivations. Both reads open the ledgers read only. A date
+ * that is not `YYYY-MM-DD` never reaches a process. Memoised briefly per date: the page polls while a
+ * session is open.
+ */
+
+const UNAVAILABLE = "ladder day read unavailable — is cherrypick-ladder installed?";
+const TTL_MS = 20_000;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+export type LadderDayMode = "paper" | "live";
+
+function argv(config: ConsoleConfig, mode: LadderDayMode, date: string | null): string[] {
+  const out = ["-m", "cherrypick.ladder.cli", "--db", path.join(config.paths.ladderDir, "paper_trades.db"), "day"];
+  if (date !== null) out.push("--date", date);
+  if (mode === "live") out.push("--live", "--live-db", path.join(config.paths.ladderDir, "live_trades.db"));
+  return out;
+}
+
+type Caller = (argv: string[]) => SpawnedJson | Promise<SpawnedJson>;
+const realCaller: Caller = (a) => spawnModuleCliAsync(a, UNAVAILABLE);
+let caller: Caller = realCaller;
+
+/** Swap the subprocess out in tests. Pass nothing to restore the real one. */
+export function setLadderDayCaller(fn?: Caller): void {
+  caller = fn ?? realCaller;
+}
+
+const cache = new AsyncMemo<SpawnedJson>();
+
+/** Drop the memoised responses. Tests only. */
+export function resetLadderDayCache(): void {
+  cache.clear();
+}
+
+/** A `date` query value the module may be asked for, or null for "the latest with data". */
+export function ladderDayDate(raw: unknown): string | null | undefined {
+  if (raw === undefined || raw === null || raw === "") return null;
+  return typeof raw === "string" && DATE.test(raw) ? raw : undefined;
+}
+
+async function read<T>(config: ConsoleConfig, mode: LadderDayMode, date: string | null, now: number): Promise<BridgedResult<T>> {
+  const a = argv(config, mode, date);
+  const res = await cache.get(a.join("\u0000"), TTL_MS, now, () => caller(a));
+  if (!res.ok || res.json === null) return { ok: false, data: null, error: res.error ?? UNAVAILABLE };
+  if (res.json["ok"] !== true) {
+    const err = res.json["error"];
+    return { ok: false, data: null, error: typeof err === "string" ? err : `${UNAVAILABLE} — refused` };
+  }
+  return { ok: true, data: res.json as unknown as T, error: null };
+}
+
+export function readLadderDay(config: ConsoleConfig, date: string | null, now = Date.now()): Promise<BridgedResult<LadderDay>> {
+  return read<LadderDay>(config, "paper", date, now);
+}
+
+export function readLadderLiveDay(config: ConsoleConfig, date: string | null, now = Date.now()): Promise<BridgedResult<LadderLiveDay>> {
+  return read<LadderLiveDay>(config, "live", date, now);
+}

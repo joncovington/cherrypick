@@ -18,6 +18,8 @@ const read = (p: string) => fs.readFileSync(p, "utf-8");
 const READER = read(path.join(SRC, "readers", "ladderLive.ts"));
 const BRIDGE = read(path.join(SRC, "services", "ladderLiveBridge.ts"));
 const PAGE = read(path.join(WEB, "pages", "Ladder", "LadderLive.tsx"));
+// The live today tab's day view (shared with paper's): its stepper is two links, never a control.
+const DAY_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderDay.tsx"));
 const HISTORY_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderLiveHistory.tsx"));
 const LIGHTBOX = read(path.join(WEB, "lightbox", "manifests", "LadderLightbox.tsx"));
 const ROUTES = read(path.join(SRC, "routes", "modules.ts"));
@@ -71,6 +73,7 @@ describe("the ladder's live surface has no write path", () => {
   it("gives the live pages no control: no button, form, input, fetch, mutation or handler", () => {
     for (const bad of [/<button/i, /<form/i, /<input/i, /<select/i, /<textarea/i, /\bfetch\(/, /useMutation/, /postJson|putJson|deleteJson|sendJson/, /\bonClick\b/, /\bonSubmit\b/, /\bonChange\b/, /method:\s*["'](POST|PUT|PATCH|DELETE)/i]) {
       expect(bad.test(code(PAGE)), `the live page matches ${String(bad)}`).toBe(false);
+      expect(bad.test(code(DAY_PAGE)), `the day view matches ${String(bad)}`).toBe(false);
     }
   });
 

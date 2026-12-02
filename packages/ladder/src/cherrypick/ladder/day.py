@@ -166,6 +166,20 @@ def _gaps(rows: list[dict], day: str, base: dict) -> list[dict]:
 
 
 # --------------------------------------------------------------------------- fills
+def _buy_basis(lot: dict) -> dict:
+    """What a lot's level was worked from: chain's last lot, the session's n-th step (the lot id's
+    count, `<arm>:<fund>:<session>:<n>`), or the previous close."""
+    if lot["chained_from"] is not None:
+        return {"basis": "last_lot", "step": None}
+    try:
+        n = int(str(lot["position_id"]).rsplit(":", 1)[-1])
+    except ValueError:
+        n = 1
+    if lot["entry_rule"] == "session" and n > 1:
+        return {"basis": "session_step", "step": n}
+    return {"basis": "prev_close", "step": None}
+
+
 def _fills(lots: list[dict], day: str) -> list[dict]:
     groups: dict[tuple, dict] = {}
     for lot in lots:
@@ -189,6 +203,7 @@ def _fills(lots: list[dict], day: str) -> list[dict]:
                     "level": lot["buy_level"],
                     "anchor": lot["chained_from"],
                     "ref_close": lot["ref_close"],
+                    **_buy_basis(lot),
                 }
             )
         if lot["status"] == "closed" and lot["sell_session"] == day:
@@ -410,7 +425,8 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
             r[0]
             for r in conn.execute("SELECT DISTINCT symbol FROM ladder_snapshots WHERE trade_date = ?", (day,))
         ]
-    funds = sorted(set(names) | set(funds_seen))
+    # The config's funds in its own order, then any the session traded that the config has dropped.
+    funds = list(names) + sorted(set(funds_seen) - set(names))
     fund_days = (
         {s: _fund_day(conn, s, day, base) for s in funds} if _has_table(conn, "ladder_snapshots") else {}
     )
@@ -629,7 +645,8 @@ def live_day(config: dict, live, paper, day: str | None = None) -> dict:
             "sold": sum(1 for t in twin if t["sell_session"] == day),
             "net_pnl": _round(sum(t["net_pnl"] or 0.0 for t in twin if t["sell_session"] == day)),
         },
-        "checks": checks if checks.get("date") == day else None,
+        # The positions cross-check only: what the page says about the broker. Cash stays in --status.
+        "checks": {"positions": checks.get("positions")} if checks.get("date") == day else None,
     }
 
 

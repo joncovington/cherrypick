@@ -1,0 +1,96 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { ConsoleConfig } from "../src/config.js";
+import { ladderDayDate, readLadderDay, readLadderLiveDay, resetLadderDayCache, setLadderDayCaller } from "../src/services/ladderDayBridge.js";
+
+/**
+ * The ladder's day read (`cli day`) is passed through as the module wrote it. These pin the argv, the
+ * date's shape, the failure folds and, last, the keys the module itself prints.
+ */
+
+afterEach(() => {
+  setLadderDayCaller();
+  resetLadderDayCache();
+});
+
+const config = { paths: { ladderDir: path.join("data", "ladder") } } as unknown as ConsoleConfig;
+
+describe("the ladder day bridge", () => {
+  it("takes a YYYY-MM-DD date or none, and refuses anything else before a process starts", () => {
+    expect(ladderDayDate(undefined)).toBeNull();
+    expect(ladderDayDate("")).toBeNull();
+    expect(ladderDayDate("2026-12-01")).toBe("2026-12-01");
+    expect(ladderDayDate("2026-12-01; rm")).toBeUndefined();
+    expect(ladderDayDate("--live")).toBeUndefined();
+    expect(ladderDayDate(["2026-12-01"])).toBeUndefined();
+  });
+
+  it("asks the module's day read with the date, and --live with the live ledger for the live day", async () => {
+    const seen: string[][] = [];
+    setLadderDayCaller((a) => {
+      seen.push(a);
+      return { ok: true, json: { ok: true, mode: a.includes("--live") ? "live" : "paper" }, error: null };
+    });
+    expect((await readLadderDay(config, "2026-12-01", 1)).data?.mode).toBe("paper");
+    expect((await readLadderLiveDay(config, null, 1)).data?.mode).toBe("live");
+    expect(seen[0]).toEqual(["-m", "cherrypick.ladder.cli", "--db", path.join("data", "ladder", "paper_trades.db"), "day", "--date", "2026-12-01"]);
+    expect(seen[1]).toEqual(["-m", "cherrypick.ladder.cli", "--db", path.join("data", "ladder", "paper_trades.db"), "day", "--live", "--live-db", path.join("data", "ladder", "live_trades.db")]);
+  });
+
+  it("is a failure with the module's reason, never an empty day", async () => {
+    setLadderDayCaller(() => ({ ok: true, json: { ok: false, error: "no live ledger at x: the live loop has not ticked" }, error: null }));
+    expect(await readLadderLiveDay(config, null, 1)).toEqual({ ok: false, data: null, error: "no live ledger at x: the live loop has not ticked" });
+    resetLadderDayCache();
+    setLadderDayCaller(() => ({ ok: false, json: null, error: "boom" }));
+    expect(await readLadderDay(config, null, 1)).toEqual({ ok: false, data: null, error: "boom" });
+  });
+
+  it("asks once for a burst of polls of the same day, and again for another day", async () => {
+    let calls = 0;
+    setLadderDayCaller(() => {
+      calls += 1;
+      return { ok: true, json: { ok: true }, error: null };
+    });
+    await Promise.all([readLadderDay(config, "2026-12-01", 1), readLadderDay(config, "2026-12-01", 2)]);
+    await readLadderDay(config, "2026-11-30", 3);
+    expect(calls).toBe(2);
+  });
+});
+
+// --------------------------------------------------------------------------- against the module itself
+const REPO = path.resolve(__dirname, "..", "..", "..", "..");
+
+/** `cli day` from THIS checkout's source over an empty ledger, in a throwaway home. */
+function moduleDay(): Record<string, unknown> | null {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "ladder-day-"));
+  const db = path.join(home, "paper_trades.db");
+  const script = [
+    "import os, sys",
+    "root, db = sys.argv[1], sys.argv[2]",
+    "sys.path.insert(0, os.path.join(root, 'packages', 'core'))",
+    "sys.path.insert(0, os.path.join(root, 'packages', 'ladder', 'src'))",
+    "from cherrypick.ladder import cli, db as ledger",
+    "ledger.connect(db).close()",
+    "raise SystemExit(cli.main(['--db', db, 'day', '--date', '2026-12-01']))",
+  ].join("\n");
+  const out = spawnSync("python", ["-I", "-c", script, REPO, db], { encoding: "utf-8", timeout: 60_000, env: { ...process.env, CHERRYPICK_HOME: home } });
+  if (out.status !== 0 || typeof out.stdout !== "string") return null;
+  try {
+    return JSON.parse(out.stdout) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+const theirs = moduleDay();
+
+describe.skipIf(theirs === null)("the bridge passes on what the module itself prints", () => {
+  it("has every key the page reads", () => {
+    expect(theirs).toMatchObject({ ok: true, mode: "paper", date: "2026-12-01" });
+    for (const k of ["sessions", "hours", "live_arm", "loop", "funds", "fills", "skipped", "arms", "next_buys"]) expect(theirs).toHaveProperty(k);
+    expect(Object.keys(theirs!["sessions"] as object).sort()).toEqual(["all", "latest", "next", "prev"]);
+  });
+});

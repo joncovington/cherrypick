@@ -62,6 +62,7 @@ import { ladderDbPath, readLadder, readLadderHistory } from "../readers/ladder.j
 import { readLadderEquity, readLadderStatus, readLadderSummary } from "../services/ladderBridge.js";
 import { readLadderLive } from "../readers/ladderLive.js";
 import { readLadderLiveStatus } from "../services/ladderLiveBridge.js";
+import { ladderDayDate, readLadderDay, readLadderLiveDay } from "../services/ladderDayBridge.js";
 import { readAutomations, readAutomationsHistory, readAutomationsPerformance } from "../readers/automations.js";
 import { readAutomationGroups } from "../services/automationsGroupsBridge.js";
 import { readAutomationsBuilder, readBuilderSchema } from "../services/automationsBuilderBridge.js";
@@ -515,6 +516,18 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   // --status`. Two GETs and no verb: arming is `/live-ladder-start`, never a route here.
   app.get("/api/ladder/live", async () => readLadderLive(config));
   app.get("/api/ladder/live/status", async () => readLadderLiveStatus());
+  // One session as what happened (`cli day`, `day.py`): the fills folded across arms, each arm's money,
+  // the gaps and the next buys; live adds the arm, the dry-run intents and paper's twin. Read only.
+  app.get<{ Querystring: { date?: string } }>("/api/ladder/day", async (req, reply) => {
+    const date = ladderDayDate(req.query?.date);
+    if (date === undefined) return reply.code(400).send({ error: "date must be YYYY-MM-DD" });
+    return readLadderDay(config, date);
+  });
+  app.get<{ Querystring: { date?: string } }>("/api/ladder/live/day", async (req, reply) => {
+    const date = ladderDayDate(req.query?.date);
+    if (date === undefined) return reply.code(400).send({ error: "date must be YYYY-MM-DD" });
+    return readLadderLiveDay(config, date);
+  });
   app.get("/api/weeklyput/status", async () => readWeeklyputStatus(weeklyputDbPath(config)));
   app.get("/api/weeklyput/cycles", async () => readWeeklyputCycles(weeklyputDbPath(config)));
   app.get("/api/weeklyput/summary", async () => readWeeklyputSummary(weeklyputDbPath(config)));

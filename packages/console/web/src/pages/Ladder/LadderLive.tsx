@@ -12,6 +12,8 @@ import { Section } from "../../components/Section";
 import { FliesTile } from "../Flies/FliesSession";
 import { ageLabel, fmtCash, fmtMoney } from "../../lib/format";
 import { price, targetText, whenEt } from "./ladderModels";
+import { useLadderLiveDay } from "../../lib/api";
+import { LadderLiveDayView, useDayParam } from "./LadderDay";
 
 /**
  * The ladder's pages under the frame's Live mode (issue #1337): the live loop's state and its own
@@ -64,7 +66,9 @@ const BLOCKS: Record<LadderLiveGate["blocks"], string> = {
   new_buys: "stops new buys only",
 };
 
-function GateCard({ status }: { status: LadderLiveStatus | undefined }) {
+/** `endedAt`: the session's arm ended with the loop's normal self-disarm at that time, so the arm
+ *  record's gate reads as the day ending, not as a failure. */
+function GateCard({ status, endedAt = null }: { status: LadderLiveStatus | undefined; endedAt?: string | null }) {
   const gates = status?.gates ?? [];
   return (
     <DataCard
@@ -81,18 +85,21 @@ function GateCard({ status }: { status: LadderLiveStatus | undefined }) {
         "Each gate is the module's own verdict with its own reason (live_loop --status). Every gate that stops everything must hold for the loop to act on the account; the halt flag stops new buys only, and held lots keep their resting sells. The page decides nothing: it shows what the module says, and the module re-reads the gates on every order.",
       )}
     >
-      {gates.map((g) => (
+      {gates.map((g) => {
+        const ended = !g.ok && g.name === "arm.record" && endedAt !== null;
+        return (
         <tr key={g.name}>
           <td className="mono">{g.name}</td>
           <td>
-            <span className={g.ok ? "chip chip-ok" : "chip chip-bad"}>{g.ok ? "holds" : "fails"}</span>
+            <span className={g.ok ? "chip chip-ok" : ended ? "chip" : "chip chip-bad"}>{g.ok ? "holds" : ended ? `ended ${endedAt}` : "fails"}</span>
           </td>
           <td className="muted">{BLOCKS[g.blocks]}</td>
           <td className={g.ok ? "muted" : undefined} style={{ textAlign: "left" }}>
             {g.reason || "—"}
           </td>
         </tr>
-      ))}
+        );
+      })}
     </DataCard>
   );
 }
@@ -461,37 +468,41 @@ export function LadderNoLiveRead() {
   );
 }
 
-/** The today tab under Live: the live loop's own cards. Read only: arming stays on the Live page. */
+/**
+ * The today tab under Live: the session as what happened (`LadderDay.tsx`: the arm, the orders it would
+ * send or sent, live beside paper's twin, readiness for the next session), then every gate, check and
+ * journal row the loop keeps, for the detail. Read only: arming stays on the Live page.
+ */
 export function LadderLiveToday({ live, status }: { live: LadderLivePayload | undefined; status: LadderLiveStatus | undefined }) {
+  const date = useDayParam();
+  const day = useLadderLiveDay(date);
   const checks = status?.checks ?? null;
   const gates = status?.gates ?? [];
   const showJournal = live === undefined || (live.ledger !== "absent" && live.journal.length > 0);
   const showOrders = live === undefined || (live.ledger !== "absent" && live.orders.length > 0);
+  const ended = day.data?.data?.armed.disarm_reason === "past_disarm_at" ? (day.data.data.armed.disarmed_at ?? null) : null;
+  const detail = (
+    <Section concept="dir" tag="detail" question="Every gate, check and journal row">
+      <StateTiles live={live} status={status} />
+      {(status === undefined || gates.length > 0) && <GateCard status={status} endedAt={ended} />}
+      {(status === undefined || checks !== null) && <ChecksCards status={status} />}
+      {showJournal && <Journal live={live} />}
+      {showOrders && <Orders live={live} />}
+    </Section>
+  );
   return (
     <div className="pf-layout">
       <LiveLedgerNotes live={live} status={status} />
-      <Section concept="stand" tag="the loop" question="Is the live loop ready, and is it sending orders?">
-        <StateTiles live={live} status={status} />
-      </Section>
+      {live?.ledger === "absent" ? (
+        <p className="muted" role="note">
+          {ledgerLine(live, "")}
+        </p>
+      ) : (
+        <LadderLiveDayView res={day.data} status={status} detail={detail} />
+      )}
       <p className="ts-muted ts-status" role="note">
         Arm it for today from the Live page. Nothing here arms.
       </p>
-      {(status === undefined || gates.length > 0) && (
-        <Section concept="add" tag="the gates" question="Which gates hold?">
-          <GateCard status={status} />
-        </Section>
-      )}
-      {(status === undefined || checks !== null) && (
-        <Section concept="add" tag="the checks" question="What did the last tick find?">
-          <ChecksCards status={status} />
-        </Section>
-      )}
-      {(showJournal || showOrders) && (
-        <Section concept="dir" tag="the journal" question="What did the loop decide, refuse or alert, and what is resting at the broker?">
-          {showJournal && <Journal live={live} />}
-          {showOrders && <Orders live={live} />}
-        </Section>
-      )}
     </div>
   );
 }

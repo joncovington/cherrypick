@@ -9,6 +9,9 @@ import type {
   ContangoPayload,
   LadderEquity,
   LadderHistory,
+  BridgedResult,
+  LadderDay,
+  LadderLiveDay,
   LadderLivePayload,
   LadderLiveStatus,
   LadderPayload,
@@ -1417,6 +1420,26 @@ export function useLadderLive() {
 }
 
 /** The module's own live readiness (`live_loop --status`): the gates, the mode, the arm, the last checks. */
+/** One ladder session as what happened (`cli day`); `date` null is the latest session with data. */
+export function useLadderDay(date: string | null) {
+  return useQuery<BridgedResult<LadderDay>>({
+    queryKey: ["ladder-day", date],
+    queryFn: () => getJson<BridgedResult<LadderDay>>(`/api/ladder/day${date === null ? "" : `?date=${date}`}`),
+    staleTime: 20_000,
+    refetchInterval: 30_000,
+  });
+}
+
+/** The live ledger's session (`cli day --live`), with paper's twin arm. */
+export function useLadderLiveDay(date: string | null) {
+  return useQuery<BridgedResult<LadderLiveDay>>({
+    queryKey: ["ladder-live-day", date],
+    queryFn: () => getJson<BridgedResult<LadderLiveDay>>(`/api/ladder/live/day${date === null ? "" : `?date=${date}`}`),
+    staleTime: 20_000,
+    refetchInterval: 30_000,
+  });
+}
+
 export function useLadderLiveStatus() {
   return useQuery<LadderLiveStatus>({
     queryKey: ["ladder-live-status"],

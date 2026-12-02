@@ -311,7 +311,9 @@ describe("a card with no data is left out", () => {
     expect(out).not.toContain("standing dry-run intents");
     expect(out).not.toContain("<h2>journal</h2>");
     expect(out).not.toContain("<h2>orders</h2>");
-    expect(out).toContain("the loop");
+    // the loop's own state tiles still stand in the detail section
+    expect(out).toContain("Every gate, check and journal row");
+    expect(out).toContain("held submissions");
   });
 
   it("puts the journal and the orders side by side when both have rows", () => {

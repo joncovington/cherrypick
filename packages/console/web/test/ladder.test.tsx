@@ -13,7 +13,7 @@ vi.mock("../src/lib/prefs", () => ({
 }));
 
 const { LadderToday, LadderPositions, LadderArms, LadderHelp } = await import("../src/pages/Ladder/LadderPages");
-const { bidFromLevel, lotModel, targetText, whenEt } = await import("../src/pages/Ladder/ladderModels");
+const { lotModel, targetText, whenEt } = await import("../src/pages/Ladder/ladderModels");
 const { LADDER_SLIDES } = await import("../src/lightbox/navGroups");
 const { isModuleVisible } = await import("../src/lib/visibility");
 
@@ -80,29 +80,11 @@ const sold: LadderHistoryRow = {
 
 describe("ladder's today tab", () => {
   it("says the module has not run when there is no store", () => {
-    expect(html(<LadderToday data={{ ...payload(), dbPresent: false }} status={undefined} loading={false} />)).toContain("has not run on this machine");
-  });
-
-  it("shows each fund's quote and previous close, each arm's next level and how far the bid is from it", () => {
-    const out = html(<LadderToday data={payload()} status={status()} loading={false} />);
-    expect(out).toContain("45.34");
-    expect(out).toContain("49.01"); // previous close
-    expect(out).toContain("4.6% above"); // (47.41 - 45.34) / 45.34
-    expect(out).toContain("1 past 18 days") ;
-  });
-
-  it("shows a dash, not a level, for an arm that has none", () => {
-    const out = html(<LadderToday data={payload()} status={status()} loading={false} />);
-    expect(out).toMatch(/<td>session<\/td><td>49\.01<\/td><td>—<\/td><td[^>]*>—<\/td>/);
-  });
-
-  it("says the module's read could not be had rather than drawing an empty table", () => {
-    const out = html(<LadderToday data={payload()} status={status({ ok: false, error: "ladder read unavailable — boom", funds: {} })} loading={false} />);
-    expect(out).toContain("ladder read unavailable — boom");
+    expect(html(<LadderToday data={{ ...payload(), dbPresent: false }} />)).toContain("has not run on this machine");
   });
 
   it("states that the rule is not a tested edge", () => {
-    expect(html(<LadderToday data={payload()} status={status()} loading={false} />)).toContain("Not a tested edge");
+    expect(html(<LadderToday data={payload()} />)).toContain("Not a tested edge");
   });
 });
 
@@ -172,14 +154,6 @@ describe("ladder's help", () => {
 });
 
 describe("ladder's models", () => {
-  it("reads the bid against the level", () => {
-    expect(bidFromLevel(47.41, 45.34)?.text).toBe("4.6% above");
-    expect(bidFromLevel(45, 45.34)).toEqual({ text: "0.7% under it", tone: "pos" });
-    expect(bidFromLevel(45.34, 45.34)?.text).toBe("at the level");
-    expect(bidFromLevel(null, 45.34)).toBeNull();
-    expect(bidFromLevel(45, null)).toBeNull();
-  });
-
   it("writes a time on the ET clock from the offset the module wrote", () => {
     expect(whenEt("2026-11-19", "2026-11-19T16:01:31-05:00")).toBe("11-19 16:01");
     expect(whenEt("2026-11-19", "2026-11-19T21:01:31Z")).toBe("11-19 16:01");
