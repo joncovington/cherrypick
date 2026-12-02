@@ -294,6 +294,34 @@ def test_the_next_sessions_levels_come_from_the_posted_close(ledger, cfg, cache)
     assert today["session"]["basis"] == "session_step"
 
 
+def test_a_close_in_the_cache_is_not_read_before_the_session_ends(ledger, cfg, cache, monkeypatch):
+    """The guard: a running intraday figure is never taken for the close (drop the `closed` check in
+    `_next_refs` and this fails)."""
+    from datetime import datetime
+
+    from cherrypick.core import clock as core_clock
+
+    _full_day(ledger, TUE, [44.0] * 12)
+    cache.summary("TQQQ", TUE, day_close=51.2)
+    conf = {**cfg, "source": {"stream_cache_db": cache.path}}
+    midday = datetime(2026, 11, 24, 11, 0, tzinfo=core_clock.ET)
+    monkeypatch.setattr(day._et, "now_et", lambda: midday)
+    assert day.paper_day(conf, ledger, TUE)["next_session"] is None
+    monkeypatch.setattr(day._et, "now_et", lambda: midday.replace(hour=16, minute=5))
+    assert day.paper_day(conf, ledger, TUE)["next_session"]["ref_closes"] == {"TQQQ": 51.2}
+
+
+def test_a_failed_next_session_read_leaves_the_day_whole(ledger, cfg, monkeypatch):
+    _full_day(ledger, TUE, [44.0] * 12)
+
+    def boom(*a, **k):
+        raise OSError("cache locked")
+
+    monkeypatch.setattr(day, "_next_refs", boom)
+    doc = day.paper_day(cfg, ledger, TUE)
+    assert doc["next_session"] is None and doc["next_buys"]["TQQQ"]
+
+
 def test_a_recorded_next_session_reference_wins_and_a_half_day_says_so(ledger, cfg, cache):
     _full_day(ledger, WED, [44.0] * 12)
     _tick(ledger, "2026-11-27", "09:30", 45.0, ref=45.28)  # the next session's own reference

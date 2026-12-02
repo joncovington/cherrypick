@@ -460,14 +460,21 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
     }
     arm_rows = _arm_rows(touched, day, bids, prev_day)
     order = sorted(arm_rows, key=lambda a: (a != live_arm, a not in params, arm_names.index(a)))
-    next_buys, following = {}, {}
-    nxt = _cal.next_trading_day(date.fromisoformat(day)).isoformat()
-    next_refs = _next_refs(conn, config, [s for s in funds if s in names], nxt)
-    for symbol in [s for s in funds if s in names]:
+    next_buys, following, nxt = {}, {}, None
+    traded = [s for s in funds if s in names]
+    for symbol in traded:
         per = {arm: paper_loop.name_params(p, names[symbol]) for arm, p in params.items()}
         next_buys.update(_next_buys(lots_by_arm, per, [symbol], day, refs))
-        if next_refs.get(symbol) is not None:
-            following.update(_next_buys(lots_by_arm, per, [symbol], nxt, next_refs, as_of=day))
+    next_refs: dict[str, float | None] = {}
+    try:  # the next session is an extra: a read that fails here leaves it out, never the day
+        nxt = _cal.next_trading_day(date.fromisoformat(day)).isoformat()
+        next_refs = _next_refs(conn, config, traded, day, nxt)
+        for symbol in traded:
+            if next_refs.get(symbol) is not None:
+                per = {arm: paper_loop.name_params(p, names[symbol]) for arm, p in params.items()}
+                following.update(_next_buys(lots_by_arm, per, [symbol], nxt, next_refs, as_of=day))
+    except Exception:  # noqa: BLE001
+        following = {}
     ticks = conn.execute(
         "SELECT COUNT(*), MIN(ran_at), MAX(ran_at) FROM ladder_loop_iterations WHERE session_date = ?", (day,)
     ).fetchone()
@@ -506,10 +513,13 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
     }
 
 
-def _next_refs(conn, config: dict, funds: list[str], nxt: str) -> dict[str, float | None]:
-    """Each fund's reference close for session `nxt`: the one its ticks recorded when the ledger holds
-    that session already (what the loop traded from), else the stream cache's posted close by the
-    loop's own rule (`provider.reference_close`), None until it has posted."""
+def _next_refs(conn, config: dict, funds: list[str], day: str, nxt: str) -> dict[str, float | None]:
+    """Each fund's reference close for session `nxt`: the last one its ticks recorded when the ledger
+    holds that session already (what the loop traded from, the same pick as the day's own view), else
+    the stream cache's posted close by the loop's own rule (`provider.reference_close`), but only once
+    `day`'s close has passed, so a running intraday figure is never read as the close. None until then."""
+    now = _et.now_et()
+    closed = day < now.date().isoformat() or _et.minute_of_day(now) >= _et.close_min(date.fromisoformat(day))
     out: dict[str, float | None] = {}
     cache = provider.stream_cache_path(config)
     for symbol in funds:
@@ -517,15 +527,13 @@ def _next_refs(conn, config: dict, funds: list[str], nxt: str) -> dict[str, floa
         if _has_table(conn, "ladder_snapshots"):
             row = conn.execute(
                 "SELECT ref_close FROM ladder_snapshots WHERE trade_date = ? AND symbol = ? "
-                "AND ref_close IS NOT NULL ORDER BY ts, id LIMIT 1",
+                "AND ref_close IS NOT NULL ORDER BY ts DESC, id DESC LIMIT 1",
                 (nxt, symbol),
             ).fetchone()
             recorded = row[0] if row else None
-        out[symbol] = (
-            recorded
-            if recorded is not None
-            else provider.reference_close(cache, symbol, date.fromisoformat(nxt))
-        )
+        if recorded is None and closed:
+            recorded = provider.reference_close(cache, symbol, date.fromisoformat(nxt))
+        out[symbol] = recorded
     return out
 
 

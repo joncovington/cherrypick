@@ -133,9 +133,15 @@ def test_the_book_is_the_sum_of_its_automations(tmp_path):
     doc = read(w, now=MIDDAY)
     for key in ("realized", "settling", "change", "unrealized"):
         vals = [c[key] for c in doc["cards"] if c[key] is not None]
-        # The book's realized net is a true zero when nothing closed; the rest stay unrecorded.
-        empty = 0.0 if key == "realized" else None
-        assert doc["book"][key] == (round(sum(vals), 2) if vals else empty)
+        assert doc["book"][key] == (round(sum(vals), 2) if vals else None)  # midday: a close may still come
+
+
+def test_the_books_realized_net_is_zero_once_the_session_is_over(tmp_path):
+    w = entered_world(tmp_path)
+    assert read(w, now=MIDDAY)["book"]["realized"] is None
+    done = read(w)  # after the close
+    vals = [c["realized"] for c in done["cards"] if c["realized"] is not None]
+    assert done["book"]["realized"] == (round(sum(vals), 2) if vals else 0.0)
 
 
 def test_the_day_lists_its_neighbours_and_the_next_session(tmp_path):

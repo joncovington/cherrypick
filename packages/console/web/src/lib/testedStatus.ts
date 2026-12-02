@@ -33,7 +33,7 @@ export const TESTED_STATUS: Readonly<Record<string, TestedStatus>> = {
   },
   weeklyput: {
     words:
-      "The naked put passed its first replay but failed the later capital, tail and delta checks, and the put spread failed them too. Paper reads both arms forward as a record, not a verdict.",
+      "The naked put passed its first replay but failed the later tail and delta checks, and the put spread failed every check. Paper reads both arms forward as a record, not a verdict.",
   },
   ladder: {
     words:
