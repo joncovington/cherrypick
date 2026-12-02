@@ -217,6 +217,36 @@ def test_the_stream_request_asks_for_both_legs_of_an_open_spread(spread_config, 
     assert stream_request.names(spread_config).keys() == {"SPX", "SPY"}
 
 
+def test_an_arms_first_entry_records_its_boundary(spread_config, conn, stocked):
+    """The guard: a new arm's record starts at its own break row, so no reader pools it with another
+    arm's (remove the write in `enter_one` and this fails)."""
+    tick(spread_config, conn, stocked, at(ENTRY, 15, 46))
+    keys = {(b["break_date"], b["key"]) for b in db.measurement_breaks(conn)}
+    assert (ENTRY.isoformat(), "arm_added:spread-long3") in keys
+    row = next(b for b in db.measurement_breaks(conn) if b["key"] == "arm_added:spread-long3")
+    assert '"names": ["SPY"]' in row["new_value"] and '"long_delta": 0.03' in row["new_value"]
+    # Not again on a later cycle: only the first position opens the record.
+    before = len(db.measurement_breaks(conn))
+    paper_loop.enter_one(
+        spread_config, conn, "spread-long3", "SPY", cycle=EXPIRY, day=ENTRY, cache_path=stocked.path
+    )
+    assert len(db.measurement_breaks(conn)) == before
+
+
+def test_a_bad_arm_is_refused_alone(spread_config, conn, stocked):
+    bad = {
+        **spread_config,
+        "arms": {**spread_config["arms"], "spread-long3": {"long_delta": 0.03, "names": ["SPQ"]}},
+    }
+    out = tick(bad, conn, stocked, at(ENTRY, 15, 46))
+    assert out["entries"] == {"unhedged:SPX": "entered", "unhedged:SPY": "entered"}
+    refused = conn.execute(
+        "SELECT reason, detail FROM weeklyput_decisions WHERE arm = 'spread-long3'"
+    ).fetchone()
+    assert refused["reason"] == "config_error" and "SPQ" in refused["detail"]
+    assert paper_loop.run_status(bad, conn, cache_path=stocked.path)["names"] == ["SPX", "SPY"]
+
+
 def test_config_check_names_a_bad_arm(spread_config):
     paper_loop.config_steps(spread_config)  # the shipped shape loads
     bad = {**spread_config, "arms": {"spread-long3": {"long_delta": 0.03, "names": ["QQQ"]}}}

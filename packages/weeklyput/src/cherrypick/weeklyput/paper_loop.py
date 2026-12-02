@@ -294,9 +294,45 @@ def run_marks(config: dict, conn, *, cache_path: str, when: datetime, force: boo
 
 
 # --------------------------------------------------------------------------- enter
-def _ensure_pending(conn, config: dict, cycle: date, day: date) -> None:
+def sound_arms(config: dict, conn, day: date) -> dict[str, dict[str, dict]]:
+    """{arm: its names} for each enabled arm whose own block reads. An arm whose `names` or
+    `long_delta` is wrong is refused alone (`config_error`, journaled), so it never stops the other
+    arms' entries; `cli check` names the same error ahead of the session."""
+    out = {}
     for arm in enabled_arms(config):
-        for sym in arm_names(config, arm):
+        try:
+            long_delta(merged_params(config, arm))
+            out[arm] = arm_names(config, arm)
+        except ValueError as exc:
+            db.record_decision(
+                conn,
+                trade_date=day.isoformat(),
+                arm=arm,
+                symbol="-",
+                mode="entry",
+                reason="config_error",
+                accepted=False,
+                detail=str(exc),
+            )
+            _log(f"{arm}: not entered: {exc}")
+    return out
+
+
+def _traded_names(config: dict) -> list[str]:
+    """The names some enabled arm sells, in the configured order (status only: an arm whose block does
+    not read is left out here and refused at entry, never journaled from a status read)."""
+    traded: set[str] = set()
+    for arm in enabled_arms(config):
+        try:
+            traded.update(arm_names(config, arm))
+        except ValueError:
+            continue
+    return [s for s in stream_request.names(config) if s in traded]
+
+
+def _ensure_pending(conn, config: dict, cycle: date, day: date) -> None:
+    for arm, names in sound_arms(config, conn, day).items():
+        for sym in names:
             if db.entry(conn, arm, sym, cycle.isoformat()) is None:
                 db.save_entry(
                     conn,
@@ -361,6 +397,7 @@ def enter_one(config: dict, conn, arm: str, sym: str, *, cycle: date, day: date,
     )
     if not plan["ok"]:
         return _refuse(conn, arm, sym, cycle, day, plan["reason"], {"forward": plan.get("forward")})
+    first_for_arm = db.arm_has_no_position(conn, arm)
     ids = snap["symbols"][(plan["strike"], "P")]
     long_ids = snap["symbols"][(plan["long_strike"], "P")] if plan.get("long_strike") is not None else None
     now = clock.now_iso()
@@ -426,6 +463,18 @@ def enter_one(config: dict, conn, arm: str, sym: str, *, cycle: date, day: date,
         accepted=True,
         detail=json.dumps({"strike": plan["strike"], "delta": round(plan["delta"], 4), "mid": plan["mid"]}),
     )
+    if first_for_arm:
+        # Which arms exist is measurement-affecting: an arm's first position opens its own record, a
+        # boundary no reader may pool across (`arm_added:<arm>`, dated the session it first entered).
+        db.record_measurement_break(
+            conn,
+            break_date=day.isoformat(),
+            key=f"arm_added:{arm}",
+            new_value=json.dumps(
+                {"long_delta": params.get("long_delta"), "names": list(arm_names(config, arm))}
+            ),
+            note=f"the arm's first entry ({sym} {cycle.isoformat()})",
+        )
     bought = f", bought the {plan['long_strike']:g}P at {plan['long_mid']:.2f}" if long_ids else ""
     _log(
         f"{arm} {sym}: sold {plan['quantity']} {cycle.isoformat()} {plan['strike']:g}P at {plan['mid']:.2f}"
@@ -454,8 +503,8 @@ def _long_leg_columns(plan: dict, long_ids: dict | None) -> dict:
 
 def run_entries(config: dict, conn, *, cycle: date, day: date, cache_path: str, final: bool) -> dict:
     out = {}
-    for arm in enabled_arms(config):
-        for sym in arm_names(config, arm):
+    for arm, names in sound_arms(config, conn, day).items():
+        for sym in names:
             row = db.entry(conn, arm, sym, cycle.isoformat())
             if row and row["outcome"] != "pending":
                 continue
@@ -599,7 +648,7 @@ def run_status(config: dict, conn, *, cache_path: str) -> dict:
         "next_cycle": cycle.isoformat() if cycle else None,
         "next_entry_session": clock.entry_session(cycle).isoformat() if cycle else None,
         "arms": enabled_arms(config),
-        "names": list(stream_request.names(config)),
+        "names": _traded_names(config),
         "open_positions": [
             {
                 k: p.get(k)

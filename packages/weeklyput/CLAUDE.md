@@ -9,7 +9,7 @@ credential-free, no live path** (posture: root file). Ledger:
 
 A second arm, `spread-long3`, sells the same put and buys the put nearest 3 delta below it at the
 same close: item 78's `long3`, which **failed** its backtest on every bar. It runs in paper as item
-112, at the user's choice, as a record with no tested edge.
+112, a record with no tested edge.
 
 ## Why it exists
 
@@ -127,8 +127,13 @@ Commands to run the package, its tests and its lint are in [README.md](README.md
 Measurement-affecting changes (the window, the band, the names, the delta, the settlement print,
 which arms exist) go to a declared boundary with a `measurement_breaks` row. The rule is item 57's
 (and the spread arm's, item 78's): a change to it is a different trade from the one judged, and
-needs its own item. `spread-long3` starts on 2026-12-04, its first entry session, with the row
-`arm_added:spread-long3`; its record is never pooled with the unhedged arm's.
+needs its own item. An arm's first position writes its own boundary, `arm_added:<arm>` dated the
+session it first entered, with its `long_delta` and names (`paper_loop.enter_one`): a new arm's
+record is never pooled with another's.
+
+**An arm whose block does not read is refused alone** (`sound_arms`): a bad `names` or `long_delta`
+journals `config_error` for that arm each session and the other arms enter as ever. `cli check` names
+the same error ahead of the session.
 
 The console's weeklyput readers are tested against `console/server/test/fixtures/weeklyput-ledger-schema.sql`,
 generated from `db.connect` and pinned by `tests/test_console_schema_fixture.py` (regenerate with

@@ -4,7 +4,12 @@ Item 78's `spread_trade` judged the trade; the paper arm must be that trade. Bot
 invented Black-76 chain (no store is read) and the expiry chain item 78 settles on: the two legs,
 the credit, every cost, the net and the buying power must agree. The module settles at the posted
 close where item 78 used the expiry close's parity forward, so the module is settled here at that
-same forward."""
+same forward.
+
+CI runs this with weeklyput's job. A change to item 78's script runs every job (anything under
+`packages/backtest/scripts/` does), but a change to the backtest study kit alone (`Chain`) runs only
+the backtest job; this pin then waits for the next run of weeklyput's, a gap said here rather than
+closed by tying the two jobs together."""
 
 from __future__ import annotations
 

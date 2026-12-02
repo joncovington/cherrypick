@@ -505,7 +505,7 @@ export function WeeklyputPositions({ data }: { data: WeeklyputPayload | undefine
   );
 }
 
-const MONEY = tradeMoneyColumns<WeeklyputHistoryRow>("the put sold at mid per share: a credit");
+const MONEY = tradeMoneyColumns<WeeklyputHistoryRow>("the credit per share at mid: the put sold, less the put bought on a spread");
 
 const HISTORY_COLUMNS: ColumnDef<WeeklyputHistoryRow>[] = [
   { id: "expiry", header: "expiry", kind: "describe", render: (r) => r.expiration, sortValue: (r) => r.expiration },

@@ -249,6 +249,11 @@ def positions(conn, arm: str | None = None, *, limit: int | None = None) -> list
     return [dict(r) for r in conn.execute(sql, args)]
 
 
+def arm_has_no_position(conn, arm: str) -> bool:
+    """True until `arm` has opened its first position: the moment its `arm_added` break is recorded."""
+    return conn.execute("SELECT 1 FROM weeklyput_positions WHERE arm = ? LIMIT 1", (arm,)).fetchone() is None
+
+
 def open_position_count(conn) -> int:
     return int(conn.execute("SELECT COUNT(*) FROM weeklyput_positions WHERE status = 'open'").fetchone()[0])
 
