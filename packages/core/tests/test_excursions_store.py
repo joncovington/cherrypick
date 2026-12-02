@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import inspect
 import sqlite3
 from contextlib import contextmanager
 
@@ -114,6 +113,13 @@ def test_a_condor_settled_again_is_priced_again_even_with_the_same_gross(tmp_pat
     assert _read(tmp_path, [REC])[0]["positions"][0]["mae"] == -80.0
 
 
+def test_a_ledger_missing_a_column_the_inputs_read_gives_none_not_an_error():
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE ic_trades (ic_order_id TEXT, trade_date TEXT)")
+    conn.execute("CREATE TABLE ic_spread_legs (ic_order_id TEXT, side TEXT, exit_time TEXT)")  # no pnl
+    assert excursions.meic_pricing_inputs(conn) == {}
+
+
 def test_a_session_before_the_quote_history_is_kept_not_tried_again(tmp_path, monkeypatch):
     hist = _history(tmp_path, MEIC_QUOTES)
     _ledger(tmp_path)
@@ -126,19 +132,19 @@ def test_a_session_before_the_quote_history_is_kept_not_tried_again(tmp_path, mo
     assert _price(tmp_path, [REC], hist)["kept"] == 1 and calls == []
 
 
-#: The sha256 of `store.PRICER_SOURCES`' source, per pricer version. A change to that code fails this
-#: test: bump `store.PRICER_VERSION` (the store then prices every position again) and add the new
-#: hash under it.
-PRICER_SOURCE_SHA = {
-    2: "d294d46898d29b181321fcdfae570dda2ee5cd7b89d9601dd3d6a0c0ba35887e",
+#: `store.pricer_digest()` per pricer version, computed under CI's Python (3.13): `ast.dump`
+#: differs between Python versions. A change to the pricing code fails this test: bump
+#: `store.PRICER_VERSION` (the store then prices every position again) and add the new digest under it.
+PRICER_DIGEST = {
+    2: "06390ecd2ca3dc6dbe61639c0a0363584435e7303decd6b446d458a8163a35bf",
 }
 
 
-def test_the_pricer_source_is_pinned_to_its_version():
-    got = hashlib.sha256("\n".join(inspect.getsource(f) for f in store.PRICER_SOURCES).encode()).hexdigest()
-    assert store.PRICER_VERSION == max(PRICER_SOURCE_SHA), "add this version's hash to PRICER_SOURCE_SHA"
-    assert got == PRICER_SOURCE_SHA[store.PRICER_VERSION], (
-        f"the pricing code changed ({got}): bump store.PRICER_VERSION and pin the new hash"
+def test_the_pricer_is_pinned_to_its_version():
+    got = store.pricer_digest()
+    assert store.PRICER_VERSION == max(PRICER_DIGEST), "add this version's digest to PRICER_DIGEST"
+    assert got == PRICER_DIGEST[store.PRICER_VERSION], (
+        f"the pricing code changed ({got}): bump store.PRICER_VERSION and pin the new digest"
     )
 
 

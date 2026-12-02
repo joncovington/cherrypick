@@ -571,9 +571,9 @@ def meic_pricing_inputs(conn) -> dict[str, str]:
     """Every condor's pricing inputs as one string, by `ic_order_id` (unique in MEIC's ledger): the
     `ic_trades` columns and each side's exit time and P&L, all that `_meic_from_quotes` reads from the
     ledger. A condor whose inputs change -- settled again, a side's exit corrected -- prices again."""
-    if not _cols(conn, "ic_trades") or not _cols(conn, "ic_spread_legs"):
-        return {}
-    have = _cols(conn, "ic_trades")
+    have, legs = _cols(conn, "ic_trades"), _cols(conn, "ic_spread_legs")
+    if "ic_order_id" not in have or not {"ic_order_id", "side", "exit_time", "pnl"} <= legs:
+        return {}  # a ledger the pricer cannot price either: every condor refuses with its reason
     cols = ", ".join(c for c in _MEIC_INPUT_COLUMNS if c in have)
     out = {str(r[0]): repr(tuple(r[1:])) for r in conn.execute(f"SELECT ic_order_id, {cols} FROM ic_trades")}
     legs = conn.execute(

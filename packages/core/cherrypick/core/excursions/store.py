@@ -18,6 +18,10 @@ written.
 
 from __future__ import annotations
 
+import ast
+import hashlib
+import inspect
+import textwrap
 from functools import lru_cache
 from pathlib import Path
 
@@ -25,40 +29,46 @@ from cherrypick.core import home, quotehistory
 from cherrypick.core.clock import now_iso
 from cherrypick.core.db import connect, connect_ro
 
-from . import (
-    BEFORE_QUOTES,
-    _meic_from_quotes,
-    _mid,
-    _session_loader,
-    _summary,
-    _window,
-    excursion,
-    meic_pricing_inputs,
-    price_one,
-    unique_positions,
-)
+from . import BEFORE_QUOTES, _session_loader, meic_pricing_inputs, price_one, unique_positions
 
 #: Schemas whose excursions the page reads from the store rather than pricing them itself. The
 #: orchestrator's `excursions-meic` job prices the one there is (its test checks they agree).
 STORED_SCHEMAS = frozenset({"meic_ic"})
 
-#: Bumped whenever `price_one` or the pricing under it changes what a stored row would say. The
-#: source of `PRICER_SOURCES` is pinned to it (tests/test_excursions_store.py), so a change to that
-#: code fails the suite until the version moves with it.
+#: Bumped whenever the pricing changes what a stored row would say. `pricer_digest()` is pinned to it
+#: (tests/test_excursions_store.py), so a change to that code fails the suite until the version moves
+#: with it.
 PRICER_VERSION = 2
 
-#: The code a stored row depends on.
-PRICER_SOURCES = (
-    price_one,
-    excursion,
-    _meic_from_quotes,
-    meic_pricing_inputs,
-    _window,
-    _session_loader,
-    _summary,
-    _mid,
-    quotehistory.session,
-)
+
+def _without_docstrings(tree: ast.AST) -> ast.AST:
+    for node in ast.walk(tree):
+        body = getattr(node, "body", None)
+        if (
+            isinstance(body, list)
+            and body
+            and isinstance(body[0], ast.Expr)
+            and isinstance(getattr(body[0], "value", None), ast.Constant)
+            and isinstance(body[0].value.value, str)
+        ):
+            node.body = body[1:] or [ast.Pass()]
+    return tree
+
+
+def pricer_digest() -> str:
+    """The sha256 of the code a stored row depends on: the whole excursions module (its pricers,
+    helpers and constants -- the quote history's start and the refusal reasons among them) and
+    `quotehistory.session`, as syntax trees without docstrings, so a comment, a docstring or a
+    reformat does not change it and anything else does."""
+    from . import __file__ as excursions_file
+
+    trees = [
+        ast.parse(Path(excursions_file).read_text(encoding="utf-8")),
+        ast.parse(textwrap.dedent(inspect.getsource(quotehistory.session))),
+    ]
+    dumped = "\n".join(ast.dump(_without_docstrings(t)) for t in trees)
+    return hashlib.sha256(dumped.encode()).hexdigest()
+
 
 #: Per stored schema, every position's pricing inputs by id (`meic_pricing_inputs`).
 _INPUTS = {"meic_ic": meic_pricing_inputs}
@@ -217,7 +227,7 @@ def price_ledger(conn, schema: str, records, *, db, store=None, history_db=None)
 __all__ = [
     "NOT_PRICED_YET",
     "PERMANENT",
-    "PRICER_SOURCES",
+    "pricer_digest",
     "PRICER_VERSION",
     "STORED_SCHEMAS",
     "default_store",
