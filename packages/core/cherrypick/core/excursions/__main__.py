@@ -48,18 +48,15 @@ def cmd_read(args) -> dict:
 def cmd_list(args) -> dict:
     try:
         with ledgers.open_window(args.db, args.schema, args.start, args.end, args.era) as (conn, records):
-            if ledgers.canonical_schema(args.schema) not in store.STORED_SCHEMAS:
-                return {"ok": True, "schema": args.schema, **positions(conn, args.schema, records)}
-            where = Path(args.store) if args.store else store.default_store()
-            price, last = store.lookup(where, args.db)
+            price, stored = store.pricer_for(args.schema, args.db, getattr(args, "store", None))
             out = positions(conn, args.schema, records, price=price)
     except (ledgers.WindowRefused, sqlite3.Error) as refused:
         return {"ok": False, "error": str(refused)}
-    return {"ok": True, "schema": args.schema, "stored": {"store": str(where), "priced_at": last}, **out}
+    return {"ok": True, "schema": args.schema, **({"stored": stored} if stored else {}), **out}
 
 
 def cmd_price(args) -> dict:
-    where = Path(args.store) if args.store else store.default_store()
+    where = store.default_store(args.store)
     done = []
     for db in args.db:
         if not Path(db).exists():

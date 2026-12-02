@@ -595,10 +595,16 @@ def price_one(conn, schema: str, position_id: str, load) -> dict | str:
     }
 
 
-def session_order(records) -> list:
-    """Records in (session, symbol) order, so a reader that keeps the last sessions it loaded reads
-    each session's quotes once, whatever order the ledger hands them over in."""
-    return sorted(records, key=lambda r: (str(r.get("session") or ""), str(r.get("symbol") or "")))
+def unique_positions(records):
+    """Each record with an id once, as (position_id, record), in (session, symbol) order, so a reader
+    that keeps the last sessions it loaded reads each session's quotes once, whatever order the ledger
+    hands them over in. A record with no id is left out: its caller counts it."""
+    seen: set[str] = set()
+    for r in sorted(records, key=lambda r: (str(r.get("session") or ""), str(r.get("symbol") or ""))):
+        if r.get("position_id") is None or str(r["position_id"]) in seen:
+            continue
+        seen.add(str(r["position_id"]))
+        yield str(r["position_id"]), r
 
 
 def positions(conn, schema: str, records, *, history_db=None, price=None) -> dict:
@@ -607,7 +613,7 @@ def positions(conn, schema: str, records, *, history_db=None, price=None) -> dic
 
     `records` are the ledger's own closed records (`ledgers.open_window`), so each position here is a
     trade the metrics read nets, under the same id and arm. Each is priced by `price_one`, or by
-    `price(position_id, record)` where given (the stored excursions, `store.lookup`). A position that
+    `price(position_id, record)` where given (the stored excursions, `store.pricer_for`). A position that
     is not priced is counted under its reason in `not_priced`, as is a record with no id, so every
     record is accounted for."""
     if price is None:
@@ -618,15 +624,10 @@ def positions(conn, schema: str, records, *, history_db=None, price=None) -> dic
 
     rows: list[dict] = []
     not_priced: Counter = Counter()
-    seen: set[str] = set()
-    for r in session_order(records):
-        if r.get("position_id") is None:
-            not_priced[NO_POSITION_ID] += 1
-            continue
-        pid = str(r["position_id"])
-        if pid in seen:
-            continue
-        seen.add(pid)
+    no_id = sum(1 for r in records if r.get("position_id") is None)
+    if no_id:
+        not_priced[NO_POSITION_ID] = no_id
+    for pid, r in unique_positions(records):
         out = price(pid, r)
         if isinstance(out, str):
             not_priced[out] += 1

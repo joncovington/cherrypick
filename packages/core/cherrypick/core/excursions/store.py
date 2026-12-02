@@ -15,18 +15,17 @@ read-only and never written.
 
 from __future__ import annotations
 
-import json
-import sqlite3
-from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 
 from cherrypick.core import home
-from cherrypick.core.db import connect_ro
+from cherrypick.core.clock import now_iso
+from cherrypick.core.db import connect, connect_ro
 
-from . import _session_loader, price_one, session_order
+from . import _session_loader, price_one, unique_positions
 
-#: Schemas whose excursions the page reads from the store rather than pricing them itself.
+#: Schemas whose excursions the page reads from the store rather than pricing them itself. The
+#: orchestrator's `excursions-meic` job prices the one there is (its test checks they agree).
 STORED_SCHEMAS = frozenset({"meic_ic"})
 
 #: Bumped whenever `price_one` or the pricing under it changes what a stored row would say.
@@ -52,22 +51,35 @@ CREATE TABLE IF NOT EXISTS excursions (
 """
 
 
-def default_store() -> Path:
-    return home.data_dir("excursions") / "store.db"
+#: Rows written per transaction: a run stopped part way keeps what it priced, and a page read waits at
+#: most one short batch (sqlite's busy timeout). Each row stands alone, so a part-written run is never
+#: wrong, only behind.
+BATCH = 500
+
+_INSERT = (
+    "INSERT OR REPLACE INTO excursions VALUES "
+    "(:ledger, :position_id, :version, :fingerprint, :mae, :mfe, :n, :basis, :reason, :priced_at)"
+)
 
 
-def ledger_key(db) -> str:
-    """The ledger's own path, resolved, so the same file read from two spellings is one ledger."""
+def default_store(override=None) -> Path:
+    """The store: `override` where given, else `data/excursions/store.db` under the cherrypick home."""
+    return Path(override) if override else home.data_dir("excursions") / "store.db"
+
+
+def _ledger_key(db) -> str:
+    """The ledger's own path, resolved, so the same file read from two spellings is one ledger. A
+    ledger that moves is priced again in full under its new path."""
     return str(Path(db).resolve())
 
 
-def fingerprint(record: dict) -> str:
+def _fingerprint(record: dict) -> str:
     """The record's close: a condor whose exit or gross changes is priced again."""
-    return json.dumps([record.get("exit_time"), record.get("gross_pnl")])
+    return f"{record.get('exit_time')}|{record.get('gross_pnl')!r}"
 
 
-def _stored(store: Path, ledger: str) -> dict[str, sqlite3.Row]:
-    if not Path(store).exists():
+def _stored(store: Path, ledger: str) -> dict:
+    if not store.exists():
         return {}
     conn = connect_ro(store)
     try:
@@ -78,7 +90,7 @@ def _stored(store: Path, ledger: str) -> dict[str, sqlite3.Row]:
 
 
 def _current(row, record) -> bool:
-    return row is not None and row["version"] == PRICER_VERSION and row["fingerprint"] == fingerprint(record)
+    return row is not None and row["version"] == PRICER_VERSION and row["fingerprint"] == _fingerprint(record)
 
 
 def _outcome(row) -> dict | str:
@@ -87,68 +99,71 @@ def _outcome(row) -> dict | str:
     return {"mae": row["mae"], "mfe": row["mfe"], "n": row["n"], "basis": row["basis"]}
 
 
-def lookup(store, db):
-    """A `price(position_id, record)` for `positions` that answers from the store: the stored
-    outcome while it is current, else `NOT_PRICED_YET`. Also returns when the ledger was last
-    priced (None if never)."""
-    have = _stored(Path(store), ledger_key(db))
-    last = max((r["priced_at"] for r in have.values()), default=None)
+def pricer_for(schema: str, db, store=None):
+    """(price, stored) for `positions` over `db`: for a schema in `STORED_SCHEMAS`, a
+    `price(position_id, record)` that answers from the store (the stored outcome while it is current,
+    else `NOT_PRICED_YET`) and {"store", "priced_at"} saying where from and when the ledger was last
+    priced (when its newest outcome was stored; None if never); for any other schema (None, None),
+    so it is priced on the read."""
+    from cherrypick.core import ledgers
+
+    if ledgers.canonical_schema(schema) not in STORED_SCHEMAS:
+        return None, None
+    where = default_store(store)
+    have = _stored(where, _ledger_key(db))
 
     def price(pid, record):
         row = have.get(pid)
         return _outcome(row) if _current(row, record) else NOT_PRICED_YET
 
-    return price, last
+    last = max((r["priced_at"] for r in have.values()), default=None)
+    return price, {"store": str(where), "priced_at": last}
 
 
-def price_ledger(conn, schema: str, records, *, db, store, history_db=None, now=None) -> dict:
+def price_ledger(conn, schema: str, records, *, db, store=None, history_db=None) -> dict:
     """Price every record of `conn` (a read-only ledger) the store holds no current priced row for,
     and write each outcome. Returns {"records", "priced", "not_priced", "kept"}: how many it read,
-    priced now, could not price now (each stored with its reason), and left as stored."""
-    now = now or datetime.now(timezone.utc).isoformat(timespec="seconds")
-    ledger = ledger_key(db)
-    store = Path(store)
-    have = _stored(store, ledger)
+    priced now, could not price now (each stored with its reason; a record with no id is counted and
+    not stored), and left as stored."""
+    ledger, where = _ledger_key(db), default_store(store)
+    have = _stored(where, ledger)
     load = lru_cache(maxsize=2)(_session_loader(history_db))
-    out_rows, counts, seen = [], {"records": len(records), "priced": 0, "not_priced": 0, "kept": 0}, set()
-    for r in session_order(records):
-        if r.get("position_id") is None:
-            counts["not_priced"] += 1
-            continue
-        pid = str(r["position_id"])
-        if pid in seen:
-            continue
-        seen.add(pid)
-        row = have.get(pid)
-        if _current(row, r) and row["reason"] is None:
-            counts["kept"] += 1
-            continue
-        got = price_one(conn, schema, pid, load)
-        priced = not isinstance(got, str)
-        counts["priced" if priced else "not_priced"] += 1
-        vals = got if priced else {"mae": None, "mfe": None, "n": None, "basis": None}
-        out_rows.append(
-            (
-                ledger,
-                pid,
-                PRICER_VERSION,
-                fingerprint(r),
-                vals["mae"],
-                vals["mfe"],
-                vals["n"],
-                vals["basis"],
-                None if priced else got,
-                now,
-            )
-        )
-    store.parent.mkdir(parents=True, exist_ok=True)
-    # One short transaction at the end, so a page read waits at most that long (sqlite's busy timeout)
-    # and never sees half a run.
-    w = sqlite3.connect(store)
+    no_id = sum(1 for r in records if r.get("position_id") is None)
+    counts = {"records": len(records), "priced": 0, "not_priced": no_id, "kept": 0}
+    w = connect(where, row_factory=None)
     try:
         w.execute(_DDL)
+        batch: list[dict] = []
+        for pid, r in unique_positions(records):
+            row = have.get(pid)
+            if _current(row, r) and row["reason"] is None:
+                counts["kept"] += 1
+                continue
+            got = price_one(conn, schema, pid, load)
+            vals = got if isinstance(got, dict) else {}
+            counts["priced" if vals else "not_priced"] += 1
+            if not vals and _current(row, r) and row["reason"] == got:
+                continue  # the same refusal as stored: nothing to write
+            batch.append(
+                {
+                    "ledger": ledger,
+                    "position_id": pid,
+                    "version": PRICER_VERSION,
+                    "fingerprint": _fingerprint(r),
+                    "mae": vals.get("mae"),
+                    "mfe": vals.get("mfe"),
+                    "n": vals.get("n"),
+                    "basis": vals.get("basis"),
+                    "reason": None if vals else got,
+                    "priced_at": now_iso(),
+                }
+            )
+            if len(batch) >= BATCH:
+                with w:
+                    w.executemany(_INSERT, batch)
+                batch = []
         with w:
-            w.executemany("INSERT OR REPLACE INTO excursions VALUES (?,?,?,?,?,?,?,?,?,?)", out_rows)
+            w.executemany(_INSERT, batch)
     finally:
         w.close()
     return counts
@@ -159,8 +174,6 @@ __all__ = [
     "PRICER_VERSION",
     "STORED_SCHEMAS",
     "default_store",
-    "fingerprint",
-    "ledger_key",
-    "lookup",
     "price_ledger",
+    "pricer_for",
 ]

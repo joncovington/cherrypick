@@ -1874,6 +1874,10 @@ def test_meic_excursions_are_priced_nightly_from_both_its_ledgers_and_only_where
     assert dbs(both) == [paper, str(jobspec.cfgmod.live_db_path(mcfg, "meic"))]
     mcfg["enabled"] = False
     assert "excursions-meic" not in {j.id for j in derive(cfg)[0]}
+    # The schema it prices is one core answers from the store, or the page would never read it.
+    from cherrypick.core.excursions import store
+
+    assert only_paper.argv[only_paper.argv.index("--schema") + 1] in store.STORED_SCHEMAS
 
 
 def test_symbol_events_run_daily_before_the_inventory_and_read_dolt_only_where_it_is_set_up():

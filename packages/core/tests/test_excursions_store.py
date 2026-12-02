@@ -47,8 +47,8 @@ def _price(tmp_path, records, hist, where=None):
 
 
 def _read(tmp_path, records):
-    price, last = store.lookup(tmp_path / "store.db", tmp_path / "meic.db")
-    return excursions.positions(None, "meic_ic", records, price=price), last
+    price, stored = store.pricer_for("meic_ic", tmp_path / "meic.db", tmp_path / "store.db")
+    return excursions.positions(None, "meic_ic", records, price=price), stored["priced_at"]
 
 
 def test_a_priced_condor_reads_from_the_store_as_it_would_be_priced(tmp_path):
