@@ -26,6 +26,10 @@ export interface LiveTodayArm {
   /** The configured live arm (`live.arm`), where the module has one. */
   arm: string | null;
   symbol: string | null;
+  /** The session's arm that has already ended, from the suite's arm journal (`data/live/arm_events.jsonl`):
+   *  when it was armed and when and why it was disarmed. Absent where the loop's read does not consult the
+   *  journal, null when the session has no ended arm. */
+  endedToday?: { armedAt: string | null; endedAt: string; reason: string | null } | null;
 }
 
 /** Today's resolved positions, in the money layout: gross − fees − settlement = net. */
@@ -95,6 +99,9 @@ export interface LiveTodayLoop {
   entriesToday: number;
   /** null when the ledger could not be read. */
   today: LiveTodayMoney | null;
+  /** What the session did beside its money, a line each, where the loop's read says (the ladder: lots
+   *  bought and sold, and the buys a dry-run loop would have rested). Absent elsewhere. */
+  dayLines?: { label: string; value: string }[];
   /** Today by (arm, symbol), one entry per pair that resolved a row today or holds a position; empty
    *  where the loop's ledger names no arm (flies, bwb) or nothing traded. Hidden on the page when empty. */
   pairs: LiveTodayPair[];

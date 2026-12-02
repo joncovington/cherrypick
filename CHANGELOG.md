@@ -13,6 +13,15 @@ beyond the latest release.
 
 ### What's new
 
+- **The ladder's today tab says what happened.** One sentence and four tiles for the session, each
+  fund's price against its previous close and levels with every fill on it, one row per fill (the
+  arms that shared it on one row, with why it filled where it did), each arm's money with the live arm
+  first and no arms added together, and where each arm buys next with chain's anchor explained. A day
+  stepper moves between sessions. Live mode tells the live session the same way: when it was armed, the
+  orders it would have sent and whether the price reached them, live beside paper's twin, and readiness
+  for the next session, where a normal 20:00 self-disarm no longer reads as "not ready". The Live page's
+  ladder card says "Armed today 02:11–20:00" after the session and lists what it bought, sold and would
+  have rested. The figures come from the module's new `cli day`.
 - **Automations › today says what happened.** A sentence and five tiles (entered, closed or settled,
   realized net, settling, the open positions' change today), a chart of the underlying with the day's
   entries and short strikes, a card per automation with its trade in words and its money, the net per

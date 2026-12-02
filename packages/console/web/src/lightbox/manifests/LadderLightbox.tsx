@@ -50,7 +50,7 @@ function LadderFrame({ slide }: { slide: string }) {
   const [mode, setMode] = useMode();
   // `/<module>/arm/<name>`: the arm's own page.
   const armPage = useParams()["name"] ?? null;
-  const { data, isLoading } = useLadder();
+  const { data } = useLadder();
   const status = useLadderStatus();
   const summary = useLadderSummary();
   const equity = useLadderEquity();
@@ -73,7 +73,7 @@ function LadderFrame({ slide }: { slide: string }) {
     {
       id: "summary",
       label: LABEL.summary,
-      render: () => (onLive ? <LadderLiveToday live={live.data} status={liveStatus.data} /> : <LadderToday data={data} status={status.data} loading={isLoading} />),
+      render: () => (onLive ? <LadderLiveToday live={live.data} status={liveStatus.data} /> : <LadderToday data={data} />),
     },
     {
       id: "positions",

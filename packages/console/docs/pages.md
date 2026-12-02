@@ -977,6 +977,33 @@ counted on their own line. Pinned by `server/test/meic-live-gap.test.ts`. The **
 (B10, below) is on no tab now. Its gap is against the same paper arm but over every session live was
 working, so it also counts the entries live missed; each card says which sessions it counts.
 
+**The ladder's `today` tab** tells one session as what happened (`pages/Ladder/LadderDay.tsx` and
+`ladderDayWords.ts` over `GET /api/ladder/day?date=` → `services/ladderDayBridge.ts` → the module's
+`cli day`, `day.py`). A day stepper (two links, `?day=`, the latest session when absent) moves between the
+sessions the ledger holds. Then four sections:
+
+- **What happened?** One sentence for the session, a line under it (how close each fund came to its nearest
+  buy on a quiet day, how far each fell on a buying day, which arms passed at a cap), and four tiles: lots
+  bought and sold, the closest approach or the skips, and whether quotes were read all day (`from 11:52`
+  where a stretch had none). One chart per fund: the mid by five minutes, the previous close, the levels
+  bought at and the nearest next level, every fill, the day's low on a day with none, and the stretches
+  with no quote shaded.
+- **What did it buy and sell?** One row per fill: the arms that bought or sold at the same minute, fund and
+  price share a row, each with its own lot. A buy names its level and where it came from (the previous
+  close, chain's last lot, the session's n-th step); a buy under its level or a sale above its target met a
+  market already through it. Sales carry their net per lot. Levels an arm reached and did not buy (a cap,
+  a half day) and the stretches with no quote are rows too.
+- **What did each arm make?** One row per arm, the live arm (`live.arm`) first: bought, sold, realized net
+  (gross − fees), lots open at the close, their marked change through the session and their unrealized
+  net at the close, as a sale at the closing bid would net. The arms share fills, so no row adds them.
+- **Where would each arm buy next?** Per fund, each arm's level at the session's close, arms at the same
+  level on one line, with why: chain's anchor on its last lot while it holds one, the session's step, or
+  the cap that leaves an arm none.
+
+Every fold, figure and level is the module's; the page words them. A failed read says so and draws no
+day. Pinned by `server/test/ladder-day-bridge.test.ts` (the last test runs the module's own `cli day`) and
+`web/test/ladderDay.test.tsx`.
+
 **The ladder's `performance` tab** opens with **realized and marked, by session**
 (`pages/Ladder/LadderEquityCard.tsx` over `GET /api/ladder/equity` → `services/ladderBridge.ts` →
 `ladder equity`), above the shared performance slide. One panel per arm on one shared scale: realized
@@ -1002,10 +1029,18 @@ cannot be read, whatever the selector says; paper wears `PAPER`. The loop pill f
 live loop's own last tick under Live). Three tabs have a live read, and a card with no data is left out
 rather than drawn empty:
 
-- **today**: a sentence naming the mode; tiles (mode, ready, armed today, halt flag, held submissions,
-  orphans, the masked account, the last tick); the nine gates, each with its reason and what a failure
-  stops (all from `live_loop --status`, bridged and memoised 10 s: the page decides none of them, and a
-  status it cannot read is neither ready nor not ready); the last tick's checks (the positions
+- **today**: a sentence naming the mode, then the session as what happened, with the same day stepper as
+  paper (`GET /api/ladder/live/day?date=` → `cli day --live`): one sentence (armed or not, the buys a
+  dry-run loop would have rested and whether the price reached them, the lots bought and sold), the armed
+  span against the session's hours from the suite's arm journal, and four tiles (net today, the buys it
+  would rest or the orders, the broker's positions against the ledger, and paper's twin arm on the same
+  funds); the session's rows in plain words (the arm, each intent with its terms and the broker's own dry
+  run, each fill, each block, any alert, the disarm); live beside paper's twin; and readiness for the next
+  session, the gates in one line, where an arm record that ended with the loop's normal self-disarm reads
+  as the day ending, not as a failure. Below, for the detail: tiles (mode, ready, armed today, halt flag,
+  held submissions, orphans, the masked account, the last tick); the gates, each with its reason and what
+  a failure stops (all from `live_loop --status`, bridged and memoised 10 s: the page decides none of
+  them, and a status it cannot read is neither ready nor not ready); the last tick's checks (the positions
   cross-check against the ledger, what is stopping a fund's buys, the standing dry-run intents); then the
   decision journal and the orders (working first, then the 50 most recent ended) side by side.
 - **open lots**: the live book's held lots (arm, fund, bought, shares and price, cost, target, age and
@@ -1076,8 +1111,12 @@ tab) with three honest differences: shares have no stop, so its worst case is th
 open; its breaker is a drawdown on the open lots' mark that stops new buys, not a daily-loss limit, so
 the card says "no limit" and the module's own gates sit on its tab; and its live ledger keeps no mark on
 a held lot, so its mark is n/r while it holds one and the suite's open-at-mark total is n/r with it.
-Its card is left out while `modules.ladder.enabled` is off and it holds nothing. `/live/today`
-is this tab now, not an alias for flies. Pinned by `server/test/live-today.test.ts`.
+After the session its arm has ended, the card says so from the suite's arm journal (`endedArm`:
+"Armed today 02:11–20:00", self-disarmed or disarmed, never "Not armed today"), and it lists the lots
+bought and sold and each buy a dry-run loop would have rested (`ladderDayLines`, the journal's `dry_run`
+rows). Its card is left out while `modules.ladder.enabled` is off and it holds nothing. `/live/today`
+is this tab now, not an alias for flies. Pinned by `server/test/live-today.test.ts` and
+`live-today-ladder-day.test.ts`.
 **The hand row** (`readers/liveHand.ts`, `pages/Live/HandToday.tsx`) sits under the loops:
 today's 0DTE trades placed by hand on the names manage leaves to the loops, which no loop manages,
 stops, force-closes or settles. It reads TODAY's manage evaluation's `zero_dte` block

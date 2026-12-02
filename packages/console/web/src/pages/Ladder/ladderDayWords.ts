@@ -1,0 +1,360 @@
+import type { LadderDay, LadderDayFill, LadderDayGap, LadderDayNextBuy, LadderDaySkip, LadderLiveDay } from "@console/shared";
+import { fmtCash } from "../../lib/format";
+import { price } from "./ladderModels";
+
+/**
+ * The words of the ladder's today tab, from the module's own day read (`cli day`). Pure: every fold,
+ * figure and level is the module's; this file joins them into sentences and picks what a row says.
+ * Nothing here adds arms together: they trade the same fills.
+ */
+
+const p2 = (v: number | null | undefined): string => price(v ?? null);
+export { price };
+
+/** A signed money figure, the console's own spelling (`fmtCash`): `+$39.13`, `-$21.90`, `$0.00`. */
+export const signed = (v: number | null | undefined): string => fmtCash(v ?? null);
+
+const plural = (n: number, one: string, many = `${one}s`) => `${String(n)} ${n === 1 ? one : many}`;
+
+/** The loop disarmed itself at the end of its day (`past_disarm_at`, `past_disarm_at_gates_unmet`,
+ *  core's `past_disarm_time`), as opposed to a person or another stop. */
+export const isSelfDisarm = (reason: string | null | undefined): boolean => typeof reason === "string" && reason.startsWith("past_disarm");
+
+/** An arm's drop as the page says it: `7%`. The config's figure, 7% when the read has none. */
+export const dropText = (drop: number | undefined): string => `${String(Math.round((drop ?? 0.07) * 1000) / 10)}%`;
+
+export function longDate(iso: string): string {
+  const d = new Date(`${iso}T12:00:00Z`);
+  return d.toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+/** The gaps every fund shared, merged: one row per stretch, naming the funds it covered. */
+export function sharedGaps(day: LadderDay): { gap: LadderDayGap; funds: string[] }[] {
+  const out = new Map<string, { gap: LadderDayGap; funds: string[] }>();
+  for (const [symbol, f] of Object.entries(day.funds)) {
+    for (const g of f.gaps) {
+      const key = `${g.start}|${g.end}|${g.kind}`;
+      const hit = out.get(key) ?? { gap: g, funds: [] };
+      hit.funds.push(symbol);
+      out.set(key, hit);
+    }
+  }
+  return [...out.values()].sort((a, b) => a.gap.start.localeCompare(b.gap.start));
+}
+
+/** The highest level an arm rests at next for a fund: the one the price meets first. */
+export function nearestLevel(rows: LadderDayNextBuy[] | undefined): LadderDayNextBuy | null {
+  const priced = (rows ?? []).filter((r) => r.price !== null);
+  return priced.length === 0 ? null : priced.reduce((a, b) => ((a.price ?? 0) >= (b.price ?? 0) ? a : b));
+}
+
+export interface Closest {
+  symbol: string;
+  lowAsk: number;
+  lowAt: string | null;
+  level: number;
+  pct: number;
+}
+
+/** Per fund, how far the session's lowest ask stayed above the nearest buy level, closest first. */
+export function closest(day: LadderDay): Closest[] {
+  const out: Closest[] = [];
+  for (const [symbol, f] of Object.entries(day.funds)) {
+    const lvl = nearestLevel(day.next_buys[symbol]);
+    if (f.low_ask === null || lvl?.price == null) continue;
+    out.push({ symbol, lowAsk: f.low_ask, lowAt: f.low_at, level: lvl.price, pct: ((f.low_ask - lvl.price) / f.low_ask) * 100 });
+  }
+  return out.sort((a, b) => a.pct - b.pct);
+}
+
+function lotCount(fills: LadderDayFill[]): number {
+  return fills.reduce((n, f) => n + f.lots.length, 0);
+}
+
+export interface DayTile {
+  k: string;
+  v: string;
+  s: string;
+  tone?: "pos" | "neg" | "warn" | "dim";
+}
+
+export interface DayStory {
+  headline: string;
+  sub: string;
+  tiles: DayTile[];
+}
+
+/** The session in a sentence, a line under it and four tiles. */
+export function paperStory(day: LadderDay): DayStory {
+  const buys = day.fills.filter((f) => f.side === "buy");
+  const sells = day.fills.filter((f) => f.side === "sell");
+  const gaps = sharedGaps(day).filter((g) => g.gap.kind === "no_quotes" || g.gap.kind === "no_ticks");
+  const first = gaps[0];
+  const opening = first !== undefined && first.gap.start === day.hours.start ? first : undefined;
+  const near = closest(day);
+  const ticks = Object.values(day.funds).reduce((n, f) => n + f.ticks, 0);
+  const parts: string[] = [];
+  if (ticks === 0) parts.push("The loop recorded no quote this session.");
+  else if (opening !== undefined) parts.push(`No quotes until ${opening.gap.end}.`);
+  if (buys.length === 0 && sells.length === 0) {
+    if (ticks > 0) parts.push(opening !== undefined ? "After that, no buy level or target was reached." : "A quiet day: no buy level or target was reached. Nothing bought, nothing sold.");
+  } else {
+    const b = buys.length === 0 ? "Nothing bought" : `${plural(lotCount(buys), "lot")} bought on ${plural(buys.length, "fill")}`;
+    const s = sells.length === 0 ? "nothing sold" : `${plural(lotCount(sells), "lot")} sold on ${plural(sells.length, "fill")}`;
+    parts.push(`${b}, ${s}.`);
+  }
+  const headline = parts.join(" ");
+
+  let sub = "";
+  if (buys.length === 0 && near.length > 0) {
+    sub = near.map((c, i) => `${i === 0 ? `${c.symbol} came closest` : c.symbol} at ${c.lowAt ?? "?"}: ${p2(c.lowAsk)} against a buy at ${p2(c.level)}`).join("; ") + ".";
+  } else if (buys.length > 0) {
+    const lows = Object.entries(day.funds)
+      .filter(([, f]) => f.low_ask !== null)
+      .map(([s, f]) => `${s} fell to ${p2(f.low_ask)} at ${f.low_at ?? "?"}`);
+    sub = lows.length > 0 ? `${lows.join("; ")}.` : "";
+  }
+  if (day.skipped.length > 0) {
+    const arms = [...new Set(day.skipped.flatMap((s) => s.arms))];
+    sub += `${sub ? " " : ""}${arms.join(" and ")} passed on levels ${arms.length === 1 ? "it" : "they"} reached, at a cap.`;
+  }
+
+  const tiles: DayTile[] = [
+    { k: "Bought", v: plural(lotCount(buys), "lot"), s: buys.length === 0 ? "no level reached" : `on ${plural(buys.length, "fill")}` },
+    { k: "Sold", v: plural(lotCount(sells), "lot"), s: sells.length === 0 ? "no target reached" : `on ${plural(sells.length, "fill")}` },
+  ];
+  if (day.skipped.length > 0) {
+    tiles.push({ k: "Skipped", v: String(day.skipped.length), s: "levels reached at a cap", tone: "warn" });
+  } else if (near.length > 0 && buys.length === 0) {
+    const c = near[0]!;
+    tiles.push({ k: "Closest to a buy", v: `${c.pct.toFixed(1)}%`, s: `${c.symbol} low ${p2(c.lowAsk)} · buy ${p2(c.level)}` });
+  }
+  const anyGap = gaps.length > 0;
+  const firstAt = Object.values(day.funds).map((f) => f.first_at).filter((x): x is string => x !== null).sort()[0] ?? null;
+  const lastAt = Object.values(day.funds).map((f) => f.last_at).filter((x): x is string => x !== null).sort().pop() ?? null;
+  tiles.push(
+    ticks === 0
+      ? { k: "Quotes", v: "none", s: "nothing recorded", tone: "warn" }
+      : anyGap
+        ? { k: "Quotes", v: opening !== undefined ? `from ${opening.gap.end}` : plural(gaps.length, "gap"), s: gaps.map((g) => `${g.gap.start}–${g.gap.end}`).join(", "), tone: "warn" }
+        : { k: "Quotes", v: "full day", s: `${firstAt ?? "?"}–${lastAt ?? "?"}, none missing`, tone: "pos" },
+  );
+  return { headline, sub, tiles };
+}
+
+/** "32–33 sh" where the lots that shared a fill differ in size. */
+export function sharesText(f: LadderDayFill): string {
+  const s = f.lots.map((l) => l.shares);
+  const lo = Math.min(...s);
+  const hi = Math.max(...s);
+  return lo === hi ? `${String(lo)} sh` : `${String(lo)}–${String(hi)} sh`;
+}
+
+function distinct<T>(xs: T[]): T[] {
+  return [...new Set(xs)];
+}
+
+/** Why a fill is where it is, in a sentence. */
+export function fillWhy(f: LadderDayFill, drops: Record<string, number> = {}): string {
+  if (f.side === "buy") {
+    // The level most of the fill's lots rested at leads; an arm at another is named beside it.
+    const counts = new Map<number, number>();
+    for (const l of f.lots) if (l.level !== undefined) counts.set(l.level, (counts.get(l.level) ?? 0) + 1);
+    const main = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+    const others = f.lots.filter((l) => l.level !== undefined && l.level !== main).map((l) => `${l.arm} ${p2(l.level)}`);
+    const lv = `Level ${p2(main)}${others.length > 0 ? ` (${distinct(others).join(", ")})` : ""}`;
+    if (f.how === "gap") return `${lv}. The fund was already under it, so the buy filled at the ask.`;
+    const lot = f.lots[0];
+    const d = dropText(lot ? drops[lot.arm] : undefined);
+    if (lot?.basis === "last_lot") return `${lv}: ${d} under the last lot bought, ${p2(lot.anchor)}.`;
+    if (lot?.basis === "session_step") return `${lv}: the session's step ${String(lot.step ?? "?")}, ${d} under the step before.`;
+    return `${lv}: ${d} under the previous close${lot?.ref_close != null ? `, ${p2(lot.ref_close)}` : ""}.`;
+  }
+  const targets = distinct(f.lots.map((l) => l.target ?? null).filter((x): x is number => x !== null));
+  const t = `Target ${targets.map(p2).join(" / ") || "—"}`;
+  const bought = distinct(f.lots.map((l) => `${l.bought_session ?? "?"} at ${p2(l.bought_price)}`));
+  const held = distinct(f.lots.map((l) => l.hold_days).filter((d): d is number => d !== null && d !== undefined));
+  const from = `Bought ${bought.join(", ")}${held.length === 1 && held[0]! > 0 ? `, held ${plural(held[0]!, "day")}` : held.length === 1 ? ", the same day" : ""}.`;
+  if (f.how === "gap") return `${t}. The bid was already above it, so the lot sold at the bid. ${from}`;
+  return `${t}, reached. ${from}`;
+}
+
+/** The arms on a fill, a lot each: `session ×2` where one arm sold two lots at once. */
+export function fillArms(f: LadderDayFill): string[] {
+  const n = new Map<string, number>();
+  for (const l of f.lots) n.set(l.arm, (n.get(l.arm) ?? 0) + 1);
+  return [...n.entries()].map(([arm, c]) => (c > 1 ? `${arm} ×${String(c)}` : arm));
+}
+
+/** A sale's net, per lot: one figure when every lot netted the same, else each distinct figure. */
+export function fillNet(f: LadderDayFill): string {
+  if (f.side !== "sell") return "";
+  const nets = distinct(f.lots.map((l) => l.net_pnl ?? null).filter((x): x is number => x !== null));
+  if (nets.length === 0) return "";
+  if (nets.length === 1) return f.lots.length > 1 ? `${signed(nets[0]!)} per lot` : signed(nets[0]!);
+  return nets.map(signed).join(" / ");
+}
+
+const SKIP_WHY: Record<string, (s: LadderDaySkip) => string> = {
+  name_cap_full: (s) => `${s.held ?? "?"} ${s.symbol} lots already held${s.cap !== null ? `, the cap for one fund (${String(s.cap)})` : ", the cap for one fund"}.`,
+  arm_cap_full: (s) => `The arm already held ${s.held ?? "its"} lots across funds, its cap${s.cap !== null ? ` (${String(s.cap)})` : ""}.`,
+  lot_too_small: () => "A lot at this price came to fewer shares than the minimum.",
+  half_day_no_entries: () => "An early close: no new lot all day, by rule. Held lots are still sold.",
+  no_reference_close: () => "No previous close was posted, so there was no level to buy at.",
+};
+
+export function skipWhy(s: LadderDaySkip): string {
+  return (SKIP_WHY[s.reason] ?? (() => s.reason))(s);
+}
+
+export function skipWhat(s: LadderDaySkip): string {
+  if (s.reason === "half_day_no_entries") return `${s.symbol}: no buys today`;
+  if (s.reason === "no_reference_close") return `${s.symbol}: no level`;
+  return `${s.symbol} ${p2(s.level)} reached`;
+}
+
+/** Where an arm buys next, in words, at this session's close. */
+export function nextWhy(r: LadderDayNextBuy, drops: Record<string, number> = {}): string {
+  const d = dropText(drops[r.arms[0] ?? ""]);
+  switch (r.basis) {
+    case "prev_close":
+      return `${d} under the previous close`;
+    case "last_lot":
+      return `chain buys ${d} under its last lot (${p2(r.anchor)}) while it still holds one${r.oldest_open != null ? `; its ${p2(r.oldest_open)} lot from ${r.oldest_open_session ?? "?"} is open` : ""}`;
+    case "session_step":
+      return `the session's step ${String(r.step ?? "?")}: ${d} under the step before`;
+    case "once_done":
+      return "bought its one lot this session";
+    case "name_cap_full":
+      return `${String(r.held)} lots held: the cap${r.cap !== undefined ? ` of ${String(r.cap)}` : ""}, until one sells`;
+    case "arm_cap_full":
+      return "the arm's cap across funds is full";
+    case "no_reference_close":
+      return "no previous close posted";
+  }
+}
+
+// --------------------------------------------------------------------------- live
+export interface LiveRow {
+  time: string;
+  kind: string;
+  tone: "buy" | "sell" | "plain" | "warn";
+  what: string;
+  why: string;
+  end: string;
+}
+
+const BLOCK_WORDS: Record<string, string> = {
+  name_cap_full: "The live limit for one fund is reached, and a resting buy counts as one.",
+  total_cap_full: "The live limit across funds is reached.",
+  group_cap_full: "The correlated group's limit is reached.",
+  dollar_ceiling: "The dollar ceiling on open lots and resting buys is reached.",
+  settled_cash_short: "Not enough settled cash for the buy.",
+  halted: "The halt flag is up: no new buys.",
+  half_day_no_entries: "An early close: no new lot all day.",
+  drawdown_breaker: "The drawdown breaker is tripped: no new buys.",
+  lot_too_small: "A lot at this price is under the minimum shares.",
+};
+
+const SKIP_BLOCKS = new Set(["after_disarm_at", "before_session_start", "outside_hours"]);
+
+/** The live session as rows, in time order: the arm, each intent or fill, each block, the disarm. */
+export function liveRows(day: LadderLiveDay): LiveRow[] {
+  const rows: LiveRow[] = [];
+  const a = day.armed;
+  if (a.armed_at !== null) {
+    rows.push({ time: a.armed_at, kind: "ARMED", tone: "buy", what: `Armed for ${longDate(day.date)}`, why: day.dry_run ? "Dry-run, so no order can be sent." : "Live: with every gate held, orders go to the broker.", end: "" });
+  }
+  for (const it of day.intents) {
+    const verb = it.kind === "place" ? "WOULD REST" : "WOULD CANCEL";
+    const low = day.paper_lows[it.symbol];
+    let end = "";
+    if (it.side === "buy" && it.kind === "place" && it.limit !== null && low?.low_ask != null) {
+      end = low.low_ask <= it.limit ? `reached · low ask ${p2(low.low_ask)} at ${low.low_at ?? "?"}` : `not reached · low ask ${p2(low.low_ask)} at ${low.low_at ?? "?"}`;
+    }
+    const tif = it.tif === "Ext" ? "extended hours, day" : it.tif === "GTC Ext" ? "good till cancelled, extended hours" : (it.tif ?? "");
+    const checked = it.validated === true ? " The broker's own dry run accepted the order." : it.validated === false ? " The broker's dry run refused it." : "";
+    rows.push({
+      time: it.from ?? "",
+      kind: verb,
+      tone: "plain",
+      what: `${it.side === "buy" ? "Buy" : "Sell"} ${it.shares ?? "?"} ${it.symbol} at ${p2(it.limit)}${tif ? ` · ${tif}` : ""}`,
+      why: `${it.why ? `${it.why.charAt(0).toUpperCase()}${it.why.slice(1)}.` : ""}${checked}`.trim(),
+      end,
+    });
+  }
+  for (const f of day.fills) {
+    rows.push({ time: f.time ?? "", kind: f.side === "buy" ? "BOUGHT" : "SOLD", tone: f.side === "buy" ? "buy" : "sell", what: `${f.symbol} ${sharesText(f)} at ${p2(f.price)}`, why: fillWhy(f), end: fillNet(f) });
+  }
+  for (const b of day.blocked) {
+    if (SKIP_BLOCKS.has(b.reason)) continue;
+    rows.push({ time: b.from && b.to && b.from !== b.to ? `${b.from}–${b.to}` : (b.from ?? ""), kind: "SKIP", tone: "plain", what: b.reason === "name_cap_full" ? `A second ${b.symbol} buy` : `${b.symbol === "-" ? "New buys" : b.symbol}`, why: BLOCK_WORDS[b.reason] ?? b.reason, end: "" });
+  }
+  for (const x of day.alerts) {
+    rows.push({ time: x.from ?? "", kind: x.mode === "refused" ? "REFUSED" : "ALERT", tone: "warn", what: x.symbol === "-" ? "The loop" : x.symbol, why: x.reason, end: "" });
+  }
+  if (a.disarmed_at !== null) {
+    const normal = isSelfDisarm(a.disarm_reason);
+    rows.push({
+      time: a.disarmed_at,
+      kind: "DISARMED",
+      tone: "plain",
+      what: normal ? "Self-disarmed at the end of the day" : "Disarmed",
+      why: normal ? "Resting buys end with the day; held lots keep their sells." : `By ${a.disarmed_by ?? "?"}${a.disarm_reason ? ` (${a.disarm_reason})` : ""}.`,
+      end: `${plural(day.net.open_at_close, "lot")} open`,
+    });
+  }
+  return rows.sort((x, y) => x.time.localeCompare(y.time));
+}
+
+/**
+ * Paper's twin arm beside the live book. A dry-run book fills nothing, so there the comparison is the
+ * buys live would have rested and reached against the lots paper bought; live compares lots.
+ */
+function againstPaper(day: LadderLiveDay, reached: number): DayTile {
+  const twin = day.paper_twin;
+  const s = `paper's ${twin.arm}: ${plural(twin.bought, "lot")} bought, ${plural(twin.sold, "lot")} sold`;
+  const same = day.dry_run ? twin.bought === reached : twin.bought === day.net.bought && twin.sold === day.net.sold;
+  return { k: "Against paper", v: same ? "same" : "differs", s, tone: same ? "pos" : "warn" };
+}
+
+export function liveStory(day: LadderLiveDay): DayStory {
+  const a = day.armed;
+  const placing = day.intents.filter((i) => i.kind === "place" && i.side === "buy");
+  const reached = placing.filter((i) => {
+    const low = day.paper_lows[i.symbol];
+    return i.limit !== null && low?.low_ask != null && low.low_ask <= i.limit;
+  });
+  const parts: string[] = [];
+  if (a.armed_at === null) parts.push("Not armed this session.");
+  else parts.push(`Armed ${a.disarmed_at !== null ? `${a.armed_at}–${a.disarmed_at}` : `from ${a.armed_at}`}${day.dry_run ? " in dry-run" : ""}.`);
+  if (day.fills.length > 0) {
+    parts.push(`${plural(day.net.bought, "lot")} bought and ${plural(day.net.sold, "lot")} sold.`);
+  } else if (placing.length > 0) {
+    const list = placing.map((i) => `${i.shares ?? "?"} ${i.symbol} at ${p2(i.limit)}`).join(", ");
+    parts.push(`It would have rested ${plural(placing.length, "buy")}, ${list}, and the price ${reached.length > 0 ? "reached it" : "never came near it"}.`);
+    if (day.dry_run) parts.push("No orders sent, no fills.");
+  } else if (a.armed_at !== null) {
+    parts.push("It planned no order.");
+  }
+  const pos = day.checks?.positions;
+  const mismatch = Object.values(pos?.funds ?? {}).filter((f) => f.status !== "match");
+  const twin = day.paper_twin;
+  const tiles: DayTile[] = [
+    { k: "Net today", v: signed(day.net.net_pnl), s: day.net.sold === 0 ? (day.net.bought === 0 ? "no fills" : `${plural(day.net.bought, "lot")} bought, none sold`) : `gross ${signed(day.net.gross_pnl)} − fees ${p2(day.net.fees)}`, tone: day.net.net_pnl > 0 ? "pos" : day.net.net_pnl < 0 ? "neg" : "dim" },
+    {
+      k: day.dry_run ? "Would rest" : "Orders",
+      v: day.dry_run ? plural(placing.length, "buy") : plural(day.orders.length, "order"),
+      s: placing[0] ? `${placing[0].symbol} ${p2(placing[0].limit)}${day.paper_lows[placing[0].symbol]?.low_ask != null ? ` · low ask ${p2(day.paper_lows[placing[0].symbol]!.low_ask)}` : ""}` : "none planned",
+    },
+    pos === undefined
+      ? { k: "Broker checks", v: "—", s: "no check recorded this session", tone: "dim" }
+      : pos.readable === false
+        ? { k: "Broker checks", v: "not read", s: "the broker's positions could not be read", tone: "warn" }
+        : mismatch.length > 0
+          ? { k: "Broker checks", v: "mismatch", s: mismatch.map((f) => `ledger ${String(f.ledger)} · broker ${String(f.broker)}`).join("; "), tone: "neg" }
+          : { k: "Broker checks", v: "all clear", s: Object.entries(pos.funds ?? {}).map(([s, f]) => `${s} shares match (${String(f.ledger)} = ${String(f.broker)})`).join(" · ") || "shares match", tone: "pos" },
+    againstPaper(day, reached.length),
+  ];
+  return { headline: parts.join(" "), sub: "", tiles };
+}

@@ -97,6 +97,14 @@ describe("the strip's model", () => {
     expect(stripModel(meic, sw("meic"), attempt(), false)).toMatchObject({ state: "pending", on: true, title: "Arming…" });
     expect(stripModel(meic, sw("meic"), attempt({ state: "failed", finishedAt: "2026-11-24T15:31:00Z" }), false)).toMatchObject({ state: "unarmed", on: false });
   });
+  it("a session whose arm already ended says it was armed, and when, never Not armed today", () => {
+    const ended = loop("ladder", { arm: { ...meic.arm, arm: "session", symbol: "TQQQ", endedToday: { armedAt: "02:11", endedAt: "20:00", reason: "past_disarm_at" } } });
+    const m = stripModel(ended, sw("ladder"), null, false);
+    expect(m).toMatchObject({ state: "unarmed", on: false, title: "Armed today 02:11–20:00" });
+    expect(m.sub).toBe("TQQQ · arm session · self-disarmed at 20:00. Arm again for the next session.");
+    const byHand = loop("ladder", { arm: { ...ended.arm, endedToday: { armedAt: "02:11", endedAt: "11:00", reason: null } } });
+    expect(stripModel(byHand, sw("ladder"), null, false).sub).toContain("disarmed at 11:00");
+  });
   it("a halt locks arming, with the words", () => {
     expect(stripModel(meic, sw("meic"), null, true)).toMatchObject({ state: "locked", on: false, lockedReason: HALT_LOCK });
     expect(HALT_LOCK).toBe("Clear the halt first. Arming never undoes a halt.");

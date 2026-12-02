@@ -67,6 +67,15 @@ a mirror with a test against the module itself. These are the current ones.
   `server/test/ladder-live-bridge.test.ts` pins the shape and, last, runs the module's own `--status`
   (this checkout's source, an empty home), skipping visibly when Python cannot. It is the only file
   that names `ladder.live_loop` and its only verb is `--status` (`ladder-live-no-write.test.ts`).
+- **The ladder's day is bridged** (`services/ladderDayBridge.ts`, memoised 20 s per date): `cli day
+  [--date] [--live]` (`day.py`) gives one session as what happened, passed through in the module's own
+  snake_case inside a `BridgedResult`: the fills folded across the arms that shared them, each arm's
+  realized money and its marks at the close (`rules.money`), the skips at a cap, the quote gaps and the
+  next levels at the close (`rules.buy_level`, `paper_loop.chain_anchor`); live adds the session's arm and
+  disarm from the arm journal, the dry-run intents and paper's twin arm. A date that is not `YYYY-MM-DD`
+  is refused before a process starts. `server/test/ladder-day-bridge.test.ts` pins the argv and the folds
+  and, last, runs the module's own `cli day` (this checkout's source, an empty home), skipping visibly when
+  Python cannot.
 - **Flies evidence** (`services/fliesEvidenceBridge.ts`, memoised 2 min): `run.py live-gap`
   (live vs paper paired per session, split at the `completion_rule` break; each unmatched entry
   carries the other book's reason and category, each pair its largest gap, and a "why the books

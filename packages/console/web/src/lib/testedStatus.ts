@@ -45,7 +45,7 @@ export const TESTED_STATUS: Readonly<Record<string, TestedStatus>> = {
   },
   ladder: {
     words:
-      "Not a tested edge: on daily bars (item 26) and on minute bars (item 95) every arm failed against random entry. Only the decay target's fix for long holds passed (item 27). Paper watches it trade at real quotes.",
+      "Not a tested edge: on daily bars and on minute bars every arm failed against random entry. Only the decay target's fix for long holds passed. Paper watches it trade at real quotes.",
     source: "packages/ladder/CLAUDE.md",
   },
   automations: {
