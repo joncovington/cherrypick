@@ -11,7 +11,6 @@ import re
 from pathlib import Path
 
 from cherrypick.core import home as _home
-from conftest import IMPORT_TIME_PATHS
 
 from cherrypick.notify import notifier
 from cherrypick.orchestrator import config as cfgmod
@@ -49,7 +48,7 @@ def test_config_state_and_logs_are_the_test_s(isolated_state):
         assert not _under(path, _REAL_HOME), path
 
 
-def test_every_import_time_path_is_moved_for_each_test():
+def test_every_import_time_path_is_moved_for_each_test(import_time_paths):
     # A module constant built from STATE_DIR or LOGS_DIR (or config's state_file / log_file) at import
     # keeps the real folder however the fixture moves config's, so each must be in conftest's list,
     # which moves it too. Unindented assignments only: inside a function the path is resolved late.
@@ -65,14 +64,14 @@ def test_every_import_time_path_is_moved_for_each_test():
             continue  # where the folders themselves are defined
         module = ".".join(("cherrypick", *path.relative_to(_SRC).with_suffix("").parts))
         found |= {(module, name) for name in built.findall(path.read_text(encoding="utf-8"))}
-    listed = {(module, name) for module, name, _ in IMPORT_TIME_PATHS}
+    listed = {(module, name) for module, name, _ in import_time_paths}
     assert found == listed
 
 
-def test_the_import_time_paths_are_in_the_test_s_folders(isolated_state):
+def test_the_import_time_paths_are_in_the_test_s_folders(isolated_state, import_time_paths):
     import importlib
 
-    for module, name, _ in IMPORT_TIME_PATHS:
+    for module, name, _ in import_time_paths:
         path = getattr(importlib.import_module(module), name)
         assert not _under(path, _REAL_HOME), (module, name, path)
 

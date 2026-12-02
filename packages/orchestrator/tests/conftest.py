@@ -144,3 +144,10 @@ IMPORT_TIME_PATHS = (
     ("cherrypick.orchestrator.trade_notifier", "_STATE", "state"),
     ("cherrypick.orchestrator.trade_notifier", "_LOCK", "state"),
 )
+
+
+@pytest.fixture
+def import_time_paths():
+    """`IMPORT_TIME_PATHS`, for a test: a fixture rather than `from conftest import`, since every
+    package has a conftest and a session that collects several holds only one under that name."""
+    return IMPORT_TIME_PATHS
