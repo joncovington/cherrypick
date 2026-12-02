@@ -15,8 +15,8 @@ import { useFeatures } from "../../lib/useFeatures";
 import { isModuleVisible } from "../../lib/visibility";
 
 /**
- * Compare's calendar tab: every arm's settled net per session, as a month grid with a weekly total
- * (packages/core/docs/module-map.md). The nets are core.metrics' own per-session series, the
+ * Compare's calendar tab: every registry arm's settled net per session, as a month grid with a
+ * weekly total (packages/core/docs/module-map.md). The nets are core.metrics' own per-session series, the
  * one each performance tab reads, over the suite window; this file only adds them up for display.
  *
  * A day drills to the arms that traded it, and an arm to its trades (`core.metrics trades`, the same
@@ -479,7 +479,11 @@ export function CalendarView({
 }) {
   const [picked, setPicked] = useState<string | null>(null);
   const shown = data.days.filter((d) => visible(d.module));
-  const rows = shown.filter((d) => (module === null || d.module === module) && (arm === null || d.tag === arm));
+  // A history arm (#1579) counts only when it is the arm picked: never pooled into a total, and the
+  // days it leaves out are said, so the totals are not read as the whole suite.
+  const inModule = shown.filter((d) => module === null || d.module === module);
+  const rows = inModule.filter((d) => (arm === null ? !d.history : d.tag === arm));
+  const leftOut = arm === null ? inModule.filter((d) => d.history).length : 0;
   const totals = totalsBySession(rows);
   const months = [...new Set(rows.map((d) => d.session.slice(0, 7)))].sort().reverse();
   const failures = data.failures.filter((f) => visible(f.module));
@@ -499,6 +503,11 @@ export function CalendarView({
       ) : (
         months.map((m) => <MonthGrid key={m} month={m} totals={totals} picked={picked} onPick={setPicked} />)
       )}
+      {leftOut > 0 && (
+        <p className="muted" style={{ fontSize: 12 }}>
+          {leftOut} {leftOut === 1 ? "session" : "sessions"} of history arms left out of these totals; pick a module and the arm to see one
+        </p>
+      )}
       {picked !== null && pickedTotal !== undefined && (
         <DayDetail key={picked} session={picked} total={pickedTotal} mode={data.mode} />
       )}
@@ -513,7 +522,8 @@ const CALENDAR_HELP: CardHelpContent = {
       <p>
         Every arm's settled net per session, as a month grid with a weekly total, from the per-session series each performance tab reads
         (core.metrics). Click a day for the arms that traded it, and an arm for its trades. A day nothing traded is blank, never $0.00.
-        Paper or live follows the page's mode.
+        Paper or live follows the page's mode. An arm its module's config no longer holds is history: it is left out of the totals and
+        shows only when you pick it in the arm filter.
       </p>
     </HelpSection>
   ),

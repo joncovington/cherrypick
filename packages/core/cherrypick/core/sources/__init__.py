@@ -116,6 +116,9 @@ FULL_SET = ("SPX", "QQQ", "XSP", "SPY", "IWM", "GLD", "TLT")
 #: The full set's near stores hold every listed expiry 1 to 7 days out (backtest `fullset.NEAR_DAYS`,
 #: pinned by a backtest test).
 NEAR_EVERY = (1, 7)
+#: The full set's middle stores that also hold every listed expiry from 8 days out to the plan's
+#: `mid_daily_days` (backtest `fullset`, pinned by a backtest test). Checked on the stored sessions.
+MID_EVERY = {"SPX": (8, 28)}
 
 SOURCES: tuple[Source, ...] = (
     Source(
@@ -365,8 +368,10 @@ SOURCES: tuple[Source, ...] = (
                 "mid",
                 "5m",
                 ("weekly", "monthly"),
-                "monthlies 8-90 days out and weeklies to 45, at five minutes",
-                None,
+                "monthlies 8-90 days out and weeklies to 45"
+                + (f", every expiry to {MID_EVERY[sym][1]}" if sym in MID_EVERY else "")
+                + ", at five minutes",
+                MID_EVERY.get(sym),
             ),
         )
     ),
