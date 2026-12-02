@@ -42,9 +42,9 @@ export function armsByModule(days: PnlDay[], visible: (m: string) => boolean): M
   return new Map([...out.entries()].sort(([a], [b]) => a.localeCompare(b)));
 }
 
-/** `control` if the module runs one, else its first arm that is not history. */
+/** `control` if the module runs one, else its first arm that is neither history nor an experiment's (`<arm>@<experiment>`). */
 export function defaultArm({ tags, history }: ModuleArms): string | null {
-  const current = tags.filter((t) => !history.has(t));
+  const current = tags.filter((t) => !history.has(t) && !t.includes("@"));
   return current.includes("control") ? "control" : (current[0] ?? null);
 }
 

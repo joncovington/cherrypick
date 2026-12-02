@@ -87,3 +87,16 @@ describe.skipIf(!available)("registryArms agrees with core.registry.module_arms"
     });
   }
 });
+
+describe("registryArms reads MEIC's own risk file, never the example it falls back to", () => {
+  it("names nothing history while the home file is missing", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "registry-arms-meic-"));
+    const example = path.join(dir, "config.risk.example.json");
+    fs.writeFileSync(example, JSON.stringify({ books: { control: {} } }));
+    const own = path.join(dir, "meic.risk.json");
+    const config = { paths: { meicRiskConfig: own, meicRiskConfigFallback: example } } as unknown as ConsoleConfig;
+    expect(registryArms(config, "meic")).toBeNull();
+    fs.writeFileSync(own, JSON.stringify({ books: { control: {}, "pm-200": {} } }));
+    expect(sorted(registryArms(config, "meic"))).toEqual(["control", "pm-200"]);
+  });
+});

@@ -53,10 +53,13 @@ export function armsIn(module: string, doc: unknown): Set<string> | null {
   return module === "calendars" ? new Set([...names, ...names.map((b) => `friday:${b}`)]) : new Set(names);
 }
 
-/** The arms `module`'s config names now, or null (fail open) when it is missing or unreadable. */
+/** The arms `module`'s config names now, or null (fail open) when it is missing or unreadable.
+ *  MEIC's is its own risk file alone, as in `core.registry.registry_path`: the shipped control-only
+ *  example MEIC falls back to would make every other arm history while the home file is lost. */
 export function registryArms(config: ConsoleConfig, module: string): Set<string> | null {
   try {
-    return armsIn(module, readJson(registryFile(config, module)));
+    const file = module === "meic" ? config.paths.meicRiskConfig : registryFile(config, module);
+    return armsIn(module, readJson(file));
   } catch {
     return null; // no config dir to resolve the file in
   }

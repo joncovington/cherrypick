@@ -417,6 +417,7 @@ function useCalendarFilter(data: PnlCalendarResult | undefined, visible: (module
   const shown = data === undefined ? [] : data.days.filter((d) => visible(d.module));
   const modules = [...new Set(shown.map((d) => d.module))].sort();
   const arms = module === null ? [] : [...new Set(shown.filter((d) => d.module === module).map((d) => d.tag))].sort();
+  const history = new Set(shown.filter((d) => d.module === module && d.history).map((d) => d.tag));
   const changed = (module !== null ? 1 : 0) + (arm !== null ? 1 : 0);
   const panel = useFilterPanel({
     parts: [module ?? "every module", ...(module !== null ? [arm ?? "every arm"] : [])],
@@ -452,7 +453,7 @@ function useCalendarFilter(data: PnlCalendarResult | undefined, visible: (module
               <option value="">every arm</option>
               {arms.map((a) => (
                 <option key={a} value={a}>
-                  {a}
+                  {history.has(a) ? `${a} (history)` : a}
                 </option>
               ))}
             </select>

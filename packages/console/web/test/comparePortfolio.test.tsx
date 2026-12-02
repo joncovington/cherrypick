@@ -21,6 +21,8 @@ describe("the arm picker", () => {
     expect(defaultArm({ tags: ["control"], history: new Set(["control"]) })).toBeNull();
     // Where the config cannot say, nothing is history and the first arm is the default.
     expect(defaultArm({ tags: ["advised:x", "b"], history: new Set() })).toBe("advised:x");
+    // An experiment's run of an arm is never the default either.
+    expect(defaultArm({ tags: ["a@exp", "b"], history: new Set() })).toBe("b");
   });
 
   it("offers each Builder automation's newest run and every study arm, labelled as backtests", () => {
