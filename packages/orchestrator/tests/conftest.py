@@ -67,6 +67,24 @@ def register_rows(isolated_register):
 
 
 @pytest.fixture(autouse=True)
+def isolated_home(request, tmp_path):
+    """Each test's own empty cherrypick home, for every path resolved through `core.home` at call time.
+
+    Held on its own MonkeyPatch, not the test's `monkeypatch`: a test that calls `monkeypatch.undo()`
+    to drop one of its patches would otherwise drop this one too. (`undo()` still drops every other
+    fixture's patches, the fake job table and spawner included, so a test must not call it; see
+    `test_no_test_calls_monkeypatch_undo`.) `@pytest.mark.real_state` opts out with the rest."""
+    if request.node.get_closest_marker("real_state"):
+        yield None
+        return
+    home = tmp_path / "cherrypick-home"
+    mp = pytest.MonkeyPatch()
+    mp.setenv("CHERRYPICK_HOME", str(home))
+    yield home
+    mp.undo()
+
+
+@pytest.fixture(autouse=True)
 def isolated_state(request, tmp_path, monkeypatch):
     """Point every test's state writes at a temp dir instead of the developer's `~/.cherrypick/state`.
 

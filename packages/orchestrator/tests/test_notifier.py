@@ -46,7 +46,7 @@ def fake_keyring(monkeypatch):
 @pytest.fixture
 def temp_floor(tmp_path, monkeypatch):
     log_path = tmp_path / "notify.log"
-    monkeypatch.setattr(notifier_mod, "_LOG", log_path)
+    monkeypatch.setattr(notifier_mod, "log_path", lambda: log_path)
     return log_path
 
 
