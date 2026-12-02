@@ -141,7 +141,7 @@ it has passed.
 
 ## The research queue
 
-A long study can mean hours of data fetching. The research queue runs such tasks in two lanes, one at a time in each (fetches on the vendor's one session, and scripts beside them), from rows
+A long study can mean hours of data fetching. The research queue runs such tasks in two lanes (fetches one at a time on the vendor's one session, and scripts two at a time beside them), from rows
 in a table, so a task does not die with your terminal and never collides with the nightly fetch. The
 supervisor's two queue jobs each take their lane's next ready row every minute.
 

@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### What's new
 
+- **The research queue runs two scripts at once.** The local lane now has two slots
+  (`research_queue.local_slots`, each its own job: `research-queue-local` and
+  `research-queue-local-2`), so a day-long study no longer holds up a Builder run or a smoke. Two
+  jobs never start the same row, and a row waits while another that writes the same output runs.
+  Fetches still run one at a time on the vendor's one session.
 - **One excursions read for every module.** The performance tab's MAE/MFE card and its worst open
   loss against net now read core's own pricer (`core.excursions list`) over the same window as the
   rest of the tab. Weeklyput, automations, bwb and flies gain the card; earnings, calendars, pmcc

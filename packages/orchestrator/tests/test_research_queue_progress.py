@@ -78,3 +78,20 @@ def test_queue_list_reads_progress_files_and_shows_hand_started_runs(db, monkeyp
     assert row["progress"]["phases"][0]["done"] == 1 and "sessions 1/4 days" in row["progress"]["line"]
     assert [v["job"] for v in out["by_hand"]] == ["backtest-run-meic"]
     assert out["by_hand"][0]["file"] == f"backtest-run-meic-{os.getpid()}"
+
+
+def test_queue_list_says_a_row_waits_for_the_running_one_that_writes_its_output(db, monkeypatch, capsys):
+    from cherrypick import cli
+
+    rq.add("item19", "script", {}, step="study", path=db)
+    rq.add("item19", "script", {}, step="rerun", path=db)
+    rq.add("item20", "script", {}, step="study", path=db)
+    with rq.connect(db) as conn:
+        conn.execute("UPDATE tasks SET output = 'research/item19.json' WHERE study = 'item19'")
+        conn.execute("UPDATE tasks SET status = 'running', pid = ? WHERE step = 'study' AND study = 'item19'",
+                     (os.getpid(),))  # fmt: skip
+    cli.cmd_queue_list({}, SimpleNamespace(study=None))
+    out = json.loads(capsys.readouterr().out)
+    waits = {t["name"]: t.get("waits") for t in out["tasks"]}
+    assert waits["item19/rerun"] == "waits for item19/study, which writes the same output"
+    assert waits["item20/study"] == "ready"

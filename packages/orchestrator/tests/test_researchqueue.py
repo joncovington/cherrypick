@@ -9,6 +9,7 @@ notification are injected; no real process runs.
 from __future__ import annotations
 
 import json
+import os
 from datetime import date, datetime
 from pathlib import Path
 
@@ -802,16 +803,21 @@ def _lane_db(files, tmp_path, monkeypatch):
     return db
 
 
-def _lane_run(db, lane):
+def _lane_run(db, lane, cfg=None, on_spawn=None):
     spawned = []
 
     def spawn(argv, **kw):
         spawned.append(argv)
+        if on_spawn is not None:
+            on_spawn()
         return _Proc(0, '{"complete": 1}')
 
-    out = rq.run_next(path=db, now=lambda: _at("2026-10-24T20:00"), is_trading_day=_weekday, spawn=spawn,
+    out = rq.run_next(cfg, path=db, now=lambda: _at("2026-10-24T20:00"), is_trading_day=_weekday, spawn=spawn,
                       notify=lambda *a: None, licence=lambda: None, lane=lane)  # fmt: skip
     return out, spawned
+
+
+ONE_SLOT = {"research_queue": {"local_slots": 1}}
 
 
 def test_a_study_running_in_the_local_lane_does_not_hold_up_a_fetch(files, tmp_path, monkeypatch):
@@ -821,11 +827,113 @@ def test_a_study_running_in_the_local_lane_does_not_hold_up_a_fetch(files, tmp_p
     monkeypatch.setattr(rq, "pid_alive", lambda pid: True)
     out, spawned = _lane_run(db, "vendor")
     assert out["ran"] == 2 and "fetch-chains" in spawned[0]
-    # The local lane is busy with the study: its plan waits; without a lane, nothing starts at all.
-    out, spawned = _lane_run(db, "local")
-    assert out["ran"] is None and "local lane" in out["why"] and spawned == []
+    # With one local slot the lane is busy with the study: its plan waits; without a lane, nothing
+    # starts at all.
+    out, spawned = _lane_run(db, "local", ONE_SLOT)
+    assert out["ran"] is None and out["why"] == "a task is running in the local lane" and spawned == []
     out, _ = _lane_run(db, None)
     assert out["ran"] is None and out["why"] == "a task is running"
+
+
+def test_a_second_local_slot_starts_a_row_beside_the_running_one(files, tmp_path, monkeypatch):
+    db = _lane_db(files, tmp_path, monkeypatch)
+    with rq.connect(db) as conn:
+        conn.execute("UPDATE tasks SET status = 'running', pid = 4242 WHERE id = 1")
+    monkeypatch.setattr(rq, "pid_alive", lambda pid: True)
+    assert rq.slots(None, "local") == 2 and rq.slots(None, "vendor") == 1 and rq.slots(None, None) == 1
+    out, spawned = _lane_run(db, "local")
+    assert out["ran"] == 3 and spawned[0][-1].endswith("study.py")
+    # Both slots are taken now (row 3 is done in the stub, so mark it running again): nothing more starts.
+    with rq.connect(db) as conn:
+        conn.execute("UPDATE tasks SET status = 'running', pid = 4343 WHERE id = 3")
+    out, spawned = _lane_run(db, "local")
+    assert out["ran"] is None and out["why"] == "2 tasks are running in the local lane" and spawned == []
+
+
+def test_the_pick_holds_the_queue_locked_until_its_row_is_running(files, tmp_path, monkeypatch):
+    """Two local jobs tick together: while one picks and starts a row, the other cannot take the lock
+    it needs to pick, so they never start the same row."""
+    import sqlite3
+
+    db = _lane_db(files, tmp_path, monkeypatch)
+    seen = []
+
+    def other_job():
+        other = sqlite3.connect(db, timeout=0)
+        try:
+            other.execute("BEGIN IMMEDIATE")
+            seen.append("took the lock")
+        except sqlite3.OperationalError as exc:
+            seen.append(str(exc))
+        finally:
+            other.close()
+
+    out, _ = _lane_run(db, "local", on_spawn=other_job)
+    assert out["ran"] == 1 and seen == ["database is locked"]
+
+
+def test_recover_leaves_a_row_another_job_restarted_since_it_read(files, tmp_path, monkeypatch):
+    """Two local jobs tick after a restart and both see row 1 orphaned: one re-queues and starts it,
+    and the other's stale re-queue must not undo that (it would start the row a second time)."""
+    db = _lane_db(files, tmp_path, monkeypatch)
+    with rq.connect(db) as conn:
+        conn.execute("UPDATE tasks SET status = 'running', pid = 111 WHERE id = 1")
+
+    def dead_and_restarted_meanwhile(pid):
+        with rq.connect(db) as other:  # the other job: re-queued it, picked it, started it as pid 222
+            other.execute("UPDATE tasks SET pid = 222 WHERE id = 1")
+        return False
+
+    monkeypatch.setattr(rq, "pid_alive", dead_and_restarted_meanwhile)
+    conn = rq.connect(db)
+    with conn:
+        assert rq.recover(conn) == []
+    conn.close()
+    row = next(r for r in rq.rows(db) if r["id"] == 1)
+    assert row["status"] == "running" and row["pid"] == 222
+
+
+def test_a_job_that_cannot_take_the_lock_waits_for_the_next_tick(files, tmp_path, monkeypatch):
+    import sqlite3
+
+    db = _lane_db(files, tmp_path, monkeypatch)
+    holder = sqlite3.connect(db)
+    holder.execute("BEGIN IMMEDIATE")  # the other slot's job, mid-pick
+    try:
+        monkeypatch.setattr(
+            rq.sqlite3, "connect", lambda *a, **k: sqlite3.Connection(*a, **{**k, "timeout": 0})
+        )
+        out, spawned = _lane_run(db, "local")
+    finally:
+        holder.rollback()
+        holder.close()
+    assert out["ran"] is None and "the queue is busy" in out["why"] and spawned == []
+
+
+def test_one_output_spelt_two_ways_is_still_one_output(tmp_path):
+    p = tmp_path / "out.json"
+    running = [{"id": 1, "study": "a", "step": "study", "output": str(p)}]
+    assert (
+        rq.output_wait({"id": 2, "output": str(tmp_path / "x" / ".." / "out.json")}, running)
+        == "waits for a/study, which writes the same output"
+    )
+    assert rq.output_wait({"id": 2, "output": str(tmp_path / "other.json")}, running) is None
+    # Case names one file only where the filesystem folds it (Windows, the supervisor's host).
+    upper = rq.output_wait({"id": 2, "output": str(p).upper()}, running)
+    assert (upper is not None) == (os.name == "nt")
+
+
+def test_two_rows_that_write_one_output_never_run_at_once(files, tmp_path, monkeypatch):
+    db = _lane_db(files, tmp_path, monkeypatch)
+    with rq.connect(db) as conn:
+        conn.execute("UPDATE tasks SET output = 'research/out.json' WHERE id IN (1, 3)")
+        conn.execute("UPDATE tasks SET status = 'running', pid = 4242 WHERE id = 1")
+    monkeypatch.setattr(rq, "pid_alive", lambda pid: True)
+    out, spawned = _lane_run(db, "local")
+    assert out["ran"] is None and spawned == []
+    assert out["waiting"][3] == "waits for item90/study, which writes the same output"
+    running = [r for r in rq.rows(db) if r["status"] == "running"]
+    assert rq.output_wait({"id": 9, "output": "research/other.json"}, running) is None
 
 
 def test_each_lane_takes_only_its_own_rows(files, tmp_path, monkeypatch):

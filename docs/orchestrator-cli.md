@@ -118,7 +118,7 @@ without a running supervisor.
 
 ## The research queue (`orchestrator/researchqueue.py`)
 
-Long research tasks are rows that the supervisor runs one at a time in each of two lanes (`research-queue-vendor` for fetches, `research-queue-local` for scripts), so a
+Long research tasks are rows that the supervisor runs in two lanes: fetches one at a time (`research-queue-vendor`), scripts `research_queue.local_slots` at a time (2: `research-queue-local` and `research-queue-local-2`), so a
 many-hour fetch survives the session that queued it. A row is named `study/step` (lowercase slugs;
 the study is its category, one live row per name) and runs only an allow-listed kind. A ThetaData
 task waits for a free vendor session and keeps clear of the nightly `backtest-fetch` window, stopping
