@@ -1041,26 +1041,45 @@ _SMOKE_SYMBOL_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 
 
 def live_smoke_job(block: Any, pythonw: str, cwd: str) -> JobSpec:
-    """The `meic-live-smoke` job from `modules.meic.paper.live_smoke`. Raises ValueError on a bad block,
-    which the supervisor records as a failed derivation and the watchdog reports."""
+    """The `meic-live-smoke` job from `modules.meic.paper.live_smoke`. Raises ValueError on a bad block
+    that is switched on, which the supervisor records as a failed derivation and the watchdog reports.
+    A block switched off is listed off without its other values being judged."""
     where = "modules.meic.paper.live_smoke"
     if not isinstance(block, dict):
         raise ValueError(f"{where} must be an object")
-    enabled = block.get("enabled") is True
-    at = str(block.get("at") or LIVE_SMOKE_DEFAULT_AT)
+    enabled = block.get("enabled", False)
+    if not isinstance(enabled, bool):
+        raise ValueError(f"{where}.enabled must be true or false, not {enabled!r}")
+    at = block.get("at")
+    at = LIVE_SMOKE_DEFAULT_AT if at is None else str(at)
 
     def minutes(hhmm: str) -> int:
         h, m = _hhmm(hhmm)
         return h * 60 + m
 
+    last_min = minutes(LIVE_SMOKE_LAST_ET)
+    if not enabled:
+        return JobSpec(
+            id="meic-live-smoke",
+            argv=(pythonw, "-m", "cherrypick.meic.live_smoke", "--yes"),
+            kind=KIND_DAILY,
+            cwd=cwd,
+            at_et=LIVE_SMOKE_DEFAULT_AT,
+            catchup_minutes=last_min - minutes(LIVE_SMOKE_DEFAULT_AT),
+            trading_days_only=True,
+            enabled=False,
+            enabled_reason=f"disabled in config ({where}.enabled)",
+            tags=("network",),
+        )
     try:
         start_min = minutes(at)
     except ValueError:
         raise ValueError(f"{where}.at must be HH:MM ET, not {at!r}") from None
-    last_min = minutes(LIVE_SMOKE_LAST_ET)
     if not 9 * 60 + 35 <= start_min < last_min:
         raise ValueError(f"{where}.at must be from 09:35 to before {LIVE_SMOKE_LAST_ET} ET, not {at}")
-    symbol = str(block.get("symbol") or "SPX")
+    at = f"{start_min // 60:02d}:{start_min % 60:02d}"
+    symbol = block.get("symbol")
+    symbol = "SPX" if symbol is None else str(symbol)
     if not 1 <= len(symbol) <= 6 or not set(symbol) <= _SMOKE_SYMBOL_CHARS:
         raise ValueError(f"{where}.symbol must be an index or ETF symbol in capitals, not {symbol!r}")
     argv = [pythonw, "-m", "cherrypick.meic.live_smoke", "--symbol", symbol]
@@ -1094,8 +1113,6 @@ def live_smoke_job(block: Any, pythonw: str, cwd: str) -> JobSpec:
         # failure, and one more look keeps it from being a morning alert.
         retries=1,
         retry_delay_seconds=15 * 60,
-        enabled=enabled,
-        enabled_reason="" if enabled else f"disabled in config ({where}.enabled)",
         tags=("network",),  # the broker's dry-run preflight
     )
 

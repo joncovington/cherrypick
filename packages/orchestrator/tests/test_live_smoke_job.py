@@ -82,12 +82,26 @@ def test_catch_up_ends_before_a_half_day_close_whatever_the_start():
         {"enabled": True, "wing_width": True},
         {"enabled": True, "deploy_limit_pct": 0},
         {"enabled": True, "deploy_limit_pct": 150},
+        {"enabled": True, "symbol": ""},
+        {"enabled": True, "at": ""},
+        {"enabled": "true"},  # a string is not a yes: say so rather than stay off quietly
+        {"enabled": 1},
     ],
 )
 def test_a_bad_block_is_a_derivation_error_not_a_job(block):
     by_id, errors = _jobs(_cfg(**block))
     assert "meic-live-smoke" not in by_id or not by_id["meic-live-smoke"].enabled
     assert "meic-live-smoke" in errors
+
+
+def test_a_block_switched_off_is_listed_off_whatever_else_it_holds():
+    by_id, errors = _jobs(_cfg(enabled=False, at="13:30", symbol="--live"))
+    assert errors == {} and by_id["meic-live-smoke"].enabled is False
+
+
+def test_the_start_is_stored_zero_padded():
+    by_id, _ = _jobs(_cfg(enabled=True, at="9:50"))
+    assert by_id["meic-live-smoke"].at_et == "09:50"
 
 
 def test_only_meic_gets_the_job():
