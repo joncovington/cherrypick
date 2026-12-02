@@ -1062,6 +1062,17 @@ MUTANTS: tuple[Mutant, ...] = (
         attr="_opens_position",
         replacement="always_true",
     ),
+    Mutant(
+        id="meic-deploy-limit-override-dry-run-only",
+        breaks="execute_trade --live takes the smoke's --deploy_limit_pct and can loosen the configured cap",
+        package="meic",
+        tests=(
+            "tests/test_tt_deploy_limit_override.py::test_live_with_the_override_refuses_before_any_broker_call",
+        ),
+        module="cherrypick.meic.tt",
+        attr="_deploy_limit_refusal",
+        replacement="nothing",
+    ),
     # MEIC's remaining live guards (#1519): the account an order acts on, the quarter end, the manual
     # door's size cap, the one-contract limit and the account's own restrictions.
     Mutant(

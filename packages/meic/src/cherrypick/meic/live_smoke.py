@@ -22,6 +22,11 @@ the one check only a human on the broker side can make.
 Usage:
     python src/live_smoke.py                 # XSP, 1 contract, interactive confirm
     python src/live_smoke.py --symbol SPX --wing_width 10
+    python src/live_smoke.py --symbol SPX --wing_width 10 --deploy_limit_pct 50
+
+`--deploy_limit_pct` exercises the deploy governor at that limit for this dry run alone; the
+configured `account_deploy_limit_pct` is neither used nor changed, and `tt` refuses the flag on a live
+submit.
 """
 
 from __future__ import annotations
@@ -94,12 +99,13 @@ def spec_from_strategy(strategy: dict, quantity: int = 1) -> dict:
     }
 
 
-def evaluate(result: dict, expect_account: str | None) -> list[dict]:
+def evaluate(result: dict, expect_account: str | None, deploy_limit_pct: float | None = None) -> list[dict]:
     """PASS/FAIL checks over the execute_trade dry-run response. Pure.
 
     The checks encode what the smoke exists to prove: the submission stayed a dry run, the
     preflight priced a real buying-power effect, it landed on the designated account, and
-    the deploy governor produced a verdict (or is visibly off — a note, not a failure).
+    the deploy governor produced a verdict (or is visibly off — a note, not a failure). With
+    `deploy_limit_pct` given the governor was asked for, so no verdict is a failure.
     """
     checks = []
 
@@ -138,11 +144,17 @@ def evaluate(result: dict, expect_account: str | None) -> list[dict]:
             "no designated account — run `cherrypick account --module meic --set <last4>` first",
         )
     gov = result.get("governor")
-    if gov is None:
+    if gov is None and deploy_limit_pct is not None:
+        add(
+            "deploy governor verdict",
+            False,
+            f"--deploy_limit_pct {deploy_limit_pct:g} was given but the preflight returned no verdict",
+        )
+    elif gov is None:
         add(
             "deploy governor verdict (informational)",
             True,
-            "governor OFF (account_deploy_limit_pct=0) — set a positive % to exercise it",
+            "governor OFF (account_deploy_limit_pct=0) — pass --deploy_limit_pct (e.g. 50) to exercise it",
         )
     else:
         add("deploy governor verdict (informational)", True, json.dumps(gov))
@@ -164,9 +176,18 @@ def main() -> int:
     ap.add_argument("--quantity", type=int, default=1)
     ap.add_argument("--wing_width", type=int, default=None)
     ap.add_argument(
+        "--deploy_limit_pct",
+        type=float,
+        default=None,
+        help="Exercise the deploy governor at this %% of account capacity for this dry run only "
+        "(config is not touched; default: the configured account_deploy_limit_pct)",
+    )
+    ap.add_argument(
         "--yes", action="store_true", help="Skip the interactive confirmation (still a dry run, always)"
     )
     args = ap.parse_args()
+    if args.deploy_limit_pct is not None and not 0 < args.deploy_limit_pct <= 100:
+        ap.error("--deploy_limit_pct must be above 0 and at most 100")
 
     print("== core.broker dry-run smoke (nothing will be placed) ==\n")
 
@@ -217,9 +238,11 @@ def main() -> int:
     exec_args = ["execute_trade", "--order", json.dumps(spec)]
     if designated:
         exec_args += ["--account_number", designated]
+    if args.deploy_limit_pct is not None:
+        exec_args += ["--deploy_limit_pct", str(args.deploy_limit_pct)]
     result = _run_tt(exec_args, timeout=120)
 
-    checks = evaluate(result, designated)
+    checks = evaluate(result, designated, args.deploy_limit_pct)
     print()
     failed = 0
     for c in checks:
@@ -231,8 +254,8 @@ def main() -> int:
         "\nManual verification (only a human on the broker side can do these):\n"
         "  1. tastytrade UI -> confirm NO working order and NO new position exists.\n"
         "  2. config.json -> confirm enable_live_trading is still false.\n"
-        "  3. If the governor read 'OFF', consider setting account_deploy_limit_pct (e.g. 50)\n"
-        "     and re-running so the live loop is built against an exercised governor."
+        "  3. If the governor read 'OFF', re-run with --deploy_limit_pct (e.g. 50) so the live\n"
+        "     loop is built against an exercised governor."
     )
     print(f"\n{'SMOKE PASSED' if failed == 0 else f'SMOKE FAILED ({failed} check(s))'}")
     return 0 if failed == 0 else 1

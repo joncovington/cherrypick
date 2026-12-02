@@ -82,6 +82,9 @@ trading hours. It prints a real 0DTE condor, asks for `DRY-RUN`, and places noth
 python -m cherrypick.meic.live_smoke --symbol SPX --wing_width 10
 ```
 
+Add `--deploy_limit_pct 50` to see the account deploy governor's verdict at 50% of capacity. It
+applies to that dry run only and leaves `account_deploy_limit_pct` in the config as it is.
+
 A pass means the grant can trade and the order construction is accepted. On `403 Token has insufficient
 scopes` the stored grant is read-only: create one with `trade` and store it again with
 `python -m cherrypick.core.auth setup` (blank keeps the client secret).
