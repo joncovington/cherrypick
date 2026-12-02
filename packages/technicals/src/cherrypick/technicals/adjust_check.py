@@ -79,6 +79,11 @@ WINDOW = 5  # sessions either side of a candidate step
 MIN_WINDOW = 3  # below this on either side, a step must clear EDGE_TOLERANCE
 TOLERANCE = 0.002  # log ratio; see the module's notes
 EDGE_TOLERANCE = 0.10
+# Yahoo states closes to the cent, ours unrounded, so a close is off by up to half a cent: 0.5% on a
+# $1 name (PLUG, 2026-12-01: 0.9565 ours, 0.96 Yahoo's). A step must clear twice that at the lowest
+# close in its window, since the medians either side can each be off by it. Above $5 the floor is
+# under TOLERANCE and changes nothing.
+YAHOO_TICK = 0.01
 MIN_OVERLAP = 20  # sessions both hold, or the name is reported too short to read
 SPLIT_RATIOS = (2, 3, 4, 5, 8, 10, 15, 20, 1.5)
 SPLIT_FIT = 0.03
@@ -181,6 +186,9 @@ def steps(dates: list[str], ours: list[float], theirs: list[float], tolerance: f
         before, after = logs[i - k : i], logs[i : i + k]
         jump = statistics.median(before) - statistics.median(after)
         limit = tolerance if k >= MIN_WINDOW else max(tolerance, EDGE_TOLERANCE)
+        low = min(theirs[i - k : i + k])
+        if low > 0:
+            limit = max(limit, YAHOO_TICK / low)  # twice half a cent, as a share of the price
         if abs(jump) > limit:
             mean = statistics.fmean(before) - statistics.fmean(after)
             run.append({"i": i, "jump": jump, "mean": mean, "window": k})

@@ -39,7 +39,10 @@ between corporate actions whatever its level.
 - **A step** is the median of the five sessions before against the five from (`WINDOW`), placed
   where the means' difference peaks. It fails beyond `TOLERANCE`, 0.2%, read off the first run (933
   names: flat to 0.0005 on 90%, exactly flat on the median name); near the newest session the
-  windows shrink and the bar is 10%, so a split Dolt missed is seen the morning after.
+  windows shrink and the bar is 10%, so a split Dolt missed is seen the morning after. Yahoo states
+  closes to the cent and ours are unrounded, so the bar is never below twice half a cent at the
+  window's lowest close (`YAHOO_TICK`): about 1% at $1, under 0.2% from $5, so only names near a
+  dollar (PLUG, AMC, SPCE) read a wider bar, and a split on them is still many times it.
 - **A missed move beyond 3x is a series restart, not a step** (`series_break` starts our series
   over on it), so the restart is read from the raw closes (`series_restart`); a test fails without it.
 - Each step names its cause from its size and both sides' events within three sessions. **Yahoo
