@@ -263,10 +263,15 @@ def main() -> int:
     print(
         "\nManual verification (only a human on the broker side can do these):\n"
         "  1. tastytrade UI -> confirm NO working order and NO new position exists.\n"
-        "  2. config.json -> confirm enable_live_trading is still false.\n"
-        "  3. If the governor read 'OFF', re-run with --deploy_limit_pct (e.g. 50) so the live\n"
-        "     loop is built against an exercised governor."
+        "  2. config.json -> confirm enable_live_trading is still false."
     )
+    # The governor hint only where it applies: not asked for, and off. Asked for, its own check
+    # above already says whether it gave a verdict.
+    if args.deploy_limit_pct is None and result.get("governor") is None:
+        print(
+            "  3. The governor read OFF: re-run with --deploy_limit_pct (e.g. 50) so the live\n"
+            "     loop is built against an exercised governor."
+        )
     if failed == 0:
         print("\nSMOKE PASSED")
         return 0

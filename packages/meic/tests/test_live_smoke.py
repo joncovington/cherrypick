@@ -146,6 +146,18 @@ def test_a_passing_run_writes_nothing_to_stderr(monkeypatch, capsys):
     assert code == 0 and capsys.readouterr().err == ""
 
 
+def test_the_governor_hint_shows_only_when_it_was_off_and_not_asked_for(monkeypatch, capsys):
+    hint = "re-run with --deploy_limit_pct"
+    _run_main(monkeypatch, capsys, execute_result=_result(governor=None))
+    assert hint in capsys.readouterr().out
+    # Asked for: its own check reports the verdict, so no hint, whatever came back.
+    _run_main(monkeypatch, capsys, "--deploy_limit_pct", "50", execute_result=_result(governor=None))
+    assert hint not in capsys.readouterr().out
+    # Not asked for, but configured on: the governor gave a verdict, so no hint.
+    _run_main(monkeypatch, capsys)
+    assert hint not in capsys.readouterr().out
+
+
 def test_cli_passes_the_deploy_limit_to_the_dry_run_preflight(monkeypatch, capsys):
     called, code = _run_main(monkeypatch, capsys, "--deploy_limit_pct", "50")
     assert code == 0
