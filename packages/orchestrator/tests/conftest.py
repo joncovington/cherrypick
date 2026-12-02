@@ -123,4 +123,23 @@ def isolated_state(request, tmp_path, monkeypatch):
 
     outbound = tmp_path / "cherrypick-outbound"
     monkeypatch.setattr(notifier, "outbound_dir", lambda: outbound)
+    # Module constants built from STATE_DIR or LOGS_DIR at import, before this fixture moved them.
+    # `test_home_isolation` fails on one that is not listed here.
+    import importlib
+
+    for module, name, folder in IMPORT_TIME_PATHS:
+        base = state if folder == "state" else logs
+        current = getattr(importlib.import_module(module), name)
+        monkeypatch.setattr(importlib.import_module(module), name, base / current.name)
     return state
+
+
+# (module, attribute, "state" | "logs"): every module-level path in this package fixed at import from
+# config's STATE_DIR or LOGS_DIR. `isolated_state` moves each into the test's folders.
+IMPORT_TIME_PATHS = (
+    ("cherrypick.orchestrator.watchdog", "_WATCHDOG_LOG", "logs"),
+    ("cherrypick.orchestrator.watchdog", "_STATE_FILE", "state"),
+    ("cherrypick.orchestrator.watchdog", "_HEARTBEAT", "state"),
+    ("cherrypick.orchestrator.trade_notifier", "_STATE", "state"),
+    ("cherrypick.orchestrator.trade_notifier", "_LOCK", "state"),
+)

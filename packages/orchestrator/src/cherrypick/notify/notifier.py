@@ -58,9 +58,8 @@ def _default_log_dir() -> Path:
 
 
 def log_path() -> Path:
-    """The floor's file, resolved on each write rather than once at import: a path fixed at import
-    follows whatever `CHERRYPICK_HOME` was then, so a test that moves the home afterwards still wrote
-    into the real `notify.log`."""
+    """The floor's file, resolved on each write, so it follows `CHERRYPICK_HOME` as it is at that
+    moment (a test's own home, for one) rather than as it was when this module was imported."""
     return _default_log_dir() / "notify.log"
 
 
