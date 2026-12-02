@@ -11,11 +11,13 @@
 .EXAMPLE
   .\src\live_smoke.ps1                 # XSP, 1 contract, interactive confirm
   .\src\live_smoke.ps1 -Symbol SPX -WingWidth 10
+  .\src\live_smoke.ps1 -Symbol SPX -WingWidth 10 -DeployLimitPct 50   # exercise the governor
 #>
 param(
     [string]$Symbol = "XSP",
     [int]$Quantity = 1,
     [int]$WingWidth = 0,
+    [double]$DeployLimitPct = 0,
     [switch]$Yes
 )
 
@@ -43,8 +45,8 @@ if (Test-Path $cfgPath) {
     try {
         $cfg = Get-Content $cfgPath -Raw | ConvertFrom-Json
         $limit = $cfg.account_deploy_limit_pct
-        if (-not $limit) {
-            Write-Host "NOTE: account_deploy_limit_pct is 0 (governor OFF). Set e.g. 50 in config.json" -ForegroundColor Yellow
+        if (-not $limit -and $DeployLimitPct -le 0) {
+            Write-Host "NOTE: account_deploy_limit_pct is 0 (governor OFF). Pass e.g. -DeployLimitPct 50" -ForegroundColor Yellow
             Write-Host "      to exercise a real governor verdict before the live loop is built on it." -ForegroundColor Yellow
         }
         if ($cfg.enable_live_trading) {
@@ -61,6 +63,9 @@ if ($null -eq $py) { Write-Host "ERROR: python not found on PATH." -ForegroundCo
 
 $argv = @("-m", "cherrypick.meic.live_smoke", "--symbol", $Symbol, "--quantity", $Quantity)
 if ($WingWidth -gt 0) { $argv += @("--wing_width", $WingWidth) }
+if ($DeployLimitPct -ne 0) {   # a negative value goes through so the smoke refuses it
+    $argv += @("--deploy_limit_pct", $DeployLimitPct.ToString([System.Globalization.CultureInfo]::InvariantCulture))
+}
 if ($Yes) { $argv += "--yes" }
 
 Write-Host ""

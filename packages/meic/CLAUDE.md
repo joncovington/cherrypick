@@ -150,9 +150,10 @@ decisions per symbol, one shared account-wide risk budget.
   publishes its ledger's order ids (`core.execution.publish_known_orders`) and counts the others' as
   known; an order none of them records blocks new entries, and a sweep that cannot look does too.
   An entry with a leg opposite one another live loop holds is refused (`core.livepositions`).
-- **Twenty-two guard mutants cover the live path.** The master switch, readiness, the arm record, the
+- **Twenty-three guard mutants cover the live path.** The master switch, readiness, the arm record, the
   halt, the daily-loss breaker, the kill criteria, the orphan sweep, the per-day cap, the dry-run
-  default, the manual door's refusal of an open and its pass for a close, the designated account, the
+  default, the manual door's refusal of an open and its pass for a close, `execute_trade`'s refusal of
+  the smoke's `--deploy_limit_pct` with `--live`, the designated account, the
   quarter-end refusal, the manual door's size cap, the one-contract limit, the account restriction and
   PDT blockers, the resting stops (placed, polled, cancelled before the loop's own close, the cancel
   confirmed) and the manage-only tick on a failed snapshot (it manages, and a leg it cannot price fails

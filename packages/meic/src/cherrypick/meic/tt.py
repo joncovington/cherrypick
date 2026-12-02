@@ -13,7 +13,7 @@ Usage:
   python src/tt.py get_strategies --symbol XSP [--target_dte N] [--wing_width N]
       [--short_delta F] [--around_price F]
   python src/tt.py get_working_orders [--account_number X]
-  python src/tt.py execute_trade --order '<JSON>' [--account_number X] [--live]
+  python src/tt.py execute_trade --order '<JSON>' [--account_number X] [--live | --deploy_limit_pct P]
   python src/tt.py adjust_order --order_id N --order '<JSON>' [--account_number X] [--live]
   python src/tt.py close_position --order_id N [--account_number X]
   python src/tt.py stream_status
@@ -1133,7 +1133,35 @@ def _leg_refusal(exc: ValueError) -> dict:
     return {"ok": False, "reason": "leg_symbol_not_orderable", "error": f"{exc}; nothing was sent"}
 
 
+def _deploy_limit_refusal(args) -> dict | None:
+    """Why `--deploy_limit_pct` may not be used here, or None.
+
+    The flag lets the dry-run smoke exercise the deploy governor without a config edit. On a live
+    submit it could loosen the configured cap, so `--live` with it refuses before anything else."""
+    pct = getattr(args, "deploy_limit_pct", None)
+    if pct is None:
+        return None
+    if not getattr(args, "dry_run", True):
+        return {
+            "ok": False,
+            "reason": "deploy_limit_override_live",
+            "error": "--deploy_limit_pct is for a dry run only; a live submit uses the configured "
+            "account_deploy_limit_pct. Nothing was sent.",
+        }
+    if not 0 < pct <= 100:
+        return {
+            "ok": False,
+            "reason": "deploy_limit_out_of_range",
+            "error": f"--deploy_limit_pct must be above 0 and at most 100, not {pct}; nothing was sent",
+        }
+    return None
+
+
 async def cmd_execute_trade(args) -> dict:
+    refusal = _deploy_limit_refusal(args)
+    if refusal:
+        return refusal
+    override_pct = getattr(args, "deploy_limit_pct", None)
     if not _live_trading_enabled() and not getattr(args, "dry_run", True):
         return {
             "ok": False,
@@ -1171,14 +1199,16 @@ async def cmd_execute_trade(args) -> dict:
         # cherrypick.core.broker owns the preflight-then-optionally-live submission core; it
         # places a live order only when live=True, the dry-run preflight had no errors, and (when
         # configured) the account deploy-limit governor allows it. account_deploy_limit_pct defaults
-        # to 0/off; a positive value caps deployed buying power at that % of account capacity.
+        # to 0/off; a positive value caps deployed buying power at that % of account capacity. A dry
+        # run's --deploy_limit_pct stands in for it (the override never reaches a live submit).
+        configured = _load_config().get("account_deploy_limit_pct") or None
         result = await _broker.place_order(
             account,
             get_session(),
             order,
             live=not dry_run,
             serialize=_serialize,
-            deploy_limit_pct=_load_config().get("account_deploy_limit_pct") or None,
+            deploy_limit_pct=override_pct if dry_run and override_pct is not None else configured,
         )
         result["external_identifier"] = ext
         return result
@@ -1852,6 +1882,12 @@ def main():
     p_et.add_argument("--order", required=True, help="JSON order spec")
     p_et.add_argument("--account_number", default=None)
     p_et.add_argument("--live", dest="dry_run", action="store_false", help="Submit live (default is dry run)")
+    p_et.add_argument(
+        "--deploy_limit_pct",
+        type=float,
+        default=None,
+        help="Dry run only: the deploy governor's limit for this preflight, in place of config's",
+    )
 
     p_ao = sub.add_parser("adjust_order")
     p_ao.add_argument("--order_id", required=True, type=int)
