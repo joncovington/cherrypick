@@ -2378,7 +2378,9 @@ def _jobs_by_signature(signatures: dict[str, str]) -> dict[str, list[str]]:
     return {sig: sorted(ids) for sig, ids in out.items()}
 
 
-def _duplicate_groups(processes: list[dict[str, Any]], signatures: dict[str, str]) -> dict[str, list[int]]:
+def _duplicate_groups(
+    processes: list[dict[str, Any]], signatures: dict[str, str], enabled: set[str] | None = None
+) -> dict[str, list[int]]:
     """{job_id: [pid, ...]} for every command line more OS processes are running as than there are
     jobs that run it, keyed by the first of those jobs.
 
@@ -2386,13 +2388,19 @@ def _duplicate_groups(processes: list[dict[str, Any]], signatures: dict[str, str
     normalized) -- an ending, not a substring, so `notify-status` is not `notify-status --close`. A
     match whose parent also matched is the same instance seen twice (a launcher and its child), so
     only the top of each chain counts. Jobs that share an argv (the local queue lane's slots) expect
-    one process each, so two local slots running is not a duplicate and a third process is."""
+    one process each, so two local slots running is not a duplicate and a third process is. With
+    `enabled` given, only the enabled ones are expected to run (one at least, as for any job).
+
+    The slots cannot be told apart by their command line, so one slot running twice while another is
+    between ticks reads as the two slots and is not reported; the queue's lock keeps the two from
+    taking the same row."""
     out: dict[str, list[int]] = {}
     for sig, ids in _jobs_by_signature(signatures).items():
+        expected = len(ids) if enabled is None else max(1, sum(1 for jid in ids if jid in enabled))
         procs = [p for p in processes if _norm_cmd(p.get("cmd") or "").endswith(sig)]
         pids = {p.get("pid") for p in procs}
         top = [p for p in procs if p.get("ppid") not in pids]
-        if len(top) > len(ids):
+        if len(top) > expected:
             out[ids[0]] = sorted(int(p["pid"]) for p in top)
     return out
 
@@ -2495,7 +2503,8 @@ def _check_duplicate_processes(cfg: dict[str, Any]) -> list[Finding]:
     )
     signatures = {spec.id: _norm_cmd(" ".join(str(a) for a in spec.argv[1:])) for spec in jobs}
     live = {spec.id for spec in jobs if "--live" in spec.argv}
-    dupes = _duplicate_groups(processes, signatures)
+    enabled = {spec.id for spec in jobs if spec.enabled}
+    dupes = _duplicate_groups(processes, signatures, enabled)
     if not dupes:
         return [
             Finding(
@@ -2506,8 +2515,9 @@ def _check_duplicate_processes(cfg: dict[str, Any]) -> list[Finding]:
     findings = []
     for jid, pids in sorted(dupes.items()):
         ids = sharing.get(jid, [jid])
+        expected = max(1, sum(1 for i in ids if i in enabled))
         if len(ids) > 1:
-            title = f"{jid} is running {len(pids)} times for {len(ids)} slots"
+            title = f"{jid} is running {len(pids)} times for {expected} slot(s)"
             remedy = f"`run.py ps` shows which ones the supervisor owns ({', '.join(ids)})."
         else:
             title = f"{jid} is running {len(pids)} times"
@@ -2517,7 +2527,7 @@ def _check_duplicate_processes(cfg: dict[str, Any]) -> list[Finding]:
         findings.append(
             Finding(
                 f"duplicates.{jid}",
-                CRITICAL if jid in live else WARN,
+                CRITICAL if any(i in live for i in ids) else WARN,
                 title,
                 f"pids {', '.join(map(str, pids))}. {remedy}",
             )

@@ -45,6 +45,13 @@ def test_a_longer_command_is_a_different_job():
     assert wd._duplicate_groups(procs, SIGS) == {}
 
 
+class Spec:
+    """The three fields the check reads from a derived job."""
+
+    def __init__(self, id, argv, enabled=True):
+        self.id, self.argv, self.enabled = id, argv, enabled
+
+
 def test_a_duplicate_live_loop_is_critical(monkeypatch):
     monkeypatch.setattr(
         wd,
@@ -54,11 +61,6 @@ def test_a_duplicate_live_loop_is_critical(monkeypatch):
             _p(41, "python -m cherrypick.flies.live_loop --once --live"),
         ],
     )
-
-    class Spec:
-        def __init__(self, id, argv):
-            self.id, self.argv = id, argv
-
     monkeypatch.setattr(
         wd.jobspec,
         "derive_jobs",
@@ -86,27 +88,34 @@ def test_more_processes_than_slots_is_a_duplicate():
     assert wd._duplicate_groups(procs, SLOTS) == {"research-queue-local": [50, 51, 52]}
 
 
+LANE_ARGV = ["pythonw", "C:\\repo\\run.py", "queue-run", "--lane", "local"]
+
+
+def _lane_check(monkeypatch, procs, enabled=True):
+    monkeypatch.setattr(wd, "_list_processes", lambda: procs)
+    slots = [
+        Spec("research-queue-local", LANE_ARGV, enabled),
+        Spec("research-queue-local-2", LANE_ARGV, enabled),
+    ]
+    monkeypatch.setattr(wd.jobspec, "derive_jobs", lambda *a, **k: (slots, {}))
+    return wd._check_duplicate_processes({})
+
+
 def test_a_shared_command_line_is_one_finding_naming_its_slots(monkeypatch):
-    monkeypatch.setattr(
-        wd,
-        "_list_processes",
-        lambda: [_p(50, f"pythonw {LANE}"), _p(51, f"pythonw {LANE}"), _p(52, f"python {LANE}")],
-    )
-
-    class Spec:
-        def __init__(self, id, argv):
-            self.id, self.argv = id, argv
-
-    argv = ["pythonw", "C:\\repo\\run.py", "queue-run", "--lane", "local"]
-    monkeypatch.setattr(
-        wd.jobspec,
-        "derive_jobs",
-        lambda *a, **k: ([Spec("research-queue-local", argv), Spec("research-queue-local-2", argv)], {}),
-    )
-    [finding] = wd._check_duplicate_processes({})
+    three = [_p(50, f"pythonw {LANE}"), _p(51, f"pythonw {LANE}"), _p(52, f"python {LANE}")]
+    [finding] = _lane_check(monkeypatch, three)
     assert finding.key == "duplicates.research-queue-local" and finding.status == wd.WARN
-    assert "3 times for 2 slots" in finding.title and "research-queue-local-2" in finding.message
+    assert "3 times for 2 slot(s)" in finding.title and "research-queue-local-2" in finding.message
     assert "restart" not in finding.message  # a restart would leave one where two are meant to run
+
+
+def test_slots_switched_off_expect_one_process_not_two(monkeypatch):
+    # With the queue off nothing should run; two strays are not excused as "the two slots".
+    two = [_p(50, f"pythonw {LANE}"), _p(51, f"python {LANE}")]
+    [finding] = _lane_check(monkeypatch, two, enabled=False)
+    assert finding.key == "duplicates.research-queue-local"
+    [ok] = _lane_check(monkeypatch, two, enabled=True)
+    assert ok.key == "duplicates" and ok.status == wd.OK
 
 
 def test_cannot_say_is_no_finding(monkeypatch):
