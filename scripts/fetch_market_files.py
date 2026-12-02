@@ -140,6 +140,8 @@ def fetch_cboe(report: dict, rep=None) -> None:
 RR_STRIKE_BAND = (0.80, 1.10)
 RR_SETTLE = timedelta(minutes=15)  # SPX options trade a quarter hour past the cash close
 RR_OVERNIGHT_OPENS = dt_time(20, 15)
+RR_ATTEMPTS = 3  # a broker error is tried again while the window is open (`fetch_risk_reversal`)
+RR_RETRY_S = 60.0
 RR_BATCH = 100
 RR_SUBSCRIBE_PACE_S = 1.0
 RR_BATCH_TIMEOUT_S = 12.0
@@ -239,13 +241,38 @@ def read_rr_options(day: date) -> tuple[float | None, list[dict]]:
     return asyncio.run(_rr_options(SessionManager(store).get_session(), day))
 
 
-def fetch_risk_reversal(report: dict, now_et: datetime | None = None, read=None) -> None:
+def _read_rr_in_window(session: date, read, sleep, clock) -> tuple[tuple | None, str, int]:
+    """(spot and options, or None; the last error; attempts made): `read` tried up to `RR_ATTEMPTS`
+    times, `RR_RETRY_S` apart, stopping once the window has closed for `session`."""
+    error, attempt = "", 0
+    for attempt in range(1, RR_ATTEMPTS + 1):
+        try:
+            return read(session), "", attempt
+        except Exception as exc:  # noqa: BLE001 -- the broker's failure is reported, never raised
+            error = f"{type(exc).__name__}: {exc}"
+        if attempt == RR_ATTEMPTS:
+            break
+        sleep(RR_RETRY_S)
+        if rr_window(clock()) != (session, True):
+            break  # the window closed while waiting: a read now would not be this session's close
+    return None, error, attempt
+
+
+def fetch_risk_reversal(
+    report: dict, now_et: datetime | None = None, read=None, sleep=time.sleep, clock=None
+) -> None:
     """The broker's SPX chain reduced to one row: the 30-day 25-delta risk reversal at the session's
     close (`files.risk_reversal`). Only the row is kept, in a file keyed by session, so a re-run in
     the window replaces that session's row and never touches another's. Outside the window nothing
-    is read; a session left without a row is a problem."""
+    is read; a session left without a row is a problem.
+
+    A broker error is tried again, `RR_ATTEMPTS` in all and `RR_RETRY_S` apart, while the window is
+    still open for the same session. The pipeline's own retry comes after the whole evening run, past
+    20:15, so one refused connection (a 502 from DXLink on 2026-12-01) would otherwise lose the
+    session's row for good: the broker serves live greeks only."""
     read = read or read_rr_options
-    session, open_ = rr_window(now_et or datetime.now(files.ET))
+    clock = clock or (lambda: datetime.now(files.ET))
+    session, open_ = rr_window(now_et or clock())
     path = files.risk_reversal_path()
     try:
         rows = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
@@ -257,11 +284,11 @@ def fetch_risk_reversal(report: dict, now_et: datetime | None = None, read=None)
                 f"SPX risk reversal: no row for {session}; it is read between the close and 20:15 ET"
             )
         return
-    try:
-        spot, options = read(session)
-    except Exception as exc:  # noqa: BLE001 -- the broker's failure is reported, never raised
-        report["problems"].append(f"SPX risk reversal: broker: {type(exc).__name__}: {exc}"[:300])
+    got, error, attempts = _read_rr_in_window(session, read, sleep, clock)
+    if got is None:
+        report["problems"].append(f"SPX risk reversal: broker: {error} ({attempts} attempt(s))"[:300])
         return
+    spot, options = got
     row = files.risk_reversal(session, spot, options) if spot else None
     if row is None:
         report["problems"].append(

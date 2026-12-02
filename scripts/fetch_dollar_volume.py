@@ -173,6 +173,19 @@ def prune(keep: int = KEEP_FILES) -> list[str]:
     return [f.stem for f in gone]
 
 
+def _fail(doc: dict) -> int:
+    """A run that writes no file: the full report on stdout, and the reason as the last stderr line,
+    which is what a scheduled run's failure notice quotes (its stdout is discarded). A broker that
+    refused every batch shows here as the batches' count and the first one's error."""
+    print(json.dumps(doc, indent=1))
+    line = f"dollar volume: {doc['reason']}"
+    failed = doc.get("failed") or []
+    if failed:
+        line += f" ({len(failed)} batch(es) failed; first: {failed[0]})"
+    print(line, file=sys.stderr)
+    return 1
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--limit", type=int, help="fetch at most this many names (a trial; never written)")
@@ -180,15 +193,13 @@ def main(argv=None) -> int:
 
     store = CredentialStore(SHARED_SERVICE)
     if store.missing_secrets():
-        print(json.dumps({"ok": False, "reason": "credentials_missing"}))
-        return 1
+        return _fail({"ok": False, "reason": "credentials_missing"})
     today = datetime.now(NY).date().isoformat()
     names = wanted_names(today)
     if args.limit is not None:
         names = names[: args.limit]
     if not names:
-        print(json.dumps({"ok": False, "reason": "no names: no symbol directory or OCC volume yet"}))
-        return 1
+        return _fail({"ok": False, "reason": "no names: no symbol directory or OCC volume yet"})
     started = time.monotonic()
     start = datetime.now(UTC) - timedelta(days=LOOKBACK_DAYS)
     with progress.Reporter("fetch_dollar_volume") as rep:
@@ -209,8 +220,7 @@ def main(argv=None) -> int:
         return 0
     if coverage < MIN_COVERAGE:
         why = f"coverage {coverage:.0%} under {MIN_COVERAGE:.0%}; not written"
-        print(json.dumps({"ok": False, "reason": why, **report}, indent=1))
-        return 1
+        return _fail({"ok": False, "reason": why, **report})
     out = paths.dollar_volume_dir() / f"{today}.json"
     path = _jsonio.write_json_atomic(out, doc, indent=None, default=None)
     print(json.dumps({"ok": True, "file": str(path), "pruned": prune(), **report}, indent=1))

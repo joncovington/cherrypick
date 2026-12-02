@@ -66,8 +66,9 @@ less than the file on disk is refused. **Every reader takes values strictly befo
   consensus estimates (no free source). **`vol_regime.risk_reversal_25d_30d`**: the 30-day 25-delta
   risk reversal, one row a session — never shown as SKEW. The fetcher reads it from the broker's
   SPXW greeks (read-only, the one broker step in the script) between the close and 20:15 ET, when
-  SPX options' overnight session opens; the morning retry reports a missing row and never takes
-  one. Each row's `source` says where it came from: rows to 2026-11-18 are Cboe's delayed chain,
+  SPX options' overnight session opens; a broker error is tried again a minute later, three tries
+  in all, while that window is still open (the pipeline's own retry comes after 20:15). The morning
+  retry reports a missing row and never takes one. Each row's `source` says where it came from: rows to 2026-11-18 are Cboe's delayed chain,
   which now refuses scripts, and the two IV models were never read on the same session.
 - **`calendar.earnings`**: the next seven days' announcements among the market report's stocks, each
   with its implied move (`scripts/fetch_earnings_moves.py`: 0.85 x the ATM straddle on the first
