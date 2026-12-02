@@ -41,6 +41,24 @@ describe("ExcursionsCard", () => {
     expect(html).toContain("not priced, so left out: 12 — no usable mark between entry and close; 1 — no position &#x27;x&#x27;");
   });
 
+  it("on an arm's page draws that arm's positions over the others, which are one faint layer", () => {
+    const html = text(<ExcursionsCard excursions={OK} arm="control" />);
+    expect(html.match(/<circle/g)?.length).toBe(1);
+    expect(html).toContain("control · VXX — MAE -$20.00");
+    expect(html).not.toContain("noflip · VXX");
+    const d = /data-layer="other-arms"/.test(html) ? /<path d="([^"]*)"[^>]*data-layer="other-arms"/.exec(html)?.[1] : undefined;
+    expect(d).toMatch(/^M[\d.-]+,[\d.-]+h0$/); // the one other position, the picked arm's left out
+    expect(html).toContain("other arms (1)");
+    expect(html).toContain("MAE median · all arms");
+  });
+
+  it("draws every arm as before when the picked arm has no positions here", () => {
+    const html = text(<ExcursionsCard excursions={OK} arm="absent" />);
+    expect(html.match(/<circle/g)?.length).toBe(2);
+    expect(html).not.toContain("other arms");
+    expect(html).toContain("no priced position for absent in this window, so every arm is drawn");
+  });
+
   it("shows the error message rather than a crash when unavailable", () => {
     const html = text(<ExcursionsCard excursions={{ ok: false, data: null, error: "excursions unavailable — no mark path" }} />);
     expect(html).toContain("excursions unavailable");

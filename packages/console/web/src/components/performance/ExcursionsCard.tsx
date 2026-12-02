@@ -17,6 +17,10 @@ const EXCURSIONS_HELP: CardHelpContent = {
         (always at or below zero), MFE up (at or above zero), coloured by arm. A cluster near the origin closed near entry; one in the
         far lower right swung wide both ways, without reading a table of rows.
       </p>
+      <p>
+        On an arm&apos;s page that arm is drawn in colour, over every other arm&apos;s positions in one faint layer, so it reads against
+        the whole tab. Hover gives the picked arm&apos;s positions; the tiles stay the whole tab&apos;s.
+      </p>
     </HelpSection>
   ),
 };
@@ -29,7 +33,7 @@ const EXCURSIONS_HELP: CardHelpContent = {
  * origin reads as "closed near entry" and a cluster in the far lower-right reads as "wide swings
  * both ways," without reading 94 rows of a table.
  */
-export function ExcursionsCard({ excursions }: { excursions: ExcursionsResult }) {
+export function ExcursionsCard({ excursions, arm = null }: { excursions: ExcursionsResult; arm?: string | null }) {
   if (!excursions.ok || excursions.data === null) {
     return (
       <Card title="excursions (MAE / MFE)" collapseKey="performance-excursions">
@@ -42,6 +46,12 @@ export function ExcursionsCard({ excursions }: { excursions: ExcursionsResult })
   const unpriced = Object.entries(notPriced).sort((a, b) => b[1] - a[1]);
   const tags = [...new Set(positions.map((p) => p.tag))].sort();
   const colorOf = (tag: string) => ARM_COLORS[tags.indexOf(tag) % ARM_COLORS.length]!;
+  // An arm's page: its positions drawn (with their hover) over the rest of the tab, which is one faint
+  // path rather than an element per position -- MEIC's paper tab holds ~19,000.
+  const picked = arm !== null && tags.includes(arm) ? arm : null;
+  const shown = picked === null ? positions : positions.filter((p) => p.tag === picked);
+  const others = picked === null ? [] : positions.filter((p) => p.tag !== picked && Number.isFinite(p.mae) && Number.isFinite(p.mfe));
+  const absent = arm !== null && picked === null;
 
   const width = 1150;
   const height = 320;
@@ -91,7 +101,19 @@ export function ExcursionsCard({ excursions }: { excursions: ExcursionsResult })
         >
           MFE ($)
         </text>
-        {positions.map((p) => (
+        {others.length > 0 && (
+          <path
+            d={others.map((p) => `M${X(p.mae).toFixed(1)},${Y(p.mfe).toFixed(1)}h0`).join("")}
+            stroke={AXIS_MUTED}
+            strokeWidth={6}
+            strokeLinecap="round"
+            opacity={0.22}
+            fill="none"
+            aria-hidden="true"
+            data-layer="other-arms"
+          />
+        )}
+        {shown.map((p) => (
           <circle key={p.id} cx={X(p.mae)} cy={Y(p.mfe)} r={3.5} fill={colorOf(p.tag)} opacity={0.75}>
             <title>{`${p.tag} · ${p.symbol} — MAE ${fmtMoney(p.mae)}, MFE ${fmtMoney(p.mfe)} (n=${String(p.n)} marks), ${p.basis}`}</title>
           </circle>
@@ -103,12 +125,17 @@ export function ExcursionsCard({ excursions }: { excursions: ExcursionsResult })
   return (
     <Card title="excursions (MAE / MFE)" collapseKey="performance-excursions" help={EXCURSIONS_HELP}>
       <div className="stats-grid">
-        <Tile label="MAE median" value={fmtMoney(maeDistribution.median)} tone={maeDistribution.median === null ? "dim" : "neg"} n={maeDistribution.n} />
-        <Tile label="MFE median" value={fmtMoney(mfeDistribution.median)} tone={mfeDistribution.median === null ? "dim" : "pos"} n={mfeDistribution.n} />
+        <Tile label={picked === null ? "MAE median" : "MAE median · all arms"} value={fmtMoney(maeDistribution.median)} tone={maeDistribution.median === null ? "dim" : "neg"} n={maeDistribution.n} />
+        <Tile label={picked === null ? "MFE median" : "MFE median · all arms"} value={fmtMoney(mfeDistribution.median)} tone={mfeDistribution.median === null ? "dim" : "pos"} n={mfeDistribution.n} />
       </div>
       {unpriced.length > 0 && (
         <p className="muted" style={{ marginTop: "0.4rem", fontSize: 12 }}>
           not priced, so left out: {unpriced.map(([reason, n]) => `${String(n)} — ${reason}`).join("; ")}
+        </p>
+      )}
+      {absent && positions.length > 0 && (
+        <p className="muted" style={{ marginTop: "0.4rem", fontSize: 12 }}>
+          no priced position for {arm} in this window, so every arm is drawn
         </p>
       )}
       {positions.length === 0 ? (
@@ -119,11 +146,22 @@ export function ExcursionsCard({ excursions }: { excursions: ExcursionsResult })
         <>
           {scatter}
           <div className="forest-legend" style={{ marginTop: "0.4rem" }}>
-            {tags.map((tag) => (
-              <span key={tag}>
-                <i style={{ background: colorOf(tag) }} /> {tag}
-              </span>
-            ))}
+            {picked === null ? (
+              tags.map((tag) => (
+                <span key={tag}>
+                  <i style={{ background: colorOf(tag) }} /> {tag}
+                </span>
+              ))
+            ) : (
+              <>
+                <span>
+                  <i style={{ background: colorOf(picked) }} /> {picked} ({String(shown.length)})
+                </span>
+                <span>
+                  <i style={{ background: AXIS_MUTED, opacity: 0.4 }} /> other arms ({String(others.length)})
+                </span>
+              </>
+            )}
           </div>
         </>
       )}

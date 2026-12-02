@@ -319,7 +319,7 @@ export function PerformanceSlide({
 
       {data.excursions.ok && (
         <Section concept="risk" question="How far did positions swing?">
-          <ExcursionsCard excursions={data.excursions} />
+          <ExcursionsCard excursions={data.excursions} arm={arm} />
           {data.maeNet !== undefined && (
             <Card title="worst open loss against net" collapseKey={`performance-${module}-mae-net`} updatedAt={dataUpdatedAt}>
               <MaeNetCard maeNet={data.maeNet} tag={arm} />
