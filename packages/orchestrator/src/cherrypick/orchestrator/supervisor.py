@@ -557,17 +557,21 @@ class Supervisor:
                 st["running_pid"] = None
 
     def _track_switch(
-        self, spec: jobspec.JobSpec, st: dict[str, Any], now: datetime, continuous: bool
+        self, spec: jobspec.JobSpec, st: dict[str, Any], now: datetime, continuous: bool, first: bool
     ) -> None:
         """Record when a job came on (`enabled_since`) and went off (`off_since`) on its registry row.
 
         A fixed-time occurrence the job was off for, from its time to the close of its catch-up, was
         never its to run, so it is not stamped missed (`jobspec._past_window`). Only a switch this
         process can date is recorded as one:
-          - a job new to the table counts as coming on now, but only while the registry was read;
+          - a job new to the table counts as coming on now, while the registry was read, on a pass
+            that follows the last one closely (`continuous`) or is this process's first (`first`: a
+            job a restart brings in with new code did not exist in the one before);
           - off to on counts only when the previous pass was moments ago (`continuous`). Seen after a
             gap, the switch could have happened any time in it, so `enabled_since` is left unset and
             the occurrence reads as a miss, as it always did.
+        A supervisor that was down through a window still has that window's misses reported by the
+        jobs it already knew; a job new at the restart is not one of them.
         Only config switches fixed-time jobs: the jobs whose `enabled` moves with live state (an arm
         record) are resident or interval jobs, which `_past_window` never sees. A row from before these
         fields existed has neither and reads as before.
@@ -575,17 +579,19 @@ class Supervisor:
         The switch is kept in its own field, `switched_on`, not read from the row's `enabled`: a failed
         derivation writes `enabled: false` (and skips this), and its recovery is not a switch. A row
         without `switched_on` takes its `enabled` once."""
-        was_on = st.get("switched_on", st.get("enabled"))
+        on = bool(spec.enabled)  # some specs compute it (`a and b`), which can be None or ""
+        was = st.get("switched_on", st.get("enabled"))
+        was_on = None if was is None else bool(was)
         new = spec.id not in self._known_ids and was_on is None
-        if spec.enabled:
-            if (new and self._registry_known) or (was_on is False and continuous):
+        if on:
+            if (new and self._registry_known and (continuous or first)) or (was_on is False and continuous):
                 st["enabled_since"] = now.isoformat()
             elif was_on is False:
                 st.pop("enabled_since", None)
         elif was_on is not False:
             st["off_since"] = now.isoformat()
             st.pop("enabled_since", None)
-        st["switched_on"] = spec.enabled
+        st["switched_on"] = on
 
     def _job_running(self, spec: jobspec.JobSpec, st: dict[str, Any], now: datetime | None = None) -> bool:
         handle = self._handles.get(spec.id)
@@ -1005,7 +1011,7 @@ class Supervisor:
         for spec in jobs:
             st = self._state.setdefault(spec.id, {})
             if spec.id not in errors:
-                self._track_switch(spec, st, now, continuous)
+                self._track_switch(spec, st, now, continuous, first=last is None)
             elif "switched_on" not in st and "enabled" in st:
                 # A failed derivation is not a switch. Keep what the job was before it failed, since
                 # the `enabled: false` written below would otherwise read as that on recovery.

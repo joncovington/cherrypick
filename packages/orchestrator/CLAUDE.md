@@ -47,8 +47,9 @@ missed but never run late once a later slot has begun. A failed run's retries ar
 An occurrence the job was off for, from its time to the close of its catch-up (`enabled_since` and
 `off_since`, kept by `Supervisor._track_switch`), is skipped without the `missed` stamp, so adding a
 job in the evening raises no `jobs.missed`. Only a switch the supervisor can date counts: a new row
-only when the registry was read at start, an off-to-on only when the previous pass was moments ago
-(not after sleep or downtime), never a failed derivation. Anything else reads as a miss, as before.
+when the registry was read at start and the pass follows the last closely or is the process's first
+(a restart bringing in new code), an off-to-on only when the previous pass was moments ago (not
+after sleep or downtime), never a failed derivation. Anything else reads as a miss, as before.
 Jobs that differ in argv, gate or trigger stay separate jobs. A bare-date stamp from before a job had
 several times covers the slots that had begun when it last started, so the first pass after a restart
 does not run the day again.

@@ -1214,6 +1214,18 @@ def test_a_job_switched_on_after_its_window_is_not_stamped_missed(spawned, fixed
     assert sup._state["slotted"].get("missed") is None
 
 
+def test_a_new_job_first_seen_after_a_gap_is_still_missed(spawned, fixed_jobs):
+    # Running at 07:00, then asleep until 09:00, when a job new to the table appears: it may have
+    # been added at 07:01, so its arrival cannot be dated. (A process's first pass is different: a
+    # job a restart brings in with new code did not exist before it.)
+    sup = supervisor.Supervisor(base_cfg())
+    sup.pass_once(now=_at(7, 0))
+    fixed_jobs.append(_slotted())
+    sup.pass_once(now=_at(9, 0))
+    st = sup._state["slotted"]
+    assert "enabled_since" not in st and st["missed"]
+
+
 def test_a_job_switched_on_across_a_gap_is_still_missed(spawned, fixed_jobs):
     # Off at 07:00, then nothing until 09:00 (asleep, or the supervisor down), and on at 09:00. It
     # may have come on at 07:01 and missed its 07:45 window, so the switch cannot be dated.
