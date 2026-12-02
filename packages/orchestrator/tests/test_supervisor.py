@@ -9,6 +9,7 @@ supervision.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import time
@@ -1184,7 +1185,7 @@ def test_a_slotted_job_missed_slot_is_stamped_missed(spawned, fixed_jobs):
 
 def test_a_job_first_seen_after_its_window_is_not_stamped_missed(spawned, fixed_jobs):
     # A daily job added to the table in the evening never had its morning; reporting it missed
-    # was a false alarm (meic-live-smoke, registered 22:48 for a 09:45 run).
+    # would be a false alarm.
     fixed_jobs.append(_slotted())
     sup = supervisor.Supervisor(base_cfg())
     assert sup.pass_once(now=_at(9, 0))["started"] == []
@@ -1196,9 +1197,20 @@ def test_a_job_first_seen_after_its_window_is_not_stamped_missed(spawned, fixed_
 
 
 def _off(spec):
-    from dataclasses import replace
+    return dataclasses.replace(spec, enabled=False, enabled_reason="off in config")
 
-    return replace(spec, enabled=False, enabled_reason="off in config")
+
+def test_a_job_added_off_and_switched_on_after_its_window_is_not_missed(spawned, fixed_jobs):
+    # First seen off at 08:00 (after 07:45 opened), on at 09:00: off for all of the window as far as
+    # the registry knows, so not a miss. First sight off is not a switch off.
+    fixed_jobs.append(_off(_slotted()))
+    sup = supervisor.Supervisor(base_cfg())
+    sup.pass_once(now=_at(8, 0))
+    assert "off_since" not in sup._state["slotted"]
+    sup.pass_once(now=_at(8, 59))
+    fixed_jobs[-1] = _slotted()
+    sup.pass_once(now=_at(9, 0))
+    assert sup._state["slotted"].get("missed") is None
 
 
 def test_a_job_switched_on_after_its_window_is_not_stamped_missed(spawned, fixed_jobs):
@@ -1206,7 +1218,7 @@ def test_a_job_switched_on_after_its_window_is_not_stamped_missed(spawned, fixed
     sup = supervisor.Supervisor(base_cfg())
     sup.pass_once(now=_at(7, 0))
     assert "enabled_since" not in sup._state["slotted"]
-    assert sup._state["slotted"]["off_since"] == _at(7, 0).isoformat()
+    assert "off_since" not in sup._state["slotted"]  # first seen off is not a switch off
     sup.pass_once(now=_at(8, 59))  # the supervisor running, the job still off
     fixed_jobs[-1] = _slotted()
     sup.pass_once(now=_at(9, 0))  # switched on in config, seen a pass later

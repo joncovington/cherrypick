@@ -818,8 +818,7 @@ def _past_window(
     on only after `closed` (`enabled_since`) and had gone off, if at all, by `opened` (`off_since`); both
     are kept by the supervisor. A job added or switched on in the evening never had its morning, and
     reporting it as missed is a false alarm. The skip leaves `missed` as it was, so an earlier real miss
-    is not wiped. With no readable `enabled_since` (a row from before it existed) it is a miss, as it
-    always was."""
+    is not wiped. With no readable `enabled_since` it is a miss."""
     came_on = _stamp_time(state.get("enabled_since"))
     if came_on is not None and came_on > now:
         came_on = None  # a stamp from the future (a clock stepped back, a hand edit) dates nothing

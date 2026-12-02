@@ -569,12 +569,14 @@ class Supervisor:
             job a restart brings in with new code did not exist in the one before);
           - off to on counts only when the previous pass was moments ago (`continuous`). Seen after a
             gap, the switch could have happened any time in it, so `enabled_since` is left unset and
-            the occurrence reads as a miss, as it always did.
+            the occurrence reads as a miss;
+          - `off_since` is set only on going off from on. A job first seen off has been off as far as
+            this registry knows, so it carries none and reads as off for every earlier window.
         A supervisor that was down through a window still has that window's misses reported by the
         jobs it already knew; a job new at the restart is not one of them.
         Only config switches fixed-time jobs: the jobs whose `enabled` moves with live state (an arm
-        record) are resident or interval jobs, which `_past_window` never sees. A row from before these
-        fields existed has neither and reads as before.
+        record) are resident or interval jobs, which `_past_window` never sees. A row with neither
+        field reads as a miss.
 
         The switch is kept in its own field, `switched_on`, not read from the row's `enabled`: a failed
         derivation writes `enabled: false` (and skips this), and its recovery is not a switch. A row
@@ -588,7 +590,7 @@ class Supervisor:
                 st["enabled_since"] = now.isoformat()
             elif was_on is False:
                 st.pop("enabled_since", None)
-        elif was_on is not False:
+        elif was_on is True:
             st["off_since"] = now.isoformat()
             st.pop("enabled_since", None)
         st["switched_on"] = on
