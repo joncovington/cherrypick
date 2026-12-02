@@ -11,6 +11,37 @@ beyond the latest release.
 
 ## [Unreleased]
 
+## v0.16.0 — 2026-12-02 — excursions and the day in words
+Every module's performance tab now reads its MAE/MFE from one pricer in core, MEIC included: its
+condors, too slow to price on a page read, are priced each night into a store the page reads. The
+ladder's and automations' today tabs say what happened in the session in words, earnings gains the
+analysis tab the other modules have, and an arm a config no longer holds reads as history on every
+compare surface. The research queue runs two local scripts at once, the weekly put can run item 112's
+put spread as a paper arm, and MEIC's dry-run smoke can run each morning on its own. The rest is
+fixes: the live smoke, the watchdog's missed and duplicate checks, the evening fetches on a broker
+outage, Treasury's moved archive and the adjust check on dollar names. An ordinary upgrade from
+v0.15.0, with nothing to do first.
+
+### Upgrading
+
+- **From v0.15.x:** `python packages/orchestrator/run.py upgrade` (or `upgrade.cmd` / `./upgrade.sh`).
+  It refuses while a live loop is armed or holds a position, as every upgrade does. Afterwards run
+  `python run.py supervise --restart` (it loads the new `excursions-meic` and `research-queue-local-2`
+  jobs) and restart the console. No data migration.
+- **MEIC's MAE/MFE card fills at 18:30 ET** on the next trading day, when `excursions-meic` first
+  runs; until then it counts every condor as not priced yet. To fill it now, run
+  `python -m cherrypick.core.excursions price --schema meic_ic --db <MEIC's paper_trades.db>` (add
+  `--db` for its live ledger). The first run prices every condor since 2026-10-13, about 4 minutes.
+- **The research queue's local lane has two slots** (`research_queue.local_slots`, default 2). Set it
+  to 1 to keep one local script at a time.
+- **Two new things ship off.** The weekly put's `spread-long3` arm (item 112) is in
+  `config.example.json` switched off; copy it into your weekly put config and switch it on to run it.
+  MEIC's morning smoke job runs only with a `live_smoke` block in `modules.meic.paper` that says
+  `enabled: true`; it places nothing.
+- **MAE/MFE figures read differently**, not because anything traded differently: the close now counts
+  as part of a position's path, so a trade that closed at its worst shows it. No measurement
+  boundary falls in this release.
+
 ### What's new
 
 - **The research queue runs two scripts at once.** The local lane now has two slots
@@ -92,6 +123,37 @@ beyond the latest release.
   into the skate tab. Opening the row shows the other band. Filter & sort picks the band (fixed by
   default) or turns the line off. The list's own trade, filters and order are unchanged, and the skate
   tab stays. Nothing to do.
+- **The weekly put can run item 112's put spread as a paper arm.** `spread-long3` sells the same
+  10-delta put as the naked arm and buys the put nearest 3 delta below it, on SPY, QQQ and IWM. The
+  console shows both strikes, the net credit and the capital held, and the forward check measures net
+  over capital per cycle from 30 cycles. It ships off and claims no edge: item 78 failed the trade.
+- **MEIC's dry-run smoke can run each trading morning on its own.** The `meic-live-smoke` job (09:45
+  ET by default) runs the broker's dry-run preflight on a real 0DTE condor and places nothing. It runs
+  only with `modules.meic.paper.live_smoke.enabled` true. The smoke itself takes
+  `--deploy_limit_pct` to exercise the account deploy governor without editing the guarded config
+  key, on a dry run only.
+
+### In detail
+
+- **The live smoke runs again at a whole wing width.** `live_smoke --wing_width 10` stopped before the
+  broker preflight (`invalid int value: '10.0'`), so the documented 10-wide SPX smoke never reached
+  the order path. Its closing checklist names the governor hint once and only when it applies, and a
+  refused preflight no longer reads as "governor OFF".
+- **A job switched on after its window is not stamped missed.** A daily job registered in the
+  evening for a morning run used to post `jobs.missed` for a run it never had.
+- **The watchdog's duplicate check counts the local lane's slots.** Two local queue jobs running at
+  once no longer warn twice that each runs "2 times".
+- **A broker outage no longer loses the SPX risk reversal or hides its reason.** The evening read is
+  tried again a minute later, three tries in all, while its 16:15–20:15 window is open, and the
+  dollar-volume fetch ends its error output with why it failed.
+- **Treasury's par curve reads from its yearly archive.** Treasury moved the download, which had
+  started to 404. The archive holds 2024 on, so `treasury-history` no longer fetches earlier years.
+- **The adjust check allows for Yahoo's closes rounded to the cent.** A name near $1 no longer fails
+  the check on rounding alone.
+- **The today tabs:** automations' realized net reads $0.00 once a session with nothing closed is
+  over, the ladder shows the next session's levels, and status lines no longer show file paths. The
+  queue tab shows only the lanes in use, and a Builder run reports its store load before its first
+  session.
 
 ## v0.15.0 — 2026-11-30 — variants and pre-open checks
 The advisor has a new job. The daily paper experiments it ran beside each module's control are retired,
