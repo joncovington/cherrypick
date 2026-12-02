@@ -28,7 +28,10 @@ states a spin-off as a split** of the parent's price ratio (BDX 1272:1000 on 202
 
 **`TOLERANCE` is read off the first full run** (2026-10-27, 933 names, a year each): the ratio is
 flat to within 0.0005 on 90% of names and exactly flat on the median one, so 0.2% clears float
-noise and still catches a missed quarterly dividend on a name yielding about 1%.
+noise and still catches a missed quarterly dividend on a name yielding about 1%. Yahoo's closes are
+to the cent, so on a name near a dollar the ratio also carries up to half a cent's share of its price;
+every bar, a tolerance passed in included, is floored at twice that at the window's lowest close
+(`YAHOO_TICK`), which is above 0.2% only under $5.
 
 **Three causes never fail the check, by declared rule** (`NEVER_FAILS`), each listed in the result:
 - `dividend: ours only` -- Yahoo's chart misses dividends (57 names on the first run; ACN's
