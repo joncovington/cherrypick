@@ -67,9 +67,6 @@ def _throttle_word(off: bool) -> str:
 
 HEARTBEAT_FILE = "supervisor.last.json"
 JOBS_FILE = "supervisor-jobs.json"
-# The longest gap between passes across which a job switching on is taken to have switched at the
-# later pass. Passes run about a second apart; a longer gap is sleep or a supervisor that was down.
-SWITCH_DATABLE_GAP_SECONDS = 180
 LOCK_FILE = "supervisor.lock"
 STOP_FILE = "supervisor.stop"
 
@@ -94,6 +91,10 @@ _EXIT_TOO_SOON = -4
 
 _BACKOFF_BASE_SECONDS = 30
 _BACKOFF_CAP_SECONDS = 600
+# The longest gap between passes across which a job switching on is taken to have switched at the
+# later pass. Passes run about a second apart; a longer gap is sleep or a supervisor that was down,
+# and a switch seen after one is not dated (a pass that itself took this long errs toward a miss).
+SWITCH_DATABLE_GAP_SECONDS = 180
 # A resident child younger than this is never judged for silence — the settling grace the streamer
 # taught (a just-started process hasn't had time to produce output yet).
 _RESIDENT_SETTLE_SECONDS = 90
@@ -569,8 +570,12 @@ class Supervisor:
             the occurrence reads as a miss, as it always did.
         Only config switches fixed-time jobs: the jobs whose `enabled` moves with live state (an arm
         record) are resident or interval jobs, which `_past_window` never sees. A row from before these
-        fields existed has neither and reads as before."""
-        was_on = st.get("enabled")
+        fields existed has neither and reads as before.
+
+        The switch is kept in its own field, `switched_on`, not read from the row's `enabled`: a failed
+        derivation writes `enabled: false` (and skips this), and its recovery is not a switch. A row
+        without `switched_on` takes its `enabled` once."""
+        was_on = st.get("switched_on", st.get("enabled"))
         new = spec.id not in self._known_ids and was_on is None
         if spec.enabled:
             if (new and self._registry_known) or (was_on is False and continuous):
@@ -580,6 +585,7 @@ class Supervisor:
         elif was_on is not False:
             st["off_since"] = now.isoformat()
             st.pop("enabled_since", None)
+        st["switched_on"] = spec.enabled
 
     def _job_running(self, spec: jobspec.JobSpec, st: dict[str, Any], now: datetime | None = None) -> bool:
         handle = self._handles.get(spec.id)
@@ -998,8 +1004,12 @@ class Supervisor:
         continuous = last is not None and 0 <= (now - last).total_seconds() <= SWITCH_DATABLE_GAP_SECONDS
         for spec in jobs:
             st = self._state.setdefault(spec.id, {})
-            if spec.id not in errors:  # a failed derivation is not a switch
+            if spec.id not in errors:
                 self._track_switch(spec, st, now, continuous)
+            elif "switched_on" not in st and "enabled" in st:
+                # A failed derivation is not a switch. Keep what the job was before it failed, since
+                # the `enabled: false` written below would otherwise read as that on recovery.
+                st["switched_on"] = st["enabled"]
             self._known_ids.add(spec.id)
             st.update(
                 {

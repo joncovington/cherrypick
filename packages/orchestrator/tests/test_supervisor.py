@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import os
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -1226,16 +1226,24 @@ def test_a_job_switched_on_across_a_gap_is_still_missed(spawned, fixed_jobs):
     assert "enabled_since" not in st and st["missed"]
 
 
-def test_a_failed_derivation_is_not_a_switch(spawned, fixed_jobs, monkeypatch):
-    fixed_jobs.append(_slotted())
+def test_a_failed_derivation_and_its_recovery_are_not_switches(spawned, fixed_jobs, monkeypatch):
+    # On, then a bad block from 07:00 to 09:00 (the job derived off, the row written enabled false),
+    # then fixed. The 07:45 window was missed because of the failure, and stays a miss.
+    good, failing = {"on": False}, _off(_slotted())
+
+    def derive(cfg, **kw):
+        return ([_slotted()], {}) if good["on"] else ([failing], {"slotted": "bad block"})
+
+    monkeypatch.setattr(supervisor.jobspec, "derive_jobs", derive)
     sup = supervisor.Supervisor(base_cfg())
     sup._state["slotted"] = {"enabled": True}
-    off = _off(_slotted())
-    monkeypatch.setattr(
-        supervisor.jobspec, "derive_jobs", lambda cfg, **kw: ([off], {"slotted": "bad block"})
-    )
-    sup.pass_once(now=_at(7, 0))
-    assert "off_since" not in sup._state["slotted"]
+    for minute in range(0, 120, 2):  # continuous passes, 07:00 to 08:58
+        sup.pass_once(now=_at(7, 0) + timedelta(minutes=minute))
+    st = sup._state["slotted"]
+    assert st["enabled"] is False and "off_since" not in st
+    good["on"] = True
+    sup.pass_once(now=_at(9, 0))
+    assert "enabled_since" not in st and st["missed"]
 
 
 def test_a_job_switched_off_and_on_after_its_window_opened_is_still_missed(spawned, fixed_jobs):
