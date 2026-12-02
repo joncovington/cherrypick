@@ -518,8 +518,9 @@ def test_the_reach_follows_what_the_registry_says_each_store_holds(monkeypatch):
         )
         monkeypatch.setattr(src, "SOURCES", out)
 
+    claim((8, 28))  # as shipped, stated here so the test pins the logic, not the registry
     arm = _double_calendar(14, 28, exit={"close_before_expiry_min": 85})
-    needs = [n for n in enrolment.needs(arm) if n["field"] in ("chain", "greeks")]
+    needs =[n for n in enrolment.needs(arm) if n["field"] in ("chain", "greeks")]
     assert {n["within"] for n in needs} == {14, 28}
     s = enrolment.suggestion(arm, _full_set_spx(), TODAY, src.coverage, licensed_ok=True)
     assert s["possible"] is True
@@ -535,9 +536,15 @@ def test_the_reach_follows_what_the_registry_says_each_store_holds(monkeypatch):
     assert enrolment.every_expiry_days("SPX") == 7
 
 
-def test_a_rule_held_past_a_week_needs_the_near_store_as_well_as_the_middle_one():
+def test_a_rule_held_past_a_week_needs_the_near_store_as_well_as_the_middle_one(monkeypatch):
     """A 14/28 held to its near expiry walks down through the near store's days too, so both must
     cover a window: the near store stopping early ends every window there, and missing, refuses it."""
+    import dataclasses
+
+    out = tuple(
+        dataclasses.replace(s, every_expiry=(8, 28)) if s.name == "vendor-mid-spx" else s for s in src.SOURCES
+    )
+    monkeypatch.setattr(src, "SOURCES", out)  # stated here, so the test holds whatever the registry ships
 
     def held(**ends):
         doc = {}
