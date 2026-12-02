@@ -51,6 +51,19 @@ export function stripModel(l: LiveTodayLoop, sw: LiveLoopSwitch, attempt: ArmAtt
   }
   if (armed) return { state: "armed", on: true, title: "Armed for today", sub: where, lockedReason: null };
   if (halted) return { state: "locked", on: false, title: "Not armed today", sub: HALT_LOCK, lockedReason: HALT_LOCK };
+  // An arm that already ended this session (the arm journal's disarm): the session was armed, and says so.
+  const ended = l.arm.endedToday ?? null;
+  if (ended !== null) {
+    // Every self-disarm slug starts `past_disarm` (`past_disarm_at`, `..._gates_unmet`, core's `past_disarm_time`).
+    const how = ended.reason?.startsWith("past_disarm") ? "self-disarmed" : "disarmed";
+    return {
+      state: "unarmed",
+      on: false,
+      title: `Armed today ${ended.armedAt ?? "?"}–${ended.endedAt}`,
+      sub: `${l.arm.symbol ?? "no symbol"} · arm ${l.arm.arm ?? "not set"} · ${how} at ${ended.endedAt}. Arm again for the next session.`,
+      lockedReason: null,
+    };
+  }
   return { state: "unarmed", on: false, title: "Not armed today", sub: `${l.arm.symbol ?? "no symbol"} · arm ${l.arm.arm ?? "not set"} · self-disarms ${l.arm.disarmTime} ET`, lockedReason: null };
 }
 

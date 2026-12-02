@@ -274,8 +274,8 @@ export const LADDER_SLIDES = [
 export type LadderSlideId = (typeof LADDER_SLIDES)[number]["id"];
 
 /**
- * automations' tabs: item 75's arms in paper. `summary` (today) is each arm's session and the gate that
- * blocked any that did not enter; `positions` the open structures as the orders that opened them;
+ * automations' tabs: item 75's arms in paper. `summary` (today) is one session as it happened (the
+ * module's `cli day`): each automation's decision and money, the book and the next session; `positions` the open structures as the orders that opened them;
  * `history` the closed ones in the trade table standard; `performance` each arm's net and drawdown,
  * and the arms stacked; `analysis` the shared strategy analysis (streaks, drawdown episodes, capital,
  * durability and the reshuffle stress test) per automation; `costs` keeps fees, settlement and slippage

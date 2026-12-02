@@ -91,6 +91,10 @@ _EXIT_TOO_SOON = -4
 
 _BACKOFF_BASE_SECONDS = 30
 _BACKOFF_CAP_SECONDS = 600
+# The longest gap between passes across which a job switching on is taken to have switched at the
+# later pass. Passes run about a second apart; a longer gap is sleep or a supervisor that was down,
+# and a switch seen after one is not dated (a pass that itself took this long errs toward a miss).
+SWITCH_DATABLE_GAP_SECONDS = 180
 # A resident child younger than this is never judged for silence — the settling grace the streamer
 # taught (a just-started process hasn't had time to produce output yet).
 _RESIDENT_SETTLE_SECONDS = 90
@@ -491,6 +495,14 @@ class Supervisor:
         self._cfg_mtime: float | None = None
         self._handles: dict[str, subprocess.Popen] = {}
         self._state: dict[str, dict[str, Any]] = {}
+        # For `_track_switch`. Whether a job absent from the registry is new to the table: False once
+        # a registry that should exist could not be read, since then every job looks new and treating
+        # them so would hide every real miss of that day. The ids the registry held when read, and
+        # the time of the last pass, so a switch seen after a gap (asleep, or the supervisor down) is
+        # known to be undatable.
+        self._registry_known = True
+        self._known_ids: set[str] = set()
+        self._last_pass_at: datetime | None = None
         self._errors: dict[str, str] = {}
         self._holidays: set[str] = set()
         self._holidays_day: str | None = None
@@ -533,6 +545,9 @@ class Supervisor:
         counted by the overlap guard) — never killed, never duplicated. Dead PIDs are cleared."""
         data = read_json(jobs_path())
         self._state = dict((data or {}).get("jobs") or {})
+        # Read, with a jobs table (an empty one included). Absent or unparseable is not known.
+        self._registry_known = isinstance(data, dict) and isinstance(data.get("jobs"), dict)
+        self._known_ids = set(self._state)
         for jid, st in self._state.items():
             pid = st.get("running_pid")
             if pid and same_process(pid, st.get("pid_started_at")):
@@ -540,6 +555,45 @@ class Supervisor:
                 _log(f"{jid}: adopted running child pid {pid} from a prior supervisor")
             elif pid:
                 st["running_pid"] = None
+
+    def _track_switch(
+        self, spec: jobspec.JobSpec, st: dict[str, Any], now: datetime, continuous: bool, first: bool
+    ) -> None:
+        """Record when a job came on (`enabled_since`) and went off (`off_since`) on its registry row.
+
+        A fixed-time occurrence the job was off for, from its time to the close of its catch-up, was
+        never its to run, so it is not stamped missed (`jobspec._past_window`). Only a switch this
+        process can date is recorded as one:
+          - a job new to the table counts as coming on now, while the registry was read, on a pass
+            that follows the last one closely (`continuous`) or is this process's first (`first`: a
+            job a restart brings in with new code did not exist in the one before);
+          - off to on counts only when the previous pass was moments ago (`continuous`). Seen after a
+            gap, the switch could have happened any time in it, so `enabled_since` is left unset and
+            the occurrence reads as a miss;
+          - `off_since` is set only on going off from on. A job first seen off has been off as far as
+            this registry knows, so it carries none and reads as off for every earlier window.
+        A supervisor that was down through a window still has that window's misses reported by the
+        jobs it already knew; a job new at the restart is not one of them.
+        Only config switches fixed-time jobs: the jobs whose `enabled` moves with live state (an arm
+        record) are resident or interval jobs, which `_past_window` never sees. A row with neither
+        field reads as a miss.
+
+        The switch is kept in its own field, `switched_on`, not read from the row's `enabled`: a failed
+        derivation writes `enabled: false` (and skips this), and its recovery is not a switch. A row
+        without `switched_on` takes its `enabled` once."""
+        on = bool(spec.enabled)  # some specs compute it (`a and b`), which can be None or ""
+        was = st.get("switched_on", st.get("enabled"))
+        was_on = None if was is None else bool(was)
+        new = spec.id not in self._known_ids and was_on is None
+        if on:
+            if (new and self._registry_known and (continuous or first)) or (was_on is False and continuous):
+                st["enabled_since"] = now.isoformat()
+            elif was_on is False:
+                st.pop("enabled_since", None)
+        elif was_on is True:
+            st["off_since"] = now.isoformat()
+            st.pop("enabled_since", None)
+        st["switched_on"] = on
 
     def _job_running(self, spec: jobspec.JobSpec, st: dict[str, Any], now: datetime | None = None) -> bool:
         handle = self._handles.get(spec.id)
@@ -954,8 +1008,17 @@ class Supervisor:
             for spec in jobs
             if jobspec.uses_browser(spec)
         )
+        last, self._last_pass_at = self._last_pass_at, now
+        continuous = last is not None and 0 <= (now - last).total_seconds() <= SWITCH_DATABLE_GAP_SECONDS
         for spec in jobs:
             st = self._state.setdefault(spec.id, {})
+            if spec.id not in errors:
+                self._track_switch(spec, st, now, continuous, first=last is None)
+            elif "switched_on" not in st and "enabled" in st:
+                # A failed derivation is not a switch. Keep what the job was before it failed, since
+                # the `enabled: false` written below would otherwise read as that on recovery.
+                st["switched_on"] = st["enabled"]
+            self._known_ids.add(spec.id)
             st.update(
                 {
                     "enabled": spec.enabled,

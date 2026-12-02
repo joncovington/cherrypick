@@ -16,15 +16,15 @@ import { useUrlDateRange } from "../../components/table/DateRange";
 import type { ColumnDef } from "../../components/table/columns";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
-import { FliesTile } from "../Flies/FliesSession";
 import { DecisionsCard } from "../../components/DecisionsCard";
 import { GuideLink } from "../../components/GuideLink";
 import { MeasurementBreaks } from "../../components/MeasurementBreaks";
 import { StatusLine } from "../../components/summary/ModuleSummary";
-import { useLadderHistory } from "../../lib/api";
-import { ageLabel, fmtMoney } from "../../lib/format";
+import { useLadderDay, useLadderHistory } from "../../lib/api";
+import { LadderPaperDay, useDayParam } from "./LadderDay";
+import { fmtMoney } from "../../lib/format";
 import { TradeCard } from "../Live/TradeCard";
-import { bidFromLevel, lotModel, pctOfCost, price, targetText, whenEt } from "./ladderModels";
+import { lotModel, pctOfCost, price, targetText, whenEt } from "./ladderModels";
 
 /**
  * The ladder's pages (packages/ladder): a share dip ladder (a paper book here; the Live mode's tabs are in `LadderLive.tsx`) on leveraged index funds, four
@@ -73,87 +73,16 @@ function armNames(status: LadderStatus | undefined, summary: LadderSummary | und
   return [...new Set(names)];
 }
 
-export function LadderToday({
-  data,
-  status,
-  loading,
-}: {
-  data: LadderPayload | undefined;
-  status: LadderStatus | undefined;
-  loading: boolean;
-}) {
+/** The today tab: the session as what happened (`LadderDay.tsx`, the module's `cli day`), with the
+ *  stepper's session in `?day=`. */
+export function LadderToday({ data }: { data: LadderPayload | undefined }) {
+  const date = useDayParam();
+  const day = useLadderDay(date);
   if (data !== undefined && !data.dbPresent) return absentCard();
-  const funds = Object.entries(status?.funds ?? {});
-  const arms = armNames(status, undefined, data?.arms);
-  const open = data?.openLots ?? [];
-  const hospital = open.filter((l) => l.hospital).length;
-  const iteration = data?.lastIteration ?? null;
-  const rows = funds.flatMap(([symbol, f]) => arms.map((arm) => ({ symbol, arm, f, level: f.nextBuy[arm] ?? null })));
   return (
     <div className="pf-layout">
       <StatusLine module="ladder" mode="paper" />
-      <Section concept="stand" tag="the day" question="Is the loop running, and what is held?">
-        <FliesTile
-          title="hours"
-          value={status === undefined || !status.ok ? null : status.inHours ? "open" : "closed"}
-          tone="dim"
-          foot={status?.hours ?? "reading the module's clock"}
-        />
-        <FliesTile
-          title="loop"
-          value={iteration === null ? (data === undefined ? null : "no tick") : iteration.status}
-          tone="dim"
-          foot={iteration === null ? "no tick recorded yet" : `last tick ${ageLabel(iteration.ageSeconds)} ago · ${iteration.phase}`}
-        />
-        <FliesTile
-          title="open lots"
-          value={data === undefined ? null : String(open.length)}
-          tone="dim"
-          foot={hospital > 0 ? `${String(hospital)} past ${String(LADDER_HOSPITAL_DAYS)} days (the hospital)` : `none past ${String(LADDER_HOSPITAL_DAYS)} days`}
-          to="/ladder/positions"
-          toLabel="open lots"
-        />
-        {funds.map(([symbol, f]) => (
-          <FliesTile
-            key={symbol}
-            title={symbol}
-            value={f.bid === null ? null : price(f.bid)}
-            tone="dim"
-            foot={`bid · ask ${price(f.ask)} · previous close ${price(f.refClose)}`}
-          />
-        ))}
-      </Section>
-      {bridgeError(status?.error)}
-      <Section concept="add" tag="next buys" question="Where would each arm buy next?">
-        <DataCard
-          title="next buy levels"
-          className="lv-12"
-          headers={["fund", "arm", "previous close", "next buy", "bid is"]}
-          loading={loading || status === undefined}
-          isError={status !== undefined && !status.ok}
-          rowCount={rows.length}
-          numFrom={2}
-          empty="the module reported no fund"
-          help={oneNote(
-            "Next buy levels",
-            "How to read it",
-            "Each arm rests its next buy at a level under the previous close (the session arm steps further down within a session; the chain arm steps down from its last lot). The levels are the module's own, read from the stream cache with no broker call. Bid is is the latest bid against the level: above it means the fall has not come yet, at or under it means the level has been reached and the next tick fills it.",
-          )}
-        >
-          {rows.map(({ symbol, arm, f, level }) => {
-            const d = bidFromLevel(f.bid, level);
-            return (
-              <tr key={`${symbol}-${arm}`}>
-                <td>{symbol}</td>
-                <td>{arm}</td>
-                <td>{price(f.refClose)}</td>
-                <td>{price(level)}</td>
-                <td className={d?.tone === "pos" ? "pnl-pos" : "muted"}>{d === null ? "—" : d.text}</td>
-              </tr>
-            );
-          })}
-        </DataCard>
-      </Section>
+      <LadderPaperDay res={day.data} />
     </div>
   );
 }

@@ -302,6 +302,15 @@ describe("the tabs with no live read", () => {
   });
 });
 
+describe("before the live loop's first tick", () => {
+  it("still shows every gate and the loop's state when there is no live ledger yet", () => {
+    const out = html(<LadderLiveToday live={payload({ ledger: "absent", journal: [], orders: [] })} status={status()} />);
+    expect(out).toContain("No live ledger on this machine yet.");
+    expect(out).toContain("the live gates");
+    expect(out).toContain("held submissions");
+  });
+});
+
 describe("a card with no data is left out", () => {
   it("draws no gates, checks, journal or orders card when the module reports none", () => {
     const bare = status({ gates: [], checks: null });
@@ -311,7 +320,9 @@ describe("a card with no data is left out", () => {
     expect(out).not.toContain("standing dry-run intents");
     expect(out).not.toContain("<h2>journal</h2>");
     expect(out).not.toContain("<h2>orders</h2>");
-    expect(out).toContain("the loop");
+    // the loop's own state tiles still stand in the detail section
+    expect(out).toContain("Every gate, check and journal row");
+    expect(out).toContain("held submissions");
   });
 
   it("puts the journal and the orders side by side when both have rows", () => {

@@ -9,6 +9,9 @@ import type {
   ContangoPayload,
   LadderEquity,
   LadderHistory,
+  BridgedResult,
+  LadderDay,
+  LadderLiveDay,
   LadderLivePayload,
   LadderLiveStatus,
   LadderPayload,
@@ -52,6 +55,7 @@ import type {
   Scorecard,
   SessionsAhead,
   AutomationsEntries,
+  AutomationsDay,
   ChangesModule,
   ModuleChanges,
   AutomationsGroupsRead,
@@ -1417,6 +1421,26 @@ export function useLadderLive() {
 }
 
 /** The module's own live readiness (`live_loop --status`): the gates, the mode, the arm, the last checks. */
+/** One ladder session as what happened (`cli day`); `date` null is the latest session with data. */
+export function useLadderDay(date: string | null) {
+  return useQuery<BridgedResult<LadderDay>>({
+    queryKey: ["ladder-day", date],
+    queryFn: () => getJson<BridgedResult<LadderDay>>(`/api/ladder/day${date === null ? "" : `?date=${date}`}`),
+    staleTime: 20_000,
+    refetchInterval: 30_000,
+  });
+}
+
+/** The live ledger's session (`cli day --live`), with paper's twin arm. */
+export function useLadderLiveDay(date: string | null) {
+  return useQuery<BridgedResult<LadderLiveDay>>({
+    queryKey: ["ladder-live-day", date],
+    queryFn: () => getJson<BridgedResult<LadderLiveDay>>(`/api/ladder/live/day${date === null ? "" : `?date=${date}`}`),
+    staleTime: 20_000,
+    refetchInterval: 30_000,
+  });
+}
+
 export function useLadderLiveStatus() {
   return useQuery<LadderLiveStatus>({
     queryKey: ["ladder-live-status"],
@@ -1770,6 +1794,17 @@ export function useGroupUnits() {
     queryFn: () => getJson<AutomationsGroupsRead>("/api/automations/groups/read"),
     staleTime: 30_000,
     refetchInterval: 120_000,
+  });
+}
+
+/** One automations session as it happened; `date` null is today, or the latest the ledger holds. */
+export function useAutomationsDay(date: string | null) {
+  return useQuery<AutomationsDay>({
+    queryKey: ["automations-day", date],
+    queryFn: () => getJson<AutomationsDay>(date === null ? "/api/automations/day" : `/api/automations/day?date=${encodeURIComponent(date)}`),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    placeholderData: (prev) => prev,
   });
 }
 

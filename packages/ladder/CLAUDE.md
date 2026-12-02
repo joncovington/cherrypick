@@ -77,7 +77,10 @@ chain is read. A fund removed from the config stays requested until its last lot
 `rules.py` (levels, targets, size, money, pure), `provider.py` (read-only cache views), `db.py`
 (ledger), `paper_loop.py` (the tick), `stream_request.py`, `analytics.py` (the forward read,
 and `equity`: each arm by session, realized and marked at the session's last bid), `cli.py` (status,
-lots, summary, equity, shadow), `shadow.py` (the shadow report: each armed day's live dry-run buys
+lots, summary, equity, shadow, day), `day.py` (one session as what happened, for the console's today tab:
+fills folded across the arms that shared them, each arm's money and its marks at the close, never summed
+across arms; the skips at a cap, the quote gaps, the next levels at the close; with `--live` the live
+ledger's session, its arm and disarm from the arm journal and paper's twin arm; read only), `shadow.py` (the shadow report: each armed day's live dry-run buys
 paired by level with `live.arm`'s paper lots in `live.symbols`, read-only over both ledgers and outside
 the order layer; its docstring has the verdicts), `live_gates.py`, `live_loop.py` and `credentials.py` (the live gates,
 the arm and the commands; none imports anything that trades), `orders.py` (the pure order planner and

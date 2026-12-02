@@ -56,6 +56,7 @@ shows and which is healthy. "Default" means what `config.example.json` ships.
 |---|---|---|---|---|
 | `meic-paper` | every **60 s** | `-m cherrypick.meic.paper_loop --once` | on | cadence is `modules.meic.paper.tick_interval_seconds` |
 | `meic-regime-cuts` | daily **16:40**, trading days | `-m cherrypick.meic.regime_cuts --write` | on | the nightly regime-cuts artifact the console reads |
+| `meic-live-smoke` | daily **09:45** (`modules.meic.paper.live_smoke.at`, 09:35 to before 12:45), trading days | `-m cherrypick.meic.live_smoke --symbol S [--wing_width W] [--deploy_limit_pct P] --yes` | **off** (`live_smoke.enabled`; no job without the block) | the dry-run broker smoke, unattended: a real 0DTE condor scan and `execute_trade` without `--live` against the designated account, placing nothing. The orchestrator builds the command from the block's four values. A failure retries once 15 minutes later, then is a `jobs.failed` notice quoting the smoke's reason; catch-up ends at 12:45 so a half day's close is never run into. Nobody checks the broker UI after it |
 | `flies-paper` | **resident** `--interval 15`, 09:30–16:00, trading days | `-m cherrypick.flies.paper_loop --interval 15` | off (retired 2026-10-19; derived only while `modules.flies.enabled`) | supervised for death and for 120 s of log silence. 15 s ticks are a journaled measurement break (completion rates are not comparable across 2026-08-09) |
 | `flies-paper-offsession` | every 60 s **outside** 09:30–16:00 | `…flies.paper_loop --once` | off (retired 2026-10-19; derived only while `modules.flies.enabled`) | keeps 16:20 settlement, retry-until-settled and the hourly idle heartbeat |
 | `flies-regime-cuts` | daily **16:40**, trading days | `-m cherrypick.flies.cli regime-cuts --write` | off (retired 2026-10-19; derived only while `modules.flies.enabled`) | as MEIC's |
@@ -148,6 +149,11 @@ newer run is the one that fires. The page shows the last run as `fired MM-DD@HH:
 
 Missed-fire policy after sleep/hibernate: interval jobs fire once immediately and resume cadence
 (never a burst); daily/monthly jobs fire inside their catchup window, else record `missed` and skip.
+A job that was off for the whole window (new to the table, or switched on in config after it closed)
+skips the occurrence without recording `missed`: it never had it to run. The supervisor keeps when each
+job came on and went off (`enabled_since`, `off_since`) in its registry row. With the registry
+unreadable at start it treats no job as new, and a switch it first sees after a gap (asleep, or the
+supervisor down) is not dated, so in both cases a real miss is still reported.
 
 **End-of-day reporting is two ordinary supervisor jobs**: `review-provisional`
 (16:30 ET) and `review-final` (10:15 the next morning), trading days only. They run the review

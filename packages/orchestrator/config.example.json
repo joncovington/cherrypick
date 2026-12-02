@@ -70,6 +70,14 @@
           "cherrypick.meic.fee_reconcile",
           "--apply"
         ],
+        "_live_smoke_note": "MEIC's dry-run broker smoke each morning (job meic-live-smoke), OFF until enabled is true. At `at` (ET, trading days, 09:35 to before 12:45) the supervisor runs `python -m cherrypick.meic.live_smoke --symbol S [--wing_width W] [--deploy_limit_pct P] --yes`: a real 0DTE condor scan, then execute_trade WITHOUT --live, a real margin check against the designated account that places nothing. The command is built by the orchestrator; only these four values come from here. A failure retries once 15 minutes later, then is a scheduled-job failure notice quoting the reason. Nobody checks the broker UI after an unattended run. deploy_limit_pct null leaves the governor as configured; a number exercises it at that percent for the dry run only.",
+        "live_smoke": {
+          "enabled": false,
+          "at": "09:45",
+          "symbol": "SPX",
+          "wing_width": 10,
+          "deploy_limit_pct": null
+        },
         "_paper_db_note": "Path to the module's paper-trades SQLite DB — MUST point at the file the module actually WRITES (a mismatch silently blinds the orchestrator's report/reconcile/dashboard and the watchdog freshness check). Relative resolves against the module checkout; a leading '~' or env var expands (use e.g. '~/.cherrypick/data/meic/paper_trades.db' when the module keeps its data in the managed home); an absolute path is used as-is.",
         "paper_db": "~/.cherrypick/data/meic/paper_trades.db",
         "notify_trades": true,

@@ -93,33 +93,108 @@ def test_evaluate_governor_off_is_a_note_not_a_failure():
     assert c["ok"] is True and "OFF" in c["detail"]
 
 
+def test_evaluate_a_refused_preflight_never_says_the_governor_is_off():
+    # The broker refused, so the governor was never reached: OFF there would point the wrong way.
+    refused = _result(ok=False, dry_run=None, governor=None, error="instruments_stopped_trading")
+    c = _by_check(live_smoke.evaluate(refused, "5WT00001"))["deploy governor verdict (informational)"]
+    assert "OFF" not in c["detail"] and "not reached" in c["detail"]
+
+
 def test_evaluate_fails_without_buying_power_effect():
     checks = _by_check(live_smoke.evaluate(_result(buying_power={}), "5WT00001"))
     assert checks["preflight priced a buying-power effect"]["ok"] is False
 
 
-def test_cli_passes_wing_width_as_an_int(monkeypatch, capsys):
-    # tt get_strategies takes an int width: a float like 10.0 is an argparse error, so the
-    # smoke cannot get as far as the dry-run preflight on the documented 10-wide example.
-    called = []
+def test_evaluate_fails_when_a_requested_governor_returns_no_verdict():
+    # Asked for with --deploy_limit_pct, a missing verdict means the flag did nothing: not a pass.
+    name = "deploy governor verdict at 50%"
+    checks = _by_check(live_smoke.evaluate(_result(governor=None), "5WT00001", 50.0))
+    assert checks[name]["ok"] is False
+    # `unverified` (balances unreadable) is not an exercised governor either.
+    unverified = {"deploy_governor": "unverified", "reason": "balances unavailable"}
+    checks = _by_check(live_smoke.evaluate(_result(governor=unverified), "5WT00001", 50.0))
+    assert checks[name]["ok"] is False
+    asked = _by_check(live_smoke.evaluate(_result(), "5WT00001", 50.0))
+    assert asked[name]["ok"] is True
+
+
+def _run_main(monkeypatch, capsys, *argv, execute_result=None):
+    """Run the smoke's CLI against a fake tt; returns ({command: argv}, exit code)."""
+    called = {}
 
     def fake_run_tt(args, timeout=90):
-        called.append(args)
+        called[args[0]] = args
         if args[0] == "get_connection_status":
             return {"ok": True}
         if args[0] == "get_strategies":
             return {**STRATEGY, "dte": 0, "quotes_complete": True}
         if args[0] == "execute_trade":
-            return _result()
+            return execute_result or _result()
         raise AssertionError(f"unexpected tt command: {args[0]}")
 
-    monkeypatch.setattr(sys, "argv", ["live_smoke", "--symbol", "SPX", "--wing_width", "10", "--yes"])
+    monkeypatch.setattr(sys, "argv", ["live_smoke", *argv, "--yes"])
     monkeypatch.setattr(live_smoke, "_designated_account", lambda: "5WT00001")
     monkeypatch.setattr(live_smoke, "_run_tt", fake_run_tt)
+    code = live_smoke.main()
+    return called, code
 
-    assert live_smoke.main() == 0
-    capsys.readouterr()
-    assert called[1] == [
+
+def test_a_failed_run_ends_stderr_with_its_reason(monkeypatch, capsys):
+    # A scheduled run's stdout is discarded; the failure notice quotes stderr's last line.
+    refused = _result(ok=False, dry_run=None, error="instruments_stopped_trading")
+    _, code = _run_main(monkeypatch, capsys, execute_result=refused)
+    assert code == 1
+    last = capsys.readouterr().err.strip().splitlines()[-1]
+    assert last.startswith("live smoke FAILED (") and "instruments_stopped_trading" in last
+
+
+def test_a_passing_run_writes_nothing_to_stderr(monkeypatch, capsys):
+    _, code = _run_main(monkeypatch, capsys)
+    assert code == 0 and capsys.readouterr().err == ""
+
+
+def test_the_governor_hint_appears_once_and_only_when_it_applies(monkeypatch, capsys):
+    hint = "pass --deploy_limit_pct"
+    # Off, not asked for: the governor check line carries the hint, and nothing repeats it.
+    _run_main(monkeypatch, capsys, execute_result=_result(governor=None))
+    assert capsys.readouterr().out.count(hint) == 1
+    # Asked for: its own check reports the verdict, so no hint, whatever came back.
+    _run_main(monkeypatch, capsys, "--deploy_limit_pct", "50", execute_result=_result(governor=None))
+    assert hint not in capsys.readouterr().out
+    # Not asked for, but configured on: the governor gave a verdict, so no hint.
+    _run_main(monkeypatch, capsys)
+    assert hint not in capsys.readouterr().out
+    # A refused preflight never reached the governor.
+    refused = _result(ok=False, dry_run=None, governor=None, error="instruments_stopped_trading")
+    _run_main(monkeypatch, capsys, execute_result=refused)
+    assert hint not in capsys.readouterr().out
+
+
+def test_cli_passes_the_deploy_limit_to_the_dry_run_preflight(monkeypatch, capsys):
+    called, code = _run_main(monkeypatch, capsys, "--deploy_limit_pct", "50")
+    assert code == 0
+    exec_args = called["execute_trade"]
+    assert exec_args[exec_args.index("--deploy_limit_pct") + 1] == "50.0"
+    assert "--live" not in exec_args
+
+
+def test_cli_without_a_deploy_limit_sends_none(monkeypatch, capsys):
+    called, _ = _run_main(monkeypatch, capsys)
+    assert "--deploy_limit_pct" not in called["execute_trade"]
+
+
+@pytest.mark.parametrize("pct", ["0", "-5", "101"])
+def test_cli_refuses_a_deploy_limit_out_of_range(monkeypatch, capsys, pct):
+    with pytest.raises(SystemExit):
+        _run_main(monkeypatch, capsys, "--deploy_limit_pct", pct)
+
+
+def test_cli_passes_wing_width_as_an_int(monkeypatch, capsys):
+    # tt get_strategies takes an int width: a float like 10.0 is an argparse error, so the
+    # smoke cannot get as far as the dry-run preflight on the documented 10-wide example.
+    called, code = _run_main(monkeypatch, capsys, "--symbol", "SPX", "--wing_width", "10")
+    assert code == 0
+    assert called["get_strategies"] == [
         "get_strategies",
         "--symbol",
         "SPX",

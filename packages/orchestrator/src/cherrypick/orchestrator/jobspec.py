@@ -789,12 +789,44 @@ def _fixed_time_decision(
     if now < sched:
         return False, f"before {spec.at_et} ET", {}
     if spec.catchup_minutes and now > sched + timedelta(minutes=spec.catchup_minutes):
-        return (
-            False,
-            f"missed ({spec.at_et} + {spec.catchup_minutes}m catchup passed)",
-            {key_field: key, "missed": now.isoformat()},
-        )
+        closed = sched + timedelta(minutes=spec.catchup_minutes)
+        label = f"{spec.at_et} + {spec.catchup_minutes}m catchup"
+        return _past_window(state, sched, closed, label, key_field, key, now)
     return True, "due", {key_field: key, "missed": None}
+
+
+def _stamp_time(value: Any) -> datetime | None:
+    """A registry timestamp, or None when it is absent, unreadable or has no zone."""
+    try:
+        at = datetime.fromisoformat(str(value)) if value else None
+    except ValueError:
+        return None
+    return at if at is not None and at.tzinfo is not None else None
+
+
+def _past_window(
+    state: dict[str, Any],
+    opened: datetime,
+    closed: datetime,
+    label: str,
+    key_field: str,
+    key: str,
+    now: datetime,
+) -> tuple[bool, str, dict[str, Any]]:
+    """An occurrence whose window ran from `opened` to `closed` and has passed: stamped so it stops
+    being evaluated, and stamped MISSED unless the job was off for the whole window. It was if it came
+    on only after `closed` (`enabled_since`) and had gone off, if at all, by `opened` (`off_since`); both
+    are kept by the supervisor. A job added or switched on in the evening never had its morning, and
+    reporting it as missed is a false alarm. The skip leaves `missed` as it was, so an earlier real miss
+    is not wiped. With no readable `enabled_since` it is a miss."""
+    came_on = _stamp_time(state.get("enabled_since"))
+    if came_on is not None and came_on > now:
+        came_on = None  # a stamp from the future (a clock stepped back, a hand edit) dates nothing
+    went_off = _stamp_time(state.get("off_since"))
+    off_all_window = came_on is not None and came_on >= closed and (went_off is None or went_off <= opened)
+    if off_all_window:
+        return False, f"came on after its window ({label} closed)", {key_field: key}
+    return False, f"missed ({label} passed)", {key_field: key, "missed": now.isoformat()}
 
 
 def slot_catchup(spec: JobSpec, index: int) -> int:
@@ -844,11 +876,8 @@ def _slot_decision(spec: JobSpec, state: dict[str, Any], now: datetime) -> tuple
         return False, "already fired", {}
     catchup = slot_catchup(spec, i)
     if catchup and now > slot + timedelta(minutes=catchup):
-        return (
-            False,
-            f"missed ({label} + {catchup}m catchup passed)",
-            {"last_fire_day": key, "missed": now.isoformat()},
-        )
+        closed = slot + timedelta(minutes=catchup)
+        return _past_window(state, slot, closed, f"{label} + {catchup}m catchup", "last_fire_day", key, now)
     return True, "due", {"last_fire_day": key, "missed": None}
 
 
@@ -1025,6 +1054,96 @@ def arm_record_valid(arm: dict[str, Any] | None, live_cfg: dict[str, Any], now: 
     if now >= cutoff:
         return False, f"past disarm {disarm} (+{grace}m grace)"
     return True, f"armed for {today}"
+
+
+# MEIC's scheduled live smoke (`meic-live-smoke`). The smoke is a dry run that places nothing, but it
+# reaches the broker: a real 0DTE scan and `execute_trade` without `--live`, a real margin check
+# against the designated account. That is the reason this broker path is scheduled at all: a person
+# asked for the order path to be checked each morning, and it ships off. The argv is built here from
+# the fixed module, never read from config, so the job cannot be pointed at another command, and
+# `--yes` is always passed, since a headless child has nobody to type DRY-RUN.
+LIVE_SMOKE_DEFAULT_AT = "09:45"
+# Catch-up ends here whatever the start: windows do not follow the half-day close, and a smoke after
+# the market shuts fails on contracts that stopped trading, which is a false alarm.
+LIVE_SMOKE_LAST_ET = "12:45"
+_SMOKE_SYMBOL_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+
+
+def live_smoke_job(block: Any, pythonw: str, cwd: str) -> JobSpec:
+    """The `meic-live-smoke` job from `modules.meic.paper.live_smoke`. Raises ValueError on a bad block
+    that is switched on, which the supervisor records as a failed derivation and the watchdog reports.
+    A block switched off is listed off without its other values being judged."""
+    where = "modules.meic.paper.live_smoke"
+    if not isinstance(block, dict):
+        raise ValueError(f"{where} must be an object")
+    enabled = block.get("enabled", False)
+    if not isinstance(enabled, bool):
+        raise ValueError(f"{where}.enabled must be true or false, not {enabled!r}")
+    at = block.get("at")
+    at = LIVE_SMOKE_DEFAULT_AT if at is None else str(at)
+
+    def minutes(hhmm: str) -> int:
+        h, m = _hhmm(hhmm)
+        return h * 60 + m
+
+    last_min = minutes(LIVE_SMOKE_LAST_ET)
+    if not enabled:
+        return JobSpec(
+            id="meic-live-smoke",
+            argv=(pythonw, "-m", "cherrypick.meic.live_smoke", "--yes"),
+            kind=KIND_DAILY,
+            cwd=cwd,
+            at_et=LIVE_SMOKE_DEFAULT_AT,
+            catchup_minutes=last_min - minutes(LIVE_SMOKE_DEFAULT_AT),
+            trading_days_only=True,
+            enabled=False,
+            enabled_reason=f"disabled in config ({where}.enabled)",
+            tags=("network",),
+        )
+    try:
+        start_min = minutes(at)
+    except ValueError:
+        raise ValueError(f"{where}.at must be HH:MM ET, not {at!r}") from None
+    if not 9 * 60 + 35 <= start_min < last_min:
+        raise ValueError(f"{where}.at must be from 09:35 to before {LIVE_SMOKE_LAST_ET} ET, not {at}")
+    at = f"{start_min // 60:02d}:{start_min % 60:02d}"
+    symbol = block.get("symbol")
+    symbol = "SPX" if symbol is None else str(symbol)
+    if not 1 <= len(symbol) <= 6 or not set(symbol) <= _SMOKE_SYMBOL_CHARS:
+        raise ValueError(f"{where}.symbol must be an index or ETF symbol in capitals, not {symbol!r}")
+    argv = [pythonw, "-m", "cherrypick.meic.live_smoke", "--symbol", symbol]
+    width = block.get("wing_width")
+    if width is not None:
+        # A whole number of dollars: `tt get_strategies` parses the width as an int, and "10.0" is
+        # an argparse error there.
+        if (
+            isinstance(width, bool)
+            or not isinstance(width, (int, float))
+            or width != int(width)
+            or width <= 0
+        ):
+            raise ValueError(f"{where}.wing_width must be a whole number above 0, not {width!r}")
+        argv += ["--wing_width", str(int(width))]
+    pct = block.get("deploy_limit_pct")
+    if pct is not None:
+        if isinstance(pct, bool) or not isinstance(pct, (int, float)) or not 0 < pct <= 100:
+            raise ValueError(f"{where}.deploy_limit_pct must be above 0 and at most 100, not {pct!r}")
+        argv += ["--deploy_limit_pct", str(float(pct))]
+    argv.append("--yes")
+    return JobSpec(
+        id="meic-live-smoke",
+        argv=tuple(argv),
+        kind=KIND_DAILY,
+        cwd=cwd,
+        at_et=at,
+        catchup_minutes=last_min - start_min,
+        trading_days_only=True,
+        # One retry a quarter-hour on: quotes incomplete just after the open is the usual transient
+        # failure, and one more look keeps it from being a morning alert.
+        retries=1,
+        retry_delay_seconds=15 * 60,
+        tags=("network",),  # the broker's dry-run preflight
+    )
 
 
 def _companion_job(
@@ -1481,6 +1600,14 @@ def derive_jobs(
                     trading_days_only=True,
                     tags=("network",),  # reads the broker's transaction history
                 ),
+            )
+
+        # MEIC's dry-run broker smoke, each morning, while `paper.live_smoke.enabled` is true. The
+        # block absent, there is no job; present and off, it is listed off.
+        if name == "meic" and "live_smoke" in paper:
+            add(
+                "meic-live-smoke",
+                lambda block=paper["live_smoke"], root=root: live_smoke_job(block, pythonw, root),
             )
 
     # --- daily/monthly suite jobs

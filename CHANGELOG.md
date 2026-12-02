@@ -18,7 +18,23 @@ beyond the latest release.
   `research-queue-local-2`), so a day-long study no longer holds up a Builder run or a smoke. Two
   jobs never start the same row, and a row waits while another that writes the same output runs.
   Fetches still run one at a time on the vendor's one session.
-
+- **The ladder's today tab says what happened.** One sentence and four tiles for the session, each
+  fund's price against its previous close and levels with every fill on it, one row per fill (the
+  arms that shared it on one row, with why it filled where it did), each arm's money with the live arm
+  first and no arms added together, and where each arm buys next with chain's anchor explained. A day
+  stepper moves between sessions. Live mode tells the live session the same way: when it was armed, the
+  orders it would have sent and whether the price reached them, live beside paper's twin, and readiness
+  for the next session, where a normal 20:00 self-disarm no longer reads as "not ready". The Live page's
+  ladder card says "Armed today 02:11–20:00" after the session and lists what it bought, sold and would
+  have rested. The figures come from the module's new `cli day`.
+- **Automations › today says what happened.** A sentence and five tiles (entered, closed or settled,
+  realized net, settling, the open positions' change today), a chart of the underlying with the day's
+  entries and short strikes, a card per automation with its trade in words and its money, the net per
+  automation with the book's total, and what the next session brings. A position that expired at the
+  close shows the engine's estimate of its settlement at the last price until the close posts. A gate
+  that said no reads in words with the value it read, a missing price reads as no data, and ‹ › step
+  through earlier sessions. The register table, the open structures and the groups list it replaces
+  are gone from this tab; positions and groups keep their own tabs.
 - **Earnings has an analysis tab.** The same strategy analysis the other modules show (streaks,
   drawdowns, durability, stress, breakdowns, days held, capital), one strategy at a time. The
   breakdowns' help now says where the release calendar stops: an event cell before 2025-01-01

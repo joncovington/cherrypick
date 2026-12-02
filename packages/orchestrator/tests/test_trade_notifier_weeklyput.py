@@ -85,3 +85,27 @@ def test_the_exit_card_splits_every_cost_and_reads_a_missing_net_as_not_recorded
     details = tn._embed_weeklyput_exit(a)["fields"][0]["value"]
     assert "fees $1.20, settlement $6.30, slippage $2.00" in details
     assert "net n/r" in tn._fmt_weeklyput_exit(b)
+
+
+def test_a_spread_names_both_strikes_at_its_net_credit():
+    """A spread arm's card is a spread: both strikes, and the credit over the contracts as its price,
+    never the short leg's mid (which would not agree with the credit beside it). The ledger above
+    has no long_strike column, as an older one does not, and its cards read as naked puts."""
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute(_DDL.replace("net_pnl REAL)", "net_pnl REAL, long_strike REAL)"))
+    _put(
+        conn,
+        "spread-long3:SPY:2026-11-13",
+        arm="spread-long3",
+        strike=661.0,
+        entry_mid=0.71,
+        entry_value=55.0,
+        long_strike=652.0,
+    )
+    _put(conn, "unhedged:SPY:2026-11-13", long_strike=None)
+    sp, naked = conn.execute("SELECT * FROM weeklyput_positions").fetchall()
+    text = tn._fmt_weeklyput_entry(sp)
+    assert "SPY 2026-11-13 661/652P spread @ 0.55" in text and "credit $55.00" in text
+    assert "661/652P spread" in tn._embed_weeklyput_entry(sp)["title"]
+    assert "SPY 2026-11-13 640P @ 0.85" in tn._fmt_weeklyput_entry(naked)

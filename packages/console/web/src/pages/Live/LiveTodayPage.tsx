@@ -57,6 +57,7 @@ function armWords(l: LiveTodayLoop): { text: string; cls: string } {
   if (a.armed && a.pastDisarm) return { text: "past disarm", cls: "muted" };
   if (a.armed) return { text: "ARMED", cls: "pnl-pos" };
   if (a.stale) return { text: "stale arm", cls: "muted" };
+  if (a.endedToday) return { text: `armed, ended ${a.endedToday.endedAt}`, cls: "muted" };
   return { text: "not armed", cls: "muted" };
 }
 
@@ -556,6 +557,16 @@ function LoopParentCard({
         </StateLine>
       ) : null}
       <PairLines pairs={l.pairs} />
+      {l.dayLines !== undefined && l.dayLines.length > 0 && (
+        <dl className="lt-daylines" aria-label="today">
+          {l.dayLines.map((d, i) => (
+            <div key={`${d.label}-${String(i)}`}>
+              <dt>{d.label}</dt>
+              <dd className="mono">{d.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       <div className={`pf-tiles pf-tiles-${tiles.length > 3 ? 4 : 3}`}>
         {tiles.map((x) => (
           <Tile key={x.label} label={x.label} value={x.value} title={x.title} />
