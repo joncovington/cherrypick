@@ -194,10 +194,10 @@ function endedMs(t: ResearchTask): number | null {
   return etMs(t.finishedAt) ?? etMs(t.startedAt) ?? etMs(t.createdAt);
 }
 
-/** The two lanes the queue runs (orchestrator `researchqueue.LANES`), each one task at a time. */
+/** The two lanes the queue runs (orchestrator `researchqueue.LANES`): fetches one at a time, scripts two. */
 export const LANES: Array<{ lane: "vendor" | "local"; title: string; note: string }> = [
   { lane: "vendor", title: "Vendor lane", note: "fetches, one at a time on the vendor's one session" },
-  { lane: "local", title: "Local lane", note: "scripts: plans, smoke runs, studies and Builder runs" },
+  { lane: "local", title: "Local lane", note: "scripts, two at a time: plans, smoke runs, studies and Builder runs" },
 ];
 
 /** A row's lane as the orchestrator reports it; an older orchestrator's row, by what it needs. */
@@ -857,7 +857,7 @@ export function QueueCards({ q, nowMs = etNowMs(), studies }: { q: ResearchQueue
         <div className="q-side">
           {handLive.map((i) => (i.kind === "hand" ? <HandTile key={i.key} p={i.p} nowMs={nowMs} live onOpen={open(i)} /> : null))}
           <div className="q-note">
-            Two lanes, one task each: fetches on the vendor&apos;s one session, and scripts beside them. A chain&apos;s order holds across the lanes, so a study still waits for its fetch.
+            Two lanes: fetches one at a time on the vendor&apos;s one session, and scripts two at a time beside them. A chain&apos;s order holds across the lanes, so a study still waits for its fetch.
           </div>
         </div>
       </div>

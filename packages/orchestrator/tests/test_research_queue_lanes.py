@@ -39,6 +39,11 @@ def test_the_local_lane_counts_only_rows_not_waiting_on_a_fetch():
     assert lanes["vendor"]["running"] == "fullset/mid-a" and lanes["vendor"]["idle"] is None
 
 
+def test_a_lane_with_two_slots_names_both_rows_it_runs():
+    rows = fixture() + [row(7, "itemB", "study", "script", "running"), row(8, "itemC", "study", "script", "running")]
+    assert rq.lane_report(rows)["local"]["running"] == "itemB/study, itemC/study"
+
+
 def test_a_local_lane_with_only_fetch_waiting_rows_says_there_is_no_local_work():
     rows = [r for r in fixture() if r["id"] != 3]  # the plan is gone
     lane = rq.lane_report(rows)["local"]

@@ -104,7 +104,7 @@ Subcommands:
   queue-priority       Reorder a queued task (--task-id, --priority N): the ready row with the
                        highest priority runs next, the oldest among equals.
   queue-run            Run ready tasks one after another, each to its end; --lane vendor|local
-                       runs one lane (the research-queue and research-queue-local jobs).
+                       runs one lane (the research-queue-vendor and research-queue-local[-2] jobs).
   remind-add           Add a dated reminder (orchestrator/reminders.py): --title, --file (the
                        message), --due (ET, YYYY-MM-DDTHH:MM), --done-when / --checks (JSON lists of
                        allow-listed conditions), --renotify-hours. Pushed until --done-when holds.
@@ -1980,9 +1980,11 @@ def cmd_queue_list(cfg, args) -> None:
     # is a run started by hand, shown beside the queue while it runs and for 30 days after.
     _progress.prune()
     views = {v["file"]: v for v in _progress.read_all()}
+    running = [r for r in universe if r["status"] == "running"]
     for r in universe:
         if r["status"] == "queued":
-            r["waits"] = rq.ready(r, now, cal.is_trading_day, held, window, status_of.get(r["id"])) or "ready"
+            why = rq.ready(r, now, cal.is_trading_day, held, window, status_of.get(r["id"]))
+            r["waits"] = why or rq.output_wait(r, running) or "ready"
     for r in tasks:
         r["name"] = rq.name(r)
         r["progress"] = views.get(f"q{r['id']}")

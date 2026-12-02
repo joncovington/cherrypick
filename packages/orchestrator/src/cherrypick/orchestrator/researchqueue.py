@@ -1,5 +1,5 @@
-"""The research queue: long research tasks run by the supervisor from rows in a table, one at a time in
-each of two lanes.
+"""The research queue: long research tasks run by the supervisor from rows in a table, in two lanes:
+fetches one at a time, scripts `research_queue.local_slots` at a time.
 
 A study's fetch can take nine hours and wants the vendor account's one session; run by hand from a
 terminal or an assistant's session, it dies with that session and collides with the nightly
@@ -13,6 +13,13 @@ one row at a time, its own job (`research-queue-vendor` with `--lane vendor`, `r
 `--lane local`), so a study replaying for a day no longer holds up a fetch, and a fetch of weeks no
 longer holds up a study. Within a lane every rule below holds as it did; a chain's `after` order
 holds across lanes. A run given no lane checks and takes every row, the one-lane queue it was.
+
+**Two local slots** (2026-12-01, the user's ask). The local lane runs `research_queue.local_slots`
+rows at once (2), one job per slot (`research-queue-local`, `research-queue-local-2`), so a day-long
+study no longer holds up a Builder run or a smoke. The pick and the row's start are one
+`BEGIN IMMEDIATE` transaction, so two jobs never start one row, and a row waits while another that
+declares the same `output` runs (`output_wait`). The backtest runner never takes over a run whose
+owner is alive, so two studies of one spec each replay their own.
 
 **Priority** (2026-11-03, the user's ask): a row's `priority` (a whole number, default 0) orders the
 queue: the ready row with the highest priority runs first, the oldest among equals. Set it on the way
@@ -40,7 +47,7 @@ unreviewed code run by it. A kind builds its own argv from the row's arguments:
   mid-run.
 
 **When a task may start** (`ready`):
-- one task at a time; a `running` row whose process is gone (a reboot, a killed supervisor) is put
+- one task at a time per slot (the vendor lane has one, the local lane `local_slots`); a `running` row whose process is gone (a reboot, a killed supervisor) is put
   back to `queued`, and a fetch resumes where it stopped, as does a script's backtest run (backtest
   `runner.run` keeps each finished session, 2026-10-28);
 - a ThetaData task waits while anything holds the session lock (`state/thetadata-session.lock`, the
@@ -472,6 +479,22 @@ def lane_of(row: dict) -> str:
     return "vendor" if THETADATA in KINDS.get(row.get("kind"), ((), False))[0] else "local"
 
 
+def slots(cfg: dict[str, Any] | None, lane: str | None) -> int:
+    """How many rows a run may have going at once: `research_queue.local_slots` in the local lane,
+    one in the vendor lane (the vendor's one session) and one across both, the one-lane queue."""
+    from . import config as cfgmod
+
+    return cfgmod.research_queue_settings(cfg or {})["local_slots"] if lane == "local" else 1
+
+
+def output_wait(row: dict, running: list[dict]) -> str | None:
+    """Why a row may not start beside the running ones, or None: two rows that write one file never
+    run at once, so the second waits for the first."""
+    out = row.get("output")
+    other = next((r for r in running if out and r.get("output") == out and r.get("id") != row.get("id")), None)
+    return f"waits for {name(other)}, which writes the same output" if other else None
+
+
 def run_order(row: dict) -> tuple:
     """The sort key among ready rows (smallest runs first): a study row whose inputs are in before
     everything else, then the highest priority, then the oldest."""
@@ -581,7 +604,7 @@ def lane_report(rows: list[dict]) -> dict[str, dict]:
                     f"behind {', '.join(roots)}" if roots else "; ".join(own_reasons)
                 )
         out[lane] = {
-            "running": name(running[0]) if running else None,
+            "running": ", ".join(name(r) for r in running) or None,
             "ready": len(ready_now),
             "queued": len(own),
             "waiting_on_fetch": len(on_fetch),
@@ -1228,10 +1251,23 @@ def run_next(
                 f"Research fetches cancelled: the vendor licence has ended ({len(cancelled)})",
                 ", ".join(name(r) for r in cancelled),
             )
+        if conn.in_transaction:
+            conn.commit()
         with conn:
-            running = [dict(r) for r in conn.execute("SELECT id, kind FROM tasks WHERE status = 'running'")]
-            if any(lane is None or lane_of(r) == lane for r in running):
-                why = "a task is running" if lane is None else f"a task is running in the {lane} lane"
+            # Taken before the pick and held until the row is marked running: a lane with two slots
+            # has two jobs, and neither may pick the row the other is starting.
+            conn.execute("BEGIN IMMEDIATE")
+            running = [
+                dict(r) for r in conn.execute("SELECT id, study, step, kind, output FROM tasks WHERE status = 'running'")
+            ]
+            busy = [r for r in running if lane is None or lane_of(r) == lane]
+            if len(busy) >= slots(cfg, lane):
+                if lane is None:
+                    why = "a task is running"
+                elif len(busy) == 1:
+                    why = f"a task is running in the {lane} lane"
+                else:
+                    why = f"{len(busy)} tasks are running in the {lane} lane"
                 return {"ok": True, "ran": None, "why": why, "recovered": recovered}
             held = session_held()
             waiting = {}
@@ -1241,7 +1277,7 @@ def run_next(
                 if lane is not None and lane_of(row) != lane:
                     continue
                 after_status = prereq_status(conn, row.get("after"), row["id"])
-                why = ready(row, now(), is_trading_day, held, window, after_status)
+                why = ready(row, now(), is_trading_day, held, window, after_status) or output_wait(row, running)
                 if why is None:
                     candidates.append(row)
                 else:

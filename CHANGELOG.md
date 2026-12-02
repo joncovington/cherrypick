@@ -13,6 +13,12 @@ beyond the latest release.
 
 ### What's new
 
+- **The research queue runs two scripts at once.** The local lane now has two slots
+  (`research_queue.local_slots`, each its own job: `research-queue-local` and
+  `research-queue-local-2`), so a day-long study no longer holds up a Builder run or a smoke. Two
+  jobs never start the same row, and a row waits while another that writes the same output runs.
+  Fetches still run one at a time on the vendor's one session.
+
 - **Earnings has an analysis tab.** The same strategy analysis the other modules show (streaks,
   drawdowns, durability, stress, breakdowns, days held, capital), one strategy at a time. The
   breakdowns' help now says where the release calendar stops: an event cell before 2025-01-01

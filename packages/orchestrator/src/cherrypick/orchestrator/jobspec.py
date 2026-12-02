@@ -1598,19 +1598,22 @@ def derive_jobs(
             enabled_reason="" if rqs["enabled"] else "disabled in config (research_queue.enabled)",
         ),
     )
-    add(
-        "research-queue-local",
-        lambda: JobSpec(
-            id="research-queue-local",
-            # The local lane: scripts (plans, smoke runs, studies, the Builder's runs), one at a time,
-            # beside whatever fetch the vendor lane runs.
-            argv=_run_py(pythonw, launcher, "queue-run", "--lane", "local"),
-            kind=KIND_INTERVAL,
-            interval_seconds=rqs["interval_seconds"],
-            enabled=rqs["enabled"],
-            enabled_reason="" if rqs["enabled"] else "disabled in config (research_queue.enabled)",
-        ),
-    )
+    # The local lane: scripts (plans, smoke runs, studies, the Builder's runs) beside whatever fetch the
+    # vendor lane runs, one job per slot (`research_queue.local_slots`), each running one row at a
+    # time; the queue's lock keeps two from starting the same row.
+    for slot in range(1, rqs["local_slots"] + 1):
+        local_id = "research-queue-local" if slot == 1 else f"research-queue-local-{slot}"
+        add(
+            local_id,
+            lambda local_id=local_id: JobSpec(
+                id=local_id,
+                argv=_run_py(pythonw, launcher, "queue-run", "--lane", "local"),
+                kind=KIND_INTERVAL,
+                interval_seconds=rqs["interval_seconds"],
+                enabled=rqs["enabled"],
+                enabled_reason="" if rqs["enabled"] else "disabled in config (research_queue.enabled)",
+            ),
+        )
     rms = cfgmod.reminders_settings(cfg)
     add(
         "reminders",

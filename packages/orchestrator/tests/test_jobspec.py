@@ -349,6 +349,7 @@ def test_derive_full_suite_job_table():
         "backtest-inventory",
         "research-queue-vendor",
         "research-queue-local",
+        "research-queue-local-2",
         "reminders",
         "technicals-land",
         "technicals-dividends",
