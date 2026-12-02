@@ -27,7 +27,7 @@ const DOC = {
   paths: { SPX: { open_minute: 570, close_minute: 960, points: [[570, 7378.5]], gap: null } },
   cards: [{ name: "put-spread-1300", state: "settling", positions: [{ position_id: "p1", settling: { estimated: true, net: 548.11, exit_value: 0 } }] }],
   counts: { due: 4, entered: 3, passed: 1, no_data: 0 },
-  book: { realized: null, settling: 548.11, change: null, unrealized: null },
+  book: { realized: null, settling: 548.11, change: null, unrealized: -5 },
 };
 
 describe("readAutomationsDay", () => {
@@ -52,6 +52,9 @@ describe("readAutomationsDay", () => {
     expect(d.cards[0]?.positions[0]?.positionId).toBe("p1");
     expect(d.cards[0]?.positions[0]?.settling?.exitValue).toBe(0);
     expect(d.book.settling).toBe(548.11);
+    // The module's American money keys read in the console's British spelling.
+    expect(d.book.unrealised).toBe(-5);
+    expect(d.book).not.toHaveProperty("unrealized");
   });
 
   it("says why when the module could not be asked, and never draws an empty day", async () => {

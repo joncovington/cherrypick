@@ -1774,7 +1774,6 @@ export function useGroupUnits() {
   });
 }
 
-/** Every automation's entry funnel from the session register (the automations package's). */
 /** One automations session as it happened; `date` null is today, or the latest the ledger holds. */
 export function useAutomationsDay(date: string | null) {
   return useQuery<AutomationsDay>({
@@ -1786,6 +1785,7 @@ export function useAutomationsDay(date: string | null) {
   });
 }
 
+/** Every automation's entry funnel from the session register (the automations package's). */
 export function useAutomationsEntries() {
   return useQuery<AutomationsEntries>({
     queryKey: ["automations-entries"],

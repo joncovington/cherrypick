@@ -29,10 +29,14 @@ export function setAutomationsDayCaller(fn?: Caller): void {
   memo.clear();
 }
 
-const camelKey = (k: string): string => k.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase());
+/** The module's American money keys in the console's British spelling (TypeScript identifiers are
+ * British, Python's American). */
+const BRITISH: Record<string, string> = { realized: "realised", unrealized: "unrealised" };
 
-/** Every object key from snake_case to camelCase, values untouched. `paths` is keyed by symbol,
- * which has no underscore, so it passes through as it is. */
+const camelKey = (k: string): string => BRITISH[k] ?? k.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase());
+
+/** Every object key from snake_case to camelCase (and the money keys to British), values untouched.
+ * `paths` is keyed by symbol, which has no underscore, so it passes through as it is. */
 export function camelize(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(camelize);
   if (typeof v === "object" && v !== null) {
@@ -63,7 +67,7 @@ export function emptyDay(error: string | null, session: string | null = null): A
     off: 0,
     retired: 0,
     counts: EMPTY_COUNTS,
-    book: { realized: null, settling: null, change: null, unrealized: null },
+    book: { realised: null, settling: null, change: null, unrealised: null },
     ahead: null,
   };
 }

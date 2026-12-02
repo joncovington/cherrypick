@@ -111,6 +111,14 @@ def test_a_held_position_with_no_mark_the_session_before_has_no_change_today(tmp
     assert view["state"] == "held" and view["unrealized"] is not None and view["change_today"] is None
 
 
+def test_an_early_close_next_session_lists_no_entries(tmp_path):
+    w = world(tmp_path)
+    wednesday = date(2026, 11, 25)  # the next session is the half day after Thanksgiving
+    nxt = read(w, session=wednesday.isoformat(), today=wednesday)["ahead"]
+    assert nxt["session"] == "2026-11-27"
+    assert [i["kind"] for i in nxt["items"]] == ["half_day"]
+
+
 def test_a_late_trail_is_a_stretch_with_no_prices(tmp_path):
     w = world(tmp_path)
     tick(w, at(11, 52))

@@ -48,7 +48,7 @@ const pos = (over: Partial<AutomationDayPosition>): AutomationDayPosition => ({
   closesAt: null,
   mark: { time: "15:45", value: -100, spot: 6010 },
   changeToday: 400,
-  unrealized: 400,
+  unrealised: 400,
   settling: null,
   exit: null,
   ...over,
@@ -62,10 +62,10 @@ const card = (over: Partial<AutomationDayCard>): AutomationDayCard => ({
   state: "entered",
   decision: { state: "entered", step: null, words: null, window: "13:00–13:04", checks: null },
   positions: [],
-  realized: null,
+  realised: null,
   settling: null,
   change: null,
-  unrealized: null,
+  unrealised: null,
   ...over,
 });
 
@@ -85,7 +85,7 @@ const HELD = pos({
   closesAt: "15:30",
   mark: { time: "15:50", value: 3900, spot: 5995 },
   changeToday: -150,
-  unrealized: -100,
+  unrealised: -100,
 });
 
 const DOC: AutomationsDay = {
@@ -120,7 +120,7 @@ const DOC: AutomationsDay = {
   },
   cards: [
     card({ name: "spread", state: "settling", positions: [SETTLING], settling: 488.5 }),
-    card({ name: "calendar", state: "held", due: false, decision: null, positions: [HELD], change: -150, unrealized: -100 }),
+    card({ name: "calendar", state: "held", due: false, decision: null, positions: [HELD], change: -150, unrealised: -100 }),
     card({
       name: "gold",
       symbol: "GLD",
@@ -139,7 +139,7 @@ const DOC: AutomationsDay = {
   off: 12,
   retired: 3,
   counts: { due: 2, entered: 1, passed: 1, noData: 0, pending: 0, settling: 1, settled: 0, closed: 0, open: 1 },
-  book: { realized: null, settling: 488.5, change: -150, unrealized: -100 },
+  book: { realised: null, settling: 488.5, change: -150, unrealised: -100 },
   ahead: {
     session: "2026-11-17",
     weekday: "Tue",
@@ -180,7 +180,7 @@ describe("Automations › today", () => {
       settling: null,
       exit: { reason: "settlement", session: "2026-11-16", time: null, settlePrice: 5996, exitValue: 0, gross: 500, fees: 6.5, settlement: 0, slippage: 5, net: 488.5 },
     });
-    const doc = { ...DOC, cards: [card({ name: "spread", state: "settled", positions: [settled], realized: 488.5 })], book: { ...DOC.book, realized: 488.5, settling: null } };
+    const doc = { ...DOC, cards: [card({ name: "spread", state: "settled", positions: [settled], realised: 488.5 })], book: { ...DOC.book, realised: 488.5, settling: null } };
     const out = html(<DayView doc={doc} />);
     expect(out).toContain("Settled at 5996.00");
     expect(out).toContain('<span>Net</span><span class="mono pnl-pos">+$488.50</span>');

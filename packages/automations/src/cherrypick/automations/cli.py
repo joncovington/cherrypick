@@ -307,7 +307,10 @@ def cmd_day(args) -> int:
             date.fromisoformat(args.date)
         except ValueError:
             return _print({"ok": False, "error": f"--date {args.date!r} is not YYYY-MM-DD"})
-    arms = config_mod.load_arms(config_mod.load_config(args.config))
+    try:
+        arms = config_mod.load_arms(config_mod.load_config(args.config))
+    except ValueError as exc:
+        return _print({"ok": False, "error": f"arms: {exc}"})
     if not Path(db.resolve_path(args.db)).exists():
         return _print({"ok": True, "absent": True, "session": args.date, "sessions": [], "cards": []})
     now = now_et()

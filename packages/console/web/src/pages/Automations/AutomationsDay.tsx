@@ -168,7 +168,7 @@ function PositionMoney({ v }: { v: AutomationDayPosition }) {
       {entry}
       <Row k={v.mark?.time ? `Marked at ${v.mark.time}` : "Marked"} v={v.mark === null ? "—" : `$${Math.abs(v.mark.value).toLocaleString("en-US", { minimumFractionDigits: 2 })}`} />
       <Row k="Change today" v={money(v.changeToday)} cls={tone(v.changeToday)} />
-      <Row k="Unrealized at mid" v={money(v.unrealized)} cls={tone(v.unrealized)} strong />
+      <Row k="Unrealized at mid" v={money(v.unrealised)} cls={tone(v.unrealised)} strong />
       <Row k="Fees paid" v={money(v.entryFees === null ? null : -v.entryFees)} dim />
     </div>
   );
@@ -252,7 +252,7 @@ export function DayChart({ symbol, path, cards, session }: { symbol: string; pat
   const today = views.filter(({ v }) => v.entrySession === session);
   const strikes = views
     .filter(({ v }) => v.expiration === session)
-    .flatMap(({ c, v }) => v.legs.filter((l) => (l.side ?? 0) < 0 && !l.far && l.strike !== null).map((l) => ({ name: c.name, strike: l.strike as number, from: v.entryMinute ?? path.openMinute })));
+    .flatMap(({ c, v }) => v.legs.filter((l) => (l.side ?? 0) < 0 && !l.far && l.strike !== null).map((l) => ({ name: c.name, strike: l.strike as number, from: v.entrySession === session ? (v.entryMinute ?? path.openMinute) : path.openMinute })));
   const values = [...path.points.map((p) => p[1]), ...strikes.map((s) => s.strike)];
   let lo = Math.min(...values);
   let hi = Math.max(...values);
@@ -436,7 +436,7 @@ export function DayView({ doc }: { doc: AutomationsDay }) {
   const chartSymbols = Object.entries(doc.paths).filter(
     (e): e is [string, AutomationDayPath] => e[1] !== null && doc.cards.some((x) => x.positions.some((v) => v.symbol === e[0])),
   );
-  const rows = doc.cards.filter((x) => x.realized !== null || x.settling !== null || x.change !== null || x.unrealized !== null);
+  const rows = doc.cards.filter((x) => x.realised !== null || x.settling !== null || x.change !== null || x.unrealised !== null);
   const notDue = doc.notDue.filter((n) => !n.holding);
   return (
     <>
@@ -451,7 +451,7 @@ export function DayView({ doc }: { doc: AutomationsDay }) {
           <div className="ad-tiles">
             <Tile k="Entered" v={c.due === 0 ? "—" : `${String(c.entered)} of ${String(c.due)}`} foot={[c.passed ? `${String(c.passed)} passed` : null, c.noData ? `${String(c.noData)} no data` : null, c.pending ? `${String(c.pending)} pending` : null].filter(Boolean).join(" · ") || "due this session"} />
             <Tile k="Closed or settled" v={String(c.closed + c.settled)} foot={c.settling > 0 ? `${String(c.settling)} expired, settling` : "nothing waiting to settle"} />
-            <Tile k="Realized net" v={money(doc.book.realized ?? 0)} cls={tone(doc.book.realized)} foot={doc.book.realized === null ? "nothing closed or settled" : "closed and settled today"} />
+            <Tile k="Realized net" v={money(doc.book.realised)} cls={tone(doc.book.realised)} foot={doc.book.realised === null ? "nothing closed or settled" : "closed and settled today"} />
             <Tile
               k="Settling, estimated"
               v={doc.book.settling === null ? "—" : money(doc.book.settling)}
@@ -500,18 +500,18 @@ export function DayView({ doc }: { doc: AutomationsDay }) {
                     <td>
                       <Link to={automationHref(r.name)}>{r.name}</Link>
                     </td>
-                    <td className={`mono ${tone(r.realized)}`}>{money(r.realized)}</td>
+                    <td className={`mono ${tone(r.realised)}`}>{money(r.realised)}</td>
                     <td className={`mono ${tone(r.settling)}`}>{money(r.settling)}</td>
                     <td className={`mono ${tone(r.change)}`}>{money(r.change)}</td>
-                    <td className={`mono ${tone(r.unrealized)}`}>{money(r.unrealized)}</td>
+                    <td className={`mono ${tone(r.unrealised)}`}>{money(r.unrealised)}</td>
                   </tr>
                 ))}
                 <tr className="ad-total">
                   <td>book</td>
-                  <td className={`mono ${tone(doc.book.realized)}`}>{money(doc.book.realized)}</td>
+                  <td className={`mono ${tone(doc.book.realised)}`}>{money(doc.book.realised)}</td>
                   <td className={`mono ${tone(doc.book.settling)}`}>{money(doc.book.settling)}</td>
                   <td className={`mono ${tone(doc.book.change)}`}>{money(doc.book.change)}</td>
-                  <td className={`mono ${tone(doc.book.unrealized)}`}>{money(doc.book.unrealized)}</td>
+                  <td className={`mono ${tone(doc.book.unrealised)}`}>{money(doc.book.unrealised)}</td>
                 </tr>
               </tbody>
             </table>
@@ -526,12 +526,15 @@ export function DayView({ doc }: { doc: AutomationsDay }) {
         <Section concept="stand" tag="next" question="What happens next session?">
           <Card title={`${doc.ahead.weekday} ${doc.ahead.session}`} className="lv-12" collapseKey="automations-day-ahead">
             <ul className="ad-ahead">
-              {doc.ahead.items.map((i) => (
-                <li key={`${i.kind}-${i.name}`}>
+              {doc.ahead.items.map((i, n) => (
+                // One automation can settle or close several positions, so the place in the list keys it.
+                <li key={`${String(n)}-${i.kind}-${i.name}`}>
                   <span className="mono muted ad-ahead-t">{i.time ?? "—"}</span>
-                  <Link className="mono" to={automationHref(i.name)}>
-                    {i.name}
-                  </Link>
+                  {i.name === "" ? null : (
+                    <Link className="mono" to={automationHref(i.name)}>
+                      {i.name}
+                    </Link>
+                  )}
                   <span className="ad-ahead-w">
                     {i.kind === "due" && i.maxOpen != null && (i.holds ?? 0) > 0 ? `${i.words} It holds ${String(i.holds)} of ${String(i.maxOpen)}.` : i.words}
                   </span>

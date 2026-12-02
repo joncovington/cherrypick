@@ -100,16 +100,16 @@ export interface AutomationDayPosition {
   /** The session's last usable mark, at the mid. */
   mark: AutomationDayMark | null;
   changeToday: number | null;
-  unrealized: number | null;
+  unrealised: number | null;
   settling: AutomationDaySettling | null;
   exit: AutomationDayExit | null;
 }
 
 export interface AutomationDayMoney {
-  realized: number | null;
+  realised: number | null;
   settling: number | null;
   change: number | null;
-  unrealized: number | null;
+  unrealised: number | null;
 }
 
 export interface AutomationDayCard extends AutomationDayMoney {
@@ -139,7 +139,8 @@ export interface AutomationDayPath {
 export interface AutomationDayAheadItem {
   time: string | null;
   name: string;
-  kind: "settles" | "closes" | "due";
+  /** `half_day`: the next session is an early close, so no automation is due. */
+  kind: "settles" | "closes" | "due" | "half_day";
   words: string;
   holds?: number;
   maxOpen?: number | null;

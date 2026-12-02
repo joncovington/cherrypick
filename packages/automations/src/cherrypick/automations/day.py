@@ -313,16 +313,16 @@ def _path(conn, symbol: str, day: str) -> dict | None:
     }
 
 
-def _checks(conn, session: str) -> dict[str, int]:
-    """How many ticks gave each refused automation's last refusal of the session."""
-    out: dict[str, int] = {}
-    for r in conn.execute(
-        "SELECT arm, occurrences FROM automations_decisions WHERE trade_date = ? "
-        "AND mode = 'entry' AND accepted = 0 ORDER BY id",
-        (session,),
-    ):
-        out[r["arm"]] = int(r["occurrences"])
-    return out
+def _checks(conn, session: str) -> dict[tuple[str, str], int]:
+    """How many ticks gave each refusal of the session, {(automation, reason): ticks}."""
+    return {
+        (r["arm"], r["reason"]): int(r["occurrences"])
+        for r in conn.execute(
+            "SELECT arm, reason, occurrences FROM automations_decisions WHERE trade_date = ? "
+            "AND mode = 'entry' AND accepted = 0",
+            (session,),
+        )
+    }
 
 
 def _window_words(arm: dict | None) -> str | None:
@@ -396,7 +396,12 @@ def _next_session(arms: dict, conn, session: date, open_after: list[dict]) -> di
     held = {}
     for p in open_after:
         held[p["arm"]] = held.get(p["arm"], 0) + 1
-    for name, arm in sorted(stream_request.active_arms(arms, nxt).items()):
+    due = {} if cal.is_early_close(nxt) else stream_request.active_arms(arms, nxt)
+    if cal.is_early_close(nxt):
+        items.append(
+            {"time": None, "name": "", "kind": "half_day", "words": "An early close: no automation enters."}
+        )
+    for name, arm in sorted(due.items()):
         try:
             first, _ = entry_window(arm)
             at = _hhmm(first)
@@ -490,7 +495,9 @@ def read(arms: dict[str, dict], conn, *, session: str | None, today: date, now_m
                 if row.get("outcome") == "pending":
                     decision["state"] = "pending"
             decision["window"] = _window_words(arm)
-            decision["checks"] = checks.get(name) if decision["state"] != "entered" else None
+            decision["checks"] = (
+                checks.get((name, row.get("refusal") or "")) if decision["state"] != "entered" else None
+            )
         money = _money(views)
         cards.append(
             {
