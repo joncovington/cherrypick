@@ -16,7 +16,14 @@ describe("module status line", () => {
     const html = renderToText(<StatusLine module="contango" mode="paper" />);
     expect(html).toContain("Paper.");
     expect(html).toContain("drawdown, not return");
-    expect(html).toContain(TESTED_STATUS["contango"]!.source);
+  });
+
+  it("names no file and no research item number on any module's line", () => {
+    for (const m of Object.keys(TESTED_STATUS)) {
+      const html = renderToText(<StatusLine module={m} mode="paper" />);
+      expect(html, m).not.toMatch(/\.md\b|packages\/|research\/|CLAUDE/);
+      expect(html, m).not.toMatch(/\bitems? \d+/i);
+    }
   });
 
   it("says live has not traded, rather than an empty window", () => {

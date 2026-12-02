@@ -83,8 +83,9 @@ control, anything wrong today). A tab that answers none is developer detail and 
 user's path. The rules that follow from them:
 
 - **One today tab per module** (id `summary`; `/x/session` lands there). It opens with a status line
-  saying whether the module is live or paper and, in words, its strategy's tested status with a link
-  to the study (`web/src/lib/testedStatus.ts`). A module whose latest traded day is not today labels
+  saying whether the module is live or paper and, in words, its strategy's tested status
+  (`web/src/lib/testedStatus.ts`): verdict words only, never a file path or a research item's number
+  (`statusLine.test.tsx`). A module whose latest traded day is not today labels
   the window "last traded", never as today, and a live summary with no row says live has not traded.
   Flow says when a later capture was refused and which checks it failed.
 - **Wide tables keep a short row in both views.** A column marked `secondary` (`components/columns.tsx`)
@@ -853,7 +854,8 @@ stepper's ‹ › step through the sessions the ledger holds.
   automations not due that weekday and counts those switched off and retired, with a link to Groups.
 - **What did the book make today?** One row per automation with money: realized net, settling
   estimated net, the open positions' marked change today and unrealized at the mid, and the book's row.
-  Each automation holds its own positions, so the rows add up.
+  Each automation holds its own positions, so the rows add up. The book's realized net is $0.00 on a
+  session where nothing closed (a true zero); an automation's own row with no close of its own reads —.
 - **What happens next session?** The module's list: what settles in the morning, what its exit closes
   and when, and each automation due, with its filter gates in words and what it holds of its limit.
 
@@ -1002,7 +1004,9 @@ sessions the ledger holds. Then four sections:
   net at the close, as a sale at the closing bid would net. The arms share fills, so no row adds them.
 - **Where would each arm buy next?** Per fund, each arm's level at the session's close, arms at the same
   level on one line, with why: chain's anchor on its last lot while it holds one, the session's step, or
-  the cap that leaves an arm none.
+  the cap that leaves an arm none. Beneath them, the next session's levels the same way, from the book at
+  this close and this session's posted close (the module's `next_session`), once that close is known; a
+  half day says its levels never rest, and until the close posts the card says so.
 
 Every fold, figure and level is the module's; the page words them. A failed read says so and draws no
 day. Pinned by `server/test/ladder-day-bridge.test.ts` (the last test runs the module's own `cli day`) and
