@@ -185,6 +185,70 @@ def test_one_bad_print_and_a_short_stretch_of_different_closes_are_not_steps(day
     ] * 2
 
 
+def _dollar_name(days, split_on=None):
+    """A name wandering around $1 to four decimals, as the store holds PLUG."""
+    bars = []
+    for i, d in enumerate(days):
+        p = round(1.0 + 0.08 * math.sin(i / 3) + 0.03 * math.sin(i * 1.7), 4)
+        if split_on and d >= split_on:
+            p = round(p / 2, 4)
+        bars.append(adjust.Bar(d, p, p, p, p, 1000))
+    return bars
+
+
+def _cents(closes):
+    return {d: round(c, 2) for d, c in closes.items()}
+
+
+def test_yahoo_s_closes_rounded_to_the_cent_are_not_steps_on_a_dollar_name(days):
+    # Yahoo states closes to the cent, so near $1 its ratio to ours wanders by up to 0.5% (PLUG,
+    # 2026-12-01), past TOLERANCE, with no event on either side.
+    bars = _dollar_name(days)
+    _land("PLUG", bars, yahoo_closes=_cents(_yahoo_truth(bars)))
+    result = adjust_check.check(names=["PLUG"])
+    assert result["disagree"] == 0 and "PLUG" not in result["by_symbol"]
+
+
+def test_a_split_on_a_dollar_name_is_still_flagged(days):
+    bars = _dollar_name(days, split_on=days[40])
+    _land("PLUG", bars, yahoo_closes=_cents(_yahoo_truth(bars, [adjust.Split(days[40], 2, 1)])))
+    [step] = adjust_check.check(names=["PLUG"])["by_symbol"]["PLUG"]["steps"]
+    assert step["date"] == days[40] and abs(step["size"] - 2.0) < 0.05
+
+
+def test_a_split_on_a_dollar_name_s_newest_session_is_seen_the_morning_after(days):
+    # The edge windows' wider bar and the cent floor together still leave a split far above both.
+    bars = _dollar_name(days, split_on=days[-1])
+    _land("PLUG", bars, yahoo_closes=_cents(_yahoo_truth(bars, [adjust.Split(days[-1], 2, 1)])))
+    [step] = adjust_check.check(names=["PLUG"])["by_symbol"]["PLUG"]["steps"]
+    assert step["date"] == days[-1] and abs(step["size"] - 2.0) < 0.05
+
+
+def test_a_tolerance_passed_in_is_floored_at_the_cent_too(days):
+    bars = _dollar_name(days)
+    _land("PLUG", bars, yahoo_closes=_cents(_yahoo_truth(bars)))
+    assert adjust_check.check(tolerance=0.0005, names=["PLUG"])["disagree"] == 0
+
+
+def test_a_stretch_of_different_closes_on_a_dollar_name_is_an_excursion(days):
+    # Two steps that undo each other within the bar they were read at: on a dollar name the cent can
+    # leave more than TOLERANCE between them, and the pair is still a stretch, not two failures.
+    bars = _dollar_name(days)
+    truth = _yahoo_truth(bars)
+    for d in days[40:46]:
+        truth[d] *= 0.96
+    # Back 1% off where it was: the two steps then differ by about 1.0%, outside TOLERANCE and
+    # inside this series' cent floor (about 1.09%), as measured after Yahoo's rounding.
+    for d in days[46:]:
+        truth[d] *= 0.99
+    _land("PLUG", bars, yahoo_closes=_cents(truth))
+    result = adjust_check.check(names=["PLUG"])
+    assert result["disagree"] == 0
+    assert [s["cause"] for s in result["excursions"]["PLUG"]] == [
+        "excursion: raw closes differ for a stretch"
+    ] * 2
+
+
 def test_a_declared_step_is_reported_and_does_not_fail(days, monkeypatch):
     split_day = days[40]
     bars = _raw(days, split_on=split_day)

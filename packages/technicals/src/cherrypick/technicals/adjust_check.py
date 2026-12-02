@@ -28,7 +28,10 @@ states a spin-off as a split** of the parent's price ratio (BDX 1272:1000 on 202
 
 **`TOLERANCE` is read off the first full run** (2026-10-27, 933 names, a year each): the ratio is
 flat to within 0.0005 on 90% of names and exactly flat on the median one, so 0.2% clears float
-noise and still catches a missed quarterly dividend on a name yielding about 1%.
+noise and still catches a missed quarterly dividend on a name yielding about 1%. Yahoo's closes are
+to the cent, so on a name near a dollar the ratio also carries up to half a cent's share of its price;
+every bar, a tolerance passed in included, is floored at twice that at the window's lowest close
+(`YAHOO_TICK`), which is above 0.2% only under $5.
 
 **Three causes never fail the check, by declared rule** (`NEVER_FAILS`), each listed in the result:
 - `dividend: ours only` -- Yahoo's chart misses dividends (57 names on the first run; ACN's
@@ -79,6 +82,11 @@ WINDOW = 5  # sessions either side of a candidate step
 MIN_WINDOW = 3  # below this on either side, a step must clear EDGE_TOLERANCE
 TOLERANCE = 0.002  # log ratio; see the module's notes
 EDGE_TOLERANCE = 0.10
+# Yahoo states closes to the cent, ours unrounded, so a close is off by up to half a cent: 0.5% on a
+# $1 name (PLUG, 2026-12-01: 0.9565 ours, 0.96 Yahoo's). A step must clear twice that at the lowest
+# close in its window, since the medians either side can each be off by it. Above $5 the floor is
+# under TOLERANCE and changes nothing.
+YAHOO_TICK = 0.01
 MIN_OVERLAP = 20  # sessions both hold, or the name is reported too short to read
 SPLIT_RATIOS = (2, 3, 4, 5, 8, 10, 15, 20, 1.5)
 SPLIT_FIT = 0.03
@@ -181,16 +189,23 @@ def steps(dates: list[str], ours: list[float], theirs: list[float], tolerance: f
         before, after = logs[i - k : i], logs[i : i + k]
         jump = statistics.median(before) - statistics.median(after)
         limit = tolerance if k >= MIN_WINDOW else max(tolerance, EDGE_TOLERANCE)
+        # The lowest of Yahoo's closes either side: the cent is the largest share of the price there.
+        low = min(theirs[i - k : i + k])
+        tick = YAHOO_TICK / low if low > 0 else 0.0  # twice half a cent, as a share of the price
+        limit = max(limit, tick)
         if abs(jump) > limit:
             mean = statistics.fmean(before) - statistics.fmean(after)
-            run.append({"i": i, "jump": jump, "mean": mean, "window": k})
+            run.append({"i": i, "jump": jump, "mean": mean, "window": k, "tick": tick})
             continue
         if run:
             found.append(place(run))
             run = []
     if run:
         found.append(place(run))
-    return [{"date": dates[c["i"]], "size": math.exp(c["jump"]), "window": c["window"]} for c in found]
+    return [
+        {"date": dates[c["i"]], "size": math.exp(c["jump"]), "window": c["window"], "tick": c["tick"]}
+        for c in found
+    ]
 
 
 def split_sized(size: float) -> bool:
@@ -244,7 +259,10 @@ def excursions(found: list[dict], dates: list[str], tolerance: float) -> set[int
             a[side][kind] or b[side][kind] for side in ("ours", "yahoo") for kind in ("splits", "dividends")
         )
         close = pos[b["date"]] - pos[a["date"]] <= 2 * WINDOW
-        if quiet and close and abs(math.log(a["size"]) + math.log(b["size"])) <= max(tolerance, 1e-4):
+        # Undoing each other means within the bar either step was read at: on a name near a dollar
+        # the cent alone can leave more than TOLERANCE between them (`steps`, YAHOO_TICK).
+        bar = max(tolerance, 1e-4, a.get("tick", 0.0), b.get("tick", 0.0))
+        if quiet and close and abs(math.log(a["size"]) + math.log(b["size"])) <= bar:
             out |= {k, k + 1}
     return out
 
@@ -311,6 +329,8 @@ def compare_symbol(conn, symbol: str, yahoo: dict, tolerance: float) -> dict:
                 "size": round(s["size"], 5),
                 "cause": cause(s["size"], ours, theirs_near),
                 "window": s["window"],
+                # The cent floor this step was read against, where it raised the bar over the tolerance.
+                **({"tick": round(s["tick"], 5)} if s.get("tick", 0.0) > tolerance else {}),
                 **({"series_restart": True} if s.get("series_restart") else {}),
                 "ours": ours,
                 "yahoo": theirs_near,
