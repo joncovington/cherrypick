@@ -9,10 +9,11 @@ supervision.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -1174,11 +1175,134 @@ def test_a_slotted_job_fires_once_per_slot_and_stamps_the_slot(spawned, fixed_jo
 def test_a_slotted_job_missed_slot_is_stamped_missed(spawned, fixed_jobs):
     fixed_jobs.append(_slotted())
     sup = supervisor.Supervisor(base_cfg())
+    sup._state["slotted"] = {"enabled": True}  # a job the registry already knew: the box was asleep
     assert sup.pass_once(now=_at(9, 0))["started"] == []  # 07:45 + 40m has passed
     st = sup._state["slotted"]
     assert st["last_fire_day"] == "2026-08-10@07:45" and st["missed"]
     assert sup.pass_once(now=_at(18, 45))["started"] == ["slotted"]
     assert sup._state["slotted"]["missed"] is None
+
+
+def test_a_job_first_seen_after_its_window_is_not_stamped_missed(spawned, fixed_jobs):
+    # A daily job added to the table in the evening never had its morning; reporting it missed
+    # would be a false alarm.
+    fixed_jobs.append(_slotted())
+    sup = supervisor.Supervisor(base_cfg())
+    assert sup.pass_once(now=_at(9, 0))["started"] == []
+    st = sup._state["slotted"]
+    assert st["last_fire_day"] == "2026-08-10@07:45" and st.get("missed") is None
+    assert st["enabled_since"] == _at(9, 0).isoformat()
+    # It still runs at its next time, and from then on a miss is a miss.
+    assert sup.pass_once(now=_at(18, 45))["started"] == ["slotted"]
+
+
+def _off(spec):
+    return dataclasses.replace(spec, enabled=False, enabled_reason="off in config")
+
+
+def test_a_job_added_off_and_switched_on_after_its_window_is_not_missed(spawned, fixed_jobs):
+    # First seen off at 08:00 (after 07:45 opened), on at 09:00: off for all of the window as far as
+    # the registry knows, so not a miss. First sight off is not a switch off.
+    fixed_jobs.append(_off(_slotted()))
+    sup = supervisor.Supervisor(base_cfg())
+    sup.pass_once(now=_at(8, 0))
+    assert "off_since" not in sup._state["slotted"]
+    sup.pass_once(now=_at(8, 59))
+    fixed_jobs[-1] = _slotted()
+    sup.pass_once(now=_at(9, 0))
+    assert sup._state["slotted"].get("missed") is None
+
+
+def test_a_job_switched_on_after_its_window_is_not_stamped_missed(spawned, fixed_jobs):
+    fixed_jobs.append(_off(_slotted()))
+    sup = supervisor.Supervisor(base_cfg())
+    sup.pass_once(now=_at(7, 0))
+    assert "enabled_since" not in sup._state["slotted"]
+    assert "off_since" not in sup._state["slotted"]  # first seen off is not a switch off
+    sup.pass_once(now=_at(8, 59))  # the supervisor running, the job still off
+    fixed_jobs[-1] = _slotted()
+    sup.pass_once(now=_at(9, 0))  # switched on in config, seen a pass later
+    assert sup._state["slotted"]["enabled_since"] == _at(9, 0).isoformat()
+    assert sup._state["slotted"].get("missed") is None
+
+
+def test_a_new_job_first_seen_after_a_gap_is_still_missed(spawned, fixed_jobs):
+    # Running at 07:00, then asleep until 09:00, when a job new to the table appears: it may have
+    # been added at 07:01, so its arrival cannot be dated. (A process's first pass is different: a
+    # job a restart brings in with new code did not exist before it.)
+    sup = supervisor.Supervisor(base_cfg())
+    sup.pass_once(now=_at(7, 0))
+    fixed_jobs.append(_slotted())
+    sup.pass_once(now=_at(9, 0))
+    st = sup._state["slotted"]
+    assert "enabled_since" not in st and st["missed"]
+
+
+def test_a_job_switched_on_across_a_gap_is_still_missed(spawned, fixed_jobs):
+    # Off at 07:00, then nothing until 09:00 (asleep, or the supervisor down), and on at 09:00. It
+    # may have come on at 07:01 and missed its 07:45 window, so the switch cannot be dated.
+    fixed_jobs.append(_off(_slotted()))
+    sup = supervisor.Supervisor(base_cfg())
+    sup.pass_once(now=_at(7, 0))
+    fixed_jobs[-1] = _slotted()
+    sup.pass_once(now=_at(9, 0))
+    st = sup._state["slotted"]
+    assert "enabled_since" not in st and st["missed"]
+
+
+def test_a_failed_derivation_and_its_recovery_are_not_switches(spawned, fixed_jobs, monkeypatch):
+    # On, then a bad block from 07:00 to 09:00 (the job derived off, the row written enabled false),
+    # then fixed. The 07:45 window was missed because of the failure, and stays a miss.
+    good, failing = {"on": False}, _off(_slotted())
+
+    def derive(cfg, **kw):
+        return ([_slotted()], {}) if good["on"] else ([failing], {"slotted": "bad block"})
+
+    monkeypatch.setattr(supervisor.jobspec, "derive_jobs", derive)
+    sup = supervisor.Supervisor(base_cfg())
+    sup._state["slotted"] = {"enabled": True}
+    for minute in range(0, 120, 2):  # continuous passes, 07:00 to 08:58
+        sup.pass_once(now=_at(7, 0) + timedelta(minutes=minute))
+    st = sup._state["slotted"]
+    assert st["enabled"] is False and "off_since" not in st
+    good["on"] = True
+    sup.pass_once(now=_at(9, 0))
+    assert "enabled_since" not in st and st["missed"]
+
+
+def test_a_job_switched_off_and_on_after_its_window_opened_is_still_missed(spawned, fixed_jobs):
+    # On when 07:45 came (a job the registry knew), off at 07:50, on again at 09:00: its window.
+    fixed_jobs.append(_off(_slotted()))
+    sup = supervisor.Supervisor(base_cfg())
+    sup._state["slotted"] = {"enabled": True}
+    sup.pass_once(now=_at(7, 50))
+    sup.pass_once(now=_at(8, 59))
+    fixed_jobs[-1] = _slotted()
+    sup.pass_once(now=_at(9, 0))
+    assert sup._state["slotted"]["missed"]
+
+
+def test_an_unreadable_registry_does_not_make_every_job_new(spawned, fixed_jobs, tmp_path, monkeypatch):
+    # With the registry lost, every row looks new; treating them so would hide a real morning's misses.
+    monkeypatch.setattr(supervisor, "jobs_path", lambda: tmp_path / "missing.json")
+    fixed_jobs.append(_slotted())
+    sup = supervisor.Supervisor(base_cfg())
+    sup.adopt_prior_state()
+    sup.pass_once(now=_at(9, 0))
+    st = sup._state["slotted"]
+    assert "enabled_since" not in st and st["missed"]
+
+
+def test_an_empty_registry_that_was_read_still_knows_a_new_job(spawned, fixed_jobs, tmp_path, monkeypatch):
+    path = tmp_path / "jobs.json"
+    path.write_text('{"jobs": {}}', encoding="utf-8")
+    monkeypatch.setattr(supervisor, "jobs_path", lambda: path)
+    fixed_jobs.append(_slotted())
+    sup = supervisor.Supervisor(base_cfg())
+    sup.adopt_prior_state()
+    sup.pass_once(now=_at(9, 0))
+    st = sup._state["slotted"]
+    assert st["enabled_since"] == _at(9, 0).isoformat() and st.get("missed") is None
 
 
 def test_a_retry_stays_inside_its_slot_and_each_slot_has_its_own_count(spawned, fixed_jobs):

@@ -789,12 +789,44 @@ def _fixed_time_decision(
     if now < sched:
         return False, f"before {spec.at_et} ET", {}
     if spec.catchup_minutes and now > sched + timedelta(minutes=spec.catchup_minutes):
-        return (
-            False,
-            f"missed ({spec.at_et} + {spec.catchup_minutes}m catchup passed)",
-            {key_field: key, "missed": now.isoformat()},
-        )
+        closed = sched + timedelta(minutes=spec.catchup_minutes)
+        label = f"{spec.at_et} + {spec.catchup_minutes}m catchup"
+        return _past_window(state, sched, closed, label, key_field, key, now)
     return True, "due", {key_field: key, "missed": None}
+
+
+def _stamp_time(value: Any) -> datetime | None:
+    """A registry timestamp, or None when it is absent, unreadable or has no zone."""
+    try:
+        at = datetime.fromisoformat(str(value)) if value else None
+    except ValueError:
+        return None
+    return at if at is not None and at.tzinfo is not None else None
+
+
+def _past_window(
+    state: dict[str, Any],
+    opened: datetime,
+    closed: datetime,
+    label: str,
+    key_field: str,
+    key: str,
+    now: datetime,
+) -> tuple[bool, str, dict[str, Any]]:
+    """An occurrence whose window ran from `opened` to `closed` and has passed: stamped so it stops
+    being evaluated, and stamped MISSED unless the job was off for the whole window. It was if it came
+    on only after `closed` (`enabled_since`) and had gone off, if at all, by `opened` (`off_since`); both
+    are kept by the supervisor. A job added or switched on in the evening never had its morning, and
+    reporting it as missed is a false alarm. The skip leaves `missed` as it was, so an earlier real miss
+    is not wiped. With no readable `enabled_since` it is a miss."""
+    came_on = _stamp_time(state.get("enabled_since"))
+    if came_on is not None and came_on > now:
+        came_on = None  # a stamp from the future (a clock stepped back, a hand edit) dates nothing
+    went_off = _stamp_time(state.get("off_since"))
+    off_all_window = came_on is not None and came_on >= closed and (went_off is None or went_off <= opened)
+    if off_all_window:
+        return False, f"came on after its window ({label} closed)", {key_field: key}
+    return False, f"missed ({label} passed)", {key_field: key, "missed": now.isoformat()}
 
 
 def slot_catchup(spec: JobSpec, index: int) -> int:
@@ -844,11 +876,8 @@ def _slot_decision(spec: JobSpec, state: dict[str, Any], now: datetime) -> tuple
         return False, "already fired", {}
     catchup = slot_catchup(spec, i)
     if catchup and now > slot + timedelta(minutes=catchup):
-        return (
-            False,
-            f"missed ({label} + {catchup}m catchup passed)",
-            {"last_fire_day": key, "missed": now.isoformat()},
-        )
+        closed = slot + timedelta(minutes=catchup)
+        return _past_window(state, slot, closed, f"{label} + {catchup}m catchup", "last_fire_day", key, now)
     return True, "due", {"last_fire_day": key, "missed": None}
 
 
