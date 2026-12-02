@@ -537,7 +537,8 @@ class Supervisor:
         counted by the overlap guard) — never killed, never duplicated. Dead PIDs are cleared."""
         data = read_json(jobs_path())
         self._state = dict((data or {}).get("jobs") or {})
-        self._registry_known = bool(self._state)
+        # Read, with a jobs table (an empty one included). Absent or unparseable is not known.
+        self._registry_known = isinstance(data, dict) and isinstance(data.get("jobs"), dict)
         for jid, st in self._state.items():
             pid = st.get("running_pid")
             if pid and same_process(pid, st.get("pid_started_at")):
@@ -960,13 +961,16 @@ class Supervisor:
             if jobspec.uses_browser(spec)
         )
         for spec in jobs:
-            new_row = spec.id not in self._state
             st = self._state.setdefault(spec.id, {})
             # When this job came on and went off. A fixed-time occurrence the job was off for, from
             # its time to the close of its catch-up, was never its to run, so it is not stamped
-            # missed (`jobspec._past_window`). A new row counts as coming on only while the registry
-            # was read; a row from before these fields existed has neither and reads as before.
+            # missed (`jobspec._past_window`). A row that has never recorded `enabled` is new (the
+            # browser check above may already have made it empty), and counts as coming on only
+            # while the registry was read. Only config switches fixed-time jobs: the jobs whose
+            # `enabled` moves with live state (an arm record) are resident or interval jobs, which
+            # this never touches. A row from before these fields existed reads as before.
             was_on = st.get("enabled")
+            new_row = "enabled" not in st
             if spec.enabled and ((new_row and self._registry_known) or was_on is False):
                 st["enabled_since"] = now.isoformat()
             elif not spec.enabled and was_on is not False:

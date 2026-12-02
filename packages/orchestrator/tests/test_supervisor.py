@@ -1235,6 +1235,18 @@ def test_an_unreadable_registry_does_not_make_every_job_new(spawned, fixed_jobs,
     assert "enabled_since" not in st and st["missed"]
 
 
+def test_an_empty_registry_that_was_read_still_knows_a_new_job(spawned, fixed_jobs, tmp_path, monkeypatch):
+    path = tmp_path / "jobs.json"
+    path.write_text('{"jobs": {}}', encoding="utf-8")
+    monkeypatch.setattr(supervisor, "jobs_path", lambda: path)
+    fixed_jobs.append(_slotted())
+    sup = supervisor.Supervisor(base_cfg())
+    sup.adopt_prior_state()
+    sup.pass_once(now=_at(9, 0))
+    st = sup._state["slotted"]
+    assert st["enabled_since"] == _at(9, 0).isoformat() and st.get("missed") is None
+
+
 def test_a_retry_stays_inside_its_slot_and_each_slot_has_its_own_count(spawned, fixed_jobs):
     fixed_jobs.append(_slotted(retries=1))
     sup = supervisor.Supervisor(base_cfg())
