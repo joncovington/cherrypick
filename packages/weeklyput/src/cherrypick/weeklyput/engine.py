@@ -238,4 +238,4 @@ def mark_value(mark_mid: float | None, quantity: int, long_mid: float | None = N
     for a spread, sell the long (`long_mid`)."""
     if mark_mid is None:
         return None
-    return round(-MULTIPLIER * int(quantity) * (mark_mid - (long_mid or 0.0)), 4)
+    return round(-MULTIPLIER * int(quantity) * (mark_mid - (0.0 if long_mid is None else long_mid)), 4)
