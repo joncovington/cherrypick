@@ -46,7 +46,10 @@ trade that only ever lost has a best of 0 at entry. Pure reads, no clock, no net
 
 from __future__ import annotations
 
+import statistics
+from collections import Counter
 from datetime import datetime
+from functools import lru_cache
 
 from cherrypick.core import db as core_db
 from cherrypick.core import ledgers, quotehistory
@@ -404,12 +407,17 @@ def _fly_payoff(kind: str, side: str, c: float, w: float, s: float) -> float | N
     return None
 
 
-def _window(symbol, trade_date, t0, t1, history_db) -> list[dict]:
-    samples = quotehistory.session(symbol, trade_date, history_db=history_db)
+def _session_loader(history_db):
+    """One session's quote samples, read from the recorder's store each time it is asked."""
+    return lambda symbol, trade_date: quotehistory.session(symbol, trade_date, history_db=history_db)
+
+
+def _window(load, symbol, trade_date, t0, t1) -> list[dict]:
+    samples = load(symbol, trade_date)
     return [s for s in samples if t0.timestamp() <= s["ts"] <= t1.timestamp() and s.get("dte") == 0]
 
 
-def _flies_from_quotes(conn, position_id: str, history_db) -> dict:
+def _flies_from_quotes(conn, position_id: str, load) -> dict:
     if not _cols(conn, "fly_positions"):
         return {"recorded": False, "reason": "this ledger keeps no fly positions"}
     row = conn.execute("SELECT * FROM fly_positions WHERE position_id = ?", (position_id,)).fetchone()
@@ -424,7 +432,7 @@ def _flies_from_quotes(conn, position_id: str, history_db) -> dict:
     t0, t1 = as_et(p.get("entry_time")), as_et(p.get("exit_time"))
     if t0 is None or t1 is None or str(p.get("trade_date")) < QUOTE_HISTORY_FROM:
         return {"recorded": False, "reason": _NO_QUOTES}
-    samples = _window(p["symbol"], p["trade_date"], t0, t1, history_db)
+    samples = _window(load, p["symbol"], p["trade_date"], t0, t1)
     if not samples:
         return {"recorded": False, "reason": _NO_QUOTES}
     legged = p["entry_mode"] == "legged"
@@ -463,7 +471,7 @@ def _flies_from_quotes(conn, position_id: str, history_db) -> dict:
     )
 
 
-def _meic_from_quotes(conn, position_id: str, history_db) -> dict:
+def _meic_from_quotes(conn, position_id: str, load) -> dict:
     if not _cols(conn, "ic_trades") or not _cols(conn, "ic_spread_legs"):
         return {"recorded": False, "reason": "this ledger keeps no condors"}
     row = conn.execute("SELECT * FROM ic_trades WHERE ic_order_id = ?", (position_id,)).fetchone()
@@ -481,7 +489,7 @@ def _meic_from_quotes(conn, position_id: str, history_db) -> dict:
     }
     if set(sides) != {"put", "call"}:
         return {"recorded": False, "reason": "the condor's per-side exits are not recorded"}
-    samples = _window(t["symbol"], t["trade_date"], t0, t1, history_db)
+    samples = _window(load, t["symbol"], t["trade_date"], t0, t1)
     if not samples:
         return {"recorded": False, "reason": _NO_QUOTES}
     w = float(t["wing_width"])
@@ -534,10 +542,13 @@ def _meic_from_quotes(conn, position_id: str, history_db) -> dict:
     )
 
 
-def excursion(conn, schema: str, position_id: str, *, history_db=None) -> dict:
+def excursion(conn, schema: str, position_id: str, *, history_db=None, load=None) -> dict:
     """The excursion of one position, on the basis its module records (module docstring). Flies and
-    MEIC positions with no recorded marks are priced from the quote history instead, and say so."""
+    MEIC positions with no recorded marks are priced from the quote history instead, and say so.
+    `load(symbol, trade_date)` hands over a session's quote samples (`positions` passes one that
+    keeps the sessions it has read); by default each call reads the recorder's store."""
     schema = ledgers.canonical_schema(schema)
+    load = load or _session_loader(history_db)
     if schema in NOT_RECORDED:
         return {"recorded": False, "reason": NOT_RECORDED[schema]}
     if schema in LEG_SCHEMAS:
@@ -550,7 +561,73 @@ def excursion(conn, schema: str, position_id: str, *, history_db=None) -> dict:
         return _weeklyput_path(conn, position_id)
     if schema == "fly_book":
         recorded = _flies_path(conn, position_id)
-        return recorded if recorded["recorded"] else _flies_from_quotes(conn, position_id, history_db)
+        return recorded if recorded["recorded"] else _flies_from_quotes(conn, position_id, load)
     if schema == "meic_ic":
-        return _meic_from_quotes(conn, position_id, history_db)
+        return _meic_from_quotes(conn, position_id, load)
     return {"recorded": False, "reason": f"unknown schema {schema!r}"}
+
+
+#: A position whose every mark was refused has only its entry and its close: no excursion to read.
+NO_USABLE_MARK = "no usable mark between entry and close"
+#: A closed record the ledger's reader gave no id: there is no position to price.
+NO_POSITION_ID = "no position id"
+
+
+def positions(conn, schema: str, records, *, history_db=None) -> dict:
+    """Every record's excursion, for a module's MAE/MFE read: {"positions": [{id, tag, symbol, mae,
+    mfe, n, basis}], "mae_distribution", "mfe_distribution": {median, n}, "not_priced": {reason: n}}.
+
+    `records` are the ledger's own closed records (`ledgers.open_window`), so each position here is a
+    trade the metrics read nets, under the same id and arm. MAE is the worst point clamped to at most
+    0 and MFE the best clamped to at least 0, the entry and the close included; `n` counts the usable
+    marks between them. A position with no path, or none of whose marks was usable, is counted under
+    its reason in `not_priced`, never given a 0, as is a record with no id and a position whose
+    pricing fails, so the read always answers and every record is accounted for. Positions are read
+    in session order, so each session's quotes are read once, whatever order the ledger hands them
+    over in."""
+    load = lru_cache(maxsize=2)(_session_loader(history_db))
+    rows: list[dict] = []
+    not_priced: Counter = Counter()
+    seen: set[str] = set()
+    for r in sorted(records, key=lambda r: (str(r.get("session") or ""), str(r.get("symbol") or ""))):
+        if r.get("position_id") is None:
+            not_priced[NO_POSITION_ID] += 1
+            continue
+        pid = str(r["position_id"])
+        if pid in seen:
+            continue
+        seen.add(pid)
+        try:
+            x = excursion(conn, schema, pid, load=load)
+        except (ArithmeticError, LookupError, TypeError, ValueError) as exc:
+            not_priced[f"its marks could not be read ({type(exc).__name__})"] += 1
+            continue
+        if not x.get("recorded"):
+            not_priced[x.get("reason") or "not recorded"] += 1
+            continue
+        marked = x["ticks"] - x["refused_ticks"]
+        if marked <= 0 or x["worst"] is None or x["best"] is None:
+            not_priced[NO_USABLE_MARK] += 1
+            continue
+        rows.append(
+            {
+                "id": pid,
+                "tag": r.get("arm") or "",
+                "symbol": r.get("symbol") or "",
+                "mae": min(x["worst"]["pnl"], 0.0),
+                "mfe": max(x["best"]["pnl"], 0.0),
+                "n": marked,
+                "basis": x["basis"],
+            }
+        )
+
+    def distribution(key: str) -> dict:
+        values = [row[key] for row in rows]
+        return {"median": round(statistics.median(values), 2) if values else None, "n": len(values)}
+
+    return {
+        "positions": rows,
+        "mae_distribution": distribution("mae"),
+        "mfe_distribution": distribution("mfe"),
+        "not_priced": dict(not_priced),
+    }

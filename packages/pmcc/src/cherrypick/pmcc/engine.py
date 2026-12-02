@@ -576,8 +576,8 @@ def pnl_to_date(
     close (`leg_pnl`), every open leg at its mark (`leg_marks`: `{leg_role: mid}`), delivered
     shares at their disposal or, still held, at `spot` -- minus every cost booked so far (`fees`).
 
-    The one P&L-to-date rule: the held-long stop, `analytics.headline`'s open mark-to-market, the
-    tracker and `excursions` all read it, so no two can disagree about what a position is worth.
+    The one P&L-to-date rule: the held-long stop, `analytics.headline`'s open mark-to-market, and the
+    tracker all read it, so no two can disagree about what a position is worth.
     None when any part cannot be priced -- never a partial figure dressed as a whole one."""
     mult = 100 * int(position.get("quantity") or 1)
     long_pnl = short_realised = short_open = 0.0

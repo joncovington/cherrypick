@@ -194,16 +194,6 @@ export function TailCard({ sessionNets, tail, cvar }: { sessionNets: Array<[stri
 }
 
 // ------------------------------------------------------------------ MAE against net
-/** The excursion tag an arm's positions carry: the arm itself, or, where a module tags positions by
- *  strategy and its arms are `<profile>:<strategy>` (earnings), the strategy. Selection only. */
-export function excursionTag(maeNet: MaeNetResult, arm: string | null): string | null {
-  if (arm === null) return null;
-  const tags = new Set(maeNet.pairs.map((p) => p.tag));
-  if (tags.has(arm)) return arm;
-  const tail = arm.includes(":") ? arm.slice(arm.lastIndexOf(":") + 1) : null;
-  return tail !== null && tags.has(tail) ? tail : arm;
-}
-
 /** Each position's worst open loss against its net, with core's MAE quartiles; unmatched said. */
 export function MaeNetCard({ maeNet, tag }: { maeNet: MaeNetResult; tag: string | null }) {
   if (!maeNet.ok) return <p className="muted">{maeNet.error ?? "Could not pair the excursions with their nets."}</p>;

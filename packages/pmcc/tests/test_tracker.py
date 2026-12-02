@@ -263,22 +263,6 @@ def test_a_closed_position_reads_exactly_the_ledgers_own_result(ledger):
     assert t["weeks"][-1]["net"] == t["header"]["net"]
 
 
-def test_held_long_excursions_are_sampled_at_each_close(ledger):
-    db.save_position(
-        ledger,
-        {
-            "position_id": PID,
-            "status": "closed",
-            "closed_session": "2026-09-04",
-            "gross_pnl": 0.0,
-            "fees": 15.39,
-        },
-    )
-    out = analytics.excursions(ledger, era="shield")
-    (p,) = out["positions"]
-    assert p["sampled"] == "session_close" and p["n"] >= 2
-
-
 def test_an_unknown_position_is_none(ledger):
     assert tracker.tracker(ledger, "NOPE:control:2026-01-01", {}) is None
 

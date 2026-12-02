@@ -638,12 +638,16 @@ picked, the tab says to pick one.
 - **Session nets and the tail:** the session nets binned, with the sessions the CVaR averages
   shaded. Core gives the count and the cut, so the band is exactly the CVaR's tail ("6 of 67
   sessions"). Report-only. Under 20 sessions it says how many it has.
+- **MAE/MFE:** every closed position's worst and best point from entry to close, for every module,
+  through one verb (`services/excursionsBridge.ts` → `python -m cherrypick.core.excursions list`),
+  over the metrics read's own window and tagged by the record's arm. Each position carries its basis.
+  A position core cannot price (no usable mark, a structure it does not price, a session before the
+  quote history) is counted under its reason and never drawn as a 0. MEIC's is not read here: its
+  condors are priced from the quote history, and every condor takes minutes.
 - **Worst open loss against net:** this card sits under the MAE/MFE card, on the tab as well as the
   arm page. Each position's MAE is plotted against its net from the same ledger. The two are joined in
   core (`core.metrics mae-net`, which reads the positions on stdin) on the position id, with core's
-  MAE quarters. A position with no trade of that id is counted and said, never given a net. An
-  earnings arm (`<profile>:<strategy>`) finds its positions by the strategy its excursions are tagged
-  with.
+  MAE quarters. A position with no trade of that id is counted and said, never given a net.
 
 **Compare's calendar tab** (`/compare/calendar`, `pages/Compare/CalendarTab.tsx` over
 `GET /api/calendar` → `readers/pnlCalendar.ts`) — every arm's settled net per session as a Mon–Fri
@@ -661,8 +665,8 @@ the arms tab's paired comparison is paper only, and in live it shows the live ar
 (`GET /api/calendar/excursion` → `services/excursionBridge.ts` → `python -m cherrypick.core.excursions
 read`), a bridge: best and worst with their times, the exit, the basis named (a gross path and a net
 one are not the same line), and a "does not reconcile" chip if the leg-built endpoint ever misses
-the recorded gross. The older Performance MAE/MFE card still reads each module's own `excursions`
-verb (`services/excursionsBridge.ts`); the two agree wherever both price a tick. Beneath the
+the recorded gross. The Performance MAE/MFE card reads the same pricer over every position
+(`core.excursions list`), so the two always agree. Beneath the
 excursion sits the position's trace (`pages/Compare/TradeTrace.tsx`, `GET /api/calendar/trace` →
 `services/traceBridge.ts` → `python -m cherrypick.core.trace read`), also a bridge:
 - **Entry attempts,** with how the fill was found (`linked` / `matched` / `review`).

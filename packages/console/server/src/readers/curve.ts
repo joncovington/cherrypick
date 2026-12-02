@@ -155,8 +155,8 @@ function exposureByPosition(db: DatabaseHandle): Map<string, { exposed: number; 
  *
  * The same convention `readers/unrealised.ts` implements per-leg for pmcc and calendars, reached by
  * a shorter route: `close_cost` is what buying the spread back costs at mid (`engine.spread_close_cost`,
- * `short_mid - long_mid`, POSITIVE for a credit spread), so the mark is the credit received LESS it --
- * `analytics.excursions`' own `entry_credit - close_cost`. Until 2026-09-24 this added the two, the
+ * `short_mid - long_mid`, POSITIVE for a credit spread), so the mark is the credit received LESS it,
+ * `entry_credit - close_cost`. Until 2026-09-24 this added the two, the
  * bwb sign convention on curve's number: every open spread read 2 x close_cost x 100 x qty too high,
  * and a losing one read as a growing profit (2026-09-02 control's last mark showed +$26 on a real
  * +$10). Kept here rather than in the shared helper because the input differs -- curve's mark table

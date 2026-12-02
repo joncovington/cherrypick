@@ -12,7 +12,7 @@ import { MetricTiles } from "./MetricTiles";
 import { ExcursionsCard } from "./ExcursionsCard";
 import { CumulativeCard } from "./CumulativeCard";
 import { TradeNetHistogram } from "./TradeNetHistogram";
-import { MaeNetCard, RegimeCard, RollingCard, TailCard, excursionTag } from "./PerformanceViews";
+import { MaeNetCard, RegimeCard, RollingCard, TailCard } from "./PerformanceViews";
 import { GuideLink } from "../GuideLink";
 
 /** A row's win rate as a fraction, or null for an empty row. */
@@ -322,7 +322,7 @@ export function PerformanceSlide({
           <ExcursionsCard excursions={data.excursions} />
           {data.maeNet !== undefined && (
             <Card title="worst open loss against net" collapseKey={`performance-${module}-mae-net`} updatedAt={dataUpdatedAt}>
-              <MaeNetCard maeNet={data.maeNet} tag={excursionTag(data.maeNet, arm)} />
+              <MaeNetCard maeNet={data.maeNet} tag={arm} />
             </Card>
           )}
         </Section>

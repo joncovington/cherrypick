@@ -9,8 +9,7 @@ import { closePooledDbs } from "../src/readers/db.js";
 
 /**
  * Curve's open-position P&L. `close_cost` is what buying the spread back costs (`short_mid -
- * long_mid`, positive for a credit spread), so the mark is `entry_credit - close_cost` -- the
- * module's own `analytics.excursions`. Until 2026-09-24 the reader ADDED the two, so a spread marked
+ * long_mid`, positive for a credit spread), so the mark is `entry_credit - close_cost`. Until 2026-09-24 the reader ADDED the two, so a spread marked
  * at exactly its credit read +$200 on 2 contracts instead of $0. And after an ITM expiry, while the
  * delivered shares wait for disposal, there is no leg left to mark: the position is priced from its
  * settled legs and its held shares, never from the last pre-expiry close_cost.

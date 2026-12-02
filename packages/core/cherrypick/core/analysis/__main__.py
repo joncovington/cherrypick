@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import sqlite3
 import sys
 from pathlib import Path
 
@@ -38,28 +37,14 @@ OWN_REGIME_CUTS = frozenset({"fly_book", "meic_ic"})
 
 
 def cmd_read(args) -> dict:
-    reader = ledgers.READERS.get(ledgers.canonical_schema(args.schema))
-    if reader is None:
-        return {"ok": False, "error": f"unknown schema {args.schema!r}"}
-    try:
-        conn = ledgers.connect_ro(args.db)
-        try:
-            records = reader(conn, args.start, args.end)
-            breaks, break_schema = windows.read_breaks(conn)
-        finally:
-            conn.close()
-    except sqlite3.OperationalError as exc:
-        return {"ok": False, "error": f"cannot read {args.db!r}: {exc}"}
-    # The module's own stamped era, refused for a schema whose records carry none -- the metrics
-    # CLI's rule, so a console slide scoped by era reads the same rows through either bridge.
+    # The metrics CLI's own window (`ledgers.open_window`), era included, so a console slide scoped
+    # by era reads the same rows through either bridge.
     era = getattr(args, "era", None)
-    if era and era != "ALL":
-        if ledgers.canonical_schema(args.schema) not in ledgers.ERA_SCHEMAS:
-            return {
-                "ok": False,
-                "error": f"schema {args.schema!r} records carry no era; --era cannot scope it",
-            }
-        records = [r for r in records if r.get("era") == era]
+    try:
+        with ledgers.open_window(args.db, args.schema, args.start, args.end, era) as (conn, records):
+            breaks, break_schema = windows.read_breaks(conn)
+    except ledgers.WindowRefused as refused:
+        return {"ok": False, "error": str(refused)}
     # Each arm's window (windows.py): its own era where the ledger's breaks name arms, else the
     # suite's. Evaluated as of the latest session read, so the same rows always give the same
     # windows. `--window suite` reads every arm over the suite window alone.
