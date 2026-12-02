@@ -80,6 +80,13 @@ describe("CalendarView", () => {
     expect(html).not.toContain("$500.00");
   });
 
+  it("leaves a history arm out of every total, and shows it only when it is the arm picked", () => {
+    const withHistory: PnlCalendarResult = { ...data, days: [...rows, { ...day("flies", "advised:x", "2026-10-15", 777), history: true }] };
+    expect(text(<CalendarView data={withHistory} visible={() => true} />)).not.toContain("777");
+    expect(text(<CalendarView data={withHistory} visible={() => true} module="flies" />)).not.toContain("777");
+    expect(text(<CalendarView data={withHistory} visible={() => true} module="flies" arm="advised:x" />)).toContain("$777.00");
+  });
+
   it("leaves out a module that is switched off", () => {
     const html = text(<CalendarView data={data} visible={(m) => m !== "meic" && m !== "curve"} />);
     // Without meic the 10-13 session is flies' -300 alone.

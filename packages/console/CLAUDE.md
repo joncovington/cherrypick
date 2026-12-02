@@ -382,8 +382,8 @@ alone):
   `strat_test:` books its loop manages where the config cannot say, so a lost config never pools a
   twin back in (`earnings-verdict.test.ts`). Every other page that tells history apart reads it from
   the server's one helper, `readers/armStatus.ts` `registryArms` / `isHistory` (pinned to core by
-  `registry-arms-mirror.test.ts`): the calendar's days (Compare's portfolio picker never defaults to
-  history), the flies forest (a history arm is the twin, never the base) and pmcc's arm cells (its
+  `registry-arms-mirror.test.ts`): the calendar's days (its totals leave history out, and Compare's
+  portfolio picker never defaults to it), the flies forest (a history arm is the twin, never the base) and pmcc's arm cells (its
   history arms listed on their own). No surface checks a name's prefix, and none reads the advisor's
   store. `/advisor`
   and its old deep links redirect home. The advisor's one surface is the Builder's Variants panel.
