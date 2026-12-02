@@ -127,7 +127,27 @@ def test_a_job_that_came_on_after_its_catchup_closed_is_not_missed():
     state = {"enabled_since": et(2026, 8, 10, 22, 48).isoformat()}
     fire, reason, patch = jobspec.should_start(daily_spec(), state, et(2026, 8, 10, 22, 50))
     assert not fire and "came on after" in reason
-    assert patch == {"last_fire_day": "2026-08-10", "missed": None}
+    # Stamped so it stops being evaluated; `missed` left as it was, so an earlier real miss survives.
+    assert patch == {"last_fire_day": "2026-08-10"}
+
+
+def test_a_job_that_was_on_when_its_window_opened_is_still_missed():
+    # On at 15:45, off at 15:50, on again at 22:48: the window was its to run, so the miss stands.
+    state = {
+        "enabled_since": et(2026, 8, 10, 22, 48).isoformat(),
+        "off_since": et(2026, 8, 10, 15, 50).isoformat(),
+    }
+    _, reason, patch = jobspec.should_start(daily_spec(), state, et(2026, 8, 10, 22, 50))
+    assert "missed" in reason and patch["missed"]
+
+
+def test_a_job_off_since_before_its_window_and_on_after_is_not_missed():
+    state = {
+        "enabled_since": et(2026, 8, 10, 22, 48).isoformat(),
+        "off_since": et(2026, 8, 9, 12, 0).isoformat(),
+    }
+    _, reason, _ = jobspec.should_start(daily_spec(), state, et(2026, 8, 10, 22, 50))
+    assert "came on after" in reason
 
 
 def test_a_job_on_before_its_catchup_closed_is_still_missed():
@@ -149,7 +169,7 @@ def test_a_slot_that_closed_before_the_job_came_on_is_not_missed():
     )
     state = {"enabled_since": et(2026, 8, 10, 9, 0).isoformat()}
     _, reason, patch = jobspec.should_start(spec, state, et(2026, 8, 10, 9, 1))
-    assert "came on after" in reason and patch == {"last_fire_day": "2026-08-10@07:45", "missed": None}
+    assert "came on after" in reason and patch == {"last_fire_day": "2026-08-10@07:45"}
 
 
 def test_daily_next_day_fires_again():

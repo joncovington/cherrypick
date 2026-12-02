@@ -491,6 +491,10 @@ class Supervisor:
         self._cfg_mtime: float | None = None
         self._handles: dict[str, subprocess.Popen] = {}
         self._state: dict[str, dict[str, Any]] = {}
+        # Whether a row absent from `_state` is a job new to the table. False once a registry that
+        # should exist could not be read: then every job looks new, and treating them so would hide
+        # every real miss of that day (`adopt_prior_state`).
+        self._registry_known = True
         self._errors: dict[str, str] = {}
         self._holidays: set[str] = set()
         self._holidays_day: str | None = None
@@ -533,6 +537,7 @@ class Supervisor:
         counted by the overlap guard) — never killed, never duplicated. Dead PIDs are cleared."""
         data = read_json(jobs_path())
         self._state = dict((data or {}).get("jobs") or {})
+        self._registry_known = bool(self._state)
         for jid, st in self._state.items():
             pid = st.get("running_pid")
             if pid and same_process(pid, st.get("pid_started_at")):
@@ -955,14 +960,17 @@ class Supervisor:
             if jobspec.uses_browser(spec)
         )
         for spec in jobs:
+            new_row = spec.id not in self._state
             st = self._state.setdefault(spec.id, {})
-            # When this job last came on: a new row, or one that was off. A fixed-time occurrence
-            # whose catch-up had closed before then was never this job's to run, so it is not
-            # stamped missed (`jobspec._past_window_patch`). A row from before the field existed
-            # has none and keeps the old reading.
-            if spec.enabled and st.get("enabled") is not True:
+            # When this job came on and went off. A fixed-time occurrence the job was off for, from
+            # its time to the close of its catch-up, was never its to run, so it is not stamped
+            # missed (`jobspec._past_window`). A new row counts as coming on only while the registry
+            # was read; a row from before these fields existed has neither and reads as before.
+            was_on = st.get("enabled")
+            if spec.enabled and ((new_row and self._registry_known) or was_on is False):
                 st["enabled_since"] = now.isoformat()
-            elif not spec.enabled:
+            elif not spec.enabled and was_on is not False:
+                st["off_since"] = now.isoformat()
                 st.pop("enabled_since", None)
             st.update(
                 {

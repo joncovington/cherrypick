@@ -790,27 +790,41 @@ def _fixed_time_decision(
         return False, f"before {spec.at_et} ET", {}
     if spec.catchup_minutes and now > sched + timedelta(minutes=spec.catchup_minutes):
         closed = sched + timedelta(minutes=spec.catchup_minutes)
-        return _past_window(
-            state, closed, f"{spec.at_et} + {spec.catchup_minutes}m catchup", key_field, key, now
-        )
+        label = f"{spec.at_et} + {spec.catchup_minutes}m catchup"
+        return _past_window(state, sched, closed, label, key_field, key, now)
     return True, "due", {key_field: key, "missed": None}
 
 
-def _past_window(
-    state: dict[str, Any], closed: datetime, label: str, key_field: str, key: str, now: datetime
-) -> tuple[bool, str, dict[str, Any]]:
-    """An occurrence whose catch-up closed at `closed`: stamped so it stops being evaluated, and
-    stamped MISSED unless the job only came on after that (`enabled_since`, kept by the supervisor).
-    A job added or switched on in the evening never had its morning, and reporting it as missed is a
-    false alarm. With no `enabled_since` (a row from before it existed, or one unreadable) it is a miss,
-    as it always was."""
-    since = state.get("enabled_since")
+def _stamp_time(value: Any) -> datetime | None:
+    """A registry timestamp, or None when it is absent, unreadable or has no zone."""
     try:
-        came_on = datetime.fromisoformat(str(since)) if since else None
+        at = datetime.fromisoformat(str(value)) if value else None
     except ValueError:
-        came_on = None
-    if came_on is not None and came_on.tzinfo is not None and came_on >= closed:
-        return False, f"came on after its window ({label} closed)", {key_field: key, "missed": None}
+        return None
+    return at if at is not None and at.tzinfo is not None else None
+
+
+def _past_window(
+    state: dict[str, Any],
+    opened: datetime,
+    closed: datetime,
+    label: str,
+    key_field: str,
+    key: str,
+    now: datetime,
+) -> tuple[bool, str, dict[str, Any]]:
+    """An occurrence whose window ran from `opened` to `closed` and has passed: stamped so it stops
+    being evaluated, and stamped MISSED unless the job was off for the whole window. It was if it came
+    on only after `closed` (`enabled_since`) and had gone off, if at all, by `opened` (`off_since`); both
+    are kept by the supervisor. A job added or switched on in the evening never had its morning, and
+    reporting it as missed is a false alarm. The skip leaves `missed` as it was, so an earlier real miss
+    is not wiped. With no readable `enabled_since` (a row from before it existed) it is a miss, as it
+    always was."""
+    came_on = _stamp_time(state.get("enabled_since"))
+    went_off = _stamp_time(state.get("off_since"))
+    off_all_window = came_on is not None and came_on >= closed and (went_off is None or went_off <= opened)
+    if off_all_window:
+        return False, f"came on after its window ({label} closed)", {key_field: key}
     return False, f"missed ({label} passed)", {key_field: key, "missed": now.isoformat()}
 
 
@@ -862,7 +876,7 @@ def _slot_decision(spec: JobSpec, state: dict[str, Any], now: datetime) -> tuple
     catchup = slot_catchup(spec, i)
     if catchup and now > slot + timedelta(minutes=catchup):
         closed = slot + timedelta(minutes=catchup)
-        return _past_window(state, closed, f"{label} + {catchup}m catchup", "last_fire_day", key, now)
+        return _past_window(state, slot, closed, f"{label} + {catchup}m catchup", "last_fire_day", key, now)
     return True, "due", {"last_fire_day": key, "missed": None}
 
 

@@ -1189,22 +1189,50 @@ def test_a_job_first_seen_after_its_window_is_not_stamped_missed(spawned, fixed_
     sup = supervisor.Supervisor(base_cfg())
     assert sup.pass_once(now=_at(9, 0))["started"] == []
     st = sup._state["slotted"]
-    assert st["last_fire_day"] == "2026-08-10@07:45" and st["missed"] is None
+    assert st["last_fire_day"] == "2026-08-10@07:45" and st.get("missed") is None
     assert st["enabled_since"] == _at(9, 0).isoformat()
     # It still runs at its next time, and from then on a miss is a miss.
     assert sup.pass_once(now=_at(18, 45))["started"] == ["slotted"]
 
 
-def test_a_job_switched_on_after_its_window_is_not_stamped_missed(spawned, fixed_jobs):
+def _off(spec):
     from dataclasses import replace
 
-    fixed_jobs.append(replace(_slotted(), enabled=False, enabled_reason="off in config"))
+    return replace(spec, enabled=False, enabled_reason="off in config")
+
+
+def test_a_job_switched_on_after_its_window_is_not_stamped_missed(spawned, fixed_jobs):
+    fixed_jobs.append(_off(_slotted()))
     sup = supervisor.Supervisor(base_cfg())
     sup.pass_once(now=_at(7, 0))
     assert "enabled_since" not in sup._state["slotted"]
+    assert sup._state["slotted"]["off_since"] == _at(7, 0).isoformat()
     fixed_jobs[-1] = _slotted()
     sup.pass_once(now=_at(9, 0))
-    assert sup._state["slotted"]["missed"] is None
+    assert sup._state["slotted"]["enabled_since"] == _at(9, 0).isoformat()
+    assert sup._state["slotted"].get("missed") is None
+
+
+def test_a_job_switched_off_and_on_after_its_window_opened_is_still_missed(spawned, fixed_jobs):
+    # On when 07:45 came (a job the registry knew), off at 07:50, on again at 09:00: its window.
+    fixed_jobs.append(_off(_slotted()))
+    sup = supervisor.Supervisor(base_cfg())
+    sup._state["slotted"] = {"enabled": True}
+    sup.pass_once(now=_at(7, 50))
+    fixed_jobs[-1] = _slotted()
+    sup.pass_once(now=_at(9, 0))
+    assert sup._state["slotted"]["missed"]
+
+
+def test_an_unreadable_registry_does_not_make_every_job_new(spawned, fixed_jobs, tmp_path, monkeypatch):
+    # With the registry lost, every row looks new; treating them so would hide a real morning's misses.
+    monkeypatch.setattr(supervisor, "jobs_path", lambda: tmp_path / "missing.json")
+    fixed_jobs.append(_slotted())
+    sup = supervisor.Supervisor(base_cfg())
+    sup.adopt_prior_state()
+    sup.pass_once(now=_at(9, 0))
+    st = sup._state["slotted"]
+    assert "enabled_since" not in st and st["missed"]
 
 
 def test_a_retry_stays_inside_its_slot_and_each_slot_has_its_own_count(spawned, fixed_jobs):

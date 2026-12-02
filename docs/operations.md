@@ -149,9 +149,10 @@ newer run is the one that fires. The page shows the last run as `fired MM-DD@HH:
 
 Missed-fire policy after sleep/hibernate: interval jobs fire once immediately and resume cadence
 (never a burst); daily/monthly jobs fire inside their catchup window, else record `missed` and skip.
-A job that only came on after that window closed (new to the table, or switched on in config) skips
-the occurrence without recording `missed`: it never had it to run. The supervisor keeps when each job
-last came on as `enabled_since` in its registry row.
+A job that was off for the whole window (new to the table, or switched on in config after it closed)
+skips the occurrence without recording `missed`: it never had it to run. The supervisor keeps when each
+job came on and went off (`enabled_since`, `off_since`) in its registry row. With the registry
+unreadable at start it treats no job as new, so a real miss is still reported.
 
 **End-of-day reporting is two ordinary supervisor jobs**: `review-provisional`
 (16:30 ET) and `review-final` (10:15 the next morning), trading days only. They run the review
