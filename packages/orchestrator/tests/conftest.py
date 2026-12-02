@@ -78,10 +78,9 @@ def isolated_home(request, tmp_path):
         yield None
         return
     home = tmp_path / "cherrypick-home"
-    mp = pytest.MonkeyPatch()
-    mp.setenv("CHERRYPICK_HOME", str(home))
-    yield home
-    mp.undo()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("CHERRYPICK_HOME", str(home))
+        yield home
 
 
 @pytest.fixture(autouse=True)

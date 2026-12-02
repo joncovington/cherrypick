@@ -53,6 +53,7 @@ def test_every_import_time_path_is_moved_for_each_test():
     # A module constant built from STATE_DIR or LOGS_DIR (or config's state_file / log_file) at import
     # keeps the real folder however the fixture moves config's, so each must be in conftest's list,
     # which moves it too. Unindented assignments only: inside a function the path is resolved late.
+    # The package only: `tools/` scripts (governor_smoke) run on their own and no test imports them.
     built = re.compile(
         r"^(_?[A-Z][A-Z0-9_]*)\s*(?::[^=]+)?=\s*(?:(?:cfgmod|config)\.)?"
         r"(?:STATE_DIR\b|LOGS_DIR\b|state_file\(|log_file\()",
