@@ -3,7 +3,8 @@ MAE/MFE read, under the record's own id and arm.
 
 The guards, each broken on purpose while this was written: a position none of whose marks was usable
 is counted as not priced, never read as an excursion of its close alone; a position handed over twice
-is read once; and a session's quotes are read once however many positions share it.
+is read once; a session's quotes are read once however many positions share it; and a record with
+no id, or a position whose pricing raises, is counted under its reason rather than dropped or fatal.
 """
 
 from __future__ import annotations
@@ -54,6 +55,25 @@ def test_a_position_with_no_usable_mark_is_not_priced(tmp_path):
 def test_a_position_without_a_path_is_counted_under_its_reason(tmp_path):
     out = excursions.positions(_earnings(tmp_path), "earnings", [{"position_id": "nope", "arm": "a"}])
     assert out["positions"] == [] and out["not_priced"] == {"no position 'nope'": 1}
+
+
+def test_a_record_with_no_id_is_counted_not_dropped(tmp_path):
+    out = excursions.positions(_earnings(tmp_path), "earnings", [TSM, {"position_id": None, "arm": "a"}])
+    assert len(out["positions"]) == 1 and out["not_priced"] == {excursions.NO_POSITION_ID: 1}
+
+
+def test_a_position_whose_pricing_fails_is_counted_and_the_rest_read(tmp_path, monkeypatch):
+    real = excursions.excursion
+
+    def failing(conn, schema, pid, **kw):
+        if pid == "bad":
+            raise ValueError("malformed entry_time")
+        return real(conn, schema, pid, **kw)
+
+    monkeypatch.setattr(excursions, "excursion", failing)
+    out = excursions.positions(_earnings(tmp_path), "earnings", [TSM, {"position_id": "bad", "arm": "a"}])
+    assert [p["id"] for p in out["positions"]] == ["E"]
+    assert out["not_priced"] == {"its marks could not be read (ValueError)": 1}
 
 
 def test_a_position_handed_over_twice_is_read_once(tmp_path):

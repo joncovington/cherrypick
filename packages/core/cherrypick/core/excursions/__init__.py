@@ -569,6 +569,8 @@ def excursion(conn, schema: str, position_id: str, *, history_db=None, load=None
 
 #: A position whose every mark was refused has only its entry and its close: no excursion to read.
 NO_USABLE_MARK = "no usable mark between entry and close"
+#: A closed record the ledger's reader gave no id: there is no position to price.
+NO_POSITION_ID = "no position id"
 
 
 def positions(conn, schema: str, records, *, history_db=None) -> dict:
@@ -579,18 +581,27 @@ def positions(conn, schema: str, records, *, history_db=None) -> dict:
     trade the metrics read nets, under the same id and arm. MAE is the worst point clamped to at most
     0 and MFE the best clamped to at least 0, the entry and the close included; `n` counts the usable
     marks between them. A position with no path, or none of whose marks was usable, is counted under
-    its reason in `not_priced`, never given a 0. Positions are read in session order, so each
-    session's quotes are read once, whatever order the ledger hands them over in."""
+    its reason in `not_priced`, never given a 0, as is a record with no id and a position whose
+    pricing fails, so the read always answers and every record is accounted for. Positions are read
+    in session order, so each session's quotes are read once, whatever order the ledger hands them
+    over in."""
     load = lru_cache(maxsize=2)(_session_loader(history_db))
     rows: list[dict] = []
     not_priced: Counter = Counter()
     seen: set[str] = set()
     for r in sorted(records, key=lambda r: (str(r.get("session") or ""), str(r.get("symbol") or ""))):
-        if r.get("position_id") is None or str(r["position_id"]) in seen:
+        if r.get("position_id") is None:
+            not_priced[NO_POSITION_ID] += 1
             continue
         pid = str(r["position_id"])
+        if pid in seen:
+            continue
         seen.add(pid)
-        x = excursion(conn, schema, pid, load=load)
+        try:
+            x = excursion(conn, schema, pid, load=load)
+        except (ArithmeticError, LookupError, TypeError, ValueError) as exc:
+            not_priced[f"its marks could not be read ({type(exc).__name__})"] += 1
+            continue
         if not x.get("recorded"):
             not_priced[x.get("reason") or "not recorded"] += 1
             continue
