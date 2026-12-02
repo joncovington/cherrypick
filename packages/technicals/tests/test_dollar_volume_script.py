@@ -91,3 +91,38 @@ def test_the_file_reaches_the_previous_session_and_skips_names_with_nothing():
     doc = fdv.build_doc(bars, {"A", "EMPTY"}, today="2026-10-19")
     assert doc["through"] == "2026-10-16" and doc["requested"] == 2
     assert doc["names"] == {"A": {"median": 50, "sessions": 1}}
+
+
+def test_a_broker_outage_ends_stderr_with_the_reason_and_writes_no_file(monkeypatch, capsys, tmp_path):
+    # A scheduled run's stdout is discarded and its failure notice quotes stderr's last line: on
+    # 2026-12-01 the notice said only "exit 1" while every batch had been refused.
+    import contextlib
+
+    class Store:
+        def __init__(self, _service):
+            pass
+
+        def missing_secrets(self):
+            return []
+
+    class Sessions:
+        def __init__(self, _store):
+            pass
+
+        def get_session(self):
+            return None
+
+    async def refused(_session, names, _start, rep=None):
+        return {}, set(), [f"{names[0]}..{names[-1]}: WebSocketUpgradeError: <Response [502 Bad Gateway]>"]
+
+    monkeypatch.setattr(fdv, "CredentialStore", Store)
+    monkeypatch.setattr(fdv, "SessionManager", Sessions)
+    monkeypatch.setattr(fdv, "wanted_names", lambda today: ["AAPL", "MSFT"])
+    monkeypatch.setattr(fdv, "fetch", refused)
+    monkeypatch.setattr(fdv.progress, "Reporter", lambda *_a, **_k: contextlib.nullcontext(None))
+    monkeypatch.setattr(fdv.paths, "dollar_volume_dir", lambda: tmp_path)
+    assert fdv.main([]) == 1
+    last = capsys.readouterr().err.strip().splitlines()[-1]
+    assert last.startswith("dollar volume: coverage 0% under")
+    assert "1 batch(es) failed" in last and "502 Bad Gateway" in last
+    assert list(tmp_path.iterdir()) == []

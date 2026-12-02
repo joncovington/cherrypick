@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import importlib.util
 import urllib.parse
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -272,10 +272,82 @@ def test_a_broker_failure_or_an_unreadable_chain_is_a_problem_and_writes_nothing
         raise RuntimeError("broker credentials are missing")
 
     report = {"problems": []}
-    fmf.fetch_risk_reversal(report, _et(2026, 11, 19, 18, 45), read=down)
+    in_window = _clock(_et(2026, 11, 19, 18, 45))
+    fmf.fetch_risk_reversal(
+        report, _et(2026, 11, 19, 18, 45), read=down, sleep=in_window.sleep, clock=in_window
+    )
     fmf.fetch_risk_reversal(report, _et(2026, 11, 19, 18, 45), read=lambda d: (7175.83, []))
     assert report["problems"] == [
-        "SPX risk reversal: broker: RuntimeError: broker credentials are missing",
+        "SPX risk reversal: broker: RuntimeError: broker credentials are missing (3 attempt(s))",
         "SPX risk reversal: the broker's chain gave no 25-delta reading (0 options read)",
     ]
     assert not files.risk_reversal_path().exists()
+
+
+class _clock:
+    """A clock that starts at `start` and moves on only when `sleep` is called."""
+
+    def __init__(self, start):
+        self.now, self.slept = start, []
+
+    def __call__(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.slept.append(seconds)
+        self.now = self.now + timedelta(seconds=seconds)
+
+
+def test_a_refused_read_is_tried_again_in_the_window_and_its_row_written(monkeypatch, tmp_path):
+    # 2026-12-01: DXLink refused the 18:46 read with a 502, and the pipeline's own retry came after
+    # 20:15, so the session's row was lost. One more try a minute later, still in the window, saves it.
+    import json
+
+    from cherrypick.overview import files
+
+    monkeypatch.setattr(files, "store_dir", lambda: tmp_path)
+    calls = []
+
+    def flaky(day):
+        calls.append(day)
+        if len(calls) == 1:
+            raise RuntimeError("WebSocketUpgradeError: <Response [502 Bad Gateway]>")
+        return 7175.83, _rr_options(day)
+
+    clock = _clock(_et(2026, 11, 19, 18, 45))
+    report = {"problems": []}
+    fmf.fetch_risk_reversal(report, clock(), read=flaky, sleep=clock.sleep, clock=clock)
+    assert report["problems"] == [] and len(calls) == 2 and clock.slept == [fmf.RR_RETRY_S]
+    assert "2026-11-19" in json.loads(files.risk_reversal_path().read_text(encoding="utf-8"))
+
+
+def test_no_retry_once_the_window_has_closed(monkeypatch, tmp_path):
+    # At 20:14 a retry a minute on would come at 20:15, the overnight session, not the close: it stops.
+    from cherrypick.overview import files
+
+    monkeypatch.setattr(files, "store_dir", lambda: tmp_path)
+    calls = []
+
+    def down(day):
+        calls.append(day)
+        raise RuntimeError("502 Bad Gateway")
+
+    clock = _clock(_et(2026, 11, 19, 20, 14))
+    report = {"problems": []}
+    fmf.fetch_risk_reversal(report, clock(), read=down, sleep=clock.sleep, clock=clock)
+    assert len(calls) == 1 and clock.slept == []  # no minute spent waiting for a try it cannot make
+    assert report["problems"] == ["SPX risk reversal: broker: RuntimeError: 502 Bad Gateway (1 attempt(s))"]
+
+
+def test_a_long_broker_error_keeps_its_attempt_count(monkeypatch, tmp_path):
+    from cherrypick.overview import files
+
+    monkeypatch.setattr(files, "store_dir", lambda: tmp_path)
+
+    def down(_day):
+        raise RuntimeError("x" * 500)
+
+    clock = _clock(_et(2026, 11, 19, 18, 45))
+    report = {"problems": []}
+    fmf.fetch_risk_reversal(report, clock(), read=down, sleep=clock.sleep, clock=clock)
+    assert report["problems"][0].endswith("(3 attempt(s))")
