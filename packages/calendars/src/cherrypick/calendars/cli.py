@@ -5,7 +5,6 @@ Subcommands (all read-only over the module's own ledger):
     headline   per-arm, per-structure results through the analytics layer
     policies   the derived exit-policy comparison table — the module's whole point
     validate   the derivation checked against the control arm's real recorded results
-    excursions per-closed-position MAE/MFE (packages/core/docs/module-map.md) plus distributions
 
 The paper loop's own argv (`python -m cherrypick.calendars.paper_loop --once|--interval|--settle|
 --status`) is what the orchestrator drives; this CLI is the human read side.
@@ -52,14 +51,6 @@ def cmd_headline(args) -> int:
 
     conn = db.connect_ro(args.db)
     print(json.dumps({"ok": True, "headline": analytics.headline(conn)}, indent=2, default=str))
-    return 0
-
-
-def cmd_excursions(args) -> int:
-    from cherrypick.calendars import analytics, db
-
-    conn = db.connect_ro(args.db)
-    print(json.dumps({"ok": True, "excursions": analytics.excursions(conn)}, indent=2, default=str))
     return 0
 
 
@@ -124,9 +115,6 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="command", required=True)
 
     sub.add_parser("status", help="open positions and the current week plan").set_defaults(func=cmd_status)
-    sub.add_parser("excursions", help="per-closed-position MAE/MFE plus distributions").set_defaults(
-        func=cmd_excursions
-    )
     sub.add_parser("headline", help="per-arm results through the analytics layer").set_defaults(
         func=cmd_headline
     )

@@ -10,11 +10,12 @@ const OK: ExcursionsResult = {
   error: null,
   data: {
     positions: [
-      { id: "p1", tag: "control", symbol: "VXX", mae: -20.0, mfe: 40.0, n: 4 },
-      { id: "p2", tag: "noflip", symbol: "VXX", mae: -5.0, mfe: 10.0, n: 3 },
+      { id: "p1", tag: "control", symbol: "VXX", mae: -20.0, mfe: 40.0, n: 4, basis: "gross_at_mid" },
+      { id: "p2", tag: "noflip", symbol: "VXX", mae: -5.0, mfe: 10.0, n: 3, basis: "gross_at_mid" },
     ],
     maeDistribution: { median: -12.5, n: 2 },
     mfeDistribution: { median: 25.0, n: 2 },
+    notPriced: {},
   },
 };
 
@@ -27,10 +28,17 @@ describe("ExcursionsCard", () => {
     expect(html).toContain("noflip");
   });
 
-  it("plots one point per position with a hover title carrying the real numbers", () => {
+  it("plots one point per position with a hover title carrying the real numbers and their basis", () => {
     const html = text(<ExcursionsCard excursions={OK} />);
     expect(html).toContain("<circle");
-    expect(html).toContain("MAE -$20.00, MFE $40.00");
+    expect(html).toContain("MAE -$20.00, MFE $40.00 (n=4 marks), gross_at_mid");
+    expect(html).not.toContain("not priced");
+  });
+
+  it("says how many positions it could not price, and why", () => {
+    const data = { ...OK.data!, notPriced: { "no usable mark between entry and close": 12, "no position 'x'": 1 } };
+    const html = text(<ExcursionsCard excursions={{ ...OK, data }} />);
+    expect(html).toContain("not priced, so left out: 12 — no usable mark between entry and close; 1 — no position &#x27;x&#x27;");
   });
 
   it("shows the error message rather than a crash when unavailable", () => {
@@ -43,7 +51,7 @@ describe("ExcursionsCard", () => {
     const empty: ExcursionsResult = {
       ok: true,
       error: null,
-      data: { positions: [], maeDistribution: { median: null, n: 0 }, mfeDistribution: { median: null, n: 0 } },
+      data: { positions: [], maeDistribution: { median: null, n: 0 }, mfeDistribution: { median: null, n: 0 }, notPriced: {} },
     };
     const html = text(<ExcursionsCard excursions={empty} />);
     expect(html).toContain("no closed position has a usable mark path");

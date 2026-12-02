@@ -18,6 +18,13 @@ beyond the latest release.
   `research-queue-local-2`), so a day-long study no longer holds up a Builder run or a smoke. Two
   jobs never start the same row, and a row waits while another that writes the same output runs.
   Fetches still run one at a time on the vendor's one session.
+- **One excursions read for every module.** The performance tab's MAE/MFE card and its worst open
+  loss against net now read core's own pricer (`core.excursions list`) over the same window as the
+  rest of the tab. Weeklyput, automations, bwb and flies gain the card; earnings, calendars, pmcc
+  and curve read the same positions as before, with the close counted as part of the path, so a
+  trade that closed at its worst shows it. A position that cannot be priced is counted under its
+  reason, never drawn as a 0. MEIC's is not read on the page yet: pricing every condor from the
+  quote history takes minutes. The modules' own excursions verbs are gone.
 - **The ladder's today tab says what happened.** One sentence and four tiles for the session, each
   fund's price against its previous close and levels with every fill on it, one row per fill (the
   arms that shared it on one row, with why it filled where it did), each arm's money with the live arm

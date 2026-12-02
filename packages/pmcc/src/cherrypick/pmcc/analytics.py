@@ -10,9 +10,6 @@ an empty bucket is `None`, because "not recorded" and "was zero" are different f
 
 from __future__ import annotations
 
-import statistics
-
-from cherrypick.core.metrics import excursions as _mae_mfe
 from cherrypick.core.metrics import nav as _nav
 
 from cherrypick.pmcc import db
@@ -119,121 +116,6 @@ def exposure(conn) -> dict:
     return db._store.assignment_exposure(conn)
 
 
-def excursions(conn, era: str | None = CURRENT_ERA) -> dict:
-    """MAE/MFE per CLOSED position, plus their distributions (packages/core/docs/module-map.md).
-
-    `era=CURRENT_ERA` (the default) scopes to the module's current evidence window, same rule as
-    `headline`; `era="ALL"` disables the filter.
-
-    `core.metrics.excursions` owns the generic MAE/MFE computation; this is the module-specific
-    half -- pairing `pmcc_marks`' per-tick `long_call`/`short_call` leg mids (by `marked_at`, one
-    shared timestamp per tick per the schema's own comment: "legs reassemble by equality") into
-    `long_call.mid - short_call.mid`, the position's value if closed right then. This is exactly
-    `engine.worksheet_metrics`'s own `net_debit = long_mid - short_mid` -- the formula that
-    produced `net_debit` at entry -- so `value - net_debit` is what closing then would have
-    realized against the debit paid, and the series needs no separate basis
-    (`core.metrics.excursions` is called with `basis=0.0`).
-
-    Positions with no `net_debit` (pre-instrumentation row) or no tick where both legs were usable
-    are skipped from the per-position list rather than reported with a fabricated 0.0."""
-    where = "status = 'closed'"
-    params: list[str] = []
-    if era and era != "ALL":
-        where += " AND era = ?"
-        params.append(era)
-
-    positions = []
-    for p in conn.execute(
-        f"SELECT position_id, symbol, arm, net_debit, quantity, entry_long_dte FROM pmcc_positions "
-        f"WHERE {where} ORDER BY symbol, arm",
-        params,
-    ):
-        if p["net_debit"] is None:
-            continue
-        if (p["entry_long_dte"] or 0) > _HELD_LONG_DTE:
-            sampled = _held_long_excursion(conn, p["position_id"])
-            if sampled is not None:
-                positions.append(
-                    {"position_id": p["position_id"], "symbol": p["symbol"], "arm": p["arm"], **sampled}
-                )
-            continue
-        legs: dict[float, dict] = {}
-        # The short's role is `short_call_<n>` (engine.plan_entry, db.next_short_role). This
-        # filtered on a bare `short_call` -- a role nothing writes -- until 2026-10-04, so it
-        # returned no position at all on the real ledger while its test seeded the same typo.
-        for row in conn.execute(
-            "SELECT leg_role, marked_at, mid FROM pmcc_marks WHERE position_id = ? "
-            "AND leg_role IS NOT NULL AND usable = 1 AND mid IS NOT NULL "
-            "ORDER BY marked_at",
-            (p["position_id"],),
-        ):
-            role = "long_call" if row["leg_role"] == "long_call" else "short_call"
-            legs.setdefault(row["marked_at"], {})[role] = row["mid"]
-        mult = 100 * (p["quantity"] or 1)
-        pnl_series = [
-            round((tick["long_call"] - tick["short_call"] - p["net_debit"]) * mult, 2)
-            for tick in (legs[ts] for ts in sorted(legs))
-            if "long_call" in tick and "short_call" in tick
-        ]
-        mae_mfe = _mae_mfe(pnl_series, basis=0.0)
-        if mae_mfe["n"] == 0:
-            continue
-        positions.append(
-            {
-                "position_id": p["position_id"],
-                "symbol": p["symbol"],
-                "arm": p["arm"],
-                "mae": mae_mfe["mae"],
-                "mfe": mae_mfe["mfe"],
-                "n": mae_mfe["n"],
-            }
-        )
-
-    def _distribution(key: str) -> dict:
-        values = [p[key] for p in positions]
-        return {"median": round(statistics.median(values), 2) if values else None, "n": len(values)}
-
-    return {
-        "positions": positions,
-        "mae_distribution": _distribution("mae"),
-        "mfe_distribution": _distribution("mfe"),
-    }
-
-
-# A long bought further out than this is a held-long position's (~1 year), never control's ~21 DTE:
-# the ledger's own shape decides which excursion path a position takes, so no config is needed here.
-_HELD_LONG_DTE = 120
-
-
-def _held_long_excursion(conn, position_id: str) -> dict | None:
-    """MAE/MFE of a held-long position's GROSS P&L, sampled at each session's close by
-    `tracker.value_at` -- the long, every short sold and rolled, and any delivered shares. The
-    long-minus-short pairing above cannot see a rolled short's realised P&L, and ten months of
-    minute ticks is a series nobody reads at that resolution."""
-    from datetime import date, timedelta
-
-    from cherrypick.core import calendar as _cal
-
-    position = dict(
-        conn.execute("SELECT * FROM pmcc_positions WHERE position_id = ?", (position_id,)).fetchone()
-    )
-    legs = db.legs_for(conn, position_id)
-    assignments = db.assignments_for(conn, position_id)
-    end = date.fromisoformat(position.get("closed_session") or position["entry_session"])
-    day = date.fromisoformat(position["entry_session"])
-    series = []
-    while day <= end:
-        if _cal.is_trading_day(day):
-            v = value_at(conn, position, legs, assignments, _tracker._close_epoch(day))
-            if v is not None:
-                series.append(v["gross"])
-        day += timedelta(days=1)
-    result = _mae_mfe(series, basis=0.0)
-    if result["n"] == 0:
-        return None
-    return {"mae": result["mae"], "mfe": result["mfe"], "n": result["n"], "sampled": "session_close"}
-
-
 # How good the day's mark substrate is (marks, refusal share, per-refusal counts) -- the ledger
 # store's reader, which calendars, pmcc and curve had each copied over their own prefix.
 mark_coverage = db._store.mark_coverage
@@ -251,7 +133,7 @@ def daily_equity(conn, era: str | None = CURRENT_ERA) -> dict[str, dict]:
 
     Every position is valued at each session's close by `tracker.value_at` -- the long at its mark,
     every short sold (realised once rolled, marked while open), any delivered shares -- the same
-    arithmetic the tracker and the held-long excursions use, so this adds none of its own. A closed
+    arithmetic the tracker uses, so this adds none of its own. A closed
     position contributes its realised net from its close session on.
 
     This is the view a held long needs: a year-long call can sit far below its cost for months while

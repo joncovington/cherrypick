@@ -44,7 +44,9 @@ def test_a_position_past_its_close_is_settling_with_the_engines_own_estimate(tmp
     assert round(before["entry_value"] + est["exit_value"], 2) == est["gross"]
     # the read wrote nothing: the position is as the loop left it
     assert db.position(w.conn, before["position_id"]) == before
-    assert doc["book"]["settling"] == est["net"] and doc["book"]["realized"] is None
+    assert (
+        doc["book"]["settling"] == est["net"] and doc["book"]["realized"] == 0.0
+    )  # nothing closed: a true zero
 
 
 def test_before_the_close_a_same_day_position_is_entered_not_settling(tmp_path):
@@ -131,7 +133,15 @@ def test_the_book_is_the_sum_of_its_automations(tmp_path):
     doc = read(w, now=MIDDAY)
     for key in ("realized", "settling", "change", "unrealized"):
         vals = [c[key] for c in doc["cards"] if c[key] is not None]
-        assert doc["book"][key] == (round(sum(vals), 2) if vals else None)
+        assert doc["book"][key] == (round(sum(vals), 2) if vals else None)  # midday: a close may still come
+
+
+def test_the_books_realized_net_is_zero_once_the_session_is_over(tmp_path):
+    w = entered_world(tmp_path)
+    assert read(w, now=MIDDAY)["book"]["realized"] is None
+    done = read(w)  # after the close
+    vals = [c["realized"] for c in done["cards"] if c["realized"] is not None]
+    assert done["book"]["realized"] == (round(sum(vals), 2) if vals else 0.0)
 
 
 def test_the_day_lists_its_neighbours_and_the_next_session(tmp_path):

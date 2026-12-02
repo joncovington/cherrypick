@@ -139,10 +139,10 @@ export async function readModulePerformance(
   // module whose ledger schema `core.metrics` doesn't yet know should still show its exit reasons.
   const exits = readExitReasons(config, module, file, moduleEra);
   const breaks = readBreaks(dbPath);
-  // pmcc's own verb defaults to its current era, so ALL has to be asked for to widen it.
-  // Each excursion's net is joined in core on the position id (#996); it needs only the excursions,
-  // so it runs beside the metrics read rather than after it.
-  const excursionsRead = readExcursions(module, dbPath, module in MODULE_ERA ? (moduleEra ?? "ALL") : null);
+  // Over the metrics read's own window, so each excursion is a trade the reading nets. Each
+  // excursion's net is joined in core on the position id (#996); it needs only the excursions, so it
+  // runs beside the metrics read rather than after it.
+  const excursionsRead = readExcursions(module, dbPath, start, moduleEra);
   const [excursions, res, maeNet] = await Promise.all([
     excursionsRead,
     readModuleMetricsAsync(dbPath, schema, start, null, moduleEra, Date.now(), true),
@@ -153,8 +153,7 @@ export async function readModulePerformance(
             schema,
             start,
             moduleEra,
-            // An unmarked position has no MAE to set against its net; the MAE/MFE card counts it.
-            x.data.positions.filter((p) => p.unmarked !== true).map((p) => ({ id: p.id, tag: p.tag, mae: p.mae })),
+            x.data.positions.map((p) => ({ id: p.id, tag: p.tag, mae: p.mae })),
           )
         : undefined,
     ),

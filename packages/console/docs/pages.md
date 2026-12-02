@@ -83,8 +83,9 @@ control, anything wrong today). A tab that answers none is developer detail and 
 user's path. The rules that follow from them:
 
 - **One today tab per module** (id `summary`; `/x/session` lands there). It opens with a status line
-  saying whether the module is live or paper and, in words, its strategy's tested status with a link
-  to the study (`web/src/lib/testedStatus.ts`). A module whose latest traded day is not today labels
+  saying whether the module is live or paper and, in words, its strategy's tested status
+  (`web/src/lib/testedStatus.ts`): verdict words only, never a file path or a research item's number
+  (`statusLine.test.tsx`). A module whose latest traded day is not today labels
   the window "last traded", never as today, and a live summary with no row says live has not traded.
   Flow says when a later capture was refused and which checks it failed.
 - **Wide tables keep a short row in both views.** A column marked `secondary` (`components/columns.tsx`)
@@ -638,12 +639,16 @@ picked, the tab says to pick one.
 - **Session nets and the tail:** the session nets binned, with the sessions the CVaR averages
   shaded. Core gives the count and the cut, so the band is exactly the CVaR's tail ("6 of 67
   sessions"). Report-only. Under 20 sessions it says how many it has.
+- **MAE/MFE:** every closed position's worst and best point from entry to close, for every module,
+  through one verb (`services/excursionsBridge.ts` → `python -m cherrypick.core.excursions list`),
+  over the metrics read's own window and tagged by the record's arm. Each position carries its basis.
+  A position core cannot price (no usable mark, a structure it does not price, a session before the
+  quote history) is counted under its reason and never drawn as a 0. MEIC's is not read here: its
+  condors are priced from the quote history, and every condor takes minutes.
 - **Worst open loss against net:** this card sits under the MAE/MFE card, on the tab as well as the
   arm page. Each position's MAE is plotted against its net from the same ledger. The two are joined in
   core (`core.metrics mae-net`, which reads the positions on stdin) on the position id, with core's
-  MAE quarters. A position with no trade of that id is counted and said, never given a net. An
-  earnings arm (`<profile>:<strategy>`) finds its positions by the strategy its excursions are tagged
-  with.
+  MAE quarters. A position with no trade of that id is counted and said, never given a net.
 
 **Compare's calendar tab** (`/compare/calendar`, `pages/Compare/CalendarTab.tsx` over
 `GET /api/calendar` → `readers/pnlCalendar.ts`) — every arm's settled net per session as a Mon–Fri
@@ -661,8 +666,8 @@ the arms tab's paired comparison is paper only, and in live it shows the live ar
 (`GET /api/calendar/excursion` → `services/excursionBridge.ts` → `python -m cherrypick.core.excursions
 read`), a bridge: best and worst with their times, the exit, the basis named (a gross path and a net
 one are not the same line), and a "does not reconcile" chip if the leg-built endpoint ever misses
-the recorded gross. The older Performance MAE/MFE card still reads each module's own `excursions`
-verb (`services/excursionsBridge.ts`); the two agree wherever both price a tick. Beneath the
+the recorded gross. The Performance MAE/MFE card reads the same pricer over every position
+(`core.excursions list`), so the two always agree. Beneath the
 excursion sits the position's trace (`pages/Compare/TradeTrace.tsx`, `GET /api/calendar/trace` →
 `services/traceBridge.ts` → `python -m cherrypick.core.trace read`), also a bridge:
 - **Entry attempts,** with how the fill was found (`linked` / `matched` / `review`).
@@ -849,7 +854,8 @@ stepper's ‹ › step through the sessions the ledger holds.
   automations not due that weekday and counts those switched off and retired, with a link to Groups.
 - **What did the book make today?** One row per automation with money: realized net, settling
   estimated net, the open positions' marked change today and unrealized at the mid, and the book's row.
-  Each automation holds its own positions, so the rows add up.
+  Each automation holds its own positions, so the rows add up. The book's realized net is $0.00 on a
+  session where nothing closed (a true zero); an automation's own row with no close of its own reads —.
 - **What happens next session?** The module's list: what settles in the morning, what its exit closes
   and when, and each automation due, with its filter gates in words and what it holds of its limit.
 
@@ -998,7 +1004,9 @@ sessions the ledger holds. Then four sections:
   net at the close, as a sale at the closing bid would net. The arms share fills, so no row adds them.
 - **Where would each arm buy next?** Per fund, each arm's level at the session's close, arms at the same
   level on one line, with why: chain's anchor on its last lot while it holds one, the session's step, or
-  the cap that leaves an arm none.
+  the cap that leaves an arm none. Beneath them, the next session's levels the same way, from the book at
+  this close and this session's posted close (the module's `next_session`), once that close is known; a
+  half day says its levels never rest, and until the close posts the card says so.
 
 Every fold, figure and level is the module's; the page words them. A failed read says so and draws no
 day. Pinned by `server/test/ladder-day-bridge.test.ts` (the last test runs the module's own `cli day`) and

@@ -373,11 +373,28 @@ function ArmsNet({ day }: { day: LadderDay }) {
   );
 }
 
+function NextRows({ rows, drops }: { rows: LadderDayNextBuy[]; drops: LadderDay["drops"] }) {
+  return (
+    <>
+      {rows.map((r: LadderDayNextBuy) => (
+        <div key={`${r.basis}-${String(r.price)}-${r.arms.join(",")}`} className="ld-next-row">
+          <span className="mono ld-next-price">{r.price === null ? "—" : price(r.price)}</span>
+          <span className="mono ld-small">{r.arms.join(" · ")}</span>
+          <span className="muted ld-small ld-next-why">{nextWhy(r, drops)}</span>
+        </div>
+      ))}
+    </>
+  );
+}
+
 function NextBuys({ day }: { day: LadderDay }) {
+  const following = day.next_session ?? null;
   return (
     <div className="ld-next">
       {Object.entries(day.next_buys).map(([symbol, rows]) => {
         const f = day.funds[symbol];
+        const ahead = following?.buys[symbol];
+        const ref = following?.ref_closes[symbol];
         return (
           <div key={symbol} className="ld-next-fund">
             <div className="ld-fund-head">
@@ -386,13 +403,19 @@ function NextBuys({ day }: { day: LadderDay }) {
                 {f?.last_bid != null ? `last bid ${price(f.last_bid)} · ` : ""}previous close {price(f?.ref_close ?? null)}
               </span>
             </div>
-            {rows.map((r: LadderDayNextBuy) => (
-              <div key={`${r.basis}-${String(r.price)}-${r.arms.join(",")}`} className="ld-next-row">
-                <span className="mono ld-next-price">{r.price === null ? "—" : price(r.price)}</span>
-                <span className="mono ld-small">{r.arms.join(" · ")}</span>
-                <span className="muted ld-small ld-next-why">{nextWhy(r, day.drops)}</span>
-              </div>
-            ))}
+            <span className="muted ld-small ld-next-when">at this session&apos;s close</span>
+            <NextRows rows={rows} drops={day.drops} />
+            {following !== null && ahead !== undefined && ref !== undefined ? (
+              <>
+                <span className="muted ld-small ld-next-when">
+                  next session, {longDate(following.date)}: from the {price(ref)} close
+                  {following.half_day ? " · a half day: the ladder takes no new lot, so these never rest" : ""}
+                </span>
+                <NextRows rows={ahead} drops={day.drops} />
+              </>
+            ) : (
+              <span className="muted ld-small ld-next-when">next session: its levels show once this session&apos;s close posts</span>
+            )}
           </div>
         );
       })}

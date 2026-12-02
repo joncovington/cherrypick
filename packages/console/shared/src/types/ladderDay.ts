@@ -130,6 +130,18 @@ export interface LadderDay {
   drops?: Record<string, number>;
   arms: LadderDayArm[];
   next_buys: Record<string, LadderDayNextBuy[]>;
+  /** The next session's levels, from the book at this close, once its reference close (this
+   *  session's posted close) is known; null until then, and absent from an older module. */
+  next_session?: LadderDayNextSession | null;
+}
+
+export interface LadderDayNextSession {
+  date: string;
+  /** An early close: the ladder takes no new lot that day, so these levels never rest. */
+  half_day: boolean;
+  /** Each fund's reference close for that session; a fund whose close has not posted is absent. */
+  ref_closes: Record<string, number>;
+  buys: Record<string, LadderDayNextBuy[]>;
 }
 
 export interface LadderDayIntent {
