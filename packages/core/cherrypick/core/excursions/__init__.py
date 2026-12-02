@@ -375,6 +375,9 @@ def _flies_path(conn, position_id: str) -> dict:
 QUOTE_BASIS = "gross_at_mid_from_quote_history"
 QUOTE_HISTORY_FROM = "2026-10-13"
 _NO_QUOTES = "no quote history for the session (SPX/XSP 0DTE, recorded from 2026-10-13)"
+#: A session before the recorder's first: no quotes for it can ever be recorded, so it is never
+#: priced (the store keeps it rather than trying it again).
+BEFORE_QUOTES = "the session is before the quote history (SPX/XSP 0DTE, recorded from 2026-10-13)"
 
 
 def _mid(chain: dict, strike: float) -> float | None:
@@ -431,7 +434,9 @@ def _flies_from_quotes(conn, position_id: str, load) -> dict:
             "reason": f"a {p.get('entry_mode')} position's legs are not priced from quotes",
         }
     t0, t1 = as_et(p.get("entry_time")), as_et(p.get("exit_time"))
-    if t0 is None or t1 is None or str(p.get("trade_date")) < QUOTE_HISTORY_FROM:
+    if str(p.get("trade_date")) < QUOTE_HISTORY_FROM:
+        return {"recorded": False, "reason": BEFORE_QUOTES}
+    if t0 is None or t1 is None:
         return {"recorded": False, "reason": _NO_QUOTES}
     samples = _window(load, p["symbol"], p["trade_date"], t0, t1)
     if not samples:
@@ -480,7 +485,9 @@ def _meic_from_quotes(conn, position_id: str, load) -> dict:
         return {"recorded": False, "reason": f"no position {position_id!r}"}
     t = dict(row)
     t0, t1 = as_et(t.get("entry_time")), as_et(t.get("exit_time"))
-    if t0 is None or t1 is None or str(t.get("trade_date")) < QUOTE_HISTORY_FROM:
+    if str(t.get("trade_date")) < QUOTE_HISTORY_FROM:
+        return {"recorded": False, "reason": BEFORE_QUOTES}
+    if t0 is None or t1 is None:
         return {"recorded": False, "reason": _NO_QUOTES}
     sides = {
         r["side"]: (as_et(r["exit_time"]), r["pnl"])
@@ -541,6 +548,41 @@ def _meic_from_quotes(conn, position_id: str, load) -> dict:
         gross=gross,
         reconciles=None if (side_sum is None or gross is None) else abs(side_sum - float(gross)) < 0.01,
     )
+
+
+#: The `ic_trades` columns `_meic_from_quotes` reads (where the ledger has them).
+_MEIC_INPUT_COLUMNS = (
+    "trade_date",
+    "symbol",
+    "entry_time",
+    "exit_time",
+    "wing_width",
+    "dollar_multiplier",
+    "quantity",
+    "put_strike",
+    "call_strike",
+    "put_credit",
+    "call_credit",
+    "pnl",
+)
+
+
+def meic_pricing_inputs(conn) -> dict[str, str]:
+    """Every condor's pricing inputs as one string, by `ic_order_id` (unique in MEIC's ledger): the
+    `ic_trades` columns and each side's exit time and P&L, all that `_meic_from_quotes` reads from the
+    ledger. A condor whose inputs change -- settled again, a side's exit corrected -- prices again."""
+    have, legs = _cols(conn, "ic_trades"), _cols(conn, "ic_spread_legs")
+    if "ic_order_id" not in have or not {"ic_order_id", "side", "exit_time", "pnl"} <= legs:
+        return {}  # a ledger the pricer cannot price either: every condor refuses with its reason
+    cols = ", ".join(c for c in _MEIC_INPUT_COLUMNS if c in have)
+    out = {str(r[0]): repr(tuple(r[1:])) for r in conn.execute(f"SELECT ic_order_id, {cols} FROM ic_trades")}
+    legs = conn.execute(
+        "SELECT ic_order_id, side, exit_time, pnl FROM ic_spread_legs ORDER BY ic_order_id, side"
+    )
+    for pid, side, exit_time, pnl in legs:
+        if str(pid) in out:
+            out[str(pid)] += f"|{side},{exit_time},{pnl!r}"
+    return out
 
 
 def excursion(conn, schema: str, position_id: str, *, history_db=None, load=None) -> dict:
