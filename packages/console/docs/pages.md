@@ -642,8 +642,10 @@ picked, the tab says to pick one.
   through one verb (`services/excursionsBridge.ts` → `python -m cherrypick.core.excursions list`),
   over the metrics read's own window and tagged by the record's arm. Each position carries its basis.
   A position core cannot price (no usable mark, a structure it does not price, a session before the
-  quote history) is counted under its reason and never drawn as a 0. MEIC's is not read here: its
-  condors are priced from the quote history, and every condor takes minutes.
+  quote history) is counted under its reason and never drawn as a 0. MEIC's condors are priced
+  from the quote history, minutes for a whole ledger, so core reads MEIC's from the store its
+  nightly `excursions-meic` job writes (18:30 ET); a condor closed since that run is counted as not
+  priced yet.
 - **Worst open loss against net:** this card sits under the MAE/MFE card, on the tab as well as the
   arm page. Each position's MAE is plotted against its net from the same ledger. The two are joined in
   core (`core.metrics mae-net`, which reads the positions on stdin) on the position id, with core's

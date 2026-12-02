@@ -2,14 +2,22 @@
 
 Commands:
     read --db PATH --schema SCHEMA --position-id ID
-    list --db PATH --schema SCHEMA [--start YYYY-MM-DD] [--end YYYY-MM-DD] [--era ERA]
+    list --db PATH --schema SCHEMA [--start YYYY-MM-DD] [--end YYYY-MM-DD] [--era ERA] [--store PATH]
+    price --schema SCHEMA --db PATH [--db PATH ...] [--store PATH] [--history-db PATH]
 
 `read` is {"ok": true, "schema": ..., "position_id": ..., **excursion(...)}. A position the module
 keeps no marks for is ok with `recorded: false` and the reason: that is an answer, not a failure.
 
 `list` is {"ok": true, "schema": ..., **positions(...)}: every closed record over the window, read as
 `core.metrics` reads them (`ledgers.open_window`), so each position pairs with its net. An unknown
-schema or an unreadable db is {"ok": false, "error": ...}, never a traceback.
+schema or an unreadable db is {"ok": false, "error": ...}, never a traceback. For a schema in
+`store.STORED_SCHEMAS` (MEIC) the positions come from the store the nightly job writes, not priced on
+the read, and `stored` says from where and when it last priced: a record it has not priced yet is
+counted under `store.NOT_PRICED_YET`.
+
+`price` is the nightly job (`excursions-meic`): each ledger's closed records priced into the store
+(`store.price_ledger`), {"ok": ..., "ledgers": [{"db", "records", "priced", "not_priced", "kept"} or
+{"db", "skipped"} or {"db", "error"}]}. A ledger that is not there is skipped, not a failure.
 """
 
 from __future__ import annotations
@@ -18,10 +26,11 @@ import argparse
 import json
 import sqlite3
 import sys
+from pathlib import Path
 
 from cherrypick.core import ledgers
 
-from . import excursion, positions
+from . import excursion, positions, store
 
 
 def cmd_read(args) -> dict:
@@ -39,10 +48,38 @@ def cmd_read(args) -> dict:
 def cmd_list(args) -> dict:
     try:
         with ledgers.open_window(args.db, args.schema, args.start, args.end, args.era) as (conn, records):
-            out = positions(conn, args.schema, records)
-    except ledgers.WindowRefused as refused:
+            if ledgers.canonical_schema(args.schema) not in store.STORED_SCHEMAS:
+                return {"ok": True, "schema": args.schema, **positions(conn, args.schema, records)}
+            where = Path(args.store) if args.store else store.default_store()
+            price, last = store.lookup(where, args.db)
+            out = positions(conn, args.schema, records, price=price)
+    except (ledgers.WindowRefused, sqlite3.Error) as refused:
         return {"ok": False, "error": str(refused)}
-    return {"ok": True, "schema": args.schema, **out}
+    return {"ok": True, "schema": args.schema, "stored": {"store": str(where), "priced_at": last}, **out}
+
+
+def cmd_price(args) -> dict:
+    where = Path(args.store) if args.store else store.default_store()
+    done = []
+    for db in args.db:
+        if not Path(db).exists():
+            done.append({"db": db, "skipped": "no ledger at this path"})
+            continue
+        try:
+            with ledgers.open_window(db, args.schema) as (conn, records):
+                counts = store.price_ledger(
+                    conn, args.schema, records, db=db, store=where, history_db=args.history_db
+                )
+        except (ledgers.WindowRefused, sqlite3.Error) as refused:
+            done.append({"db": db, "error": str(refused)})
+            continue
+        done.append({"db": db, **counts})
+    return {
+        "ok": not any("error" in d for d in done),
+        "schema": args.schema,
+        "store": str(where),
+        "ledgers": done,
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -62,8 +99,14 @@ def main(argv: list[str] | None = None) -> int:
     ls.add_argument("--start")
     ls.add_argument("--end")
     ls.add_argument("--era")
+    ls.add_argument("--store", help="the stored excursions, if not the default (STORED_SCHEMAS only)")
+    pr = sub.add_parser("price")
+    pr.add_argument("--schema", required=True, choices=sorted(store.STORED_SCHEMAS))
+    pr.add_argument("--db", required=True, action="append", help="a ledger to price; repeat for more")
+    pr.add_argument("--store", help="the stored excursions, if not the default")
+    pr.add_argument("--history-db", help="the quote history, if not the default")
     args = ap.parse_args(argv)
-    result = {"read": cmd_read, "list": cmd_list}[args.cmd](args)
+    result = {"read": cmd_read, "list": cmd_list, "price": cmd_price}[args.cmd](args)
     print(json.dumps(result))
     return 0 if result.get("ok") else 1
 

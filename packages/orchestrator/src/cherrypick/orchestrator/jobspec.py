@@ -125,6 +125,8 @@ CATCHUP_MINUTES = {
     "sources-inventory": 12 * 60,
     # Each symbol's earnings and ex-dividend dates, replaced whole from local stores: a late run is the same.
     "symbol-events": 12 * 60,
+    # Prices whatever the store lacks, so a late run is the same run; the next night covers a missed one.
+    "excursions-meic": 12 * 60,
     # A replay of a recorded day reads files only; the same day replays the same way later.
     "automations-replay": 12 * 60,
     "technicals-liquidity": 120,
@@ -1188,6 +1190,31 @@ def _companion_job(
     )
 
 
+def _excursions_meic_job(cfg: dict[str, Any], pythonw: str) -> JobSpec | None:
+    """MEIC's MAE/MFE, priced each night into core's excursions store (`cherrypick.core.excursions
+    price`), which the performance page reads: priced from the quote history, a read of every condor
+    takes minutes, too long for a page. Its paper ledger and, where it declares one, its live ledger,
+    the two the page shows. Read-only on both; the store is core's own, under the cherrypick home.
+    None (no job) where MEIC is not enabled."""
+    mcfg = cfgmod.enabled_modules(cfg).get("meic")
+    if mcfg is None:
+        return None
+    ledgers = [cfgmod.paper_db_path(mcfg, "meic"), cfgmod.live_db_path(mcfg, "meic")]
+    dbs = tuple(arg for p in ledgers if p is not None for arg in ("--db", str(p)))
+    return JobSpec(
+        id="excursions-meic",
+        argv=(pythonw, "-m", "cherrypick.core.excursions", "price", "--schema", "meic_ic", *dbs),
+        kind=KIND_DAILY,
+        # After MEIC's paper and live sessions settle (live self-disarms at 17:00) and the evening's
+        # recorder writes are done.
+        at_et="18:30",
+        catchup_minutes=CATCHUP_MINUTES["excursions-meic"],
+        trading_days_only=True,
+        enabled=True,
+        enabled_reason="",
+    )
+
+
 def derive_jobs(
     cfg: dict[str, Any],
     *,
@@ -1953,6 +1980,7 @@ def derive_jobs(
             enabled_reason="",
         ),
     )
+    add("excursions-meic", lambda: _excursions_meic_job(cfg, pythonw))
     yahoo_adj_on = tc["enabled"] and tc["adjust_check"]
     add(
         "technicals-yahoo-adjusted",

@@ -15,19 +15,12 @@ import {
  * window `core.metrics` reads, so each position is a trade the performance reading nets, under the
  * same id and arm. Each position carries the basis its module's marks are in. A position core cannot
  * price (no marks, a structure it does not price, a session before the quote history) is counted
- * under its reason in `notPriced`, never shown as a 0.
+ * under its reason in `notPriced`, never shown as a 0. MEIC's condors are priced from the quote
+ * history, minutes for a whole ledger, so core answers MEIC's from the store its nightly
+ * `excursions-meic` job writes; a condor closed since that run is counted as not priced yet.
  */
 
 const UNAVAILABLE = "excursions unavailable — core.excursions could not be read";
-
-/**
- * Modules whose excursions are not read on a page, and why. MEIC's condors are priced from the quote
- * history, about 12 ms a condor and every session's quotes once (~19,000 condors from 2026-10-13):
- * minutes, not a page read.
- */
-const NOT_READ: Partial<Record<PerformanceModuleId, string>> = {
-  meic: "MEIC's excursions are priced from the quote history, and a read of every condor takes minutes — not read on this page",
-};
 
 function distribution(raw: unknown): ExcursionsDistribution {
   const obj = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
@@ -106,8 +99,6 @@ export function readExcursions(
   era: string | null = null,
   now = Date.now(),
 ): Promise<ExcursionsResult> {
-  const why = NOT_READ[module];
-  if (why !== undefined) return Promise.resolve({ ok: false, data: null, error: why });
   return cache.get(`${module}|${dbPath}|${start ?? ""}|${era ?? ""}`, TTL_MS, now, () => caller(module, dbPath, start, era));
 }
 

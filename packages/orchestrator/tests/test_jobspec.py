@@ -438,6 +438,7 @@ def test_derive_full_suite_job_table():
         "technicals-adjust-check",
         "sources-inventory",
         "symbol-events",
+        "excursions-meic",
         "automations-replay",
         "earnings-moves",
         "fetch-headlines",
@@ -1852,6 +1853,27 @@ def test_the_source_inventory_runs_daily_on_its_own_and_reads_dolt_only_where_it
     cfg["capabilities"]["dolt"] = False
     no_dolt = {j.id: j for j in derive(cfg)[0]}["sources-inventory"]
     assert no_dolt.enabled and no_dolt.argv[-1] == "--no-dolt"
+
+
+def test_meic_excursions_are_priced_nightly_from_both_its_ledgers_and_only_where_meic_runs():
+    """core's excursions store, which MEIC's performance page reads: after both sessions settle,
+    MEIC's paper ledger and its live one, and no job where MEIC is not enabled."""
+
+    def dbs(job):
+        return [job.argv[i + 1] for i, a in enumerate(job.argv) if a == "--db"]
+
+    cfg = suite_cfg()
+    mcfg = cfg["modules"]["meic"]
+    paper = str(jobspec.cfgmod.paper_db_path(mcfg, "meic"))
+    only_paper = {j.id: j for j in derive(cfg)[0]}["excursions-meic"]
+    assert only_paper.enabled and only_paper.at_et == "18:30" and only_paper.trading_days_only
+    assert only_paper.argv[1:6] == ("-m", "cherrypick.core.excursions", "price", "--schema", "meic_ic")
+    assert dbs(only_paper) == [paper]
+    mcfg["live_db"] = "data/meic_trades.db"
+    both = {j.id: j for j in derive(cfg)[0]}["excursions-meic"]
+    assert dbs(both) == [paper, str(jobspec.cfgmod.live_db_path(mcfg, "meic"))]
+    mcfg["enabled"] = False
+    assert "excursions-meic" not in {j.id for j in derive(cfg)[0]}
 
 
 def test_symbol_events_run_daily_before_the_inventory_and_read_dolt_only_where_it_is_set_up():
