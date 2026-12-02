@@ -15,6 +15,7 @@ import {
   BacktestQueueTab,
   headline,
   laneOf,
+  laneStyle,
   paceText,
   rateText,
   plan,
@@ -157,6 +158,20 @@ describe("the research queue tab: two lanes", () => {
     expect(html).not.toContain("Nothing running");
     expect(html).toContain("Up next · vendor lane");
     expect(html).toContain("Up next · local lane");
+  });
+
+  it("draws the vendor lane alone when only a fetch runs, and two local tasks side by side in a lane twice as wide", () => {
+    const idle = tasks().filter((t) => t.status !== "running");
+    const fetching = render(queue([...idle.filter((t) => t.id !== 390), { ...idle.find((t) => t.id === 390)!, status: "running", waits: null }]));
+    expect(fetching).toMatch(/data-lane="vendor"[\s\S]*?data-task="390"/);
+    expect(fetching).not.toContain('data-lane="local"');
+    const running = tasks().find((t) => t.status === "running")!;
+    const twoLocal = render(queue([...tasks(), { ...running, id: 379, step: "smoke", name: "item90/smoke" }]));
+    const lane = /<section[^>]*data-lane="local"[^>]*>/.exec(twoLocal)?.[0] ?? "";
+    expect(lane).toContain("flex-grow:2");
+    expect(lane).toContain("flex-basis:532px");
+    expect(twoLocal).toMatch(/q-lane-tiles[\s\S]*?data-task="377"[\s\S]*?data-task="379"/);
+    expect(laneStyle(1)).toEqual({ flexGrow: 1, flexBasis: "260px" });
   });
 
   it("gives the runs by hand a column only while one is live, and one idle tile when nothing runs", () => {

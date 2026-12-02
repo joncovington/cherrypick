@@ -6411,7 +6411,7 @@ select.text-input {
 .q-lane {
   display: flex;
   flex-direction: column;
-  flex: 1 1 280px;
+  flex: 1 1 260px; /* each lane sets its own grow and basis by its tiles (laneStyle) */
   gap: 8px;
   min-width: 0;
 }
@@ -6444,14 +6444,8 @@ select.text-input {
   justify-content: center;
 }
 
-.q-side {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
+/* A run started by hand reads in a smaller tile than a queued task. */
 .q-side .study-tile {
-  flex: 1 1 auto;
   min-height: 150px;
 }
 
@@ -6606,10 +6600,6 @@ select.text-input {
 }
 
 @media (max-width: 560px) {
-  .q-top {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .q-top .study-hero {
     min-height: 260px;
   }

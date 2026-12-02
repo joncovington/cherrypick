@@ -817,10 +817,17 @@ function handsOf(items: QueueItem[]): Array<Extract<QueueItem, { kind: "hand" }>
   return items.filter((i): i is Extract<QueueItem, { kind: "hand" }> => i.kind === "hand");
 }
 
-/** The tab's cards: the running task large, then up next, the last week's failures, runs by hand. */
+/** The width a lane asks for: its tiles side by side at their least width (`.q-lane-tiles`), so a
+ *  lane running two tasks keeps them in a row wherever two fit. */
+export function laneStyle(tiles: number): { flexGrow: number; flexBasis: string } {
+  return { flexGrow: tiles, flexBasis: `${String(tiles * 260 + (tiles - 1) * 12)}px` };
+}
+
+/** The tab's cards: each lane in use with its tasks large, then up next, the last week's failures,
+ *  runs by hand. */
 export function QueueCards({ q, nowMs = etNowMs(), studies }: { q: ResearchQueue; nowMs?: number; studies?: StudyIndex }) {
   const lightbox = useOpenParam("task");
-  // Rows apply to the lists below the running task; the running tile and the hand runs beside it stay.
+  // Rows apply to the lists below the lanes; the lanes' tiles stay tiles.
   const rows = useListView() === "rows";
   if (q.tasks.length === 0 && q.byHand.length === 0) return <p className="muted">The queue is empty.</p>;
   const items = queueItems(q, nowMs);
@@ -841,7 +848,7 @@ export function QueueCards({ q, nowMs = etNowMs(), studies }: { q: ResearchQueue
     <>
       <div className="q-top">
         {inUse.map(({ lane, title, note, here }) => (
-          <section key={lane} className="q-lane" data-lane={lane} aria-label={title} style={{ flexGrow: here.length, flexBasis: `${String(here.length * 280)}px` }}>
+          <section key={lane} className="q-lane" data-lane={lane} aria-label={title} style={laneStyle(here.length)}>
             <span className="q-lane-title">
               {title} <span className="muted">· {note}</span>
             </span>
@@ -853,7 +860,7 @@ export function QueueCards({ q, nowMs = etNowMs(), studies }: { q: ResearchQueue
           </section>
         ))}
         {handLive.length > 0 && (
-          <section className="q-lane q-side" data-lane="hand" aria-label="Started by hand">
+          <section className="q-lane q-side" data-lane="hand" aria-label="Started by hand" style={laneStyle(handLive.length)}>
             <span className="q-lane-title">
               By hand <span className="muted">· runs started outside the queue</span>
             </span>
