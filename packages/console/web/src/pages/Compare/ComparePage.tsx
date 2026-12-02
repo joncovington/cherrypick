@@ -412,7 +412,7 @@ function ModuleSection({
                             >
                               {open ? "▾" : "▸"} {a.arm}
                             </button>
-                            {a.experiment_status !== null && <span className="muted cmp-sub"> experiment {a.experiment_status}</span>}
+                            {a.history && <span className="muted cmp-sub" title="not in the config now: read on its own, never against an arm that runs"> history</span>}
                             {note !== "" && <div className="muted cmp-sub">{note}</div>}
                           </td>
                           {row.map((c) => (

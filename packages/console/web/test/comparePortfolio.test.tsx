@@ -6,13 +6,23 @@ import { PortfolioView, armsByModule, backtestOptions, defaultArm } from "../src
 const html = (p: PortfolioReading) => renderToString(<PortfolioView p={p} />).replace(/<!--\s*-->/g, "");
 
 describe("the arm picker", () => {
-  it("lists each module's arms and defaults to control, else its first arm that is no experiment", () => {
-    const day = (module: PnlDay["module"], tag: string): PnlDay => ({ module, tag, session: "2026-10-16", net: 1 });
-    const m = armsByModule([day("flies", "range-high"), day("flies", "control"), day("earnings", "advised:x@e1"), day("earnings", "strat_test:iron_fly"), day("meic", "control")], (mod) => mod !== "meic");
-    expect([...m.keys()]).toEqual(["earnings", "flies"]);
-    expect(defaultArm(m.get("flies") ?? [])).toBe("control");
-    expect(defaultArm(m.get("earnings") ?? [])).toBe("strat_test:iron_fly");
-    expect(defaultArm(["advised:x"])).toBeNull();
+  it("lists each module's arms and defaults to control, else its first arm the config still holds", () => {
+    const day = (module: PnlDay["module"], tag: string, history = false): PnlDay => ({ module, tag, session: "2026-10-16", net: 1, history });
+    const m = armsByModule(
+      [day("flies", "range-high"), day("flies", "control"), day("earnings", "advised:x", true), day("earnings", "strat_test:iron_fly"), day("pmcc", "keltner", true), day("pmcc", "shield"), day("meic", "control")],
+      (mod) => mod !== "meic",
+    );
+    expect([...m.keys()]).toEqual(["earnings", "flies", "pmcc"]);
+    expect(m.get("earnings")?.tags).toEqual(["advised:x", "strat_test:iron_fly"]);
+    expect(defaultArm(m.get("flies")!)).toBe("control");
+    // History sorts first by name here, and is still never the default: the flag decides, not a prefix.
+    expect(defaultArm(m.get("earnings")!)).toBe("strat_test:iron_fly");
+    expect(defaultArm(m.get("pmcc")!)).toBe("shield");
+    expect(defaultArm({ tags: ["control"], history: new Set(["control"]) })).toBeNull();
+    // Where the config cannot say, nothing is history and the first arm is the default.
+    expect(defaultArm({ tags: ["advised:x", "b"], history: new Set() })).toBe("advised:x");
+    // An experiment's run of an arm is never the default either.
+    expect(defaultArm({ tags: ["a@exp", "b"], history: new Set() })).toBe("b");
   });
 
   it("offers each Builder automation's newest run and every study arm, labelled as backtests", () => {

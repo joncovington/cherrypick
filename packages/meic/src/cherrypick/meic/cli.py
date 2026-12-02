@@ -201,7 +201,7 @@ def cmd_ahead(args) -> int:
     base = paper.load_base_config()
     params = paper._merged_params(base, profiles[args.arm])
     start = date.fromisoformat(args.start) if args.start else paper._now_et().date()
-    comp = compare.module_comparison("meic", session=start.isoformat(), experiments={})
+    comp = compare.module_comparison("meic", session=start.isoformat())
     row = next((a for a in comp.get("arms") or [] if a.get("arm") == args.arm), None)
     nets = [(s, n) for s, n in (row or {}).get("session_nets") or []]
     return _emit(

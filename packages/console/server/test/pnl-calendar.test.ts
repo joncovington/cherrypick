@@ -22,7 +22,7 @@ function fakeConfig(dataEpochDate: string | null): ConsoleConfig {
       cherrypick: home, streamCacheDb: "", watchdogLast: "", orchestratorConfig, consoleData: "",
       meicDir: dir("meic"), fliesDir: dir("flies"), earningsDir: dir("earnings"), calendarsDir: dir("calendars"),
       pmccDir: dir("pmcc"), curveDir: dir("curve"), bwbDir: dir("bwb"), contangoDir: dir("contango"), automationsDir: dir("automations"), weeklyputDir: dir("weeklyput"), ladderDir: dir("ladder"),
-      gexDir: "", reviewDir: "", manageDir: "", overviewDir: "", advisorDir: "", meicRiskConfig: "",
+      gexDir: "", reviewDir: "", manageDir: "", overviewDir: "", meicRiskConfig: "",
       fliesConfig: "", pmccConfigCandidates: [], calendarsConfigCandidates: [], curveConfigCandidates: [],
     },
   };  // fmt: skip
@@ -55,8 +55,35 @@ describe("readPnlCalendar", () => {
     expect(new Set(starts)).toEqual(new Set(["2026-08-21"]));
     expect(out.failures).toEqual([{ module: "curve", error: "cannot read" }]);
     expect(out.days.filter((d) => d.module === "flies")).toEqual([
-      { module: "flies", tag: "control", session: "2026-10-13", net: 120 },
+      { module: "flies", tag: "control", session: "2026-10-13", net: 120, history: false },
     ]);
+  });
+
+  it("marks the days of an arm the module's config no longer holds, and nothing where it cannot say", async () => {
+    setMetricsCaller((db) =>
+      db.includes(`${path.sep}pmcc${path.sep}`) || db.includes(`${path.sep}flies${path.sep}`)
+        ? {
+            ok: true,
+            error: null,
+            metrics: {
+              schema: "x",
+              n_records: 2,
+              groups: {
+                shield: { reading: {}, session_nets: [["2026-10-13", 5]], trade_nets: [] },
+                keltner: { reading: {}, session_nets: [["2026-10-13", 7]], trade_nets: [] },
+              },
+            },
+          }
+        : { ok: false, metrics: null, error: "skip" },
+    );
+    const config = fakeConfig(null);
+    config.paths.fliesConfig = path.join(config.paths.cherrypick, "flies.json");
+    fs.writeFileSync(path.join(config.paths.cherrypick, "pmcc.json"), JSON.stringify({ books: { shield: {} } }));
+    const out = await readPnlCalendar(config, "paper");
+    const flag = (m: string) => Object.fromEntries(out.days.filter((d) => d.module === m).map((d) => [d.tag, d.history]));
+    expect(flag("pmcc")).toEqual({ shield: false, keltner: true });
+    // flies has no config file here: its registry is unknown, so nothing is history.
+    expect(flag("flies")).toEqual({ shield: false, keltner: false });
   });
 
   it("drills to one arm's trades over the calendar's own ledger, schema and era", async () => {

@@ -40,9 +40,9 @@ describe("the shared costs tab", () => {
     expect(out).toContain('href="/calendars/arm/path"');
   });
 
-  it("is a tab in earnings and ladder, with performance; weeklyput gains analysis and earnings help", () => {
+  it("is a tab in earnings and ladder, with performance; weeklyput and earnings gain analysis, earnings help", () => {
     const ids = (s: readonly { id: string }[]) => s.map((x) => x.id);
-    for (const t of ["performance", "costs", "guide"]) expect(ids(EARNINGS_SLIDES)).toContain(t);
+    for (const t of ["performance", "analysis", "costs", "guide"]) expect(ids(EARNINGS_SLIDES)).toContain(t);
     for (const t of ["performance", "costs"]) expect(ids(LADDER_SLIDES)).toContain(t);
     expect(ids(WEEKLYPUT_SLIDES)).toContain("analysis");
   });

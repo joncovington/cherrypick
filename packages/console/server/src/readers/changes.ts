@@ -5,7 +5,8 @@ import { spawnModuleCliAsync, type SpawnedJson } from "../services/moduleCli.js"
 
 /**
  * Every modification under test in one module (`python -m cherrypick.core.changes --module M`):
- * advised twins against their base, arms against their control, and for automations the backtest's
+ * arms against their control (an arm outside the module's registry is history, no change), and for
+ * automations the backtest's
  * declared ideas and settings (`python -m cherrypick.backtest read declared`), passed to core as
  * `--declares`. A declared item from a licensed run is left out while licensed results are hidden, and
  * counted as `withheld`. Core reads, pairs and gives each row its reading; nothing is computed here.

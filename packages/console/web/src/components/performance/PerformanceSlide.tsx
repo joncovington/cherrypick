@@ -3,7 +3,7 @@ import { Card, SortTh, sortRows, useSort } from "../DataTable";
 import { fmtMoney, fmtPct } from "../../lib/format";
 import type { ExitReasonRow, TradingMode } from "@console/shared";
 import { useModulePerformance, type PerformanceModuleId } from "../../lib/api";
-import { displayName, experimentOfTag, matchesArm } from "../../lib/armTag";
+import { matchesArm } from "../../lib/armTag";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../CardHelp";
 import { Section } from "../Section";
 import { useOpenParam } from "../../pages/Backtest/CardLightbox";
@@ -12,6 +12,7 @@ import { MetricTiles } from "./MetricTiles";
 import { ExcursionsCard } from "./ExcursionsCard";
 import { CumulativeCard } from "./CumulativeCard";
 import { TradeNetHistogram } from "./TradeNetHistogram";
+import { MaeNetCard, RegimeCard, RollingCard, TailCard, excursionTag } from "./PerformanceViews";
 import { GuideLink } from "../GuideLink";
 
 /** A row's win rate as a fraction, or null for an empty row. */
@@ -202,6 +203,8 @@ export function PerformanceSlide({
   // The arm picker, applied to what was read. Control stays on the cumulative chart as the line the
   // picked arm is read against; it is drawn there only, not given a card of its own.
   const shown = data.groups.filter((g) => matchesArm(g.tag, arm));
+  // The shape cards each read one arm: shown only when exactly one is picked.
+  const only = shown.length === 1 ? shown[0] : undefined;
   const control = arm !== null && reference !== null && arm !== reference ? groupByTag.get(reference) : undefined;
   const charted = control !== undefined ? [...shown, control] : shown;
 
@@ -253,7 +256,7 @@ export function PerformanceSlide({
             {shown.map((g) => (
               <Card
                 key={g.tag}
-                title={displayName(g.tag, shown.map((x) => x.tag))}
+                title={g.tag}
                 collapseKey={`performance-${module}-${g.tag}`}
                 updatedAt={dataUpdatedAt}
                 help={armHelp()}
@@ -263,12 +266,31 @@ export function PerformanceSlide({
                     its page ›
                   </Link>
                 )}
-                {experimentOfTag(g.tag) && <p className="muted pf-expid">{experimentOfTag(g.tag)}</p>}
                 <MetricTiles reading={g.reading} peakRisk={g.peakRisk} />
                 <TradeNetHistogram nets={g.tradeNets} />
               </Card>
             ))}
           </Section>
+          )}
+
+          {only !== undefined ? (
+            <Section concept="risk" tag="shape" question="Is it holding up, and where does it lose?">
+              <Card title="rolling · 20 sessions" collapseKey={`performance-${module}-rolling`} updatedAt={dataUpdatedAt}>
+                <RollingCard eras={only.rolling ?? []} />
+              </Card>
+              <Card title="cumulative net by regime" collapseKey={`performance-${module}-regime`} updatedAt={dataUpdatedAt}>
+                <RegimeCard sessionNets={only.sessionNets} regime={data.regime} byRegime={only.byRegime} />
+              </Card>
+              <Card title="session nets and the tail" collapseKey={`performance-${module}-tail`} updatedAt={dataUpdatedAt} flag="report-only">
+                <TailCard
+                  sessionNets={only.sessionNets}
+                  tail={only.tail}
+                  cvar={typeof only.reading["cvar"] === "number" ? (only.reading["cvar"] as number) : null}
+                />
+              </Card>
+            </Section>
+          ) : (
+            <p className="muted pf-pointer">Pick an arm for its rolling, regime and tail cards: each reads one arm&apos;s sessions.</p>
           )}
 
           <Section concept="hist" tag="over time" question="How did it get here?">
@@ -298,6 +320,11 @@ export function PerformanceSlide({
       {data.excursions.ok && (
         <Section concept="risk" question="How far did positions swing?">
           <ExcursionsCard excursions={data.excursions} />
+          {data.maeNet !== undefined && (
+            <Card title="worst open loss against net" collapseKey={`performance-${module}-mae-net`} updatedAt={dataUpdatedAt}>
+              <MaeNetCard maeNet={data.maeNet} tag={excursionTag(data.maeNet, arm)} />
+            </Card>
+          )}
         </Section>
       )}
       {tabs.length > 0 && <FliesBoxHost lb={lb} boxes={[box]} />}

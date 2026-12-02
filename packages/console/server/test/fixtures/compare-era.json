@@ -60,9 +60,7 @@
    "arms": [
     {
      "arm": "control",
-     "advised": false,
-     "experiment_id": null,
-     "experiment_status": null,
+     "history": false,
      "start": "2026-10-05",
      "start_reason": "era",
      "trades": 35,
@@ -132,9 +130,7 @@
     },
     {
      "arm": "debit-first-down",
-     "advised": false,
-     "experiment_id": null,
-     "experiment_status": null,
+     "history": false,
      "start": "2026-10-05",
      "start_reason": "era",
      "trades": 29,
@@ -259,9 +255,7 @@
     },
     {
      "arm": "debit-first-up",
-     "advised": false,
-     "experiment_id": null,
-     "experiment_status": null,
+     "history": false,
      "start": "2026-10-05",
      "start_reason": "era",
      "trades": 19,
@@ -386,9 +380,7 @@
     },
     {
      "arm": "range-high",
-     "advised": false,
-     "experiment_id": null,
-     "experiment_status": null,
+     "history": false,
      "start": "2026-10-12",
      "start_reason": "arm_added",
      "trades": 4,
@@ -475,10 +467,8 @@
      "net_per_100_risk": null
     },
     {
-     "arm": "advised:miss-stop-90",
-     "advised": true,
-     "experiment_id": "exp-2026-09-24-flies-1",
-     "experiment_status": "active",
+     "arm": "miss-stop-90",
+     "history": false,
      "start": "2026-10-05",
      "start_reason": "era",
      "trades": 28,
@@ -635,9 +625,7 @@
    "arms": [
     {
      "arm": "advised:short-delta-nearer-money",
-     "advised": true,
-     "experiment_id": "exp-2026-09-24-curve-1",
-     "experiment_status": "killed",
+     "history": true,
      "start": "2026-10-06",
      "start_reason": "era",
      "trades": 1,

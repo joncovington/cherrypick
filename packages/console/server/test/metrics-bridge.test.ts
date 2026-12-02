@@ -3,6 +3,7 @@ import {
   readModuleMetrics,
   resetMetricsCache,
   setMetricsCaller,
+  shape,
 } from "../src/services/metricsBridge.js";
 
 /**
@@ -58,6 +59,15 @@ describe("the metrics bridge", () => {
     });
     readModuleMetrics("/db/meic.db", "meic_ic", "2026-08-01", "2026-08-31", null, 1_000);
     expect(seen).toEqual([["/db/meic.db", "meic_ic", "2026-08-01", "2026-08-31"]]);
+  });
+
+  it("keeps the session regime labels the CLI reads beside the groups (#996 part 3)", () => {
+    const regime = { ok: true, labels: { "2026-08-20": "uptrend" } };
+    const out = shape({ ok: true, json: { ok: true, schema: "meic_ic", n_records: 0, groups: {}, money: null, regime }, error: null }, "meic_ic");
+    expect(out.metrics?.regime).toEqual(regime);
+    // An older core sends none, and none is passed on.
+    const old = shape({ ok: true, json: { ok: true, schema: "meic_ic", n_records: 0, groups: {}, money: null }, error: null }, "meic_ic");
+    expect(old.metrics && "regime" in old.metrics).toBe(false);
   });
 
   it("reports the CLI's own {ok:false} refusal as an error, never an empty reading", () => {

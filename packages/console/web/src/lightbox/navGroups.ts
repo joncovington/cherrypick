@@ -159,10 +159,11 @@ export type BwbSlideId = (typeof BWB_SLIDES)[number]["id"];
  * `detail`, and `screening` the entry reviews that sat under the trade log. `history` is the closed
  * trades in the suite's standard layout; the old `trades` id reaches it.
  *
- * 2026-10-23, eleven tabs to eight. `strategies` is the verdict board (the module's
- * `strategy_report --json`: net ÷ capital at risk with an event-clustered interval, where the money
- * goes, a drill-down per arm under `?arm=`), and it absorbed `performance` and `analysis`, which
- * answered the same question three ways that disagreed. `screening` absorbed `upcoming` and the
+ * `strategies` is the verdict board (the module's `strategy_report --json`: net ÷ capital at risk
+ * with an event-clustered interval, where the money goes, a drill-down per arm under `?arm=`).
+ * `performance` and `analysis` are the suite's shared slides over the same ledger (core.metrics and
+ * core.analysis), as on every module, so they agree with each other and with every other module's;
+ * the verdict is the board's. `screening` absorbed `upcoming` and the
  * rejection funnel that sat on the strategies page: the forward scan, the screen's verdicts and
  * why it refused, in one place. The old ids reach their new homes. `summary` stays: it is the
  * module's simple-view page, a suite pattern (packages/console/docs/pages.md, "A summary slide is a module's own").
@@ -175,6 +176,7 @@ export const EARNINGS_SLIDES = [
   { id: "screening", label: "screening" },
   { id: "strategies", label: "strategies" },
   { id: "performance", label: "performance" },
+  { id: "analysis", label: "analysis" },
   { id: "costs", label: "costs" },
   { id: "changes", label: "changes" },
   { id: "guide", label: "help" },
@@ -550,7 +552,7 @@ export const NAV_DECL: Record<ModuleId, ModuleNavDecl> = {
       { label: "today", ids: ["summary"] },
       { label: "tables", ids: ["positions", "history"] },
       { label: "evidence", ids: ["decisions", "screening"] },
-      { label: "study", ids: ["strategies", "performance", "costs", "changes"] },
+      { label: "study", ids: ["strategies", "performance", "analysis", "costs", "changes"] },
       { label: "help", ids: ["guide"] },
     ],
     legacy: {
@@ -559,7 +561,6 @@ export const NAV_DECL: Record<ModuleId, ModuleNavDecl> = {
       overview: "summary",
       detail: "strategies",
       trades: "history",
-      analysis: "strategies",
       upcoming: "screening",
     },
   },

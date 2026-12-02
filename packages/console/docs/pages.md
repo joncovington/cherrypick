@@ -28,7 +28,7 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 |---|---|---|---|
 | MEIC | `/meic` | today, arms, forest, attempts, positions, history, sessions, exits, regime cuts, performance, analysis, costs, help | Active; live behind its own gate. |
 | BWB | `/bwb` | today, positions, history, decisions, arms, entry vol, live vs paper, performance, analysis, help | Retired; ships off. |
-| Earnings | `/earnings` | today, positions, history, decisions, screening, strategies | Active; paper only. |
+| Earnings | `/earnings` | today, positions, history, decisions, screening, strategies, performance, analysis, costs, changes, help | Active; paper only. |
 | Automations | `/automations` | today, builder, groups, positions, history, decisions, entries, vs backtest, performance, analysis, costs, changes, help (13 tabs) | Paper only. The automations are whatever the ledger names; the Builder writes them, and `groups` (every group › one group › one automation, staged in the save bar) switches, budgets and groups them; an automation's own page retires it. |
 | Ladder | `/ladder` | today, open lots, history, arms, decisions, performance, costs, changes, help (9 tabs) | Experimental. Paper by default; the header's Paper/Live selector (`?mode=live`) swaps today, open lots and history for the live path's read, which only reads and ships in dry-run and off. Not a tested edge; the help tab says so. |
 | Experiments | `/experiments` | experiments | The comparison page for the paper-only experiments and the retired modules below. |
@@ -586,9 +586,8 @@ current session run and the slippage breakeven. Read from and peak risk sit in t
 the open arm's line. The two reads stay separate: `core.compare`'s scope and the risk reading's window
 differ wherever an arm's era break and its module's era are not the same, so the risk columns never
 repeat a net, sessions or drawdown
-beside the row's own. `pages/Compare/joinRisk.ts` finds an arm's row: its own tag, or the one
-`<arm>@<experiment>` group that names the experiment compare pairs it with (`core.analysis` splits an
-advised arm by experiment); a split it cannot pin is a dash, never a guess. A module whose risk read
+beside the row's own. `pages/Compare/joinRisk.ts` finds an arm's row by its tag, which is the arm
+alone (`core.analysis` groups by arm); no row, or more than one, is a dash, never a guess. A module whose risk read
 fails is named in its section, and a failed risk read leaves the comparison standing. Fields are
 PICKED from each module's reading (`riskRow`), never computed; each module read is the one its
 analysis tab memoises. The analysis reads are ASYNC (`services/moduleCli.ts::spawnModuleCliAsync`,
@@ -618,10 +617,33 @@ chosen arm per module held together, plus any backtest arms, a bridge.
   and worst of those peaks, and the five worst sessions with each arm's part. Trades with no
   recorded max loss (flies' books; Builder runs from before `risk` was recorded) are named and the
   card says it is a floor. No account is passed, so the tiles are dollars only.
-- **The picker:** its default (`control`, else a module's first non-advised arm) is a starting point,
-  not a judgement. pmcc's `control` is retired, for one.
+- **The picker:** its default (`control`, else a module's first arm its config still holds; an arm it
+  no longer holds is offered marked `(history)`, never as the default) is a starting point, not a
+  judgement. pmcc's `control` is retired, for one.
 - **Labelling:** every figure shows its periods. Thin rows are dimmed and carry no tone, and
   equal-risk scale factors are shown per arm.
+
+**The performance slide's shape cards** (`components/performance/PerformanceViews.tsx`, from
+`GET /api/performance/:module`). Every figure comes from `core.metrics read`; the cards only draw it.
+They show on an arm's page, or on a module's performance tab once one arm is picked. With none
+picked, the tab says to pick one.
+- **Rolling · 20 sessions:** mean net per session and Sharpe per session over the last 20 sessions.
+  The window restarts at each era start, so the chart has one line per era. An era under 20 sessions
+  draws no line and says how far it has got ("18 of 20 sessions"). Caveat breaks
+  (`partial_session`, `gex_surface`) are not restarts.
+- **Cumulative net by regime:** the arm's running net over a ribbon of each session's market trend
+  (`core.marketregime`'s uptrend / range / downtrend, from SPX daily bars before the session). A
+  session with no label is drawn as unmeasured, never as a trend, and the tiles give net per session
+  under each label. The regime describes the market; it gates nothing.
+- **Session nets and the tail:** the session nets binned, with the sessions the CVaR averages
+  shaded. Core gives the count and the cut, so the band is exactly the CVaR's tail ("6 of 67
+  sessions"). Report-only. Under 20 sessions it says how many it has.
+- **Worst open loss against net:** this card sits under the MAE/MFE card, on the tab as well as the
+  arm page. Each position's MAE is plotted against its net from the same ledger. The two are joined in
+  core (`core.metrics mae-net`, which reads the positions on stdin) on the position id, with core's
+  MAE quarters. A position with no trade of that id is counted and said, never given a net. An
+  earnings arm (`<profile>:<strategy>`) finds its positions by the strategy its excursions are tagged
+  with.
 
 **Compare's calendar tab** (`/compare/calendar`, `pages/Compare/CalendarTab.tsx` over
 `GET /api/calendar` → `readers/pnlCalendar.ts`) — every arm's settled net per session as a Mon–Fri
@@ -657,8 +679,10 @@ the intervals, paired differences, t bounds, sign tests and projections are `cor
 
 - Field names stay the bridge's snake_case, verbatim (`shared/src/types/compare.ts`). A schema other than
   1 is refused, never half-rendered; every failure is `{ok: false, error}`, never an empty table.
-- Memoised on every module's paper ledger, the advisor's store (core's compare names a past advised
-  book's base from it) and the New York session (a break
+- An arm the module's config does not hold (a past advisor book, an arm deleted from the config) is
+  history (`core.registry`): marked `history` beside its name, read on its own, with no control.
+- Memoised on every module's paper ledger, each module's registry file (an arm added or deleted moves
+  what is history) and the New York session (a break
   dated ahead binds from its own date). A bad `scope` is a 400 and never runs the bridge.
 - **No verdicts.** Tone comes only from a number's sign; interval ends, the t bound, the sign-test p
   and the projections are never toned, and a test fails on any verdict-like class. A null is an em
@@ -1436,10 +1460,15 @@ the bridge passes `--module`, never the file). Bridged, never mirrored.
 
 The advisor's experiment loop is retired. Each experiment wrote its own paper book, `advised:<experiment
 name>` (earnings `advised:<name>:<strategy>`; older rows the legacy `advised:<base>`), and those rows stay
-in the ledgers as history. No surface pairs them with a base or calls one running: the arm guide lists
-each as a book the config does not hold (`readers/experimentGuide.ts`, `isAdvisedTag`), earnings'
-per-strategy figures leave the twins out, and a module's `changes` tab shows whatever `core.changes`
-still reports for them.
+in the ledgers as history, read as any arm the config does not hold is (`core.registry`): Compare
+marks it `history` and pairs it with nothing, the arm guide gives it the one summary every such arm
+gets (`readers/experimentGuide.ts`, `HISTORY_SUMMARY`), earnings' per-strategy figures and its
+verdict keep only the books its config names and pair nothing against them, and a module's `changes`
+tab lists no row for it. Compare's portfolio picker, the flies forest and pmcc's arm comparison read the
+same rule from the server (`readers/armStatus.ts` `isHistory`): the picker never defaults to a history
+arm, the calendar leaves history arms out of its totals (saying how many sessions it left out) and
+shows one only when it is the arm picked, the forest names a history arm as the twin of an identical
+curve and never as its base, and pmcc lists its history arms on their own.
 
 ## Book-review read surfaces
 

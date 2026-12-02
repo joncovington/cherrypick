@@ -2576,12 +2576,12 @@ def cmd_scorecard(cfg) -> None:
     checks, the register, and the automations module's members (`cli groups-view`). A forward state
     against a licensed reference is withheld while licensed results are hidden. Writes nothing."""
     from cherrypick.core import compare
+    from cherrypick.core import registry as arm_registry
 
     from cherrypick.orchestrator import groupedit, scorecard
 
     on = [m for m in compare.MODULE_SCHEMAS if m in set(cfgmod.enabled_modules(cfg))]
-    experiments = compare.experiments_index()
-    comparisons = [compare.module_comparison(m, experiments=experiments) for m in on]
+    comparisons = [compare.module_comparison(m, registry=arm_registry.module_arms(m)) for m in on]
     members: list[dict] = []
     if "automations" in on:
         view = groupedit.run_module_view(cfg, {}) or {}

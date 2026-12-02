@@ -96,7 +96,7 @@ def test_treasury_history_writes_each_missing_past_year_and_skips_one_on_disk(tm
     asked = []
 
     def get(url: str) -> bytes:
-        year = int(url.split("field_tdr_date_value=")[1].split("&")[0])
+        year = int(url.rsplit("-", 1)[1].removesuffix(".csv"))
         asked.append(year)
         return TREASURY_CSV.format(y=year).encode()
 

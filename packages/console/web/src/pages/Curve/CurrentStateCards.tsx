@@ -8,7 +8,7 @@ import { fmtStrike } from "../../lib/optionFormat";
 import { fmtCash, fmtPrice } from "../../lib/format";
 
 /** The arms whose identity the page knows (`near` from 2026-10-06), in the order the arm table
- *  lists them; any other arm (an advisor experiment's `advised:<name>`) sorts after, by name. */
+ *  lists them; any other arm sorts after, by name. */
 const CORE_ARMS = ["control", "noflip", "near", "hook"];
 
 function strikeAt(strike: number | null, expiration: string | null): string {

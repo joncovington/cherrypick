@@ -12,7 +12,7 @@ import {
 } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { suiteEra, withReadOnlyDb } from "./db.js";
-import { readModuleMetricsAsync, type ModuleMetricsGroup } from "../services/metricsBridge.js";
+import { readMaeNetAsync, readModuleMetricsAsync, type ModuleMetricsGroup } from "../services/metricsBridge.js";
 import { readExitReasons } from "./exitReasons.js";
 import { readMeasurementBreaks } from "./integrity.js";
 import { readExcursions } from "../services/excursionsBridge.js";
@@ -93,13 +93,6 @@ export function moduleLedgerPath(config: ConsoleConfig, module: PerformanceModul
   return file === null ? null : path.join(config.paths[MODULE_DIR_KEY[module]], file);
 }
 
-/** A calibration group's tag back to its rows: `core.metrics` names a group `<arm>@<experiment id>`
- *  for rows stamped with an experiment and `<arm>` for the rest. */
-export function flyTagScope(tag: string): { arm: string; experimentId: string | null } {
-  const at = tag.indexOf("@");
-  return at < 0 ? { arm: tag, experimentId: null } : { arm: tag.slice(0, at), experimentId: tag.slice(at + 1) };
-}
-
 function readBreaks(dbPath: string): MeasurementBreak[] {
   return withReadOnlyDb<MeasurementBreak[]>(dbPath, [], (db) => readMeasurementBreaks(db));
 }
@@ -147,9 +140,24 @@ export async function readModulePerformance(
   const exits = readExitReasons(config, module, file, moduleEra);
   const breaks = readBreaks(dbPath);
   // pmcc's own verb defaults to its current era, so ALL has to be asked for to widen it.
-  const [excursions, res] = await Promise.all([
-    readExcursions(module, dbPath, module in MODULE_ERA ? (moduleEra ?? "ALL") : null),
-    readModuleMetricsAsync(dbPath, schema, start, null, moduleEra),
+  // Each excursion's net is joined in core on the position id (#996); it needs only the excursions,
+  // so it runs beside the metrics read rather than after it.
+  const excursionsRead = readExcursions(module, dbPath, module in MODULE_ERA ? (moduleEra ?? "ALL") : null);
+  const [excursions, res, maeNet] = await Promise.all([
+    excursionsRead,
+    readModuleMetricsAsync(dbPath, schema, start, null, moduleEra, Date.now(), true),
+    excursionsRead.then((x) =>
+      x.ok && x.data !== null
+        ? readMaeNetAsync(
+            dbPath,
+            schema,
+            start,
+            moduleEra,
+            // An unmarked position has no MAE to set against its net; the MAE/MFE card counts it.
+            x.data.positions.filter((p) => p.unmarked !== true).map((p) => ({ id: p.id, tag: p.tag, mae: p.mae })),
+          )
+        : undefined,
+    ),
   ]);
   if (!res.ok || res.metrics === null) {
     return {
@@ -173,13 +181,16 @@ export async function readModulePerformance(
     sessionNets: g.session_nets,
     tradeNets: g.trade_nets,
     ...(g.money ? { money: g.money } : {}),
+    ...(g.rolling ? { rolling: g.rolling } : {}),
+    ...(g.tail !== undefined ? { tail: g.tail } : {}),
+    ...(g.by_regime ? { byRegime: g.by_regime } : {}),
   }));
   // Flies has no per-trade capital, so `return_on_capital` is always empty for it; return on peak
   // risk stands in, per group, over the same window the reading covers.
   const groups =
     module === "flies"
       ? withReadOnlyDb(dbPath, plain, (db) =>
-          plain.map((g) => ({ ...g, peakRisk: onPeakRiskOver(peakRiskSessions(db, { ...flyTagScope(g.tag), start })) })),
+          plain.map((g) => ({ ...g, peakRisk: onPeakRiskOver(peakRiskSessions(db, { arm: g.tag, start })) })),
         )
       : plain;
   return {
@@ -195,6 +206,8 @@ export async function readModulePerformance(
     heldBack: exits.heldBack,
     breaks,
     excursions,
+    ...(maeNet ? { maeNet } : {}),
+    ...(res.metrics.regime ? { regime: res.metrics.regime } : {}),
     error: null,
   };
 }

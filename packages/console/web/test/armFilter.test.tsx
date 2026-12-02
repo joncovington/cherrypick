@@ -1,17 +1,16 @@
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import type { ArmAnalysis, RegimeArm, RegimeCuts } from "@console/shared";
-import { armOfTag, matchesArm } from "../src/lib/armTag";
+import { matchesArm } from "../src/lib/armTag";
 import { cutsForArm } from "../src/components/RegimeCutsTab";
 import { ArmPicker, pickedArm } from "../src/components/analysis/AnalysisSlide";
 
 const text = (node: React.ReactElement) => renderToString(node).replace(/<!--\s*-->/g, "");
 
 describe("the arm picker's tag rule", () => {
-  it("keeps an advised book with the arm it ran under", () => {
-    expect(armOfTag("advised:x@exp-2026-10-01-flies-1")).toBe("advised:x");
-    expect(armOfTag("control")).toBe("control");
-    expect(matchesArm("advised:x@exp-1", "advised:x")).toBe(true);
+  it("a group is its arm: picking one keeps that arm alone (#1579)", () => {
+    expect(matchesArm("advised:x", "advised:x")).toBe(true);
+    expect(matchesArm("advised:x@exp-1", "advised:x")).toBe(false);
     expect(matchesArm("control", "advised:x")).toBe(false);
   });
 

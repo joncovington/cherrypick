@@ -17,8 +17,9 @@ What it answers, per control arm (`strat_test:<strategy>`):
   share that the worst three events carry, and stop exits that were in the green first.
 - **covariates**: net / capital at risk by tercile of each recorded entry covariate.
 
-Advised twins are never pooled with their control; each is reported as twin minus control over
-pairs matched on symbol, strategy and open session.
+Only the books earnings runs are read (`paper_loop.managed_book`: a `strat_test:` book). Any other
+book in the ledger, a past advisor twin among them, is history (`core.registry`): never pooled into a
+strategy's figures and never paired against one.
 
 Rows known to record a defect, not a decision, are FLAGGED by a dated rule list (`FLAG_RULES`)
 and excluded by default; `include_flagged` keeps them. Each rule names the break or incident
@@ -33,7 +34,6 @@ from zoneinfo import ZoneInfo
 
 ET = ZoneInfo("America/New_York")
 CONTROL_PREFIX = "strat_test:"
-ADVISED_PREFIX = "advised:"
 BOOTSTRAP_SEED = 20261023
 BOOTSTRAP_DRAWS = 2000
 CI_LEVEL = 0.90
@@ -249,33 +249,6 @@ def arm_verdict(arm: str, trades: list[dict], retired: str | None = None, starte
     }
 
 
-def twin_pairs(twins: list[dict], controls: list[dict]) -> list[dict]:
-    """Each advised twin arm against its control, over pairs matched on symbol, strategy and session."""
-    index = {(t.get("symbol"), t.get("strategy"), session_of(t.get("opened_at"))): t for t in controls}
-    by_arm: dict = {}
-    for tw in twins:
-        c = index.get((tw.get("symbol"), tw.get("strategy"), session_of(tw.get("opened_at"))))
-        if c is None:
-            continue
-        by_arm.setdefault(tw.get("arm"), []).append((tw, c))
-    out = []
-    for arm, pairs in sorted(by_arm.items()):
-        diffs = [net_of(tw) - net_of(c) for tw, c in pairs]
-        out.append(
-            {
-                "arm": arm,
-                "control_arm": CONTROL_PREFIX + pairs[0][0].get("strategy", ""),
-                "strategy": pairs[0][0].get("strategy"),
-                "pairs": len(pairs),
-                "twin_net": round(sum(net_of(tw) for tw, _ in pairs), 2),
-                "control_net": round(sum(net_of(c) for _, c in pairs), 2),
-                "diff": round(sum(diffs), 2),
-                "twin_better": sum(1 for d in diffs if d > 0),
-            }
-        )
-    return out
-
-
 def build(
     trades: list[dict],
     since: str | None = None,
@@ -307,13 +280,10 @@ def build(
         kept.append(t)
 
     controls: dict = {}
-    twins = []
     for t in kept:
         arm = t.get("arm") or ""
         if arm.startswith(CONTROL_PREFIX):
             controls.setdefault(arm, []).append(t)
-        elif arm.startswith(ADVISED_PREFIX):
-            twins.append(t)
 
     arms = [
         arm_verdict(arm, rows, retired.get(arm.split(":")[-1]), started.get(arm.split(":")[-1]))
@@ -337,5 +307,4 @@ def build(
         "flagged": flagged,
         "breaks": breaks or [],
         "arms": arms,
-        "twins": twin_pairs(twins, [t for rows in controls.values() for t in rows]),
     }

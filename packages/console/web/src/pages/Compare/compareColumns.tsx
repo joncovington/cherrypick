@@ -50,7 +50,7 @@ export function compareColumns(costsNote: string, levelPct: string): CompareColu
     {
       id: "control", secondary: true,
       header: "control",
-      title: "the arm this one is paired against: control in the module, an advised book's experiment base, <prefix>:control for a <prefix>:<arm>",
+      title: "the arm this one is paired against: control in the module, <prefix>:control for a <prefix>:<arm>; none for history",
       sort: (a) => a.control,
       render: (a) => (a.control === null ? <span className="muted">—</span> : a.control),
     },

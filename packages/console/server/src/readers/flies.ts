@@ -1,5 +1,6 @@
 import { NO_RANGE, rangeClauses, type DateRange } from "./dateRange.js";
 import { concededArmMoney, entryOutcomes } from "./armCosts.js";
+import { isHistory, registryArms } from "./armStatus.js";
 import { feeDragPct, sumIfAllRecorded, tradingFees, type ArmCostsPayload } from "@console/shared";
 import path from "node:path";
 import type { FliesPayload, FliesBookRow, FliesPositionRow, LiveRiskSession, LiveVsPaper, Paged, TradingMode } from "@console/shared";
@@ -386,7 +387,12 @@ export interface FliesForest {
    *  client subscribes this for the live spot line, never a hardcoded one. */
   symbol: string | null;
   /** One curve per arm active on the day. */
-  arms: Array<{ arm: string; curve: PayoffCurve }>;
+  arms: Array<{
+    arm: string;
+    curve: PayoffCurve;
+    /** Flies' config no longer holds this arm (`core.registry`); false where it cannot say. */
+    history: boolean;
+  }>;
   /** The day's settlement print when the session has settled; null intraday. */
   settlement: { price: number; source: string | null } | null;
   /** Last recorded intraday tick for the day, for the settled-vs-close note. */
@@ -480,6 +486,7 @@ export function readFliesForest(
   const file = mode === "live" ? "live_trades.db" : "paper_trades.db";
   const dbPath = path.join(config.paths.fliesDir, file);
   const empty: FliesForest = { mode, tradeDate: null, symbol: null, arms: [], settlement: null, lastTickSpot: null };
+  const registry = registryArms(config, "flies");
   return withReadOnlyDb<FliesForest>(dbPath, empty, (db) => {
     const tradeDate =
       day ?? latestTradeDateIn(db);
@@ -551,7 +558,7 @@ export function readFliesForest(
       symbol: typeof symRow?.symbol === "string" && symRow.symbol !== "" ? symRow.symbol : null,
       arms: [...byArm.entries()]
         .sort((a, b) => a[0].localeCompare(b[0]))
-        .map(([arm, positions]) => ({ arm, curve: payoffCurve(positions) })),
+        .map(([arm, positions]) => ({ arm, curve: payoffCurve(positions), history: isHistory(arm, registry) })),
       settlement,
       lastTickSpot: lastTick?.spot ?? null,
     };

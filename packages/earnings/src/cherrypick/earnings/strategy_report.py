@@ -10,8 +10,8 @@ Usage:
     python strategy_report.py --profile strat_test --strategy iron_fly
     python strategy_report.py --json [--since YYYY-MM-DD] [--include-flagged]
 
-`--json` prints the verdict model (verdict.py) the console's strategies page renders -- every arm,
-twins as paired differences, flagged rows excluded unless asked for. It ignores --profile and
+`--json` prints the verdict model (verdict.py) the console's strategies page renders -- every
+strategy's book, flagged rows excluded unless asked for. It ignores --profile and
 --strategy: the verdict is the whole book or it is not comparable across arms.
 """
 

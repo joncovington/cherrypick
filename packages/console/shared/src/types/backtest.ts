@@ -460,7 +460,7 @@ export function isBacktestRiskUnit(v: string): v is BacktestRiskUnit {
   return (BACKTEST_RISK_UNITS as readonly string[]).includes(v);
 }
 
-/** An arm's name as a run records it (`pm-200`, `live-1400`, `advised:x-1`). Checked on the server
+/** An arm's name as a run records it (`pm-200`, `live-1400`, `friday:control`). Checked on the server
  *  before it is handed to the subprocess, which also refuses an arm the run does not have. */
 export const BACKTEST_ARM = /^[A-Za-z0-9][A-Za-z0-9:._+-]{0,79}$/;
 

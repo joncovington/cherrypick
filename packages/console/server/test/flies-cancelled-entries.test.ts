@@ -88,6 +88,18 @@ describe("the flies forest", () => {
 
     expect(readFliesForest(paper, "paper", DAY, "control").arms[0]!.curve.positions).toBe(1);
   });
+
+  it("marks an arm flies' config no longer holds as history, and nothing where it cannot say", () => {
+    const fliesConfig = path.join(path.dirname(config.paths.fliesDir), "flies.json");
+    const withRegistry = (arms: Record<string, unknown>) => {
+      fs.writeFileSync(fliesConfig, JSON.stringify({ arms }));
+      return { paths: { ...config.paths, fliesConfig } } as unknown as ConsoleConfig;
+    };
+    const history = (c: ConsoleConfig) => readFliesForest(c, "live", DAY, null).arms.map((a) => [a.arm, a.history]);
+    expect(history(withRegistry({ control: { enabled: false } }))).toEqual([["control", false]]);
+    expect(history(withRegistry({ "range-high": {} }))).toEqual([["control", true]]);
+    expect(history(config)).toEqual([["control", false]]);
+  });
 });
 
 describe("the forest's profitable windows", () => {

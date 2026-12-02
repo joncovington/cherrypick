@@ -24,10 +24,10 @@ const ARMS_HELP: CardHelpContent = {
           with an unpriceable position shows a dash rather than a partial sum.
         </p>
       </HelpSection>
-      <HelpSection title="Advised arms">
+      <HelpSection title="History arms">
         <p>
-          One synthetic arm per advisor experiment (advised:&lt;experiment name&gt;), each running its own admitted params beside the
-          base arm it shadowed. History only: pmcc&apos;s advice was switched off on 2026-10-06 with control.
+          An arm pmcc&apos;s config no longer holds, such as a past advisor experiment&apos;s book or an arm since deleted. Each is
+          listed on its own with its own result and never read against an arm the config still runs.
         </p>
       </HelpSection>
     </>
@@ -35,13 +35,12 @@ const ARMS_HELP: CardHelpContent = {
 };
 
 /**
- * The arms the page knows by name, in the order it lists them: the held-long pair (the base trade
- * since 2026-10-06) and control (retired that day, its history kept). An advisor experiment's
- * `advised:<name>` synthetic arm is recognised by its prefix, never by being "not core": shield
- * read as an advised arm for a day because the list held control alone.
+ * The order the page lists the arms it knows by name: the held-long pair (the base trade since
+ * 2026-10-06) and control (retired that day, its history kept). Order only: whether an arm is
+ * history comes from pmcc's config (each cell's `history`), never from this list -- shield once
+ * read as a side arm for a day because the list held control alone.
  */
 const CORE_BOOKS = ["shield", "shield_hold", "shield_guard", "control"];
-const isAdvised = (arm: string) => arm.startsWith("advised:");
 
 /**
  * A leg as strike and FULL expiry date. A held-long position's long expires about a year out, so a
@@ -291,6 +290,7 @@ function OpenTable({
 
 interface BookTotals {
   arm: string;
+  history: boolean;
   positions: number;
   net: number | null;
   rolls: number | null;
@@ -300,14 +300,14 @@ interface BookTotals {
 function totalsByBook(arms: PmccArmCell[]): BookTotals[] {
   const map = new Map<string, BookTotals>();
   for (const cell of arms) {
-    const t = map.get(cell.arm) ?? { arm: cell.arm, positions: 0, net: null, rolls: null, wins: 0 };
+    const t = map.get(cell.arm) ?? { arm: cell.arm, history: cell.history, positions: 0, net: null, rolls: null, wins: 0 };
     t.positions += cell.positions;
     if (cell.netPnl !== null) t.net = (t.net ?? 0) + cell.netPnl;
     if (cell.rolls !== null) t.rolls = (t.rolls ?? 0) + cell.rolls;
     if (cell.winRate !== null) t.wins += cell.winRate * cell.positions;
     map.set(cell.arm, t);
   }
-  // Core arms first in their declared order, then anything else (advised arms) alphabetically.
+  // Core arms first in their declared order, then anything else alphabetically.
   return [...map.values()].sort((a, b) => {
     const ia = CORE_BOOKS.indexOf(a.arm);
     const ib = CORE_BOOKS.indexOf(b.arm);
@@ -321,9 +321,9 @@ function totalsByBook(arms: PmccArmCell[]): BookTotals[] {
  *
  * The base trade since 2026-10-06 is the held-long pair, `shield` (rolls early) and `shield_hold`
  * (holds each short to Friday): same entries on the same days, so their difference is the early
- * roll. Control (retired that day) and the advisor's `advised:<experiment name>` arms remain as
- * history; the advised ones are called out separately because their admitted params can differ
- * position to position.
+ * roll. Control (retired that day) stays in the config with its history. An arm the config no
+ * longer holds is history and is called out separately, so it is never read as one of the arms
+ * the module runs.
  */
 /** Open positions' mark-to-market per (arm, symbol): the module's `open_mtm`, which the mirror test
  *  pins this sum to. Null while any position in the cell is unpriceable. */
@@ -354,7 +354,7 @@ export function BookComparison({
   const arms = (data?.arms ?? []).filter((b) => symbol === null || b.symbol === symbol);
   const totals = totalsByBook(arms);
   const open = openMarkByArm((data?.openPositions ?? []).filter((p) => symbol === null || p.symbol === symbol));
-  const others = totals.filter((t) => isAdvised(t.arm));
+  const others = totals.filter((t) => t.history);
   const maxAbs = Math.max(1, ...totals.map((t) => Math.abs(t.net ?? 0)));
   const hasClosed = arms.length > 0;
 
@@ -402,7 +402,7 @@ export function BookComparison({
         <>
           {others.length > 0 && (
             <section className="pmcc-compare">
-              <h3>advised arms</h3>
+              <h3>history arms</h3>
               <ul className="integrity-plain-list">
                 {others.map((t) => (
                   <li key={t.arm}>

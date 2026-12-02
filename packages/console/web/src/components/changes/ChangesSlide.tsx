@@ -58,7 +58,6 @@ export const READING_CHIP: Record<ChangeReading, string> = {
 
 /** How a row is tested, in words: what kind of change, and what it is measured against. */
 export function howWords(r: ChangeRow): { kind: string; against: string } {
-  if (r.kind === "advised") return { kind: "advisor experiment", against: `vs ${r.against}` };
   if (r.kind === "arm") return { kind: "arm", against: `vs ${r.against}` };
   return { kind: `declared ${r.source?.kind ?? "item"}`, against: "one held-out test" };
 }

@@ -649,7 +649,8 @@ def cmd_fred_history(args) -> int:
 def cmd_treasury_history(args) -> int:
     """Seed the Treasury curve files from `--since` (a year) through last year, one file a year,
     skipping a year already on disk. Needed once: the daily fetch keeps this year and last current
-    after that, and a replay reading a rate before then refuses rather than reading zero."""
+    after that, and a replay reading a rate before then refuses rather than reading zero. Treasury's
+    archive holds 2024 on, so an earlier year missing from disk reports a 404."""
     today = datetime.now(files.ET).date()
     report: dict = {"treasury": {}, "problems": []}
     years = [y for y in range(args.since, today.year) if not files.treasury_path(y).exists()]

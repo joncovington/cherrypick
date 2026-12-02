@@ -13,6 +13,31 @@ beyond the latest release.
 
 ### What's new
 
+- **Earnings has an analysis tab.** The same strategy analysis the other modules show (streaks,
+  drawdowns, durability, stress, breakdowns, days held, capital), one strategy at a time. The
+  breakdowns' help now says where the release calendar stops: an event cell before 2025-01-01
+  reads unknown.
+- **An arm a module's config no longer holds is history, on every compare surface.** Compare marks
+  it `history`, reads it on its own and pairs it with nothing, and Changes lists no row for it. This
+  covers a past advisor book and an arm deleted from a config alike (MEIC's `open`, pmcc's `roll`), so
+  those arms no longer show a difference against control. The arm guide gives each one summary.
+  Performance and analysis group by arm alone: a past advisor book reads under its own name, with no
+  experiment id beside it. No reader opens the advisor's store any more. An arm switched off
+  (`enabled: false`) is still in the config and reads as before.
+  The same rule now reaches the module pages: earnings' verdict reads only the books its config
+  names and no longer shows the advised twins against their control, pmcc lists every arm its
+  config no longer holds under "history arms" (`keltner` and `roll` beside the past advisor books),
+  the flies forest names a history arm as the twin of an identical curve, never its base, and
+  Compare's portfolio picker never defaults to a history arm and marks each one `(history)`. The
+  calendar leaves history arms out of its totals and shows one only when it is the arm picked.
+
+- **An arm's performance shows how it is holding up and where it loses.** Its page, or the module's
+  performance tab once an arm is picked, adds three cards. One is the 20-session rolling mean and
+  Sharpe per session, restarting at each era start with one line per era. One is the cumulative net
+  over the market's trend each session, with net per session under each trend. The third is the
+  session nets with the sessions the CVaR averages shaded (report-only). Under the MAE/MFE card, a
+  new card plots each position's worst open loss against its net, with the MAE quarters, and says
+  how many positions had no matching trade. Every figure is computed in `core.metrics`.
 - **A study that spends the holdout through the backtest runner must hand it only the arms whose
   design passed.** The runner spends the holdout once per spec but has no verdict of its own. The
   study kit's `holdout_arms.passed` reads a study's design result for those arms, and a test reading

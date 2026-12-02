@@ -1,3 +1,4 @@
+import { AnalysisSlide } from "../../components/analysis/AnalysisSlide";
 import { ChangesSlide } from "../../components/changes/ChangesSlide";
 import { ModuleArmPage, armHref } from "../../components/armpage/ModuleArmPage";
 import { useParams } from "react-router-dom";
@@ -224,6 +225,7 @@ export function EarningsLightbox({ slide }: { slide: string }) {
           <PerformanceSlide module="earnings" armLink={(arm) => armHref("earnings", arm)} />
         ),
     },
+    { id: "analysis", label: EARNINGS_LABEL.analysis, render: () => <AnalysisSlide module="earnings" /> },
     { id: "costs", label: EARNINGS_LABEL.costs, render: () => <SharedCosts module="earnings" armLink={(arm) => armHref("earnings", arm)} /> },
     { id: "changes", label: EARNINGS_LABEL.changes, render: () => <ChangesSlide module="earnings" /> },
     { id: "guide", label: EARNINGS_LABEL.guide, render: () => <EarningsHelp /> },
