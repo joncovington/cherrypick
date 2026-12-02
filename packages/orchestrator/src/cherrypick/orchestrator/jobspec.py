@@ -789,12 +789,29 @@ def _fixed_time_decision(
     if now < sched:
         return False, f"before {spec.at_et} ET", {}
     if spec.catchup_minutes and now > sched + timedelta(minutes=spec.catchup_minutes):
-        return (
-            False,
-            f"missed ({spec.at_et} + {spec.catchup_minutes}m catchup passed)",
-            {key_field: key, "missed": now.isoformat()},
+        closed = sched + timedelta(minutes=spec.catchup_minutes)
+        return _past_window(
+            state, closed, f"{spec.at_et} + {spec.catchup_minutes}m catchup", key_field, key, now
         )
     return True, "due", {key_field: key, "missed": None}
+
+
+def _past_window(
+    state: dict[str, Any], closed: datetime, label: str, key_field: str, key: str, now: datetime
+) -> tuple[bool, str, dict[str, Any]]:
+    """An occurrence whose catch-up closed at `closed`: stamped so it stops being evaluated, and
+    stamped MISSED unless the job only came on after that (`enabled_since`, kept by the supervisor).
+    A job added or switched on in the evening never had its morning, and reporting it as missed is a
+    false alarm. With no `enabled_since` (a row from before it existed, or one unreadable) it is a miss,
+    as it always was."""
+    since = state.get("enabled_since")
+    try:
+        came_on = datetime.fromisoformat(str(since)) if since else None
+    except ValueError:
+        came_on = None
+    if came_on is not None and came_on.tzinfo is not None and came_on >= closed:
+        return False, f"came on after its window ({label} closed)", {key_field: key, "missed": None}
+    return False, f"missed ({label} passed)", {key_field: key, "missed": now.isoformat()}
 
 
 def slot_catchup(spec: JobSpec, index: int) -> int:
@@ -844,11 +861,8 @@ def _slot_decision(spec: JobSpec, state: dict[str, Any], now: datetime) -> tuple
         return False, "already fired", {}
     catchup = slot_catchup(spec, i)
     if catchup and now > slot + timedelta(minutes=catchup):
-        return (
-            False,
-            f"missed ({label} + {catchup}m catchup passed)",
-            {"last_fire_day": key, "missed": now.isoformat()},
-        )
+        closed = slot + timedelta(minutes=catchup)
+        return _past_window(state, closed, f"{label} + {catchup}m catchup", "last_fire_day", key, now)
     return True, "due", {"last_fire_day": key, "missed": None}
 
 

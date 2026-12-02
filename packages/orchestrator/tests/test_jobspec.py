@@ -122,6 +122,36 @@ def test_daily_past_catchup_is_recorded_missed_not_fired():
     assert not jobspec.should_start(daily_spec(), patch, et(2026, 8, 10, 18, 0))[0]
 
 
+def test_a_job_that_came_on_after_its_catchup_closed_is_not_missed():
+    # 15:45 + 30m closed at 16:15; the job came on at 22:48. Its occurrence was never its to run.
+    state = {"enabled_since": et(2026, 8, 10, 22, 48).isoformat()}
+    fire, reason, patch = jobspec.should_start(daily_spec(), state, et(2026, 8, 10, 22, 50))
+    assert not fire and "came on after" in reason
+    assert patch == {"last_fire_day": "2026-08-10", "missed": None}
+
+
+def test_a_job_on_before_its_catchup_closed_is_still_missed():
+    # On at 16:00, inside the window, and the window still closed unrun: a real miss.
+    state = {"enabled_since": et(2026, 8, 10, 16, 0).isoformat()}
+    fire, reason, patch = jobspec.should_start(daily_spec(), state, et(2026, 8, 10, 17, 0))
+    assert not fire and "missed" in reason and patch["missed"]
+
+
+@pytest.mark.parametrize("since", ["not a time", "2026-08-10T22:48:00"])  # unreadable, or no zone
+def test_an_unreadable_enabled_since_reads_as_a_miss(since):
+    _, _, patch = jobspec.should_start(daily_spec(), {"enabled_since": since}, et(2026, 8, 10, 22, 50))
+    assert patch["missed"]
+
+
+def test_a_slot_that_closed_before_the_job_came_on_is_not_missed():
+    spec = daily_spec(
+        at_et="07:45", times_et=("07:45", "18:45"), slot_catchup_minutes=(40, 600), catchup_minutes=40
+    )
+    state = {"enabled_since": et(2026, 8, 10, 9, 0).isoformat()}
+    _, reason, patch = jobspec.should_start(spec, state, et(2026, 8, 10, 9, 1))
+    assert "came on after" in reason and patch == {"last_fire_day": "2026-08-10@07:45", "missed": None}
+
+
 def test_daily_next_day_fires_again():
     state = {"last_fire_day": "2026-08-10"}
     assert jobspec.should_start(daily_spec(), state, et(2026, 8, 11, 15, 45))[0]

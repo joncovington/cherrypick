@@ -956,6 +956,14 @@ class Supervisor:
         )
         for spec in jobs:
             st = self._state.setdefault(spec.id, {})
+            # When this job last came on: a new row, or one that was off. A fixed-time occurrence
+            # whose catch-up had closed before then was never this job's to run, so it is not
+            # stamped missed (`jobspec._past_window_patch`). A row from before the field existed
+            # has none and keeps the old reading.
+            if spec.enabled and st.get("enabled") is not True:
+                st["enabled_since"] = now.isoformat()
+            elif not spec.enabled:
+                st.pop("enabled_since", None)
             st.update(
                 {
                     "enabled": spec.enabled,

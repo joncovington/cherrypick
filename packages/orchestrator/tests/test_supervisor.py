@@ -1174,10 +1174,36 @@ def test_a_slotted_job_fires_once_per_slot_and_stamps_the_slot(spawned, fixed_jo
 def test_a_slotted_job_missed_slot_is_stamped_missed(spawned, fixed_jobs):
     fixed_jobs.append(_slotted())
     sup = supervisor.Supervisor(base_cfg())
+    sup._state["slotted"] = {"enabled": True}  # a job the registry already knew: the box was asleep
     assert sup.pass_once(now=_at(9, 0))["started"] == []  # 07:45 + 40m has passed
     st = sup._state["slotted"]
     assert st["last_fire_day"] == "2026-08-10@07:45" and st["missed"]
     assert sup.pass_once(now=_at(18, 45))["started"] == ["slotted"]
+    assert sup._state["slotted"]["missed"] is None
+
+
+def test_a_job_first_seen_after_its_window_is_not_stamped_missed(spawned, fixed_jobs):
+    # A daily job added to the table in the evening never had its morning; reporting it missed
+    # was a false alarm (meic-live-smoke, registered 22:48 for a 09:45 run).
+    fixed_jobs.append(_slotted())
+    sup = supervisor.Supervisor(base_cfg())
+    assert sup.pass_once(now=_at(9, 0))["started"] == []
+    st = sup._state["slotted"]
+    assert st["last_fire_day"] == "2026-08-10@07:45" and st["missed"] is None
+    assert st["enabled_since"] == _at(9, 0).isoformat()
+    # It still runs at its next time, and from then on a miss is a miss.
+    assert sup.pass_once(now=_at(18, 45))["started"] == ["slotted"]
+
+
+def test_a_job_switched_on_after_its_window_is_not_stamped_missed(spawned, fixed_jobs):
+    from dataclasses import replace
+
+    fixed_jobs.append(replace(_slotted(), enabled=False, enabled_reason="off in config"))
+    sup = supervisor.Supervisor(base_cfg())
+    sup.pass_once(now=_at(7, 0))
+    assert "enabled_since" not in sup._state["slotted"]
+    fixed_jobs[-1] = _slotted()
+    sup.pass_once(now=_at(9, 0))
     assert sup._state["slotted"]["missed"] is None
 
 

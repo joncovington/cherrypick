@@ -44,6 +44,9 @@ first run. The slot that matters at `now` is the latest time already passed, and
 `YYYY-MM-DD@HH:MM` for it. A slot's catch-up (`slot_catchup_minutes`, one per time, else
 `catchup_minutes`) ends at the earlier of its own limit and the next slot, so a missed slot is stamped
 missed but never run late once a later slot has begun. A failed run's retries are counted per slot.
+An occurrence whose catch-up closed before the job came on (`enabled_since`, set by the supervisor for
+a new row or one switching on) is skipped without the `missed` stamp, so adding a job in the evening
+raises no `jobs.missed`; a row with no `enabled_since` reads as before.
 Jobs that differ in argv, gate or trigger stay separate jobs. A bare-date stamp from before a job had
 several times covers the slots that had begun when it last started, so the first pass after a restart
 does not run the day again.
