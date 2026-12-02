@@ -9,6 +9,7 @@ notification are injected; no real process runs.
 from __future__ import annotations
 
 import json
+import os
 from datetime import date, datetime
 from pathlib import Path
 
@@ -913,10 +914,13 @@ def test_one_output_spelt_two_ways_is_still_one_output(tmp_path):
     p = tmp_path / "out.json"
     running = [{"id": 1, "study": "a", "step": "study", "output": str(p)}]
     assert (
-        rq.output_wait({"id": 2, "output": str(p).upper()}, running)
+        rq.output_wait({"id": 2, "output": str(tmp_path / "x" / ".." / "out.json")}, running)
         == "waits for a/study, which writes the same output"
     )
-    assert rq.output_wait({"id": 2, "output": str(tmp_path / "x" / ".." / "out.json")}, running) is not None
+    assert rq.output_wait({"id": 2, "output": str(tmp_path / "other.json")}, running) is None
+    # Case names one file only where the filesystem folds it (Windows, the supervisor's host).
+    upper = rq.output_wait({"id": 2, "output": str(p).upper()}, running)
+    assert (upper is not None) == (os.name == "nt")
 
 
 def test_two_rows_that_write_one_output_never_run_at_once(files, tmp_path, monkeypatch):
