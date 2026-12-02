@@ -87,6 +87,30 @@ def test_a_missing_input_is_no_data_not_a_rule(tmp_path):
     assert doc["counts"]["no_data"] == 1 and doc["counts"]["passed"] == 0
 
 
+def test_due_with_no_row_is_pending_before_its_window_and_no_data_after(tmp_path):
+    w = world(tmp_path)  # the loop never ticked: no register row
+    assert card(read(w, now=9 * 60 + 40), "iron-fly-1000")["decision"]["state"] == "pending"
+    late = card(read(w, now=MIDDAY), "iron-fly-1000")["decision"]
+    assert late["state"] == "no_data" and late["step"] == "data"
+
+
+def test_a_held_position_with_no_mark_the_session_before_has_no_change_today(tmp_path):
+    w = entered_world(tmp_path)
+    pid = f"iron-fly-1000:{DAY}"
+    w.conn.execute("UPDATE automations_positions SET expiration = '2026-11-20' WHERE position_id = ?", (pid,))
+    w.conn.execute("DELETE FROM automations_marks WHERE position_id = ?", (pid,))
+    w.conn.execute(
+        "INSERT INTO automations_marks (position_id, ts, session_date, usable, spot, mark_value) "
+        "VALUES (?, ?, ?, 1, 6000.0, -100.0)",
+        (pid, f"{NEXT}T12:00:00-05:00", NEXT),
+    )
+    w.conn.commit()
+    view = card(read(w, session=NEXT, today=date.fromisoformat(NEXT), now=MIDDAY), "iron-fly-1000")[
+        "positions"
+    ][0]
+    assert view["state"] == "held" and view["unrealized"] is not None and view["change_today"] is None
+
+
 def test_a_late_trail_is_a_stretch_with_no_prices(tmp_path):
     w = world(tmp_path)
     tick(w, at(11, 52))

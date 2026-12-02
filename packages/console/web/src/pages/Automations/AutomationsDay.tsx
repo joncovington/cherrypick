@@ -363,11 +363,15 @@ function Tile({ k, v, foot, cls }: { k: string; v: string; foot: string; cls?: s
 
 function Stepper({ doc }: { doc: AutomationsDay }) {
   const [params] = useSearchParams();
-  const href = (d: string): string => {
+  const href = (d: string | null): string => {
     const p = new URLSearchParams(params);
-    p.set("date", d);
-    return `?${p.toString()}`;
+    if (d === null) p.delete("date");
+    else p.set("date", d);
+    const q = p.toString();
+    return q === "" ? "?" : `?${q}`;
   };
+  // Past the latest session the ledger holds, the next step is today (no date), until the page is today.
+  const next = doc.next ?? (doc.isToday || params.get("date") === null ? undefined : null);
   return (
     <nav className="ad-stepper" aria-label="session">
       {doc.previous ? (
@@ -383,8 +387,8 @@ function Stepper({ doc }: { doc: AutomationsDay }) {
         <span>{dayLabel(doc)}</span>
         <span className="mono muted">{doc.session}</span>
       </span>
-      {doc.next ? (
-        <Link className="ad-step" to={href(doc.next)} aria-label={`next session, ${doc.next}`}>
+      {next !== undefined ? (
+        <Link className="ad-step" to={href(next)} aria-label={next === null ? "today" : `next session, ${next}`}>
           ›
         </Link>
       ) : (

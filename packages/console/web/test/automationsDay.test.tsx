@@ -218,6 +218,11 @@ describe("Automations › today", () => {
     expect(out).toContain('class="ad-step ad-step-off"');
   });
 
+  it("steps from the latest session the ledger holds back to today", () => {
+    const out = html(<DayView doc={{ ...DOC, isToday: false }} />, "/automations?date=2026-11-16");
+    expect(out).toContain('aria-label="today" href="/automations"');
+  });
+
   it("says why when the day could not be read, never an empty day", () => {
     const out = html(<DayView doc={{ ...DOC, ok: false, error: "the day read is unavailable" }} />);
     expect(out).toContain("the day read is unavailable");

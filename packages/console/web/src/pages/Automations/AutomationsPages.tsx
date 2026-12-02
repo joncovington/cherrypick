@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import type { AutomationGroupsResult, AutomationsGroupsRead, AutomationsHistoryRow, AutomationsLine, AutomationsPayload, AutomationsPerformance, AutomationsPosition } from "@console/shared";
+import type { AutomationsGroupsRead, AutomationsHistoryRow, AutomationsLine, AutomationsPayload, AutomationsPerformance, AutomationsPosition } from "@console/shared";
 import { Card, DataCard, PnlCell } from "../../components/DataTable";
 import { TradeTotalsChip, tradeMoneyColumns } from "../../components/TradeMoney";
 import { HistoryTable } from "../../components/table/HistoryTable";
@@ -56,8 +56,6 @@ function oneNote(title: string, heading: string, text: string): CardHelpContent 
     ),
   };
 }
-
-const OUTCOME_CHIP: Record<string, string> = { entered: "chip chip-ok", missed: "chip chip-warn", pending: "chip" };
 
 const structure = (p: { legs: AutomationsPosition["legs"] }): string => shapeWords(p.legs);
 

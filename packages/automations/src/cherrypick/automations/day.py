@@ -110,10 +110,13 @@ def gate_words(arm: dict | None, gate: str, value) -> dict:
     return {"gate": gate, "label": label, "value": value, "read": read, "rule": rule}
 
 
-def why_not(arm: dict | None, reason: str | None, detail, symbol: str) -> dict:
-    """{state, step, words, gate?} for a register row that did not enter."""
+def why_not(arm: dict | None, reason: str | None, detail, symbol: str, outcome: str | None = None) -> dict:
+    """{state, step, words, gate?} for a register row that did not enter. A row with no reason is
+    pending while it is pending, and a window the loop never ran in once it is not."""
     if reason is None:
-        return {"state": "pending", "step": None, "words": "Waiting for its window."}
+        if outcome in (None, "pending"):
+            return {"state": "pending", "step": None, "words": "Waiting for its window."}
+        reason = "no_tick_in_window"
     value = detail.get("value") if isinstance(detail, dict) else None
     step = entries.step(reason)
     if reason.startswith("gate:"):
@@ -259,9 +262,14 @@ def position_view(conn, pos: dict, session: str, arm: dict | None, *, session_ov
             "value": mark["mark_value"],
             "spot": mark["spot"],
         }
-        base = 0.0 if prior is None else pos["entry_value"] + prior["mark_value"]
+        # The change since entry for a position entered this session, since the previous session's last
+        # mark otherwise; none when that session left no usable mark, rather than the whole open P&L.
+        if pos["entry_session"] == session:
+            base = 0.0
+        else:
+            base = None if prior is None else pos["entry_value"] + prior["mark_value"]
         view["unrealized"] = unreal
-        view["change_today"] = round(unreal - base, 2)
+        view["change_today"] = None if base is None else round(unreal - base, 2)
     if still_open and expired:
         view["state"] = "settling"
         view["settling"] = settling_estimate(conn, pos)
@@ -429,10 +437,23 @@ def read(arms: dict[str, dict], conn, *, session: str | None, today: date, now_m
     }
     checks = _checks(conn, session)
     due = dict(register)
-    if is_today:
+    if is_today and cal.is_trading_day(day) and not cal.is_early_close(day):
+        # Due today by weekday with no register row yet: pending while its window is still to come,
+        # and once the window or the session is over, a window the loop never ran in.
         for name, arm in stream_request.active_arms(arms, day).items():
+            try:
+                last = entry_window(arm)[1]
+            except (KeyError, ValueError):
+                last = _close_minute(day)
+            over = session_over or now_minute > last
             due.setdefault(
-                name, {"arm": name, "symbol": arm["symbol"], "outcome": "pending", "refusal": None}
+                name,
+                {
+                    "arm": name,
+                    "symbol": arm["symbol"],
+                    "outcome": "missed" if over else "pending",
+                    "refusal": "no_tick_in_window" if over else None,
+                },
             )
 
     involved = [
@@ -463,7 +484,9 @@ def read(arms: dict[str, dict], conn, *, session: str | None, today: date, now_m
                     detail = json.loads(row.get("detail") or "null")
                 except (TypeError, json.JSONDecodeError):
                     detail = row.get("detail")
-                decision = why_not(arm, row.get("refusal"), detail, row.get("symbol") or "")
+                decision = why_not(
+                    arm, row.get("refusal"), detail, row.get("symbol") or "", row.get("outcome")
+                )
                 if row.get("outcome") == "pending":
                     decision["state"] = "pending"
             decision["window"] = _window_words(arm)
