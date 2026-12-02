@@ -24,15 +24,17 @@ Each automation holds its own positions, so the per-automation figures add up to
 from __future__ import annotations
 
 import json
+from collections import Counter
 from datetime import date
 
 from cherrypick.core import calendar as cal
 
 from . import ahead as ahead_mod
-from . import engine, entries, stream_request, words
+from . import db, engine, entries, stream_request, words
 from .feed import entry_window
+from .paper_loop import RTH_OPEN_MIN, _position
+from .paper_loop import close_minute as _close_minute
 
-RTH_OPEN_MIN = 9 * 60 + 30
 #: A trail that starts this many minutes after the open reads as a stretch with no prices.
 LATE_TRAIL_MIN = 5
 DAY_ABBR = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -78,11 +80,6 @@ def _minute_of(ts: str | None) -> int | None:
     if not ts or len(ts) < 16:
         return None
     return int(ts[11:13]) * 60 + int(ts[14:16])
-
-
-def _close_minute(day: date) -> int:
-    h, m = cal.session_close_hhmm(day).split(":")
-    return int(h) * 60 + int(m)
 
 
 def _unit(sentence: str) -> str:
@@ -174,22 +171,14 @@ def _marks_by_session(conn, position_id: str) -> dict[str, dict]:
 
 def last_spot(conn, symbol: str, day: str, through: int | None = None) -> tuple[int, float] | None:
     """The loop's last recorded spot of `day`, at or before minute `through`."""
-    sql = (
-        "SELECT minute, spot FROM automations_trail WHERE symbol = ? AND trade_date = ? AND spot IS NOT NULL"
-    )
-    args: list = [symbol, day]
-    if through is not None:
-        sql += " AND minute <= ?"
-        args.append(int(through))
-    r = conn.execute(sql + " ORDER BY minute DESC LIMIT 1", args).fetchone()
-    return None if r is None else (int(r["minute"]), float(r["spot"]))
+    trail = db.trail(conn, symbol, day, through=through)
+    return trail[-1] if trail else None
 
 
 def settling_estimate(conn, pos: dict) -> dict | None:
     """What settling `pos` at the last spot recorded at or before its expiry's close would book: the
-    engine's own settlement (`engine.settle_position`), written nowhere. None without a recorded spot."""
-    from .paper_loop import _position  # the loop's own reading of a ledger row as an engine position
-
+    engine's own settlement (`engine.settle_position`, on the loop's own reading of the ledger row),
+    written nowhere. None without a recorded spot."""
     expiry = date.fromisoformat(pos["expiration"])
     spot = last_spot(conn, pos["symbol"], pos["expiration"], through=_close_minute(expiry))
     if spot is None:
@@ -294,16 +283,8 @@ def sessions(conn) -> list[str]:
 
 
 def _path(conn, symbol: str, day: str) -> dict | None:
-    pts = [
-        (int(r["minute"]), float(r["spot"]))
-        for r in conn.execute(
-            "SELECT minute, spot FROM automations_trail "
-            "WHERE symbol = ? AND trade_date = ? AND spot IS NOT NULL ORDER BY minute",
-            (symbol, day),
-        )
-    ]
     close = _close_minute(date.fromisoformat(day))
-    pts = [(m, s) for m, s in pts if RTH_OPEN_MIN <= m <= close]
+    pts = [(m, s) for m, s in db.trail(conn, symbol, day, through=close) if m >= RTH_OPEN_MIN]
     if not pts:
         return None
     spots = [s for _, s in pts]
@@ -324,15 +305,15 @@ def _path(conn, symbol: str, day: str) -> dict | None:
     }
 
 
-def _decision_times(conn, session: str) -> dict[str, dict]:
-    """Each refused automation's last refusal of the session: its reason, how often and when."""
-    out: dict[str, dict] = {}
+def _checks(conn, session: str) -> dict[str, int]:
+    """How many ticks gave each refused automation's last refusal of the session."""
+    out: dict[str, int] = {}
     for r in conn.execute(
-        "SELECT arm, reason, occurrences, first_ts, last_ts FROM automations_decisions WHERE trade_date = ? "
-        "AND mode = 'entry' AND accepted = 0 ORDER BY last_ts",
+        "SELECT arm, occurrences FROM automations_decisions WHERE trade_date = ? "
+        "AND mode = 'entry' AND accepted = 0 ORDER BY id",
         (session,),
     ):
-        out[r["arm"]] = dict(r)
+        out[r["arm"]] = int(r["occurrences"])
     return out
 
 
@@ -349,17 +330,20 @@ def _window_words(arm: dict | None) -> str | None:
 
 
 def _money(views: list[dict]) -> dict:
-    def total(key, pick):
-        vals = [pick(v) for v in views if pick(v) is not None]
+    """Realized, settling, change today and unrealized over `views`; None where none has the figure."""
+
+    def total(pick):
+        vals = [x for x in map(pick, views) if x is not None]
         return round(sum(vals), 2) if vals else None
 
+    def held(v):
+        return v["state"] in ("entered", "held")
+
     return {
-        "realized": total("realized", lambda v: (v["exit"] or {}).get("net")),
-        "settling": total("settling", lambda v: (v["settling"] or {}).get("net")),
-        "change": total("change", lambda v: v["change_today"] if v["state"] in ("entered", "held") else None),
-        "unrealized": total(
-            "unrealized", lambda v: v["unrealized"] if v["state"] in ("entered", "held") else None
-        ),
+        "realized": total(lambda v: (v["exit"] or {}).get("net")),
+        "settling": total(lambda v: (v["settling"] or {}).get("net")),
+        "change": total(lambda v: v["change_today"] if held(v) else None),
+        "unrealized": total(lambda v: v["unrealized"] if held(v) else None),
     }
 
 
@@ -443,7 +427,7 @@ def read(arms: dict[str, dict], conn, *, session: str | None, today: date, now_m
         r["arm"]: dict(r)
         for r in conn.execute("SELECT * FROM automations_entries WHERE entry_session = ?", (session,))
     }
-    refused = _decision_times(conn, session)
+    checks = _checks(conn, session)
     due = dict(register)
     if is_today:
         for name, arm in stream_request.active_arms(arms, day).items():
@@ -474,8 +458,6 @@ def read(arms: dict[str, dict], conn, *, session: str | None, today: date, now_m
         if row is not None:
             if row.get("outcome") == "entered":
                 decision = {"state": "entered", "step": None, "words": None}
-            elif row.get("outcome") == "pending" and row.get("refusal") is None:
-                decision = why_not(arm, None, None, row.get("symbol") or "")
             else:
                 try:
                     detail = json.loads(row.get("detail") or "null")
@@ -484,9 +466,8 @@ def read(arms: dict[str, dict], conn, *, session: str | None, today: date, now_m
                 decision = why_not(arm, row.get("refusal"), detail, row.get("symbol") or "")
                 if row.get("outcome") == "pending":
                     decision["state"] = "pending"
-            r = refused.get(name)
             decision["window"] = _window_words(arm)
-            decision["checks"] = r["occurrences"] if r and decision["state"] != "entered" else None
+            decision["checks"] = checks.get(name) if decision["state"] != "entered" else None
         money = _money(views)
         cards.append(
             {
@@ -503,17 +484,8 @@ def read(arms: dict[str, dict], conn, *, session: str | None, today: date, now_m
             }
         )
 
-    rank = {
-        "settling": 0,
-        "settled": 1,
-        "closed": 2,
-        "entered": 3,
-        "held": 4,
-        "pending": 5,
-        "no_data": 6,
-        "passed": 7,
-    }
-    cards.sort(key=lambda c: (rank.get(c["state"], 9), c["name"]))
+    order = ("settling", "settled", "closed", "entered", "held", "pending", "no_data", "passed")
+    cards.sort(key=lambda c: (order.index(c["state"]) if c["state"] in order else len(order), c["name"]))
     in_cards = {c["name"] for c in cards}
     on = {n: a for n, a in arms.items() if a.get("enabled", True) and not a.get("retired")}
     not_due = [
@@ -524,20 +496,15 @@ def read(arms: dict[str, dict], conn, *, session: str | None, today: date, now_m
     off = sum(1 for a in arms.values() if not a.get("enabled", True) and not a.get("retired"))
     retired = sum(1 for a in arms.values() if a.get("retired"))
 
-    states = [c["state"] for c in cards]
-    decided = [c for c in cards if c["due"]]
-    counts = {
-        "due": len(decided),
-        "entered": sum(1 for c in decided if (c["decision"] or {}).get("state") == "entered"),
-        "passed": sum(1 for c in decided if (c["decision"] or {}).get("state") == "passed"),
-        "no_data": sum(1 for c in decided if (c["decision"] or {}).get("state") == "no_data"),
-        "pending": sum(1 for c in decided if (c["decision"] or {}).get("state") == "pending"),
-        "settling": sum(1 for c in cards for v in c["positions"] if v["state"] == "settling"),
-        "settled": sum(1 for c in cards for v in c["positions"] if v["state"] == "settled"),
-        "closed": sum(1 for c in cards for v in c["positions"] if v["state"] == "closed"),
-        "open": sum(1 for c in cards for v in c["positions"] if v["state"] in ("entered", "held")),
-    }
     all_views = [v for c in cards for v in c["positions"]]
+    decided = Counter((c["decision"] or {}).get("state") for c in cards if c["due"])
+    held = Counter(v["state"] for v in all_views)
+    counts = {
+        "due": sum(decided.values()),
+        **{k: decided[k] for k in ("entered", "passed", "no_data", "pending")},
+        **{k: held[k] for k in ("settling", "settled", "closed")},
+        "open": held["entered"] + held["held"],
+    }
     symbols = sorted({c["symbol"] for c in cards if c["symbol"]})
     open_after = [p for p in involved if p["status"] == "open" or (p.get("exit_session") or "") > session]
     return {
@@ -558,6 +525,5 @@ def read(arms: dict[str, dict], conn, *, session: str | None, today: date, now_m
         "retired": retired,
         "counts": counts,
         "book": _money(all_views),
-        "states": sorted(set(states)),
         "ahead": _next_session(arms, conn, day, open_after),
     }
