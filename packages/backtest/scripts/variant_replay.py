@@ -26,8 +26,8 @@ The rules are `cherrypick.backtest.variantgrid`; this script reads and writes.
   when the run was, never into the repo. It keeps each variant's name, change and hypothesis, so a
   later brief is built without reading the advisor's files, and every replay's trades over the span.
 
-Progress is reported overall and per symbol (`core.progress`): the replay by session, then the
-placebo's draws.
+Progress is reported overall and per symbol (`core.progress`): the load of the run's store by step,
+the replay by session, then the placebo's draws.
 """
 
 from __future__ import annotations
@@ -199,12 +199,13 @@ def cmd_run(args) -> int:
     )
     symbol = str(doc["symbol"]).upper()
     start, end = doc["sessions"][0], doc["sessions"][-1]
-    try:
-        source, h, sessions, vix_daily, volumes = eg.the_store(args.name, base, doc, s)
-    except eg.Stop as exc:
-        return eg.fail(exc)
     ran = bool(got["variants"])
     with progress.Reporter(JOB) as rep:
+        try:
+            source, h, sessions, vix_daily, volumes = eg.the_store(args.name, base, doc, s, rep)
+        except eg.Stop as exc:
+            rep.finish("failed")
+            return eg.fail(exc)
         by_arm = eg.replay(got["chosen"], h, sessions, vix_daily, volumes, symbol, rep) if ran else {}
         base_trades = by_arm.get(args.name, [])
         trades = {key: by_arm.get(arm, []) for key, arm in got["names"].items()}

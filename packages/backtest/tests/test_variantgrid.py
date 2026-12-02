@@ -296,8 +296,9 @@ def world(tmp_path, monkeypatch):
     h = types.SimpleNamespace(sessions=sessions)
     seen = {"arms": set()}
 
-    def prepare(chosen, symbol, start, end, named, s, *, min_density):
+    def prepare(chosen, symbol, start, end, named, s, *, min_density, rep=None):
         seen["prepare"] = list(chosen)
+        seen["rep"] = rep is not None
         return type("Src", (), {"name": "x", "licensed": False})(), Path("x"), h, {}, {}
 
     def run(chosen, history, days, *, book, **_kw):
@@ -349,6 +350,7 @@ def test_the_replay_runs_each_admitted_variant_and_its_neighbors_and_refuses_a_g
     assert code == 0, said
     out = json.loads((own / "variants-fly-2611291200.json").read_text(encoding="utf-8"))
     assert seen["prepare"] == ["fly"], "the run's own store, chosen by its base only"
+    assert seen["rep"], "the load reports into the replay's own progress file"
     assert set(out["variants"]) == {"v1", "v2", "v3"}
     assert out["refused"]["v4"]["reason"] == "the same as the grid's stop_credit_multiple=3"
     assert out["neighbors"]["v1"]["sides"] == {"-": "10:15", "+": "10:45"}
