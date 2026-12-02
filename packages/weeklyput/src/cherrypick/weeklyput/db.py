@@ -249,9 +249,17 @@ def positions(conn, arm: str | None = None, *, limit: int | None = None) -> list
     return [dict(r) for r in conn.execute(sql, args)]
 
 
-def arm_has_no_position(conn, arm: str) -> bool:
-    """True until `arm` has opened its first position: the moment its `arm_added` break is recorded."""
-    return conn.execute("SELECT 1 FROM weeklyput_positions WHERE arm = ? LIMIT 1", (arm,)).fetchone() is None
+def arm_starts_today(conn, arm: str, day: str) -> bool:
+    """True when `arm`'s first position was opened on `day` and its `arm_added` break is not yet
+    written: the moment that boundary is recorded. Read after the open, so a tick that dies between
+    the open and the write records it on the next tick of the same session."""
+    first = conn.execute(
+        "SELECT MIN(entry_session) FROM weeklyput_positions WHERE arm = ?", (arm,)
+    ).fetchone()[0]
+    written = conn.execute(
+        "SELECT 1 FROM measurement_breaks WHERE key = ? LIMIT 1", (f"arm_added:{arm}",)
+    ).fetchone()
+    return first == day and written is None
 
 
 def open_position_count(conn) -> int:

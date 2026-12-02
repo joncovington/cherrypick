@@ -247,6 +247,22 @@ def test_a_bad_arm_is_refused_alone(spread_config, conn, stocked):
     assert paper_loop.run_status(bad, conn, cache_path=stocked.path)["names"] == ["SPX", "SPY"]
 
 
+@pytest.mark.parametrize("block", [{"long_delta": [0.03]}, {"long_delta": 0.03, "names": 5}])
+def test_a_bad_arm_of_the_wrong_type_is_refused_alone(spread_config, conn, stocked, block):
+    bad = {**spread_config, "arms": {**spread_config["arms"], "spread-long3": block}}
+    out = tick(bad, conn, stocked, at(ENTRY, 15, 46))
+    assert set(out["entries"]) == {"unhedged:SPX", "unhedged:SPY"}
+    assert paper_loop.run_status(bad, conn, cache_path=stocked.path)["names"] == ["SPX", "SPY"]
+
+
+def test_a_boundary_lost_to_a_crash_is_written_on_the_next_tick(spread_config, conn, stocked):
+    tick(spread_config, conn, stocked, at(ENTRY, 15, 46))
+    conn.execute("DELETE FROM measurement_breaks WHERE key = 'arm_added:spread-long3'")  # the crash
+    conn.commit()
+    tick(spread_config, conn, stocked, at(ENTRY, 15, 47))
+    assert "arm_added:spread-long3" in {b["key"] for b in db.measurement_breaks(conn)}
+
+
 def test_config_check_names_a_bad_arm(spread_config):
     paper_loop.config_steps(spread_config)  # the shipped shape loads
     bad = {**spread_config, "arms": {"spread-long3": {"long_delta": 0.03, "names": ["QQQ"]}}}

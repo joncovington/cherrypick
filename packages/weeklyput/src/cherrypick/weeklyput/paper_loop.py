@@ -303,7 +303,7 @@ def sound_arms(config: dict, conn, day: date) -> dict[str, dict[str, dict]]:
         try:
             long_delta(merged_params(config, arm))
             out[arm] = arm_names(config, arm)
-        except ValueError as exc:
+        except (ValueError, TypeError) as exc:
             db.record_decision(
                 conn,
                 trade_date=day.isoformat(),
@@ -318,6 +318,24 @@ def sound_arms(config: dict, conn, day: date) -> dict[str, dict[str, dict]]:
     return out
 
 
+def record_arm_boundaries(config: dict, conn, arms: dict[str, dict], day: date) -> None:
+    """Which arms exist is measurement-affecting: an arm's first position opens its own record, a
+    boundary no reader may pool across (`arm_added:<arm>`, dated the session it first entered, with
+    its rule). Run after each entry and on every tick of an entry session, so a tick that died between
+    the open and this write records it on the next one."""
+    for arm, names in arms.items():
+        if db.arm_starts_today(conn, arm, day.isoformat()):
+            db.record_measurement_break(
+                conn,
+                break_date=day.isoformat(),
+                key=f"arm_added:{arm}",
+                new_value=json.dumps(
+                    {"long_delta": merged_params(config, arm).get("long_delta"), "names": list(names)}
+                ),
+                note="the arm's first entry",
+            )
+
+
 def _traded_names(config: dict) -> list[str]:
     """The names some enabled arm sells, in the configured order (status only: an arm whose block does
     not read is left out here and refused at entry, never journaled from a status read)."""
@@ -325,13 +343,13 @@ def _traded_names(config: dict) -> list[str]:
     for arm in enabled_arms(config):
         try:
             traded.update(arm_names(config, arm))
-        except ValueError:
+        except (ValueError, TypeError):
             continue
     return [s for s in stream_request.names(config) if s in traded]
 
 
-def _ensure_pending(conn, config: dict, cycle: date, day: date) -> None:
-    for arm, names in sound_arms(config, conn, day).items():
+def _ensure_pending(conn, config: dict, cycle: date, day: date, arms: dict | None = None) -> None:
+    for arm, names in (arms if arms is not None else sound_arms(config, conn, day)).items():
         for sym in names:
             if db.entry(conn, arm, sym, cycle.isoformat()) is None:
                 db.save_entry(
@@ -397,7 +415,6 @@ def enter_one(config: dict, conn, arm: str, sym: str, *, cycle: date, day: date,
     )
     if not plan["ok"]:
         return _refuse(conn, arm, sym, cycle, day, plan["reason"], {"forward": plan.get("forward")})
-    first_for_arm = db.arm_has_no_position(conn, arm)
     ids = snap["symbols"][(plan["strike"], "P")]
     long_ids = snap["symbols"][(plan["long_strike"], "P")] if plan.get("long_strike") is not None else None
     now = clock.now_iso()
@@ -463,18 +480,7 @@ def enter_one(config: dict, conn, arm: str, sym: str, *, cycle: date, day: date,
         accepted=True,
         detail=json.dumps({"strike": plan["strike"], "delta": round(plan["delta"], 4), "mid": plan["mid"]}),
     )
-    if first_for_arm:
-        # Which arms exist is measurement-affecting: an arm's first position opens its own record, a
-        # boundary no reader may pool across (`arm_added:<arm>`, dated the session it first entered).
-        db.record_measurement_break(
-            conn,
-            break_date=day.isoformat(),
-            key=f"arm_added:{arm}",
-            new_value=json.dumps(
-                {"long_delta": params.get("long_delta"), "names": list(arm_names(config, arm))}
-            ),
-            note=f"the arm's first entry ({sym} {cycle.isoformat()})",
-        )
+    record_arm_boundaries(config, conn, {arm: arm_names(config, arm)}, day)
     bought = f", bought the {plan['long_strike']:g}P at {plan['long_mid']:.2f}" if long_ids else ""
     _log(
         f"{arm} {sym}: sold {plan['quantity']} {cycle.isoformat()} {plan['strike']:g}P at {plan['mid']:.2f}"
@@ -501,9 +507,12 @@ def _long_leg_columns(plan: dict, long_ids: dict | None) -> dict:
     }
 
 
-def run_entries(config: dict, conn, *, cycle: date, day: date, cache_path: str, final: bool) -> dict:
+def run_entries(
+    config: dict, conn, *, cycle: date, day: date, cache_path: str, final: bool, arms: dict | None = None
+) -> dict:
+    """Each sound arm's names on one window tick. `arms` is the tick's own `sound_arms`, read once."""
     out = {}
-    for arm, names in sound_arms(config, conn, day).items():
+    for arm, names in (arms if arms is not None else sound_arms(config, conn, day)).items():
         for sym in names:
             row = db.entry(conn, arm, sym, cycle.isoformat())
             if row and row["outcome"] != "pending":
@@ -578,7 +587,9 @@ def run_once(
     marks = run_marks(config, conn, cache_path=cache_path, when=when, force=in_window)
     phase, outcome = "mark", {}
     if cycle is not None:
-        _ensure_pending(conn, config, cycle, today)
+        arms = sound_arms(config, conn, today)
+        _ensure_pending(conn, config, cycle, today, arms)
+        record_arm_boundaries(config, conn, arms, today)
         if _cal.is_early_close(today):
             # Half days (an NYSE early close) are not tradeable, by rule: the week's entry is not made
             # up on another session, which would be a different rule from the one item 57 judged.
@@ -596,6 +607,7 @@ def run_once(
                 day=today,
                 cache_path=cache_path,
                 final=not force and now_min >= end,
+                arms=arms,
             )
         elif now_min > end:
             phase = "after_window"

@@ -629,9 +629,9 @@ export function WeeklyputHelp({ status }: { status: WeeklyputStatus | undefined 
               It is judged by the cycle, not the put: each expiry&apos;s equal-weight mean of net in basis points over the names that traded it.
             </p>
             <p>
-              A spread arm sells the same put and buys a lower one at the same close (the put nearest 3 delta below it), on SPY, QQQ and IWM. SPX is
-              left out: one contract of its spread risks several thousand dollars. A spread holds less capital, the width less the credit, so it is read
-              as net over that capital. Its backtest failed: it runs in paper as a record, with no tested edge.
+              A spread arm sells the same put and buys a lower one at the same close (the put nearest the delta its config names, below the
+              short), on the names it lists; its cards show both strikes. A spread holds less capital, the width less the credit, so it is read as net
+              over that capital. Its backtest failed: it runs in paper as a record, with no tested edge.
             </p>
           </div>
         </Card>

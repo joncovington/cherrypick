@@ -128,7 +128,7 @@ Measurement-affecting changes (the window, the band, the names, the delta, the s
 which arms exist) go to a declared boundary with a `measurement_breaks` row. The rule is item 57's
 (and the spread arm's, item 78's): a change to it is a different trade from the one judged, and
 needs its own item. An arm's first position writes its own boundary, `arm_added:<arm>` dated the
-session it first entered, with its `long_delta` and names (`paper_loop.enter_one`): a new arm's
+session it first entered, with its `long_delta` and names (`paper_loop.record_arm_boundaries`, every tick of an entry session): a new arm's
 record is never pooled with another's.
 
 **An arm whose block does not read is refused alone** (`sound_arms`): a bad `names` or `long_delta`
