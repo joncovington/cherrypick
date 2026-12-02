@@ -46,6 +46,7 @@ trade that only ever lost has a best of 0 at entry. Pure reads, no clock, no net
 
 from __future__ import annotations
 
+import sqlite3
 import statistics
 from collections import Counter
 from datetime import datetime
@@ -573,53 +574,66 @@ NO_USABLE_MARK = "no usable mark between entry and close"
 NO_POSITION_ID = "no position id"
 
 
-def positions(conn, schema: str, records, *, history_db=None) -> dict:
+def price_one(conn, schema: str, position_id: str, load) -> dict | str:
+    """One position's MAE/MFE row ({mae, mfe, n, basis}), or the reason it is not priced. MAE is the
+    worst point clamped to at most 0 and MFE the best clamped to at least 0, the entry and the close
+    included; `n` counts the usable marks between them. A position with no path, none of whose marks
+    was usable, or whose pricing fails is a reason, never a 0."""
+    try:
+        x = excursion(conn, schema, position_id, load=load)
+    except (ArithmeticError, LookupError, TypeError, ValueError, sqlite3.Error) as exc:
+        return f"its marks could not be read ({type(exc).__name__})"
+    if not x.get("recorded"):
+        return x.get("reason") or "not recorded"
+    marked = x["ticks"] - x["refused_ticks"]
+    if marked <= 0 or x["worst"] is None or x["best"] is None:
+        return NO_USABLE_MARK
+    return {
+        "mae": min(x["worst"]["pnl"], 0.0),
+        "mfe": max(x["best"]["pnl"], 0.0),
+        "n": marked,
+        "basis": x["basis"],
+    }
+
+
+def unique_positions(records):
+    """Each record with an id once, as (position_id, record), in (session, symbol) order, so a reader
+    that keeps the last sessions it loaded reads each session's quotes once, whatever order the ledger
+    hands them over in. A record with no id is left out: its caller counts it."""
+    seen: set[str] = set()
+    for r in sorted(records, key=lambda r: (str(r.get("session") or ""), str(r.get("symbol") or ""))):
+        if r.get("position_id") is None or str(r["position_id"]) in seen:
+            continue
+        seen.add(str(r["position_id"]))
+        yield str(r["position_id"]), r
+
+
+def positions(conn, schema: str, records, *, history_db=None, price=None) -> dict:
     """Every record's excursion, for a module's MAE/MFE read: {"positions": [{id, tag, symbol, mae,
     mfe, n, basis}], "mae_distribution", "mfe_distribution": {median, n}, "not_priced": {reason: n}}.
 
     `records` are the ledger's own closed records (`ledgers.open_window`), so each position here is a
-    trade the metrics read nets, under the same id and arm. MAE is the worst point clamped to at most
-    0 and MFE the best clamped to at least 0, the entry and the close included; `n` counts the usable
-    marks between them. A position with no path, or none of whose marks was usable, is counted under
-    its reason in `not_priced`, never given a 0, as is a record with no id and a position whose
-    pricing fails, so the read always answers and every record is accounted for. Positions are read
-    in session order, so each session's quotes are read once, whatever order the ledger hands them
-    over in."""
-    load = lru_cache(maxsize=2)(_session_loader(history_db))
+    trade the metrics read nets, under the same id and arm. Each is priced by `price_one`, or by
+    `price(position_id, record)` where given (the stored excursions, `store.pricer_for`). A position that
+    is not priced is counted under its reason in `not_priced`, as is a record with no id, so every
+    record is accounted for."""
+    if price is None:
+        load = lru_cache(maxsize=2)(_session_loader(history_db))
+
+        def price(pid, _record):
+            return price_one(conn, schema, pid, load)
+
     rows: list[dict] = []
     not_priced: Counter = Counter()
-    seen: set[str] = set()
-    for r in sorted(records, key=lambda r: (str(r.get("session") or ""), str(r.get("symbol") or ""))):
-        if r.get("position_id") is None:
-            not_priced[NO_POSITION_ID] += 1
+    no_id = sum(1 for r in records if r.get("position_id") is None)
+    if no_id:
+        not_priced[NO_POSITION_ID] = no_id
+    for pid, r in unique_positions(records):
+        out = price(pid, r)
+        if isinstance(out, str):
+            not_priced[out] += 1
             continue
-        pid = str(r["position_id"])
-        if pid in seen:
-            continue
-        seen.add(pid)
-        try:
-            x = excursion(conn, schema, pid, load=load)
-        except (ArithmeticError, LookupError, TypeError, ValueError) as exc:
-            not_priced[f"its marks could not be read ({type(exc).__name__})"] += 1
-            continue
-        if not x.get("recorded"):
-            not_priced[x.get("reason") or "not recorded"] += 1
-            continue
-        marked = x["ticks"] - x["refused_ticks"]
-        if marked <= 0 or x["worst"] is None or x["best"] is None:
-            not_priced[NO_USABLE_MARK] += 1
-            continue
-        rows.append(
-            {
-                "id": pid,
-                "tag": r.get("arm") or "",
-                "symbol": r.get("symbol") or "",
-                "mae": min(x["worst"]["pnl"], 0.0),
-                "mfe": max(x["best"]["pnl"], 0.0),
-                "n": marked,
-                "basis": x["basis"],
-            }
-        )
+        rows.append({"id": pid, "tag": r.get("arm") or "", "symbol": r.get("symbol") or "", **out})
 
     def distribution(key: str) -> dict:
         values = [row[key] for row in rows]

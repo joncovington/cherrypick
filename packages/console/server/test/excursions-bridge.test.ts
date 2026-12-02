@@ -11,8 +11,7 @@ import {
  * MAE/MFE per closed position, for every module through `core.excursions list`. What these pin: the
  * verb is asked for the metrics read's own window, its positions arrive in the one shape
  * `ExcursionsCard.tsx` reads with their basis, a position core could not price stays counted and is
- * never a 0, and MEIC (minutes to price from the quote history) is refused with its reason rather
- * than read on a page load.
+ * never a 0, and MEIC is asked through the same verb (core answers it from its nightly store).
  */
 
 afterEach(() => {
@@ -47,11 +46,18 @@ describe("the excursions bridge", () => {
     expect(data.maeDistribution).toEqual({ median: -80, n: 1 });
   });
 
-  it("refuses MEIC with its reason, never an empty result", async () => {
+  it("asks for MEIC through the same verb and schema", async () => {
+    const asked: string[] = [];
+    setExcursionsCaller((module) => {
+      asked.push(module);
+      return { ok: true, data: { positions: [], maeDistribution: { median: null, n: 0 }, mfeDistribution: { median: null, n: 0 }, notPriced: {} }, error: null };
+    });
     const out = await readExcursions("meic", "/db/meic.db", null, null, 1_000);
-    expect(out.ok).toBe(false);
-    expect(out.data).toBeNull();
-    expect(out.error).toContain("quote history");
+    expect(out.ok).toBe(true);
+    expect(asked).toEqual(["meic"]);
+    expect(argvFor("meic", "/db/meic.db", null, null)).toEqual([
+      "-m", "cherrypick.core.excursions", "list", "--db", "/db/meic.db", "--schema", "meic_ic",
+    ]);
   });
 
   it("memoises per module, db and window", async () => {
