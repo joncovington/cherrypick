@@ -14,7 +14,7 @@ one row at a time, its own job (`research-queue-vendor` with `--lane vendor`, `r
 longer holds up a study. Within a lane every rule below holds as it did; a chain's `after` order
 holds across lanes. A run given no lane checks and takes every row, the one-lane queue it was.
 
-**Two local slots** (2026-12-01, the user's ask). The local lane runs `research_queue.local_slots`
+**Local slots.** The local lane runs `research_queue.local_slots`
 rows at once (2), one job per slot (`research-queue-local`, `research-queue-local-2`), so a day-long
 study no longer holds up a Builder run or a smoke. The pick and the row's start are one
 `BEGIN IMMEDIATE` transaction, so two jobs never start one row, and a row waits while another that
@@ -490,8 +490,11 @@ def slots(cfg: dict[str, Any] | None, lane: str | None) -> int:
 def output_wait(row: dict, running: list[dict]) -> str | None:
     """Why a row may not start beside the running ones, or None: two rows that write one file never
     run at once, so the second waits for the first."""
-    out = row.get("output")
-    other = next((r for r in running if out and r.get("output") == out and r.get("id") != row.get("id")), None)
+    def where(p: str | None) -> str | None:
+        return os.path.normcase(os.path.abspath(os.path.expanduser(p))) if p else None
+
+    out = where(row.get("output"))
+    other = next((r for r in running if out and where(r.get("output")) == out and r.get("id") != row.get("id")), None)
     return f"waits for {name(other)}, which writes the same output" if other else None
 
 
@@ -1081,9 +1084,12 @@ def cancel(task_id: int, path: Path | None = None) -> dict:
             return {"ok": False, "error": f"no task {task_id}"}
         if r["status"] != "queued":
             return {"ok": False, "error": f"task {task_id} is {r['status']}; only a queued task is cancelled"}
-        conn.execute(
-            "UPDATE tasks SET status = 'cancelled', finished_at = ? WHERE id = ?", (_now_iso(), task_id)
+        cur = conn.execute(
+            "UPDATE tasks SET status = 'cancelled', finished_at = ? WHERE id = ? AND status = 'queued'",
+            (_now_iso(), task_id),
         )
+        if cur.rowcount != 1:  # a local job started it between the read and here
+            return {"ok": False, "error": f"task {task_id} started just now; stop its process with `run.py stop`"}
     return {"ok": True, "id": task_id, "status": "cancelled"}
 
 
@@ -1102,11 +1108,14 @@ def recover(conn: sqlite3.Connection) -> list[int]:
     back = []
     for r in conn.execute("SELECT id, pid FROM tasks WHERE status = 'running'").fetchall():
         if not (r["pid"] and pid_alive(r["pid"])):
-            conn.execute(
-                "UPDATE tasks SET status = 'queued', pid = NULL, note = ? WHERE id = ?",
-                ("its process ended without a result (a restart?); queued again", r["id"]),
+            # Only the run this read saw: another job may have re-queued and started it since.
+            cur = conn.execute(
+                "UPDATE tasks SET status = 'queued', pid = NULL, note = ?"
+                " WHERE id = ? AND status = 'running' AND pid IS ?",
+                ("its process ended without a result (a restart?); queued again", r["id"], r["pid"]),
             )
-            back.append(r["id"])
+            if cur.rowcount == 1:
+                back.append(r["id"])
     return back
 
 
@@ -1121,8 +1130,10 @@ def mark_held(conn: sqlite3.Connection) -> list[tuple[dict, str]]:
         row = dict(r)
         why = after_reason(row, prereq_status(conn, row["after"], row["id"]))
         if why and why.startswith(HELD):
-            if not row["held_at"]:
-                conn.execute("UPDATE tasks SET held_at = ? WHERE id = ?", (_now_iso(), row["id"]))
+            # Conditional, so of two jobs ticking together only one notifies.
+            if not row["held_at"] and conn.execute(
+                "UPDATE tasks SET held_at = ? WHERE id = ? AND held_at IS NULL", (_now_iso(), row["id"])
+            ).rowcount == 1:
                 out.append((row, why))
         elif row["held_at"]:
             conn.execute("UPDATE tasks SET held_at = NULL, nudged_at = NULL WHERE id = ?", (row["id"],))
@@ -1196,13 +1207,17 @@ def cancel_lapsed(conn: sqlite3.Connection, licence: Callable[[], dict | None]) 
     if not vendorlicence.ended(lic):
         return []
     note = f"cancelled: the vendor licence ended on {lic.get('terminated_on')}; no new vendor data is fetched"
+    done = []
     with conn:
         for r in rows:
-            conn.execute(
-                "UPDATE tasks SET status = 'cancelled', finished_at = ?, note = ? WHERE id = ?",
+            # Still queued: a row the vendor job started since this read is left to run.
+            cur = conn.execute(
+                "UPDATE tasks SET status = 'cancelled', finished_at = ?, note = ? WHERE id = ? AND status = 'queued'",
                 (_now_iso(), note, r["id"]),
             )
-    return rows
+            if cur.rowcount == 1:
+                done.append(r)
+    return done
 
 
 def run_next(
@@ -1255,8 +1270,12 @@ def run_next(
             conn.commit()
         with conn:
             # Taken before the pick and held until the row is marked running: a lane with two slots
-            # has two jobs, and neither may pick the row the other is starting.
-            conn.execute("BEGIN IMMEDIATE")
+            # has two jobs, and neither may pick the row the other is starting. One that waits out
+            # the timeout tries again next tick.
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+            except sqlite3.OperationalError as exc:
+                return {"ok": True, "ran": None, "why": f"the queue is busy ({exc}); next tick", "recovered": recovered}
             running = [
                 dict(r) for r in conn.execute("SELECT id, study, step, kind, output FROM tasks WHERE status = 'running'")
             ]

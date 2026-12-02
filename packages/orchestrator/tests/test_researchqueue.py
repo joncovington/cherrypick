@@ -871,6 +871,49 @@ def test_the_pick_holds_the_queue_locked_until_its_row_is_running(files, tmp_pat
     assert out["ran"] == 1 and seen == ["database is locked"]
 
 
+def test_recover_leaves_a_row_another_job_restarted_since_it_read(files, tmp_path, monkeypatch):
+    """Two local jobs tick after a restart and both see row 1 orphaned: one re-queues and starts it,
+    and the other's stale re-queue must not undo that (it would start the row a second time)."""
+    db = _lane_db(files, tmp_path, monkeypatch)
+    with rq.connect(db) as conn:
+        conn.execute("UPDATE tasks SET status = 'running', pid = 111 WHERE id = 1")
+
+    def dead_and_restarted_meanwhile(pid):
+        with rq.connect(db) as other:  # the other job: re-queued it, picked it, started it as pid 222
+            other.execute("UPDATE tasks SET pid = 222 WHERE id = 1")
+        return False
+
+    monkeypatch.setattr(rq, "pid_alive", dead_and_restarted_meanwhile)
+    conn = rq.connect(db)
+    with conn:
+        assert rq.recover(conn) == []
+    conn.close()
+    row = next(r for r in rq.rows(db) if r["id"] == 1)
+    assert row["status"] == "running" and row["pid"] == 222
+
+
+def test_a_job_that_cannot_take_the_lock_waits_for_the_next_tick(files, tmp_path, monkeypatch):
+    import sqlite3
+
+    db = _lane_db(files, tmp_path, monkeypatch)
+    holder = sqlite3.connect(db)
+    holder.execute("BEGIN IMMEDIATE")  # the other slot's job, mid-pick
+    try:
+        monkeypatch.setattr(rq.sqlite3, "connect", lambda *a, **k: sqlite3.Connection(*a, **{**k, "timeout": 0}))
+        out, spawned = _lane_run(db, "local")
+    finally:
+        holder.rollback()
+        holder.close()
+    assert out["ran"] is None and "the queue is busy" in out["why"] and spawned == []
+
+
+def test_one_output_spelt_two_ways_is_still_one_output(tmp_path):
+    p = tmp_path / "out.json"
+    running = [{"id": 1, "study": "a", "step": "study", "output": str(p)}]
+    assert rq.output_wait({"id": 2, "output": str(p).upper()}, running) == "waits for a/study, which writes the same output"
+    assert rq.output_wait({"id": 2, "output": str(tmp_path / "x" / ".." / "out.json")}, running) is not None
+
+
 def test_two_rows_that_write_one_output_never_run_at_once(files, tmp_path, monkeypatch):
     db = _lane_db(files, tmp_path, monkeypatch)
     with rq.connect(db) as conn:

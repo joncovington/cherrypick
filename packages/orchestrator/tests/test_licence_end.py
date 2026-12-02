@@ -96,6 +96,21 @@ def test_queued_fetches_are_cancelled_once_with_why_and_a_failed_read_cancels_no
     assert row["status"] == "cancelled" and "licence ended on 2026-12-01" in row["note"]
 
 
+def test_a_fetch_the_vendor_job_starts_while_the_licence_is_read_is_left_running(queue):
+    db, req = queue
+    rq.add("item90", "fetch-chain-paths", {"requests": str(req)}, path=db, licence=lambda: ACTIVE)
+
+    def ended_and_started_meanwhile():
+        with rq.connect(db) as other:  # the vendor job, starting the row after this read
+            other.execute("UPDATE tasks SET status = 'running', pid = 4242")
+        return ENDED
+
+    conn = rq.connect(db)
+    assert rq.cancel_lapsed(conn, ended_and_started_meanwhile) == []
+    conn.close()
+    assert rq.rows(db)[0]["status"] == "running"
+
+
 SPEC = {
     "module": "weeklyput",
     "schema": "weeklyput_put",
