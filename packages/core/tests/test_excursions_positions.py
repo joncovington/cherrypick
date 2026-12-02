@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from contextlib import contextmanager
 
 from test_excursions import _earnings
 from test_excursions_quote_history import MEIC_QUOTES, _history, _meic
@@ -81,6 +82,28 @@ def test_a_session_is_read_once_for_every_condor_in_it(tmp_path, monkeypatch):
     assert len(calls) == 1
 
 
+def test_sessions_handed_over_out_of_order_are_each_read_once(tmp_path, monkeypatch):
+    conn = _meic(tmp_path)
+    days = ["2026-10-16", "2026-10-19", "2026-10-15", "2026-10-20", "2026-10-16"]
+    for i, day in enumerate(days):
+        conn.execute(
+            "INSERT INTO ic_trades SELECT ?, ?, symbol, entry_time, exit_time, wing_width, put_strike, "
+            "call_strike, put_credit, call_credit, quantity, dollar_multiplier, pnl FROM ic_trades WHERE "
+            "ic_order_id = 'M'",
+            (f"M{i}", day),
+        )
+        conn.execute(
+            "INSERT INTO ic_spread_legs SELECT ?, side, exit_time, pnl FROM ic_spread_legs "
+            "WHERE ic_order_id = 'M'",
+            (f"M{i}",),
+        )
+    calls = []
+    monkeypatch.setattr(quotehistory, "session", lambda symbol, day, **kw: calls.append(day) or [])
+    recs = [{"position_id": f"M{i}", "arm": "a", "session": day} for i, day in enumerate(days)]
+    excursions.positions(conn, "meic_ic", recs)
+    assert sorted(calls) == ["2026-10-15", "2026-10-16", "2026-10-19", "2026-10-20"]
+
+
 def test_list_refuses_an_unknown_schema_and_an_unreadable_db(tmp_path):
     unknown = cli.cmd_list(_ns(db=str(tmp_path / "x.db"), schema="nope"))
     assert unknown == {"ok": False, "error": "unknown schema 'nope'"}
@@ -89,14 +112,15 @@ def test_list_refuses_an_unknown_schema_and_an_unreadable_db(tmp_path):
 
 
 def test_list_reads_the_window_metrics_reads_and_answers_in_json(tmp_path, capsys, monkeypatch):
-    _earnings(tmp_path).close()
+    conn = _earnings(tmp_path)
     asked = []
 
+    @contextmanager
     def window(db, schema, start, end, era):
         asked.append((schema, start, end, era))
-        return [{"position_id": "E", "arm": "a"}], None
+        yield conn, [{"position_id": "E", "arm": "a"}]
 
-    monkeypatch.setattr(ledgers, "read_window", window)
+    monkeypatch.setattr(ledgers, "open_window", window)
     db = str(tmp_path / "earnings.db")
     rc = cli.main(["list", "--db", db, "--schema", "earnings", "--start", "2026-08-21"])
     doc = json.loads(capsys.readouterr().out)

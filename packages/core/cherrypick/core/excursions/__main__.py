@@ -8,7 +8,7 @@ Commands:
 keeps no marks for is ok with `recorded: false` and the reason: that is an answer, not a failure.
 
 `list` is {"ok": true, "schema": ..., **positions(...)}: every closed record over the window, read as
-`core.metrics` reads them (`ledgers.read_window`), so each position pairs with its net. An unknown
+`core.metrics` reads them (`ledgers.open_window`), so each position pairs with its net. An unknown
 schema or an unreadable db is {"ok": false, "error": ...}, never a traceback.
 """
 
@@ -37,17 +37,11 @@ def cmd_read(args) -> dict:
 
 
 def cmd_list(args) -> dict:
-    records, why = ledgers.read_window(args.db, args.schema, args.start, args.end, args.era)
-    if records is None:
-        return {"ok": False, "error": why}
     try:
-        conn = ledgers.connect_ro(args.db)
-        try:
+        with ledgers.open_window(args.db, args.schema, args.start, args.end, args.era) as (conn, records):
             out = positions(conn, args.schema, records)
-        finally:
-            conn.close()
-    except sqlite3.Error as exc:
-        return {"ok": False, "error": f"cannot read {args.db!r}: {exc}"}
+    except ledgers.WindowRefused as refused:
+        return {"ok": False, "error": str(refused)}
     return {"ok": True, "schema": args.schema, **out}
 
 

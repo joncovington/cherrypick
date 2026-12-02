@@ -156,6 +156,7 @@ out. Its records are OPEN_READERS' records; the 0DTE schemas answer empty.
 from __future__ import annotations
 
 import sqlite3
+from contextlib import contextmanager
 from datetime import date, datetime
 
 from cherrypick.core import db as core_db
@@ -1545,29 +1546,49 @@ def canonical_schema(schema: str | None) -> str | None:
     return SCHEMA_ALIASES.get(schema, schema) if schema is not None else None
 
 
+class WindowRefused(Exception):
+    """A windowed read that cannot be answered: an unknown schema, an era the schema cannot scope, or
+    a ledger that cannot be read. Its text is the refusal a CLI hands back."""
+
+
+@contextmanager
+def open_window(db, schema: str, start: str | None = None, end: str | None = None, era: str | None = None):
+    """One ledger's closed records over a window, with the connection they came from kept open for
+    the caller's own reads beside them: `with open_window(...) as (conn, records)`. The one read the
+    metrics, analysis and excursions CLIs share, so a position's excursion, its net and its analysis
+    are the same trade. `era` keeps only records stamped with it (a schema in `ERA_SCHEMAS`; any other
+    is refused rather than silently unfiltered); `ALL`, or none, applies no era filter. A failed read,
+    the caller's included, is `WindowRefused`, never a traceback."""
+    reader = READERS.get(canonical_schema(schema))
+    if reader is None:
+        raise WindowRefused(f"unknown schema {schema!r}")
+    scoped = bool(era) and era != "ALL"
+    if scoped and canonical_schema(schema) not in ERA_SCHEMAS:
+        raise WindowRefused(f"schema {schema!r} records carry no era; --era cannot scope it")
+    try:
+        conn = connect_ro(db)
+    except sqlite3.OperationalError as exc:
+        raise WindowRefused(f"cannot read {str(db)!r}: {exc}") from exc
+    try:
+        records = reader(conn, start, end)
+        if scoped:
+            records = [r for r in records if r.get("era") == era]
+        yield conn, records
+    except sqlite3.OperationalError as exc:
+        raise WindowRefused(f"cannot read {str(db)!r}: {exc}") from exc
+    finally:
+        conn.close()
+
+
 def read_window(
     db, schema: str, start: str | None = None, end: str | None = None, era: str | None = None
 ) -> tuple[list[dict] | None, str | None]:
-    """`(records, None)` for one ledger's closed records over a window, or `(None, why)`. The one read
-    the metrics and excursions CLIs share, so a position's excursion and its net are the same trade.
-    `era` keeps only records stamped with it (a schema in `ERA_SCHEMAS`; any other is refused rather
-    than silently unfiltered); `ALL`, or none, applies no era filter."""
-    reader = READERS.get(canonical_schema(schema))
-    if reader is None:
-        return None, f"unknown schema {schema!r}"
+    """`(records, None)` from `open_window`, or `(None, why)`, for a caller that needs only them."""
     try:
-        conn = connect_ro(db)
-        try:
-            records = reader(conn, start, end)
-        finally:
-            conn.close()
-    except sqlite3.OperationalError as exc:
-        return None, f"cannot read {str(db)!r}: {exc}"
-    if era and era != "ALL":
-        if canonical_schema(schema) not in ERA_SCHEMAS:
-            return None, f"schema {schema!r} records carry no era; --era cannot scope it"
-        records = [r for r in records if r.get("era") == era]
-    return records, None
+        with open_window(db, schema, start, end, era) as (_conn, records):
+            return records, None
+    except WindowRefused as refused:
+        return None, str(refused)
 
 
 # --------------------------------------------------------------------------- concentration

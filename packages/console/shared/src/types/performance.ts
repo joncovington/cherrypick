@@ -155,7 +155,7 @@ export interface ExcursionPosition {
   /** The best point from entry to close, at least 0. */
   mfe: number;
   /** Usable marks between entry and close. */
-  n: number | null;
+  n: number;
   /** The basis the module's marks are in (`gross_as_recorded`, `gross_at_mid`, ...). */
   basis: string;
 }
@@ -204,8 +204,8 @@ export interface ModulePerformanceResult {
    * surfaces (`readers/meic.ts`, ...). Empty when the ledger has none recorded, not unavailable --
    * a module with a clean history is a real state. */
   breaks: MeasurementBreak[];
-  /** MAE/MFE per closed position -- `services/excursionsBridge.ts`. `ok: false` for a module with
-   * no Python excursions support (meic/flies/bwb), never a fabricated empty result. */
+  /** MAE/MFE per closed position -- `services/excursionsBridge.ts`. `ok: false` where it is not read
+   * (MEIC) or core refused, never a fabricated empty result. */
   excursions: ExcursionsResult;
   /** Each excursion's net from this ledger (#996 part 3); absent where there are no excursions. */
   maeNet?: MaeNetResult;

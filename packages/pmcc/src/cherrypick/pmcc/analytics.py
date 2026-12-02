@@ -116,11 +116,6 @@ def exposure(conn) -> dict:
     return db._store.assignment_exposure(conn)
 
 
-# A long bought further out than this is a held-long position's (~1 year), never control's ~21 DTE:
-# the ledger's own shape decides which excursion path a position takes, so no config is needed here.
-_HELD_LONG_DTE = 120
-
-
 # How good the day's mark substrate is (marks, refusal share, per-refusal counts) -- the ledger
 # store's reader, which calendars, pmcc and curve had each copied over their own prefix.
 mark_coverage = db._store.mark_coverage

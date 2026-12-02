@@ -292,9 +292,15 @@ describe("readModulePerformance", () => {
   });
 
   it("reports excursions as unavailable for a module they are not read for, not a crash", async () => {
-    setExcursionsCaller(() => ({ ok: false, data: null, error: "excursions unavailable" }));
+    let spawned = 0;
+    setExcursionsCaller(() => {
+      spawned += 1;
+      return { ok: false, data: null, error: "n/a" };
+    });
     setMetricsCaller(() => ({ ok: true, metrics: { schema: "meic_ic", n_records: 0, groups: {} }, error: null }));
     const out = await readModulePerformance(fakeConfig(null), "meic", "ALL");
-    expect(out.excursions).toEqual({ ok: false, data: null, error: "excursions unavailable" });
+    expect(out.excursions.ok).toBe(false);
+    expect(out.excursions.error).toContain("quote history");
+    expect(spawned).toBe(0);
   });
 });

@@ -46,6 +46,7 @@ trade that only ever lost has a best of 0 at entry. Pure reads, no clock, no net
 
 from __future__ import annotations
 
+import statistics
 from collections import Counter
 from datetime import datetime
 from functools import lru_cache
@@ -574,21 +575,22 @@ def positions(conn, schema: str, records, *, history_db=None) -> dict:
     """Every record's excursion, for a module's MAE/MFE read: {"positions": [{id, tag, symbol, mae,
     mfe, n, basis}], "mae_distribution", "mfe_distribution": {median, n}, "not_priced": {reason: n}}.
 
-    `records` are the ledger's own closed records (`ledgers.read_window`), so each position here is a
+    `records` are the ledger's own closed records (`ledgers.open_window`), so each position here is a
     trade the metrics read nets, under the same id and arm. MAE is the worst point clamped to at most
     0 and MFE the best clamped to at least 0, the entry and the close included; `n` counts the usable
     marks between them. A position with no path, or none of whose marks was usable, is counted under
-    its reason in `not_priced`, never given a 0. Each session's quotes are read once per call."""
-    load = lru_cache(maxsize=8)(_session_loader(history_db))
+    its reason in `not_priced`, never given a 0. Positions are read in session order, so each
+    session's quotes are read once, whatever order the ledger hands them over in."""
+    load = lru_cache(maxsize=2)(_session_loader(history_db))
     rows: list[dict] = []
     not_priced: Counter = Counter()
     seen: set[str] = set()
-    for r in records:
-        pid = r.get("position_id")
-        if pid is None or str(pid) in seen:
+    for r in sorted(records, key=lambda r: (str(r.get("session") or ""), str(r.get("symbol") or ""))):
+        if r.get("position_id") is None or str(r["position_id"]) in seen:
             continue
-        seen.add(str(pid))
-        x = excursion(conn, schema, str(pid), history_db=history_db, load=load)
+        pid = str(r["position_id"])
+        seen.add(pid)
+        x = excursion(conn, schema, pid, load=load)
         if not x.get("recorded"):
             not_priced[x.get("reason") or "not recorded"] += 1
             continue
@@ -598,7 +600,7 @@ def positions(conn, schema: str, records, *, history_db=None) -> dict:
             continue
         rows.append(
             {
-                "id": str(pid),
+                "id": pid,
                 "tag": r.get("arm") or "",
                 "symbol": r.get("symbol") or "",
                 "mae": min(x["worst"]["pnl"], 0.0),
@@ -609,12 +611,8 @@ def positions(conn, schema: str, records, *, history_db=None) -> dict:
         )
 
     def distribution(key: str) -> dict:
-        values = sorted(row[key] for row in rows)
-        if not values:
-            return {"median": None, "n": 0}
-        mid = len(values) // 2
-        median = values[mid] if len(values) % 2 else (values[mid - 1] + values[mid]) / 2
-        return {"median": round(median, 2), "n": len(values)}
+        values = [row[key] for row in rows]
+        return {"median": round(statistics.median(values), 2) if values else None, "n": len(values)}
 
     return {
         "positions": rows,

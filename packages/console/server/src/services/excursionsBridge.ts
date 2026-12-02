@@ -47,7 +47,7 @@ export function normalize(json: Record<string, unknown>): ExcursionsData {
       symbol: typeof r["symbol"] === "string" ? r["symbol"] : "",
       mae: r["mae"] as number,
       mfe: r["mfe"] as number,
-      n: typeof r["n"] === "number" ? r["n"] : null,
+      n: typeof r["n"] === "number" ? r["n"] : 0,
       basis: typeof r["basis"] === "string" ? r["basis"] : "",
     }));
   const raw = json["not_priced"];
@@ -72,8 +72,6 @@ export function argvFor(module: PerformanceModuleId, dbPath: string, start: stri
 }
 
 async function spawnCaller(module: PerformanceModuleId, dbPath: string, start: string | null, era: string | null): Promise<ExcursionsResult> {
-  const why = NOT_READ[module];
-  if (why !== undefined) return { ok: false, data: null, error: why };
   const res = await spawnModuleCliAsync(argvFor(module, dbPath, start, era), UNAVAILABLE);
   if (!res.ok || res.json === null) return { ok: false, data: null, error: res.error };
   if (res.json["ok"] !== true) {
@@ -108,6 +106,8 @@ export function readExcursions(
   era: string | null = null,
   now = Date.now(),
 ): Promise<ExcursionsResult> {
+  const why = NOT_READ[module];
+  if (why !== undefined) return Promise.resolve({ ok: false, data: null, error: why });
   return cache.get(`${module}|${dbPath}|${start ?? ""}|${era ?? ""}`, TTL_MS, now, () => caller(module, dbPath, start, era));
 }
 

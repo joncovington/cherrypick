@@ -196,7 +196,7 @@ def cmd_trades(args) -> dict:
 
 
 def cmd_mae_net(args) -> dict:
-    """Each position's MAE (from its module's own `excursions` verb, on stdin as {positions: [{id, tag,
+    """Each position's MAE (from `core.excursions list`, on stdin as {positions: [{id, tag,
     mae}]}) beside its net from this ledger, joined on the position id (#996). A position with no
     trade of that id is counted in `unmatched`, never dropped quietly or given a net. Quartiles
     overall and per tag (`mae_quartiles`)."""

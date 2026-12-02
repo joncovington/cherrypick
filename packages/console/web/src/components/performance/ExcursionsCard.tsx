@@ -93,7 +93,7 @@ export function ExcursionsCard({ excursions }: { excursions: ExcursionsResult })
         </text>
         {positions.map((p) => (
           <circle key={p.id} cx={X(p.mae)} cy={Y(p.mfe)} r={3.5} fill={colorOf(p.tag)} opacity={0.75}>
-            <title>{`${p.tag} · ${p.symbol} — MAE ${fmtMoney(p.mae)}, MFE ${fmtMoney(p.mfe)}${p.n !== null ? ` (n=${p.n} marks)` : ""}, ${p.basis}`}</title>
+            <title>{`${p.tag} · ${p.symbol} — MAE ${fmtMoney(p.mae)}, MFE ${fmtMoney(p.mfe)} (n=${String(p.n)} marks), ${p.basis}`}</title>
           </circle>
         ))}
       </svg>
