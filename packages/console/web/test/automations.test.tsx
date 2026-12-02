@@ -13,7 +13,7 @@ vi.mock("../src/lib/prefs", () => ({
 }));
 
 const { AutomationsToday, AutomationsPositions, AutomationsPerformancePage, AutomationsCosts, AutomationsHelp } = await import("../src/pages/Automations/AutomationsPages");
-const { closedModel, dailyCurve, gateWords, openModel, shapeWords, todayCounts } = await import("../src/pages/Automations/automationsModels");
+const { closedModel, dailyCurve, openModel, shapeWords } = await import("../src/pages/Automations/automationsModels");
 const { AUTOMATIONS_SLIDES } = await import("../src/lightbox/navGroups");
 const { isModuleVisible } = await import("../src/lib/visibility");
 
@@ -149,15 +149,6 @@ describe("automations' tabs", () => {
     expect(html(<AutomationsToday data={{ ...payload(), dbPresent: false }} loading={false} />)).toContain("has not run on this machine");
   });
 
-  it("show each arm due today and the gate that blocked it, with the value it read", () => {
-    const out = html(<AutomationsToday data={payload()} loading={false} />);
-    expect(out).toContain("alpha");
-    expect(out).toContain("gate:gex_ratio read gex_ratio = 1.8");
-    expect(out).toContain("gate:sd_change read sd_change = 0.31");
-    expect(out).toContain(ARM);
-    expect(out).toContain("open structures");
-  });
-
   it("draw an open structure with every leg in the order chain, sold and bought", () => {
     const out = html(<AutomationsPositions data={payload()} />);
     expect(out).toContain("pos-chain");
@@ -200,15 +191,6 @@ describe("automations' tabs", () => {
 });
 
 describe("automations' models", () => {
-  it("words the blocking gate, and falls back to the refusal alone", () => {
-    expect(gateWords(payload().today[1]!)).toBe("gate:gex_ratio read gex_ratio = 1.8");
-    expect(gateWords(row({ refusal: "no_tick_in_window" }))).toBe("no_tick_in_window");
-  });
-
-  it("counts entered, pending and missed", () => {
-    expect(todayCounts(payload().today)).toEqual({ entered: 1, pending: 1, missed: 1 });
-  });
-
   it("describes a shape from its legs alone", () => {
     expect(shapeWords(CONDOR)).toBe("4 legs · 2 sold, 2 bought · C/P");
     expect(shapeWords([])).toBe("legs not recorded");

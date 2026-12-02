@@ -52,6 +52,7 @@ import type {
   Scorecard,
   SessionsAhead,
   AutomationsEntries,
+  AutomationsDay,
   ChangesModule,
   ModuleChanges,
   AutomationsGroupsRead,
@@ -1774,6 +1775,17 @@ export function useGroupUnits() {
 }
 
 /** Every automation's entry funnel from the session register (the automations package's). */
+/** One automations session as it happened; `date` null is today, or the latest the ledger holds. */
+export function useAutomationsDay(date: string | null) {
+  return useQuery<AutomationsDay>({
+    queryKey: ["automations-day", date],
+    queryFn: () => getJson<AutomationsDay>(date === null ? "/api/automations/day" : `/api/automations/day?date=${encodeURIComponent(date)}`),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    placeholderData: (prev) => prev,
+  });
+}
+
 export function useAutomationsEntries() {
   return useQuery<AutomationsEntries>({
     queryKey: ["automations-entries"],

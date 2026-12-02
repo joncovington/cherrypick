@@ -16,10 +16,11 @@ import { MeasurementBreaks } from "../../components/MeasurementBreaks";
 import { ListViewContext, ViewSwitch, useViewChoice } from "../../components/ViewSwitch";
 import { StatusLine } from "../../components/summary/ModuleSummary";
 import { GuideLink } from "../../components/GuideLink";
-import { useAutomationGroups, useAutomationsHistory, useGroupUnits } from "../../lib/api";
+import { useAutomationsHistory, useGroupUnits } from "../../lib/api";
 import { fmtCash, fmtMoney, fmtNum } from "../../lib/format";
 import { TradeCard, TradeCards } from "../Live/TradeCard";
-import { automationHref, closedModel, dailyCurve, gateWords, openModel, shapeWords, todayCounts } from "./automationsModels";
+import { automationHref, closedModel, dailyCurve, openModel, shapeWords } from "./automationsModels";
+import { AutomationsDayView } from "./AutomationsDay";
 import { ByToggle, groupHref, groupRows, useBy, type By } from "./GroupUnit";
 
 /**
@@ -100,100 +101,13 @@ export function OpenTable({ positions, loading }: { positions: AutomationsPositi
   );
 }
 
-const VERDICT_WORDS: Record<string, string> = { passed: "passed", failed: "failed", no_verdict: "no verdict" };
-const VERDICT_CHIP: Record<string, string> = { passed: "chip chip-ok", failed: "chip chip-warn", no_verdict: "chip" };
-
-/** Each automation group: on or off, and its automations with their research verdicts. */
-export function GroupsCard({ result, loading }: { result: AutomationGroupsResult | undefined; loading: boolean }) {
-  const rows = (result?.groups ?? []).flatMap((g) => g.automations.map((a) => ({ group: g, a })));
-  return (
-    <DataCard
-      title="automation groups"
-      className="lv-12"
-      headers={["group", "group switch", "automation", "on", "research verdict"]}
-      loading={loading}
-      rowCount={rows.length}
-      empty={result?.error ?? "no automation belongs to a group"}
-      help={oneNote(
-        "Automation groups",
-        "Group switch",
-        "A group is a set of like automations switched as one, in the groups block of automations.json. A group that is off enters nothing; what its automations hold is still managed and settled. The verdict is the research register's on that automation (the default group is item 75), a label, not a result read from a file.",
-      )}
-    >
-      {rows.map(({ group, a }) => (
-        <tr key={`${group.name}-${a.name}`}>
-          <td>{group.name}</td>
-          <td>
-            <span className={group.enabled ? "chip chip-ok" : "chip chip-warn"}>{group.enabled ? "on" : "off"}</span>
-          </td>
-          <td>
-            <Link to={automationHref(a.name)}>{a.name}</Link>
-          </td>
-          <td className="muted">{a.enabled ? "on" : "off"}</td>
-          <td>
-            {a.verdict === null ? "—" : <span className={VERDICT_CHIP[a.verdict] ?? "chip"}>{VERDICT_WORDS[a.verdict] ?? a.verdict}</span>}
-          </td>
-        </tr>
-      ))}
-    </DataCard>
-  );
-}
-
-export function AutomationsToday({ data, loading }: { data: AutomationsPayload | undefined; loading: boolean }) {
-  const groups = useAutomationGroups();
+/** Today: one session as it happened (`AutomationsDayView`, the module's `cli day`). */
+export function AutomationsToday({ data }: { data: AutomationsPayload | undefined; loading?: boolean }) {
   if (data !== undefined && !data.dbPresent) return absentCard();
-  const today = data?.today ?? [];
-  const positions = data?.positions ?? [];
-  const counts = todayCounts(today);
-  const open = positions.filter((p) => p.status === "open");
   return (
     <div className="pf-layout">
       <StatusLine module="automations" mode="paper" />
-      <Section concept="stand" tag="the day" question="How did each arm that was due today do?">
-        <FliesTile title="arms on file" value={data === undefined ? null : String(data.arms.length)} tone="dim" foot={data?.session ? `session ${data.session}` : "no session yet"} />
-        <FliesTile title="entered" value={data === undefined ? null : String(counts.entered)} tone="dim" foot="arms that took a position today" />
-        <FliesTile title="pending" value={data === undefined ? null : String(counts.pending)} tone="dim" foot="window not over: a gate may still open" />
-        <FliesTile title="missed" value={data === undefined ? null : String(counts.missed)} tone={counts.missed > 0 ? "neg" : "dim"} foot="the window closed unentered; nothing fills later" />
-        <FliesTile title="open structures" value={String(open.length)} tone="dim" foot="held to the posted close or to the arm's exit" to="/automations/positions" toLabel="positions" />
-      </Section>
-      <Section concept="add" tag="today's register" question="Which gate blocked each arm that did not enter?">
-        <DataCard
-          title={data?.session ? `arms due ${data.session}` : "arms due today"}
-          className="lv-12"
-          headers={["arm", "name", "outcome", "blocked by", "ticks"]}
-          loading={loading}
-          rowCount={today.length}
-          numFrom={4}
-          empty="no arm was due this session"
-          help={oneNote(
-            "Today's register",
-            "Blocked by",
-            "The engine's first failing check on the arm's last tick, with the value that check read, from the session register and the decision journal. Pending means the entry window is not over, so the same gate may give way on a later tick. Missed means the window closed with no entry. Ticks is how many times the journal recorded that refusal today.",
-          )}
-        >
-          {today.map((r) => (
-            <tr key={`${r.arm}-${r.symbol}`}>
-              <td>
-                <Link to={automationHref(r.arm)}>{r.arm}</Link>
-              </td>
-              <td>{r.symbol}</td>
-              <td>
-                <span className={OUTCOME_CHIP[r.outcome] ?? "chip"}>{r.outcome}</span>
-              </td>
-              <td className="muted" style={{ textAlign: "left" }}>
-                {r.outcome === "entered" ? "entered" : r.refusal === null ? "no tick yet" : gateWords(r)}
-              </td>
-              <td>{r.gate?.occurrences ?? "—"}</td>
-            </tr>
-          ))}
-        </DataCard>
-      </Section>
-      <Section concept="stand" tag="the book" question="What is held, and what is it worth now?">
-        <OpenTable positions={positions} loading={loading} />
-      </Section>
-      <Section concept="stand" tag="the groups" question="Which groups are switched on, and what did research find for each automation?">
-        <GroupsCard result={groups.data} loading={groups.isLoading} />
-      </Section>
+      <AutomationsDayView />
     </div>
   );
 }

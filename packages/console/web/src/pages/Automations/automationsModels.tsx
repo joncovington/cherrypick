@@ -52,25 +52,6 @@ export function shapeWords(legs: readonly AutomationsLeg[]): string {
   return `${String(legs.length)} legs · ${String(sold)} sold, ${String(legs.length - sold)} bought · ${rights}`;
 }
 
-/** The blocking gate in a line: the reason, then the check and the value it read. */
-export function gateWords(r: AutomationsEntryRow): string {
-  const g = r.gate;
-  if (g === null) return r.refusal ?? "—";
-  const read = g.value === null ? "" : ` read ${g.check ?? "value"} = ${g.value}`;
-  return `${g.reason}${read}`;
-}
-
-export interface TodayCounts {
-  entered: number;
-  pending: number;
-  missed: number;
-}
-
-export function todayCounts(rows: readonly AutomationsEntryRow[]): TodayCounts {
-  const n = (o: string) => rows.filter((r) => r.outcome === o).length;
-  return { entered: n("entered"), pending: n("pending"), missed: n("missed") };
-}
-
 /** A line's curve with one point a session (the running net after the last trade that ended that day):
  *  a chart's time axis takes one value a day. */
 export function dailyCurve(line: AutomationsLine): Array<{ x: string; y: number }> {

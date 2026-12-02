@@ -50,7 +50,7 @@ export const TESTED_STATUS: Readonly<Record<string, TestedStatus>> = {
   },
   automations: {
     words:
-      "The arms are a third-party portfolio's rules, read over all history in one pass (item 75). Paper reads them forward, and a few weeks of paper is a forward read, not a verdict.",
+      "Each automation trades its own rules in its own book at real quotes. Several come from a third-party portfolio's rules, backtested over all history in one pass. A few weeks of paper is a forward read, not a verdict.",
     source: "packages/automations/CLAUDE.md",
   },
   contango: {

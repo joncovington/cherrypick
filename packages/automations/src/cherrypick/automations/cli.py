@@ -17,6 +17,10 @@
                many reached each step of the decision and the causes of the ones that stopped there.
                With --name, one automation's, the run's beside it (--run-reasons: a Builder run's
                summary reasons as JSON) and its latest register rows
+    day        one session as it happened (--date, default today or the latest): each automation's
+               decision in words and its positions, the money per automation and for the book, the
+               estimated settlement of a position past its expiry's close that has not settled, and the
+               next session (`day.read`). The console's today page
     replay     run a replay record file again and say where the decisions differ
     ahead      one automation's next sessions (--name): what its weekdays, event skips and event exits
                do there, its filter gates in words, and its record on each kind of day (`core.ahead`)
@@ -288,6 +292,34 @@ def cmd_conditions(args) -> int:
     return _print({"ok": True, **doc})
 
 
+def cmd_day(args) -> int:
+    """One session as it happened (`day.read`): each automation's decision and positions, the book's
+    money, the settling estimates and the next session. The ledger read-only; no ledger is an empty day."""
+    from datetime import date
+
+    from cherrypick.core.clock import minute_of_day, now_et
+
+    from . import day as day_mod
+    from . import db
+
+    if args.date:
+        try:
+            date.fromisoformat(args.date)
+        except ValueError:
+            return _print({"ok": False, "error": f"--date {args.date!r} is not YYYY-MM-DD"})
+    arms = config_mod.load_arms(config_mod.load_config(args.config))
+    if not Path(db.resolve_path(args.db)).exists():
+        return _print({"ok": True, "absent": True, "session": args.date, "sessions": [], "cards": []})
+    now = now_et()
+    conn = db.connect_ro(args.db)
+    try:
+        return _print(
+            day_mod.read(arms, conn, session=args.date, today=now.date(), now_minute=minute_of_day(now))
+        )
+    finally:
+        conn.close()
+
+
 def cmd_replay(args) -> int:
     from . import events, record
 
@@ -501,6 +533,9 @@ def main(argv=None) -> int:
     p.add_argument("--name")
     p.add_argument("--run-reasons", dest="run_reasons")
     p.set_defaults(fn=cmd_entries)
+    p = sub.add_parser("day")
+    p.add_argument("--date", help="YYYY-MM-DD; default today, or the latest session the ledger holds")
+    p.set_defaults(fn=cmd_day)
     p = sub.add_parser("replay")
     p.add_argument("file")
     p.set_defaults(fn=cmd_replay)
