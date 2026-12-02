@@ -50,10 +50,13 @@ def test_config_state_and_logs_are_the_test_s(isolated_state):
 
 
 def test_every_import_time_path_is_moved_for_each_test():
-    # A module constant built from STATE_DIR or LOGS_DIR at import keeps the real folder however the
-    # fixture moves config's, so each must be in conftest's list, which moves it too.
+    # A module constant built from STATE_DIR or LOGS_DIR (or config's state_file / log_file) at import
+    # keeps the real folder however the fixture moves config's, so each must be in conftest's list,
+    # which moves it too. Unindented assignments only: inside a function the path is resolved late.
     built = re.compile(
-        r"^(_?[A-Z][A-Z0-9_]*)\s*(?::[^=]+)?=\s*(?:cfgmod|config)\.(?:STATE_DIR|LOGS_DIR)\b", re.M
+        r"^(_?[A-Z][A-Z0-9_]*)\s*(?::[^=]+)?=\s*(?:(?:cfgmod|config)\.)?"
+        r"(?:STATE_DIR\b|LOGS_DIR\b|state_file\(|log_file\()",
+        re.M,
     )
     found = set()
     for path in _SRC.rglob("*.py"):
