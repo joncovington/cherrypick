@@ -18,6 +18,7 @@ python run.py status        # today's arms and windows, open positions, today's 
 python run.py positions     # every position, the money laid out to add up
 python run.py decisions --date 2026-11-16    # the gate that blocked each refused arm
 python run.py summary       # per arm and combined: trades, net, drawdown
+python run.py day --date 2026-12-01   # one session as it happened: decisions, money, settling estimates
 python run.py replay ~/.cherrypick/data/automations/replay/2026-11-16.jsonl
 
 python -m cherrypick.automations.paper_loop --once      # what the orchestrator ticks

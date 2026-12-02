@@ -52,6 +52,7 @@ import type {
   Scorecard,
   SessionsAhead,
   AutomationsEntries,
+  AutomationsDay,
   ChangesModule,
   ModuleChanges,
   AutomationsGroupsRead,
@@ -1770,6 +1771,17 @@ export function useGroupUnits() {
     queryFn: () => getJson<AutomationsGroupsRead>("/api/automations/groups/read"),
     staleTime: 30_000,
     refetchInterval: 120_000,
+  });
+}
+
+/** One automations session as it happened; `date` null is today, or the latest the ledger holds. */
+export function useAutomationsDay(date: string | null) {
+  return useQuery<AutomationsDay>({
+    queryKey: ["automations-day", date],
+    queryFn: () => getJson<AutomationsDay>(date === null ? "/api/automations/day" : `/api/automations/day?date=${encodeURIComponent(date)}`),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    placeholderData: (prev) => prev,
   });
 }
 
