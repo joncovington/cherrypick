@@ -189,19 +189,23 @@ def steps(dates: list[str], ours: list[float], theirs: list[float], tolerance: f
         before, after = logs[i - k : i], logs[i : i + k]
         jump = statistics.median(before) - statistics.median(after)
         limit = tolerance if k >= MIN_WINDOW else max(tolerance, EDGE_TOLERANCE)
+        # The lowest of Yahoo's closes either side: the cent is the largest share of the price there.
         low = min(theirs[i - k : i + k])
-        if low > 0:
-            limit = max(limit, YAHOO_TICK / low)  # twice half a cent, as a share of the price
+        tick = YAHOO_TICK / low if low > 0 else 0.0  # twice half a cent, as a share of the price
+        limit = max(limit, tick)
         if abs(jump) > limit:
             mean = statistics.fmean(before) - statistics.fmean(after)
-            run.append({"i": i, "jump": jump, "mean": mean, "window": k})
+            run.append({"i": i, "jump": jump, "mean": mean, "window": k, "tick": tick})
             continue
         if run:
             found.append(place(run))
             run = []
     if run:
         found.append(place(run))
-    return [{"date": dates[c["i"]], "size": math.exp(c["jump"]), "window": c["window"]} for c in found]
+    return [
+        {"date": dates[c["i"]], "size": math.exp(c["jump"]), "window": c["window"], "tick": c["tick"]}
+        for c in found
+    ]
 
 
 def split_sized(size: float) -> bool:
@@ -255,7 +259,10 @@ def excursions(found: list[dict], dates: list[str], tolerance: float) -> set[int
             a[side][kind] or b[side][kind] for side in ("ours", "yahoo") for kind in ("splits", "dividends")
         )
         close = pos[b["date"]] - pos[a["date"]] <= 2 * WINDOW
-        if quiet and close and abs(math.log(a["size"]) + math.log(b["size"])) <= max(tolerance, 1e-4):
+        # Undoing each other means within the bar either step was read at: on a name near a dollar
+        # the cent alone can leave more than TOLERANCE between them (`steps`, YAHOO_TICK).
+        bar = max(tolerance, 1e-4, a.get("tick", 0.0), b.get("tick", 0.0))
+        if quiet and close and abs(math.log(a["size"]) + math.log(b["size"])) <= bar:
             out |= {k, k + 1}
     return out
 
@@ -322,6 +329,8 @@ def compare_symbol(conn, symbol: str, yahoo: dict, tolerance: float) -> dict:
                 "size": round(s["size"], 5),
                 "cause": cause(s["size"], ours, theirs_near),
                 "window": s["window"],
+                # The cent floor this step was read against, where it raised the bar over the tolerance.
+                **({"tick": round(s["tick"], 5)} if s.get("tick", 0.0) > tolerance else {}),
                 **({"series_restart": True} if s.get("series_restart") else {}),
                 "ours": ours,
                 "yahoo": theirs_near,

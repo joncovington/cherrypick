@@ -51,7 +51,8 @@ between corporate actions whatever its level.
   chart misses dividends, 57 names on the first run -- ACN's 2026-01-13 1.63 is in neither its
   events nor its adjusted closes); `small split: ours only` (scrip dividends and small
   consolidations Yahoo does not adjust for: PHG, NGG, FER, TRI, OPEN); excursions (two steps that
-  undo each other within ten sessions, no event). A split both sides list on one day with ratios
+  undo each other within ten sessions, no event; "undo" within the bar either was read at, the
+  cent floor included). A split both sides list on one day with ratios
   within 0.25% (`SPLIT_ROUNDING`: Yahoo states SCCO's 1.0106 stock dividend as 101:100) is one
   event, so the step is classed by its dividends.
 - Everything else fails unless declared with its reason: `KNOWN_DIVIDEND_NAMES` excuses only a
