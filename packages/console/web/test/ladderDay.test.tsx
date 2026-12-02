@@ -191,6 +191,12 @@ describe("the ladder's live day", () => {
     expect(s.tiles.map((t) => `${t.k}:${t.v}`)).toEqual(["Net today:$0.00", "Would rest:1 buy", "Broker checks:all clear", "Against paper:same"]);
   });
 
+  it("draws the session from a module too old to send its hours, on the shipped window", () => {
+    const { hours: _drop, ...old } = liveDay();
+    const out = html(<LadderLiveDayView res={{ ok: true, data: old as LadderLiveDay, error: null }} status={gates(true)} detail={null} />);
+    expect(out).toContain("08:15–20:00");
+  });
+
   it("lists the session's rows in plain words, with no raw block code", () => {
     const rows = words.liveRows(liveDay());
     expect(rows.map((r) => r.kind)).toEqual(["ARMED", "WOULD REST", "SKIP", "DISARMED"]);

@@ -455,8 +455,9 @@ export function LadderPaperDay({ res }: { res: BridgedResult<LadderDay> | undefi
 function ArmedStrip({ day }: { day: LadderLiveDay }) {
   const a = day.armed;
   const pct = (hm: string) => (minuteOf(hm) / (24 * 60)) * 100;
-  const start = day.hours.start;
-  const end = day.hours.end;
+  // An older module sends no hours: the shipped window, as before it did.
+  const start = day.hours?.start ?? "08:15";
+  const end = day.hours?.end ?? "20:00";
   return (
     <div className="ld-strip-wrap">
       <div className="ld-strip" aria-hidden="true">

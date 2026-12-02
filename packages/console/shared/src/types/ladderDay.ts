@@ -127,7 +127,7 @@ export interface LadderDay {
   fills: LadderDayFill[];
   skipped: LadderDaySkip[];
   /** Each enabled arm's drop (0.07 is 7% under), as the config sets it. */
-  drops: Record<string, number>;
+  drops?: Record<string, number>;
   arms: LadderDayArm[];
   next_buys: Record<string, LadderDayNextBuy[]>;
 }
@@ -156,8 +156,8 @@ export interface LadderLiveDay {
   arm: string;
   funds: string[];
   dry_run: boolean;
-  /** The live loop's window: its session start and its own disarm time. */
-  hours: { start: string; end: string };
+  /** The live loop's window: its session start and its own disarm time. Absent from an older module. */
+  hours?: { start: string; end: string };
   armed: {
     armed_at: string | null;
     armed_by: string | null;
