@@ -17,7 +17,12 @@ from pathlib import Path
 from cherrypick.weeklyput import db
 
 FIXTURE = (
-    Path(__file__).resolve().parents[2] / "console" / "server" / "test" / "fixtures" / "weeklyput-ledger-schema.sql"
+    Path(__file__).resolve().parents[2]
+    / "console"
+    / "server"
+    / "test"
+    / "fixtures"
+    / "weeklyput-ledger-schema.sql"
 )
 
 HEADER = (

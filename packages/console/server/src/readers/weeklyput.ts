@@ -32,6 +32,16 @@ function round2(v: number): number {
   return Math.round(v * 100) / 100;
 }
 
+/**
+ * The one per-share figure, the net price: the credit over the contracts. On the naked put it is the
+ * put's mid; on a spread the short mid less the long one, which no single leg's column holds.
+ */
+function netPrice(r: Record<string, unknown>): number | null {
+  const credit = num(r["entry_value"]);
+  if (credit === null) return num(r["entry_mid"]);
+  return Math.round((credit / (100 * (num(r["quantity"]) ?? 1))) * 10000) / 10000;
+}
+
 /** The latest mark of each open put that gave a usable quote. */
 function latestMarks(db: DatabaseHandle): Map<string, WeeklyputMark> {
   const out = new Map<string, WeeklyputMark>();
@@ -92,6 +102,7 @@ function position(r: Record<string, unknown>, marks: Map<string, WeeklyputMark>,
     longMid: num(r["long_mid"]),
     longDelta: num(r["long_delta"]),
     capital: num(r["capital"]),
+    entryNetPrice: netPrice(r),
     quantity: num(r["quantity"]) ?? 1,
     settlementStyle: str(r["settlement_style"]) ?? "",
     entrySpot: num(r["entry_spot"]),
@@ -148,9 +159,6 @@ function exitKind(reason: string | null, status: string): TradeMoney["exitKind"]
 export function weeklyputTradeCash(r: Record<string, unknown>): WeeklyputHistoryRow {
   const quantity = num(r["quantity"]) ?? 1;
   const entryCash = num(r["entry_value"]);
-  // The one per-share figure is the net price: the credit over the contracts. On the naked put it is
-  // the put's mid; on a spread the short mid less the long one, which no single leg's column holds.
-  const price = entryCash === null ? num(r["entry_mid"]) : Math.round((entryCash / (100 * quantity)) * 10000) / 10000;
   return {
     positionId: str(r["position_id"]) ?? "",
     arm: str(r["arm"]) ?? "",
@@ -165,8 +173,7 @@ export function weeklyputTradeCash(r: Record<string, unknown>): WeeklyputHistory
     netBp: num(r["net_bp"]),
     exitReason: str(r["exit_reason"]),
     quantity,
-    // The net price, a credit.
-    price,
+    price: netPrice(r),
     entryCash: entryCash === null ? null : round2(entryCash),
     exitCash: num(r["exit_value"]),
     exitKind: exitKind(str(r["exit_reason"]), str(r["status"]) ?? ""),

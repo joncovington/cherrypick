@@ -85,7 +85,6 @@ export function normaliseCycles(j: Json): WeeklyputCycle[] {
       ),
       finished: c["finished"] === true,
       cycleNetBp: num(c["cycle_net_bp"]),
-      cycleNetOnCapital: num(c["cycle_net_on_capital"]),
       netPnl: num(c["net_pnl"]),
     };
   });

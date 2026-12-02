@@ -39,6 +39,7 @@ def cycles(conn, arm: str | None = None) -> list[dict]:
                 "names": {},
             },
         )
+        cap = capital(p)
         row["names"][p["symbol"]] = {
             "status": p["status"],
             "strike": p["strike"],
@@ -52,10 +53,8 @@ def cycles(conn, arm: str | None = None) -> list[dict]:
             "net_pnl": p["net_pnl"],
             "net_bp": p["net_bp"],
             "long_strike": p.get("long_strike"),
-            "capital": capital(p),
-            "net_on_capital": (
-                round(p["net_pnl"] / capital(p), 6) if p["net_pnl"] is not None and capital(p) else None
-            ),
+            "capital": cap,
+            "net_on_capital": round(p["net_pnl"] / cap, 6) if p["net_pnl"] is not None and cap else None,
             "exit_reason": p["exit_reason"],
             "assignment_exposed": p["assignment_exposed_at"] is not None,
         }

@@ -600,7 +600,6 @@ def run_status(config: dict, conn, *, cache_path: str) -> dict:
         "next_entry_session": clock.entry_session(cycle).isoformat() if cycle else None,
         "arms": enabled_arms(config),
         "names": list(stream_request.names(config)),
-        "arm_names": {a: list(arm_names(config, a)) for a in enabled_arms(config)},
         "open_positions": [
             {
                 k: p.get(k)

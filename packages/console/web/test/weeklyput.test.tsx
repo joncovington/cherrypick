@@ -281,7 +281,10 @@ describe("weeklyput's models", () => {
   });
 
   it("draws a spread as two legs at its net credit, and the naked put as one", () => {
-    const m = putModel(put({ strike: 661, entryMid: 0.71, entryValue: 55, longStrike: 652, longMid: 0.16, longDelta: -0.031 }));
+    const m = putModel(
+      put({ strike: 661, entryMid: 0.71, entryValue: 55, entryNetPrice: 0.55, longStrike: 652, longMid: 0.16, longDelta: -0.031, capital: 845 }),
+    );
+    expect(m.side.join(" ")).toContain("holds $845.00");
     expect(m.shape).toContain("put credit spread");
     expect(m.legs.map((l) => l.tag)).toEqual(["STO", "BTO"]);
     expect(m.legs[1]!.text).toContain("652P @ 0.16");

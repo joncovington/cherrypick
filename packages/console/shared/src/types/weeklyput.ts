@@ -26,6 +26,8 @@ export interface WeeklyputPosition {
   longDelta: number | null;
   /** A spread's buying power, the width less the credit; null on the naked put. */
   capital: number | null;
+  /** The one per-share figure: the credit over the contracts (a spread's short mid less its long). */
+  entryNetPrice: number | null;
   quantity: number;
   /** SPX settles in cash; an ETF put is delivered. */
   settlementStyle: string;
@@ -137,8 +139,6 @@ export interface WeeklyputCycle {
   finished: boolean;
   /** The equal-weight mean of the names' net bp, null until every put has settled. */
   cycleNetBp: number | null;
-  /** The equal-weight mean of the names' net over capital (a spread arm's measure), null until settled. */
-  cycleNetOnCapital: number | null;
   netPnl: number | null;
 }
 
