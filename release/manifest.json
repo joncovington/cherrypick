@@ -384,6 +384,38 @@
         "2026-12-24, ladder (paper and live): no new lot on a half day, extended hours included; held lots are still marked and sold. The rule landed after the 2026-11-27 close, so 2026-12-24 is the first half day it governs."
       ],
       "migrations": []
+    },
+    "v0.16.0": {
+      "upgrading": [
+        "An ordinary upgrade from v0.15.0: run `python run.py upgrade`, then `python run.py supervise --restart` (it loads the new `excursions-meic` and `research-queue-local-2` jobs) and restart the console. No data migration.",
+        "MEIC's MAE/MFE card fills when `excursions-meic` first runs, at 18:30 ET on the next trading day. To fill it now, run `python -m cherrypick.core.excursions price --schema meic_ic --db <MEIC's paper_trades.db>` (add `--db` for its live ledger); the first run takes about 4 minutes.",
+        "The research queue's local lane runs two scripts at once (`research_queue.local_slots`, default 2). Set it to 1 to keep one.",
+        "The weekly put's `spread-long3` arm and MEIC's `meic-live-smoke` job ship off.",
+        "MAE/MFE figures now count the close as part of the path, so they read differently; nothing traded differently and no measurement boundary falls in this release."
+      ],
+      "manual_steps": [
+        "Run `python run.py supervise --restart`, then restart the console.",
+        "Optional: run the first MEIC excursions pass by hand (above) rather than waiting for 18:30 ET."
+      ],
+      "config_changes": [
+        {
+          "file": "config.json",
+          "key": "research_queue.local_slots",
+          "note": "New, default 2: how many local-lane queue jobs run at once, one supervisor job per slot."
+        },
+        {
+          "file": "config.json",
+          "key": "modules.meic.paper.live_smoke",
+          "note": "New and optional: {enabled, at, symbol, wing_width, deploy_limit_pct}. With enabled true the supervisor runs MEIC's dry-run smoke each trading morning; absent or false, no job runs."
+        },
+        {
+          "file": "weeklyput.json",
+          "key": "arms.spread-long3",
+          "note": "New arm in config.example.json, switched off: item 112's 3-delta put spread beside the naked 10-delta put, on SPY, QQQ and IWM."
+        }
+      ],
+      "measurement_boundaries": [],
+      "migrations": []
     }
   }
 }
