@@ -157,6 +157,9 @@ def evaluate(result: dict, expect_account: str | None, deploy_limit_pct: float |
             enforced,
             json.dumps(gov) if gov else "the preflight returned no governor verdict",
         )
+    elif gov is None and result.get("ok") is not True:
+        # A preflight the broker refused never reached the governor: say so, not that it is off.
+        add("deploy governor verdict (informational)", True, "not reached: the preflight was refused")
     elif gov is None:
         add(
             "deploy governor verdict (informational)",
@@ -263,10 +266,10 @@ def main() -> int:
     print(
         "\nManual verification (only a human on the broker side can do these):\n"
         "  1. tastytrade UI -> confirm NO working order and NO new position exists.\n"
-        "  2. config.json -> confirm enable_live_trading is still false.\n"
-        "  3. If the governor read 'OFF', re-run with --deploy_limit_pct (e.g. 50) so the live\n"
-        "     loop is built against an exercised governor."
+        "  2. config.json -> confirm enable_live_trading is still false."
     )
+    # No governor step here: its check above says whether it gave a verdict, was not reached, or is
+    # off with the flag to pass.
     if failed == 0:
         print("\nSMOKE PASSED")
         return 0
