@@ -83,6 +83,13 @@ def _stored(store: Path, ledger: str) -> dict:
         return {}
     conn = connect_ro(store)
     try:
+        if (
+            conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'excursions'"
+            ).fetchone()
+            is None
+        ):
+            return {}  # a store file nothing was written to yet
         rows = conn.execute("SELECT * FROM excursions WHERE ledger = ?", (ledger,)).fetchall()
     finally:
         conn.close()
@@ -126,13 +133,15 @@ def price_ledger(conn, schema: str, records, *, db, store=None, history_db=None)
     priced now, could not price now (each stored with its reason; a record with no id is counted and
     not stored), and left as stored."""
     ledger, where = _ledger_key(db), default_store(store)
+    with connect(where, row_factory=None) as made:  # the table first, so a run cut short leaves one
+        made.execute(_DDL)
+    made.close()
     have = _stored(where, ledger)
     load = lru_cache(maxsize=2)(_session_loader(history_db))
     no_id = sum(1 for r in records if r.get("position_id") is None)
     counts = {"records": len(records), "priced": 0, "not_priced": no_id, "kept": 0}
     w = connect(where, row_factory=None)
     try:
-        w.execute(_DDL)
         batch: list[dict] = []
         for pid, r in unique_positions(records):
             row = have.get(pid)

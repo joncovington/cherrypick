@@ -108,6 +108,13 @@ def test_a_stored_refusal_reads_its_reason_and_is_tried_again_every_run(tmp_path
     assert _price(tmp_path, [REC], _history(tmp_path, MEIC_QUOTES))["priced"] == 1
 
 
+def test_a_store_file_with_no_table_reads_as_empty_and_the_next_run_fills_it(tmp_path):
+    _ledger(tmp_path)
+    (tmp_path / "store.db").write_bytes(b"")
+    assert _read(tmp_path, [REC])[0]["not_priced"] == {store.NOT_PRICED_YET: 1}
+    assert _price(tmp_path, [REC], _history(tmp_path, MEIC_QUOTES))["priced"] == 1
+
+
 def test_the_ledger_is_never_written(tmp_path):
     db = _ledger(tmp_path)
     before = hashlib.sha256(db.read_bytes()).hexdigest()

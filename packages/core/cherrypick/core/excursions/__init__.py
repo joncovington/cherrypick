@@ -46,6 +46,7 @@ trade that only ever lost has a best of 0 at entry. Pure reads, no clock, no net
 
 from __future__ import annotations
 
+import sqlite3
 import statistics
 from collections import Counter
 from datetime import datetime
@@ -580,7 +581,7 @@ def price_one(conn, schema: str, position_id: str, load) -> dict | str:
     was usable, or whose pricing fails is a reason, never a 0."""
     try:
         x = excursion(conn, schema, position_id, load=load)
-    except (ArithmeticError, LookupError, TypeError, ValueError) as exc:
+    except (ArithmeticError, LookupError, TypeError, ValueError, sqlite3.Error) as exc:
         return f"its marks could not be read ({type(exc).__name__})"
     if not x.get("recorded"):
         return x.get("reason") or "not recorded"
