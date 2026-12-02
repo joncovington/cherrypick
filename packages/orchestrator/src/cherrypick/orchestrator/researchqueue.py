@@ -47,8 +47,8 @@ unreviewed code run by it. A kind builds its own argv from the row's arguments:
   mid-run.
 
 **When a task may start** (`ready`):
-- one task at a time per slot (the vendor lane has one, the local lane `local_slots`); a `running` row whose process is gone (a reboot, a killed supervisor) is put
-  back to `queued`, and a fetch resumes where it stopped, as does a script's backtest run (backtest
+- one task at a time per slot (the vendor lane has one, the local lane `local_slots`); a `running`
+  row whose process is gone (a reboot, a killed supervisor) is put back to `queued`, and a fetch resumes where it stopped, as does a script's backtest run (backtest
   `runner.run` keeps each finished session, 2026-10-28);
 - a ThetaData task waits while anything holds the session lock (`state/thetadata-session.lock`, the
   backtest package's), and never starts inside `BLACKOUT` ET on a trading day, the nightly
@@ -490,11 +490,14 @@ def slots(cfg: dict[str, Any] | None, lane: str | None) -> int:
 def output_wait(row: dict, running: list[dict]) -> str | None:
     """Why a row may not start beside the running ones, or None: two rows that write one file never
     run at once, so the second waits for the first."""
+
     def where(p: str | None) -> str | None:
         return os.path.normcase(os.path.abspath(os.path.expanduser(p))) if p else None
 
     out = where(row.get("output"))
-    other = next((r for r in running if out and where(r.get("output")) == out and r.get("id") != row.get("id")), None)
+    other = next(
+        (r for r in running if out and where(r.get("output")) == out and r.get("id") != row.get("id")), None
+    )
     return f"waits for {name(other)}, which writes the same output" if other else None
 
 
@@ -1089,7 +1092,10 @@ def cancel(task_id: int, path: Path | None = None) -> dict:
             (_now_iso(), task_id),
         )
         if cur.rowcount != 1:  # a local job started it between the read and here
-            return {"ok": False, "error": f"task {task_id} started just now; stop its process with `run.py stop`"}
+            return {
+                "ok": False,
+                "error": f"task {task_id} started just now; stop its process with `run.py stop`",
+            }
     return {"ok": True, "id": task_id, "status": "cancelled"}
 
 
@@ -1131,9 +1137,13 @@ def mark_held(conn: sqlite3.Connection) -> list[tuple[dict, str]]:
         why = after_reason(row, prereq_status(conn, row["after"], row["id"]))
         if why and why.startswith(HELD):
             # Conditional, so of two jobs ticking together only one notifies.
-            if not row["held_at"] and conn.execute(
-                "UPDATE tasks SET held_at = ? WHERE id = ? AND held_at IS NULL", (_now_iso(), row["id"])
-            ).rowcount == 1:
+            if (
+                not row["held_at"]
+                and conn.execute(
+                    "UPDATE tasks SET held_at = ? WHERE id = ? AND held_at IS NULL", (_now_iso(), row["id"])
+                ).rowcount
+                == 1
+            ):
                 out.append((row, why))
         elif row["held_at"]:
             conn.execute("UPDATE tasks SET held_at = NULL, nudged_at = NULL WHERE id = ?", (row["id"],))
@@ -1212,7 +1222,8 @@ def cancel_lapsed(conn: sqlite3.Connection, licence: Callable[[], dict | None]) 
         for r in rows:
             # Still queued: a row the vendor job started since this read is left to run.
             cur = conn.execute(
-                "UPDATE tasks SET status = 'cancelled', finished_at = ?, note = ? WHERE id = ? AND status = 'queued'",
+                "UPDATE tasks SET status = 'cancelled', finished_at = ?, note = ?"
+                " WHERE id = ? AND status = 'queued'",
                 (_now_iso(), note, r["id"]),
             )
             if cur.rowcount == 1:
@@ -1275,9 +1286,17 @@ def run_next(
             try:
                 conn.execute("BEGIN IMMEDIATE")
             except sqlite3.OperationalError as exc:
-                return {"ok": True, "ran": None, "why": f"the queue is busy ({exc}); next tick", "recovered": recovered}
+                return {
+                    "ok": True,
+                    "ran": None,
+                    "why": f"the queue is busy ({exc}); next tick",
+                    "recovered": recovered,
+                }
             running = [
-                dict(r) for r in conn.execute("SELECT id, study, step, kind, output FROM tasks WHERE status = 'running'")
+                dict(r)
+                for r in conn.execute(
+                    "SELECT id, study, step, kind, output FROM tasks WHERE status = 'running'"
+                )
             ]
             busy = [r for r in running if lane is None or lane_of(r) == lane]
             if len(busy) >= slots(cfg, lane):
@@ -1296,7 +1315,9 @@ def run_next(
                 if lane is not None and lane_of(row) != lane:
                     continue
                 after_status = prereq_status(conn, row.get("after"), row["id"])
-                why = ready(row, now(), is_trading_day, held, window, after_status) or output_wait(row, running)
+                why = ready(row, now(), is_trading_day, held, window, after_status) or output_wait(
+                    row, running
+                )
                 if why is None:
                     candidates.append(row)
                 else:

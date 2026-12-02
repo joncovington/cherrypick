@@ -899,7 +899,9 @@ def test_a_job_that_cannot_take_the_lock_waits_for_the_next_tick(files, tmp_path
     holder = sqlite3.connect(db)
     holder.execute("BEGIN IMMEDIATE")  # the other slot's job, mid-pick
     try:
-        monkeypatch.setattr(rq.sqlite3, "connect", lambda *a, **k: sqlite3.Connection(*a, **{**k, "timeout": 0}))
+        monkeypatch.setattr(
+            rq.sqlite3, "connect", lambda *a, **k: sqlite3.Connection(*a, **{**k, "timeout": 0})
+        )
         out, spawned = _lane_run(db, "local")
     finally:
         holder.rollback()
@@ -910,7 +912,10 @@ def test_a_job_that_cannot_take_the_lock_waits_for_the_next_tick(files, tmp_path
 def test_one_output_spelt_two_ways_is_still_one_output(tmp_path):
     p = tmp_path / "out.json"
     running = [{"id": 1, "study": "a", "step": "study", "output": str(p)}]
-    assert rq.output_wait({"id": 2, "output": str(p).upper()}, running) == "waits for a/study, which writes the same output"
+    assert (
+        rq.output_wait({"id": 2, "output": str(p).upper()}, running)
+        == "waits for a/study, which writes the same output"
+    )
     assert rq.output_wait({"id": 2, "output": str(tmp_path / "x" / ".." / "out.json")}, running) is not None
 
 

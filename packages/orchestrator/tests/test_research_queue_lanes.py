@@ -40,7 +40,10 @@ def test_the_local_lane_counts_only_rows_not_waiting_on_a_fetch():
 
 
 def test_a_lane_with_two_slots_names_both_rows_it_runs():
-    rows = fixture() + [row(7, "itemB", "study", "script", "running"), row(8, "itemC", "study", "script", "running")]
+    rows = fixture() + [
+        row(7, "itemB", "study", "script", "running"),
+        row(8, "itemC", "study", "script", "running"),
+    ]
     assert rq.lane_report(rows)["local"]["running"] == "itemB/study, itemC/study"
 
 
