@@ -1,4 +1,6 @@
 import type { LadderDay, LadderDayFill, LadderDayGap, LadderDayNextBuy, LadderDaySkip, LadderLiveDay } from "@console/shared";
+import { fmtCash } from "../../lib/format";
+import { price } from "./ladderModels";
 
 /**
  * The words of the ladder's today tab, from the module's own day read (`cli day`). Pure: every fold,
@@ -6,14 +8,11 @@ import type { LadderDay, LadderDayFill, LadderDayGap, LadderDayNextBuy, LadderDa
  * Nothing here adds arms together: they trade the same fills.
  */
 
-const p2 = (v: number | null | undefined): string => (v === null || v === undefined ? "—" : v.toFixed(2));
-export const price = p2;
+const p2 = (v: number | null | undefined): string => price(v ?? null);
+export { price };
 
-export function signed(v: number | null | undefined): string {
-  if (v === null || v === undefined) return "—";
-  if (v === 0) return "$0.00";
-  return `${v > 0 ? "+" : "−"}$${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
+/** A signed money figure, the console's own spelling (`fmtCash`): `+$39.13`, `-$21.90`, `$0.00`. */
+export const signed = (v: number | null | undefined): string => fmtCash(v ?? null);
 
 const plural = (n: number, one: string, many = `${one}s`) => `${String(n)} ${n === 1 ? one : many}`;
 

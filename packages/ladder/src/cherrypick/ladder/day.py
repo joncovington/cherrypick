@@ -366,8 +366,9 @@ def _next_buys(
     for symbol in funds:
         rows: dict[tuple, dict] = {}
         for arm, p in params.items():
-            lots = [lot for lot in _as_of_close(lots_by_arm.get(arm, []), day) if lot["symbol"] == symbol]
-            all_open = [lot for lot in _as_of_close(lots_by_arm.get(arm, []), day) if lot["status"] == "open"]
+            at_close = _as_of_close(lots_by_arm.get(arm, []), day)
+            lots = [lot for lot in at_close if lot["symbol"] == symbol]
+            all_open = [lot for lot in at_close if lot["status"] == "open"]
             held = sum(1 for lot in lots if lot["status"] == "open")
             anchor = paper_loop.chain_anchor(lots) if p["entry"] == "chain" else None
             bought_today = sum(1 for lot in lots if lot["buy_session"] == day)

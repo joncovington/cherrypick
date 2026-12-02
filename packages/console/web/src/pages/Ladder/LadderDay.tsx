@@ -276,7 +276,7 @@ function DayRows({ rows, liveArm, empty }: { rows: Row[]; liveArm: string | null
               </span>
             ))}
             {r.end !== "" && (
-              <span className={`ld-row-net mono ${r.end.startsWith("+") ? "pnl-pos" : r.end.startsWith("−") ? "pnl-neg" : "muted"}`}>{r.end}</span>
+              <span className={`ld-row-net mono ${r.end.startsWith("+") ? "pnl-pos" : r.end.startsWith("-") ? "pnl-neg" : "muted"}`}>{r.end}</span>
             )}
           </div>
         </li>
