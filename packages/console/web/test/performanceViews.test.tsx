@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import type { MaeNetResult, RollingEra } from "@console/shared";
-import { MaeNetCard, RegimeCard, RollingCard, TailCard, excursionTag } from "../src/components/performance/PerformanceViews";
+import { MaeNetCard, RegimeCard, RollingCard, TailCard } from "../src/components/performance/PerformanceViews";
 
 /**
  * The performance tab's four views (#996 part 3). Every figure is core's; these pin what the page
@@ -83,13 +83,13 @@ describe("the tail card", () => {
 const MAE: MaeNetResult = {
   ok: true,
   pairs: [
-    { id: "a", tag: "iron_fly", mae: -300, net: -120 },
-    { id: "b", tag: "iron_fly", mae: -20, net: 40 },
-    { id: "c", tag: "iron_condor", mae: -50, net: 15 },
+    { id: "a", tag: "strat_test:iron_fly", mae: -300, net: -120 },
+    { id: "b", tag: "strat_test:iron_fly", mae: -20, net: 40 },
+    { id: "c", tag: "strat_test:iron_condor", mae: -50, net: 15 },
   ],
   unmatched: 2,
   quartiles: { positions: 3, worst: { positions: 1, closed_above: 0, mae_at_most: -300 }, best: { positions: 1, closed_above: 1, mae_at_least: -20 } },
-  byTag: { iron_fly: null, iron_condor: null },
+  byTag: { "strat_test:iron_fly": null, "strat_test:iron_condor": null },
   error: null,
 };
 
@@ -112,10 +112,8 @@ describe("the MAE-against-net card", () => {
     expect(html).toContain("No marked position is tagged double_calendar");
   });
 
-  it("finds an earnings arm's positions by its strategy", () => {
-    expect(excursionTag(MAE, "strat_test:iron_fly")).toBe("iron_fly");
-    expect(excursionTag(MAE, null)).toBeNull();
-    const html = text(<MaeNetCard maeNet={MAE} tag={excursionTag(MAE, "strat_test:iron_fly")} />);
+  it("draws only the picked arm's positions", () => {
+    const html = text(<MaeNetCard maeNet={MAE} tag="strat_test:iron_fly" />);
     expect(html.match(/<circle/g)).toHaveLength(2);
   });
 });

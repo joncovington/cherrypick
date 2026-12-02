@@ -155,6 +155,7 @@ out. Its records are OPEN_READERS' records; the 0DTE schemas answer empty.
 
 from __future__ import annotations
 
+import sqlite3
 from datetime import date, datetime
 
 from cherrypick.core import db as core_db
@@ -1542,6 +1543,31 @@ SCHEMA_ALIASES = {"pmcc_99": "pmcc"}
 def canonical_schema(schema: str | None) -> str | None:
     """The canonical id for `schema` -- itself, unless it is a retired spelling."""
     return SCHEMA_ALIASES.get(schema, schema) if schema is not None else None
+
+
+def read_window(
+    db, schema: str, start: str | None = None, end: str | None = None, era: str | None = None
+) -> tuple[list[dict] | None, str | None]:
+    """`(records, None)` for one ledger's closed records over a window, or `(None, why)`. The one read
+    the metrics and excursions CLIs share, so a position's excursion and its net are the same trade.
+    `era` keeps only records stamped with it (a schema in `ERA_SCHEMAS`; any other is refused rather
+    than silently unfiltered); `ALL`, or none, applies no era filter."""
+    reader = READERS.get(canonical_schema(schema))
+    if reader is None:
+        return None, f"unknown schema {schema!r}"
+    try:
+        conn = connect_ro(db)
+        try:
+            records = reader(conn, start, end)
+        finally:
+            conn.close()
+    except sqlite3.OperationalError as exc:
+        return None, f"cannot read {str(db)!r}: {exc}"
+    if era and era != "ALL":
+        if canonical_schema(schema) not in ERA_SCHEMAS:
+            return None, f"schema {schema!r} records carry no era; --era cannot scope it"
+        records = [r for r in records if r.get("era") == era]
+    return records, None
 
 
 # --------------------------------------------------------------------------- concentration

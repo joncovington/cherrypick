@@ -60,23 +60,9 @@ from . import (
 def _records(args) -> tuple[list[dict] | None, dict | None]:
     """`(records, None)`, each carrying its `group_tag`, or `(None, refusal)`. The one read both
     commands share, so a `trades` listing is exactly the records behind a `read` group's nets."""
-    reader = ledgers.READERS.get(ledgers.canonical_schema(args.schema))
-    if reader is None:
-        return None, {"ok": False, "error": f"unknown schema {args.schema!r}"}
-    try:
-        conn = ledgers.connect_ro(args.db)
-        try:
-            records = reader(conn, args.start, args.end)
-        finally:
-            conn.close()
-    except sqlite3.OperationalError as exc:
-        return None, {"ok": False, "error": f"cannot read {args.db!r}: {exc}"}
-    era = getattr(args, "era", None)
-    if era and era != "ALL":
-        if ledgers.canonical_schema(args.schema) not in ledgers.ERA_SCHEMAS:
-            why = f"schema {args.schema!r} records carry no era; --era cannot scope it"
-            return None, {"ok": False, "error": why}
-        records = [r for r in records if r.get("era") == era]
+    records, why = ledgers.read_window(args.db, args.schema, args.start, args.end, getattr(args, "era", None))
+    if records is None:
+        return None, {"ok": False, "error": why}
     # One group per arm. Each past advisor book is its own arm, one experiment each, so the arm
     # alone keeps them apart (an `experiment_id` column some ledgers keep is inert history).
     for r in records:

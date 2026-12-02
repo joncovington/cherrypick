@@ -13,6 +13,13 @@ beyond the latest release.
 
 ### What's new
 
+- **One excursions read for every module.** The performance tab's MAE/MFE card and its worst open
+  loss against net now read core's own pricer (`core.excursions list`) over the same window as the
+  rest of the tab. Weeklyput, automations, bwb and flies gain the card; earnings, calendars, pmcc
+  and curve read the same positions as before, with the close counted as part of the path, so a
+  trade that closed at its worst shows it. A position that cannot be priced is counted under its
+  reason, never drawn as a 0. MEIC's is not read on the page yet: pricing every condor from the
+  quote history takes minutes. The modules' own excursions verbs are gone.
 - **Earnings has an analysis tab.** The same strategy analysis the other modules show (streaks,
   drawdowns, durability, stress, breakdowns, days held, capital), one strategy at a time. The
   breakdowns' help now says where the release calendar stops: an event cell before 2025-01-01

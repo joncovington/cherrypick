@@ -117,7 +117,7 @@ its live twin's rules:
 ## Evidence era
 
 `pmcc_positions.era` follows MEIC's `CURRENT_ERA` convention:
-- `analytics.headline(conn)` and `excursions` scope to `analytics.CURRENT_ERA` by default;
+- `analytics.headline(conn)` scopes to `analytics.CURRENT_ERA` by default;
   `era="ALL"` (CLI `--era ALL`) pools explicitly.
 - The eras are **`"shield"`** (2026-10-05 ->), **`"redesign"`** (2026-08-23 -> 10-04) and
   pre-column rows reading `NULL` (the console calls them `pre-redesign`). `book.enter_position`
@@ -263,13 +263,13 @@ The config has no live gate; the suite's surfaces show pmcc as "no live path" (`
 | `src/cherrypick/pmcc/management.py` | control verdict (or an arm's tv exit), the held-long verdict, execution gates, exposure flag. Pure. |
 | `src/cherrypick/pmcc/book.py` | decisions → ledger rows: entries, closes, rolls, short sales and buybacks, settlement, disposal. |
 | `src/cherrypick/pmcc/paper_loop.py` | mark, manage, enter, dispose, settle at the bell; journals the shield boundary. |
-| `src/cherrypick/pmcc/analytics.py` | the one read-only query layer (`headline`, `excursions`, `exposure`, re-exports the tracker). |
+| `src/cherrypick/pmcc/analytics.py` | the one read-only query layer (`headline`, `exposure`, re-exports the tracker). |
 | `src/cherrypick/pmcc/tracker.py` | `value_at` and everything valued through it: the tracker, `open_mtm`, `weekly_by_arm`. |
 | `src/cherrypick/pmcc/skew.py` | the skew sampler's dates, targets and pick. Telemetry; pure. |
 | `src/cherrypick/pmcc/db.py` | schema, additive migrations, stale-writer guard, writers. |
 | `src/cherrypick/pmcc/stream_request.py` | declares symbols, open legs, per-symbol expirations, window hints. |
 | `src/cherrypick/pmcc/stream_window.py` | deep-window width: computed per target expiry, escalated on misses. |
-| `src/cherrypick/pmcc/cli.py` | `status` / `headline` / `worksheet` / `exposure` / `equity` / `excursions` / `ladder` / `tracker` / `tracker-index` / `weekly`. |
+| `src/cherrypick/pmcc/cli.py` | `status` / `headline` / `worksheet` / `exposure` / `equity` / `ladder` / `tracker` / `tracker-index` / `weekly`. |
 
 ## Commands
 

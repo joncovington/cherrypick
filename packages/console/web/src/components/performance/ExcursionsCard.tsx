@@ -38,7 +38,8 @@ export function ExcursionsCard({ excursions }: { excursions: ExcursionsResult })
     );
   }
 
-  const { positions, maeDistribution, mfeDistribution } = excursions.data;
+  const { positions, maeDistribution, mfeDistribution, notPriced } = excursions.data;
+  const unpriced = Object.entries(notPriced).sort((a, b) => b[1] - a[1]);
   const tags = [...new Set(positions.map((p) => p.tag))].sort();
   const colorOf = (tag: string) => ARM_COLORS[tags.indexOf(tag) % ARM_COLORS.length]!;
 
@@ -92,7 +93,7 @@ export function ExcursionsCard({ excursions }: { excursions: ExcursionsResult })
         </text>
         {positions.map((p) => (
           <circle key={p.id} cx={X(p.mae)} cy={Y(p.mfe)} r={3.5} fill={colorOf(p.tag)} opacity={0.75}>
-            <title>{`${p.tag} · ${p.symbol} — MAE ${fmtMoney(p.mae)}, MFE ${fmtMoney(p.mfe)}${p.n !== null ? ` (n=${p.n} marks)` : ""}`}</title>
+            <title>{`${p.tag} · ${p.symbol} — MAE ${fmtMoney(p.mae)}, MFE ${fmtMoney(p.mfe)}${p.n !== null ? ` (n=${p.n} marks)` : ""}, ${p.basis}`}</title>
           </circle>
         ))}
       </svg>
@@ -105,6 +106,11 @@ export function ExcursionsCard({ excursions }: { excursions: ExcursionsResult })
         <Tile label="MAE median" value={fmtMoney(maeDistribution.median)} tone={maeDistribution.median === null ? "dim" : "neg"} n={maeDistribution.n} />
         <Tile label="MFE median" value={fmtMoney(mfeDistribution.median)} tone={mfeDistribution.median === null ? "dim" : "pos"} n={mfeDistribution.n} />
       </div>
+      {unpriced.length > 0 && (
+        <p className="muted" style={{ marginTop: "0.4rem", fontSize: 12 }}>
+          not priced, so left out: {unpriced.map(([reason, n]) => `${String(n)} — ${reason}`).join("; ")}
+        </p>
+      )}
       {positions.length === 0 ? (
         <p className="muted" style={{ marginTop: "0.6rem" }}>
           no closed position has a usable mark path in this window yet

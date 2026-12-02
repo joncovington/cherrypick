@@ -180,7 +180,7 @@ as "no live path" because it is not in the orchestrator's `config.LIVE_PATH_MODU
 | `src/cherrypick/calendars/analytics.py` | the one read-only query layer. |
 | `src/cherrypick/calendars/db.py` | schema, additive migrations, stale-writer guard, writers. |
 | `src/cherrypick/calendars/stream_request.py` | declares symbols, open legs and the two expirations. |
-| `src/cherrypick/calendars/cli.py` | `status` / `headline` / `excursions` / `policies` / `validate` / `record-break`. |
+| `src/cherrypick/calendars/cli.py` | `status` / `headline` / `policies` / `validate` / `record-break`. |
 
 ## Commands
 

@@ -153,7 +153,7 @@ describe("readModulePerformance", () => {
       return READING;
     });
     const excursionEras: Array<string | null> = [];
-    setExcursionsCaller((_module, _db, era) => {
+    setExcursionsCaller((_module, _db, _start, era) => {
       excursionEras.push(era ?? null);
       return { ok: false, data: null, error: "n/a" };
     });
@@ -164,21 +164,21 @@ describe("readModulePerformance", () => {
     expect(excursionEras[0]).toBe("shield");
   });
 
-  it("era='ALL' on pmcc widens its own era too, including the excursions verb's default", async () => {
+  it("era='ALL' on pmcc widens its own era too, the excursions read included", async () => {
     const seen: Array<string | null> = [];
     setMetricsCaller((_db, _schema, _start, _end, era) => {
       seen.push(era ?? null);
       return READING;
     });
     const excursionEras: Array<string | null> = [];
-    setExcursionsCaller((_module, _db, era) => {
+    setExcursionsCaller((_module, _db, _start, era) => {
       excursionEras.push(era ?? null);
       return { ok: false, data: null, error: "n/a" };
     });
     const out = await readModulePerformance(fakeConfig("2026-08-21"), "pmcc", "ALL");
     expect(seen).toEqual([null]);
     expect(out.era.moduleEra).toBeNull();
-    expect(excursionEras).toEqual(["ALL"]);
+    expect(excursionEras).toEqual([null]);
   });
 
   it("era='ALL' passes no date bound at all", async () => {
@@ -276,9 +276,10 @@ describe("readModulePerformance", () => {
       ok: true,
       error: null,
       data: {
-        positions: [{ id: "p1", tag: "control", symbol: "VXX", mae: -20.0, mfe: 40.0, n: 4 }],
+        positions: [{ id: "p1", tag: "control", symbol: "VXX", mae: -20.0, mfe: 40.0, n: 4, basis: "gross_at_mid" }],
         maeDistribution: { median: -20.0, n: 1 },
         mfeDistribution: { median: 40.0, n: 1 },
+        notPriced: {},
       },
     }));
     setMetricsCaller(() => ({ ok: false, metrics: null, error: "unavailable" }));
@@ -286,11 +287,11 @@ describe("readModulePerformance", () => {
     expect(out.ok).toBe(false); // the metrics half still failed
     expect(out.excursions.ok).toBe(true);
     expect(out.excursions.data?.positions).toEqual([
-      { id: "p1", tag: "control", symbol: "VXX", mae: -20.0, mfe: 40.0, n: 4 },
+      { id: "p1", tag: "control", symbol: "VXX", mae: -20.0, mfe: 40.0, n: 4, basis: "gross_at_mid" },
     ]);
   });
 
-  it("reports excursions as unavailable for a module with no Python excursions support, not a crash", async () => {
+  it("reports excursions as unavailable for a module they are not read for, not a crash", async () => {
     setExcursionsCaller(() => ({ ok: false, data: null, error: "excursions unavailable" }));
     setMetricsCaller(() => ({ ok: true, metrics: { schema: "meic_ic", n_records: 0, groups: {} }, error: null }));
     const out = await readModulePerformance(fakeConfig(null), "meic", "ALL");

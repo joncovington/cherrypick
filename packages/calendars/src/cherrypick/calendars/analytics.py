@@ -10,10 +10,6 @@ an empty bucket is `None`, because "not recorded" and "was zero" are different f
 
 from __future__ import annotations
 
-import statistics
-
-from cherrypick.core.metrics import excursions as _mae_mfe
-
 from cherrypick.calendars import db
 
 
@@ -75,75 +71,6 @@ def em_vs_realized(conn) -> list[dict]:
             }
         )
     return out
-
-
-def excursions(conn) -> dict:
-    """MAE/MFE per CLOSED position (one `dc_positions` row -- one side, one arm, one week; the
-    same per-trade granularity `cherrypick.core.ledgers`'s `dc_week` reader uses), plus their
-    distributions (packages/core/docs/module-map.md).
-
-    `core.metrics.excursions` owns the generic MAE/MFE computation; this is the module-specific
-    half -- pairing `dc_marks`' per-tick `front`/`back` leg mids (by `marked_at`, one shared
-    timestamp per tick, the same pairing `exit_policies.week_data` uses) into `back.mid -
-    front.mid`, the position's value if closed right then. This is exactly `engine.plan_entry`'s
-    own `debit = back_quote["mid"] - front_quote["mid"]` -- the formula that produced
-    `entry_debit` in the first place -- so `value - entry_debit` is what closing then would have
-    realized against the debit paid at entry, and the series needs no separate basis
-    (`core.metrics.excursions` is called with `basis=0.0`).
-
-    Positions with no `entry_debit` (pre-instrumentation row) or no tick where both legs were
-    usable are skipped from the per-position list rather than reported with a fabricated 0.0."""
-    positions = []
-    for p in conn.execute(
-        "SELECT position_id, symbol, arm, side, entry_debit, quantity FROM dc_positions "
-        "WHERE status = 'closed' ORDER BY week_of, arm, side"
-    ):
-        if p["entry_debit"] is None:
-            continue
-        # The legs are `front_<side>` / `back_<side>` (db.py, one side per position). Until
-        # 2026-10-17 this matched bare 'front'/'back', which no ledger has ever written, so every
-        # position was skipped and the console's MAE/MFE card for calendars read empty.
-        front, back = f"front_{p['side']}", f"back_{p['side']}"
-        legs: dict[float, dict] = {}
-        for row in conn.execute(
-            "SELECT leg_role, marked_at, mid FROM dc_marks WHERE position_id = ? "
-            "AND leg_role IN (?, ?) AND usable = 1 AND mid IS NOT NULL "
-            "ORDER BY marked_at",
-            (p["position_id"], front, back),
-        ):
-            legs.setdefault(row["marked_at"], {})["front" if row["leg_role"] == front else "back"] = row[
-                "mid"
-            ]
-        mult = 100 * (p["quantity"] or 1)
-        pnl_series = [
-            round((tick["back"] - tick["front"] - p["entry_debit"]) * mult, 2)
-            for tick in (legs[ts] for ts in sorted(legs))
-            if "front" in tick and "back" in tick
-        ]
-        mae_mfe = _mae_mfe(pnl_series, basis=0.0)
-        if mae_mfe["n"] == 0:
-            continue
-        positions.append(
-            {
-                "position_id": p["position_id"],
-                "symbol": p["symbol"],
-                "arm": p["arm"],
-                "side": p["side"],
-                "mae": mae_mfe["mae"],
-                "mfe": mae_mfe["mfe"],
-                "n": mae_mfe["n"],
-            }
-        )
-
-    def _distribution(key: str) -> dict:
-        values = [p[key] for p in positions]
-        return {"median": round(statistics.median(values), 2) if values else None, "n": len(values)}
-
-    return {
-        "positions": positions,
-        "mae_distribution": _distribution("mae"),
-        "mfe_distribution": _distribution("mfe"),
-    }
 
 
 # How good the day's mark substrate is (marks, refusal share, per-refusal counts) -- the ledger

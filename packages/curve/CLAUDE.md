@@ -136,7 +136,7 @@ paper-to-live gap. The config has no live gate; the suite's surfaces show curve 
 | `src/cherrypick/curve/regime_history.py` | the read-side regime replay — a benchmark, never P&L. |
 | `src/cherrypick/curve/db.py` | schema (`curve_positions`, `curve_marks`, `curve_regime`, `curve_snapshots`, attempts/refusals), migrations, stale-writer guard. |
 | `src/cherrypick/curve/stream_request.py` | VXX underlying, VIX/VIX3M quote-only legs, target expiration, `history_days`. |
-| `src/cherrypick/curve/cli.py` | `status` / `regime` / `worksheet` / `exposure` / `excursions` / `equity` / `headline` / `regime-history`. |
+| `src/cherrypick/curve/cli.py` | `status` / `regime` / `worksheet` / `exposure` / `equity` / `headline` / `regime-history`. |
 
 ## Commands
 

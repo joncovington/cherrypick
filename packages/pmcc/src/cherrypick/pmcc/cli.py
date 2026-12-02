@@ -5,7 +5,6 @@ Subcommands (all read-only over the module's own ledger):
     headline   per-arm, per-symbol results through the analytics layer
     worksheet  the live per-position worksheet (the user's spreadsheet, from the ledger)
     exposure   the early-assignment-exposure telemetry
-    excursions per-closed-position MAE/MFE (packages/core/docs/module-map.md) plus distributions
     equity     each arm's daily marked equity (every position at each session's close) and its tear sheet
     ladder     the ITM call ladder as a selector would see it (the calibration read)
     tracker    one position week by week: header, the long, every short, the weekly roll-up
@@ -81,21 +80,6 @@ def cmd_equity(args) -> int:
     era = getattr(args, "era", None) or analytics.CURRENT_ERA
     out = {"ok": True, "basis": "daily", "era": era, "arms": analytics.daily_equity(conn, era=era)}
     print(json.dumps(out, indent=2, default=str))
-    return 0
-
-
-def cmd_excursions(args) -> int:
-    from cherrypick.pmcc import analytics, db
-
-    conn = db.connect_ro(args.db)
-    era = getattr(args, "era", None) or analytics.CURRENT_ERA
-    print(
-        json.dumps(
-            {"ok": True, "era": era, "excursions": analytics.excursions(conn, era=era)},
-            indent=2,
-            default=str,
-        )
-    )
     return 0
 
 
@@ -317,13 +301,6 @@ def main(argv=None) -> int:
     p_eq = sub.add_parser("equity", help="each arm's daily marked equity and its tear sheet")
     p_eq.add_argument("--era", default=None, help="scope to one era; 'ALL' pools every era.")
     p_eq.set_defaults(func=cmd_equity)
-    p_exc = sub.add_parser("excursions", help="per-closed-position MAE/MFE plus distributions")
-    p_exc.add_argument(
-        "--era",
-        default=None,
-        help="scope to one era; 'ALL' pools every era. Defaults to the module's current era.",
-    )
-    p_exc.set_defaults(func=cmd_excursions)
     p_ladder = sub.add_parser("ladder", help="the ITM call ladder as a selector sees it")
     p_ladder.add_argument("--symbol", help="one symbol (default: every configured symbol)")
     p_ladder.add_argument("--expiration", help="one date (default: the plan's short and long)")

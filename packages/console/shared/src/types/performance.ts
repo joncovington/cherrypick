@@ -145,16 +145,19 @@ export interface HeldBackRow {
   n: number;
 }
 
+/** One closed position's excursion (`core.excursions list`): the record's own id and arm. */
 export interface ExcursionPosition {
   id: string;
   tag: string;
   symbol: string;
-  /** 0 where the module had no marks for it; `unmarked` says which. */
+  /** The worst point from entry to close, at most 0. */
   mae: number;
-  /** The module read no MAE for it (no marks): its 0 is a placeholder, never a measurement. */
-  unmarked?: true;
+  /** The best point from entry to close, at least 0. */
   mfe: number;
+  /** Usable marks between entry and close. */
   n: number | null;
+  /** The basis the module's marks are in (`gross_as_recorded`, `gross_at_mid`, ...). */
+  basis: string;
 }
 
 export interface ExcursionsDistribution {
@@ -166,6 +169,8 @@ export interface ExcursionsData {
   positions: ExcursionPosition[];
   maeDistribution: ExcursionsDistribution;
   mfeDistribution: ExcursionsDistribution;
+  /** Positions core could not price, counted under its reason: never shown as a 0. */
+  notPriced: Record<string, number>;
 }
 
 export interface ExcursionsResult {
