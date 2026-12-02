@@ -147,7 +147,7 @@ def test_a_passing_run_writes_nothing_to_stderr(monkeypatch, capsys):
 
 
 def test_the_governor_hint_shows_only_when_it_was_off_and_not_asked_for(monkeypatch, capsys):
-    hint = "re-run with --deploy_limit_pct"
+    hint = "Re-run with --deploy_limit_pct"
     _run_main(monkeypatch, capsys, execute_result=_result(governor=None))
     assert hint in capsys.readouterr().out
     # Asked for: its own check reports the verdict, so no hint, whatever came back.
