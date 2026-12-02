@@ -6,7 +6,8 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Verdict } from "@console/shared";
 import type { ConsoleConfig } from "../src/config.js";
 import { closePooledDbs } from "../src/readers/db.js";
-import { earningsBooks, readEarnings, readEarningsAnalytics } from "../src/readers/earnings.js";
+import { registryArms } from "../src/readers/armStatus.js";
+import { readEarnings, readEarningsAnalytics } from "../src/readers/earnings.js";
 import { readVerdict, resetVerdictCache, setVerdictCaller } from "../src/services/verdictBridge.js";
 
 /**
@@ -29,7 +30,6 @@ const VERDICT = {
   flagged: [{ order_id: "ctl-crm", arm: "strat_test:iron_fly", rule: "stranded_expiry", net: -100 }],
   breaks: [],
   arms: [],
-  twins: [],
 } satisfies Verdict;
 
 beforeAll(() => {
@@ -69,18 +69,18 @@ describe("earnings' per-strategy figures", () => {
     const a = readEarningsAnalytics(config, "paper", "ALL");
     expect(a.kpis.closedTrades).toBe(2);
     expect(a.strategies).toEqual([expect.objectContaining({ strategy: "iron_fly", trades: 2, net: -200 })]);
-    expect(earningsBooks(config)).toEqual(["strat_test:iron_fly"]);
+    expect(registryArms(config, "earnings")).toEqual(new Set(["strat_test:iron_fly"]));
   });
 
   it("keep the books earnings manages when the config cannot say, never pooling a twin back in", async () => {
     const lost = { ...config, paths: { ...config.paths, fliesConfig: path.join(os.tmpdir(), "no-such-dir", "flies.json") } };
-    expect(earningsBooks(lost)).toBeNull();
+    expect(registryArms(lost, "earnings")).toBeNull();
     expect(readEarningsAnalytics(lost, "paper", "ALL").kpis.closedTrades).toBe(2);
     // An empty strategies block says nothing either: never an `IN ()` that reads no row.
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "earnings-empty-registry-"));
     fs.writeFileSync(path.join(dir, "earnings.json"), JSON.stringify({ strategies: {} }));
     const empty = { ...config, paths: { ...config.paths, fliesConfig: path.join(dir, "flies.json") } };
-    expect(earningsBooks(empty)).toBeNull();
+    expect(registryArms(empty, "earnings")).toBeNull();
     expect(readEarningsAnalytics(empty, "paper", "ALL").kpis.closedTrades).toBe(2);
   });
 });

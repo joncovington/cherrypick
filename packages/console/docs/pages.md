@@ -617,8 +617,9 @@ chosen arm per module held together, plus any backtest arms, a bridge.
   and worst of those peaks, and the five worst sessions with each arm's part. Trades with no
   recorded max loss (flies' books; Builder runs from before `risk` was recorded) are named and the
   card says it is a floor. No account is passed, so the tiles are dollars only.
-- **The picker:** its default (`control`, else a module's first non-advised arm) is a starting point,
-  not a judgement. pmcc's `control` is retired, for one.
+- **The picker:** its default (`control`, else a module's first arm its config still holds; an arm it
+  no longer holds is offered marked `(history)`, never as the default) is a starting point, not a
+  judgement. pmcc's `control` is retired, for one.
 - **Labelling:** every figure shows its periods. Thin rows are dimmed and carry no tone, and
   equal-risk scale factors are shown per arm.
 
@@ -1461,8 +1462,12 @@ The advisor's experiment loop is retired. Each experiment wrote its own paper bo
 name>` (earnings `advised:<name>:<strategy>`; older rows the legacy `advised:<base>`), and those rows stay
 in the ledgers as history, read as any arm the config does not hold is (`core.registry`): Compare
 marks it `history` and pairs it with nothing, the arm guide gives it the one summary every such arm
-gets (`readers/experimentGuide.ts`, `HISTORY_SUMMARY`), earnings' per-strategy figures keep only the
-books its config names, and a module's `changes` tab lists no row for it.
+gets (`readers/experimentGuide.ts`, `HISTORY_SUMMARY`), earnings' per-strategy figures and its
+verdict keep only the books its config names and pair nothing against them, and a module's `changes`
+tab lists no row for it. Compare's portfolio picker, the flies forest and pmcc's arm comparison read the
+same rule from the server (`readers/armStatus.ts` `isHistory`): the picker never defaults to a history
+arm, the forest names a history arm as the twin of an identical curve and never as its base, and pmcc
+lists its history arms on their own.
 
 ## Book-review read surfaces
 

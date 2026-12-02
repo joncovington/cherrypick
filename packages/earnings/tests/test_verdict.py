@@ -83,17 +83,19 @@ def test_flagged_lists_rows_outside_the_scope_too():
     assert out["excluded"] == [] and len(out["flagged"]) == 1
 
 
-def test_twins_are_never_pooled_and_pair_on_symbol_strategy_session():
-    rows = [
-        _trade("strat_test:iron_fly", "ACN", "2026-09-30", -2157.0),
+def test_a_history_book_is_never_pooled_or_paired():
+    # Any book outside strat_test is history (core.registry): a past advisor twin on the same event
+    # as the strategy's book, and a book no config names, leave its figures as they were alone.
+    book = [_trade("strat_test:iron_fly", "ACN", "2026-09-30", -2157.0)]
+    history = [
         _trade("advised:take-earlier:iron_fly", "ACN", "2026-09-30", -2277.0),
-        _trade("advised:take-earlier:iron_fly", "ZZZ", "2026-09-30", 999.0),  # no control: unpaired
+        _trade("old-book", "ACN", "2026-09-30", 999.0),
     ]
-    out = verdict.build(rows)
+    alone = verdict.build(book)
+    out = verdict.build(book + history)
     assert [a["arm"] for a in out["arms"]] == ["strat_test:iron_fly"]
-    assert out["arms"][0]["net"] == -2167.0
-    (tw,) = out["twins"]
-    assert tw["pairs"] == 1 and tw["diff"] == -120.0 and tw["twin_better"] == 0
+    assert out["arms"] == alone["arms"]
+    assert "twins" not in out
 
 
 def test_concentration_and_green_first_stops():

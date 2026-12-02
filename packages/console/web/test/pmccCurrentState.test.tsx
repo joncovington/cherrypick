@@ -108,9 +108,10 @@ describe("PMCC open trades", () => {
 });
 
 describe("PMCC arm comparison", () => {
-  it("files an advisor arm by its prefix, never shield as one", () => {
-    const cell = (arm: string, net: number): PmccArmCell => ({
+  it("files an arm the config no longer holds as history, by the config's word, never shield", () => {
+    const cell = (arm: string, net: number, history = false): PmccArmCell => ({
       arm,
+      history,
       symbol: "XSP",
       positions: 1,
       grossPnl: net,
@@ -120,10 +121,14 @@ describe("PMCC arm comparison", () => {
       rolls: 0,
     });
     const html = text(
-      <BookComparison data={payload([], [cell("shield", 120), cell("advised:tv-exit-threshold-floor", 30)])} />,
+      <BookComparison data={payload([], [cell("shield", 120), cell("advised:tv-exit-threshold-floor", 30, true), cell("keltner", 5, true)])} />,
     );
-    const advised = html.slice(html.indexOf("advised arms"), html.indexOf("net by arm"));
-    expect(advised).toContain("advised:tv-exit-threshold-floor");
-    expect(advised).not.toContain(">shield<");
+    const history = html.slice(html.indexOf("history arms"), html.indexOf("net by arm"));
+    expect(history).toContain("advised:tv-exit-threshold-floor");
+    expect(history).toContain("keltner");
+    expect(history).not.toContain(">shield<");
+    // An unknown registry marks nothing, whatever the name: no history section at all.
+    const unknown = text(<BookComparison data={payload([], [cell("shield", 120), cell("advised:x", 30)])} />);
+    expect(unknown).not.toContain("history arms");
   });
 });

@@ -49,17 +49,6 @@ export interface VerdictArm {
   cumulative: Array<{ i: number; opened: string | null; net: number; cumulative: number }>;
 }
 
-export interface VerdictTwin {
-  arm: string;
-  control_arm: string;
-  strategy: string;
-  pairs: number;
-  twin_net: number;
-  control_net: number;
-  diff: number;
-  twin_better: number;
-}
-
 export interface Verdict {
   since: string | null;
   include_flagged: boolean;
@@ -70,7 +59,6 @@ export interface Verdict {
   flagged: Array<{ order_id: string; arm: string | null; rule: string; net: number }>;
   breaks: Array<{ date: string; key: string; note: string | null }>;
   arms: VerdictArm[];
-  twins: VerdictTwin[];
 }
 
 export interface VerdictResult {
