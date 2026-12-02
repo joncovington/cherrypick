@@ -71,6 +71,44 @@ def test_a_duplicate_live_loop_is_critical(monkeypatch):
     assert finding.status == wd.CRITICAL and "40, 41" in finding.message
 
 
+LANE = "C:\\repo\\run.py queue-run --lane local"
+SLOTS = {"research-queue-local": wd._norm_cmd(LANE), "research-queue-local-2": wd._norm_cmd(LANE)}
+
+
+def test_two_slots_on_one_command_line_are_not_duplicates():
+    # The local lane runs `local_slots` jobs on the same argv, one process each.
+    procs = [_p(50, f"pythonw {LANE}"), _p(51, f"pythonw {LANE}")]
+    assert wd._duplicate_groups(procs, SLOTS) == {}
+
+
+def test_more_processes_than_slots_is_a_duplicate():
+    procs = [_p(50, f"pythonw {LANE}"), _p(51, f"pythonw {LANE}"), _p(52, f"python {LANE}")]
+    assert wd._duplicate_groups(procs, SLOTS) == {"research-queue-local": [50, 51, 52]}
+
+
+def test_a_shared_command_line_is_one_finding_naming_its_slots(monkeypatch):
+    monkeypatch.setattr(
+        wd,
+        "_list_processes",
+        lambda: [_p(50, f"pythonw {LANE}"), _p(51, f"pythonw {LANE}"), _p(52, f"python {LANE}")],
+    )
+
+    class Spec:
+        def __init__(self, id, argv):
+            self.id, self.argv = id, argv
+
+    argv = ["pythonw", "C:\\repo\\run.py", "queue-run", "--lane", "local"]
+    monkeypatch.setattr(
+        wd.jobspec,
+        "derive_jobs",
+        lambda *a, **k: ([Spec("research-queue-local", argv), Spec("research-queue-local-2", argv)], {}),
+    )
+    [finding] = wd._check_duplicate_processes({})
+    assert finding.key == "duplicates.research-queue-local" and finding.status == wd.WARN
+    assert "3 times for 2 slots" in finding.title and "research-queue-local-2" in finding.message
+    assert "restart" not in finding.message  # a restart would leave one where two are meant to run
+
+
 def test_cannot_say_is_no_finding(monkeypatch):
     monkeypatch.setattr(wd, "_list_processes", lambda: None)
     assert wd._check_duplicate_processes({}) == []
