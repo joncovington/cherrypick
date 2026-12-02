@@ -47,10 +47,10 @@ let risk: { data: ArmsRiskResult | undefined; isError: boolean } = {
     rows: [
       riskRow({}),
       riskRow({ tag: "debit-first-up", peakRisk: 777.5 }),
-      // An advised arm split by experiment: the one compare pairs with joins, the other does not.
-      riskRow({ module: "curve", tag: "advised:short-delta-nearer-money@exp-2026-09-24-curve-1", peakRisk: 88.25 }),
-      riskRow({ tag: "advised:miss-stop-90@exp-2026-09-24-flies-1", peakRisk: 98.5 }),
-      riskRow({ tag: "advised:miss-stop-90@exp-2026-09-01-flies-1", peakRisk: 99.5 }),
+      // A history arm is keyed by its name, as every arm is (#1579).
+      riskRow({ module: "curve", tag: "advised:short-delta-nearer-money", peakRisk: 88.25 }),
+      // A tag from before the risk read grouped by arm alone names no arm, so it joins nothing.
+      riskRow({ tag: "miss-stop-90@exp-2026-09-24-flies-1", peakRisk: 98.5 }),
       riskRow({ module: "meic", tag: "live", peakRisk: 4321 }),
     ],
     failures: [{ module: "pmcc", error: "cannot read the ledger" }],
@@ -109,7 +109,7 @@ describe("the arm table", () => {
       "debit-first-down",
       "debit-first-up",
       "range-high",
-      "advised:miss-stop-90",
+      "miss-stop-90",
     ]);
   });
 
@@ -118,12 +118,12 @@ describe("the arm table", () => {
       "debit-first-up",
       "range-high",
       "control",
-      "advised:miss-stop-90",
+      "miss-stop-90",
       "debit-first-down",
     ]);
     expect(armOrder(render("/compare?sort=net&dir=asc"), "flies")).toEqual([
       "debit-first-down",
-      "advised:miss-stop-90",
+      "miss-stop-90",
       "control",
       "range-high",
       "debit-first-up",
@@ -179,10 +179,10 @@ describe("no verdicts", () => {
   });
 
   it("tones only by sign: interval ends, the t bound and the p carry no tone", () => {
-    // advised:miss-stop-90's interval excludes zero ([-159.33, -12.40]) and its t bound is negative:
+    // miss-stop-90's interval excludes zero ([-159.33, -12.40]) and its t bound is negative:
     // exactly the row a significance colour would paint. Its t bound, sign test, projection and
     // unpaired cells must carry no tone; its mean diff is toned by its sign, its interval is not.
-    const c = cells("flies", "advised:miss-stop-90");
+    const c = cells("flies", "miss-stop-90");
     for (const id of ["vs_t", "vs_p", "vs_more", "vs_unpaired"]) expect(c[id]).not.toMatch(/pnl-(pos|neg)/);
     expect(c["vs_mean"]).toMatch(/^<span class="pnl-neg">-\$81\.53<\/span>/);
     expect(c["vs_mean"]).toContain('<div class="muted cmp-sub">[-$159.33, -$12.40]</div>');
@@ -191,7 +191,7 @@ describe("no verdicts", () => {
 
 describe("size-normalised figures", () => {
   it("shows net per entry with entries per session, and a dash where no capital is recorded", () => {
-    const c = cells("flies", "advised:miss-stop-90");
+    const c = cells("flies", "miss-stop-90");
     expect(c["per_entry"]).toContain('<span class="pnl-neg">-$23.05</span>');
     expect(c["per_entry"]).toContain('<div class="muted cmp-sub">4.7 / session</div>');
     // flies records no capital per trade: its risk-normalised cells are dashes, never $0.00.
@@ -200,7 +200,7 @@ describe("size-normalised figures", () => {
   });
 
   it("pairs per entry beside the dollar pair, toned by sign, its interval untoned", () => {
-    const c = cells("flies", "advised:miss-stop-90");
+    const c = cells("flies", "miss-stop-90");
     expect(c["vs_per_entry"]).toMatch(/^<span class="pnl-neg">-\$19\.75<\/span>/);
     expect(c["vs_per_entry"]).toContain('<div class="muted cmp-sub">[-$37.37, -$3.43]</div>');
   });
@@ -250,24 +250,17 @@ describe("the risk columns (#994)", () => {
     expect(c["risk_dd_peak"]).toContain("-$3379.47");
   });
 
-  it("matches an advised arm to the experiment compare pairs with, and to nothing when the reading splits it", () => {
+  it("joins a history arm by its name, and an arm to nothing a tag does not name exactly", () => {
     expect(cells("curve", "advised:short-delta-nearer-money")["risk_peak"]).toContain("$88.25");
-    const split = cells("flies", "advised:miss-stop-90");
-    expect(split["risk_peak"]).not.toContain("$9");
-    expect(split["risk_peak"]).toContain("—");
+    const unmatched = cells("flies", "miss-stop-90");
+    expect(unmatched["risk_peak"]).not.toContain("$98");
+    expect(unmatched["risk_peak"]).toContain("—");
   });
 
-  it("never joins an advised arm to another experiment's risk group", () => {
-    const saved = risk;
-    const rows = saved.data!.rows.map((r) =>
-      r.module === "curve" ? { ...r, tag: "advised:short-delta-nearer-money@exp-2026-08-01-curve-9" } : r,
-    );
-    risk = { data: { ...saved.data!, rows }, isError: false };
-    try {
-      expect(cells("curve", "advised:short-delta-nearer-money")["risk_peak"]).toContain("—");
-    } finally {
-      risk = saved;
-    }
+  it("marks a history arm beside its name, and no arm that runs", () => {
+    const html = render("/compare");
+    expect(html).toMatch(/advised:short-delta-nearer-money<\/button><span class="muted cmp-sub"[^>]*> history<\/span>/);
+    expect(html).not.toMatch(/miss-stop-90<\/button><span class="muted cmp-sub"[^>]*> history/);
   });
 
   it("leaves an arm with no risk row a dash, never $0.00", () => {

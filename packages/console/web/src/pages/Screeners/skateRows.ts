@@ -106,5 +106,5 @@ export const SOFT_PASS_TITLE = "Passes every soft threshold";
 export const BOTH_SIDES_TITLE =
   "The run marks this name: its best call and its best put both pass every soft threshold on this band, so the range brackets it from both sides at once";
 
-/** The best expiry pays more a day than the monthly pick (the file's ratio). */
+/** The best expiry pays more per day than the monthly pick (the file's ratio). */
 export const beatsMonthly = (b: SkateBest): boolean => b.vsMonthly !== null && b.vsMonthly > 1;

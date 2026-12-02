@@ -3,7 +3,7 @@
     python -m cherrypick.core.changes --module M [--session YYYY-MM-DD] [--declares JSON]
 
 `--declares` is the backtest's `read declared` items for this module (the automations' declared ideas
-and settings). Read-only over the module's ledger and the advisor's store. A failure is
+and settings). Read-only over the module's ledger and its config's registry. A failure is
 `{"ok": false, "error": ...}` on stdout and exit code 1, never a traceback.
 """
 
@@ -14,6 +14,7 @@ import json
 
 from cherrypick.core import changes as _changes
 from cherrypick.core import compare as _compare
+from cherrypick.core import registry as _registry
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -26,7 +27,10 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     try:
         doc = _changes.changes(
-            args.module, declares=_changes.load_declares(args.declares), session=args.session
+            args.module,
+            declares=_changes.load_declares(args.declares),
+            session=args.session,
+            registry=_registry.module_arms(args.module),
         )
     except Exception as exc:  # noqa: BLE001 -- a bridge reports, it never tracebacks
         print(json.dumps({"ok": False, "error": f"{type(exc).__name__}: {exc}"}))

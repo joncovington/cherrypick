@@ -214,7 +214,7 @@ describe("the skate tab", () => {
     expect(html).toContain("+8.0 pts");
     // The other band beside: HIGH's by-expiry best is 105 on the same expiry.
     expect(html).toContain("by expiry band: 105 · $5.50/d");
-    expect(html).toContain("1.60× the monthly, more a day");
+    expect(html).toContain("1.60× the monthly, more per day");
     expect(html).toContain("measured 2026-10-19 15:05 ET");
     expect(html).toContain("bands on the 2026-10-16 close");
   });
@@ -225,10 +225,10 @@ describe("the skate tab", () => {
     expect(html).toContain('<button type="button" class="help-flag" title="Open the ? for the full text">not a tested edge</button>');
     // Neither footer is on the page any more.
     expect(html).not.toContain("a history estimate");
-    expect(html).not.toContain("The best expiry ranks premium a day");
+    expect(html).not.toContain("The best expiry ranks premium per day");
     expect(html).not.toContain("Each row is one name-side");
     const help = renderToString(<>{skateHelp(base.config).body}</>).replace(/<!-- -->/g, "").replace(/&#x27;/g, "'");
-    expect(help).toContain("The best expiry ranks premium a day; it is not a tested edge");
+    expect(help).toContain("The best expiry ranks premium per day; it is not a tested edge");
     expect(help).toContain("a history estimate");
     expect(help).toContain("open interest of 100 or more");
   });

@@ -179,7 +179,6 @@ function configFor(tmp: string): ConsoleConfig {
       manageDir: path.join(tmp, "manage"),
       overviewDir: path.join(tmp, "overview"),
       technicalsDir: path.join(tmp, "technicals"),
-      advisorDir: path.join(tmp, "advisor"),
       meicRiskConfig: path.join(tmp, "config.risk.json"),
       fliesConfig: path.join(tmp, "config", "flies.json"),
       calendarsDir: path.join(tmp, "calendars"),

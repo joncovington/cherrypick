@@ -43,8 +43,6 @@ export interface ConsoleConfig {
     manageDir: string;
     /** `data/overview/` — the morning fact packs (`morning-<session>.json`) and their narratives. */
     overviewDir: string;
-    /** `data/advisor/` — `advisor.db`, which core's compare still reads to name a past advised book's base. */
-    advisorDir: string;
     /** `data/technicals/` — the technicals report (`report-<session>.json`) the Morning tab shows. */
     technicalsDir: string;
     /** `data/fundamentals/` -- packages/fundamentals' fair-value files (`valuation/<session>.json`) the
@@ -115,7 +113,6 @@ export function loadConfig(): ConsoleConfig {
       reviewDir: path.join(data, "review"),
       manageDir: path.join(data, "manage"),
       overviewDir: path.join(data, "overview"),
-      advisorDir: path.join(data, "advisor"),
       technicalsDir: path.join(data, "technicals"),
       fundamentalsDir: path.join(data, "fundamentals"),
       externalDir: path.join(data, "external"),

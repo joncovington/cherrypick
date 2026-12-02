@@ -394,7 +394,7 @@ function rememberOnStamp(key: string, stamp: string, value: unknown): void {
 
 /**
  * `dbPath` may name several stores, for a read derived from more than one (the compare bridge reads
- * every module's ledger and the advisor's store): the stamp is each store's stamp in order, so a
+ * every module's ledger and its config's registry): the stamp is each store's stamp in order, so a
  * write to ANY of them is a miss. A missing file stamps as absent, and its appearance is a miss too.
  */
 export function memoOnStore<T>(dbPath: string | readonly string[], key: string, build: () => T): T {

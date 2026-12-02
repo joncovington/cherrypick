@@ -35,12 +35,15 @@ before adding a helper: what you need may already have a home.
 **The bar for putting something here is that two packages would otherwise disagree** — on what a fee
 is, what a trading day is, what "net" means. A helper only one package uses belongs in that package.
 
-## Old `advised:` rows
+## An arm outside the registry is history
 
-The advisor's paper-experiment loop, and the advice contract it wrote through, are retired (#1548).
-Its rows stay in each module's ledger as history: an `advised:<experiment>` arm with an
-`experiment_id`, never pooled into its base arm. The readers that keep them apart (`ledgers`,
-`compare`, `metrics`) still read both.
+An arm the module's config does not hold (`registry`: a past `advised:` book of the retired advisor
+loop, #1548, or an arm deleted from a config) is history. `compare` reads it on its own (`history`),
+never paired with or added into a registry arm, and `changes` lists no row for it. No reader checks a
+prefix, and none opens the advisor's store. The readers take the registry as a parameter and only
+the CLIs read the config, so a test never reads this machine's; a config that cannot say makes
+nothing history. `metrics` and `analysis` group by the arm alone: each past book is its own arm, and
+the `experiment_id` column some ledgers keep is inert.
 
 ## Commands
 

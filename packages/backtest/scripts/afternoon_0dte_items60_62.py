@@ -23,7 +23,8 @@ never into the repo: the inputs are licensed.
 - **Item 62, the fade to the day's midpoint.** At 13:45 the day's midpoint is the mean of the spot
   trail's high and low from 09:30. Signal +1 when spot is below it, -1 above; the outcome is the
   signal times (close - 13:45 spot), in index points. A pass needs a positive mean with t above 2 in
-  both design halves, then the holdout.
+  both design halves, then the holdout. A run past the design end needs --allow-holdout and a design
+  result that passes (`study.holdout.refusal`).
 """
 
 from __future__ import annotations
@@ -44,6 +45,7 @@ from cherrypick.core import fees, home, progress, robustness
 
 from cherrypick.backtest import paths
 from cherrypick.backtest import settings as _settings
+from cherrypick.backtest.study import holdout as kit_holdout
 
 ET = ZoneInfo("America/New_York")
 SIDE = {0: "P", 1: "C"}
@@ -57,6 +59,17 @@ PASS_STRESS = 1.5
 FOMC_AT, FOMC_WING, FOMC_DECAY, FOMC_MIN = "13:50", 20, 0.10, 25
 SANDWICH_AT, SANDWICH_OFFSET, SANDWICH_WING, SANDWICH_VIX, SANDWICH_RR = "13:45", 5.0, 5, 24.0, 1.0
 FADE_AT, FADE_FROM, FADE_MIN = "13:45", "09:30", 100
+
+
+def fade_design_result() -> Path:
+    """Item 62's design-window result, as `main` writes it: the holdout gate reads its verdict."""
+    return (
+        home.data_dir("backtest")
+        / "results"
+        / "research"
+        / "item62"
+        / f"study-{STORE_START}-{DESIGN_END}.json"
+    )
 
 
 # --------------------------------------------------------------------------- inputs
@@ -495,6 +508,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.end > DESIGN_END and not args.allow_holdout:
             msg = f"refused: --end {args.end} is past the design end {DESIGN_END}; pass --allow-holdout"
             print(msg, file=sys.stderr)
+            return 2
+        if args.end > DESIGN_END and (
+            why := kit_holdout.refusal(fade_design_result(), (STORE_START, DESIGN_END))
+        ):
+            print(f"refused: {why}", file=sys.stderr)
             return 2
     elif args.item == "sandwich":
         args.start, args.end = args.start or "2025-01-01", args.end or HOLDOUT_END

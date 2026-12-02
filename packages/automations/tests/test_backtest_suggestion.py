@@ -384,11 +384,11 @@ def _double_calendar(near_days: int, far_days: int, **changes):
     return arm
 
 
-def _full_set_spx():
+def _full_set_spx(symbol="SPX"):
     days = src.trading_days("2020-01-02", "2026-11-13")
     span = {"first": "2020-01-02", "last": "2026-11-13", "sessions": days}
-    return {"sources": {name: {"symbols": {"SPX": span}, "store": span}
-                        for name in ("vendor-near-spx", "vendor-mid-spx")}}  # fmt: skip
+    names = (f"vendor-near-{symbol.lower()}", f"vendor-mid-{symbol.lower()}")
+    return {"sources": {name: {"symbols": {symbol: span}, "store": span} for name in names}}
 
 
 def test_an_expiry_rule_spans_the_days_it_can_land_on_or_has_no_bound():
@@ -406,12 +406,12 @@ def test_the_near_store_reach_is_the_full_sets_own():
     for s in src.SOURCES:
         if s.probe.where.endswith("-near-1m.db"):
             assert s.every_expiry == (1, fullset.NEAR_DAYS), s.name
-        elif s.probe.where.endswith("-mid-5m.db") and s.every_expiry is not None:
-            # A middle store claims every expiry only as far as the plan fetches every trading day.
+        elif s.probe.where.endswith("-mid-5m.db"):
+            # A middle store claims every expiry exactly as far as the plan fetches every trading day.
             daily = fullset.mid_daily_days(s.symbols[0]) if s.symbols else 0
-            assert daily, f"{s.name} claims every expiry, but the plan fetches no daily expiries for it"
-            assert s.every_expiry == (fullset.MID_DAYS[0], daily), s.name
-    assert enrolment.every_expiry_days("SPX") >= fullset.NEAR_DAYS
+            assert s.every_expiry == ((fullset.MID_DAYS[0], daily) if daily else None), s.name
+    assert enrolment.every_expiry_days("SPX") == fullset.mid_daily_days("SPX")
+    assert enrolment.every_expiry_days("QQQ") == fullset.NEAR_DAYS
 
 
 def test_a_calendar_inside_the_near_stores_reach_is_covered_by_it_whatever_the_weekday():
@@ -425,21 +425,21 @@ def test_a_calendar_inside_the_near_stores_reach_is_covered_by_it_whatever_the_w
     assert s["possible"] is True and s["licensed"] is True
     assert {n["source"] for n in s["needs"] if n["field"] in ("chain", "greeks")} == {"vendor-near-spx"}
     assert s["windows"] and {w["source"] for w in s["windows"]} == {"vendor-near-spx"}
-    assert not enrolment.replays(chains[0], src.by_name("vendor-mid-spx"))
+    assert not enrolment.replays(chains[0], src.by_name("vendor-mid-qqq"))  # claims no every-expiry range
 
 
 def test_a_rule_that_can_land_past_the_near_store_is_refused_and_says_why():
-    """A 14/28 calendar's expiries land on the weekday it enters, which past seven days the middle
+    """A 14/28 calendar's expiries land on the weekday it enters, which past seven days QQQ's middle
     store holds only on standard weeklies and monthlies: not covered, and the reason says so."""
-    arm = _double_calendar(14, 28, exit={"close_before_expiry_min": 85})
+    arm = _double_calendar(14, 28, symbol="QQQ", exit={"close_before_expiry_min": 85})
     assert not any(n.get("within") for n in enrolment.needs(arm))
-    s = enrolment.suggestion(arm, _full_set_spx(), TODAY, src.coverage, licensed_ok=True)
+    s = enrolment.suggestion(arm, _full_set_spx("QQQ"), TODAY, src.coverage, licensed_ok=True)
     chain = next(n for n in s["needs"] if n["field"] == "chain")
-    reason = enrolment.past_reach(enrolment.every_expiry_days("SPX"))
+    reason = enrolment.past_reach(enrolment.every_expiry_days("QQQ"))
     assert s["possible"] is False and chain["why"] == reason and s["windows"] == []
     # A near rule inside the reach beside a far one outside it: the far need alone falls short.
-    mixed = enrolment.suggestion(_double_calendar(2, 14), _full_set_spx(), TODAY, src.coverage,
-                                 licensed_ok=True)  # fmt: skip
+    mixed = enrolment.suggestion(_double_calendar(2, 14, symbol="QQQ"), _full_set_spx("QQQ"), TODAY,
+                                 src.coverage, licensed_ok=True)  # fmt: skip
     short = [n for n in mixed["needs"] if not n["covered"]]
     assert mixed["possible"] is False and short and all(n.get("far") for n in short)
 
@@ -508,7 +508,8 @@ def test_the_reach_follows_what_the_registry_says_each_store_holds(monkeypatch):
     out: the near store's 1-7 alone, a middle store's 8-28 beside it, but not one that leaves a gap."""
     import dataclasses
 
-    assert enrolment.every_expiry_days("SPX") == 7 and enrolment.every_expiry_days("ABC") == 7
+    assert enrolment.every_expiry_days("SPX") == 28
+    assert enrolment.every_expiry_days("QQQ") == 7 and enrolment.every_expiry_days("ABC") == 7
 
     def claim(every):
         out = tuple(
@@ -517,8 +518,7 @@ def test_the_reach_follows_what_the_registry_says_each_store_holds(monkeypatch):
         )
         monkeypatch.setattr(src, "SOURCES", out)
 
-    claim((8, 28))
-    assert enrolment.every_expiry_days("SPX") == 28 and enrolment.every_expiry_days("QQQ") == 7
+    claim((8, 28))  # as shipped, stated here so the test pins the logic, not the registry
     arm = _double_calendar(14, 28, exit={"close_before_expiry_min": 85})
     needs = [n for n in enrolment.needs(arm) if n["field"] in ("chain", "greeks")]
     assert {n["within"] for n in needs} == {14, 28}
@@ -532,6 +532,8 @@ def test_the_reach_follows_what_the_registry_says_each_store_holds(monkeypatch):
     assert {n["source"] for n in short["needs"] if n["field"] == "chain"} == {"vendor-near-spx"}
     claim((10, 28))
     assert enrolment.every_expiry_days("SPX") == 7
+    claim(None)
+    assert enrolment.every_expiry_days("SPX") == 7
 
 
 def test_a_rule_held_past_a_week_needs_the_near_store_as_well_as_the_middle_one(monkeypatch):
@@ -542,7 +544,7 @@ def test_a_rule_held_past_a_week_needs_the_near_store_as_well_as_the_middle_one(
     out = tuple(
         dataclasses.replace(s, every_expiry=(8, 28)) if s.name == "vendor-mid-spx" else s for s in src.SOURCES
     )
-    monkeypatch.setattr(src, "SOURCES", out)
+    monkeypatch.setattr(src, "SOURCES", out)  # stated here, so the test holds whatever the registry ships
 
     def held(**ends):
         doc = {}

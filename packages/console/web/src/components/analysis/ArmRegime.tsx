@@ -2,7 +2,6 @@ import type { RegimeArm, RegimeCutsModule, RegimeCutsPayload } from "@console/sh
 import { Link, useLocation } from "react-router-dom";
 import { fmtMoney, fmtPct } from "../../lib/format";
 import { useRegimeCuts } from "../../lib/api";
-import { armOfTag } from "../../lib/armTag";
 import { Card } from "../DataTable";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../CardHelp";
 import { useOpenParam } from "../../pages/Backtest/CardLightbox";
@@ -34,8 +33,7 @@ export function RegimeSummary({ payload, tag }: { payload: RegimeCutsPayload; ta
     );
   }
   const { cuts, stale } = payload;
-  // An advised book is `<arm>@<experiment>`; the cut keys the arm.
-  const arm: RegimeArm | undefined = cuts.arms.find((a) => a.arm === armOfTag(tag));
+  const arm: RegimeArm | undefined = cuts.arms.find((a) => a.arm === tag);
   if (arm === undefined) {
     return (
       <p className="muted" style={{ fontSize: 11 }}>
@@ -111,7 +109,7 @@ export function RegimeSummary({ payload, tag }: { payload: RegimeCutsPayload; ta
 /** The card's one line: which session the cut is of, and how much it holds for this arm. Where the cut
  *  is absent, failed or lacks the arm, the summary's own sentence says so. */
 function RegimeLine({ payload, tag }: { payload: RegimeCutsPayload; tag: string }) {
-  const arm = payload.status === "ok" ? payload.cuts.arms.find((a) => a.arm === armOfTag(tag)) : undefined;
+  const arm = payload.status === "ok" ? payload.cuts.arms.find((a) => a.arm === tag) : undefined;
   if (payload.status !== "ok" || arm === undefined) return <RegimeSummary payload={payload} tag={tag} />;
   const dims = Object.values(arm.dimensions);
   const buckets = dims.reduce((n, d) => n + d.buckets.length, 0);
@@ -158,7 +156,7 @@ export function ArmRegime({ module, tag }: { module: RegimeCutsModule; tag: stri
     tabs: [{ id: "buckets", label: "buckets" }],
     body: () => (data === undefined ? null : <RegimeSummary payload={data} tag={tag} />),
   };
-  const hasBuckets = data?.status === "ok" && data.cuts.arms.some((a) => a.arm === armOfTag(tag));
+  const hasBuckets = data?.status === "ok" && data.cuts.arms.some((a) => a.arm === tag);
   return (
     <Card title="regime" collapseKey={`analysis-${module}-${tag}-regime`} help={REGIME_HELP} flag="different window">
       {isLoading || data === undefined ? (

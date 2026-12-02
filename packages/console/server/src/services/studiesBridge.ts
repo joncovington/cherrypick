@@ -7,6 +7,7 @@ import type {
   StudyResult,
   StudyRival,
   StudyRow,
+  PackageCorrection,
   StudyCorrection,
   StudyTask,
   StudyVerdict,
@@ -109,6 +110,17 @@ function toVersion(v: unknown): StudyVersion | null {
     if (on === null || what === null) continue;
     since.push({ on, what, beforeRead: x["before_read"] === true });
   }
+  const packageSince: PackageCorrection[] = [];
+  for (const c of list(r["package_since"])) {
+    const x = rec(c);
+    const on = s(x["on"]);
+    const what = s(x["what"]);
+    const log = s(x["log"]);
+    if (on === null || what === null || log === null) continue;
+    // `packages/automations/src/cherrypick/automations/corrections.py` -> "automations".
+    const parts = log.split("/");
+    packageSince.push({ on, what, beforeRead: x["before_read"] === true, package: parts[parts.length - 2] ?? log });
+  }
   return {
     version: n(r["version"]),
     current: n(r["current"]),
@@ -116,6 +128,7 @@ function toVersion(v: unknown): StudyVersion | null {
     stale: r["stale"] === true,
     since,
     changedFiles: list(r["changed_files"]).filter((f): f is string => typeof f === "string"),
+    packageSince,
     error: s(r["error"]),
   };
 }

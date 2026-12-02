@@ -53,12 +53,8 @@ def _arm_records(entry: dict, start: str, end: str) -> list[dict]:
     era = entry.get("era")
     if era and era != "ALL" and schema in ledgers.ERA_SCHEMAS:
         records = [r for r in records if r.get("era") == era]
-    mine = []
-    for r in records:
-        exp = r.get("experiment_id")
-        if (f"{r['arm']}@{exp}" if exp else r["arm"]) == entry["tag"]:
-            mine.append(r)
-    return mine
+    # A tag is the arm alone, as core.metrics groups it (#1579).
+    return [r for r in records if r["arm"] == entry["tag"]]
 
 
 def _backtest_trades(entry: dict, start: str, end: str | None) -> tuple[list[dict], dict]:

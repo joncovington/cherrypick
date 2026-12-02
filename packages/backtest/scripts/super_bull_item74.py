@@ -40,7 +40,8 @@ net return on capital > 0 with its stationary-bootstrap one-sided 95% lower boun
 on capital > 0 with its lower bound > 0 and Holm at 5% across the four arms; excess positive in both
 time-halves; net and excess still positive at 1.5x costs. Fewer than 50 cycles, or more than 5% of
 entries without an exit mark, is no verdict. The holdout (entries after 2021-12-31) is refused
-without --allow-holdout.
+without --allow-holdout, and with it unless the design window's result passes every arm
+(`study.holdout.refusal`).
 
 Reported, never judged: the put spread alone and the call side alone per dollar of their own capital;
 shares (delta x the forward's change, no financing); `hold`; B less A per cycle; entry put skew in
@@ -67,6 +68,7 @@ from cherrypick.core import stats as core_stats
 
 from cherrypick.backtest import paths
 from cherrypick.backtest import settings as _settings
+from cherrypick.backtest.study import holdout as kit_holdout
 from cherrypick.backtest.study.inputs import Inputs
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
@@ -104,6 +106,15 @@ NAMES = (
     "UNH", "JNJ", "PG", "KO", "WMT", "HD", "COST", "V", "DIS", "CAT",
 )  # fmt: skip
 DESIGN = ("2016-01-01", "2021-12-31")
+
+
+def design_result() -> Path:
+    """The design window's result, as `main` writes it: the holdout gate reads its verdict."""
+    return (
+        home.data_dir("backtest") / "results" / "research" / "item74" / f"study-{DESIGN[0]}-{DESIGN[1]}.json"
+    )
+
+
 LAST_FRONT = date(2026, 11, 20)
 PATH_DAYS = 100
 ENTRIES = {"35": (35, (28, 42)), "52": (52, (45, 60))}
@@ -654,6 +665,9 @@ def main(argv: list[str] | None = None) -> int:
             "pass --allow-holdout",
             file=sys.stderr,
         )
+        return 2
+    if args.end > DESIGN[1] and (why := kit_holdout.refusal(design_result(), DESIGN)):
+        print(f"refused: {why}", file=sys.stderr)
         return 2
     cfg = _settings.load()
     vendor = paths.ensure_vendor_dir(cfg)

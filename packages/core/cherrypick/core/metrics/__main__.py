@@ -21,8 +21,7 @@ Output: {"ok": true, "schema": ..., "n_records": N,
                            "trade_nets": [net, ...],
                            "money": {trades, unrecorded, gross, fees, settlement, slippage, net,
                                      slippage_inside_fill}}}}
-where `tag` is the record's profile, or `<profile>@<experiment_id>` for an advised row stamped
-with the experiment it ran under (see cmd_read).
+where `tag` is the record's arm.
 
     trades --db PATH --schema SCHEMA [--start --end --era] [--tag TAG]
 
@@ -40,11 +39,22 @@ import argparse
 import json
 import sqlite3
 import sys
+from collections import defaultdict
+from datetime import date, timedelta
 
 from cherrypick.core import ledgers
 from cherrypick.core.profiles import group_by_tag
 
-from . import calibration_reading, money, session_nets_dated
+from . import (
+    calibration_reading,
+    cvar_tail,
+    mae_quartiles,
+    money,
+    net_by_label,
+    rolling_eras,
+    session_nets_dated,
+    with_trials,
+)
 
 
 def _records(args) -> tuple[list[dict] | None, dict | None]:
@@ -67,17 +77,44 @@ def _records(args) -> tuple[list[dict] | None, dict | None]:
             why = f"schema {args.schema!r} records carry no era; --era cannot scope it"
             return None, {"ok": False, "error": why}
         records = [r for r in records if r.get("era") == era]
-    # One group per EXPERIMENT for stamped advised rows (2026-09-16): the `advised:<base>` tag
-    # names an arm, and every experiment on that base reuses it in turn, so grouping by tag
-    # alone pooled three experiments' rows into one line. Rows carrying an experiment_id group
-    # under `<tag>@<experiment_id>`; rows written before the stamp existed (experiment_id None)
-    # stay under the bare tag, which the console labels as unstamped history rather than
-    # inferring their experiment from dates. Display grouping only: `arm` on the record is
-    # untouched, so calibrate/report/verdicts see exactly what they always did.
+    # One group per arm. Each past advisor book is its own arm, one experiment each, so the arm
+    # alone keeps them apart (an `experiment_id` column some ledgers keep is inert history).
     for r in records:
-        exp = r.get("experiment_id")
-        r["group_tag"] = f"{r['arm']}@{exp}" if exp else r["arm"]
+        r["group_tag"] = r["arm"]
     return records, None
+
+
+def _breaks(db: str) -> tuple[list[dict], str]:
+    """The ledger's measurement breaks and their schema (`analysis.windows.read_breaks`)."""
+    from cherrypick.core.analysis import windows
+
+    try:
+        conn = ledgers.connect_ro(db)
+        try:
+            return windows.read_breaks(conn)
+        finally:
+            conn.close()
+    except sqlite3.OperationalError:
+        return [], "none"
+
+
+def _regime_labels(through: str | None) -> dict:
+    """Each session's market trend (`core.marketregime`, SPX daily bars before the session, no
+    look-ahead) for the performance tab's ribbon (#996), or why there are none. Best effort: a
+    missing or unreadable stream cache leaves the reading whole and says so."""
+    from cherrypick.core import db as _db
+    from cherrypick.core import marketregime, streamcache
+
+    try:
+        conn = _db.connect_ro(streamcache.cache_path())
+        try:
+            doc = marketregime.build(conn, "SPX", through=through)
+        finally:
+            conn.close()
+    except Exception as exc:  # noqa: BLE001 -- a description of the market, never a reason to fail the read
+        return {"ok": False, "error": f"market regime unavailable: {exc}", "labels": {}}
+    labels = {r["session"]: r.get("trend") for r in doc.get("series") or [] if r.get("status") == "measured"}
+    return {"ok": True, "symbol": "SPX", "axis": "trend", "source": "core.marketregime", "labels": labels}
 
 
 def cmd_read(args) -> dict:
@@ -85,11 +122,31 @@ def cmd_read(args) -> dict:
     if refusal is not None:
         return refusal
     era = getattr(args, "era", None)
+    from cherrypick.core.analysis import windows
+
+    breaks, break_schema = _breaks(args.db)
+    as_of = max((r.get("session") or "" for r in records), default=None) or None
+    next_day = (date.fromisoformat(as_of) + timedelta(days=1)).isoformat() if as_of else None
+    # The market's trend per session costs a stream-cache read, and only the performance tab draws it.
+    regime = None
+    if getattr(args, "regime", False):
+        if records:
+            regime = _regime_labels(next_day)
+        else:
+            regime = {"ok": False, "error": "no sessions to label", "labels": {}}
 
     def summarize(group: list) -> dict:
+        dated = session_nets_dated(group)
+        arm = group[0]["arm"]
+        starts = windows.era_starts(breaks, break_schema, arm, as_of, getattr(args, "start", None))
         return {
             "reading": calibration_reading(group),
-            "session_nets": [list(pair) for pair in session_nets_dated(group)],
+            "session_nets": [list(pair) for pair in dated],
+            # #996 part 3: the rolling window restarting at each era, the CVaR's own tail, and net
+            # by the market's trend, each computed here so the page only draws them.
+            "rolling": rolling_eras(dated, starts),
+            "tail": cvar_tail([v for _, v in dated]),
+            **({"by_regime": net_by_label(dated, regime["labels"])} if regime is not None else {}),
             # An unrecorded net (n/r) is no trade's result; the reading's `unscored` counts it.
             "trade_nets": [round(r["net_pnl"], 2) for r in group if r.get("net_pnl") is not None],
             # The group's money laid out to add up: the costs tab's rows (`money`).
@@ -97,6 +154,12 @@ def cmd_read(args) -> dict:
         }
 
     groups = group_by_tag(records, tag_key="group_tag", summarize=summarize)
+    # Each reading with the arms it was read among and its deflated Sharpe (#996).
+    readings = with_trials(
+        {tag: g["reading"] for tag, g in groups.items()},
+        {tag: [tuple(p) for p in g["session_nets"]] for tag, g in groups.items()},
+    )
+    groups = {tag: {**g, "reading": readings[tag]} for tag, g in groups.items()}
     return {
         "ok": True,
         "schema": args.schema,
@@ -105,6 +168,8 @@ def cmd_read(args) -> dict:
         "groups": groups,
         # Every group together, so a costs tab totals nothing itself.
         "money": money(records),
+        # Each session's market trend, for the ribbon (#996); its labels are what `by_regime` split by.
+        **({"regime": regime} if regime is not None else {}),
     }
 
 
@@ -144,10 +209,48 @@ def cmd_trades(args) -> dict:
     return {"ok": True, "schema": args.schema, "era": getattr(args, "era", None), "trades": rows}
 
 
+def cmd_mae_net(args) -> dict:
+    """Each position's MAE (from its module's own `excursions` verb, on stdin as {positions: [{id, tag,
+    mae}]}) beside its net from this ledger, joined on the position id (#996). A position with no
+    trade of that id is counted in `unmatched`, never dropped quietly or given a net. Quartiles
+    overall and per tag (`mae_quartiles`)."""
+    records, refusal = _records(args)
+    if refusal is not None:
+        return refusal
+    try:
+        doc = json.loads(sys.stdin.read() or "{}")
+    except ValueError as exc:
+        return {"ok": False, "error": f"positions are not JSON: {exc}"}
+    nets: dict[str, float] = defaultdict(float)
+    for r in records:
+        pid, net = r.get("position_id"), r.get("net_pnl")
+        if pid is not None and net is not None:
+            nets[str(pid)] += net
+    pairs, unmatched, paired = [], 0, set()
+    for p in doc.get("positions") or []:
+        pid, mae = str(p.get("id") or ""), p.get("mae")
+        # A position's net is paired once: a repeated id would count one trade twice.
+        if pid in nets and pid not in paired and isinstance(mae, (int, float)):
+            paired.add(pid)
+            pairs.append({"id": pid, "tag": p.get("tag") or "", "mae": mae, "net": round(nets[pid], 2)})
+        else:
+            unmatched += 1
+    per_tag: dict[str, list[tuple[float, float]]] = defaultdict(list)
+    for p in pairs:
+        per_tag[p["tag"]].append((p["mae"], p["net"]))
+    return {
+        "ok": True,
+        "pairs": pairs,
+        "unmatched": unmatched,
+        "quartiles": mae_quartiles([pair for side in per_tag.values() for pair in side]),
+        "by_tag": {t: mae_quartiles(per_tag[t]) for t in sorted(per_tag)},
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m cherrypick.core.metrics", description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("read", "trades"):
+    for name in ("read", "trades", "mae-net"):
         p = sub.add_parser(name)
         p.add_argument("--db", required=True)
         p.add_argument(
@@ -156,10 +259,12 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--start", default=None)
         p.add_argument("--end", default=None)
         p.add_argument("--era", default=None, help="one stamped era (ERA_SCHEMAS only), or ALL")
+        if name == "read":
+            p.add_argument("--regime", action="store_true", help="each session's market trend, and net by it")
         if name == "trades":
-            p.add_argument("--tag", default=None, help="one group's trades (an arm, or <arm>@<experiment>)")
+            p.add_argument("--tag", default=None, help="one arm's trades")
     args = ap.parse_args(argv)
-    fn = {"read": cmd_read, "trades": cmd_trades}[args.cmd]
+    fn = {"read": cmd_read, "trades": cmd_trades, "mae-net": cmd_mae_net}[args.cmd]
     result = fn(args)
     print(json.dumps(result))
     return 0 if result.get("ok") else 1

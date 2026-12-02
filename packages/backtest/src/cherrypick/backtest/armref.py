@@ -128,7 +128,7 @@ def paper_sessions(module: str, arm: str, *, session: str | None = None) -> tupl
     where that era starts."""
     from cherrypick.core import compare
 
-    comp = compare.module_comparison(module, session=session, experiments={})
+    comp = compare.module_comparison(module, session=session)
     era = (comp.get("era") or {}).get("start")
     row = next((a for a in comp.get("arms") or [] if a.get("arm") == arm), None)
     nets = (row or {}).get("session_nets") or []

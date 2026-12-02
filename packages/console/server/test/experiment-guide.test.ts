@@ -5,7 +5,7 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import type { ConsoleConfig } from "../src/config.js";
 import { closePooledDbs } from "../src/readers/db.js";
-import { readFliesArmGuide, readMeicProfileGuide } from "../src/readers/experimentGuide.js";
+import { HISTORY_SUMMARY, readFliesArmGuide, readMeicProfileGuide } from "../src/readers/experimentGuide.js";
 
 /**
  * The arm guide answers "what makes this arm different from the others", and the whole value of it
@@ -86,7 +86,6 @@ beforeAll(() => {
       manageDir: path.join(tmp, "manage"),
       overviewDir: path.join(tmp, "overview"),
       technicalsDir: path.join(tmp, "technicals"),
-      advisorDir: path.join(tmp, "advisor"),
       meicRiskConfig: path.join(tmp, "config.risk.json"),
       fliesConfig: path.join(tmp, "config", "flies.json"),
     },
@@ -159,25 +158,17 @@ describe("running versus finished", () => {
     expect(armOf("bwb")).toMatchObject({ enabled: true, retired: false, positions: 0, firstSession: null });
   });
 
-  it("a past advisor book is history: listed with its span, never as a running arm", () => {
-    // The advisor's experiment loop is retired. Its `advised:*` books stay in the ledger, unread by any
-    // loop, so the guide lists them as books the config does not hold, whatever the module's old
-    // advice block still says and whatever the advisor's store remembers.
-    fs.mkdirSync(config.paths.advisorDir, { recursive: true });
-    const adv = new Database(path.join(config.paths.advisorDir, "advisor.db"));
-    adv.exec("CREATE TABLE experiments (id TEXT, module TEXT, base_profile TEXT, name TEXT, status TEXT, verdict_json TEXT, created_at TEXT)");
-    adv.prepare("INSERT INTO experiments VALUES (?,?,?,?,?,?,?)").run("exp-f1", "flies", "control", "control", "active", null, "2026-09-10T00:00:00");
-    adv.close();
-    closePooledDbs();
+  it("an arm the config does not hold is history: listed with its span, never as a running arm", () => {
+    // A past advisor book reads as any arm gone from the config does: one summary, no prefix read
+    // (#1579), whatever the module's old advice block still says.
     for (const name of ["advised:control", "advised:iron"]) {
       const e = armOf(name);
-      expect(e).toMatchObject({ enabled: false, retired: true, removed: false });
-      expect(e.summary).toContain("advisor's old experiment loop");
+      expect(e).toMatchObject({ enabled: false, retired: false, removed: true, summary: HISTORY_SUMMARY });
       expect(e.derived).toEqual([]);
     }
     expect(armOf("advised:control")).toMatchObject({ positions: 1 });
     // A configured arm keeps its own reading: no summary is invented for it.
-    expect(armOf("control").summary ?? "").not.toContain("advisor");
+    expect(armOf("control").summary).not.toBe(HISTORY_SUMMARY);
   });
 
   it("surfaces the module's own measurement breaks", () => {
@@ -248,7 +239,7 @@ describe("MEIC risk profiles", () => {
     // is the state these tests pin (the pre-2026-09-17 rule).
     meicConfig = {
       ...config,
-      paths: { ...config.paths, meicDir: dir, cherrypick: tmp, meicRiskConfig: path.join(tmp, "config.risk.json"), advisorDir: path.join(tmp, "advisor") },
+      paths: { ...config.paths, meicDir: dir, cherrypick: tmp, meicRiskConfig: path.join(tmp, "config.risk.json") },
     };
   });
 
@@ -274,11 +265,10 @@ describe("MEIC risk profiles", () => {
     expect(gone.notes).toHaveLength(0);
   });
 
-  it("a past advisor book is history beside the dropped profiles, never a running profile", () => {
-    for (const name of ["advised:open", "advised:control"]) {
+  it("a past advisor book reads as the dropped profiles do, never a running profile", () => {
+    for (const name of ["advised:open", "advised:control", "large-spx"]) {
       const e = guide().entries.find((x) => x.name === name)!;
-      expect(e).toMatchObject({ enabled: false, retired: true, removed: false });
-      expect(e.summary).toContain("advisor's old experiment loop");
+      expect(e).toMatchObject({ enabled: false, retired: false, removed: true, summary: HISTORY_SUMMARY });
     }
   });
 

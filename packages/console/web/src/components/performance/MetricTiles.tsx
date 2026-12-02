@@ -20,6 +20,26 @@ function num(reading: Record<string, unknown>, key: string): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
+/** The arms a reading was read among and the sessions they traded (`core.metrics.with_trials`, #996),
+ *  as the PSR tile's second line: picking the best of several and reading its Sharpe at face value is
+ *  the selection-bias case, so the count sits beside the probability. Null for a reading from before
+ *  the field. */
+export function trialsNote(reading: Record<string, unknown>): string[] | undefined {
+  const t = reading["trials"];
+  if (t === null || typeof t !== "object") return undefined;
+  const arms = (t as Record<string, unknown>)["arms"];
+  const sessions = (t as Record<string, unknown>)["sessions"];
+  const scored = (t as Record<string, unknown>)["scored"];
+  if (typeof arms !== "number" || typeof sessions !== "number") return undefined;
+  const dsr = num(reading, "dsr");
+  // The trials are the arms with a per-session Sharpe: a shorter one was read, but no Sharpe picked it.
+  const trials = typeof scored === "number" ? scored : arms;
+  const short = arms - trials;
+  const over = `over ${String(sessions)} sessions${short > 0 ? `, ${String(short)} more too short to count` : ""}`;
+  if (trials <= 1) return [`${arms <= 1 ? "the only arm read" : "the only arm with a Sharpe"}, ${over}`];
+  return [`picked from ${String(trials)} arms ${over}`, `deflated for them ${dsr === null ? "—" : fmtPct(pctFraction(dsr), 1)}`];
+}
+
 function count(reading: Record<string, unknown>, key: string): number | null {
   const v = reading[key];
   return typeof v === "number" && Number.isInteger(v) ? v : null;
@@ -168,7 +188,8 @@ export function MetricTiles({ reading, peakRisk }: { reading: Record<string, unk
         tone={psr === null ? "dim" : tone(sessionSharpe)}
         n={sessions}
         nUnit="sessions"
-        title="probabilistic Sharpe ratio: the chance the true per-session Sharpe is above zero, given how many sessions there are and how skewed and fat-tailed they were. Short premium's rare large loss lowers it below what the Sharpe alone suggests"
+        note={trialsNote(reading)}
+        title="probabilistic Sharpe ratio: the chance the true per-session Sharpe is above zero, given how many sessions there are and how skewed and fat-tailed they were. Short premium's rare large loss lowers it below what the Sharpe alone suggests. Beneath, the arms this reading was read beside, and the same chance deflated for picking the best of that many (the deflated Sharpe ratio): the figure to read when this arm is chosen because it looks best"
       />
     </TileGrid>
   );

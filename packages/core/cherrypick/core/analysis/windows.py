@@ -92,3 +92,25 @@ def arm_windows(
             "reason": "its own break" if brk is not None else "the module's latest book-wide break",
         }
     return out
+
+
+def era_starts(breaks: list[dict], schema: str, arm: str, as_of: str | None, floor: str | None) -> list[str]:
+    """Every date an era started for `arm`, oldest first, by the rule `arm_windows` reads its latest:
+    a book-wide break, or one of the arm's own, that binds by `as_of` and is not a caveat
+    (`regimecuts.NON_BOUNDING_KINDS`). Dates on or before `floor` are left out (the suite window
+    already starts there). A keyed or break-less ledger cannot say which break is the arm's, so it
+    has none: the arm reads as one era, as `arm_windows` reads it as the suite window."""
+    if schema != "scoped" or as_of is None:
+        return []
+    out = set()
+    for b in breaks:
+        date = str(b.get("break_date") or "")
+        scope = b.get("scope") or "*"
+        if not date or date > as_of or b.get("kind") in regimecuts.NON_BOUNDING_KINDS:
+            continue
+        if scope not in ("*", arm):
+            continue
+        if floor is not None and date <= floor:
+            continue
+        out.add(date)
+    return sorted(out)

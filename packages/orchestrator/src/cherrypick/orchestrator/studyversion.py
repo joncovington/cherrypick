@@ -28,6 +28,14 @@ core change. `state` then marks a result stale when one of those files differs n
 (`changed_files`), so a fix to shared code shows on every result it touched without a re-run. Files
 that only find folders or report progress (`NOT_RESULT_BEARING`) never do. A reproduce run that
 finds a result `identical` re-stamps it (`restamp`): it came out the same on the code now.
+
+**A package's log** (#1597). Direct imports miss code a study reaches through a package's own
+modules: items 97 and 98 import the automations driver, and the half-day rule changed its engine.
+A change to a package's shared replay is logged in `cherrypick/<package>/corrections.py`, a
+`REPLAY_CORRECTIONS` in the same form (`package_logs`). `state` marks a result stale when a package
+any of its `depends` sits in has an entry dated after the stamp's day (`stamp_day`: the later of its
+stamping and its last identical reproduce run), and lists them in `package_since`. The reproduce step
+reads the same entries to call a move `expected`.
 """
 
 from __future__ import annotations
@@ -260,12 +268,74 @@ def read_stamp(output: Path) -> dict | None:
     return doc if isinstance(doc, dict) and isinstance(doc.get("version"), int) else None
 
 
+def package_logs(depends) -> list[str]:
+    """The correction log of each package a stamp's `depends` names, repo-relative:
+    `cherrypick/<package>/corrections.py`, beside the package's modules. A study script (no
+    `cherrypick` folder) has none."""
+    logs = set()
+    for rel in depends:
+        parts = Path(rel).parts
+        if "cherrypick" in parts and parts.index("cherrypick") + 2 < len(parts):
+            i = parts.index("cherrypick")
+            logs.add(Path(*parts[: i + 2], "corrections.py").as_posix())
+    return sorted(logs)
+
+
+def stamp_day(stamped: dict | None) -> str | None:
+    """The day a result was last shown to come out as it reads: the later of when it was stamped and
+    when a reproduce run last found it identical (`reproduced.at`). None when the stamp has neither."""
+    if not isinstance(stamped, dict):
+        return None
+    reproduced = stamped.get("reproduced")
+    days = [
+        str(stamped.get("stamped_at") or "")[:10],
+        str((reproduced if isinstance(reproduced, dict) else {}).get("at") or "")[:10],
+    ]
+    days = [d for d in days if d]
+    return max(days) if days else None
+
+
+#: Each package log as last parsed, by path, with the file's mtime then: one board build reads the
+#: same few logs for every result, so each is parsed once until it changes.
+_PACKAGE_LOGS: dict[Path, tuple[int | None, list[dict]]] = {}
+
+
+def _package_log(path: Path) -> list[dict]:
+    try:
+        mtime: int | None = path.stat().st_mtime_ns
+    except OSError:
+        mtime = None
+    hit = _PACKAGE_LOGS.get(path)
+    if hit is not None and hit[0] == mtime:
+        return hit[1]
+    log = corrections(path) if mtime is not None else []
+    _PACKAGE_LOGS[path] = (mtime, log)
+    return log
+
+
+def package_corrections(stamped: dict | None, root: Path) -> list[dict]:
+    """Each entry of a package log (`package_logs`) the result's stamp depends on, dated after its
+    `stamp_day`, oldest first, with the log it is in. Empty for a stamp with no day. A malformed log
+    raises `BadLog`."""
+    day = stamp_day(stamped)
+    if day is None:
+        return []
+    out = []
+    for log in package_logs((stamped or {}).get("depends") or {}):
+        for e in _package_log(Path(root) / log):
+            if e["on"] > day:
+                out.append({"log": log, **{k: e[k] for k in ("on", "what", "before_read")}})
+    return sorted(out, key=lambda e: (e["on"], e["log"]))
+
+
 def state(stamped: dict | None, now_log: list[dict] | None, root: Path | None = None) -> dict | None:
     """A result's version against its script's log now. None when neither is known. `since` lists
     the corrections the result predates, so a stale reading says what changed. Given the repo
     `root`, a stamp's `depends` is compared with the files now: `changed_files` names each that
     differs (or is gone), and any makes the result stale too, except those in `NOT_RESULT_BEARING`,
-    which are listed apart in `changed_ignored`."""
+    which are listed apart in `changed_ignored`. Given `root`, a correction logged since in a package
+    the stamp depends on (`package_corrections`) is listed in `package_since` and makes it stale; a
+    malformed package log is named in `error`."""
     if stamped is None and now_log is None:
         return None
     version = stamped["version"] if stamped else None
@@ -278,13 +348,23 @@ def state(stamped: dict | None, now_log: list[dict] | None, root: Path | None = 
         moved = sorted(p for p, h in depends.items() if now.get(p) != h)
         changed = [p for p in moved if p not in NOT_RESULT_BEARING]
         ignored = [p for p in moved if p in NOT_RESULT_BEARING]
-    return {
+    package_since, error = [], None
+    if root is not None:
+        try:
+            package_since = package_corrections(stamped, root)
+        except BadLog as exc:
+            error = str(exc)
+    out = {
         "version": version,
         "current": current,
         "commit": (stamped or {}).get("commit"),
         "script": (stamped or {}).get("script"),
-        "stale": (current is not None and current > (version or 0)) or bool(changed),
+        "stale": (current is not None and current > (version or 0)) or bool(changed) or bool(package_since),
         "since": [{k: c[k] for k in ("on", "what", "before_read")} for c in since],
         "changed_files": changed,
         "changed_ignored": ignored,
+        "package_since": package_since,
     }
+    if error:
+        out["error"] = error
+    return out

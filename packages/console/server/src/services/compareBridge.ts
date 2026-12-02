@@ -1,6 +1,7 @@
 import path from "node:path";
-import type { CompareDoc, ComparePayload, CompareScope } from "@console/shared";
+import { CHANGES_MODULES, type ChangesModule, type CompareDoc, type ComparePayload, type CompareScope } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
+import { registryFile } from "../readers/armStatus.js";
 import { memoOnStoreAsync } from "../readers/db.js";
 import { spawnModuleCliAsync } from "./moduleCli.js";
 
@@ -70,14 +71,22 @@ export function nySession(now: Date = new Date()): string {
 }
 
 /**
- * Every store the bridge reads: each module's paper ledger (rows, and the measurement breaks
- * journaled beside them) and the advisor's store (which names an advised arm's control). The memo
- * is stamped on all of them, so a trade closing in any module, or a break journaled, is a miss.
+ * Every store the bridge reads, for every module `core.compare` reads (`CHANGES_MODULES`): each one's
+ * paper ledger (rows, and the measurement breaks journaled beside them), then each one's registry
+ * file, which says which arms are history (`core.registry`). The memo is stamped on all of them, so a
+ * trade closing in any module, a break journaled, or an arm added to or deleted from a config is a miss.
  */
 export function compareStores(config: ConsoleConfig): string[] {
   const p = config.paths;
-  const dirs = [p.fliesDir, p.meicDir, p.bwbDir, p.curveDir, p.calendarsDir, p.pmccDir, p.earningsDir, p.contangoDir];
-  return [...dirs.map((d) => path.join(d, "paper_trades.db")), path.join(p.advisorDir, "advisor.db")];
+  const dir: Record<ChangesModule, string> = {
+    automations: p.automationsDir, bwb: p.bwbDir, calendars: p.calendarsDir, contango: p.contangoDir,
+    curve: p.curveDir, earnings: p.earningsDir, flies: p.fliesDir, ladder: p.ladderDir, meic: p.meicDir,
+    pmcc: p.pmccDir, weeklyput: p.weeklyputDir,
+  };
+  return [
+    ...CHANGES_MODULES.map((m) => path.join(dir[m], "paper_trades.db")),
+    ...CHANGES_MODULES.map((m) => registryFile(config, m)),
+  ];
 }
 
 /**

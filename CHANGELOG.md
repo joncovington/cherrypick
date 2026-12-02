@@ -13,8 +13,49 @@ beyond the latest release.
 
 ### What's new
 
+- **Earnings has an analysis tab.** The same strategy analysis the other modules show (streaks,
+  drawdowns, durability, stress, breakdowns, days held, capital), one strategy at a time. The
+  breakdowns' help now says where the release calendar stops: an event cell before 2025-01-01
+  reads unknown.
+- **An arm a module's config no longer holds is history, on every compare surface.** Compare marks
+  it `history`, reads it on its own and pairs it with nothing, and Changes lists no row for it. This
+  covers a past advisor book and an arm deleted from a config alike (MEIC's `open`, pmcc's `roll`), so
+  those arms no longer show a difference against control. The arm guide gives each one summary.
+  Performance and analysis group by arm alone: a past advisor book reads under its own name, with no
+  experiment id beside it. No reader opens the advisor's store any more. An arm switched off
+  (`enabled: false`) is still in the config and reads as before.
+  The same rule now reaches the module pages: earnings' verdict reads only the books its config
+  names and no longer shows the advised twins against their control, pmcc lists every arm its
+  config no longer holds under "history arms" (`keltner` and `roll` beside the past advisor books),
+  the flies forest names a history arm as the twin of an identical curve, never its base, and
+  Compare's portfolio picker never defaults to a history arm and marks each one `(history)`. The
+  calendar leaves history arms out of its totals and shows one only when it is the arm picked.
+
+- **An arm's performance shows how it is holding up and where it loses.** Its page, or the module's
+  performance tab once an arm is picked, adds three cards. One is the 20-session rolling mean and
+  Sharpe per session, restarting at each era start with one line per era. One is the cumulative net
+  over the market's trend each session, with net per session under each trend. The third is the
+  session nets with the sessions the CVaR averages shaded (report-only). Under the MAE/MFE card, a
+  new card plots each position's worst open loss against its net, with the MAE quarters, and says
+  how many positions had no matching trade. Every figure is computed in `core.metrics`.
+- **A study that spends the holdout through the backtest runner must hand it only the arms whose
+  design passed.** The runner spends the holdout once per spec but has no verdict of its own. The
+  study kit's `holdout_arms.passed` reads a study's design result for those arms, and a test reading
+  every study script's source refuses one that spends without it. The finished runner studies are
+  listed there: every arm they name has spent its holdout already, so the runner refuses any rerun.
+- **A study's `--allow-holdout` no longer reads a holdout its design did not earn.** Items 59, 62
+  (the fade), 63, 64 and 74 read their holdout only after a design pass, but the flag alone let a run
+  past the design window read it. Each now also reads its own design-window result and refuses unless
+  every arm in it passed (the study kit's `holdout`), since the run writes every arm's holdout. Item
+  64's one passing test (D less C, provisional) therefore no longer opens it: reading that test alone
+  needs a change to the script. Their results are unchanged.
+- **A reading says how many arms it was picked from.** The performance tiles' P(sharpe > 0) now reads
+  "picked from 5 arms over 18 sessions, 5 more too short to count" beneath it (an arm too short for a
+  per-session Sharpe is read but not counted), with the same chance deflated for picking the best
+  of that many (the deflated Sharpe ratio). `calibrate` carries both. The backtest's study statistics
+  read the same deflated Sharpe, unchanged. Nothing to do.
 - **Puts & calls shows skate's strike under the names skate measured.** Each row the same session's
-  skate run has a strike for gets one line: the strike on its best expiry, the bid a day, how often
+  skate run has a strike for gets one line: the strike on its best expiry, the bid per day, how often
   past days stayed clear of it against the implied rate, passes or soft miss, both sides, and a link
   into the skate tab. Opening the row shows the other band. Filter & sort picks the band (fixed by
   default) or turns the line off. The list's own trade, filters and order are unchanged, and the skate
@@ -111,13 +152,14 @@ keyboard. This is an ordinary upgrade from v0.14.1 with one thing to do first: c
   tab are not shown; `hypotheses --similar` names the mark on a look-alike, and its holdout counts as
   spent for any re-test. A new study from `tools/study_new.py` cuts everything it reports to the
   parts its verdict read, through the study kit's `reported`.
-- **The full set plans every SPX expiry 8 to 28 days out.** SPX's middle store holds only the Friday
-  weeklies and monthlies past a week, so a calendar entered on another weekday, a 14/28 say, finds
-  no expiry. `fetch_full_set.py plan` now also asks for every trading-day expiry 8 to 28 days out;
-  the other underlyings are as they were, and a fetch skips what its store already holds. The
-  Builder reads how far each store holds every expiry from the source registry, where only the
-  near stores (1 to 7 days) claim it, so it still refuses a 14/28. To fetch the new expiries: plan
-  again and queue SPX's middle step.
+- **The full set holds every SPX expiry 8 to 28 days out.** SPX's middle store held only the
+  Friday weeklies and monthlies past a week, so a calendar entered on another weekday, a 14/28 say,
+  found no expiry. `fetch_full_set.py plan` now also asks for every trading-day expiry 8 to 28 days
+  out; the other underlyings are as they were, and a fetch skips what its store already holds. The
+  source registry says SPX's middle store holds every listed expiry that far, so the Builder offers
+  a 14/28 on SPX windows from the near and middle stores together. A day the vendor lists no expiry
+  (a Tuesday or Thursday 8 to 28 days out before late 2022) is simply not there. If your full set
+  was fetched before this, plan again and queue SPX's middle step.
 - **The old advisor loop is retired.** The daily paper experiments are gone: the 17:00 advisor run,
   the console's Advisor page and each module's advisor tab, and the `advised:` books a module built
   beside its control. Its last experiment (earnings' `pead-gate-off`) was stopped on 2026-11-30,
@@ -135,10 +177,11 @@ keyboard. This is an ordinary upgrade from v0.14.1 with one thing to do first: c
 - **The Builder can backtest a short calendar entered during the session.** An automation whose
   expiries land 1 to 7 days out, on any weekday (a 2/7 or a Friday 5/7 double calendar, say), was
   refused as "our data does not cover it", though the full set's near store holds every expiry that
-  close. It is now offered windows from that store. One that can land further out, a 14/28 say, is
-  still refused, and the Builder now says why: past seven days the full set holds only the standard
-  weeklies and monthlies. Where the full set simply stops short of the window, the Builder names the
-  store and where it ends. Nothing to do.
+  close. It is now offered windows from that store. One that can land further out is offered windows
+  as far as the full set holds every expiry (28 days on SPX, 7 on the other underlyings); past that
+  it is refused, and the Builder says why: there the full set holds only the standard weeklies and
+  monthlies. Where the full set simply stops short of the window, the Builder names the store and
+  where it ends. Nothing to do.
 - **The morning guard check runs again.** From 11-27 every guard reported `error` ("the clean run
   already fails"): pytest could not read the `pytest-current` link in its shared temp folder
   (Access is denied), so no test started. Each run of `scripts/guard_mutants.py` now gets a temp

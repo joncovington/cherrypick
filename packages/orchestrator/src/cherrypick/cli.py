@@ -70,7 +70,7 @@ Subcommands:
                        hidden-input tool) and select the live-trading account. Never trades.
   account              List (--module), set (--set <last4|index>), or clear (--clear) a module's
                        designated live-trading account. Masked; never trades.
-  calibrate            Per-profile paper calibration readings + advisory promotion recommendations.
+  calibrate            Per-arm paper calibration readings and their qualification checks; judges no arm.
   run-earnings-entry   Run EarningsAgent's paper entry now (invoked by its daily task).
   run-earnings-exit    Run EarningsAgent's paper exit now (invoked by its daily task).
   ensure-dolt          Start any module's declared Dolt server if down (invoked by its keep-alive task).
@@ -2576,12 +2576,12 @@ def cmd_scorecard(cfg) -> None:
     checks, the register, and the automations module's members (`cli groups-view`). A forward state
     against a licensed reference is withheld while licensed results are hidden. Writes nothing."""
     from cherrypick.core import compare
+    from cherrypick.core import registry as arm_registry
 
     from cherrypick.orchestrator import groupedit, scorecard
 
     on = [m for m in compare.MODULE_SCHEMAS if m in set(cfgmod.enabled_modules(cfg))]
-    experiments = compare.experiments_index()
-    comparisons = [compare.module_comparison(m, experiments=experiments) for m in on]
+    comparisons = [compare.module_comparison(m, registry=arm_registry.module_arms(m)) for m in on]
     members: list[dict] = []
     if "automations" in on:
         view = groupedit.run_module_view(cfg, {}) or {}

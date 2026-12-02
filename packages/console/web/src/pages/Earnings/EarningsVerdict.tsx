@@ -13,11 +13,11 @@ import { getJson } from "../../lib/api";
  * edge after costs, and how sure are we -- drawn from the module's own derivation
  * (`strategy_report --json`, `cherrypick.earnings.verdict`); nothing here computes a figure.
  *
- * It replaced three tabs that disagreed with each other: `strategies` pooled the advised twins
- * into their controls, labelled any arm with 30 trades "significant", and repeated its own
- * comparison table twice; `performance` overlapped its break labels; `analysis` was generic. The
- * interval resamples earnings EVENTS, because every strategy opens on the same name the same
- * night -- ten trades on one report are one draw. `?arm=` opens one arm's drill-down.
+ * The verdict is this board's alone; the shared `performance` and `analysis` tabs beside it describe
+ * the same ledger and judge nothing. Each arm is read on its own, never pooled into its control, and
+ * no trade count is called "significant". The interval resamples earnings EVENTS, because every
+ * strategy opens on the same name the same night -- ten trades on one report are one draw. `?arm=`
+ * opens one arm's drill-down.
  */
 
 export function useVerdict(era: string | null, flagged: boolean) {
@@ -258,7 +258,7 @@ export function EarningsVerdict({ era }: { era: string | null }) {
         no closed trades for {armParam} in this scope · <Link to={hrefFor(null)}>every arm</Link>
       </p>
     ) : (
-      <ArmDrill arm={picked} twins={v.twins.filter((t) => t.strategy === picked.strategy)} back={hrefFor(null)} scopeLine={scopeLine} />
+      <ArmDrill arm={picked} back={hrefFor(null)} scopeLine={scopeLine} />
     );
   }
 
@@ -327,44 +327,7 @@ export function EarningsVerdict({ era }: { era: string | null }) {
       {[...live, ...v.arms.filter((a) => a.retired !== null)].map((a) => (
         <ArmCard key={a.arm} arm={a} breaks={v.breaks} href={hrefFor(a.arm)} />
       ))}
-
-      {v.twins.length > 0 && (
-        <div className="span-12">
-          <TwinTable twins={v.twins} />
-        </div>
-      )}
     </div>
-  );
-}
-
-function TwinTable({ twins }: { twins: NonNullable<VerdictResult["verdict"]>["twins"] }) {
-  return (
-    <DataCard
-      title="Advised twins against their control (matched symbol, strategy, session)"
-      headers={["twin", "pairs", "twin net", "control net", "twin − control", "twin better"]}
-      numFrom={1}
-      loading={false}
-      rowCount={twins.length}
-    >
-      {twins.map((t) => (
-        <tr key={t.arm}>
-          <td>{t.arm}</td>
-          <td>{t.pairs}</td>
-          <td>
-            <PnlCell v={t.twin_net} />
-          </td>
-          <td>
-            <PnlCell v={t.control_net} />
-          </td>
-          <td>
-            <PnlCell v={t.diff} />
-          </td>
-          <td>
-            {t.twin_better} of {t.pairs}
-          </td>
-        </tr>
-      ))}
-    </DataCard>
   );
 }
 
@@ -432,12 +395,10 @@ const COVARIATE_LABEL: Record<string, string> = {
 
 function ArmDrill({
   arm,
-  twins,
   back,
   scopeLine,
 }: {
   arm: VerdictArm;
-  twins: NonNullable<VerdictResult["verdict"]>["twins"];
   back: string;
   scopeLine: React.ReactNode;
 }) {
@@ -524,12 +485,6 @@ function ArmDrill({
         Terciles are a read across readings, not a test: five readings over a few dozen events will show a spread by chance. Declare a
         threshold before trusting one.
       </p>
-
-      {twins.length > 0 && (
-        <div className="span-12">
-          <TwinTable twins={twins} />
-        </div>
-      )}
 
       <div className="span-12">
         <DataCard

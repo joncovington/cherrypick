@@ -100,8 +100,8 @@ to late 2024. Small/mid-caps with only monthlies may legitimately fail the front
 
 Rows tagged `advised:<experiment name>:<strategy>` (and the older `advised:strat_test:<strategy>`)
 came from the advisor's paper experiments, which are gone (none was open when they went). They are
-history: each keeps its own arm and `trades.advice_params`, never pools into strat_test, and the loop
-no longer manages or opens one (`paper_loop.managed_book` answers strat_test books alone). A row's
+history: each keeps its own arm and `trades.advice_params`, never pools into strat_test or is paired
+against it (the verdict reads strat_test books alone), and the loop no longer manages or opens one (`paper_loop.managed_book` answers strat_test books alone). A row's
 `advice_params` no longer reaches management, and a config's leftover `advice` block is ignored.
 
 ## Orchestrator & shared core

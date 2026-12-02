@@ -1,7 +1,7 @@
 // ------------------------------------------------------------------- changes
-// Every modification under test in one module (`python -m cherrypick.core.changes`): advised twins
-// against their base, arms against their control, and declared ideas and settings waiting on or past
-// their one held-out test. Snake case as core prints it.
+// Every modification under test in one module (`python -m cherrypick.core.changes`): arms against
+// their control, and declared ideas and settings waiting on or past their one held-out test. An arm
+// the module's registry does not hold is history and no change. Snake case as core prints it.
 
 /** The modules `core.compare` reads, and so the modules with a changes list. */
 export const CHANGES_MODULES = ["automations", "bwb", "calendars", "contango", "curve", "earnings", "flies", "ladder", "meic", "pmcc", "weeklyput"] as const;
@@ -24,14 +24,14 @@ export interface ChangeGap {
 }
 
 export interface ChangeRow {
-  /** `advised`: an advisor experiment's twin; `arm`: a configured variant beside its control;
-   *  `declared`: a backtest idea or setting tested once on held-out sessions. */
-  kind: "advised" | "arm" | "declared";
-  /** The plain name: the experiment's, the arm's, or the declared row's title. */
+  /** `arm`: a configured variant beside its control; `declared`: a backtest idea or setting tested
+   *  once on held-out sessions. */
+  kind: "arm" | "declared";
+  /** The plain name: the arm's, or the declared row's title. */
   name: string;
-  /** The experiment's hypothesis (first sentence) or the declared row's measure. */
+  /** The declared row's measure. */
   description: string | null;
-  /** The experiment id, or the declared item's id. */
+  /** The declared item's id. */
   id: string | null;
   arm: string;
   against: string;

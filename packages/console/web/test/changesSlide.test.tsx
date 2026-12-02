@@ -46,7 +46,7 @@ const DATA: ModuleChanges = {
   error: null,
   rows: [
     row({}),
-    row({ kind: "advised", name: "entry-window-1330", description: "Late entries carry the tail.", id: "exp-2026-10-21-meic-1", arm: "advised:entry-window-1330", reading: "closed", status: "expired", direction: "better" }),
+    row({ kind: "declared", name: "c1: stop 2x", description: "Late entries carry the tail.", id: "stop_2x", arm: "par-c1-ic-pt50", against: "its held-out sessions", gap: null, reading: "closed", status: "tested", basis: null, direction: null, sessions: null, sessions_to_decision: null, held_out: { at: null, verdict: "failed", ci: null, use: 1 }, source: { kind: "setting", result: "grid-c1", licensed: false } }),
     row({ kind: "declared", name: "c1: vix high", arm: "par-c1-ic-pt50", against: "its held-out sessions", gap: null, reading: "waiting", basis: null, direction: null, sessions: null, sessions_to_decision: null, source: { kind: "idea", result: "ideas-c1", licensed: false } }),
   ],
 };
@@ -58,7 +58,7 @@ describe("the changes tab", () => {
     expect(readingWords(row({}))).toBe("leaning worse");
     expect(readingWords(row({ reading: "too_early", direction: "better" }))).toBe("too early");
     expect(readingWords(row({ kind: "declared", reading: "closed", held_out: { at: null, verdict: "no_verdict", ci: null, use: 1 } }))).toBe("tested: no verdict");
-    expect(howWords(row({ kind: "advised", against: "control" }))).toEqual({ kind: "advisor experiment", against: "vs control" });
+    expect(howWords(row({ kind: "arm", against: "control" }))).toEqual({ kind: "arm", against: "vs control" });
   });
 
   it("counts the open changes and keeps the closed ones apart", () => {
@@ -66,7 +66,7 @@ describe("the changes tab", () => {
     expect(out).toContain("under test");
     expect(out).toContain(">closed<");
     expect(out).toContain("Late entries carry the tail.");
-    expect(out).toContain("exp-2026-10-21-meic-1");
+    expect(out).toContain("c1: stop 2x");
     expect(out).toContain("waiting on its test");
     expect(out).toContain("6 more");
   });
