@@ -15,6 +15,7 @@ import {
   BacktestQueueTab,
   headline,
   laneOf,
+  laneStyle,
   paceText,
   rateText,
   plan,
@@ -148,13 +149,42 @@ describe("the research queue tab: two lanes", () => {
     expect(headline(plan(queue(tasks())))).toBe("1 running · 3 queued · next vendor: fullset/probe · next local: item91/plan");
   });
 
-  it("shows each lane's running task or an idle tile, and one up-next list per lane", () => {
+  it("shows only the lanes running something, and one up-next list per lane", () => {
     const html = render(queue(tasks()));
-    expect(html).toContain('data-lane="vendor"');
-    expect(html).toContain('data-lane="local"');
-    expect(html).toMatch(/data-lane="vendor"[\s\S]*?Nothing running[\s\S]*?data-lane="local"[\s\S]*?data-task="377"/);
+    // The vendor lane runs nothing, so it has no column; its queued rows still list below.
+    expect(html).not.toContain('data-lane="vendor"');
+    expect(html).toMatch(/data-lane="local"[\s\S]*?data-task="377"/);
+    expect(html).not.toContain('data-lane="hand"');
+    expect(html).not.toContain("Nothing running");
     expect(html).toContain("Up next · vendor lane");
     expect(html).toContain("Up next · local lane");
+  });
+
+  it("draws the vendor lane alone when only a fetch runs, and two local tasks side by side in a lane twice as wide", () => {
+    const idle = tasks().filter((t) => t.status !== "running");
+    const fetching = render(queue([...idle.filter((t) => t.id !== 390), { ...idle.find((t) => t.id === 390)!, status: "running", waits: null }]));
+    expect(fetching).toMatch(/data-lane="vendor"[\s\S]*?data-task="390"/);
+    expect(fetching).not.toContain('data-lane="local"');
+    const running = tasks().find((t) => t.status === "running")!;
+    const twoLocal = render(queue([...tasks(), { ...running, id: 379, step: "smoke", name: "item90/smoke" }]));
+    const lane = /<section[^>]*data-lane="local"[^>]*>/.exec(twoLocal)?.[0] ?? "";
+    expect(lane).toContain("flex-grow:2");
+    expect(lane).toContain("flex-basis:532px");
+    expect(twoLocal).toMatch(/q-lane-tiles[\s\S]*?data-task="377"[\s\S]*?data-task="379"/);
+    expect(laneStyle(1)).toEqual({ flexGrow: 1, flexBasis: "260px" });
+  });
+
+  it("gives the runs by hand a column only while one is live, and one idle tile when nothing runs", () => {
+    const idle = tasks().filter((t) => t.status !== "running");
+    const html = render(queue(idle));
+    expect(html).not.toContain("data-lane=");
+    expect(html).toContain("Nothing running");
+    expect(html).toContain("The top ready row starts at the next tick.");
+    const waiting = render(queue(idle.map((t) => ({ ...t, waits: "waits for x/fetch" }))));
+    expect(waiting).toContain("Everything queued is waiting");
+    const withHand = render(queue(idle, [byHand({})]));
+    expect(withHand).toContain('data-lane="hand"');
+    expect(withHand).not.toContain("Nothing running");
   });
 
   it("reads an older orchestrator's row's lane from what it needs", () => {
