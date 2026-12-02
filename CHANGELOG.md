@@ -28,7 +28,8 @@ beyond the latest release.
   names and no longer shows the advised twins against their control, pmcc lists every arm its
   config no longer holds under "history arms" (`keltner` and `roll` beside the past advisor books),
   the flies forest names a history arm as the twin of an identical curve, never its base, and
-  Compare's portfolio picker never defaults to a history arm and marks each one `(history)`.
+  Compare's portfolio picker never defaults to a history arm and marks each one `(history)`. The
+  calendar leaves history arms out of its totals and shows one only when it is the arm picked.
 
 - **An arm's performance shows how it is holding up and where it loses.** Its page, or the module's
   performance tab once an arm is picked, adds three cards. One is the 20-session rolling mean and
