@@ -204,6 +204,47 @@ def test_an_entry_inside_the_session_on_a_later_expiry_reads_the_full_sets_intra
                                   min_density=0.95)  # fmt: skip
 
 
+def test_the_load_reports_each_step_and_closes_before_the_sessions_phase(tmp_path, monkeypatch):
+    import json
+
+    from cherrypick.core import progress
+
+    path = tmp_path / "q1.json"
+    monkeypatch.setenv(progress.ENV, str(path))
+    rep = progress.Reporter("automation_backtest-run")  # the default throttle: the file is what is read
+    seen = []
+
+    def at(name):
+        def stub(*_a, **_kw):
+            phases = json.loads(path.read_text(encoding="utf-8"))["phases"]
+            load = next((p for p in phases if p["name"] == "load"), None)
+            if load is not None:
+                seen.append((name, load["current"], load["done"], load["total"]))
+            return {"active": True} if name == "licensing" else {}
+
+        return stub
+
+    monkeypatch.setattr(ab.licensing, "status", at("licensing"))
+    monkeypatch.setattr(ab.src_inventory, "load", lambda: {})
+    monkeypatch.setattr(ab, "choose_source", lambda *_a, **_kw: src.by_name("recorded-0dte"))
+    monkeypatch.setattr(ab, "check_volume", at("volume"))
+    monkeypatch.setattr(ab.volindex, "closes", lambda _s: {})
+    monkeypatch.setattr(ab, "store_path", lambda *_a: tmp_path / "store.db")
+    monkeypatch.setattr(ab, "index_daily", lambda _s: [])
+    monkeypatch.setattr(ab.history, "StoreHistory", at("history"))
+    arms = {"a": _arm({"kind": "dte", "days": 0}, {"kind": "time", "at": "10:00", "window": 5})}
+    ab.prepare(arms, "SPX", "2026-11-02", "2026-11-13", None, {}, min_density=0.95, rep=rep)
+    assert seen == [
+        ("licensing", "source", 0, 3),
+        ("volume", "volumes", 1, 3),
+        ("history", "history", 2, 3),
+    ], "each step is named while it runs, the ones before it counted done"
+    assert [p["name"] for p in rep.doc["phases"]] == [], "closed: the sessions phase is not nested under it"
+    seen.clear()
+    got = ab.prepare(arms, "SPX", "2026-11-02", "2026-11-13", None, {}, min_density=0.95)
+    assert got[0].name == "recorded-0dte" and seen == [] and rep.doc["phases"] == [], "no reporter, no load"
+
+
 def test_the_intraday_history_reads_the_symbols_three_stores(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "vendor_dir", lambda s: tmp_path)
     h = ab.intraday_history("spx", {}, [])

@@ -114,6 +114,20 @@ def test_writes_are_throttled_but_phase_changes_are_not(tmp_path):
     assert _doc(path)["phases"][0]["done"] == 2
 
 
+def test_flush_writes_past_the_throttle(tmp_path):
+    """A step that will take minutes is written when it starts, not when the next write is due."""
+    clock = Clock()
+    path = tmp_path / "q6.json"
+    rep = progress.Reporter("run", path=path, clock=clock, throttle_s=1.0)
+    rep.phase("load", total=3)
+    rep.advance("load")
+    rep.at("load", "history")  # same instant: held back
+    assert _doc(path)["phases"][0]["current"] is None
+    rep.flush()
+    got = _doc(path)["phases"][0]
+    assert (got["done"], got["current"]) == (1, "history")
+
+
 def test_a_child_reports_beside_its_parent_and_the_view_nests_them(tmp_path, monkeypatch):
     """A validation and its replay subprocess are two processes; neither may write the other's file."""
     clock = Clock()
