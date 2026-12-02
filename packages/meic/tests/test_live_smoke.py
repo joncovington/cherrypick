@@ -93,6 +93,13 @@ def test_evaluate_governor_off_is_a_note_not_a_failure():
     assert c["ok"] is True and "OFF" in c["detail"]
 
 
+def test_evaluate_a_refused_preflight_never_says_the_governor_is_off():
+    # The broker refused, so the governor was never reached: OFF there would point the wrong way.
+    refused = _result(ok=False, dry_run=None, governor=None, error="instruments_stopped_trading")
+    c = _by_check(live_smoke.evaluate(refused, "5WT00001"))["deploy governor verdict (informational)"]
+    assert "OFF" not in c["detail"] and "not reached" in c["detail"]
+
+
 def test_evaluate_fails_without_buying_power_effect():
     checks = _by_check(live_smoke.evaluate(_result(buying_power={}), "5WT00001"))
     assert checks["preflight priced a buying-power effect"]["ok"] is False
@@ -146,17 +153,18 @@ def test_a_passing_run_writes_nothing_to_stderr(monkeypatch, capsys):
     assert code == 0 and capsys.readouterr().err == ""
 
 
-def test_the_governor_hint_shows_only_when_it_was_off_and_not_asked_for(monkeypatch, capsys):
-    hint = "Re-run with --deploy_limit_pct"
+def test_the_governor_hint_appears_once_and_only_when_it_applies(monkeypatch, capsys):
+    hint = "pass --deploy_limit_pct"
+    # Off, not asked for: the governor check line carries the hint, and nothing repeats it.
     _run_main(monkeypatch, capsys, execute_result=_result(governor=None))
-    assert hint in capsys.readouterr().out
+    assert capsys.readouterr().out.count(hint) == 1
     # Asked for: its own check reports the verdict, so no hint, whatever came back.
     _run_main(monkeypatch, capsys, "--deploy_limit_pct", "50", execute_result=_result(governor=None))
     assert hint not in capsys.readouterr().out
     # Not asked for, but configured on: the governor gave a verdict, so no hint.
     _run_main(monkeypatch, capsys)
     assert hint not in capsys.readouterr().out
-    # A refused preflight never reached the governor: saying it read OFF would point the wrong way.
+    # A refused preflight never reached the governor.
     refused = _result(ok=False, dry_run=None, governor=None, error="instruments_stopped_trading")
     _run_main(monkeypatch, capsys, execute_result=refused)
     assert hint not in capsys.readouterr().out
