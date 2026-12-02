@@ -63,7 +63,7 @@ if ($null -eq $py) { Write-Host "ERROR: python not found on PATH." -ForegroundCo
 
 $argv = @("-m", "cherrypick.meic.live_smoke", "--symbol", $Symbol, "--quantity", $Quantity)
 if ($WingWidth -gt 0) { $argv += @("--wing_width", $WingWidth) }
-if ($DeployLimitPct -gt 0) {
+if ($DeployLimitPct -ne 0) {   # a negative value goes through so the smoke refuses it
     $argv += @("--deploy_limit_pct", $DeployLimitPct.ToString([System.Globalization.CultureInfo]::InvariantCulture))
 }
 if ($Yes) { $argv += "--yes" }

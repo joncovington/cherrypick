@@ -100,10 +100,15 @@ def test_evaluate_fails_without_buying_power_effect():
 
 def test_evaluate_fails_when_a_requested_governor_returns_no_verdict():
     # Asked for with --deploy_limit_pct, a missing verdict means the flag did nothing: not a pass.
+    name = "deploy governor verdict at 50%"
     checks = _by_check(live_smoke.evaluate(_result(governor=None), "5WT00001", 50.0))
-    assert checks["deploy governor verdict"]["ok"] is False
+    assert checks[name]["ok"] is False
+    # `unverified` (balances unreadable) is not an exercised governor either.
+    unverified = {"deploy_governor": "unverified", "reason": "balances unavailable"}
+    checks = _by_check(live_smoke.evaluate(_result(governor=unverified), "5WT00001", 50.0))
+    assert checks[name]["ok"] is False
     asked = _by_check(live_smoke.evaluate(_result(), "5WT00001", 50.0))
-    assert asked["deploy governor verdict (informational)"]["ok"] is True
+    assert asked[name]["ok"] is True
 
 
 def _run_main(monkeypatch, capsys, *argv, execute_result=None):

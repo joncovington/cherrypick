@@ -144,11 +144,14 @@ def evaluate(result: dict, expect_account: str | None, deploy_limit_pct: float |
             "no designated account — run `cherrypick account --module meic --set <last4>` first",
         )
     gov = result.get("governor")
-    if gov is None and deploy_limit_pct is not None:
+    if deploy_limit_pct is not None:
+        # Asked for, only an enforced verdict counts: `unverified` means it could not read the
+        # account, so the governor was not exercised.
+        enforced = isinstance(gov, dict) and gov.get("deploy_governor") == "enforced"
         add(
-            "deploy governor verdict",
-            False,
-            f"--deploy_limit_pct {deploy_limit_pct:g} was given but the preflight returned no verdict",
+            f"deploy governor verdict at {deploy_limit_pct:g}%",
+            enforced,
+            json.dumps(gov) if gov else "the preflight returned no governor verdict",
         )
     elif gov is None:
         add(
