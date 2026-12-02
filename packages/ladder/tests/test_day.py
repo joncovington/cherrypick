@@ -1,0 +1,378 @@
+"""day.paper_day / day.live_day: one session told as what happened, read only."""
+
+import json
+
+import pytest
+
+from cherrypick.ladder import day, live_db, rules
+
+MON, TUE, WED = "2026-11-23", "2026-11-24", "2026-11-25"
+
+
+def _lot(
+    conn,
+    pid,
+    arm,
+    *,
+    qty,
+    level,
+    buy,
+    bought,
+    at="10:00",
+    sold=None,
+    sell=None,
+    sell_at="13:00",
+    target=None,
+    symbol="TQQQ",
+    anchor=None,
+):
+    m = rules.money(qty, buy, sell) if sold else {"entry_value": round(-qty * buy, 2)}
+    conn.execute(
+        "INSERT INTO ladder_positions (position_id, arm, symbol, entry_rule, target_rule, quantity, "
+        "ref_close, chained_from, buy_level, buy_price, buy_session, buy_time, status, target_price, "
+        "sell_price, sell_session, sell_time, hold_days, entry_value, exit_value, gross_pnl, fees, "
+        "settlement, slippage, net_pnl) "
+        "VALUES (?, ?, ?, 'once', 'fixed', ?, 50.0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            pid,
+            arm,
+            symbol,
+            qty,
+            anchor,
+            level,
+            buy,
+            bought,
+            f"{bought}T{at}:00-05:00",
+            "closed" if sold else "open",
+            target if target is not None else rules.ceil_cent(buy * 1.04),
+            sell,
+            sold,
+            f"{sold}T{sell_at}:00-05:00" if sold else None,
+            0 if sold else None,
+            m["entry_value"],
+            m.get("exit_value"),
+            m.get("gross_pnl"),
+            m.get("fees"),
+            m.get("settlement"),
+            m.get("slippage"),
+            m.get("net_pnl"),
+        ),
+    )
+    conn.commit()
+    return m
+
+
+def _tick(conn, d, hhmm, bid, *, symbol="TQQQ", status="ok", ref=50.0):
+    conn.execute(
+        "INSERT INTO ladder_snapshots (ts, trade_date, symbol, kind, status, bid, ask, ref_close) "
+        "VALUES (?, ?, ?, 'tick', ?, ?, ?, ?)",
+        (f"{d}T{hhmm}:00-05:00", d, symbol, status, bid, None if bid is None else bid + 0.02, ref),
+    )
+    conn.commit()
+
+
+def _refusal(
+    conn, d, arm, reason, *, n=5, first="09:00", last="09:04", detail=None, symbol="TQQQ", mode="entry"
+):
+    conn.execute(
+        "INSERT INTO ladder_decisions (trade_date, arm, symbol, mode, reason, accepted, occurrences, "
+        "first_ts, last_ts, detail) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?)",
+        (
+            d,
+            arm,
+            symbol,
+            mode,
+            reason,
+            n,
+            f"{d}T{first}:00-05:00",
+            f"{d}T{last}:00-05:00",
+            json.dumps(detail) if detail else None,
+        ),
+    )
+    conn.commit()
+
+
+@pytest.fixture
+def cfg(config):
+    return {**config, "live": {"arm": "session", "symbols": ["TQQQ"]}}
+
+
+def _full_day(conn, d, bids):
+    for i, b in enumerate(bids):
+        _tick(conn, d, f"{8 + i:02d}:15", b)
+
+
+def test_shared_fills_fold_into_one_and_arms_are_never_added_together(ledger, cfg):
+    _full_day(ledger, TUE, [47.0] * 12)
+    for arm in ("once", "decay", "session"):
+        _lot(
+            ledger, f"{arm}:TQQQ:{TUE}:1", arm, qty=21, level=46.5, buy=46.5, bought=TUE, sold=TUE, sell=48.36
+        )
+    out = day.paper_day(cfg, ledger, TUE)
+    buys = [f for f in out["fills"] if f["side"] == "buy"]
+    sells = [f for f in out["fills"] if f["side"] == "sell"]
+    assert len(buys) == 1 and sorted(x["arm"] for x in buys[0]["lots"]) == ["decay", "once", "session"]
+    assert len(sells) == 1 and len(sells[0]["lots"]) == 3
+    net = rules.money(21, 46.5, 48.36)["net_pnl"]
+    rows = {a["arm"]: a for a in out["arms"]}
+    # each arm carries its own lot's money; no row or field sums the arms
+    assert rows["once"]["net_pnl"] == rows["session"]["net_pnl"] == net
+    assert "total" not in out and all(set(a) >= {"net_pnl", "gross_pnl", "fees"} for a in out["arms"])
+    assert out["arms"][0]["arm"] == "session" and out["arms"][0]["live"] is True
+
+
+def test_a_fill_through_its_level_is_a_gap_and_one_at_it_crossed(ledger, cfg):
+    _full_day(ledger, TUE, [47.0] * 12)
+    _lot(ledger, "once:TQQQ:a", "once", qty=21, level=46.5, buy=45.9, bought=TUE, at="08:15")
+    _lot(ledger, "chain:TQQQ:a", "chain", qty=21, level=46.5, buy=46.5, bought=TUE, at="09:30")
+    hows = {f["time"]: f["how"] for f in day.paper_day(cfg, ledger, TUE)["fills"]}
+    assert hows == {"08:15": "gap", "09:30": "crossed"}
+
+
+def test_a_sale_above_its_target_is_a_gap(ledger, cfg):
+    _full_day(ledger, TUE, [47.0] * 12)
+    _lot(
+        ledger,
+        "once:TQQQ:a",
+        "once",
+        qty=21,
+        level=46.5,
+        buy=46.5,
+        bought=MON,
+        sold=TUE,
+        sell=49.0,
+        target=48.36,
+    )
+    (fill,) = day.paper_day(cfg, ledger, TUE)["fills"]
+    assert fill["side"] == "sell" and fill["how"] == "gap" and fill["lots"][0]["target"] == 48.36
+
+
+def test_marks_held_lots_from_the_previous_close_and_new_ones_from_cost(ledger, cfg):
+    _tick(ledger, MON, "19:59", 44.0)
+    _full_day(ledger, TUE, [45.0] * 11 + [46.0])
+    _lot(ledger, "chain:TQQQ:old", "chain", qty=20, level=48.0, buy=48.0, bought="2026-11-19")
+    _lot(ledger, "chain:TQQQ:new", "chain", qty=22, level=44.64, buy=44.64, bought=TUE, anchor=48.0)
+    row = next(a for a in day.paper_day(cfg, ledger, TUE)["arms"] if a["arm"] == "chain")
+    old_now, old_before = rules.money(20, 48.0, 46.0)["net_pnl"], rules.money(20, 48.0, 44.0)["net_pnl"]
+    new_now = rules.money(22, 44.64, 46.0)["net_pnl"]
+    assert row["open_at_close"] == 2
+    assert row["marked_change"] == round(old_now - old_before + new_now, 2)
+    assert row["unrealized"] == round(old_now + new_now, 2)
+
+
+def test_a_lot_sold_after_the_session_was_still_open_at_its_close(ledger, cfg):
+    _full_day(ledger, TUE, [47.0] * 12)
+    _lot(ledger, "once:TQQQ:a", "once", qty=21, level=46.5, buy=46.5, bought=TUE, sold=WED, sell=48.36)
+    row = next(a for a in day.paper_day(cfg, ledger, TUE)["arms"] if a["arm"] == "once")
+    assert row["bought"] == 1 and row["sold"] == 0 and row["open_at_close"] == 1
+
+
+def test_quote_gaps_are_runs_with_no_quote_and_stretches_with_no_tick(ledger, cfg):
+    for hhmm in ("08:15", "08:16", "08:17"):
+        _tick(ledger, TUE, hhmm, None, status="no_fresh_quote")
+    _tick(ledger, TUE, "08:18", 47.0)
+    _tick(ledger, TUE, "10:00", 47.0)  # nothing recorded 08:18-10:00
+    _tick(ledger, TUE, "19:59", 47.0)
+    gaps = day.paper_day(cfg, ledger, TUE)["funds"]["TQQQ"]["gaps"]
+    assert {"start": "08:15", "end": "08:17", "kind": "no_quotes"} in gaps
+    assert {"start": "08:18", "end": "10:00", "kind": "no_ticks"} in gaps
+
+
+def test_a_full_day_of_ticks_has_no_gap(ledger, cfg):
+    for h in range(8, 20):
+        for m in (15, 18, 21):
+            _tick(ledger, TUE, f"{h:02d}:{m:02d}", 47.0)
+    for h in range(8, 20):
+        for m in (24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57):
+            _tick(ledger, TUE, f"{h:02d}:{m:02d}", 47.0)
+    for h in range(9, 20):
+        for m in (0, 3, 6, 9, 12):
+            _tick(ledger, TUE, f"{h:02d}:{m:02d}", 47.0)
+    assert day.paper_day(cfg, ledger, TUE)["funds"]["TQQQ"]["gaps"] == []
+
+
+def test_the_lowest_ask_and_highest_bid_come_with_their_times(ledger, cfg):
+    _tick(ledger, TUE, "08:15", 47.0)
+    _tick(ledger, TUE, "09:36", 45.5)
+    _tick(ledger, TUE, "15:36", 49.0)
+    _tick(ledger, TUE, "19:59", 48.0)
+    f = day.paper_day(cfg, ledger, TUE)["funds"]["TQQQ"]
+    assert (f["low_ask"], f["low_at"], f["high_bid"], f["high_at"], f["last_bid"]) == (
+        45.52,
+        "09:36",
+        49.0,
+        "15:36",
+        48.0,
+    )
+    assert f["ref_close"] == 50.0 and f["path"][0][0] == "08:15"
+
+
+def test_skips_fold_across_arms_with_the_cap_they_hit(ledger, cfg):
+    _full_day(ledger, TUE, [47.0] * 12)
+    for arm in ("session", "decay"):
+        _refusal(ledger, TUE, arm, "name_cap_full", detail={"level": 46.5, "held": 3})
+    _refusal(ledger, TUE, "once", "no_fresh_quote")  # a missing quote is a gap, not a skip
+    (skip,) = day.paper_day(cfg, ledger, TUE)["skipped"]
+    assert skip["reason"] == "name_cap_full" and sorted(skip["arms"]) == ["decay", "session"]
+    assert (skip["level"], skip["held"], skip["cap"]) == (46.5, 3, 3)
+
+
+def test_chain_buys_next_under_its_last_lot_while_an_older_one_is_open(ledger, cfg):
+    _full_day(ledger, TUE, [40.0] * 12)
+    _lot(ledger, "chain:TQQQ:1", "chain", qty=20, level=48.0, buy=48.0, bought="2026-11-19")
+    _lot(
+        ledger,
+        "chain:TQQQ:2",
+        "chain",
+        qty=25,
+        level=40.0,
+        buy=40.0,
+        bought=TUE,
+        at="09:00",
+        anchor=48.0,
+        sold=TUE,
+        sell=41.6,
+        sell_at="11:00",
+    )
+    rows = day.paper_day(cfg, ledger, TUE)["next_buys"]["TQQQ"]
+    chain = next(r for r in rows if "chain" in r["arms"])
+    assert chain["basis"] == "last_lot" and chain["anchor"] == 40.0 and chain["oldest_open"] == 48.0
+    assert chain["price"] == rules.buy_level("chain", ref_close=50.0, last_buy=40.0)
+
+
+def test_an_arm_at_its_fund_cap_has_no_next_level(ledger, cfg):
+    _full_day(ledger, TUE, [40.0] * 12)
+    for i in range(3):
+        _lot(ledger, f"session:TQQQ:{MON}:{i}", "session", qty=20, level=46.5, buy=46.5, bought=MON)
+    rows = day.paper_day(cfg, ledger, TUE)["next_buys"]["TQQQ"]
+    capped = next(r for r in rows if "session" in r["arms"])
+    assert capped["price"] is None and capped["basis"] == "name_cap_full" and capped["cap"] == 3
+
+
+def test_arms_that_share_a_level_fold_into_one(ledger, cfg):
+    _full_day(ledger, TUE, [49.0] * 12)
+    rows = day.paper_day(cfg, ledger, TUE)["next_buys"]["TQQQ"]
+    assert len(rows) == 1 and sorted(rows[0]["arms"]) == ["chain", "decay", "once", "session"]
+    assert rows[0]["price"] == rules.buy_level("once", ref_close=50.0, last_buy=None)
+
+
+def test_the_stepper_names_the_sessions_either_side_and_defaults_to_the_latest(ledger, cfg):
+    for d in (MON, TUE, WED):
+        _tick(ledger, d, "10:00", 47.0)
+    assert day.paper_day(cfg, ledger)["date"] == WED
+    s = day.paper_day(cfg, ledger, TUE)["sessions"]
+    assert (s["prev"], s["next"], s["latest"]) == (MON, WED, WED)
+
+
+def test_an_empty_ledger_is_an_empty_day_not_an_error(ledger, cfg):
+    out = day.paper_day(cfg, ledger, TUE)
+    assert out["ok"] is True and out["fills"] == [] and out["funds"]["TQQQ"]["ticks"] == 0
+
+
+# --------------------------------------------------------------------------- live
+@pytest.fixture
+def live(tmp_path):
+    return live_db.connect(str(tmp_path / "live_trades.db"))
+
+
+def _journal(conn, d, mode, reason, *, symbol="TQQQ", detail=None, first="08:15", last="08:15", n=1):
+    conn.execute(
+        "INSERT INTO ladder_decisions (trade_date, arm, symbol, mode, reason, accepted, occurrences, "
+        "first_ts, last_ts, detail) VALUES (?, 'session', ?, ?, ?, 1, ?, ?, ?, ?)",
+        (
+            d,
+            symbol,
+            mode,
+            reason,
+            n,
+            f"{d}T{first}:00-05:00",
+            f"{d}T{last}:00-05:00",
+            json.dumps(detail) if detail else None,
+        ),
+    )
+    conn.commit()
+
+
+def _arm_events(home, rows):
+    path = home / "data" / "live" / "arm_events.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+
+def test_the_live_day_reads_its_arm_its_intents_and_paper_beside_it(live, ledger, cfg, managed_home):
+    _arm_events(
+        managed_home,
+        [
+            {
+                "at": f"{TUE}T02:11:04-05:00",
+                "module": "ladder",
+                "event": "arm",
+                "armed_for": TUE,
+                "actor": "live-ladder-start",
+            },
+            {
+                "at": f"{TUE}T20:00:03-05:00",
+                "module": "ladder",
+                "event": "disarm",
+                "record_date": TUE,
+                "actor": "ladder-tick",
+                "reason": "past_disarm_at",
+            },
+            {"at": f"{TUE}T09:00:00-05:00", "module": "meic", "event": "arm", "armed_for": TUE, "actor": "x"},
+        ],
+    )
+    _journal(
+        live,
+        TUE,
+        "dry_run",
+        "would place buy TQQQ ldr.b.TQQQ.20261124.1.10x4684",
+        detail={
+            "shares": 10,
+            "limit": 46.84,
+            "tif": "Ext",
+            "reason": "level 1 at 46.84",
+            "validation": {"ok": True},
+        },
+    )
+    _journal(live, TUE, "blocked", "name_cap_full", first="08:15", last="19:59", n=699)
+    _tick(ledger, TUE, "09:36", 50.83)
+    out = day.live_day(cfg, live, ledger, TUE)
+    assert out["armed"] == {
+        "armed_at": "02:11",
+        "armed_by": "live-ladder-start",
+        "disarmed_at": "20:00",
+        "disarmed_by": "ladder-tick",
+        "disarm_reason": "past_disarm_at",
+    }
+    (it,) = out["intents"]
+    assert (it["kind"], it["side"], it["symbol"], it["shares"], it["limit"], it["validated"]) == (
+        "place",
+        "buy",
+        "TQQQ",
+        10,
+        46.84,
+        True,
+    )
+    assert out["blocked"][0]["occurrences"] == 699
+    assert out["paper_lows"]["TQQQ"] == {"low_ask": 50.85, "low_at": "09:36"}
+    assert out["dry_run"] is True and out["arm"] == "session" and out["net"]["sold"] == 0
+    assert out["checks"] is None  # the checks file is another day's (or absent)
+
+
+def test_the_live_day_counts_paper_twin_lots_on_the_pilot_funds_only(live, ledger, cfg):
+    _journal(live, TUE, "blocked", "name_cap_full")
+    _lot(ledger, "session:TQQQ:1", "session", qty=21, level=46.5, buy=46.5, bought=TUE, sold=TUE, sell=48.36)
+    _lot(ledger, "session:SOXL:1", "session", qty=21, level=36.5, buy=36.5, bought=TUE, symbol="SOXL")
+    twin = day.live_day(cfg, live, ledger, TUE)["paper_twin"]
+    assert (twin["bought"], twin["sold"]) == (1, 1)
+    assert twin["net_pnl"] == rules.money(21, 46.5, 48.36)["net_pnl"]
+
+
+def test_the_cli_says_when_there_is_no_live_ledger(ledger, tmp_path, capsys, monkeypatch):
+    from cherrypick.ladder import cli
+
+    monkeypatch.setattr(cli, "load_config", lambda _path=None: {"names": {"TQQQ": {}}, "arms": {}})
+    paper = str(tmp_path / "paper_trades.db")
+    rc = cli.main(["--db", paper, "day", "--live", "--live-db", str(tmp_path / "none.db")])
+    out = json.loads(capsys.readouterr().out)
+    assert rc == 0 and out["ok"] is False and "no live ledger" in out["error"]

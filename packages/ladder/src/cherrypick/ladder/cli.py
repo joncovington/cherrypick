@@ -7,6 +7,8 @@
     equity     each arm by session: realized net, and realized plus open lots marked at the bid
     shadow     each armed day's live dry-run buys against paper's arm that day (--arm, --since,
                --live-db); both ledgers read only
+    day        one session as what happened: fills folded across arms, each arm's money, quote gaps,
+               the next buys (--date, default the latest; --live for the live ledger's session)
 
 The paper loop's own argv (`python -m cherrypick.ladder.paper_loop --once|--interval|--status`) is
 what the orchestrator drives. Keep these JSON shapes stable: the console will read them.
@@ -83,6 +85,28 @@ def cmd_shadow(args) -> int:
         live.close()
 
 
+def cmd_day(args) -> int:
+    from cherrypick.ladder import day, db, live_db
+
+    config = load_config(args.config)
+    paper = db.connect_ro(args.db)
+    try:
+        if not args.live:
+            return _print(day.paper_day(config, paper, args.date))
+        live_path = args.live_db or live_db.live_db_path()
+        if not pathlib.Path(live_path).exists():
+            return _print(
+                {"ok": False, "error": f"no live ledger at {live_path}: the live loop has not ticked"}
+            )
+        live = live_db.connect_ro(live_path)
+        try:
+            return _print(day.live_day(config, live, paper, args.date))
+        finally:
+            live.close()
+    finally:
+        paper.close()
+
+
 def _iso_day(text: str) -> str:
     import datetime as _dt
 
@@ -133,6 +157,11 @@ def main(argv=None) -> int:
     p.add_argument("--since", type=_iso_day, help="first day, YYYY-MM-DD")
     p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
     p.set_defaults(fn=cmd_shadow)
+    p = sub.add_parser("day")
+    p.add_argument("--date", type=_iso_day, help="the session, YYYY-MM-DD (default: the latest with data)")
+    p.add_argument("--live", action="store_true", help="the live ledger's session instead of paper's")
+    p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
+    p.set_defaults(fn=cmd_day)
     args = ap.parse_args(argv)
     return args.fn(args)
 
