@@ -200,6 +200,11 @@ class Reporter:
         self.doc["phases"] = [p for p in self.doc["phases"] if p["name"] != name]
         self._write(force=True)
 
+    def flush(self) -> None:
+        """Write the file now, past the throttle: before a step that will take long, so the file
+        names it while it runs."""
+        self._write(force=True)
+
     def note(self, text: str | None) -> None:
         self.doc["note"] = text
         self._write(force=True)

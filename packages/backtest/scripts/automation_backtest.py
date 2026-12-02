@@ -308,11 +308,25 @@ def summarise(book) -> dict:
 
 
 def prepare(
-    chosen: dict[str, dict], symbol: str, start: str, end: str, named, s: dict, *, min_density: float
+    chosen: dict[str, dict],
+    symbol: str,
+    start: str,
+    end: str,
+    named,
+    s: dict,
+    *,
+    min_density: float,
+    rep: progress.Reporter | None = None,
 ):
     """The store a run of `chosen` reads over `start`..`end` and its history: (source, store path,
     history, VIX closes, volumes). Raises `Refused` with why none can be read. The Builder's run and the
-    settings grid (`exit_grid.py`) both read through this, so the grid replays the run's own store."""
+    settings grid (`exit_grid.py`) both read through this, so the grid replays the run's own store.
+
+    With `rep`, it reports a `load` phase of its three steps (the source, the volumes, the history; the
+    history of a long intraday span reads every session its stores hold and can take many minutes),
+    closed when the history is built so the caller's own phases are not nested under it."""
+    step = _LoadSteps(rep)
+    step("source")
     licensed_ok, inv = licensing.status(s)["active"], src_inventory.load()
     if same_day(chosen):
         source = choose_source(symbol, start, end, named, licensed_ok=licensed_ok, inv=inv)
@@ -336,9 +350,11 @@ def prepare(
             inv=inv,
             min_density=min_density,
         )
+    step("volumes")
     check_volume(volume_symbols(chosen), start, end, inv=inv, min_density=min_density)
     vix_daily = volindex.closes("VIX")
     volumes = {s: profile_volumes(s) for s in volume_symbols(chosen)}
+    step("history")
     if same_day(chosen):
         store = store_path(source, s)
         h = history.StoreHistory(store, symbol, daily=index_daily(symbol))
@@ -354,7 +370,34 @@ def prepare(
         )
         bars = stock_daily(symbol) or index_daily(symbol)
         h = history.DailyChainHistory(symbol, bars, loader, vix_daily=vix_daily)
+    step.close()
     return source, store, h, vix_daily, volumes
+
+
+class _LoadSteps:
+    """`prepare`'s `load` phase on `rep`: each call names the step being worked on and counts the one
+    before it done, written at once (a step can take minutes, and the throttle would hold back the
+    step that follows a quick one). Without a reporter it does nothing."""
+
+    STEPS = 3
+
+    def __init__(self, rep: progress.Reporter | None):
+        self.rep, self.started = rep, False
+
+    def __call__(self, name: str) -> None:
+        if self.rep is None:
+            return
+        if self.started:
+            self.rep.advance("load")
+        else:
+            self.rep.phase("load", total=self.STEPS, unit="steps")
+            self.started = True
+        self.rep.at("load", name)
+        self.rep.flush()
+
+    def close(self) -> None:
+        if self.rep is not None:
+            self.rep.close_phase("load")
 
 
 def cmd_run(args) -> int:
@@ -369,27 +412,37 @@ def cmd_run(args) -> int:
     chosen = {n: {**every[n], "enabled": True} for n in names}
     symbol = args.symbol.upper()
     start, end = args.start, args.end
-    try:
-        source, store, h, vix_daily, volumes = prepare(
-            chosen, symbol, start, end, args.source, s, min_density=args.min_density
-        )
-    except Refused as exc:
-        print(json.dumps({"ok": False, "error": str(exc)}))
-        return 2
-    sessions = [d for d in h.sessions if start <= d <= end]
-    calendar = events.load_calendar((cfg.get("events") or {}).get("path"))
-    book = driver.Book()
-    for session in progress.track(
-        sessions,
-        job="automation_backtest-run",
-        phase="sessions",
-        unit="days",
-        key=lambda _: symbol,
-        current=lambda d: d,
-    ):
-        book = driver.run(
-            chosen, h, [session], events=calendar, costs=cfg, vix_daily=vix_daily, volumes=volumes, book=book
-        )
+    with progress.Reporter("automation_backtest-run") as rep:
+        try:
+            source, store, h, vix_daily, volumes = prepare(
+                chosen, symbol, start, end, args.source, s, min_density=args.min_density, rep=rep
+            )
+        except Refused as exc:
+            rep.finish("failed")
+            print(json.dumps({"ok": False, "error": str(exc)}))
+            return 2
+        sessions = [d for d in h.sessions if start <= d <= end]
+        calendar = events.load_calendar((cfg.get("events") or {}).get("path"))
+        book = driver.Book()
+        for session in progress.track(
+            sessions,
+            job="automation_backtest-run",
+            phase="sessions",
+            unit="days",
+            key=lambda _: symbol,
+            current=lambda d: d,
+            reporter=rep,
+        ):
+            book = driver.run(
+                chosen,
+                h,
+                [session],
+                events=calendar,
+                costs=cfg,
+                vix_daily=vix_daily,
+                volumes=volumes,
+                book=book,
+            )
     result = {
         "name": args.name,
         "kind": "explore",

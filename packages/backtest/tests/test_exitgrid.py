@@ -301,8 +301,9 @@ def test_the_driver_replays_the_run_and_every_setting_under_their_own_names(tmp_
     h.sessions = sessions
     seen = {}
 
-    def prepare(chosen, symbol, start, end, named, s, *, min_density):
+    def prepare(chosen, symbol, start, end, named, s, *, min_density, rep=None):
         seen["prepare"] = (list(chosen), named, start, end)
+        seen["rep"] = rep is not None
         return type("Src", (), {"name": "x", "licensed": False})(), Path("x"), h, {}, {}
 
     def run(chosen, history, days, *, book, **_kw):
@@ -324,6 +325,7 @@ def test_the_driver_replays_the_run_and_every_setting_under_their_own_names(tmp_
                      "--out", "grid-fly-2611181000", "--draws", "50"]) == 0  # fmt: skip
     out = json.loads((own / "grid-fly-2611181000.json").read_text(encoding="utf-8"))
     assert seen["prepare"][0] == ["fly"] and seen["prepare"][1] == "x", "the run's own store, its base only"
+    assert seen["rep"], "the load reports into the grid's own progress file"
     assert "fly" in seen["arms"] and all(n == "fly" or n.startswith("fly~") for n in seen["arms"])
     assert out["base_matches_run"] is True and out["base_mismatch"] is None
     assert set(out["trades"]) == {"base", *out["grid"]}
