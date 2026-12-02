@@ -67,7 +67,24 @@ def register_rows(isolated_register):
 
 
 @pytest.fixture(autouse=True)
-def isolated_state(request, tmp_path, monkeypatch):
+def isolated_home(request, tmp_path):
+    """Each test's own empty cherrypick home, for every path resolved through `core.home` at call time.
+
+    Held on its own MonkeyPatch, not the test's `monkeypatch`: a test that calls `monkeypatch.undo()`
+    to drop one of its patches would otherwise drop this one too. (`undo()` still drops every other
+    fixture's patches, the fake job table and spawner included, so a test must not call it; see
+    `test_no_test_calls_monkeypatch_undo`.) `@pytest.mark.real_state` opts out with the rest."""
+    if request.node.get_closest_marker("real_state"):
+        yield None
+        return
+    home = tmp_path / "cherrypick-home"
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("CHERRYPICK_HOME", str(home))
+        yield home
+
+
+@pytest.fixture(autouse=True)
+def isolated_state(request, tmp_path, monkeypatch, isolated_home):
     """Point every test's state writes at a temp dir instead of the developer's `~/.cherrypick/state`.
 
     The unit lane is supposed to touch nothing real, but nothing enforced it for state: any test that
@@ -91,11 +108,13 @@ def isolated_state(request, tmp_path, monkeypatch):
     if request.node.get_closest_marker("real_state"):
         return cfgmod.STATE_DIR
 
-    state = tmp_path / "cherrypick-state"
+    # Laid out under the test's own home, as the real ones are, so a path resolved through
+    # `core.home` at call time (the notifier's log) and config's own folders agree.
+    state = isolated_home / "state"
     state.mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(cfgmod, "STATE_DIR", state, raising=False)
     monkeypatch.setattr(cfgmod, "state_file", lambda name: state / name)
-    logs = tmp_path / "cherrypick-logs"
+    logs = isolated_home / "logs"
     logs.mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(cfgmod, "LOGS_DIR", logs, raising=False)
     monkeypatch.setattr(cfgmod, "log_file", lambda name: logs / name)
@@ -103,6 +122,32 @@ def isolated_state(request, tmp_path, monkeypatch):
     # two fake sends into the developer's real data/outbound, where `run.py sent` would list them.
     from cherrypick.notify import notifier
 
-    outbound = tmp_path / "cherrypick-outbound"
+    outbound = isolated_home / "data" / "outbound"
     monkeypatch.setattr(notifier, "outbound_dir", lambda: outbound)
+    # Module constants built from STATE_DIR or LOGS_DIR at import, before this fixture moved them.
+    # Only a module already imported holds a stale one: one imported later builds its constants
+    # from the folders above. `test_home_isolation` fails on a constant missing from the list.
+    for module, name, folder in IMPORT_TIME_PATHS:
+        loaded = sys.modules.get(module)
+        if loaded is not None:
+            base = state if folder == "state" else logs
+            monkeypatch.setattr(loaded, name, base / getattr(loaded, name).name)
     return state
+
+
+# (module, attribute, "state" | "logs"): every module-level path in this package fixed at import from
+# config's STATE_DIR or LOGS_DIR. `isolated_state` moves each into the test's folders.
+IMPORT_TIME_PATHS = (
+    ("cherrypick.orchestrator.watchdog", "_WATCHDOG_LOG", "logs"),
+    ("cherrypick.orchestrator.watchdog", "_STATE_FILE", "state"),
+    ("cherrypick.orchestrator.watchdog", "_HEARTBEAT", "state"),
+    ("cherrypick.orchestrator.trade_notifier", "_STATE", "state"),
+    ("cherrypick.orchestrator.trade_notifier", "_LOCK", "state"),
+)
+
+
+@pytest.fixture
+def import_time_paths():
+    """`IMPORT_TIME_PATHS`, for a test: a fixture rather than `from conftest import`, since every
+    package has a conftest and a session that collects several holds only one under that name."""
+    return IMPORT_TIME_PATHS

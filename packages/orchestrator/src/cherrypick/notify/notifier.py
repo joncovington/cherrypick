@@ -57,7 +57,10 @@ def _default_log_dir() -> Path:
     return _home.home() / "logs"  # core.home is stdlib-only, so the reliability path stays light
 
 
-_LOG = _default_log_dir() / "notify.log"
+def log_path() -> Path:
+    """The floor's file, resolved on each write, so it follows `CHERRYPICK_HOME` as it is at that
+    moment (a test's own home, for one) rather than as it was when this module was imported."""
+    return _default_log_dir() / "notify.log"
 
 
 def _utcnow() -> str:
@@ -377,8 +380,9 @@ class Notifier:
             pass
 
     def _write_log(self, level: str, key: str, title: str, message: str) -> None:
-        _LOG.parent.mkdir(parents=True, exist_ok=True)
-        self._rotate_if_large(_LOG)
+        path = log_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self._rotate_if_large(path)
         line = json.dumps(
             {
                 "ts": _utcnow(),
@@ -389,7 +393,7 @@ class Notifier:
                 "message": message,
             }
         )
-        with _LOG.open("a", encoding="utf-8") as fh:
+        with path.open("a", encoding="utf-8") as fh:
             fh.write(line + "\n")
 
     def record(self, level: str, key: str, title: str, message: str) -> dict[str, Any]:
