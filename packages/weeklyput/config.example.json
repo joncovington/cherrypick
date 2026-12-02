@@ -29,11 +29,17 @@
     "IWM": {"root": "IWM", "fee_symbol": "IWM", "settlement": "physical"}
   },
   "arms_header": "===== the arms =====",
-  "_arms_note": "unhedged: item 57's passing arm, as judged. The hedged arm failed item 57 and is not declared.",
+  "_arms_note": "unhedged: item 57's passing arm, as judged. The hedged arm failed item 57 and is not declared. spread-long3: item 78's long3, the same short put with the put nearest long_delta below it bought at the same close, held to expiry; item 78 failed it on every bar, and it runs in paper as item 112, a record with no tested edge. An arm's names (optional) narrow it to some of the configured names; long_delta is a delta between 0 and 0.10. A spread whose long delta the quoted puts below the short do not bracket is refused (long_not_bracketed), and one that takes no credit at the mids (no_credit).",
   "arms": {
     "unhedged": {
       "_summary": "The 10-delta put, 7 days out, on each non-monthly weekly expiry, held to expiry with no hedge.",
       "enabled": true
+    },
+    "spread-long3": {
+      "_summary": "The same 10-delta put with the 3-delta put below it bought, on SPY, QQQ and IWM (SPX's spread is too wide for one contract at account size). Item 78 failed it; paper only, no tested edge.",
+      "enabled": false,
+      "long_delta": 0.03,
+      "names": ["SPY", "QQQ", "IWM"]
     }
   }
 }

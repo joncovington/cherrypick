@@ -1645,7 +1645,9 @@ def _contango_process(conn, st: dict, notifier: Notifier, name: str) -> dict:
 
 # cherrypick-weeklyput keys on a text `position_id`, one short put per (arm, name, expiry), with two
 # notifiable moments: it is sold (seven days before the expiry) and it settles at the expiry's
-# posted close, which is also its close. There is no management in between.
+# posted close, which is also its close. There is no management in between. A spread arm's position
+# also holds the put bought below it (`long_strike`, absent from an older ledger): its cards name both
+# strikes and its price is the net credit, so the card never reads as a naked put.
 def _weeklyput_seed(conn) -> dict:
     rows = conn.execute("SELECT position_id, status FROM weeklyput_positions").fetchall()
     return {
@@ -1654,21 +1656,35 @@ def _weeklyput_seed(conn) -> dict:
     }
 
 
+def _weeklyput_long(r):
+    return r["long_strike"] if "long_strike" in r.keys() else None
+
+
 def _weeklyput_leg(r) -> str:
-    return f"{r['symbol']} {r['expiration']} {r['strike']:g}P"
+    long = _weeklyput_long(r)
+    if long is None:
+        return f"{r['symbol']} {r['expiration']} {r['strike']:g}P"
+    return f"{r['symbol']} {r['expiration']} {r['strike']:g}/{long:g}P spread"
+
+
+def _weeklyput_price(r) -> float:
+    """The net price per share: the put's mid, or a spread's credit over its contracts."""
+    if _weeklyput_long(r) is None:
+        return r["entry_mid"]
+    return r["entry_value"] / (100 * (r["quantity"] or 1))
 
 
 def _fmt_weeklyput_entry(r) -> str:
     delta = f", delta {abs(r['entry_delta']):.3f}" if r["entry_delta"] is not None else ""
     return (
-        f"🟢 Weeklyput paper SOLD — {r['quantity']} {_weeklyput_leg(r)} @ {r['entry_mid']:.2f} "
+        f"🟢 Weeklyput paper SOLD — {r['quantity']} {_weeklyput_leg(r)} @ {_weeklyput_price(r):.2f} "
         f"(credit ${r['entry_value']:.2f}{delta}) [{_arm(r)}]"
     )
 
 
 def _embed_weeklyput_entry(r) -> dict:
     delta = f" · delta {abs(r['entry_delta']):.3f}" if r["entry_delta"] is not None else ""
-    details = f"{r['quantity']} @ {r['entry_mid']:.2f} · credit ${r['entry_value']:.2f}{delta}"
+    details = f"{r['quantity']} @ {_weeklyput_price(r):.2f} · credit ${r['entry_value']:.2f}{delta}"
     return _embed(COLOR_ENTRY, f"SOLD · {_weeklyput_leg(r)}"[:256], details, footer=_arm(r))
 
 
