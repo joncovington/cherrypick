@@ -34,10 +34,11 @@ ET = ZoneInfo("America/New_York")
 CBOE_INDEXES = ("SKEW", "VIX", "VIX1D", "VIX3M", "VVIX", "VXN", "RVX", "GVZ", "VXSLV", "OVX")
 CBOE_URL = "https://cdn.cboe.com/api/global/us_indices/daily_prices/{symbol}_History.csv"
 
-# Treasury's daily par yield curve, one CSV per calendar year. Posted by about 18:00 ET.
+# Treasury's daily par yield curve, one static CSV per calendar year, the current year's carrying
+# the newest session. Posted by about 18:00 ET. The archive holds 2024 on; earlier years are on disk.
 TREASURY_URL = (
-    "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"
-    "{year}/all?type=daily_treasury_yield_curve&field_tdr_date_value={year}&page&_format=csv"
+    "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/"
+    "daily-treasury-rate-archives/par-yield-curve-rates-{year}.csv"
 )
 # The tenors the pack reports, by Treasury's own column names: `cherrypick.core.treasury`'s, since
 # the fair-value build reads the same file for its risk-free rate (2026-10-28).

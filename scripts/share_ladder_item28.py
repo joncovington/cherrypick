@@ -235,8 +235,8 @@ def fetch_treasury(force: bool, this_year: int) -> dict:
             out["kept"] += 1
             continue
         url = (
-            "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"
-            f"{year}/all?type=daily_treasury_yield_curve&field_tdr_date_value={year}&page&_format=csv"
+            "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/"
+            f"daily-treasury-rate-archives/par-yield-curve-rates-{year}.csv"
         )
         try:
             req = urllib.request.Request(url, headers=fbars.HEADERS)
