@@ -35,7 +35,7 @@ CBOE_INDEXES = ("SKEW", "VIX", "VIX1D", "VIX3M", "VVIX", "VXN", "RVX", "GVZ", "V
 CBOE_URL = "https://cdn.cboe.com/api/global/us_indices/daily_prices/{symbol}_History.csv"
 
 # Treasury's daily par yield curve, one static CSV per calendar year, the current year's carrying
-# the newest session. Posted by about 18:00 ET. The archive holds 2024 on; earlier years are on disk.
+# the newest session. Posted by about 18:00 ET. The archive holds 2024 on; earlier years 404.
 TREASURY_URL = (
     "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/"
     "daily-treasury-rate-archives/par-yield-curve-rates-{year}.csv"
