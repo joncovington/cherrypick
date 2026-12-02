@@ -82,9 +82,26 @@ describe("CalendarView", () => {
 
   it("leaves a history arm out of every total, and shows it only when it is the arm picked", () => {
     const withHistory: PnlCalendarResult = { ...data, days: [...rows, { ...day("flies", "advised:x", "2026-10-15", 777), history: true }] };
-    expect(text(<CalendarView data={withHistory} visible={() => true} />)).not.toContain("777");
-    expect(text(<CalendarView data={withHistory} visible={() => true} module="flies" />)).not.toContain("777");
-    expect(text(<CalendarView data={withHistory} visible={() => true} module="flies" arm="advised:x" />)).toContain("$777.00");
+    const all = text(<CalendarView data={withHistory} visible={() => true} />);
+    // The week of 10-12 is the registry arms' 240 alone, and the page says one session was left out.
+    expect(all).toContain("$240.00");
+    expect(all).not.toContain("777");
+    expect(all).toContain("1 session of history arms left out");
+    const flies = text(<CalendarView data={withHistory} visible={() => true} module="flies" />);
+    expect(flies).not.toContain("777");
+    expect(flies).toContain("-$300.00");
+    const picked = text(<CalendarView data={withHistory} visible={() => true} module="flies" arm="advised:x" />);
+    expect(picked).toContain("$777.00");
+    expect(picked).not.toContain("left out");
+    // Where the server marks nothing history (the registry unknown), every arm counts as before.
+    expect(text(<CalendarView data={data} visible={() => true} />)).not.toContain("left out");
+  });
+
+  it("says so when every day a module settled was a history arm's", () => {
+    const onlyHistory: PnlCalendarResult = { ...data, days: [{ ...day("pmcc", "keltner", "2026-10-13", 50), history: true }] };
+    const html = text(<CalendarView data={onlyHistory} visible={() => true} module="pmcc" />);
+    expect(html).toContain("nothing settled in this window");
+    expect(html).toContain("1 session of history arms left out");
   });
 
   it("leaves out a module that is switched off", () => {

@@ -1466,8 +1466,9 @@ gets (`readers/experimentGuide.ts`, `HISTORY_SUMMARY`), earnings' per-strategy f
 verdict keep only the books its config names and pair nothing against them, and a module's `changes`
 tab lists no row for it. Compare's portfolio picker, the flies forest and pmcc's arm comparison read the
 same rule from the server (`readers/armStatus.ts` `isHistory`): the picker never defaults to a history
-arm, the calendar leaves history arms out of its totals and shows one only when it is the arm picked, the forest names a history arm as the twin of an identical curve and never as its base, and pmcc
-lists its history arms on their own.
+arm, the calendar leaves history arms out of its totals (saying how many sessions it left out) and
+shows one only when it is the arm picked, the forest names a history arm as the twin of an identical
+curve and never as its base, and pmcc lists its history arms on their own.
 
 ## Book-review read surfaces
 
