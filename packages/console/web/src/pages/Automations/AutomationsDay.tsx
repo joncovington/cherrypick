@@ -451,7 +451,7 @@ export function DayView({ doc }: { doc: AutomationsDay }) {
           <div className="ad-tiles">
             <Tile k="Entered" v={c.due === 0 ? "—" : `${String(c.entered)} of ${String(c.due)}`} foot={[c.passed ? `${String(c.passed)} passed` : null, c.noData ? `${String(c.noData)} no data` : null, c.pending ? `${String(c.pending)} pending` : null].filter(Boolean).join(" · ") || "due this session"} />
             <Tile k="Closed or settled" v={String(c.closed + c.settled)} foot={c.settling > 0 ? `${String(c.settling)} expired, settling` : "nothing waiting to settle"} />
-            <Tile k="Realized net" v={money(doc.book.realised)} cls={tone(doc.book.realised)} foot={doc.book.realised === null ? "nothing closed or settled" : "closed and settled today"} />
+            <Tile k="Realized net" v={money(doc.book.realised)} cls={tone(doc.book.realised)} foot={c.closed + c.settled === 0 ? "nothing closed or settled" : "closed and settled today"} />
             <Tile
               k="Settling, estimated"
               v={doc.book.settling === null ? "—" : money(doc.book.settling)}

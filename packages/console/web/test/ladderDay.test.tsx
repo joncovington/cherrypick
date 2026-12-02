@@ -132,6 +132,24 @@ describe("the ladder day's page", () => {
     expect(out).toContain("+$96.60");
   });
 
+  it("shows the next session's levels once the close posts, and says when it has not", () => {
+    const waiting = html(<LadderPaperDay res={{ ok: true, data: quiet({ next_session: null }), error: null }} />);
+    expect(waiting).toContain("its levels show once this session&#x27;s close posts");
+    const next = quiet({
+      next_session: {
+        date: "2026-12-02",
+        half_day: false,
+        ref_closes: { TQQQ: 53.13 },
+        buys: { TQQQ: [{ price: 49.41, basis: "prev_close", arms: ["session", "once"], held: 0 }] },
+      },
+    });
+    const out = html(<LadderPaperDay res={{ ok: true, data: next, error: null }} />);
+    expect(out).toContain("next session, Wed, Dec 2: from the 53.13 close");
+    expect(out).toContain("49.41");
+    const half = quiet({ next_session: { ...next.next_session!, date: "2026-11-27", half_day: true } });
+    expect(html(<LadderPaperDay res={{ ok: true, data: half, error: null }} />)).toContain("a half day: the ladder takes no new lot");
+  });
+
   it("says the read failed rather than drawing an empty day", () => {
     const out = html(<LadderPaperDay res={{ ok: false, data: null, error: "ladder day read unavailable — boom" }} />);
     expect(out).toContain("ladder day read unavailable — boom");

@@ -17,6 +17,9 @@
   unrealized net at the close. Arms trade the same fills, so nothing here adds arms together.
 - **next_buys**: where each arm would buy next at the session's close, by the module's own
   `rules.buy_level` and `paper_loop.chain_anchor`, folded by level; an arm at a cap has none.
+- **next_session**: the next session's levels the same way, from the book at this close, once its
+  reference close (this session's posted close) is known: recorded by the next session's ticks, or
+  posted in the stream cache. Null until then.
 
 Marks are what a sale at the session's last bid would net, by `rules.money` (both fills' fees), as
 `analytics.equity` marks. A lot bought this session is marked from its cost; a lot held over from
@@ -33,11 +36,12 @@ import json
 import re
 from datetime import date, datetime
 
+from cherrypick.core import calendar as _cal
 from cherrypick.core import clock as _et
 from cherrypick.core import live as _live
 from cherrypick.core.clock import hhmm_to_min
 
-from cherrypick.ladder import analytics, live_gates, paper_loop, rules, stream_request
+from cherrypick.ladder import analytics, live_gates, paper_loop, provider, rules, stream_request
 
 GAP_MINUTES = 5  # a stretch with no recorded tick longer than this, inside the hours, is a gap
 PATH_MINUTES = 5  # the price path's bucket
@@ -362,14 +366,18 @@ def _next_buys(
     funds: list[str],
     day: str,
     refs: dict[str, float | None],
+    as_of: str | None = None,
 ) -> dict[str, list[dict]]:
-    """Per fund, each arm's next level at the close, folded by level. An arm at its cap for the
-    fund, or for all funds, gets no level and says which cap."""
+    """Per fund, each arm's next level for session `day`, folded by level, from the book as it stood
+    at the close of `as_of` (by default `day` itself: the level resting at its close). For the next
+    session, `as_of` is this one and `refs` its reference closes, so a session-rule arm starts again
+    from its first step. An arm at its cap for the fund, or for all funds, gets no level and says
+    which cap."""
     out: dict[str, list[dict]] = {}
     for symbol in funds:
         rows: dict[tuple, dict] = {}
         for arm, p in params.items():
-            at_close = _as_of_close(lots_by_arm.get(arm, []), day)
+            at_close = _as_of_close(lots_by_arm.get(arm, []), as_of or day)
             lots = [lot for lot in at_close if lot["symbol"] == symbol]
             all_open = [lot for lot in at_close if lot["status"] == "open"]
             held = sum(1 for lot in lots if lot["status"] == "open")
@@ -452,10 +460,14 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
     }
     arm_rows = _arm_rows(touched, day, bids, prev_day)
     order = sorted(arm_rows, key=lambda a: (a != live_arm, a not in params, arm_names.index(a)))
-    next_buys = {}
+    next_buys, following = {}, {}
+    nxt = _cal.next_trading_day(date.fromisoformat(day)).isoformat()
+    next_refs = _next_refs(conn, config, [s for s in funds if s in names], nxt)
     for symbol in [s for s in funds if s in names]:
         per = {arm: paper_loop.name_params(p, names[symbol]) for arm, p in params.items()}
         next_buys.update(_next_buys(lots_by_arm, per, [symbol], day, refs))
+        if next_refs.get(symbol) is not None:
+            following.update(_next_buys(lots_by_arm, per, [symbol], nxt, next_refs, as_of=day))
     ticks = conn.execute(
         "SELECT COUNT(*), MIN(ran_at), MAX(ran_at) FROM ladder_loop_iterations WHERE session_date = ?", (day,)
     ).fetchone()
@@ -478,7 +490,43 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
         "drops": {arm: float(p["drop"]) for arm, p in params.items()},
         "arms": [arm_rows[a] | {"live": a == live_arm, "enabled": a in params} for a in order],
         "next_buys": next_buys,
+        # The next session's levels once its reference close (this session's posted close) is known;
+        # null until then. Each fund appears only once its own close has posted.
+        "next_session": (
+            {
+                "date": nxt,
+                # An early close takes no new lot, all day: its levels never rest.
+                "half_day": _cal.is_early_close(date.fromisoformat(nxt)),
+                "ref_closes": {s: v for s, v in next_refs.items() if v is not None},
+                "buys": following,
+            }
+            if following
+            else None
+        ),
     }
+
+
+def _next_refs(conn, config: dict, funds: list[str], nxt: str) -> dict[str, float | None]:
+    """Each fund's reference close for session `nxt`: the one its ticks recorded when the ledger holds
+    that session already (what the loop traded from), else the stream cache's posted close by the
+    loop's own rule (`provider.reference_close`), None until it has posted."""
+    out: dict[str, float | None] = {}
+    cache = provider.stream_cache_path(config)
+    for symbol in funds:
+        recorded = None
+        if _has_table(conn, "ladder_snapshots"):
+            row = conn.execute(
+                "SELECT ref_close FROM ladder_snapshots WHERE trade_date = ? AND symbol = ? "
+                "AND ref_close IS NOT NULL ORDER BY ts, id LIMIT 1",
+                (nxt, symbol),
+            ).fetchone()
+            recorded = row[0] if row else None
+        out[symbol] = (
+            recorded
+            if recorded is not None
+            else provider.reference_close(cache, symbol, date.fromisoformat(nxt))
+        )
+    return out
 
 
 def _epoch_hm(value) -> str | None:

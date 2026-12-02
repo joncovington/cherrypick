@@ -270,6 +270,39 @@ def test_arms_that_share_a_level_fold_into_one(ledger, cfg):
     assert rows[0]["price"] == rules.buy_level("once", ref_close=50.0, last_buy=None)
 
 
+def test_the_next_sessions_levels_wait_for_the_close_to_post(ledger, cfg):
+    _full_day(ledger, TUE, [49.0] * 12)
+    assert day.paper_day(cfg, ledger, TUE)["next_session"] is None  # no close anywhere yet
+
+
+def test_the_next_sessions_levels_come_from_the_posted_close(ledger, cfg, cache):
+    """The next session starts again from this session's posted close: a session-rule arm that bought
+    today is back at its first step, and chain keeps its anchor."""
+    _full_day(ledger, TUE, [44.0] * 12)
+    _lot(ledger, f"session:TQQQ:{TUE}:1", "session", qty=21, level=46.5, buy=46.5, bought=TUE)
+    cache.summary("TQQQ", TUE, day_close=52.0)
+    conf = {**cfg, "source": {"stream_cache_db": cache.path}}
+    ns = day.paper_day(conf, ledger, TUE)["next_session"]
+    assert ns["date"] == WED and ns["ref_closes"] == {"TQQQ": 52.0} and ns["half_day"] is False
+    rows = {a: r for r in ns["buys"]["TQQQ"] for a in r["arms"]}
+    assert rows["session"]["price"] == rules.buy_level(
+        "session", ref_close=52.0, last_buy=None, bought_today=0
+    )
+    assert rows["once"]["price"] == rules.buy_level("once", ref_close=52.0, last_buy=None)
+    # Today's own levels are unchanged: the session arm's second step from today's close.
+    today = {a: r for r in day.paper_day(conf, ledger, TUE)["next_buys"]["TQQQ"] for a in r["arms"]}
+    assert today["session"]["basis"] == "session_step"
+
+
+def test_a_recorded_next_session_reference_wins_and_a_half_day_says_so(ledger, cfg, cache):
+    _full_day(ledger, WED, [44.0] * 12)
+    _tick(ledger, "2026-11-27", "09:30", 45.0, ref=45.28)  # the next session's own reference
+    cache.summary("TQQQ", WED, day_close=45.93)  # the cache's figure loses to the recorded one
+    ns = day.paper_day({**cfg, "source": {"stream_cache_db": cache.path}}, ledger, WED)["next_session"]
+    assert ns["date"] == "2026-11-27" and ns["ref_closes"] == {"TQQQ": 45.28}
+    assert ns["half_day"] is True  # 2026-11-27 closes at 13:00: no new lot, all day
+
+
 def test_the_stepper_names_the_sessions_either_side_and_defaults_to_the_latest(ledger, cfg):
     for d in (MON, TUE, WED):
         _tick(ledger, d, "10:00", 47.0)

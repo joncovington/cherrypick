@@ -355,7 +355,7 @@ export function StatusLine({
       {tested && (
         <>
           {" "}
-          {tested.words} <span title={tested.source}>({tested.source})</span>
+          {tested.words}
         </>
       )}
     </p>

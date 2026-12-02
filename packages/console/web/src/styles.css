@@ -15397,6 +15397,10 @@ span.b-start {
   border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
   color: var(--accent);
 }
+.ld-next-when {
+  padding-top: 0.35rem;
+  letter-spacing: 0.04em;
+}
 .ld-next-row {
   display: flex;
   flex-wrap: wrap;

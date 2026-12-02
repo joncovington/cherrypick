@@ -355,6 +355,16 @@ def _money(views: list[dict]) -> dict:
     }
 
 
+def _book(views: list[dict]) -> dict:
+    """The book's totals. Its realized net is a true zero on a session where nothing closed or
+    settled: the book booked nothing, which is a figure, not a missing one. Each automation's own
+    row keeps None there, since it states no close of its own."""
+    book = _money(views)
+    if book["realized"] is None:
+        book["realized"] = 0.0
+    return book
+
+
 def _card_state(decision_state: str | None, views: list[dict]) -> str:
     """One word for the card: the most telling of its positions' states, else its decision's."""
     for s in ("settling", "settled", "closed", "entered", "held"):
@@ -554,6 +564,6 @@ def read(arms: dict[str, dict], conn, *, session: str | None, today: date, now_m
         "off": off,
         "retired": retired,
         "counts": counts,
-        "book": _money(all_views),
+        "book": _book(all_views),
         "ahead": _next_session(arms, conn, day, open_after),
     }
