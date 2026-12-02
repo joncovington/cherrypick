@@ -335,5 +335,19 @@ def test_no_retry_once_the_window_has_closed(monkeypatch, tmp_path):
     clock = _clock(_et(2026, 11, 19, 20, 14))
     report = {"problems": []}
     fmf.fetch_risk_reversal(report, clock(), read=down, sleep=clock.sleep, clock=clock)
-    assert len(calls) == 1
+    assert len(calls) == 1 and clock.slept == []  # no minute spent waiting for a try it cannot make
     assert report["problems"] == ["SPX risk reversal: broker: RuntimeError: 502 Bad Gateway (1 attempt(s))"]
+
+
+def test_a_long_broker_error_keeps_its_attempt_count(monkeypatch, tmp_path):
+    from cherrypick.overview import files
+
+    monkeypatch.setattr(files, "store_dir", lambda: tmp_path)
+
+    def down(_day):
+        raise RuntimeError("x" * 500)
+
+    clock = _clock(_et(2026, 11, 19, 18, 45))
+    report = {"problems": []}
+    fmf.fetch_risk_reversal(report, clock(), read=down, sleep=clock.sleep, clock=clock)
+    assert report["problems"][0].endswith("(3 attempt(s))")

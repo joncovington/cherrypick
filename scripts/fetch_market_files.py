@@ -243,18 +243,18 @@ def read_rr_options(day: date) -> tuple[float | None, list[dict]]:
 
 def _read_rr_in_window(session: date, read, sleep, clock) -> tuple[tuple | None, str, int]:
     """(spot and options, or None; the last error; attempts made): `read` tried up to `RR_ATTEMPTS`
-    times, `RR_RETRY_S` apart, stopping once the window has closed for `session`."""
+    times, `RR_RETRY_S` apart, and not again once the next try would fall after the window closes for
+    `session` (a read then would not be this session's close), so no wait is spent on a try that
+    cannot be made."""
     error, attempt = "", 0
     for attempt in range(1, RR_ATTEMPTS + 1):
         try:
             return read(session), "", attempt
         except Exception as exc:  # noqa: BLE001 -- the broker's failure is reported, never raised
             error = f"{type(exc).__name__}: {exc}"
-        if attempt == RR_ATTEMPTS:
+        if attempt == RR_ATTEMPTS or rr_window(clock() + timedelta(seconds=RR_RETRY_S)) != (session, True):
             break
         sleep(RR_RETRY_S)
-        if rr_window(clock()) != (session, True):
-            break  # the window closed while waiting: a read now would not be this session's close
     return None, error, attempt
 
 
@@ -268,8 +268,8 @@ def fetch_risk_reversal(
 
     A broker error is tried again, `RR_ATTEMPTS` in all and `RR_RETRY_S` apart, while the window is
     still open for the same session. The pipeline's own retry comes after the whole evening run, past
-    20:15, so one refused connection (a 502 from DXLink on 2026-12-01) would otherwise lose the
-    session's row for good: the broker serves live greeks only."""
+    20:15, so one refused connection would otherwise lose the session's row for good: the broker
+    serves live greeks only."""
     read = read or read_rr_options
     clock = clock or (lambda: datetime.now(files.ET))
     session, open_ = rr_window(now_et or clock())
@@ -286,7 +286,8 @@ def fetch_risk_reversal(
         return
     got, error, attempts = _read_rr_in_window(session, read, sleep, clock)
     if got is None:
-        report["problems"].append(f"SPX risk reversal: broker: {error} ({attempts} attempt(s))"[:300])
+        # The error cut first, so the attempt count always survives the cut.
+        report["problems"].append(f"SPX risk reversal: broker: {error[:250]} ({attempts} attempt(s))")
         return
     spot, options = got
     row = files.risk_reversal(session, spot, options) if spot else None
