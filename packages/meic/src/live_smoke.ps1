@@ -15,7 +15,7 @@
 param(
     [string]$Symbol = "XSP",
     [int]$Quantity = 1,
-    [double]$WingWidth = 0,
+    [int]$WingWidth = 0,
     [switch]$Yes
 )
 

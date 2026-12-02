@@ -1,4 +1,4 @@
-"""The dry-run smoke harness's pure parts (live_smoke.spec_from_strategy / evaluate).
+"""The dry-run smoke harness's pure parts and CLI arguments (live_smoke).
 
 No broker, no subprocess — the harness's only live behavior is the supervised run itself.
 """
@@ -96,3 +96,35 @@ def test_evaluate_governor_off_is_a_note_not_a_failure():
 def test_evaluate_fails_without_buying_power_effect():
     checks = _by_check(live_smoke.evaluate(_result(buying_power={}), "5WT00001"))
     assert checks["preflight priced a buying-power effect"]["ok"] is False
+
+
+def test_cli_passes_wing_width_as_an_int(monkeypatch, capsys):
+    # tt get_strategies takes an int width: a float like 10.0 is an argparse error, so the
+    # smoke cannot get as far as the dry-run preflight on the documented 10-wide example.
+    called = []
+
+    def fake_run_tt(args, timeout=90):
+        called.append(args)
+        if args[0] == "get_connection_status":
+            return {"ok": True}
+        if args[0] == "get_strategies":
+            return {**STRATEGY, "dte": 0, "quotes_complete": True}
+        if args[0] == "execute_trade":
+            return _result()
+        raise AssertionError(f"unexpected tt command: {args[0]}")
+
+    monkeypatch.setattr(sys, "argv", ["live_smoke", "--symbol", "SPX", "--wing_width", "10", "--yes"])
+    monkeypatch.setattr(live_smoke, "_designated_account", lambda: "5WT00001")
+    monkeypatch.setattr(live_smoke, "_run_tt", fake_run_tt)
+
+    assert live_smoke.main() == 0
+    capsys.readouterr()
+    assert called[1] == [
+        "get_strategies",
+        "--symbol",
+        "SPX",
+        "--target_dte",
+        "0",
+        "--wing_width",
+        "10",
+    ]
