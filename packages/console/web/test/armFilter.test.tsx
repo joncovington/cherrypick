@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { matchesArm } from "../src/lib/armTag";
 import { cutsForArm } from "../src/components/RegimeCutsTab";
 import { pickerRow } from "../src/components/analysis/AnalysisSlide";
-import { ArmList, byStanding, openingArm } from "../src/components/performance/ArmList";
+import { ArmList, openingArm } from "../src/components/performance/ArmList";
 import { armRow } from "../src/components/performance/PerformanceSlide";
 
 const text = (node: React.ReactElement) => renderToString(node).replace(/<!--\s*-->/g, "");
@@ -97,11 +97,7 @@ describe("the arm list as the analysis picker", () => {
     expect(openingArm(rows, "gone")).toBe("iron_condor");
     expect(openingArm([{ tag: "control" }], null)).toBe("control");
     expect(openingArm([], "control")).toBeNull();
-  });
-
-  it("orders rows trading, retired, history, each as given", () => {
-    const rows = [{ tag: "h", standing: history }, { tag: "r", standing: retired }, { tag: "t1" }, { tag: "t2", standing: trading }];
-    expect(byStanding(rows).map((r) => r.tag)).toEqual(["t1", "t2", "r", "h"]);
+    expect(openingArm([{ tag: "h", standing: history }, { tag: "r", standing: retired }], null)).toBe("h");
   });
 
   it("reads a performance row's figures from the reading: worst_session is {session, net}", () => {

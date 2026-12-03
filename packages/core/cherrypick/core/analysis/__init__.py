@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import math
 import random
+import statistics
 from collections.abc import Mapping, Sequence
 from datetime import date
 
@@ -197,9 +198,7 @@ def underwater(dated: Sequence[tuple[str, float]]) -> dict:
     closed = [e for e in episodes if not e["open"]]
     first = dated[0][0] if dated else None
     days = [d for e in closed if (d := _days(e["peak_session"] or first, e["recovered_session"])) is not None]
-    depths = sorted(e["depth"] for e in episodes)
-    mid = len(depths) // 2
-    median = (depths[mid] if len(depths) % 2 else (depths[mid - 1] + depths[mid]) / 2) if depths else 0.0
+    median = statistics.median(e["depth"] for e in episodes) if episodes else 0.0
     return {
         "series": series,
         "current": series[-1][1] if series else 0.0,

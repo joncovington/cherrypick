@@ -19,7 +19,7 @@ import { useOpenParam } from "../../pages/Backtest/CardLightbox";
 import { BoxOpen, FliesBoxHost, type FliesBox } from "../../pages/Flies/FliesBoxes";
 import { ArmRegime } from "./ArmRegime";
 import { fmtRun, fmtMoney, fmtNum, fmtFrac } from "../../lib/format";
-import { useModuleAnalysis, useModulePerformance, type PerformanceModuleId } from "../../lib/api";
+import { useModuleAnalysis, type PerformanceModuleId } from "../../lib/api";
 import { ArmList, openingArm, type ArmListRow } from "../performance/ArmList";
 import { matchesArm } from "../../lib/armTag";
 import { Tile } from "../performance/Tile";
@@ -808,8 +808,6 @@ export function AnalysisSlide({
   arm?: string | null;
 }) {
   const { data, isLoading, dataUpdatedAt } = useModuleAnalysis(module, "current", mode);
-  // Where each arm stands comes with the performance read (the module's own sources, `armStatus.ts`).
-  const standings = new Map((useModulePerformance(module, "current", mode).data?.groups ?? []).map((g) => [g.tag, g.standing]));
   const [params, setParams] = useSearchParams();
   const pickArm = (tag: string) =>
     setParams(
@@ -843,7 +841,7 @@ export function AnalysisSlide({
   const matching = data.groups.filter((g) => matchesArm(g.tag, arm));
   // With no arm picked in the header and several read, one arm's sections show at a time.
   const picking = arm === null && matching.length > 1;
-  const rows = matching.map((g) => pickerRow(g.tag, g.analysis, standings.get(g.tag)));
+  const rows = matching.map((g) => pickerRow(g.tag, g.analysis, g.standing));
   const picked = picking ? openingArm(rows, params.get("an-arm")) : null;
   const shown = picking ? matching.filter((g) => g.tag === picked) : matching;
   return (

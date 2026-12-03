@@ -1,4 +1,3 @@
-import { Link } from "react-router-dom";
 import { Card, SortTh, sortRows, useSort } from "../DataTable";
 import { fmtMoney, fmtPct } from "../../lib/format";
 import type { ExitReasonRow, ModulePerformanceGroup, TradingMode } from "@console/shared";

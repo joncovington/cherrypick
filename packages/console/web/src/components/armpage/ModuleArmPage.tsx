@@ -4,6 +4,7 @@ import { useModuleChanges, useModulePerformance } from "../../lib/api";
 import { AnalysisSlide } from "../analysis/AnalysisSlide";
 import { ChangesSection } from "../changes/ChangesSlide";
 import { PerformanceSlide } from "../performance/PerformanceSlide";
+import { STANDING_NOTE, standingLabel } from "../performance/ArmList";
 
 /**
  * One arm's page for a module on the shared slides (`/<module>/arm/<name>`, framed as its arms tab):
@@ -47,19 +48,13 @@ export function referenceFor(name: string, rows: ChangeRow[] | undefined): strin
   return rows?.find((r) => r.arm === name && r.kind !== "declared")?.against ?? "control";
 }
 
-const STANDING_WORDS: Record<ArmStanding["kind"], string> = {
-  trading: "enters on today’s rule",
-  retired: "still configured, opens nothing new; its record stays",
-  history: "no longer in the config: kept as a record, never pooled with any arm",
-};
-
 /** Where the arm stands, and what that means for it, under the path back. */
 export function StandingLine({ s }: { s: ArmStanding }) {
-  const chip = s.kind === "retired" && s.since !== null ? `retired ${s.since}` : s.kind;
+  const chip = standingLabel(s) ?? s.kind;
   return (
     <p className="arm-standing">
       <span className={`chip is-${s.kind}`}>{chip}</span>
-      <span>{STANDING_WORDS[s.kind]}</span>
+      <span>{STANDING_NOTE[s.kind]}</span>
     </p>
   );
 }

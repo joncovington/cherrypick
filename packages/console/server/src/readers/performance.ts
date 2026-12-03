@@ -18,16 +18,7 @@ import { readMeasurementBreaks } from "./integrity.js";
 import { readExcursions } from "../services/excursionsBridge.js";
 import { onPeakRiskOver, peakRiskSessions } from "./fliesPeakRisk.js";
 import { CURRENT_ERA as PMCC_CURRENT_ERA } from "./pmcc.js";
-import { armStandings, registryArms, retiredArmsOf } from "./armStatus.js";
-import { readVerdict } from "../services/verdictBridge.js";
-
-/** Earnings' retired structures with the first session each opened nothing, from its strategy
- *  report (the verdict's per-arm `retired`), keyed by strategy; null when the report is unavailable. */
-async function readEarningsRetired(): Promise<Map<string, string> | null> {
-  const res = await readVerdict(null, false);
-  if (!res.ok || res.verdict === null) return null;
-  return new Map(res.verdict.arms.filter((a) => a.retired !== null).map((a) => [a.strategy, a.retired!]));
-}
+import { retiredSince, standingsFor } from "./armStatus.js";
 
 /**
  * A module whose ledger stamps its own era on every row, and the era it counts as evidence. The
@@ -153,7 +144,8 @@ export async function readModulePerformance(
   // excursion's net is joined in core on the position id (#996); it needs only the excursions, so it
   // runs beside the metrics read rather than after it.
   const excursionsRead = readExcursions(module, dbPath, start, moduleEra);
-  const [excursions, res, maeNet, earningsRetired] = await Promise.all([
+  const retired = retiredSince(config, module);
+  const [excursions, res, maeNet] = await Promise.all([
     excursionsRead,
     readModuleMetricsAsync(dbPath, schema, start, null, moduleEra, Date.now(), true),
     excursionsRead.then((x) =>
@@ -167,7 +159,6 @@ export async function readModulePerformance(
           )
         : undefined,
     ),
-    module === "earnings" ? readEarningsRetired() : Promise.resolve(null),
   ]);
   if (!res.ok || res.metrics === null) {
     return {
@@ -185,6 +176,7 @@ export async function readModulePerformance(
       error: res.error,
     };
   }
+  const standings = await standingsFor(config, module, Object.keys(res.metrics.groups), retired);
   const plain: ModulePerformanceGroup[] = Object.entries(res.metrics.groups).map(([tag, g]: [string, ModuleMetricsGroup]) => ({
     tag,
     reading: g.reading,
@@ -195,10 +187,8 @@ export async function readModulePerformance(
     ...(g.tail !== undefined ? { tail: g.tail } : {}),
     ...(g.by_regime ? { byRegime: g.by_regime } : {}),
     ...(g.underwater ? { underwater: g.underwater } : {}),
+    standing: standings.get(tag)!,
   }));
-  const tags = plain.map((g) => g.tag);
-  const standings = armStandings(tags, registryArms(config, module), retiredArmsOf(config, module, tags, earningsRetired));
-  for (const g of plain) g.standing = standings.get(g.tag)!;
   // Flies has no per-trade capital, so `return_on_capital` is always empty for it; return on peak
   // risk stands in, per group, over the same window the reading covers.
   const groups =

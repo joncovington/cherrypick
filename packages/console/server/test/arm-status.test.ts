@@ -3,7 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { ConsoleConfig } from "../src/config.js";
-import { armStandings, readRetiredArms, retiredArmsOf } from "../src/readers/armStatus.js";
+import type { Verdict } from "@console/shared";
+import { armStandings, readRetiredArms, retiredSince, standingsFor } from "../src/readers/armStatus.js";
+import { resetVerdictCache, setVerdictCaller } from "../src/services/verdictBridge.js";
 
 /**
  * The arm filters hide what a module's own config retires. Each module spells its registry its own
@@ -81,17 +83,33 @@ describe("each arm's standing: trading, retired or history", () => {
     expect(armStandings(["gone"], null, new Map()).get("gone")).toEqual({ kind: "trading", since: null });
   });
 
-  it("matches earnings' retired dates on the strategy, the tag's last part", () => {
-    const r = retiredArmsOf(config, "earnings", ["strat_test:double_calendar", "strat_test:iron_fly"], new Map([["double_calendar", "2026-10-15"]]));
-    expect([...r]).toEqual([["strat_test:double_calendar", "2026-10-15"]]);
+  const verdict = (arms: Array<{ arm: string; retired: string | null }>) => {
+    resetVerdictCache();
+    setVerdictCaller(() => ({ ok: true, verdict: { arms } as unknown as Verdict, error: null }));
+  };
+
+  it("takes earnings' retired dates from its report, by the report's arm tag", async () => {
+    verdict([
+      { arm: "strat_test:double_calendar", retired: "2026-10-15" },
+      { arm: "strat_test:iron_fly", retired: null },
+    ]);
+    expect([...(await retiredSince(config, "earnings"))]).toEqual([["strat_test:double_calendar", "2026-10-15"]]);
   });
 
-  it("retires nothing on earnings when its report is unavailable", () => {
-    expect(retiredArmsOf(config, "earnings", ["strat_test:double_calendar"], null).size).toBe(0);
+  it("retires nothing on earnings when its report is unavailable", async () => {
+    resetVerdictCache();
+    setVerdictCaller(() => ({ ok: false, verdict: null, error: "stubbed" }));
+    expect((await retiredSince(config, "earnings")).size).toBe(0);
   });
 
-  it("reads every other module's enabled: false, with no date", () => {
-    expect([...retiredArmsOf(config, "flies", ["control", "callwall"], null)]).toEqual([["callwall", null]]);
-    expect(retiredArmsOf(config, "ladder", ["control"], null).size).toBe(0);
+  it("reads every other module's enabled: false, with no date", async () => {
+    expect([...(await retiredSince(config, "flies"))]).toEqual([["callwall", null]]);
+    expect((await retiredSince(config, "ladder")).size).toBe(0);
+  });
+
+  it("joins the registry and the retired list for each tag asked for", async () => {
+    const s = await standingsFor(config, "flies", ["callwall", "control"], retiredSince(config, "flies"));
+    expect(s.get("callwall")).toEqual({ kind: "retired", since: null });
+    expect(s.get("control")?.kind).not.toBe("retired");
   });
 });

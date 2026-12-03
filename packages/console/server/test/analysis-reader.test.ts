@@ -6,6 +6,10 @@ import { ANALYSIS_VERSION, type ArmAnalysis } from "@console/shared";
 import { readArmsRisk, readModuleAnalysis, riskRow } from "../src/readers/analysis.js";
 import { setAnalysisCaller, resetAnalysisCache, readAnalysis, readAnalysisAsync } from "../src/services/analysisBridge.js";
 import type { ConsoleConfig } from "../src/config.js";
+import { setVerdictCaller } from "../src/services/verdictBridge.js";
+
+// Earnings' retired dates come from its strategy report; never the real one against the home ledger.
+setVerdictCaller(() => ({ ok: false, verdict: null, error: "stubbed" }));
 
 /**
  * `readModuleAnalysis` must read exactly what the performance slide reads (the same ledger file for
@@ -95,7 +99,7 @@ describe("readModuleAnalysis", () => {
     const out = await readModuleAnalysis(fakeConfig(null), "flies", "ALL");
     expect(out.ok).toBe(true);
     expect(out.nRecords).toBe(2);
-    expect(out.groups).toEqual([{ tag: "control", analysis: ARM }]);
+    expect(out.groups).toEqual([{ tag: "control", analysis: ARM, standing: { kind: "trading", since: null } }]);
   });
 
   it("bounds era='current' to the suite epoch and pmcc to its stamped era, as performance does", async () => {

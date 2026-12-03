@@ -18,24 +18,21 @@ export interface ArmListRow {
 
 type Kind = ArmStanding["kind"];
 
-const GROUPS: Array<{ kind: Kind; note: string }> = [
-  { kind: "trading", note: "enters on today’s rule" },
-  { kind: "retired", note: "still configured, opens nothing new; its record stays" },
-  { kind: "history", note: "no longer in the config: kept as a record, never pooled with any arm" },
-];
+/** What each standing means, in the list's order: the list's group notes and the arm page's line. */
+export const STANDING_NOTE: Record<Kind, string> = {
+  trading: "enters on today’s rule",
+  retired: "still configured, opens nothing new; its record stays",
+  history: "no longer in the config: kept as a record, never pooled with any arm",
+};
+
+const KINDS = Object.keys(STANDING_NOTE) as Kind[];
 
 const kindOf = (r: { standing?: ArmStanding }): Kind => r.standing?.kind ?? "trading";
 
-/** The tags in the list's order: trading, then retired, then history, each in the order given. */
-export function byStanding<T extends { standing?: ArmStanding }>(rows: readonly T[]): T[] {
-  return GROUPS.flatMap((g) => rows.filter((r) => kindOf(r) === g.kind));
-}
-
 /** The arm a picker opens on: the address's, else the first still trading, else the first listed. */
 export function openingArm(rows: ReadonlyArray<{ tag: string; standing?: ArmStanding }>, asked: string | null): string | null {
-  if (rows.length === 0) return null;
   if (asked !== null && rows.some((r) => r.tag === asked)) return asked;
-  return byStanding(rows)[0]!.tag;
+  return (rows.find((r) => kindOf(r) === "trading") ?? rows[0])?.tag ?? null;
 }
 
 const tone = (v: number | null) => (v === null ? "" : v >= 0 ? "pnl-pos" : "pnl-neg");
@@ -53,7 +50,8 @@ function TagName({ tag }: { tag: string }) {
   );
 }
 
-function standingLabel(s: ArmStanding | undefined): string | null {
+/** A standing in a word or two: "retired" with its date where known; trading says nothing. */
+export function standingLabel(s: ArmStanding | undefined): string | null {
   if (s === undefined || s.kind === "trading") return null;
   if (s.kind === "history") return "history";
   return s.since === null ? "retired" : `retired ${s.since}`;
@@ -82,12 +80,14 @@ export function ArmList({
 }) {
   const pickedKind = rows.find((r) => r.tag === picked)?.standing?.kind;
   const [showHistory, setShowHistory] = useState(pickedKind === "history");
-  const counts = GROUPS.map((g) => ({ ...g, rows: rows.filter((r) => kindOf(r) === g.kind) })).filter((g) => g.rows.length > 0);
+  const groups = KINDS.map((kind) => ({ kind, note: STANDING_NOTE[kind], rows: rows.filter((r) => kindOf(r) === kind) })).filter(
+    (g) => g.rows.length > 0,
+  );
   return (
     <div className="al">
-      {counts.length > 1 && (
+      {groups.length > 1 && (
         <p className="al-counts">
-          {counts.map((g, i) => (
+          {groups.map((g, i) => (
             <span key={g.kind}>
               {i > 0 && " · "}
               <b>{g.rows.length}</b> {g.kind}
@@ -111,7 +111,7 @@ export function ArmList({
           </span>
           <span />
         </div>
-        {counts.map((g) => {
+        {groups.map((g) => {
           const folded = g.kind === "history" && !showHistory;
           return (
             <div key={g.kind} className="al-group">
@@ -129,6 +129,8 @@ export function ArmList({
               {!folded &&
                 g.rows.map((r) => {
                   const status = standingLabel(r.standing);
+                  const fallCls = r.fall === null || r.fall === 0 ? "" : "pnl-neg";
+                  const worstCls = tone(r.worst);
                   const cells = (
                     <>
                       <span className="al-nm">
@@ -138,17 +140,17 @@ export function ArmList({
                       <span className="al-c num">{num(r.sessions)}</span>
                       <span className="al-c num">{num(r.trades)}</span>
                       <span className={`al-c al-net num ${tone(r.net)}`}>{fmtMoney(r.net)}</span>
-                      <span className={`al-c num ${r.fall === null || r.fall === 0 ? "" : "pnl-neg"}`}>{fmtMoney(r.fall)}</span>
-                      <span className={`al-c num ${tone(r.worst)}`}>{fmtMoney(r.worst)}</span>
+                      <span className={`al-c num ${fallCls}`}>{fmtMoney(r.fall)}</span>
+                      <span className={`al-c num ${worstCls}`}>{fmtMoney(r.worst)}</span>
                       <span className="al-m">
                         <span>
                           <span className="num">{num(r.sessions)}</span> sessions · <span className="num">{num(r.trades)}</span> trades
                         </span>
                         <span>
-                          fall <span className={`num ${r.fall === null || r.fall === 0 ? "" : "pnl-neg"}`}>{fmtMoney(r.fall)}</span>
+                          fall <span className={`num ${fallCls}`}>{fmtMoney(r.fall)}</span>
                         </span>
                         <span>
-                          worst <span className={`num ${tone(r.worst)}`}>{fmtMoney(r.worst)}</span>
+                          worst <span className={`num ${worstCls}`}>{fmtMoney(r.worst)}</span>
                         </span>
                       </span>
                       <span className="al-go" aria-hidden="true">
@@ -165,7 +167,6 @@ export function ArmList({
                     <button
                       key={r.tag}
                       type="button"
-                     
                       className={cls}
                       aria-pressed={r.tag === picked}
                       onClick={() => onPick?.(r.tag)}

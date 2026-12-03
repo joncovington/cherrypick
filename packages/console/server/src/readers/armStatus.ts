@@ -3,6 +3,7 @@ import path from "node:path";
 import type { ArmModule, ArmStanding, RetiredArmsPayload } from "@console/shared";
 import { meicRiskConfigPath, type ConsoleConfig } from "../config.js";
 import { readJson } from "./db.js";
+import { readVerdict } from "../services/verdictBridge.js";
 
 /** Where each module keeps its arm registry (`core.registry.registry_path`): `<module>.json` in the
  *  config dir, which the module configs share, except MEIC's risk config. */
@@ -72,12 +73,9 @@ export function isHistory(arm: string, registry: Set<string> | null): boolean {
 }
 
 /**
- * Each arm's standing in `module`: history from the registry (`isHistory`), else retired where the
- * module says so, else trading. `retiredSince` is the module's retired arms with their dates:
- * earnings' come from its strategy report (`STRAT_TEST_RETIRED`, by strategy, so an `advised:` twin
- * of a retired structure reads retired too unless it is history), every other module's from
- * `enabled: false` with no date. Fails open: an unknown registry or retired list makes an arm
- * trading, never hidden.
+ * Each arm's standing: history from the registry (`isHistory`), else retired where `retiredSince`
+ * names it (with its date, or null), else trading. Fails open: an unknown registry or retired list
+ * makes an arm trading, never hidden.
  */
 export function armStandings(
   tags: readonly string[],
@@ -92,24 +90,45 @@ export function armStandings(
   return new Map(tags.map((tag) => [tag, standing(tag)]));
 }
 
-/** The arms `module` has retired, each with its date where the module records one (`armStandings`).
- *  Earnings' dates are by strategy, so they are matched on each tag's last part. */
-export function retiredArmsOf(
+/**
+ * The arms `module` has retired, each with its date where the module records one, from the module's
+ * own source: earnings' strategy report (the verdict's per-arm `retired`, the first session the arm's
+ * structure opened nothing), every other module's `enabled: false` with no date. An unavailable report
+ * retires nothing (`armStandings` fails open).
+ */
+export async function retiredSince(config: ConsoleConfig, module: string): Promise<Map<string, string | null>> {
+  if (module === "earnings") {
+    const res = await readVerdict(null, false);
+    const arms = res.ok && res.verdict !== null ? res.verdict.arms : [];
+    return new Map(arms.filter((a) => a.retired !== null).map((a) => [a.arm, a.retired]));
+  }
+  return new Map(disabledArms(config, module).map((arm) => [arm, null]));
+}
+
+/** Each of `tags`' standing in `module`: `armStandings` over its registry and `retired`, the
+ *  module's `retiredSince`, which a caller starts beside its own read (earnings' is a subprocess).
+ *  The one call both the performance and the analysis reads make, so the two never disagree. */
+export async function standingsFor(
   config: ConsoleConfig,
   module: string,
   tags: readonly string[],
-  earningsRetired: ReadonlyMap<string, string> | null,
-): Map<string, string | null> {
-  if (module === "earnings") {
-    const out = new Map<string, string | null>();
-    for (const tag of tags) {
-      const since = earningsRetired?.get(tag.split(":").pop() ?? "");
-      if (since !== undefined) out.set(tag, since);
-    }
-    return out;
+  retired: Promise<Map<string, string | null>>,
+): Promise<Map<string, ArmStanding>> {
+  return armStandings(tags, registryArms(config, module), await retired);
+}
+
+/** The arms `module`'s own config declares `enabled: false`, sorted; none for a missing or unreadable
+ *  file. Reads that one file only. */
+function disabledArms(config: ConsoleConfig, module: string): string[] {
+  try {
+    const doc = JSON.parse(fs.readFileSync(registryFile(config, module), "utf8")) as Record<string, unknown>;
+    return Object.entries(registryOf(doc))
+      .filter(([, v]) => v !== null && typeof v === "object" && (v as Record<string, unknown>)["enabled"] === false)
+      .map(([name]) => name)
+      .sort();
+  } catch {
+    return [];
   }
-  const listed = (readRetiredArms(config).retired as Record<string, string[] | undefined>)[module] ?? [];
-  return new Map(listed.map((arm) => [arm, null]));
 }
 
 /** Retired = the module's own config says `enabled: false`. A missing or unreadable file lists
@@ -117,18 +136,6 @@ export function retiredArmsOf(
 export function readRetiredArms(config: ConsoleConfig): RetiredArmsPayload {
   const modules: ArmModule[] = ["flies", "meic", "bwb", "curve", "pmcc", "contango"];
   const retired = {} as Record<ArmModule, string[]>;
-  for (const module of modules) {
-    let names: string[] = [];
-    try {
-      const doc = JSON.parse(fs.readFileSync(registryFile(config, module), "utf8")) as Record<string, unknown>;
-      names = Object.entries(registryOf(doc))
-        .filter(([, v]) => v !== null && typeof v === "object" && (v as Record<string, unknown>)["enabled"] === false)
-        .map(([name]) => name)
-        .sort();
-    } catch {
-      names = [];
-    }
-    retired[module] = names;
-  }
+  for (const module of modules) retired[module] = disabledArms(config, module);
   return { retired };
 }
