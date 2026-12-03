@@ -1,4 +1,6 @@
 import { Link } from "react-router-dom";
+import { useModulePerformance } from "../../lib/api";
+import { StandingLine } from "../../components/armpage/ModuleArmPage";
 import type { TradingMode } from "@console/shared";
 import { AnalysisSlide } from "../../components/analysis/AnalysisSlide";
 import { AttemptsTab } from "../../components/AttemptsTab";
@@ -58,6 +60,7 @@ export function MeicArmPage({
   reasons: string[];
 }) {
   const scope = { day, symbol, profile: name, era: resolvedEra };
+  const standing = useModulePerformance("meic", "current", "paper").data?.groups.find((g) => g.tag === name)?.standing;
   return (
     <div className="pf-layout meic-arm-page">
       <nav className="grp-crumbs" aria-label="Where you are">
@@ -67,6 +70,7 @@ export function MeicArmPage({
         {" · "}
         <Link to={`/meic/arms?arm=${encodeURIComponent(name)}`}>today&apos;s payoff at expiry ›</Link>
       </nav>
+      {standing !== undefined && <StandingLine s={standing} />}
       <nav className="ar-jump" aria-label="On this page">
         {MEIC_ARM_JUMPS.map((j) => (
           <a key={j.id} href={`#${j.id}`}>

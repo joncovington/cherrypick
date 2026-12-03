@@ -13051,6 +13051,13 @@ svg.vol-curve text {
   font-size: 0.75rem;
 }
 /* MEIC's arm comparison: each arm's gap against control and its reading, on one line. */
+/* MEIC's arm comparison: a retired or history arm's figures faded, its standing chipped beside its name. */
+.mp-arms tr.mp-faint td:not(:first-child) {
+  opacity: 0.62;
+}
+.mp-arms .al-st {
+  margin-left: 6px;
+}
 .mp-arms td:first-child {
   max-width: 15rem;
   white-space: normal;

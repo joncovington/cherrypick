@@ -3,7 +3,8 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ChangeRow, ModulePerformanceResult } from "@console/shared";
-import { VsControl, vsControlByArm } from "../src/pages/Meic/MeicPerformanceTab";
+import { MeicPerformanceTab, VsControl, vsControlByArm } from "../src/pages/Meic/MeicPerformanceTab";
+import { MEIC_SLIDES, NAV_DECL } from "../src/lightbox/navGroups";
 import { PerformanceSlide } from "../src/components/performance/PerformanceSlide";
 
 const html = (el: React.ReactElement, client = new QueryClient()) =>
@@ -61,5 +62,53 @@ describe("MEIC's arms in one table", () => {
     const out = html(<PerformanceSlide module="meic" armCards={false} />, client());
     expect(out).not.toContain("How has each arm done?");
     expect(out).toContain("cumulative net P&amp;L");
+  });
+
+  it("marks each arm's standing in the table: retired chipped with its date and faded, history folded", () => {
+    const arm = (name: string, net: number) => ({
+      arm: name,
+      trades: 10,
+      sessions: 5,
+      grossPnl: net + 20,
+      fees: 20,
+      netPnl: net,
+      winRatePct: 50,
+      expectancy: net / 10,
+      profitFactor: 1.2,
+      maxDrawdown: 100,
+    });
+    const meicPerf = {
+      arms: [arm("control", 300), arm("bp-10k", 200), arm("gex-open", -50), arm("advised:late", 10)],
+      equity: [],
+      risk: { sharpe: null, sortino: null, calmar: null, recoveryFactor: null, sampleSize: 0, undersampledFlag: true, sharpeOverfitFlag: false },
+      periods: [],
+      studyArms: [],
+      bySession: [],
+      byIvRank: [],
+      regimeCoverage: [],
+    };
+    const group = (tag: string, kind: "trading" | "retired" | "history", since: string | null = null) => ({
+      tag,
+      reading: {},
+      sessionNets: [],
+      tradeNets: [],
+      standing: { kind, since },
+    });
+    const c = new QueryClient();
+    c.setQueryData(["meic-performance", "paper", "daily", null, null, null], meicPerf);
+    c.setQueryData(["performance", "meic", "current", "paper"], {
+      ok: true,
+      groups: [group("control", "trading"), group("bp-10k", "trading"), group("gex-open", "retired", "2026-11-10"), group("advised:late", "history")],
+    });
+    const out = html(<MeicPerformanceTab mode="paper" symbol={null} profile={null} />, c);
+    expect(out).toContain('<tr class="mp-faint"><td><a href="/meic/arm/gex-open">gex-open</a><span class="al-st">retired 2026-11-10</span>');
+    expect(out).toMatch(/<tr><td><a href="\/meic\/arm\/bp-10k">bp-10k<\/a><\/td>/);
+    expect(out).not.toContain("advised:late");
+    expect(out).toContain("Show 1 history arms");
+  });
+
+  it("has no analysis tab: each arm's page holds it, and the old address reaches performance", () => {
+    expect(MEIC_SLIDES.map((x) => x.id as string)).not.toContain("analysis");
+    expect(NAV_DECL.meic.legacy?.["analysis"]).toBe("performance");
   });
 });
