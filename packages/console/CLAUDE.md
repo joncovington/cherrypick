@@ -251,7 +251,7 @@ alone):
     `components/armpage/ModuleArmPage.tsx` (`/<module>/arm/<name>`): changes slice, the performance
     slide narrowed to the arm with `reference` the arm its changes row is read against (none for a
     control), and analysis. Calendars', contango's and ladder's performance tabs pass
-    `armCards={false}`; earnings keeps its cards, each linking to its page (`armLink`). A module may put one section of its own first (`lead`): earnings' is the strategy verdict for the arm (`pages/Earnings/EarningsArmEdge.tsx`, the module's `strategy_report --json` through `verdictBridge`, in the verdict's scope, stated), and the strategies board's arms open these pages. A MEIC arm's
+    `armCards={false}`; earnings keeps its cards, each linking to its page (`armLink`). A module may put one section of its own first (`lead`): earnings' is the strategy verdict for the arm (`pages/Earnings/EarningsArmEdge.tsx`, the module's `strategy_report --json` through `verdictBridge`, in the verdict's scope, stated). Earnings' performance tab opens on every arm's verdict in one chart (`EarningsPerformance`, `EarningsEdgeSection`), each arm opening these pages, above the slide's arm list; it has no strategies tab, and the old id reaches performance. A MEIC arm's
     page also reads it against its backtest (`/api/arm/reading`, `readers/armReading.ts`,
     `components/armpage/ArmBacktest.tsx`): the backtest package's `read arm-reading`, passed
     through, its figures withheld while `backtestResultsOn` is false (the matching run still named).

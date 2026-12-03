@@ -4,8 +4,9 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { VerdictArm, VerdictResult } from "@console/shared";
 import { ARM_JUMPS, LEAD_JUMP_ID, ModuleArmPage } from "../src/components/armpage/ModuleArmPage";
-import { EDGE_LABEL, EarningsArmEdge, WORST_TOP } from "../src/pages/Earnings/EarningsArmEdge";
-import { EarningsVerdict } from "../src/pages/Earnings/EarningsVerdict";
+import { EarningsArmEdge, WORST_TOP } from "../src/pages/Earnings/EarningsArmEdge";
+import { EDGE_LABEL, EarningsEdgeSection } from "../src/pages/Earnings/EarningsVerdict";
+import { NAV_DECL, resolveSlide } from "../src/lightbox/navGroups";
 
 const ARM: VerdictArm = {
   arm: "strat_test:iron_fly",
@@ -135,9 +136,25 @@ describe("earnings' verdict on an arm's page", () => {
     expect(out).toContain(`href="#${LEAD_JUMP_ID}">${EDGE_LABEL}</a>`);
   });
 
-  it("opens each arm's page from the strategies board", () => {
-    const out = html(<EarningsVerdict era={null} />, "/earnings/strategies");
+  it("opens performance on every arm's edge, each opening its page, in the verdict's scope", () => {
+    const out = html(<EarningsEdgeSection era={null} />, "/earnings/performance");
+    expect(out).toContain("Which strategies show an edge after costs?");
     expect(out).toContain('href="/earnings/arm/strat_test%3Airon_fly"');
+    expect(out).toContain("controls only");
     expect(out).not.toContain("?arm=");
+  });
+
+  it("states cost drag with the verdict, in its scope", () => {
+    const out = html(<EarningsArmEdge name="strat_test:iron_fly" era={null} />);
+    expect(out).toContain("cost drag");
+    expect(out).toContain("8.1%");
+  });
+
+  it("sends the strategies tab, and its old ids, to performance", () => {
+    const slides = NAV_DECL.earnings.slides;
+    expect(slides.some((x) => x.id === "strategies")).toBe(false);
+    expect(resolveSlide("earnings", "strategies", slides)).toBe("performance");
+    expect(resolveSlide("earnings", "detail", slides)).toBe("performance");
+    expect(NAV_DECL.earnings.simple).toContain("performance");
   });
 });

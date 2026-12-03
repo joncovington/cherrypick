@@ -60,7 +60,7 @@ export function EarningsSession({
         label="expectancy / trade"
         value={a?.kpis.expectancy != null ? fmtMoney(a.kpis.expectancy) : null}
         tone={(a?.kpis.expectancy ?? 0) >= 0 ? "pos" : "neg"}
-        to="/earnings/strategies"
+        to="/earnings/performance"
         toLabel="the strategy verdict"
         foot={a === undefined ? "—" : `net of costs · ${String(a.kpis.strategiesActive)} strategies active`}
       />

@@ -155,16 +155,17 @@ export type BwbSlideId = (typeof BWB_SLIDES)[number]["id"];
  * earnings' tabs, on the frame since 2026-09-25. The old `now` (live marks and the management log)
  * and `overview` (KPIs, the strategy comparison, open positions) are split by what they are:
  * `session` is the book in tiles and shapes, `positions` the open trades (live marks, then the
- * entry side), `decisions` the management log, `strategies` the comparison beside the old
- * `detail`, and `screening` the entry reviews that sat under the trade log. `history` is the closed
+ * entry side), `decisions` the management log, and `screening` the entry reviews that sat under
+ * the trade log. `history` is the closed
  * trades in the suite's standard layout; the old `trades` id reaches it.
  *
- * `strategies` is the verdict board (the module's `strategy_report --json`: net ÷ capital at risk
- * with an event-clustered interval, where the money goes, a drill-down per arm under `?arm=`).
- * `performance` is the suite's shared slide over the same ledger (core.metrics), as on every module,
- * so it agrees with every other module's; the verdict is the board's. Its arms are a list, each row
- * opening the arm's page, which holds that arm's reading and its analysis (core.analysis): earnings
- * has no analysis tab, and the old `analysis` id reaches performance. `screening` absorbed `upcoming` and the
+ * `performance` opens on the strategy verdict (the module's `strategy_report --json`: net ÷ capital
+ * at risk with an event-clustered interval, every strategy in one chart), then the suite's shared
+ * slide over the same ledger (core.metrics), as on every module, so it agrees with every other
+ * module's; the verdict is the chart's. The slide's arms are a list, each row opening the arm's page,
+ * which opens on that arm's verdict and holds its reading and its analysis (core.analysis). Earnings
+ * has no analysis or strategies tab: those ids and `detail` reach performance, and a `?arm=` on
+ * them the arm's page. `screening` absorbed `upcoming` and the
  * rejection funnel that sat on the strategies page: the forward scan, the screen's verdicts and
  * why it refused, in one place. The old ids reach their new homes. `summary` stays: it is the
  * module's simple-view page, a suite pattern (packages/console/docs/pages.md, "A summary slide is a module's own").
@@ -175,7 +176,6 @@ export const EARNINGS_SLIDES = [
   { id: "history", label: "history" },
   { id: "decisions", label: "decisions" },
   { id: "screening", label: "screening" },
-  { id: "strategies", label: "strategies" },
   { id: "performance", label: "performance" },
   { id: "costs", label: "costs" },
   { id: "changes", label: "changes" },
@@ -547,19 +547,20 @@ export const NAV_DECL: Record<ModuleId, ModuleNavDecl> = {
   },
   earnings: {
     slides: EARNINGS_SLIDES,
-    simple: ["summary", "strategies", "positions", "history", "changes", "guide"],
+    simple: ["summary", "performance", "positions", "history", "changes", "guide"],
     groups: [
       { label: "today", ids: ["summary"] },
       { label: "tables", ids: ["positions", "history"] },
       { label: "evidence", ids: ["decisions", "screening"] },
-      { label: "study", ids: ["strategies", "performance", "costs", "changes"] },
+      { label: "study", ids: ["performance", "costs", "changes"] },
       { label: "help", ids: ["guide"] },
     ],
     legacy: {
       session: "summary",
       now: "summary",
       overview: "summary",
-      detail: "strategies",
+      detail: "performance",
+      strategies: "performance",
       trades: "history",
       upcoming: "screening",
       analysis: "performance",

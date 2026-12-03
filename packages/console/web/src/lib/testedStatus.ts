@@ -19,7 +19,7 @@ export const TESTED_STATUS: Readonly<Record<string, TestedStatus>> = {
       "History finds the trade negative after costs on every arm; the entry gate halves drawdown but does not make it pay. Live runs to measure fills, not for edge.",
   },
   earnings: {
-    words: "Each strategy's tested status is on the strategies tab.",
+    words: "Each strategy's tested status is on the performance tab and on its own page.",
   },
   pmcc: {
     words:
