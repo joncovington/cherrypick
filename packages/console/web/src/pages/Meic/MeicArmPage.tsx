@@ -107,7 +107,7 @@ export function MeicArmPage({
         <RegimeCutsTab module="meic" arm={name} />
       </div>
       <div id="meic-arm-analysis">
-        <AnalysisSlide module="meic" mode={mode} arm={name} />
+        <AnalysisSlide module="meic" mode={mode} arm={name} onArmPage />
       </div>
       <div id="meic-arm-history">
         <MeicHistoryTable mode={mode} scope={scope} reasons={reasons} />

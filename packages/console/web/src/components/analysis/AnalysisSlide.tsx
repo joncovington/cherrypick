@@ -801,11 +801,14 @@ export function AnalysisSlide({
   module,
   mode = "paper",
   arm = null,
+  onArmPage = false,
 }: {
   module: PerformanceModuleId;
   mode?: TradingMode;
   /** The page's arm picker (flies, MEIC): one arm's card, or every arm's with an index above. */
   arm?: string | null;
+  /** On the arm's own page: the arm is the page's, not the header's pick, so the reading does not say so. */
+  onArmPage?: boolean;
 }) {
   const { data, isLoading, dataUpdatedAt } = useModuleAnalysis(module, "current", mode);
   const [params, setParams] = useSearchParams();
@@ -867,7 +870,7 @@ export function AnalysisSlide({
               {data.allocations.error}
             </p>
           )}
-          {arm !== null && (
+          {arm !== null && !onArmPage && (
             <p className="muted" style={{ fontSize: 12, margin: 0 }}>
               showing <strong>{arm}</strong>, picked in the header
             </p>

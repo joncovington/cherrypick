@@ -240,7 +240,7 @@ export function AutomationRecordPage({ name }: { name: string }) {
       </Section>
       {/* Its streaks, drawdown episodes, capital and stress test: the module's analysis with the automation fixed. */}
       <div id="automation-analysis">
-        <AnalysisSlide module="automations" arm={name} />
+        <AnalysisSlide module="automations" arm={name} onArmPage />
       </div>
       <EntriesSection name={name} />
       <SessionsAheadSection module="automations" arm={name} id="automation-ahead" />

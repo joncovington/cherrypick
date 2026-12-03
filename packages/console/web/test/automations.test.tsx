@@ -14,7 +14,7 @@ vi.mock("../src/lib/prefs", () => ({
 
 const { AutomationsToday, AutomationsPositions, AutomationsPerformancePage, AutomationsCosts, AutomationsHelp } = await import("../src/pages/Automations/AutomationsPages");
 const { closedModel, dailyCurve, openModel, shapeWords } = await import("../src/pages/Automations/automationsModels");
-const { AUTOMATIONS_SLIDES, NAV_DECL } = await import("../src/lightbox/navGroups");
+const { AUTOMATIONS_SLIDES, NAV_DECL, resolveSlide } = await import("../src/lightbox/navGroups");
 const { isModuleVisible } = await import("../src/lib/visibility");
 
 const html = (el: React.ReactElement) =>
@@ -224,6 +224,7 @@ describe("automations' place in the console", () => {
 
   it("has no analysis tab: each automation's page holds it, and the old address reaches performance", () => {
     expect(NAV_DECL.automations.legacy?.["analysis"]).toBe("performance");
+    expect(resolveSlide("automations", "analysis", AUTOMATIONS_SLIDES)).toBe("performance");
   });
 
   it("is hidden when the suite says its module is off, shown when unknown", () => {

@@ -111,7 +111,7 @@ export function ModuleArmPage({
         <PerformanceSlide module={module} arm={name} reference={reference} />
       </div>
       <div id="arm-analysis">
-        <AnalysisSlide module={module} arm={name} />
+        <AnalysisSlide module={module} arm={name} onArmPage />
       </div>
     </div>
   );
