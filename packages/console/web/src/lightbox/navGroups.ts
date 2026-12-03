@@ -117,8 +117,8 @@ export const MEIC_SLIDES = [
   { id: "exits", label: "exits" },
   { id: "regime", label: "regime cuts" },
   // `calibration` folded into `performance` 2026-10-30; the old id lands there (legacy below).
+  // No analysis tab: each arm's page holds its analysis, and the old `analysis` id reaches performance.
   { id: "performance", label: "performance" },
-  { id: "analysis", label: "analysis" },
   { id: "costs", label: "costs" },
   { id: "changes", label: "changes" },
   { id: "guide", label: "help" },
@@ -528,10 +528,10 @@ export const NAV_DECL: Record<ModuleId, ModuleNavDecl> = {
       { label: "today", ids: ["summary", "arms", "forest", "attempts"] },
       { label: "tables", ids: ["positions", "history", "sessions"] },
       { label: "evidence", ids: ["exits", "regime"] },
-      { label: "study", ids: ["performance", "analysis", "costs", "changes"] },
+      { label: "study", ids: ["performance", "costs", "changes"] },
       { label: "help", ids: ["guide"] },
     ],
-    legacy: { session: "summary", now: "summary", trades: "history", calibration: "performance" },
+    legacy: { session: "summary", now: "summary", trades: "history", calibration: "performance", analysis: "performance" },
   },
   bwb: {
     slides: BWB_SLIDES,

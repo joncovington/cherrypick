@@ -1,10 +1,10 @@
 import { Link } from "react-router-dom";
 import type { ArmStanding, ChangeRow, ChangesModule, PerformanceModuleId } from "@console/shared";
-import { useModuleChanges, useModulePerformance } from "../../lib/api";
+import { useModuleChanges } from "../../lib/api";
 import { AnalysisSlide } from "../analysis/AnalysisSlide";
 import { ChangesSection } from "../changes/ChangesSlide";
 import { PerformanceSlide } from "../performance/PerformanceSlide";
-import { STANDING_NOTE, standingLabel } from "../performance/ArmList";
+import { STANDING_NOTE, standingLabel, useArmStandings } from "../performance/ArmList";
 
 /**
  * One arm's page for a module on the shared slides (`/<module>/arm/<name>`, framed as its arms tab):
@@ -74,8 +74,7 @@ export function ModuleArmPage({
   const control = isControl(name, rows);
   // Drawn beside the arm: what its own row is read against, none for a control.
   const reference = referenceFor(name, rows);
-  // The same read the performance section below makes, so this costs no request of its own.
-  const standing = useModulePerformance(module, "current", "paper").data?.groups.find((g) => g.tag === name)?.standing;
+  const standing = useArmStandings(module).get(name);
   return (
     <div className="pf-layout arm-page">
       <nav className="grp-crumbs" aria-label="Where you are">

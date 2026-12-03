@@ -1,5 +1,4 @@
 import { ChangesSlide } from "../../components/changes/ChangesSlide";
-import { AnalysisSlide } from "../../components/analysis/AnalysisSlide";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { MeicArmPage, meicArmHref } from "../../pages/Meic/MeicArmPage";
@@ -335,7 +334,6 @@ export function MeicLightbox({ slide }: { slide: string }) {
         </>
       ),
     },
-    { id: "analysis", label: MEIC_LABEL.analysis, render: () => <AnalysisSlide module="meic" mode={mode} arm={profile} /> },
     { id: "costs", label: MEIC_LABEL.costs, render: () => <ModuleCosts module="meic" mode={mode} era={era} arm={profile} /> },
     { id: "changes", label: MEIC_LABEL.changes, render: () => <ChangesSlide module="meic" /> },
     { id: "positions", label: MEIC_LABEL.positions, render: () => <MeicPositionsTable mode={mode} scope={scopeArgs} /> },
