@@ -116,6 +116,8 @@ describe("earnings' verdict on an arm's page", () => {
     const out = html(<EarningsArmEdge name="strat_test:iron_fly:twin" era={null} />);
     expect(out).toContain("reads each strategy&#x27;s control");
     expect(out).not.toContain("trades, worst first");
+    // Its trades may all be flagged rows: the scope switch stays, so they can be shown.
+    expect(out).toContain("4 flagged rows left out");
   });
 
   it("is the page's first section, with its own jump", () => {

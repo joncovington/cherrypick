@@ -261,7 +261,13 @@ export function EarningsVerdict({ era }: { era: string | null }) {
 
   // An arm's page, carrying the verdict's scope with it.
   const hrefFor = (arm: string) => withScope(armHref("earnings", arm), flagged);
-  if (armParam !== null) return <Navigate to={hrefFor(armParam)} replace />;
+  if (armParam !== null) {
+    // An old drill-down link: its arm's page, with the rest of its query (the scope included).
+    const rest = new URLSearchParams(params);
+    rest.delete("arm");
+    const search = rest.toString();
+    return <Navigate to={`${armHref("earnings", armParam)}${search === "" ? "" : `?${search}`}`} replace />;
+  }
 
   if (v === null) return <NotReady q={q} />;
   const scopeLine = <VerdictScope v={v} flagged={flagged} onToggle={toggleFlagged} />;

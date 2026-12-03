@@ -35,20 +35,22 @@ export function EarningsArmEdge({ name, era }: { name: string; era: string | nul
         <Card title="the verdict" collapseKey="earnings-arm-verdict">
           {v === null ? (
             <NotReady q={q} />
-          ) : arm === undefined ? (
-            <p className="muted">
-              The strategy verdict reads each strategy&apos;s control, and has no closed trades for this arm in its scope. How it does
-              against its control is the section below.
-            </p>
           ) : (
             <>
               <VerdictScope v={v} flagged={flagged} onToggle={toggleFlagged} />
-              <EdgeTiles arm={arm} />
+              {arm === undefined ? (
+                <p className="muted">
+                  The strategy verdict reads each strategy&apos;s control, and has no closed trades for this arm in its scope. How it does
+                  against its control is the section below.
+                </p>
+              ) : (
+                <EdgeTiles arm={arm} />
+              )}
             </>
           )}
         </Card>
       </Section>
-      {arm !== undefined && <ConcentrationSection arm={arm} />}
+      {arm !== undefined && <ConcentrationSection key={arm.arm} arm={arm} />}
       {arm !== undefined && <ReadingsSection arm={arm} />}
     </>
   );
