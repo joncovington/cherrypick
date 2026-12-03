@@ -106,6 +106,11 @@ class Source:
     #: None: only the classes in `expiries` (the full set's middle stores hold the standard weeklies
     #: and monthlies). Read by the automations' backtest suggestion (`enrolment`).
     every_expiry: tuple[int, int] | None = None
+    #: (class, last): how many calendar days out a chain store holds an expiry class it lists, where it
+    #: holds it only so far (the full set's middle stores: monthlies to 90, weeklies to 45); empty, no
+    #: bound. `every_expiry` is the other half: the days a store holds every listed expiry, whatever
+    #: its class. Read by the automations' backtest suggestion (`enrolment`).
+    reach: tuple[tuple[str, int], ...] = ()
     note: str = ""
 
 
@@ -119,6 +124,9 @@ NEAR_EVERY = (1, 7)
 #: The full set's middle stores that also hold every listed expiry from 8 days out to the plan's
 #: `mid_daily_days` (backtest `fullset`, pinned by a backtest test). Checked on the stored sessions.
 MID_EVERY = {"SPX": (8, 28)}
+#: How far out the full set's middle stores hold each class (backtest `fullset.MID_DAYS` and
+#: `MID_WEEKLY_DAYS`, pinned by an automations test).
+MID_REACH = (("weekly", 45), ("monthly", 90))
 
 SOURCES: tuple[Source, ...] = (
     Source(
@@ -354,6 +362,7 @@ SOURCES: tuple[Source, ...] = (
             symbols=(sym,),
             ongoing=False,
             every_expiry=every,
+            reach=MID_REACH if part == "mid" else (),
         )
         for sym in FULL_SET
         for part, cadence, expiries, what, every in (
@@ -403,6 +412,7 @@ SOURCES: tuple[Source, ...] = (
             licensed=True,
             ongoing=False,
             every_expiry=every,
+            reach=MID_REACH if part == "mid" else (),
         )
         for part, cadence, expiries, what, every in (
             (
