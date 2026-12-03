@@ -483,8 +483,9 @@ def needs_network(spec: JobSpec) -> bool:
     return is_fixed_time(spec) and (script_of(spec) is not None or "network" in spec.tags)
 
 
-# What reads the local Dolt sql-server. The scripts are every `scripts/` file that opens a MySQL
-# connection (a test scans the folder and holds this to it); the technicals verbs are the ones whose
+# What reads the local Dolt sql-server. The scripts are every `scripts/` file that imports a MySQL
+# driver or calls a Dolt connect helper (a test scans the folder and holds this to it); the technicals
+# verbs are the ones whose
 # module connects through `technicals.land`. 2026-12-02: power came back at 20:37 ET, the Dolt
 # keep-alive was not due for 13 minutes, and every catch-up run that read Dolt spent its retries on a
 # closed port.

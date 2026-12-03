@@ -1188,6 +1188,7 @@ class Supervisor:
         not, the keep-alive job is asked to run now. True when nothing should wait (`dolt_server`)."""
         target = dolt_server(self._load_cfg())
         if target is None:
+            self._dolt_up = None  # held or not kept: what was known before the hold is stale after it
             return True
         host, port, keeper = target
         t = time.time()

@@ -12,6 +12,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import re
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -1213,11 +1214,37 @@ def test_the_dolt_rule_reads_what_a_job_runs():
     assert not jobspec.needs_dolt(pipe)  # held step by step inside the run, not whole
 
 
-def test_dolt_scripts_is_every_script_that_opens_a_mysql_connection():
+# Opening a connection is reading Dolt: a MySQL driver imported, or one of the suite's Dolt connect
+# helpers called (earnings' `scanner._dolt_connect`, technicals' `land._connect`, core.sources').
+# Importing a package module is not: most of them read files (fetch_sectors.py reads the calendar's).
+_READS_DOLT = re.compile(
+    r"^\s*(?:import|from)\s+(?:mysql|pymysql|MySQLdb)\b|\b_dolt_connect\(|\b_?land\._connect\(",
+    re.MULTILINE,
+)
+
+
+def test_dolt_scripts_is_every_script_that_reads_dolt():
     """A new script that reads Dolt joins DOLT_SCRIPTS, or the gate misses it."""
     scripts = Path(__file__).resolve().parents[3] / "scripts"
-    found = {p.name for p in scripts.glob("*.py") if "mysql.connector" in p.read_text(encoding="utf-8")}
+    found = {p.name for p in scripts.glob("*.py") if _READS_DOLT.search(p.read_text(encoding="utf-8"))}
     assert found == set(jobspec.DOLT_SCRIPTS)
+
+
+def test_the_dolt_import_rule_sees_each_way_in():
+    for line in (
+        "    import mysql.connector",
+        "import mysql.connector as _mysql",
+        "import pymysql",
+        "    conn = scanner._dolt_connect(cfg, 'earnings')",
+        "    conn = _land._connect(cfg, cfg['stocks_db'])",
+    ):
+        assert _READS_DOLT.search(line), line
+    for line in (
+        "# `scanner.exit_debit_bounds`, the range",
+        "from cherrypick.technicals import earnings_calendar, fundamentals",
+        "    conn = history.connect(path)",
+    ):
+        assert not _READS_DOLT.search(line), line
 
 
 def test_the_suites_own_dolt_readers_are_gated():
