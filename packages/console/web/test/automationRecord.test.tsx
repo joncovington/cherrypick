@@ -92,7 +92,10 @@ describe("one automation's page", () => {
     expect(out).toContain('href="#automation-ahead"');
     expect(out).toContain('href="#automation-record"');
     expect(out).toContain('href="#automation-entries"');
-    expect(out).toContain('href="/automations/analysis?an-arm=iron-condor-1345"');
+    // Its analysis is on the page, after what it did, with a jump to it; the old tab's link is gone.
+    expect(out).toContain('href="#automation-analysis"');
+    expect(out.indexOf('id="automation-analysis"')).toBeGreaterThan(record);
+    expect(out).not.toContain("/automations/analysis");
     expect(out).toContain("off · its group");
     expect(out).toContain('href="/automations/groups?group=default&amp;automation=iron-condor-1345"');
     expect(out).toContain('href="/automations/builder?automation=iron-condor-1345"');

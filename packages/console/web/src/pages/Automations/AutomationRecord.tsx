@@ -28,6 +28,7 @@ import { ConditionsSection } from "./AutomationConditions";
 import { RetiredSection } from "./RetiredSection";
 import { StandingLine } from "../../components/armpage/ModuleArmPage";
 import { UnderwaterCard } from "../../components/performance/UnderwaterCard";
+import { AnalysisSlide } from "../../components/analysis/AnalysisSlide";
 
 /**
  * One automation's page (`/automations/automation/<name>`): everything about one automation in one
@@ -133,6 +134,7 @@ const JUMPS = [
   { id: "automation-rule", label: "The rule" },
   { id: "automation-working", label: "Is it working?" },
   { id: "automation-record", label: "What it did" },
+  { id: "automation-analysis", label: "Analysis" },
   { id: "automation-entries", label: "Entries" },
   { id: "automation-ahead", label: "Sessions ahead" },
   { id: "automation-conditions", label: "Today's conditions" },
@@ -235,12 +237,11 @@ export function AutomationRecordPage({ name }: { name: string }) {
         <DidCards name={name} line={line} />
         <OpenTable positions={positions} loading={book.isLoading} />
         <ClosedStructures arm={name} />
-        <p className="muted lv-12">
-          <Link to={`/automations/analysis?an-arm=${encodeURIComponent(name)}`}>
-            Its streaks, drawdown episodes, capital and stress test in Analysis ›
-          </Link>
-        </p>
       </Section>
+      {/* Its streaks, drawdown episodes, capital and stress test: the module's analysis with the automation fixed. */}
+      <div id="automation-analysis">
+        <AnalysisSlide module="automations" arm={name} onArmPage />
+      </div>
       <EntriesSection name={name} />
       <SessionsAheadSection module="automations" arm={name} id="automation-ahead" />
       <ConditionsSection name={name} />
