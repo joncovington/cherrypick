@@ -223,3 +223,26 @@ def test_reported_figures_read_the_same_trades():
     assert got["within_one_step"]["within_one_step"] == 30
     assert set(got["by_vix_tercile"]) == {"cuts", "low", "middle", "high"}
     assert got["sessions"] == {"window": 30, "entered": 30}
+
+
+def test_a_ledger_row_reads_as_the_measures_expect():
+    # The shape MEIC's replay ledgers hold: an ISO entry time and a per-share credit.
+    row = {"trade_date": "2022-10-07", "entry_time": "2022-10-07 09:45:00-04:00", "offset": -0.002,
+           "spot": 3700.0, "wing_width": 10.0, "net_credit": 2.1875, "quantity": 1, "pnl": 120.0,
+           "fees": 6.0, "slippage": 3.0}  # fmt: skip
+    got = m.trade(row)
+    assert got["hour"] == "09" and got["net"] == 114.0 and got["cost"] == 9.0
+    assert got["bp"] == round((10.0 - 2.1875) * 100, 2)
+
+
+@pytest.mark.parametrize("bad", ["09:45:00", None, ""])
+def test_an_entry_time_that_is_not_iso_stops_the_study(bad):
+    with pytest.raises(SystemExit):
+        m.entry_hour(bad)
+
+
+def test_a_session_whose_ledger_never_finished_counts_missing():
+    days = ["2023-01-03", "2023-01-04", "2023-01-05"]
+    assert m.judged_days(days, ["2023-01-04.db"]) == ["2023-01-03", "2023-01-05"]
+    cover = m.coverage(("2023-01-03", "2023-01-05"), m.judged_days(days, ["2023-01-04.db"]), [])
+    assert cover["judged"] == 2 and cover["missing_share"] > 0

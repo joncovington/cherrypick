@@ -41,7 +41,7 @@ import os
 import sqlite3
 import statistics
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from cherrypick.core import calendar as core_calendar
@@ -231,6 +231,15 @@ def ledger(ledger_dir: Path) -> dict:
     return out
 
 
+def entry_hour(entry_time) -> str:
+    """The entry's hour as two digits, from MEIC's ISO entry time ("2022-10-07 09:45:00-04:00"). A
+    value that does not parse stops the study: a slice would key every cell wrongly or drop it."""
+    try:
+        return f"{datetime.fromisoformat(str(entry_time)).hour:02d}"
+    except ValueError:
+        raise SystemExit(f"an entry time that is not ISO: {entry_time!r}") from None
+
+
 def trade(r: dict) -> dict:
     """One condor as the measures read it: its session, hour, offset, spot, net, cost and buying power."""
     pnl, fees = r.get("pnl"), r.get("fees")
@@ -238,7 +247,7 @@ def trade(r: dict) -> dict:
     width, credit = float(r.get("wing_width") or 0), float(r.get("net_credit") or 0)
     return {
         "date": r["trade_date"],
-        "hour": str(r.get("entry_time") or "")[11:13] or None,
+        "hour": entry_hour(r.get("entry_time")),
         "offset": r.get("offset"),
         "spot": r.get("spot"),
         "net": net,
@@ -390,6 +399,13 @@ def coverage(span: tuple[str, str], judged: list[str], unreadable: list[str]) ->
         "off_calendar": sorted(set(judged) - set(days)),
         "unreadable": list(unreadable),
     }
+
+
+def judged_days(days: list[str], unfinished: list[str]) -> list[str]:
+    """The sessions with a result whose ledger finished. One whose ledger never finished has a result
+    row but no trades read, so coverage counts it missing rather than judged."""
+    left = {Path(n).stem for n in unfinished}
+    return [d for d in days if d not in left]
 
 
 def positive(block: dict) -> bool:
@@ -715,7 +731,7 @@ def cmd_study(args) -> int:
             return 1
         return 0
 
-    cover = coverage(span, days, read["unreadable"])
+    cover = coverage(span, judged_days(days, read["unfinished"]), read["unreadable"])
     with core_progress.Reporter(f"item{ITEM}-{window}") as rep:
         rep.split("parts", [SYMBOL] * 3, unit="parts")
         moves = session_moves(s, days)
