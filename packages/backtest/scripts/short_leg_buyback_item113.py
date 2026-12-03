@@ -29,7 +29,6 @@ two, and its own net at stress. Net over buying power is reported: see `judge`.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import math
 import numbers
@@ -41,10 +40,11 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from cherrypick.core import calendar as cal
-from cherrypick.core import fees, killcriteria, treasury
+from cherrypick.core import fees, jsonio, killcriteria, treasury
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
 
+from cherrypick.backtest.study import calendars as kit_calendars
 from cherrypick.backtest.study import rule as kit_rule
 
 ITEM = 113
@@ -113,6 +113,8 @@ Chain = dict  # {(strike, right): (bid, ask, delta)}
 
 
 def two_sided(q) -> bool:
+    """A (bid, ask, delta) store quote with both sides: a zero bid counts, a zero ask does not (unlike
+    `core.legbars.two_sided`, which reads a recorded leg's bars)."""
     return q is not None and q[0] is not None and q[1] is not None and q[0] >= 0 and q[1] > 0 and q[1] >= q[0]
 
 
@@ -122,9 +124,11 @@ def mid(q) -> float:
 
 def entry_session(expiry: date, sessions: list[date]) -> date | None:
     """The stored session whose days to `expiry` are ENTRY_DTE to ENTRY_DTE + ENTRY_SLACK, the nearest
-    to ENTRY_DTE; None when none falls there."""
-    fits = [s for s in sessions if ENTRY_DTE <= (expiry - s).days <= ENTRY_DTE + ENTRY_SLACK]
-    return min(fits, key=lambda s: (expiry - s).days) if fits else None
+    to ENTRY_DTE (the kit's `entry_session`); None when none falls there."""
+    got = kit_calendars.entry_session(
+        [s.isoformat() for s in sessions], expiry.isoformat(), ENTRY_DTE, (ENTRY_DTE, ENTRY_DTE + ENTRY_SLACK)
+    )
+    return date.fromisoformat(got) if got else None
 
 
 def pick_short(chain: Chain, right: str, spot: float) -> float | None:
@@ -196,16 +200,33 @@ def leg_fill(leg, q, entry_q, spot: float) -> dict:
     return {"bid": px, "ask": px, "forced": True}
 
 
-def costs(quotes: list[dict], legs: list, opening: bool, stress: bool) -> tuple[float, float]:
-    """(fees, slippage) in dollars to open or close `legs` at `quotes`, one contract each. Fees are
-    core's schedule (the open commission only when opening); slippage the suite's model over the
-    two-sided quotes (a forced leg already sits at its adverse price)."""
+def costs(quotes: list[dict], legs: list, opening: bool) -> tuple[float, float, float]:
+    """(fees, slippage, slippage at the stress) in dollars to open or close `legs` at `quotes`, one
+    contract each. Fees are core's schedule (the open commission only when opening); slippage the
+    suite's model over the two-sided quotes (a forced leg already sits at its adverse price)."""
     sells = sum(1 for q, _, _ in legs if q < 0) if opening else sum(1 for q, _, _ in legs if q > 0)
     fee_of = fees.ic_open_fee if opening else fees.ic_close_fee
     fee = fee_of(SYMBOL, 1, legs=len(legs), sell_legs=sells, ndigits=4)
     real = [{"bid": q["bid"], "ask": q["ask"]} for q in quotes if not q.get("forced")]
-    slip = fees.slippage_dollars(real, 1, STRESS_COSTS if stress else {}) if real else 0.0
-    return fee, slip
+    if not real:
+        return fee, 0.0, 0.0
+    return fee, fees.slippage_dollars(real, 1, {}), fees.slippage_dollars(real, 1, STRESS_COSTS)
+
+
+def bought_back(open_legs: list, entry_mid: dict, last: dict, capture: float) -> list:
+    """The legs the leg rule closes: each open short whose mid has given up `capture` of its entry mid,
+    with the wing on its side (a condor holds one short and its wing a side). Empty when none is
+    captured, or when the captured shorts are all that is open (manage fires only while another leg
+    is held). Both shorts captured at once closes all four legs, which ends the condor."""
+    done = [
+        leg
+        for leg in open_legs
+        if leg[0] < 0 and (entry_mid[leg[1:]] - last[leg[1:]]) / entry_mid[leg[1:]] >= capture
+    ]
+    if not done or len(done) >= len(open_legs):
+        return []
+    sides = {leg[1] for leg in done}
+    return done + [leg for leg in open_legs if leg[0] > 0 and leg[1] in sides]
 
 
 def simulate(sessions: dict[date, tuple[float, Chain]], expiry: date, capture: float | None,
@@ -224,17 +245,13 @@ def simulate(sessions: dict[date, tuple[float, Chain]], expiry: date, capture: f
     open_legs = list(legs)
     credit = sum(-q * entry_mid[(r, k)] for q, r, k in legs)  # per share, net cash so far
     quotes0 = [{"bid": entry_q[(r, k)][0], "ask": entry_q[(r, k)][1]} for _, r, k in legs]
-    out_rows: list[dict] = []
-    fee_open, slip_open = costs(quotes0, legs, True, False)
-    _, slip_open_x = costs(quotes0, legs, True, True)
+    fee_open, slip_open, slip_open_x = costs(quotes0, legs, True)
     last = dict(entry_mid)
     value = -credit  # the open legs' value at mid, per share (negative: a liability)
-    pnl_mid = 0.0
     bp0 = max_loss_of(legs, credit) * 100.0
-    fees_paid = fee_open
-    slip_paid, slip_paid_x = slip_open, slip_open_x
-    out_rows.append({"day": start, "net": -(fee_open + slip_open), "fees": fee_open,
-                     "stress_extra": slip_open_x - slip_open, "bp": bp0})  # fmt: skip
+    slip_paid = slip_open
+    out_rows = [{"day": start, "net": -(fee_open + slip_open), "fees": fee_open,
+                 "stress_extra": slip_open_x - slip_open, "bp": bp0}]  # fmt: skip
     fired, reason, exit_day, forced = [], None, None, 0
     for d in sorted(s for s in sessions if s > start):
         spot, chain = sessions[d]
@@ -259,20 +276,7 @@ def simulate(sessions: dict[date, tuple[float, Chain]], expiry: date, capture: f
             elif credit > 0 and (credit - cost_now) / credit >= TAKE_PROFIT:
                 close_all = "take_profit"
             elif capture is not None:
-                done = [
-                    leg for leg in open_legs
-                    if leg[0] < 0 and (entry_mid[(leg[1], leg[2])] - last[(leg[1], leg[2])])
-                    / entry_mid[(leg[1], leg[2])] >= capture
-                ]  # fmt: skip
-                if done and len(done) < len(open_legs):
-                    wings = [
-                        leg for leg in open_legs
-                        if leg[0] > 0 and any(
-                            leg[1] == s[1] and ((leg[2] > s[2]) if s[1] == "C" else (leg[2] < s[2]))
-                            for s in done
-                        ) and not any(s[1] == leg[1] and s not in done for s in open_legs if s[0] < 0)
-                    ]  # fmt: skip
-                    close_some = done + wings
+                close_some = bought_back(open_legs, entry_mid, last, capture)
         closing = list(open_legs) if close_all else close_some
         if closing:
             fills = [leg_fill(leg, quotes[(leg[1], leg[2])], entry_q[(leg[1], leg[2])], spot or spot0)
@@ -282,36 +286,29 @@ def simulate(sessions: dict[date, tuple[float, Chain]], expiry: date, capture: f
             paid = sum(-leg[0] * (f["bid"] + f["ask"]) / 2 for leg, f in zip(closing, fills, strict=True))
             carried = sum(-leg[0] * last[(leg[1], leg[2])] for leg in closing)
             day_net -= (paid - carried) * 100.0
-            fee, slip = costs(fills, closing, False, False)
-            _, slip_x = costs(fills, closing, False, True)
-            day_fees, day_slip, day_slip_x = fee, slip, slip_x
+            day_fees, day_slip, day_slip_x = costs(fills, closing, False)
             credit -= paid
             value += carried
             open_legs = [leg for leg in open_legs if leg not in closing]
             if not close_all:
                 fired.append({"day": d.isoformat(), "legs": [f"{r}{k:g}" for _, r, k in closing],
                               "paid": paid, "dte": dte})  # fmt: skip
-        pnl_mid += day_net / 100.0
         bp = max_loss_of(open_legs, credit) * 100.0 if open_legs else 0.0
-        fees_paid += day_fees
         slip_paid += day_slip
-        slip_paid_x += day_slip_x
         out_rows.append({"day": d, "net": day_net - day_fees - day_slip, "fees": day_fees,
-                         "stress_extra": day_slip_x - day_slip, "bp": bp if open_legs else 0.0})  # fmt: skip
+                         "stress_extra": day_slip_x - day_slip, "bp": bp})  # fmt: skip
         # A leg close that leaves nothing open (both shorts captured, or the last side's) ends the trade.
         if close_all or not open_legs:
             reason, exit_day = close_all or "legs_closed", d
             break
     if reason is None:
         return None
-    net = sum(r["net"] for r in out_rows)
     return {
         "rows": out_rows,
         "trade": {
-            "net": net,
-            "fees": fees_paid,
+            "net": sum(r["net"] for r in out_rows),
+            "fees": sum(r["fees"] for r in out_rows),
             "slippage": slip_paid,
-            "stress_net": net - (EFFICIENCY["pass_stress"] - 1) * fees_paid - (slip_paid_x - slip_paid),
             "reason": reason,
             "exit": exit_day.isoformat(),
             "fired": fired,
@@ -374,7 +371,7 @@ def series(condors: list[dict], arm: str, days: list[str]) -> list[dict]:
     book = {d: {"date": d, "net": 0.0, "fees": 0.0, "stress_extra": 0.0, "bp": 0.0, "open": 0} for d in days}
     for c in condors:
         for r in c["arms"][arm]["rows"]:
-            row = book.get(r["day"].isoformat() if isinstance(r["day"], date) else r["day"])
+            row = book.get(r["day"].isoformat())
             if row is None:
                 continue
             row["net"] += r["net"]
@@ -436,20 +433,30 @@ def path_efficiency(nets: list[float]):
     return mean, ratio(mean, dd)
 
 
-def paired_share(a: list[float], b: list[float], rule: dict) -> dict:
-    """The share of paired draws (one path of the window's length, the same session indices for both
-    arms, the stationary bootstrap at `mean_block`) in which `a`'s path efficiency strictly beats `b`'s."""
-    n = len(a)
-    if n != len(b):
-        raise ValueError("the two arms must cover the same sessions")
+def paired_shares(arms: dict[str, list[float]], base: list[float], rule: dict) -> dict[str, dict]:
+    """For each arm, the share of paired draws in which its path efficiency strictly beats `base`'s.
+    Each draw is one path of the window's length on the same session indices for every arm and the
+    base (the stationary bootstrap at `mean_block`, seeded), so the draws and the base's efficiency on
+    each are computed once for all arms."""
+    n = len(base)
+    if any(len(a) != n for a in arms.values()):
+        raise ValueError("the arms must cover the same sessions")
     if n == 0:
-        return {"draws": rule["paired_draws"], "share": None}
+        return {name: {"draws": rule["paired_draws"], "share": None} for name in arms}
     rng = random.Random(rule["seed"])
-    wins = 0
+    wins = dict.fromkeys(arms, 0)
     for _ in range(rule["paired_draws"]):
         idx = core_stats.stationary_indices(n, rule["mean_block"], rng, length=n)
-        wins += better(path_efficiency([a[i] for i in idx]), path_efficiency([b[i] for i in idx]), tie=False)
-    return {"draws": rule["paired_draws"], "share": round(wins / rule["paired_draws"], 4)}
+        b = path_efficiency([base[i] for i in idx])
+        for name, a in arms.items():
+            wins[name] += better(path_efficiency([a[i] for i in idx]), b, tie=False)
+    return {name: {"draws": rule["paired_draws"], "share": round(w / rule["paired_draws"], 4)}
+            for name, w in wins.items()}  # fmt: skip
+
+
+def paired_share(a: list[float], b: list[float], rule: dict) -> dict:
+    """`paired_shares` for one arm."""
+    return paired_shares({"arm": a}, b, rule)["arm"]
 
 
 def net_over_bp(rows: list[dict]) -> float | None:
@@ -547,10 +554,8 @@ def tail(values: list[float]) -> float | None:
 
 
 def t_of(xs: list[float]) -> float | None:
-    if len(xs) < 2:
-        return None
-    sd = statistics.stdev(xs)
-    return statistics.fmean(xs) / (sd / math.sqrt(len(xs))) if sd > 0 else None
+    mean, sd = core_stats.mean_sd(xs)
+    return mean / (sd / math.sqrt(len(xs))) if sd else None
 
 
 def trade_reading(condors: list[dict], arm: str) -> dict:
@@ -570,9 +575,13 @@ def trade_reading(condors: list[dict], arm: str) -> dict:
         "forced_legs": sum(c["arms"][arm]["trade"]["forced_legs"] for c in condors),
     }
     if arm != LEAVE:
-        fired = [c for c in condors if c["arms"][arm]["trade"]["fired"]]
-        diffs = [c["arms"][arm]["trade"]["net"] - c["arms"][LEAVE]["trade"]["net"] for c in condors]
-        fd = [c["arms"][arm]["trade"]["net"] - c["arms"][LEAVE]["trade"]["net"] for c in fired]
+
+        def trade(c, a=arm):
+            return c["arms"][a]["trade"]
+
+        fired = [c for c in condors if trade(c)["fired"]]
+        diffs = [trade(c)["net"] - trade(c, LEAVE)["net"] for c in condors]
+        fd = [trade(c)["net"] - trade(c, LEAVE)["net"] for c in fired]
         out["against_leave"] = {
             "mean_diff": statistics.fmean(diffs) if diffs else None,
             "t": t_of(diffs),
@@ -580,15 +589,11 @@ def trade_reading(condors: list[dict], arm: str) -> dict:
             "fired_mean_diff": statistics.fmean(fd) if fd else None,
             "fired_better": sum(1 for x in fd if x > 0),
             "fired_worse": sum(1 for x in fd if x < 0),
-            "fired_when_leave_lost": sum(1 for c in fired if c["arms"][LEAVE]["trade"]["net"] < 0),
+            "fired_when_leave_lost": sum(1 for c in fired if trade(c, LEAVE)["net"] < 0),
             "fired_diff_when_leave_lost": [
-                c["arms"][arm]["trade"]["net"] - c["arms"][LEAVE]["trade"]["net"]
-                for c in fired
-                if c["arms"][LEAVE]["trade"]["net"] < 0
-            ],  # fmt: skip
-            "exits_changed": sum(
-                1 for c in fired if c["arms"][arm]["trade"]["reason"] != c["arms"][LEAVE]["trade"]["reason"]
-            ),
+                x for c, x in zip(fired, fd, strict=True) if trade(c, LEAVE)["net"] < 0
+            ],
+            "exits_changed": sum(1 for c in fired if trade(c)["reason"] != trade(c, LEAVE)["reason"]),
         }
     return out
 
@@ -598,6 +603,8 @@ def analyze(condors: list[dict], days: list[str], stored: set[str], arms: list[s
     """The judged and reported blocks for one window's condors."""
     rows = {a: series(condors, a, days) for a in arms}
     missing = sum(1 for d in days if d not in stored)
+    nets = {a: [r["net"] for r in rows[a]] for a in arms}
+    paired = paired_shares({a: nets[a] for a in arms if a != LEAVE}, nets[LEAVE], rule)
     rep.split("arms", [SYMBOL] * len(arms), unit="arms")
     blocks = {}
     for a in arms:
@@ -605,7 +612,7 @@ def analyze(condors: list[dict], days: list[str], stored: set[str], arms: list[s
         if split_halves:
             b["halves"] = halves(rows[a], rule)
         if a != LEAVE:
-            b["paired"] = paired_share([r["net"] for r in rows[a]], [r["net"] for r in rows[LEAVE]], rule)
+            b["paired"] = paired[a]
         blocks[a] = b
         rep.advance("arms", key=SYMBOL, current=a)
     counts = {
@@ -724,9 +731,8 @@ def stored_days(conn) -> set[str]:
 def fingerprint(read: list[tuple[str, int]]) -> dict:
     """What the run read: the expiries and their quote rows as counts, and a hash of them (never a
     price), so the reproduce step can tell a store that grew from a change of code."""
-    blob = json.dumps(sorted(read)).encode()
     return {"method": "read", "store": STORE, "expiries": len(read), "rows": sum(n for _, n in read),
-            "sha256": hashlib.sha256(blob).hexdigest()}  # fmt: skip
+            "sha256": jsonio.canonical_sha256(sorted(read))}  # fmt: skip
 
 
 def run_all(conn, rep: core_progress.Reporter, years: tuple[int, int] | None = None):
@@ -813,7 +819,8 @@ def cmd_study(args) -> int:
     try:
         with core_progress.Reporter(job) as rep:
             condors, drops, read = run_all(conn, rep, (SMOKE_YEAR, SMOKE_YEAR) if args.smoke else None)
-            doc = results_doc(condors, drops, read, stored_days(conn), rule, rep, smoke=args.smoke,
+            stored = set() if args.smoke else stored_days(conn)  # the smoke judges nothing
+            doc = results_doc(condors, drops, read, stored, rule, rep, smoke=args.smoke,
                               rate=rate_reader())  # fmt: skip
     finally:
         conn.close()
