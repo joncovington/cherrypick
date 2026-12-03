@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router-dom";
-import type { VerdictArm, VerdictResult } from "@console/shared";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
+import type { Verdict, VerdictArm, VerdictResult } from "@console/shared";
+import { armHref } from "../../components/armpage/ModuleArmPage";
 import { AXIS_FONT, CHART_GRID, CHART_GRID_STRONG } from "../../components/Charts";
 import { DataCard, PnlCell } from "../../components/DataTable";
 import { DivergingBars } from "../../components/grid/DivergingBars";
-import { GridCard, StatTile } from "../../components/grid/GridCard";
+import { GridCard } from "../../components/grid/GridCard";
 import { fmtMoney, fmtPct } from "../../lib/format";
 import { getJson } from "../../lib/api";
 
@@ -16,8 +17,9 @@ import { getJson } from "../../lib/api";
  * The verdict is this board's alone; the shared `performance` and `analysis` tabs beside it describe
  * the same ledger and judge nothing. Each arm is read on its own, never pooled into its control, and
  * no trade count is called "significant". The interval resamples earnings EVENTS, because every
- * strategy opens on the same name the same night -- ten trades on one report are one draw. `?arm=`
- * opens one arm's drill-down.
+ * strategy opens on the same name the same night -- ten trades on one report are one draw. Each arm
+ * opens its own page (`/earnings/arm/<name>`), whose top section is this verdict for that arm
+ * (`EarningsArmEdge`); an old `?arm=` link is sent there.
  */
 
 export function useVerdict(era: string | null, flagged: boolean) {
@@ -33,10 +35,10 @@ export function useVerdict(era: string | null, flagged: boolean) {
   });
 }
 
-const pctFmt = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`;
+export const pctFmt = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`;
 
 /** Where an interval sits against zero -- a statistical fact, stated, never a tone. */
-function intervalRead(a: VerdictArm): string {
+export function intervalRead(a: VerdictArm): string {
   const ci = a.ci.ror_pct;
   if (ci === null) return "too few events for an interval";
   if (ci[0] > 0) return "interval above zero";
@@ -46,6 +48,54 @@ function intervalRead(a: VerdictArm): string {
 
 function armLabel(a: VerdictArm): string {
   return a.strategy.replaceAll("_", " ");
+}
+
+export const COVARIATE_LABEL: Record<string, string> = {
+  term_structure: "term structure",
+  iv_rv_ratio: "IV / RV",
+  winrate: "historical winrate",
+  expected_move_pct: "expected move",
+  implied_vs_avg_actual: "implied ÷ average actual move",
+};
+
+/** A path in the verdict's scope: `?flagged=1` while flagged rows are included. */
+export function withScope(path: string, flagged: boolean): string {
+  return flagged ? `${path}?flagged=1` : path;
+}
+
+/** The verdict's one scope switch, `?flagged=1`, shared by the board and an arm's page. */
+export function useVerdictScope() {
+  const [params, setParams] = useSearchParams();
+  const flagged = params.get("flagged") === "1";
+  const toggleFlagged = () => {
+    const next = new URLSearchParams(params);
+    if (flagged) next.delete("flagged");
+    else next.set("flagged", "1");
+    setParams(next, { replace: true });
+  };
+  return { flagged, toggleFlagged };
+}
+
+/** The verdict's scope, stated wherever its figures are: it reads the controls only and leaves the
+ *  flagged rows out unless asked, so its nets need not match a read of every row beside it. */
+export function VerdictScope({ v, flagged, onToggle }: { v: Verdict; flagged: boolean; onToggle: () => void }) {
+  const excludedN = v.excluded.reduce((s, e) => s + e.n, 0);
+  return (
+    <div className="muted" style={{ fontSize: 12, display: "flex", gap: "0.75rem", alignItems: "center", flexWrap: "wrap" }}>
+      <span>
+        controls only · net = gross − every cost · {Math.round(v.ci_level * 100)}% intervals resample earnings events (seed{" "}
+        {v.bootstrap.seed})
+      </span>
+      <button
+        type="button"
+        className={`chip ${flagged ? "scope-select-off-default" : ""}`}
+        onClick={onToggle}
+        title={v.flag_rules.map((r) => `${r.key}: ${r.note}`).join("\n")}
+      >
+        {flagged ? "including flagged rows" : `${excludedN} flagged rows left out`}
+      </button>
+    </div>
+  );
 }
 
 /**
@@ -171,7 +221,7 @@ function CumulativeMini({ arm, breaks }: { arm: VerdictArm; breaks: Array<{ date
 function ArmCard({ arm, breaks, href }: { arm: VerdictArm; breaks: Array<{ date: string; key: string }>; href: string }) {
   return (
     // The label is the link rather than `to`: GridCard appends the current query string to `to`,
-    // and the drill-down is itself a query (`?arm=`), so `to` would write two `?`s.
+    // and the arm's link may carry the scope (`?flagged=1`) already, so `to` would write two `?`s.
     <GridCard
       label={
         <Link to={href} className="gcard-label-link" title={`${armLabel(arm)}: trades, stops and covariates`}>
@@ -196,71 +246,25 @@ function ArmCard({ arm, breaks, href }: { arm: VerdictArm; breaks: Array<{ date:
   );
 }
 
-function NotReady({ q }: { q: ReturnType<typeof useVerdict> }) {
+export function NotReady({ q }: { q: ReturnType<typeof useVerdict> }) {
   if (q.isLoading) return <p className="muted">reading the verdict…</p>;
   if (q.isError) return <p className="muted">the verdict could not be read</p>;
   return <p className="muted">{q.data?.error ?? "no verdict"}</p>;
 }
 
 export function EarningsVerdict({ era }: { era: string | null }) {
-  const [params, setParams] = useSearchParams();
-  const flagged = params.get("flagged") === "1";
+  const [params] = useSearchParams();
+  const { flagged, toggleFlagged } = useVerdictScope();
   const armParam = params.get("arm");
   const q = useVerdict(era, flagged);
   const v = q.data?.verdict ?? null;
 
-  const hrefFor = (arm: string | null) => {
-    const next = new URLSearchParams(params);
-    if (arm === null) next.delete("arm");
-    else next.set("arm", arm);
-    const s = next.toString();
-    return `/earnings/strategies${s === "" ? "" : `?${s}`}`;
-  };
-  const toggleFlagged = () => {
-    const next = new URLSearchParams(params);
-    if (flagged) next.delete("flagged");
-    else next.set("flagged", "1");
-    setParams(next, { replace: true });
-  };
+  // An arm's page, carrying the verdict's scope with it.
+  const hrefFor = (arm: string) => withScope(armHref("earnings", arm), flagged);
+  if (armParam !== null) return <Navigate to={hrefFor(armParam)} replace />;
 
   if (v === null) return <NotReady q={q} />;
-  const excludedN = v.excluded.reduce((s, e) => s + e.n, 0);
-  const scopeLine = (
-    <div
-      className="muted"
-      style={{
-        fontSize: 12,
-        display: "flex",
-        gap: "0.75rem",
-        alignItems: "center",
-        flexWrap: "wrap",
-      }}
-    >
-      <span>
-        controls only · net = gross − every cost · {Math.round(v.ci_level * 100)}% intervals resample earnings events (seed{" "}
-        {v.bootstrap.seed})
-      </span>
-      <button
-        type="button"
-        className={`chip ${flagged ? "scope-select-off-default" : ""}`}
-        onClick={toggleFlagged}
-        title={v.flag_rules.map((r) => `${r.key}: ${r.note}`).join("\n")}
-      >
-        {flagged ? "including flagged rows" : `${excludedN} flagged rows left out`}
-      </button>
-    </div>
-  );
-
-  const picked = armParam === null ? null : (v.arms.find((a) => a.arm === armParam) ?? null);
-  if (armParam !== null) {
-    return picked === null ? (
-      <p className="muted">
-        no closed trades for {armParam} in this scope · <Link to={hrefFor(null)}>every arm</Link>
-      </p>
-    ) : (
-      <ArmDrill arm={picked} back={hrefFor(null)} scopeLine={scopeLine} />
-    );
-  }
+  const scopeLine = <VerdictScope v={v} flagged={flagged} onToggle={toggleFlagged} />;
 
   const live = v.arms.filter((a) => a.retired === null);
   return (
@@ -327,187 +331,6 @@ export function EarningsVerdict({ era }: { era: string | null }) {
       {[...live, ...v.arms.filter((a) => a.retired !== null)].map((a) => (
         <ArmCard key={a.arm} arm={a} breaks={v.breaks} href={hrefFor(a.arm)} />
       ))}
-    </div>
-  );
-}
-
-/** Trade nets in fixed-width bins, a bar per bin coloured by the bin's side of zero. */
-function NetHistogram({ arm }: { arm: VerdictArm }) {
-  const nets = arm.trades.map((t) => t.net);
-  if (nets.length === 0) return <p className="muted">no trades</p>;
-  const lo = Math.min(0, ...nets);
-  const hi = Math.max(0, ...nets);
-  const bins = 16;
-  const w = (hi - lo || 1) / bins;
-  const counts = Array.from({ length: bins }, () => 0);
-  for (const n of nets) counts[Math.min(bins - 1, Math.floor((n - lo) / w))]! += 1;
-  const width = 1150;
-  const height = 200;
-  const m = { l: 8, r: 8, t: 10, b: 22 };
-  const bw = (width - m.l - m.r) / bins;
-  const maxC = Math.max(...counts);
-  return (
-    <svg
-      viewBox={`0 0 ${width} ${height}`}
-      role="img"
-      aria-label="trades by net result"
-      style={{ width: "100%", height: "auto", display: "block" }}
-    >
-      {counts.map((c, i) => {
-        const from = lo + i * w;
-        const h = maxC === 0 ? 0 : (c / maxC) * (height - m.t - m.b);
-        const mid = from + w / 2;
-        return (
-          <g key={i}>
-            <title>{`${fmtMoney(from)} to ${fmtMoney(from + w)}: ${c} trade${c === 1 ? "" : "s"}`}</title>
-            <rect x={m.l + i * bw} y={m.t} width={bw} height={height - m.t - m.b} fill="transparent" />
-            {c > 0 && (
-              <rect
-                x={m.l + i * bw + 1}
-                y={height - m.b - h}
-                width={bw - 2}
-                height={h}
-                rx={4}
-                fill={mid >= 0 ? "var(--pos)" : "var(--neg)"}
-              />
-            )}
-          </g>
-        );
-      })}
-      <line x1={m.l} y1={height - m.b} x2={width - m.r} y2={height - m.b} stroke={CHART_GRID_STRONG} />
-      <text x={m.l} y={height - 6} {...AXIS_FONT}>
-        {fmtMoney(lo)}
-      </text>
-      <text x={width - m.r} y={height - 6} textAnchor="end" {...AXIS_FONT}>
-        {fmtMoney(hi)}
-      </text>
-    </svg>
-  );
-}
-
-const COVARIATE_LABEL: Record<string, string> = {
-  term_structure: "term structure",
-  iv_rv_ratio: "IV / RV",
-  winrate: "historical winrate",
-  expected_move_pct: "expected move",
-  implied_vs_avg_actual: "implied ÷ average actual move",
-};
-
-function ArmDrill({
-  arm,
-  back,
-  scopeLine,
-}: {
-  arm: VerdictArm;
-  back: string;
-  scopeLine: React.ReactNode;
-}) {
-  const ci = arm.ci.ror_pct;
-  const worstFirst = [...arm.trades].sort((a, b) => a.net - b.net);
-  return (
-    <div className="grid-12">
-      <div
-        className="span-12"
-        style={{
-          display: "flex",
-          gap: "1rem",
-          alignItems: "baseline",
-          flexWrap: "wrap",
-        }}
-      >
-        <Link to={back}>← every arm</Link>
-        <h2 style={{ margin: 0 }}>{armLabel(arm)}</h2>
-        {arm.retired !== null && <span className="muted">retired {arm.retired}</span>}
-      </div>
-      <div className="span-12">{scopeLine}</div>
-      {/* the four tiles sit on the page grid */}
-      <StatTile
-        label="net ÷ capital at risk"
-        value={arm.ror_pct === null ? null : pctFmt(arm.ror_pct)}
-        tone={(arm.ror_pct ?? 0) >= 0 ? "pos" : "neg"}
-        foot={ci === null ? "too few events for an interval" : `90% interval ${pctFmt(ci[0])} to ${pctFmt(ci[1])}`}
-      />
-      <StatTile
-        label="net"
-        value={fmtMoney(arm.net)}
-        tone={arm.net >= 0 ? "pos" : "neg"}
-        foot={`${arm.n} trades · ${arm.ci.events} events · expectancy ${fmtMoney(arm.expectancy)}`}
-      />
-      <StatTile
-        label="costs"
-        value={fmtMoney(-arm.costs)}
-        tone="dim"
-        foot={`gross ${fmtMoney(arm.gross)} · cost drag ${fmtPct(arm.cost_drag_pct, 1)} of premium`}
-      />
-      <StatTile
-        label="stop exits"
-        value={String(arm.stops.n)}
-        tone="dim"
-        foot={`${fmtMoney(arm.stops.net)} · ${arm.stops.green_first} were in the green first (${fmtMoney(arm.stops.green_first_net)})`}
-      />
-
-      <GridCard label="trades by net result" span={12} h={248} foot="each bar a fixed-width band of net; hover for its range and count">
-        <NetHistogram arm={arm} />
-      </GridCard>
-
-      <div className="span-12">
-        <DataCard
-          title="Net ÷ capital at risk by tercile of each entry reading"
-          headers={["reading", "trades", "low third", "middle third", "high third"]}
-          numFrom={1}
-          loading={false}
-          rowCount={Object.keys(arm.covariates).length}
-        >
-          {Object.entries(arm.covariates).map(([k, c]) => (
-            <tr key={k}>
-              <td>{COVARIATE_LABEL[k] ?? k}</td>
-              <td>{c.n}</td>
-              {c.buckets.length === 0 ? (
-                <td colSpan={3} className="muted">
-                  too few readings to split
-                </td>
-              ) : (
-                c.buckets.map((b, i) => (
-                  <td key={i} title={`${b.lo} to ${b.hi} · ${b.n} trades · net ${fmtMoney(b.net)}`}>
-                    <span className={(b.ror_pct ?? 0) >= 0 ? "pnl-pos" : "pnl-neg"}>{b.ror_pct === null ? "—" : pctFmt(b.ror_pct)}</span>
-                    <span className="muted">
-                      {" "}
-                      ({b.lo.toFixed(2)}–{b.hi.toFixed(2)})
-                    </span>
-                  </td>
-                ))
-              )}
-            </tr>
-          ))}
-        </DataCard>
-      </div>
-      <p className="muted span-12" style={{ fontSize: 12, margin: 0 }}>
-        Terciles are a read across readings, not a test: five readings over a few dozen events will show a spread by chance. Declare a
-        threshold before trusting one.
-      </p>
-
-      <div className="span-12">
-        <DataCard
-          title={`Trades, worst first · worst three events ${arm.concentration.worst_events.map((e) => `${e.symbol} ${fmtMoney(e.net)}`).join(" · ")}`}
-          headers={["opened", "sym", "exit", "net", "at risk", "best mark"]}
-          numFrom={3}
-          loading={false}
-          rowCount={worstFirst.length}
-        >
-          {worstFirst.map((t) => (
-            <tr key={t.order_id}>
-              <td>{t.opened ?? "—"}</td>
-              <td>{t.symbol}</td>
-              <td className="muted">{(t.exit_reason ?? "n/r").replaceAll("_", " ")}</td>
-              <td>
-                <PnlCell v={t.net} />
-              </td>
-              <td>{fmtMoney(t.capital_at_risk)}</td>
-              <td>{t.max_unrealized_pnl === null ? "—" : <PnlCell v={t.max_unrealized_pnl} />}</td>
-            </tr>
-          ))}
-        </DataCard>
-      </div>
     </div>
   );
 }
