@@ -96,3 +96,12 @@ stamp, and the reproduce step reads its moves `expected`. A reproduce run that f
 identical re-stamps it on the code now, and its day then counts as the stamp's. A fix to how a replay
 reads its data, chooses a strike or gates a run lands with its entry in the same PR. The plan's prose and the
 commit say why; the log is what lets a result say which replay produced it.
+
+## Formatting
+
+Python is formatted by `ruff format`, which CI checks. TypeScript, CSS and Markdown have no formatter:
+they are formatted by hand, lines up to about 150 columns, and prose in JSX wrapped where it reads
+well. Prettier at any width rewrites much of every file, so the root `.prettierrc.json` sets
+`requirePragma`, and an editor's format-on-save or a stray `prettier --write` changes nothing. Keep an
+edit to the lines it means to change. Files are stored with LF line endings: a script that writes a
+file on Windows passes `newline="\n"`, or it rewrites every line.
