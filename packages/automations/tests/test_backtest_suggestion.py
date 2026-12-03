@@ -596,7 +596,7 @@ NEAR_MONTHLY = {"kind": "between", "min": 35, "max": 70, "prefer": "first", "mon
 
 def test_the_middle_store_reach_is_the_full_sets_own():
     fullset = pytest.importorskip("cherrypick.backtest.fullset")
-    mid = (("weekly", fullset.MID_DAYS[0], fullset.MID_WEEKLY_DAYS), ("monthly", *fullset.MID_DAYS))
+    mid = (("weekly", fullset.MID_WEEKLY_DAYS), ("monthly", fullset.MID_DAYS[1]))
     for s in src.SOURCES:
         if s.probe.where.endswith("-mid-5m.db"):
             assert s.reach == mid, s.name
@@ -605,7 +605,7 @@ def test_the_middle_store_reach_is_the_full_sets_own():
 
 
 def test_a_monthly_rule_lands_no_further_out_than_its_farthest_day():
-    gap = enrolment.MONTHLY_GAP - 1
+    gap = enrolment.MONTHLY_REACH
     assert enrolment.farthest({"kind": "between", "min": 150, "max": 240, "monthly": True}) == 240
     assert enrolment.farthest({"kind": "at_least", "days": 45, "monthly": True}) == 45 + gap
     after = {"kind": "after_near", "days": 120, "monthly": True}
