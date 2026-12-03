@@ -112,4 +112,25 @@ export interface PortfolioReading {
   /** Any arm read was derived from licensed vendor data. */
   licensed?: boolean;
   failures: Array<{ key: string | null; error: string }>;
+  /** The earliest session read: the suite window's first, or the earliest chosen run's. */
+  floor?: string;
+  /** The same arms read again over other windows, the window itself first (core `portfolio.headline`). */
+  compare?: { how: "halves" | "before"; windows: PortfolioWindowRow[] };
+}
+
+/** One window's row of the comparison; `start` null where the window has nothing to read. */
+export interface PortfolioWindowRow {
+  kind: "window" | "first_half" | "second_half" | "before";
+  start: string | null;
+  end: string | null;
+  periods?: number;
+  shared_periods?: number;
+  thin?: boolean;
+  arms?: number;
+  effective_arms?: number | null;
+  drawdown?: number;
+  benefit?: number | null;
+  combined_net?: number;
+  top_pair?: { a: string; b: string; r: number; periods: number } | null;
+  no_closes?: string[];
 }

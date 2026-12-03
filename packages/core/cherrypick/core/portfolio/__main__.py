@@ -1,8 +1,17 @@
 """`python -m cherrypick.core.portfolio` -- the portfolio reading of a chosen set of arms, as JSON.
 
 Command:
-    read --manifest JSON --start YYYY-MM-DD [--end YYYY-MM-DD]
+    read --manifest JSON --start YYYY-MM-DD [--from YYYY-MM-DD|shared] [--end YYYY-MM-DD]
+         [--last N] [--compare halves|before]
          [--period day|week] [--weights equal_risk|booked] [--account DOLLARS]
+
+`--start` is the floor: the earliest session read. The window is `--from` (default the floor; `shared`:
+the latest first close among the arms) to `--end` (default the latest close), cut to its last N
+periods by `--last` (`portfolio.resolve_window`). An arm that closed something before the window
+starts was running, so its span starts with the window rather than at its first close inside it.
+`--compare` reads the same arms again over other windows (`portfolio.compare_windows`) and adds
+`compare: {how, windows: [portfolio.headline]}`, the window itself first; a window with nothing to
+read (before the floor) has start null.
 
 `--manifest` is a JSON list, one entry per arm, of two kinds:
 
@@ -16,7 +25,7 @@ Command:
   "licensed": true marks it licensed where the file itself does not say so (the caller knows the
   folder it came from).
 
-Output: {"ok": true, **portfolio(...), "open_risk": openrisk.open_risk(...), "sources": {key: {kind,
+Output: {"ok": true, **portfolio(...), "floor", "open_risk": openrisk.open_risk(...), "sources": {key: {kind,
 licensed, window}}, "licensed": bool, "failures": [{key, error}]}. An arm whose source cannot be read
 is named under `failures` and left out, never read as zeros. `open_risk` is the max loss the arms
 hold at once (`portfolio.openrisk`), against `--account` when given. `licensed` is true when any arm
@@ -35,8 +44,8 @@ from pathlib import Path
 from cherrypick.core import ledgers
 from cherrypick.core import metrics as _metrics
 
+from . import compare_windows, headline, portfolio, resolve_window
 from . import openrisk as _openrisk
-from . import portfolio
 from . import results as _results
 
 
@@ -80,35 +89,67 @@ def cmd_read(args) -> dict:
         manifest = json.loads(args.manifest)
     except ValueError as exc:
         return {"ok": False, "error": f"manifest is not JSON: {exc}"}
-    series, sources, span_from, intervals, failures = {}, {}, {}, {}, []
+    floor = args.start
+    series, sources, runs, intervals, failures = {}, {}, {}, {}, []
     for entry in manifest:
         try:
             kind = entry.get("kind", "ledger")
             key = entry["key"]
             if kind == "backtest":
-                trades, sources[key] = _backtest_trades(entry, args.start, args.end)
+                trades, sources[key] = _backtest_trades(entry, floor, args.end)
                 series[key] = _results.session_nets(trades)
-                intervals[key] = [_openrisk.backtest_interval(t) for t in trades]
+                intervals[key] = [(_results.exit_session(t), _openrisk.backtest_interval(t)) for t in trades]
                 window = sources[key]["window"]
                 if window:
-                    span_from[key] = max(window[0], args.start)
+                    runs[key] = max(window[0], floor)
             elif kind == "ledger":
-                records = _arm_records(entry, args.start, args.end)
+                records = _arm_records(entry, floor, args.end)
                 series[key] = dict(_metrics.session_nets_dated(records))
-                intervals[key] = [_openrisk.ledger_interval(r) for r in records]
+                intervals[key] = [(r.get("session"), _openrisk.ledger_interval(r)) for r in records]
                 sources[key] = {"kind": "ledger", "licensed": False, "window": None}
             else:
                 raise ValueError(f"unknown manifest kind {kind!r}")
         except (sqlite3.Error, OSError, ValueError, KeyError) as exc:
             failures.append({"key": entry.get("key"), "error": str(exc)})
-    reading = portfolio(
-        series, start=args.start, end=args.end, period=args.period, weights=args.weights, span_from=span_from
+    start, end = resolve_window(
+        series,
+        floor=floor,
+        start=getattr(args, "window_from", None),
+        end=args.end,
+        period=args.period,
+        last=getattr(args, "last", None),
+        span_from=runs,
     )
+
+    def spans(lo: str) -> dict[str, str]:
+        # A backtest arm counts from its run's start; any arm that closed before the window was running.
+        out = {k: max(r, lo) for k, r in runs.items()}
+        for k, nets in series.items():
+            if k not in out and any(s[:10] < lo for s in nets):
+                out[k] = lo
+        return out
+
+    def read(lo: str, hi: str) -> dict:
+        return portfolio(
+            series, start=lo, end=hi, period=args.period, weights=args.weights, span_from=spans(lo)
+        )
+
+    reading = read(start, end)
+    held = {k: [iv for s, iv in rows if s and start <= s[:10] <= end] for k, rows in intervals.items()}
     account = getattr(args, "account", None)
+    extra = {}
+    how = getattr(args, "compare", None)
+    if how:
+        windows = [headline(reading, "window")]
+        for w in compare_windows(start, end, floor=floor, how=how, period=args.period):
+            windows.append(w if w["start"] is None else headline(read(w["start"], w["end"]), w["kind"]))
+        extra["compare"] = {"how": how, "windows": windows}
     return {
         "ok": True,
         **reading,
-        "open_risk": _openrisk.open_risk(intervals, account=account),
+        "floor": floor,
+        **extra,
+        "open_risk": _openrisk.open_risk(held, account=account),
         "sources": sources,
         "licensed": any(s["licensed"] for s in sources.values()),
         "failures": failures,
@@ -121,7 +162,10 @@ def main(argv: list[str] | None = None) -> int:
     rd = sub.add_parser("read")
     rd.add_argument("--manifest", required=True)
     rd.add_argument("--start", required=True)
+    rd.add_argument("--from", dest="window_from", default=None, help="the window's start: a date or 'shared'")
     rd.add_argument("--end", default=None, help="default: the latest close any arm made")
+    rd.add_argument("--last", type=int, default=None, help="only the window's last N periods")
+    rd.add_argument("--compare", choices=("halves", "before"), default=None)
     rd.add_argument("--period", choices=("day", "week"), default="day")
     rd.add_argument("--weights", choices=("equal_risk", "booked"), default="equal_risk")
     rd.add_argument(

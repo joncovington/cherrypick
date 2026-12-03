@@ -1175,11 +1175,24 @@ export function usePnlTrace(module: string, position: string, mode: TradingMode)
   });
 }
 
+/** The portfolio tab's window: a first session or `shared`, a last session, the last N periods, and
+ *  the other windows to read the same arms over. Each absent field is core's default. */
+export interface PortfolioWindow {
+  from?: string;
+  to?: string;
+  last?: number;
+  compare?: "halves" | "before";
+}
+
 /** The chosen arms held together (`GET /api/portfolio`), for the Compare page's portfolio tab. */
-export function usePortfolio(arms: string[], period: "day" | "week", weights: "equal_risk" | "booked", mode: TradingMode) {
+export function usePortfolio(arms: string[], period: "day" | "week", weights: "equal_risk" | "booked", mode: TradingMode, win: PortfolioWindow = {}) {
   const q = new URLSearchParams({ arms: arms.join(","), period, weights, mode });
+  if (win.from !== undefined) q.set("from", win.from);
+  if (win.to !== undefined) q.set("to", win.to);
+  if (win.last !== undefined) q.set("last", String(win.last));
+  if (win.compare !== undefined) q.set("compare", win.compare);
   return useQuery<PortfolioReading>({
-    queryKey: ["portfolio", arms.join(","), period, weights, mode],
+    queryKey: ["portfolio", arms.join(","), period, weights, mode, q.toString()],
     queryFn: () => getJson<PortfolioReading>(`/api/portfolio?${q.toString()}`),
     enabled: arms.length > 0,
     refetchInterval: 300_000,
