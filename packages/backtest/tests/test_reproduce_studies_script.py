@@ -512,8 +512,7 @@ def test_a_study_that_failed_is_never_saved_so_the_retry_runs_it_again(world, mo
     assert list(saved["done"]) == ["item91"], "the failure is not saved; the study after it is"
     _queue(world, "same", rid=2)  # back up: its process now finishes
     assert m.main(["run", "--studies", *studies]) == 0
-    # Item 91, a skip with no finished row, is checked again too: nothing says what it rests on.
-    assert calls == ["item90", "item91", "item92", "item90", "item91", "item92"]
+    assert calls == ["item90", "item91", "item92", "item90", "item92"]
     report = _report(world)
     assert list(report["studies"]) == studies, "in the order asked"
     assert report["studies"]["item90"]["status"] == "identical"
@@ -538,22 +537,35 @@ def _stopped_at_item91(world, monkeypatch) -> list[str]:
     return calls
 
 
-def test_a_merge_that_touched_nothing_a_study_reads_does_not_run_it_again(world, monkeypatch):
+def test_a_merge_that_touched_no_code_does_not_run_a_finished_study_again(world, monkeypatch):
     calls = _stopped_at_item91(world, monkeypatch)
-    # A merge was pulled before the retry: a new commit, and a file item 90 does not read.
+    # A merge was pulled before the retry: a new commit, and only docs and tests changed.
     monkeypatch.setattr(m, "_head", lambda: "beef00")
-    (world["repo"] / "packages/backtest/scripts/other_item91.py").write_text("x = 1\n", encoding="utf-8")
+    for rel in ("docs/guide.md", "packages/backtest/tests/test_x.py", "packages/backtest/scripts/notes.md"):
+        (world["repo"] / rel).parent.mkdir(parents=True, exist_ok=True)
+        (world["repo"] / rel).write_text("new\n", encoding="utf-8")
     assert m.main(["run", "--studies", "item90", "item91"]) == 0
     assert calls == ["item90", "item91", "item91"], "item 90's code is unchanged, so it carries on"
-    report = _report(world)
-    assert report["studies"]["item90"]["commit"] == "c0ffee", "and says the commit it ran at"
-    assert list(report["studies"]["item90"]["code"]) == ["packages/backtest/scripts/fake_item90.py"]
+    assert _report(world)["studies"]["item90"]["commit"] == "c0ffee", "and says the commit it ran at"
 
 
-def test_a_merge_that_changed_a_file_a_study_reads_runs_it_again(world, monkeypatch):
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "packages/backtest/scripts/fake_item90.py",  # the study's own script
+        "packages/core/cherrypick/core/bs.py",  # a module some module it imports imports
+        "packages/meic/src/cherrypick/meic/replay.py",  # a replay a runner starts by subprocess
+        "packages/backtest/src/cherrypick/backtest/store_contract.json",
+        "scripts/helper.py",
+    ],
+)
+def test_a_merge_that_touched_any_code_runs_a_finished_study_again(world, monkeypatch, rel):
     calls = _stopped_at_item91(world, monkeypatch)
-    script = world["repo"] / "packages/backtest/scripts/fake_item90.py"
-    script.write_text(script.read_text(encoding="utf-8") + "# changed\n", encoding="utf-8")
+    path = world["repo"] / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        (path.read_text(encoding="utf-8") if path.exists() else "") + "# changed\n", encoding="utf-8"
+    )
     assert m.main(["run", "--studies", "item90", "item91"]) == 0
     assert calls == ["item90", "item91", "item90", "item91"], "item 90 ran on other code"
 
@@ -568,34 +580,45 @@ def test_an_entry_with_no_record_of_its_code_runs_again(world, monkeypatch):
     assert calls == ["item90", "item91", "item90", "item91"]
 
 
-def test_a_study_with_an_old_copy_in_temp_is_skipped_until_a_person_reads_it(world):
-    (world["temp"] / "reproduce-item90-abc123" / "before").mkdir(parents=True)
-    (world["temp"] / "reproduce-item900-xyz").mkdir()  # another study's copy
+def _old_copy(world, name="reproduce-item90-abc12345", same=True) -> Path:
+    """A copy the older script left in temp: of the folder as it is, or of a recorded result it lost."""
+    copy = world["temp"] / name
+    shutil.copytree(world["folder"], copy / "before")
+    if not same:
+        (copy / "before" / "results.json").write_text('{"the": "recorded one"}', encoding="utf-8")
+    return copy
+
+
+def test_an_old_copy_in_temp_that_differs_holds_the_study_for_a_person(world):
+    copy = _old_copy(world, same=False)
     _queue(world, "same")
-    out = m.reproduce("item90", db=world["db"], out_root=world["out"])
-    assert out["status"] == "skipped" and "reproduce-item90-abc123" in out["why"]
-    assert m.legacy_copies("item9") == []
+    before = _snapshot(world["folder"])
+    assert m.main(["run", "--studies", "item90"]) == 1, "the queue row says so"
+    out = _report(world)["studies"]["item90"]
+    assert out["status"] == "held" and str(copy) in out["why"]
+    assert _snapshot(world["folder"]) == before and copy.is_dir(), "nothing is run, moved or deleted"
+    assert list(json.loads(m.progress_path(["item90"]).read_text(encoding="utf-8"))["done"]) == []
+    # Once a person has read it and deleted the copy, the retry runs the study.
+    shutil.rmtree(copy)
+    assert m.main(["run", "--studies", "item90"]) == 0
+    assert _report(world)["studies"]["item90"]["status"] == "identical"
 
 
-def test_a_studys_code_is_what_its_scripts_rest_on(world):
+def test_an_old_copy_in_temp_the_same_as_the_folder_is_left_alone_and_the_study_runs(world):
+    copy = _old_copy(world)
     _queue(world, "same")
-    code = m.code_hashes("item90")
-    assert list(code) == ["packages/backtest/scripts/fake_item90.py"] and all(code.values())
-    assert m.code_hashes("item91") == {}, "no finished row: it cannot be told"
-    assert not m._unchanged({}) and not m._unchanged(None)
+    assert m.main(["run", "--studies", "item90"]) == 0
+    assert _report(world)["studies"]["item90"]["status"] == "identical"
+    assert copy.is_dir(), "an older run still going may be about to put it back"
 
 
-def test_without_the_orchestrator_a_studys_code_is_its_scripts(world, monkeypatch):
-    # The package's own CI job does not install the orchestrator, where `dependencies` lives.
-    monkeypatch.setitem(sys.modules, "cherrypick.orchestrator.studyversion", None)
-    parent = sys.modules.get("cherrypick.orchestrator")
-    if parent is not None and hasattr(parent, "studyversion"):  # imported already by another test
-        monkeypatch.delattr(parent, "studyversion")
-    with pytest.raises(ImportError):
-        from cherrypick.orchestrator import studyversion  # noqa: F401
-    _queue(world, "same")
-    code = m.code_hashes("item90")
-    assert list(code) == ["packages/backtest/scripts/fake_item90.py"] and m._unchanged(code)
+def test_an_old_copy_is_matched_by_its_whole_name_only(world):
+    _old_copy(world, "reproduce-item9-foo-abc12345")  # study item9-foo's copy
+    _old_copy(world, "reproduce-item9-abcdefgh")
+    (world["temp"] / "reproduce-item9-x").mkdir()  # not a name mkdtemp makes
+    assert [p.name for p in m.legacy_copies("item9")] == ["reproduce-item9-abcdefgh"]
+    assert [p.name for p in m.legacy_copies("item9-foo")] == ["reproduce-item9-foo-abc12345"]
+    assert m.legacy_copies("item[9]") == []
 
 
 def test_a_report_with_a_failed_study_keeps_the_progress_for_the_retry(world, monkeypatch):
@@ -609,8 +632,7 @@ def test_a_report_with_a_failed_study_keeps_the_progress_for_the_retry(world, mo
     real = m.reproduce
     monkeypatch.setattr(m, "reproduce", lambda study, **kw: calls.append(study) or real(study, **kw))
     assert m.main(["run", "--studies", *studies]) == 0
-    # Item 91 has no finished row, so what it rests on cannot be told: a skip is checked again.
-    assert calls == ["item90", "item91"], "the failed study runs again"
+    assert calls == ["item90"], "only the failed study runs again"
     assert not m.progress_path(studies).exists(), "and with none failed the progress goes"
 
 

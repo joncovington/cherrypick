@@ -64,10 +64,11 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   **It can be stopped anywhere.** The recorded folder waits under `results/research/reproduce/aside/`
   while its study re-runs, and the next run puts back any copy a stopped one left before it runs
   anything; each study's entry is saved as it finishes, so a retry over the same studies from the same
-  checkout carries on from the study it was in, and runs a finished one again only when a file its
-  scripts rest on has changed since. One run at a time (`state/reproduce.lock`): a second is
+  checkout carries on from the study it was in, and runs the finished ones again only after a merge
+  that touched code (`code_fingerprint`). One run at a time (`state/reproduce.lock`): a second is
   refused. A study killed partway, or one that failed, re-runs from its start. A copy the older
-  script left in the temp folder skips its study, naming the copy, until a person reads it.
+  script left in the temp folder that differs from its folder holds that study (`held`, exit 1)
+  until a person compares the two and deletes it.
 - **A study reports only what its verdict read.** Every figure a result file carries beside the
   kit's block (a breakdown by year or band, other fills, neighbours, a placebo, worst trades, a
   planned MDE, a trade dump) is computed from the rows `study.reported.only_read` keeps for that arm,

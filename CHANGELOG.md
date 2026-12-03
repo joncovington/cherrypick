@@ -33,12 +33,14 @@ beyond the latest release.
   left the re-run's files in place, and the next run copied them as the recorded result, so it could
   read a changed study as `identical` and re-stamp it. The copy now waits under the results folder,
   whole or not at all, and every run first puts back any copy a stopped one left. Each study's entry
-  is saved as it finishes, with a hash of every file its scripts rest on, so a research-queue retry
-  carries on from the study it was in instead of starting over, and runs a finished study again only
-  when a merge since changed one of its files; the report says how many starts it took. A study that
-  failed is never saved, so it runs again on the retry, since a shutdown can stop the study before
-  the step. One run at a time. A copy left in the temp folder by the older script is never put back
-  on its own: that study is skipped, naming the copy, until a person compares the two and deletes it.
+  is saved as it finishes, with one hash of the code it ran on (every Python and JSON file of the
+  packages' source and the scripts), so a research-queue retry carries on from the study it was in
+  instead of starting over, even after a merge of docs, tests or the console; a merge that touched
+  code runs the finished studies again. The report says how many starts it took. A study that failed
+  is never saved, so it runs again on the retry, since a shutdown can stop the study before the step.
+  One run at a time. A copy the older script left in the temp folder is never put back on its own:
+  one that differs from its folder holds that study (`held`, naming the copy, and the run exits 1)
+  until a person compares the two and deletes it; one identical to its folder is left alone.
 
 ## v0.16.0 — 2026-12-02 — excursions and the day in words
 Every module's performance tab now reads its MAE/MFE from one pricer in core, MEIC included: its
