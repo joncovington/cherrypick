@@ -261,7 +261,7 @@ export function EarningsEdgeSection({ era }: { era: string | null }) {
 export function EarningsPerformance({ era }: { era: string | null }) {
   const [params] = useSearchParams();
   const armParam = params.get("arm");
-  if (armParam !== null) {
+  if (armParam !== null && armParam !== "") {
     const rest = new URLSearchParams(params);
     rest.delete("arm");
     const search = rest.toString();
