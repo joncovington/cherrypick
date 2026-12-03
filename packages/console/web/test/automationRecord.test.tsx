@@ -150,6 +150,16 @@ describe("one automation's page", () => {
     expect(record).toContain("-$42.50");
   });
 
+  it("says where it stands with no drawdown card while the automation has no session", () => {
+    const c = client();
+    c.setQueryData(["performance", "automations", "current", "paper"], {
+      groups: [{ tag: "iron-condor-1345", reading: {}, sessionNets: [], tradeNets: [], standing: { kind: "retired", since: "2026-11-21" } }],
+    } as unknown as ModulePerformanceResult);
+    const out = html(<AutomationRecordPage name="iron-condor-1345" />, c);
+    expect(out).toContain("retired 2026-11-21");
+    expect(out).not.toContain("drawdown by session");
+  });
+
   it("draws no drawdown card and no standing before the performance read has the automation", () => {
     const out = html(<AutomationRecordPage name="iron-condor-1345" />, client());
     expect(out).not.toContain("drawdown by session");

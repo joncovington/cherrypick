@@ -149,7 +149,7 @@ const DRAWDOWN_HELP: CardHelpContent = {
         Each session, how far the automation's running net sat below the highest it had reached, over the suite's current measurement
         era, from the same read as the performance tab. Current is the last session's; max the deepest; typical the median
         depth of every fall, the open one included; days to a new high the mean over the falls that recovered. The drawdown tile above
-        is by trade, so the two can differ.
+        is the automation's own line, read by trade and over its own window, so the two can differ.
       </p>
     </HelpSection>
   ),
