@@ -1,4 +1,4 @@
-"""Enrolment: a start date paper keeps to (a group's boundary for its members), each block labelled for
+"""Enrollment: a start date paper keeps to (a group's boundary for its members), each block labelled for
 what a backtest judged of it, and a forward-check rule declared with the automation in the shape the
 orchestrator's forward-checks reads."""
 
@@ -9,7 +9,7 @@ from datetime import date
 
 import pytest
 
-from cherrypick.automations import arms, db, enrolment, paper_loop, stream_request
+from cherrypick.automations import arms, db, enrollment, paper_loop, stream_request
 from cherrypick.automations import config as config_mod
 
 A = arms.load_arms()
@@ -26,11 +26,11 @@ def own(**changes):
 
 def test_the_shipped_eight_are_labelled_backtested_block_by_block():
     for name, arm in A.items():
-        lab = enrolment.labels(arm)
-        assert set(lab) == set(enrolment.BLOCKS)
+        lab = enrollment.labels(arm)
+        assert set(lab) == set(enrollment.BLOCKS)
         assert all(r["state"] == "backtested" and r["item"] == 75 for r in lab.values()), name
     assert (
-        enrolment.summary(A["long-put-1030"])
+        enrollment.summary(A["long-put-1030"])
         == "structure, entry, gates, exit, size backtested (item 75, passed)"
     )
 
@@ -38,26 +38,26 @@ def test_the_shipped_eight_are_labelled_backtested_block_by_block():
 def test_a_changed_block_loses_its_label_and_a_new_automation_has_none():
     arm = copy.deepcopy(A["iron-condor-1345"])
     arm["exit"] = {**arm["exit"], "close_at_dte": 1}
-    lab = enrolment.labels(arm)
+    lab = enrollment.labels(arm)
     assert lab["exit"]["state"] == "changed" and lab["entry"]["state"] == "backtested"
-    assert enrolment.summary(arm) == (
+    assert enrollment.summary(arm) == (
         "structure, entry, gates, size backtested (item 75, passed); exit changed since its backtest"
     )
     fresh = own()
-    assert {r["state"] for r in enrolment.labels(fresh).values()} == {"not_backtested"}
-    assert enrolment.summary(fresh) == "structure, entry, gates, exit, size not backtested"
+    assert {r["state"] for r in enrollment.labels(fresh).values()} == {"not_backtested"}
+    assert enrollment.summary(fresh) == "structure, entry, gates, exit, size not backtested"
     # A register label without block hashes vouches for no block.
     labelled = own(register={"item": 90, "verdict": "passed"})
-    assert {r["state"] for r in enrolment.labels(labelled).values()} == {"not_backtested"}
+    assert {r["state"] for r in enrollment.labels(labelled).values()} == {"not_backtested"}
 
 
 def test_a_block_hash_reads_only_that_blocks_keys():
     a = copy.deepcopy(A["iron-fly-1000"])
-    before = enrolment.block_hashes(a)
+    before = enrollment.block_hashes(a)
     a["note"], a["enabled"] = "changed note", False
-    assert enrolment.block_hashes(a) == before
+    assert enrollment.block_hashes(a) == before
     a["limits"] = {**a["limits"], "max_open": 2}
-    after = enrolment.block_hashes(a)
+    after = enrollment.block_hashes(a)
     assert [b for b in before if before[b] != after[b]] == ["size"]
 
 
@@ -68,7 +68,7 @@ def test_paper_enters_only_from_the_start():
     )
     assert "mine" not in stream_request.active_arms(loaded, mon)
     assert "mine" in stream_request.active_arms(loaded, date(2026, 11, 18))
-    assert enrolment.joins({"name": "x"}, mon)
+    assert enrollment.joins({"name": "x"}, mon)
 
 
 def test_a_group_member_joins_at_the_groups_boundary():
@@ -103,14 +103,14 @@ def test_a_group_member_joins_at_the_groups_boundary():
         ({"register": {"item": 9, "verdict": "passed", "blocks": {"exit": "abc"}}}, "12-digit"),
     ],
 )
-def test_a_malformed_enrolment_is_refused_with_its_path(changes, match):
+def test_a_malformed_enrollment_is_refused_with_its_path(changes, match):
     problems = arms.validate(own(**changes))
     assert any(match in p for p in problems), problems
 
 
 def test_the_forward_rule_becomes_a_register_shaped_row():
     loaded = config_mod.load_arms({"automations": {"mine": own(start="2026-11-18", forward=FORWARD)}})
-    (row,) = enrolment.forward_rows(loaded)
+    (row,) = enrollment.forward_rows(loaded)
     assert row["id"] == "automation:mine"
     block = row["forward"]
     assert block == {

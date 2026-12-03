@@ -28,7 +28,7 @@ from datetime import date
 
 from . import arms as arms_mod
 from . import config as config_mod
-from . import enrolment
+from . import enrollment
 
 #: A new automation's name: lower case, digits and hyphens, as the shipped ones are.
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{1,47}$")
@@ -60,7 +60,7 @@ def _with(config: dict, overrides: dict) -> dict:
 
 def draft(config: dict, name: str, automation: dict, today: date) -> dict:
     """`{"ok", "name", "problems", "entry", "view", "new"}` for `automation` saved as `name`.
-    `problems` empty means the entry can be written; `view` is its Builder row (`enrolment.builder_view`)."""
+    `problems` empty means the entry can be written; `view` is its Builder row (`enrollment.builder_view`)."""
     if not isinstance(name, str) or not NAME.match(name):
         return {
             "ok": True,
@@ -91,7 +91,7 @@ def draft(config: dict, name: str, automation: dict, today: date) -> dict:
         "name": name,
         "problems": [],
         "entry": entry,
-        "view": enrolment.builder_view(arms[name], suggestion),
+        "view": enrollment.builder_view(arms[name], suggestion),
         "new": current is None,
     }
 
@@ -153,6 +153,6 @@ def leg_conversion(config: dict) -> dict:
         f"{n}: converting would change how it loads"
         for n in sorted(was)
         if was[n]["legs"] != now[n]["legs"]
-        or enrolment.block_hashes(was[n]) != enrolment.block_hashes(now[n])
+        or enrollment.block_hashes(was[n]) != enrollment.block_hashes(now[n])
     ]
     return {"ok": True, "convert": convert, "problems": problems}

@@ -499,7 +499,7 @@ def structure_width(pos: Position, chain: Chain) -> float | None:
 def _event_ahead(rule: dict, pos: Position, snap: Snapshot) -> tuple[str, bool] | None:
     """The first listed event the position must be out before, as (label, now): the next session's,
     closed at the rule's time, or today's when the position was carried into it from an earlier one (a
-    close the session before was missed: a gap in the data, a late enrolment), closed at once. Unknown
+    close the session before was missed: a gap in the data, a late enrollment), closed at once. Unknown
     calendar days hold, as an entry's event check passes them."""
     if not snap.events:
         return None

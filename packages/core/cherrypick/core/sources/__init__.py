@@ -104,12 +104,12 @@ class Source:
     #: (first, last): the calendar days out over which a chain store holds every listed expiry,
     #: whatever the weekday, so a rule landing only inside it is covered whichever day it lands on.
     #: None: only the classes in `expiries` (the full set's middle stores hold the standard weeklies
-    #: and monthlies). Read by the automations' backtest suggestion (`enrolment`).
+    #: and monthlies). Read by the automations' backtest suggestion (`enrollment`).
     every_expiry: tuple[int, int] | None = None
     #: (class, last): how many calendar days out a chain store holds an expiry class it lists, where it
     #: holds it only so far (the full set's middle stores: monthlies to 90, weeklies to 45); empty, no
     #: bound. `every_expiry` is the other half: the days a store holds every listed expiry, whatever
-    #: its class. Read by the automations' backtest suggestion (`enrolment`).
+    #: its class. Read by the automations' backtest suggestion (`enrollment`).
     reach: tuple[tuple[str, int], ...] = ()
     note: str = ""
 

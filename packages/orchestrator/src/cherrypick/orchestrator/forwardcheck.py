@@ -39,7 +39,7 @@ The state, from z = (paper mean - reference mean) / (reference sd / sqrt(paper n
 
 A kill is a recommendation to the user, never a config change. Deterministic; reads only.
 
-**Enrolled rows.** A module that takes a strategy to paper can declare its forward check at enrolment
+**Enrolled rows.** A module that takes a strategy to paper can declare its forward check at enrollment
 instead of in the register (`ENROLLING`; the automations' `forward` key). Its paper `--status` lists
 them as `forward`: `[{"id", "study", "forward": block}]`. `enrolled` takes them, each only for the
 module that published it, and `run` reads them beside the register's, so paper results become
@@ -60,7 +60,7 @@ MEASURES = ("cycle_mean", "session_sum")
 NEEDED = ("module", "schema", "arm", "measure", "field", "since", "min_obs", "reference", "kill_z", "drift_z")
 COLLECTING, KILL, DRIFT, CONFIRM = "collecting", "kill", "drift", "confirm"
 INVALID = "invalid"
-#: Modules whose paper status may enrol forward checks of their own.
+#: Modules whose paper status may enroll forward checks of their own.
 ENROLLING = ("automations",)
 
 

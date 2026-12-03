@@ -35,7 +35,7 @@ from pathlib import Path
 
 from cherrypick.automations import arms as ens_arms
 from cherrypick.automations import config as ens_config
-from cherrypick.automations import driver, engine, enrolment, events, history
+from cherrypick.automations import driver, engine, enrollment, events, history
 from cherrypick.core import chaindelta, home, jsonio, progress, volindex
 from cherrypick.core import sources as src
 from cherrypick.core.clock import ET
@@ -131,8 +131,8 @@ def choose_eod_source(
 def intraday(arms: dict[str, dict]) -> bool:
     """An arm enters inside the session on a later expiry, or holds a leg on one: its chains are read
     through the session from the full set's intraday chain stores, with the same-day store beside them
-    (`enrolment.needs` asks for each at their cadence)."""
-    return any(enrolment.run_chain(a)["cadence"] == enrolment.INTRADAY_CADENCE for a in arms.values())
+    (`enrollment.needs` asks for each at their cadence)."""
+    return any(enrollment.run_chain(a)["cadence"] == enrollment.INTRADAY_CADENCE for a in arms.values())
 
 
 def choose_intraday_source(
@@ -143,14 +143,14 @@ def choose_intraday_source(
     intraday store the set holds for the symbol; this names the one coverage found."""
     if named:
         s = src.by_name(named)
-        if not s.probe.where.endswith(enrolment.INTRADAY_STORES):
+        if not s.probe.where.endswith(enrollment.INTRADAY_STORES):
             raise Refused(f"{named} is not one of the full set's intraday chain stores")
         if s.licensed and not licensed_ok:
             raise Refused(f"{named} is the vendor's and the licence does not allow new work")
         return s
-    cov = src.coverage(inv, "chain", symbol, start, end, cadence=enrolment.INTRADAY_CADENCE,
+    cov = src.coverage(inv, "chain", symbol, start, end, cadence=enrollment.INTRADAY_CADENCE,
                        licensed=licensed_ok, min_density=min_density,
-                       only=lambda s: s.probe.where.endswith(enrolment.INTRADAY_STORES))  # fmt: skip
+                       only=lambda s: s.probe.where.endswith(enrollment.INTRADAY_STORES))  # fmt: skip
     if cov["best"]:
         return src.by_name(cov["best"])
     why = "; ".join(f"{x['source']}: {x['why']}" for x in cov["sources"]) or "the full set holds none for it"

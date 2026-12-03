@@ -13,7 +13,7 @@ import pytest
 from cherrypick.core import calendar as cal
 from cherrypick.core import sources as src
 
-from cherrypick.automations import arms, enrolment
+from cherrypick.automations import arms, enrollment
 from cherrypick.automations.licence import allows_new_work as real_allows_new_work
 
 A = arms.load_arms()
@@ -46,18 +46,18 @@ def fresh(name="mine", **changes):
 
 
 def test_a_wholly_backtested_automation_is_told_nothing():
-    assert enrolment.suggestion(A["iron-condor-1345"], {}, TODAY, fake_coverage(set())) is None
+    assert enrollment.suggestion(A["iron-condor-1345"], {}, TODAY, fake_coverage(set())) is None
 
 
 def test_an_automation_not_backtested_is_told_what_it_reads_and_whether_it_is_covered():
     cov = fake_coverage({"chain", "greeks", "spot"})
-    s = enrolment.suggestion(fresh(), {}, TODAY, cov)
-    assert s["blocks"] == list(enrolment.BLOCKS) and s["possible"] is True
+    s = enrollment.suggestion(fresh(), {}, TODAY, cov)
+    assert s["blocks"] == list(enrollment.BLOCKS) and s["possible"] is True
     assert s["window"] == ["2025-11-13", "2026-11-13"]  # up to Friday, the last finished session
     assert all(c["licensed"] is False and c["symbol"] == "SPX" for c in cov.calls)
     assert {r["field"] for r in s["needs"]} >= {"chain"}
     assert all(r["covered"] and r["source"] == f"src-{r['field']}" for r in s["needs"])
-    short = enrolment.suggestion(fresh(), {}, TODAY, fake_coverage(set()))
+    short = enrollment.suggestion(fresh(), {}, TODAY, fake_coverage(set()))
     assert short["possible"] is False and not any(r["covered"] for r in short["needs"])
     assert short["needs"][0]["nearest"] == {
         "source": "part-chain",
@@ -70,16 +70,16 @@ def test_an_automation_not_backtested_is_told_what_it_reads_and_whether_it_is_co
 def test_a_changed_block_alone_asks_for_a_backtest():
     arm = copy.deepcopy(A["iron-condor-1345"])
     arm["exit"] = {**arm["exit"], "close_at_dte": 1}
-    s = enrolment.suggestion(arm, {}, TODAY, fake_coverage({"chain", "greeks"}))
+    s = enrollment.suggestion(arm, {}, TODAY, fake_coverage({"chain", "greeks"}))
     assert s["blocks"] == ["exit"]
 
 
 def test_the_needs_follow_the_blocks():
     zero = fresh(expiry={"kind": "dte", "days": 0})
-    assert enrolment.needs(zero)[0] == {"field": "chain", "expiry": "0dte", "cadence": "1m"}
-    assert enrolment.needs(fresh(expiry={"kind": "dte", "days": 1}))[0]["expiry"] == "1dte"
+    assert enrollment.needs(zero)[0] == {"field": "chain", "expiry": "0dte", "cadence": "1m"}
+    assert enrollment.needs(fresh(expiry={"kind": "dte", "days": 1}))[0]["expiry"] == "1dte"
     month = fresh(expiry={"kind": "between", "min": 30, "max": 60})
-    assert enrolment.needs(month)[0]["expiry"] == "all"
+    assert enrollment.needs(month)[0]["expiry"] == "all"
     # daily when the window holds the end-of-day chains' 15:59 tick, by the engine's own window test
     for at, window, cadence in (
         ("15:55", 5, "1d"),
@@ -88,22 +88,22 @@ def test_the_needs_follow_the_blocks():
         ("16:00", 5, "1m"),
     ):
         close = fresh(entry={"kind": "time", "at": at, "window": window})
-        assert enrolment.needs(close)[0]["cadence"] == cadence, at
+        assert enrollment.needs(close)[0]["cadence"] == cadence, at
     by_delta = fresh(
         legs=[{"name": "p", "right": "P", "side": -1, "strike": {"rule": "delta", "delta": -0.3}}]
     )
-    assert "greeks" in {n["field"] for n in enrolment.needs(by_delta)}
+    assert "greeks" in {n["field"] for n in enrollment.needs(by_delta)}
     by_price = fresh(
         legs=[{"name": "p", "right": "P", "side": -1, "strike": {"rule": "prev_close", "points": 0}}]
     )
-    assert "greeks" not in {n["field"] for n in enrolment.needs(by_price)}
+    assert "greeks" not in {n["field"] for n in enrollment.needs(by_price)}
     orb = fresh(entry={"kind": "orb", "minutes": 30, "direction": "above", "latest": "13:00"})
-    assert {"field": "spot", "cadence": "1m"} in enrolment.needs(orb)
+    assert {"field": "spot", "cadence": "1m"} in enrollment.needs(orb)
 
 
 def test_every_need_must_be_covered_for_the_backtest_to_be_possible():
     arm = fresh(legs=[{"name": "p", "right": "P", "side": -1, "strike": {"rule": "delta", "delta": -0.3}}])
-    s = enrolment.suggestion(arm, {}, TODAY, fake_coverage({"chain"}))  # the greeks are not covered
+    s = enrollment.suggestion(arm, {}, TODAY, fake_coverage({"chain"}))  # the greeks are not covered
     assert [r["covered"] for r in s["needs"]] == [True, False] and s["possible"] is False
 
 
@@ -142,21 +142,21 @@ def vendor_only_coverage():
 
 def test_a_licensed_store_is_never_asked_unless_the_licence_allows_new_work():
     cov = vendor_only_coverage()
-    s = enrolment.suggestion(fresh(), {}, TODAY, cov)
+    s = enrollment.suggestion(fresh(), {}, TODAY, cov)
     assert s["possible"] is False and s["licensed"] is False
     assert cov.calls and not any(cov.calls)  # only our own stores were asked
     assert all(r["licensed"] is False for r in s["needs"])
 
 
 def test_where_our_stores_fall_short_a_licensed_store_covers_and_says_so():
-    s = enrolment.suggestion(fresh(), {}, TODAY, vendor_only_coverage(), licensed_ok=True)
+    s = enrollment.suggestion(fresh(), {}, TODAY, vendor_only_coverage(), licensed_ok=True)
     assert s["possible"] is True and s["licensed"] is True
     assert all(r["licensed"] and r["source"] == f"vendor-{r['field']}" for r in s["needs"])
 
 
 def test_our_own_store_is_preferred_and_the_vendor_not_asked_when_it_covers():
     cov = fake_coverage({"chain", "greeks", "spot"})
-    s = enrolment.suggestion(fresh(), {}, TODAY, cov, licensed_ok=True)
+    s = enrollment.suggestion(fresh(), {}, TODAY, cov, licensed_ok=True)
     assert s["possible"] is True and s["licensed"] is False
     # The last year's needs ask our own stores only; the windows list asks the vendor's spans (the
     # inventory cache, no vendor call) to offer a longer history where it reaches further back.
@@ -219,9 +219,9 @@ def _sources(**by):
 def test_a_monthly_rule_asks_for_monthlies_and_the_run_ends_where_the_store_does():
     arm = fresh(expiry={"kind": "between", "min": 45, "max": 60, "monthly": True},
                 entry={"kind": "time", "at": "15:55", "window": 5})  # fmt: skip
-    assert enrolment.needs(arm)[0] == {"field": "chain", "expiry": "monthly", "cadence": "1d"}
+    assert enrollment.needs(arm)[0] == {"field": "chain", "expiry": "monthly", "cadence": "1d"}
     dolt = {"source": "dolt-chains", "first": "2019-02-09", "through": "2026-11-12"}  # a session behind
-    s = enrolment.suggestion(arm, {}, TODAY, _sources(monthly=dolt))
+    s = enrollment.suggestion(arm, {}, TODAY, _sources(monthly=dolt))
     assert s["possible"] and s["window"][1] == "2026-11-12"
     assert {n["through"] for n in s["needs"]} == {"2026-11-12"}
 
@@ -231,12 +231,12 @@ def test_a_need_no_store_holds_says_so_and_names_monthlies_when_they_would_cover
         expiry={"kind": "between", "min": 45, "max": 60}, entry={"kind": "time", "at": "15:55", "window": 5}
     )
     dolt = {"source": "dolt-chains", "first": "2019-02-09", "through": "2026-11-13"}
-    s = enrolment.suggestion(arm, {}, TODAY, _sources(monthly=dolt))
+    s = enrollment.suggestion(arm, {}, TODAY, _sources(monthly=dolt))
     chain = s["needs"][0]
     assert not s["possible"] and chain["expiry"] == "all"
     assert chain["why"] == "none of our stores holds all expiries at 1d"
     assert chain["monthly"] == {"source": "dolt-chains", "first": "2019-02-09", "through": "2026-11-13"}
-    assert "monthly" not in enrolment.suggestion(arm, {}, TODAY, _sources())["needs"][0]
+    assert "monthly" not in enrollment.suggestion(arm, {}, TODAY, _sources())["needs"][0]
 
 
 def test_the_driver_replays_a_chain_only_from_a_store_it_can_read():
@@ -245,17 +245,19 @@ def test_the_driver_replays_a_chain_only_from_a_store_it_can_read():
     store, and never an intraday store for a close entry."""
     by = src.by_name
     zero = {"field": "chain", "expiry": "0dte", "cadence": "1m"}
-    assert enrolment.replays(zero, by("recorded-0dte")) and enrolment.replays(zero, by("vendor-0dte-spx-60s"))
+    assert enrollment.replays(zero, by("recorded-0dte")) and enrollment.replays(
+        zero, by("vendor-0dte-spx-60s")
+    )
     daily = {"field": "chain", "expiry": "monthly", "cadence": "1d"}
-    assert enrolment.replays(daily, by("dolt-chains")) and enrolment.replays(daily, by("vendor-eod-chains"))
-    assert not enrolment.replays(daily, by("vendor-mid-spy"))
-    intraday = {"field": "chain", "expiry": "1dte", "cadence": enrolment.INTRADAY_CADENCE}
-    assert enrolment.replays(intraday, by("vendor-near-spy")) and enrolment.replays(
+    assert enrollment.replays(daily, by("dolt-chains")) and enrollment.replays(daily, by("vendor-eod-chains"))
+    assert not enrollment.replays(daily, by("vendor-mid-spy"))
+    intraday = {"field": "chain", "expiry": "1dte", "cadence": enrollment.INTRADAY_CADENCE}
+    assert enrollment.replays(intraday, by("vendor-near-spy")) and enrollment.replays(
         intraday, by("vendor-mid-spy")
     )
-    assert not enrolment.replays(intraday, by("vendor-intraday-chains"))
-    assert not enrolment.replays(intraday, by("dolt-chains"))
-    assert enrolment.replays({"field": "spot", "cadence": "1m"}, by("spot-trail"))
+    assert not enrollment.replays(intraday, by("vendor-intraday-chains"))
+    assert not enrollment.replays(intraday, by("dolt-chains"))
+    assert enrollment.replays({"field": "spot", "cadence": "1m"}, by("spot-trail"))
 
 
 def _span(first, last, sessions):
@@ -269,13 +271,13 @@ def test_a_store_the_driver_cannot_read_never_covers_a_need():
     inv = {"sources": {"vendor-mid-spy": _span("2020-01-02", "2026-11-13", days)}}
     arm = fresh(symbol="SPY", expiry={"kind": "between", "min": 45, "max": 60, "monthly": True},
                 entry={"kind": "time", "at": "15:55", "window": 5})  # fmt: skip
-    s = enrolment.suggestion(arm, inv, TODAY, src.coverage, licensed_ok=True)
+    s = enrollment.suggestion(arm, inv, TODAY, src.coverage, licensed_ok=True)
     chain = next(n for n in s["needs"] if n["field"] == "chain")
     assert chain["covered"] is False and chain["source"] is None
     inv["sources"]["vendor-eod-chains"] = {
         "symbols": {"SPY": {"first": "2020-01-02", "last": "2026-11-13", "sessions": days}}
     }
-    s = enrolment.suggestion(arm, inv, TODAY, src.coverage, licensed_ok=True)
+    s = enrollment.suggestion(arm, inv, TODAY, src.coverage, licensed_ok=True)
     assert next(n for n in s["needs"] if n["field"] == "chain")["source"] == "vendor-eod-chains"
 
 
@@ -284,14 +286,14 @@ def test_an_intraday_entry_on_a_later_expiry_reads_the_intraday_stores_or_says_n
         symbol="SPY", expiry={"kind": "dte", "days": 1}, entry={"kind": "time", "at": "10:30", "window": 5}
     )
     days = src.trading_days("2020-01-02", "2026-11-13")
-    assert enrolment.needs(arm)[0] == {"field": "chain", "expiry": "1dte", "cadence": "5m"}
+    assert enrollment.needs(arm)[0] == {"field": "chain", "expiry": "1dte", "cadence": "5m"}
     inv = {"sources": {"vendor-near-spy": _span("2020-01-02", "2026-11-13", days)}}
-    s = enrolment.suggestion(arm, inv, TODAY, src.coverage, licensed_ok=True)
+    s = enrollment.suggestion(arm, inv, TODAY, src.coverage, licensed_ok=True)
     chain = next(n for n in s["needs"] if n["field"] == "chain")
     assert s["possible"] is True and chain["source"] == "vendor-near-spy"
-    s = enrolment.suggestion(arm, {"sources": {}}, TODAY, src.coverage, licensed_ok=True)
+    s = enrollment.suggestion(arm, {"sources": {}}, TODAY, src.coverage, licensed_ok=True)
     chain = next(n for n in s["needs"] if n["field"] == "chain")
-    assert s["possible"] is False and chain["why"] == enrolment.NO_REPLAY
+    assert s["possible"] is False and chain["why"] == enrollment.NO_REPLAY
 
 
 def _held(**spans):
@@ -315,22 +317,22 @@ def test_the_windows_offer_the_last_year_and_everything_held_our_own_first():
         }
     )
     arm = fresh(**MONTHLY)
-    ws = enrolment.windows(arm, inv, TODAY, src.coverage)
+    ws = enrollment.windows(arm, inv, TODAY, src.coverage)
     assert [(w["source"], w["start"]) for w in ws] == [
         ("dolt-chains", "2025-11-13"),
         ("dolt-chains", "2019-02-11"),
     ]
     assert ws[1]["thin"] is True and ws[1]["density"] < src.DENSE and ws[0]["licensed"] is False
     assert ws[1]["holds"] == src.by_name("dolt-chains").holds
-    assert enrolment.suggestion(arm, inv, TODAY, src.coverage)["windows"] == ws
+    assert enrollment.suggestion(arm, inv, TODAY, src.coverage)["windows"] == ws
 
 
 def test_a_licensed_window_only_where_it_reaches_further_back_and_only_when_allowed():
     inv = _held(**{"dolt-chains": ("2019-02-11", "2026-11-13", 0.67),
                    "vendor-eod-chains": ("2016-01-04", "2026-11-13", 1.0)})  # fmt: skip
     arm = fresh(**MONTHLY)
-    assert all(not w["licensed"] for w in enrolment.windows(arm, inv, TODAY, src.coverage))
-    ws = enrolment.windows(arm, inv, TODAY, src.coverage, licensed_ok=True)
+    assert all(not w["licensed"] for w in enrollment.windows(arm, inv, TODAY, src.coverage))
+    ws = enrollment.windows(arm, inv, TODAY, src.coverage, licensed_ok=True)
     lic = [w for w in ws if w["licensed"]]
     assert [(w["source"], w["start"]) for w in lic] == [("vendor-eod-chains", "2016-01-04")]
 
@@ -342,7 +344,7 @@ def test_a_store_that_stopped_early_offers_its_span_and_a_sample_store_is_not_of
             "vendor-eod-chains": ("2016-01-04", "2026-11-13", 0.01),
         }
     )
-    ws = enrolment.windows(fresh(**MONTHLY), inv, TODAY, src.coverage, licensed_ok=True)
+    ws = enrollment.windows(fresh(**MONTHLY), inv, TODAY, src.coverage, licensed_ok=True)
     assert {w["end"] for w in ws} == {"2026-10-09"}
     assert all(w["source"] == "dolt-chains" for w in ws)
 
@@ -353,12 +355,12 @@ def test_an_underlying_added_to_the_full_set_is_covered_from_the_shared_store_by
     days = src.trading_days("2025-11-03", "2026-11-13")
     span = {"first": "2025-11-03", "last": "2026-11-13", "sessions": days}
     inv = {"sources": {"vendor-0dte-added-60s": {"symbols": {"ABC": span}, "store": span}}}
-    added = enrolment.suggestion(fresh(symbol="ABC"), inv, TODAY, src.coverage, licensed_ok=True)
+    added = enrollment.suggestion(fresh(symbol="ABC"), inv, TODAY, src.coverage, licensed_ok=True)
     chain = next(n for n in added["needs"] if n["field"] == "chain")
     assert added["possible"] and chain["source"] == "vendor-0dte-added-60s" and added["full_set"] is False
-    other = enrolment.suggestion(fresh(symbol="XYZ"), inv, TODAY, src.coverage, licensed_ok=True)
+    other = enrollment.suggestion(fresh(symbol="XYZ"), inv, TODAY, src.coverage, licensed_ok=True)
     assert not other["possible"] and other["full_set"] is False
-    assert enrolment.suggestion(fresh(symbol="SPY"), inv, TODAY, src.coverage)["full_set"] is True
+    assert enrollment.suggestion(fresh(symbol="SPY"), inv, TODAY, src.coverage)["full_set"] is True
 
 
 def _double_calendar(near_days: int, far_days: int, **changes):
@@ -393,13 +395,13 @@ def _full_set_spx(symbol="SPX"):
 
 
 def test_an_expiry_rule_spans_the_days_it_can_land_on_or_has_no_bound():
-    assert enrolment.span({"kind": "dte", "days": 2}) == (2, 2)
-    assert enrolment.span({"kind": "dte", "days": 5, "tolerance": 2}) == (3, 7)
-    assert enrolment.span({"kind": "calendar", "days": 7}) == (7, 7)
-    assert enrolment.span({"kind": "between", "min": 3, "max": 6}) == (3, 6)
+    assert enrollment.span({"kind": "dte", "days": 2}) == (2, 2)
+    assert enrollment.span({"kind": "dte", "days": 5, "tolerance": 2}) == (3, 7)
+    assert enrollment.span({"kind": "calendar", "days": 7}) == (7, 7)
+    assert enrollment.span({"kind": "between", "min": 3, "max": 6}) == (3, 6)
     for rule in ({"kind": "at_least", "days": 2}, {"kind": "after_near", "days": 5},
                  {"kind": "market_days", "days": 2}):  # fmt: skip
-        assert enrolment.span(rule) is None
+        assert enrollment.span(rule) is None
 
 
 def test_the_near_store_reach_is_the_full_sets_own():
@@ -411,35 +413,35 @@ def test_the_near_store_reach_is_the_full_sets_own():
             # A middle store claims every expiry exactly as far as the plan fetches every trading day.
             daily = fullset.mid_daily_days(s.symbols[0]) if s.symbols else 0
             assert s.every_expiry == ((fullset.MID_DAYS[0], daily) if daily else None), s.name
-    assert enrolment.every_expiry_days("SPX") == fullset.mid_daily_days("SPX")
-    assert enrolment.every_expiry_days("QQQ") == fullset.NEAR_DAYS
+    assert enrollment.every_expiry_days("SPX") == fullset.mid_daily_days("SPX")
+    assert enrollment.every_expiry_days("QQQ") == fullset.NEAR_DAYS
 
 
 def test_a_calendar_inside_the_near_stores_reach_is_covered_by_it_whatever_the_weekday():
     """A 2/7 calendar's expiries land on any weekday: the near store holds every listed expiry 1-7 days
     out, so it covers both; coverage is asked with no expiry class, since none names that."""
     arm = _double_calendar(2, 7)
-    chains = [n for n in enrolment.needs(arm) if n["field"] in ("chain", "greeks")]
+    chains = [n for n in enrollment.needs(arm) if n["field"] in ("chain", "greeks")]
     assert chains and all(n["expiry"] == "all" and n["within"] in (2, 7) for n in chains)
     assert {n["within"] for n in chains if n.get("far")} == {7}
-    s = enrolment.suggestion(arm, _full_set_spx(), TODAY, src.coverage, licensed_ok=True)
+    s = enrollment.suggestion(arm, _full_set_spx(), TODAY, src.coverage, licensed_ok=True)
     assert s["possible"] is True and s["licensed"] is True
     assert {n["source"] for n in s["needs"] if n["field"] in ("chain", "greeks")} == {"vendor-near-spx"}
     assert s["windows"] and {w["source"] for w in s["windows"]} == {"vendor-near-spx"}
-    assert not enrolment.replays(chains[0], src.by_name("vendor-mid-qqq"))  # claims no every-expiry range
+    assert not enrollment.replays(chains[0], src.by_name("vendor-mid-qqq"))  # claims no every-expiry range
 
 
 def test_a_rule_that_can_land_past_the_near_store_is_refused_and_says_why():
     """A 14/28 calendar's expiries land on the weekday it enters, which past seven days QQQ's middle
     store holds only on standard weeklies and monthlies: not covered, and the reason says so."""
     arm = _double_calendar(14, 28, symbol="QQQ", exit={"close_before_expiry_min": 85})
-    assert not any(n.get("within") for n in enrolment.needs(arm))
-    s = enrolment.suggestion(arm, _full_set_spx("QQQ"), TODAY, src.coverage, licensed_ok=True)
+    assert not any(n.get("within") for n in enrollment.needs(arm))
+    s = enrollment.suggestion(arm, _full_set_spx("QQQ"), TODAY, src.coverage, licensed_ok=True)
     chain = next(n for n in s["needs"] if n["field"] == "chain")
-    reason = enrolment.past_reach(enrolment.every_expiry_days("QQQ"))
+    reason = enrollment.past_reach(enrollment.every_expiry_days("QQQ"))
     assert s["possible"] is False and chain["why"] == reason and s["windows"] == []
     # A near rule inside the reach beside a far one outside it: the far need alone falls short.
-    mixed = enrolment.suggestion(_double_calendar(2, 14, symbol="QQQ"), _full_set_spx("QQQ"), TODAY,
+    mixed = enrollment.suggestion(_double_calendar(2, 14, symbol="QQQ"), _full_set_spx("QQQ"), TODAY,
                                  src.coverage, licensed_ok=True)  # fmt: skip
     short = [n for n in mixed["needs"] if not n["covered"]]
     assert mixed["possible"] is False and short and all(n.get("far") for n in short)
@@ -449,14 +451,14 @@ def test_a_rule_held_within_the_near_store_is_not_covered_by_the_middle_store_al
     days = src.trading_days("2020-01-02", "2026-11-13")
     span = {"first": "2020-01-02", "last": "2026-11-13", "sessions": days}
     inv = {"sources": {"vendor-mid-spx": {"symbols": {"SPX": span}, "store": span}}}
-    s = enrolment.suggestion(_double_calendar(2, 7), inv, TODAY, src.coverage, licensed_ok=True)
+    s = enrollment.suggestion(_double_calendar(2, 7), inv, TODAY, src.coverage, licensed_ok=True)
     assert s["possible"] is False
 
 
 def test_a_rule_held_within_the_near_store_is_offered_no_monthly_alternative():
     """Monthlies are no alternative to a rule that lands within a week, so none is named for it."""
     monthly = {"source": "vendor-mid-spx", "first": "2020-01-02", "through": "2026-11-13"}
-    s = enrolment.suggestion(_double_calendar(2, 7), {}, TODAY, _sources(monthly=monthly))
+    s = enrollment.suggestion(_double_calendar(2, 7), {}, TODAY, _sources(monthly=monthly))
     assert s["possible"] is False and not any("monthly" in n for n in s["needs"])
 
 
@@ -466,7 +468,7 @@ def test_a_licensed_store_that_stops_short_is_named_as_the_nearest_not_called_mi
     days = src.trading_days("2020-01-02", "2026-10-30")
     span = {"first": "2020-01-02", "last": "2026-10-30", "sessions": days}
     inv = {"sources": {"vendor-near-spx": {"symbols": {"SPX": span}, "store": span}}}
-    s = enrolment.suggestion(_double_calendar(2, 7), inv, TODAY, src.coverage, licensed_ok=True)
+    s = enrollment.suggestion(_double_calendar(2, 7), inv, TODAY, src.coverage, licensed_ok=True)
     chain = next(n for n in s["needs"] if n["field"] == "chain")
     assert s["possible"] is False and chain["licensed"] is False and "why" not in chain
     assert chain["nearest"]["source"] == "vendor-near-spx" and chain["nearest"]["last"] == "2026-10-30"
@@ -478,30 +480,30 @@ def test_a_rule_that_can_land_on_the_same_day_is_not_held_by_the_near_store():
     """The near store starts a day out: a rule that can land on the session's own expiry is not
     `within` it, however near its farthest landing is."""
     for rule in ({"kind": "dte", "days": 0, "tolerance": 2}, {"kind": "between", "min": 0, "max": 5}):
-        needs = enrolment.needs(_double_calendar(2, 7, expiry=rule))
+        needs = enrollment.needs(_double_calendar(2, 7, expiry=rule))
         assert not any(n.get("within") for n in needs if not n.get("far"))
         assert all(n.get("within") for n in needs if n.get("far"))  # the far 7-day leg still is
     for rule in ({"kind": "between", "min": 3}, {"kind": "dte"}, {"kind": "dte", "days": True},
                  {"kind": "dte", "days": 2, "tolerance": "1"}):  # fmt: skip
-        assert enrolment.span(rule) is None
+        assert enrollment.span(rule) is None
 
 
 def test_a_far_leg_inside_the_near_stores_reach_is_held_by_it_beside_a_same_day_near_leg():
     """A same-day near leg reads its chain at one minute; the far leg inside the session at five, and
     within seven days the near store holds it."""
     arm = _double_calendar(0, 5)
-    far = [n for n in enrolment.needs(arm) if n.get("far")]
+    far = [n for n in enrollment.needs(arm) if n.get("far")]
     assert far and all(n.get("within") == 5 for n in far)
-    near = next(n for n in enrolment.needs(arm) if n["field"] == "chain" and not n.get("far"))
+    near = next(n for n in enrollment.needs(arm) if n["field"] == "chain" and not n.get("far"))
     assert near["expiry"] == "0dte" and "within" not in near
 
 
 def test_the_past_seven_days_reason_is_only_for_a_symbol_the_intraday_stores_hold():
     """An underlying no intraday store holds is told none holds it, not to move its expiries."""
     arm = _double_calendar(14, 28, symbol="XYZ", exit={"close_before_expiry_min": 85})
-    s = enrolment.suggestion(arm, _full_set_spx(), TODAY, src.coverage, licensed_ok=True)
+    s = enrollment.suggestion(arm, _full_set_spx(), TODAY, src.coverage, licensed_ok=True)
     chain = next(n for n in s["needs"] if n["field"] == "chain")
-    assert s["possible"] is False and chain["why"] == enrolment.NO_REPLAY
+    assert s["possible"] is False and chain["why"] == enrollment.NO_REPLAY
 
 
 def test_the_reach_follows_what_the_registry_says_each_store_holds(monkeypatch):
@@ -509,8 +511,8 @@ def test_the_reach_follows_what_the_registry_says_each_store_holds(monkeypatch):
     out: the near store's 1-7 alone, a middle store's 8-28 beside it, but not one that leaves a gap."""
     import dataclasses
 
-    assert enrolment.every_expiry_days("SPX") == 28
-    assert enrolment.every_expiry_days("QQQ") == 7 and enrolment.every_expiry_days("ABC") == 7
+    assert enrollment.every_expiry_days("SPX") == 28
+    assert enrollment.every_expiry_days("QQQ") == 7 and enrollment.every_expiry_days("ABC") == 7
 
     def claim(every):
         out = tuple(
@@ -521,20 +523,20 @@ def test_the_reach_follows_what_the_registry_says_each_store_holds(monkeypatch):
 
     claim((8, 28))  # as shipped, stated here so the test pins the logic, not the registry
     arm = _double_calendar(14, 28, exit={"close_before_expiry_min": 85})
-    needs = [n for n in enrolment.needs(arm) if n["field"] in ("chain", "greeks")]
+    needs = [n for n in enrollment.needs(arm) if n["field"] in ("chain", "greeks")]
     assert {n["within"] for n in needs} == {14, 28}
-    s = enrolment.suggestion(arm, _full_set_spx(), TODAY, src.coverage, licensed_ok=True)
+    s = enrollment.suggestion(arm, _full_set_spx(), TODAY, src.coverage, licensed_ok=True)
     assert s["possible"] is True
     assert {n["source"] for n in s["needs"] if n["field"] in ("chain", "greeks")} == {"vendor-mid-spx"}
     # The 2/7 still reads the near store: the middle one holds nothing a week out.
-    short = enrolment.suggestion(
+    short = enrollment.suggestion(
         _double_calendar(2, 7), _full_set_spx(), TODAY, src.coverage, licensed_ok=True
     )
     assert {n["source"] for n in short["needs"] if n["field"] == "chain"} == {"vendor-near-spx"}
     claim((10, 28))
-    assert enrolment.every_expiry_days("SPX") == 7
+    assert enrollment.every_expiry_days("SPX") == 7
     claim(None)
-    assert enrolment.every_expiry_days("SPX") == 7
+    assert enrollment.every_expiry_days("SPX") == 7
 
 
 def test_a_rule_held_past_a_week_needs_the_near_store_as_well_as_the_middle_one(monkeypatch):
@@ -556,19 +558,19 @@ def test_a_rule_held_past_a_week_needs_the_near_store_as_well_as_the_middle_one(
 
     arm = _double_calendar(14, 28, exit={"close_before_expiry_min": 85})
     early = held(**{"vendor-near-spx": "2026-10-30", "vendor-mid-spx": "2026-11-13"})
-    s = enrolment.suggestion(arm, early, TODAY, src.coverage, licensed_ok=True)
+    s = enrollment.suggestion(arm, early, TODAY, src.coverage, licensed_ok=True)
     chain = next(n for n in s["needs"] if n["field"] == "chain")
     assert s["possible"] is False and chain["nearest"]["source"] == "vendor-near-spx"
     assert s["windows"] and {w["end"] for w in s["windows"]} == {"2026-10-30"}
     alone = held(**{"vendor-mid-spx": "2026-11-13"})
-    s = enrolment.suggestion(arm, alone, TODAY, src.coverage, licensed_ok=True)
+    s = enrollment.suggestion(arm, alone, TODAY, src.coverage, licensed_ok=True)
     assert s["possible"] is False and s["windows"] == []
     both = held(**{"vendor-near-spx": "2026-11-13", "vendor-mid-spx": "2026-11-13"})
-    s = enrolment.suggestion(arm, both, TODAY, src.coverage, licensed_ok=True)
+    s = enrollment.suggestion(arm, both, TODAY, src.coverage, licensed_ok=True)
     assert s["possible"] is True and s["window"][1] == "2026-11-13"
     # A near store a few sessions behind still covers, and the run ends where it stops.
     behind = held(**{"vendor-near-spx": "2026-11-10", "vendor-mid-spx": "2026-11-13"})
-    s = enrolment.suggestion(arm, behind, TODAY, src.coverage, licensed_ok=True)
+    s = enrollment.suggestion(arm, behind, TODAY, src.coverage, licensed_ok=True)
     assert s["possible"] is True and s["window"][1] == "2026-11-10"
 
 
@@ -609,16 +611,16 @@ def test_an_expiry_rule_lands_no_further_out_than_its_farthest_day():
     """Monthlies are always listed, so the nearest listed expiry past a day is within a monthly's reach
     of it, whether or not the rule takes only monthlies; N market days fit in 7 days per 4 of them."""
     reach = cal.MONTHLY_REACH
-    assert enrolment.farthest({"kind": "between", "min": 150, "max": 240, "monthly": True}) == 240
-    assert enrolment.farthest({"kind": "at_least", "days": 45, "monthly": True}) == 45 + reach
-    assert enrolment.farthest({"kind": "at_least", "days": 45}) == 45 + reach
-    assert enrolment.farthest({"kind": "market_days", "days": 20}) == 35
-    assert enrolment.farthest({"kind": "market_days", "days": 5, "tolerance": 2}) == 16
+    assert enrollment.farthest({"kind": "between", "min": 150, "max": 240, "monthly": True}) == 240
+    assert enrollment.farthest({"kind": "at_least", "days": 45, "monthly": True}) == 45 + reach
+    assert enrollment.farthest({"kind": "at_least", "days": 45}) == 45 + reach
+    assert enrollment.farthest({"kind": "market_days", "days": 20}) == 35
+    assert enrollment.farthest({"kind": "market_days", "days": 5, "tolerance": 2}) == 16
     after = {"kind": "after_near", "days": 120, "monthly": True}
-    assert enrolment.farthest(after, NEAR_MONTHLY) == 70 + 120 + reach
-    assert enrolment.farthest(after, {"kind": "market_days", "days": 5}) == 14 + 120 + reach
-    assert enrolment.farthest(after) is None  # no near rule to start from
-    assert enrolment.farthest({"kind": "at_least", "days": 4.5}) is None
+    assert enrollment.farthest(after, NEAR_MONTHLY) == 70 + 120 + reach
+    assert enrollment.farthest(after, {"kind": "market_days", "days": 5}) == 14 + 120 + reach
+    assert enrollment.farthest(after) is None  # no near rule to start from
+    assert enrollment.farthest({"kind": "at_least", "days": 4.5}) is None
 
 
 def test_market_days_bound_holds_over_the_calendar():
@@ -628,7 +630,7 @@ def test_market_days_bound_holds_over_the_calendar():
     d = date(2025, 1, 1)
     while d < date(2027, 1, 1):
         for n in (1, 4, 5, 20, 30):
-            assert (cal.nth_trading_day(d, n) - d).days <= enrolment.farthest(
+            assert (cal.nth_trading_day(d, n) - d).days <= enrollment.farthest(
                 {"kind": "market_days", "days": n}
             )
         d += timedelta(days=1)
@@ -640,13 +642,13 @@ def test_a_far_monthly_past_the_middle_stores_reach_is_refused_and_says_why():
     arm = _diagonal(
         NEAR_MONTHLY, {"kind": "between", "min": 150, "max": 240, "prefer": "first", "monthly": True}
     )
-    far = [n for n in enrolment.needs(arm) if n.get("far")]
+    far = [n for n in enrollment.needs(arm) if n.get("far")]
     assert far and all(n["farthest"] == 240 for n in far)
-    assert not enrolment.replays(far[0], src.by_name("vendor-mid-spy"))
-    s = enrolment.suggestion(arm, _full_set_spx("SPY"), TODAY, src.coverage, licensed_ok=True)
+    assert not enrollment.replays(far[0], src.by_name("vendor-mid-spy"))
+    s = enrollment.suggestion(arm, _full_set_spx("SPY"), TODAY, src.coverage, licensed_ok=True)
     short = [n for n in s["needs"] if not n["covered"]]
     assert s["possible"] is False and short and all(n.get("far") for n in short)
-    assert all(n["why"] == enrolment.past_store_reach(n, "SPY") for n in short)
+    assert all(n["why"] == enrollment.past_store_reach(n, "SPY") for n in short)
     assert "240 days out" in short[0]["why"] and "only to 90 days" in short[0]["why"]
     assert s["windows"] == []
     near = [n for n in s["needs"] if not n.get("far")]
@@ -658,7 +660,7 @@ def test_a_far_monthly_inside_the_middle_stores_reach_is_covered_by_it():
         {"kind": "between", "min": 21, "max": 35, "monthly": True},
         {"kind": "between", "min": 60, "max": 90, "prefer": "first", "monthly": True},
     )
-    s = enrolment.suggestion(arm, _full_set_spx("SPY"), TODAY, src.coverage, licensed_ok=True)
+    s = enrollment.suggestion(arm, _full_set_spx("SPY"), TODAY, src.coverage, licensed_ok=True)
     assert s["possible"] is True
     assert {n["source"] for n in s["needs"] if n["field"] in ("chain", "greeks")} == {"vendor-mid-spy"}
 
@@ -669,12 +671,12 @@ def test_a_far_monthly_behind_market_days_is_bounded_by_them():
     inside = _diagonal(
         {"kind": "market_days", "days": 5}, {"kind": "after_near", "days": 30, "monthly": True}
     )
-    far = [n for n in enrolment.needs(inside) if n.get("far")]
+    far = [n for n in enrollment.needs(inside) if n.get("far")]
     assert far and all(n["farthest"] == 14 + 30 + cal.MONTHLY_REACH for n in far)
-    s = enrolment.suggestion(inside, _full_set_spx("SPY"), TODAY, src.coverage, licensed_ok=True)
+    s = enrollment.suggestion(inside, _full_set_spx("SPY"), TODAY, src.coverage, licensed_ok=True)
     assert all(n["covered"] for n in s["needs"] if n.get("far"))
     past = _diagonal({"kind": "market_days", "days": 30}, {"kind": "after_near", "days": 60, "monthly": True})
-    s = enrolment.suggestion(past, _full_set_spx("SPY"), TODAY, src.coverage, licensed_ok=True)
+    s = enrollment.suggestion(past, _full_set_spx("SPY"), TODAY, src.coverage, licensed_ok=True)
     far = [n for n in s["needs"] if n.get("far")]
     assert far and all(not n["covered"] and "151 days out" in n["why"] for n in far)
 
@@ -684,20 +686,20 @@ def test_the_monthly_alternative_to_an_every_expiry_need_keeps_its_farthest_day(
     keys and `expiry` monthly, so the need carries `farthest` and a middle store can answer it."""
     arm = fresh(symbol="SPY", expiry={"kind": "between", "min": 40, "max": 60},
                 entry={"kind": "time", "at": "10:30", "window": 5})  # fmt: skip
-    chain = next(n for n in enrolment.needs(arm) if n["field"] == "chain")
+    chain = next(n for n in enrollment.needs(arm) if n["field"] == "chain")
     assert chain["expiry"] == "all" and chain["farthest"] == 60 and "within" not in chain
     mid = src.by_name("vendor-mid-spy")
-    assert enrolment.replays({**chain, "expiry": "monthly"}, mid)
+    assert enrollment.replays({**chain, "expiry": "monthly"}, mid)
     too_far = fresh(symbol="SPY", expiry={"kind": "between", "min": 40, "max": 120},
                     entry={"kind": "time", "at": "10:30", "window": 5})  # fmt: skip
-    far_chain = next(n for n in enrolment.needs(too_far) if n["field"] == "chain")
-    assert not enrolment.replays({**far_chain, "expiry": "monthly"}, mid)
+    far_chain = next(n for n in enrollment.needs(too_far) if n["field"] == "chain")
+    assert not enrollment.replays({**far_chain, "expiry": "monthly"}, mid)
 
 
 def test_a_far_monthly_entered_at_the_close_reads_end_of_day_chains_whatever_its_reach():
     """The end-of-day chains hold every listed expiry: the reach is the intraday stores' alone."""
     arm = _diagonal(NEAR_MONTHLY, {"kind": "between", "min": 150, "max": 240, "monthly": True},
                     entry={"kind": "time", "at": "15:45", "window": 15})  # fmt: skip
-    assert not any("farthest" in n for n in enrolment.needs(arm))
+    assert not any("farthest" in n for n in enrollment.needs(arm))
     dolt = {"source": "dolt-chains", "first": "2019-02-09", "through": "2026-11-13"}
-    assert enrolment.suggestion(arm, {}, TODAY, _sources(monthly=dolt))["possible"] is True
+    assert enrollment.suggestion(arm, {}, TODAY, _sources(monthly=dolt))["possible"] is True

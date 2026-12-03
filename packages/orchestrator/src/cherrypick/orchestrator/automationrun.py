@@ -3,7 +3,7 @@
 **What the button queues.** One `script` row (the queue's own allow-listed kind) running the automation
 backtest driver, `packages/backtest/scripts/automation_backtest.py run`, for the one saved automation:
 over the window its backtest suggestion names and from the source that suggestion found covering it.
-The suggestion is the automations module's own (`enrolment.suggestion`, read by subprocess through
+The suggestion is the automations module's own (`enrollment.suggestion`, read by subprocess through
 `cli builder`), which asks our own stores first and the vendor's only while the licence allows new
 work; the driver checks the licence again before it reads a licensed store, and writes that result
 where licensed results go. An automation without a suggestion (every block backtested) or whose

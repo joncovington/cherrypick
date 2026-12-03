@@ -333,7 +333,7 @@ export interface AutomationGroupsResult {
   error: string | null;
 }
 
-/** A block's backtest label: judged as it stands, changed since, or never judged (`enrolment.labels`). */
+/** A block's backtest label: judged as it stands, changed since, or never judged (`enrollment.labels`). */
 export type BuilderBlockState = "backtested" | "changed" | "not_backtested";
 
 export interface BuilderBlock {
@@ -343,7 +343,7 @@ export interface BuilderBlock {
   keys: Record<string, unknown>;
 }
 
-/** One data need of a backtest and whether our stores cover it (`enrolment.suggestion`): our own
+/** One data need of a backtest and whether our stores cover it (`enrollment.suggestion`): our own
  *  first, a licensed (vendor) store only where they fall short and the licence allows new work. */
 export interface BuilderNeed {
   field: string;
@@ -362,7 +362,7 @@ export interface BuilderNeed {
   monthly?: { source: string; first: string | null; through: string | null };
 }
 
-/** A window a Builder run may take: a span one store holds for every need (`enrolment.windows`). */
+/** A window a Builder run may take: a span one store holds for every need (`enrollment.windows`). */
 export interface BuilderWindow {
   /** What a run names; the orchestrator refuses one the module does not offer. */
   key: string;
