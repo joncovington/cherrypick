@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from cherrypick.automations import arms, cli, enrolment, references
+from cherrypick.automations import arms, cli, enrollment, references
 from cherrypick.automations import config as config_mod
 
 RUN = "builder-iron-condor-1345-2611201000"
@@ -62,7 +62,7 @@ def test_a_bad_block_in_the_file_is_named_not_overwritten():
 def test_a_pin_moves_no_block_hash_and_no_backtest_label():
     before = config_mod.load_arms({})
     after = config_mod.load_arms({"references": {"iron-condor-1345": RUN}})
-    assert enrolment.labels(after["iron-condor-1345"]) == enrolment.labels(before["iron-condor-1345"])
+    assert enrollment.labels(after["iron-condor-1345"]) == enrollment.labels(before["iron-condor-1345"])
     assert after == before
 
 

@@ -28,7 +28,7 @@ from cherrypick.core import home as _home
 from cherrypick.core import signallib
 
 from . import arms as arms_mod
-from . import enrolment
+from . import enrollment
 
 _PKG_ROOT = str(pathlib.Path(__file__).resolve().parents[3])
 
@@ -139,7 +139,7 @@ def _changes(where: str, raw) -> list[dict]:
         extra = {k for k in c if not k.startswith("_")} - {"from", *BUDGET_KEYS}
         if extra:
             raise ValueError(f"{at}: unknown key {sorted(extra)[0]!r}")
-        if not enrolment._iso(c.get("from")):
+        if not enrollment._iso(c.get("from")):
             raise ValueError(f"{at}.from: an ISO date, YYYY-MM-DD")
         if c["from"] <= last:
             raise ValueError(f"{at}.from: after the change before it")
@@ -195,7 +195,7 @@ def groups(config: dict, today: date | None = None) -> dict[str, dict]:
             raise ValueError(f"groups.{name}.enabled: true or false")
         row = {"enabled": spec["enabled"]}
         if "start" in spec:
-            if not enrolment._iso(spec["start"]):
+            if not enrollment._iso(spec["start"]):
                 raise ValueError(f"groups.{name}.start: an ISO date, YYYY-MM-DD")
             row["start"] = spec["start"]
         first = _budget(f"groups.{name}", spec)

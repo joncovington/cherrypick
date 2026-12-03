@@ -11,12 +11,12 @@ from market import CALENDAR
 from test_paper_loop import DAY, at, world
 
 from cherrypick.automations import arms as arms_mod
-from cherrypick.automations import builderform, drafts, enrolment, gates, sizing
+from cherrypick.automations import builderform, drafts, enrollment, gates, sizing
 
 
 def test_the_schema_is_the_engines_own_tables():
     s = builderform.schema()
-    assert s["blocks"] == {b: list(k) for b, k in enrolment.BLOCKS.items()}
+    assert s["blocks"] == {b: list(k) for b, k in enrollment.BLOCKS.items()}
     assert {g["gate"] for g in s["gates"]} == set(gates.REGISTRY)
     assert set(s["strike_rules"]) == set(arms_mod.STRIKE_KEYS)
     assert all(s["strike_rules"][k]["keys"] == dict(v) for k, v in arms_mod.STRIKE_KEYS.items())

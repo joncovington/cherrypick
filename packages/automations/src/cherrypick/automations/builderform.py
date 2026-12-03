@@ -2,7 +2,7 @@
 
 **The schema** (`schema`, `cli builder-schema`) is what the form offers, read from the tables the
 engine validates against, so a field the page shows is one `arms.validate` accepts and nothing is
-spelled twice: the five blocks and their keys (`enrolment.BLOCKS`), the entry kinds, the expiry kinds
+spelled twice: the five blocks and their keys (`enrollment.BLOCKS`), the entry kinds, the expiry kinds
 and their keys (`arms.EXPIRY_KEYS`), the strike rules, their keys and match modes (`arms.STRIKE_KEYS`,
 `strikes`), the gates with their parameters from each gate function's signature and the stage each
 reads (`gates.REGISTRY`, `gates.CORE_STAGE`), the exits (`arms.EXIT_KEYS`), the limits, the sizes and
@@ -40,7 +40,7 @@ from zoneinfo import ZoneInfo
 from cherrypick.core import signals, structures
 
 from . import arms as arms_mod
-from . import enrolment, entrypresets, events, fieldtypes, gates, sizing, strategies, words
+from . import enrollment, entrypresets, events, fieldtypes, gates, sizing, strategies, words
 from . import strikes as st
 
 ENTRY_KINDS: dict[str, dict[str, bool]] = {
@@ -143,7 +143,7 @@ def schema(today: date | None = None) -> dict:
     t = tables()
     return {
         "ok": True,
-        "blocks": {b: list(keys) for b, keys in enrolment.BLOCKS.items()},
+        "blocks": {b: list(keys) for b, keys in enrollment.BLOCKS.items()},
         "entry": t["entry"],
         "orb_directions": list(ORB_DIRECTIONS),
         "trigger_forms": {k: dict(v) for k, v in TRIGGER_FORMS.items()},
@@ -318,14 +318,14 @@ def recorded_structure(arm: dict, today: date, evts):
     from . import driver, feed
     from .history import StoreHistory
 
-    if enrolment._expiry_class(arm) != "0dte":
+    if enrollment._expiry_class(arm) != "0dte":
         return (
             None,
             None,
             "a later expiry is placed on live quotes only (our own stores hold no intraday chain for it)",
         )
     found = None
-    for w in enrolment.windows(arm, inventory.load(), today, sources.coverage, licensed_ok=False):
+    for w in enrollment.windows(arm, inventory.load(), today, sources.coverage, licensed_ok=False):
         source = sources.by_name(w["source"])
         if w["licensed"] or source.licensed or source.probe.backend != "sqlite":
             continue

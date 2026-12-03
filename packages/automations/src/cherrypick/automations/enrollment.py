@@ -22,7 +22,7 @@ through `licence.allows_new_work`, the driver's own test). A need a licensed sto
 `licensed`, and so is the suggestion, since its result will be. Where every need is covered the suite
 says the backtest can run; it never runs one.
 
-**Forward rule.** `forward` declares, at enrolment and before any paper is read, how the paper record
+**Forward rule.** `forward` declares, at enrollment and before any paper is read, how the paper record
 is judged, in the shape the orchestrator's `forward-checks` reads (`forwardcheck` there):
 `measure`, `field`, `min_obs`, `kill_z`, `drift_z`, optionally `per`, `reference` (default null: paper
 judged on its own) and `beside`. `forward_rows` fills in the module, the ledger schema, the arm and
@@ -125,7 +125,7 @@ def problems(arm: dict) -> list[str]:
         if not isinstance(blocks, dict) or set(blocks) - set(BLOCKS):
             p.append(f"{name}.register.blocks: {{block: hash}} for blocks {sorted(BLOCKS)}")
         elif not all(isinstance(v, str) and len(v) == 12 for v in blocks.values()):
-            p.append(f"{name}.register.blocks: each a 12-digit hash (`enrolment.block_hash`)")
+            p.append(f"{name}.register.blocks: each a 12-digit hash (`enrollment.block_hash`)")
     fw = arm.get("forward")
     if fw is None:
         return p

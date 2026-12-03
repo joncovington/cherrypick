@@ -8,7 +8,7 @@ import copy
 
 import pytest
 
-from cherrypick.automations import arms, config, drafts, enrolment
+from cherrypick.automations import arms, config, drafts, enrollment
 
 #: A near leg's written keys: `expiry` is kept only on a far leg, so a one-expiry leg is as it was.
 NEAR_KEYS = arms.WRITTEN_LEG_KEYS - {"expiry"}
@@ -81,9 +81,9 @@ def test_every_shipped_automation_loads_and_hashes_the_same_in_either_spelling()
     older = arms.load_arms({n: {"legs": [_older(leg) for leg in a["legs"]]} for n, a in arms.ARMS.items()})
     for name in arms.ARMS:
         assert written[name]["legs"] == older[name]["legs"], name
-        assert enrolment.block_hashes(written[name]) == enrolment.block_hashes(older[name]), name
-        assert {b: v["state"] for b, v in enrolment.labels(written[name]).items()} == {
-            b: v["state"] for b, v in enrolment.labels(older[name]).items()
+        assert enrollment.block_hashes(written[name]) == enrollment.block_hashes(older[name]), name
+        assert {b: v["state"] for b, v in enrollment.labels(written[name]).items()} == {
+            b: v["state"] for b, v in enrollment.labels(older[name]).items()
         }, name
 
 

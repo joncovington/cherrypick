@@ -36,7 +36,7 @@ from cherrypick.core.clock import minute_of_day, now_et, now_iso
 from cherrypick.core.clock import minutes_since as _minutes_since
 
 from . import config as config_mod
-from . import db, engine, enrolment, events, feed, paper, provider, record, stream_request
+from . import db, engine, enrollment, events, feed, paper, provider, record, stream_request
 from .model import Entry
 
 RTH_OPEN_MIN = 9 * 60 + 30
@@ -594,7 +594,7 @@ def _window_text(arm: dict) -> str:
 
 def backtest_suggestions(arms: dict[str, dict], today: date, *, licence=None) -> dict[str, dict]:
     """Each automation not wholly backtested: whether our stores cover a backtest of it
-    (`enrolment.suggestion`, over the source registry's cached inventory; a file read, no store opened).
+    (`enrollment.suggestion`, over the source registry's cached inventory; a file read, no store opened).
     Our own stores first; where they fall short, a licensed store while the licence allows new work
     (`licence.allows_new_work`, asked at most once, and only when some suggestion needs it)."""
     from cherrypick.core import sources
@@ -607,12 +607,12 @@ def backtest_suggestions(arms: dict[str, dict], today: date, *, licence=None) ->
     allowed: bool | None = None
     out = {}
     for name, arm in sorted(arms.items()):
-        s = enrolment.suggestion(arm, inv, today, sources.coverage)
+        s = enrollment.suggestion(arm, inv, today, sources.coverage)
         if s is not None and not s["possible"]:
             if allowed is None:
                 allowed = bool(ask())
             if allowed:
-                s = enrolment.suggestion(arm, inv, today, sources.coverage, licensed_ok=True)
+                s = enrollment.suggestion(arm, inv, today, sources.coverage, licensed_ok=True)
         if s is not None:
             out[name] = s
     return out
@@ -632,8 +632,8 @@ def run_status(config: dict, arms: dict[str, dict], conn, *, cache_path: str) ->
         "arms": sorted(config_mod.enabled(arms)),
         "groups": config_mod.group_status(arms, config),
         "starts": {n: a["start"] for n, a in sorted(arms.items()) if "start" in a},
-        "backtested": {n: enrolment.summary(a) for n, a in sorted(arms.items())},
-        "forward": enrolment.forward_rows(arms),
+        "backtested": {n: enrollment.summary(a) for n, a in sorted(arms.items())},
+        "forward": enrollment.forward_rows(arms),
         "backtest_suggestions": backtest_suggestions(arms, today),
         "arms_today": {n: _window_text(a) for n, a in sorted(todays.items())},
         "symbols": list(config_mod.symbols(config, arms)),

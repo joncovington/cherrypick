@@ -66,7 +66,7 @@ function sendBridgeFailure(reply: FastifyReply, result: BridgeResult): BridgeOk 
   return null;
 }
 
-/** A window key as the automations module writes one (`enrolment.windows`): `<source>:<start>:<end>`. */
+/** A window key as the automations module writes one (`enrollment.windows`): `<source>:<start>:<end>`. */
 /** An underlying's root as the full set spells one (backtest `fullset.SYMBOL`). */
 export const FULLSET_SYMBOL = /^[A-Z][A-Z.]{0,5}$/;
 export const WINDOW_KEY = /^[a-z0-9-]{1,48}:\d{4}-\d{2}-\d{2}:\d{4}-\d{2}-\d{2}$/;

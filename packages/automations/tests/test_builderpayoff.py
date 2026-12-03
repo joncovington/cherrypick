@@ -11,7 +11,7 @@ from market import CALENDAR
 from test_builderform import _counts
 from test_paper_loop import at, world
 
-from cherrypick.automations import builderform, config, enrolment, feed, pricing
+from cherrypick.automations import builderform, config, enrollment, feed, pricing
 from cherrypick.automations.model import Leg
 
 
@@ -100,7 +100,7 @@ def test_the_recorded_session_is_never_read_from_a_licensed_store(tmp_path, monk
     data.mkdir()
     (data / "vendor.db").write_text("")
     window = {"source": "vendor-0dte", "licensed": True, "end": "2026-01-02"}
-    monkeypatch.setattr(enrolment, "windows", lambda *a, **k: [window])
+    monkeypatch.setattr(enrollment, "windows", lambda *a, **k: [window])
     monkeypatch.setattr(
         sources,
         "by_name",

@@ -20,7 +20,7 @@ from cherrypick.automations import (
     db,
     driver,
     engine,
-    enrolment,
+    enrollment,
     feed,
     pricing,
     record,
@@ -333,7 +333,7 @@ def test_the_modeled_curve_never_goes_below_the_engines_loss_bound():
 
 # --- backtest coverage and replay ---------------------------------------------------------------------
 def test_a_far_leg_asks_for_the_far_chain_too():
-    got = enrolment.needs(loaded(CAL))
+    got = enrollment.needs(loaded(CAL))
     chains = [n for n in got if n["field"] == "chain"]
     assert chains == [
         # The farthest each lands: the next monthly past 25 days, and past that plus 21 (#1655).
@@ -346,22 +346,22 @@ def test_a_far_leg_asks_for_the_far_chain_too():
             "farthest": 25 + 21 + 2 * core_cal.MONTHLY_REACH,
         },
     ]
-    assert enrolment.run_chain(loaded(CAL))["far"] is True
+    assert enrollment.run_chain(loaded(CAL))["far"] is True
 
 
 def test_a_same_day_calendar_names_the_intraday_store_for_its_run():
     zero = loaded(cal(expiry={"kind": "dte", "days": 0}))
-    near, far = (n for n in enrolment.needs(zero) if n["field"] == "chain")
+    near, far = (n for n in enrollment.needs(zero) if n["field"] == "chain")
     assert near == {"field": "chain", "expiry": "0dte", "cadence": "1m"} and far["cadence"] == "5m"
-    assert enrolment.run_chain(zero) is not None and enrolment.run_chain(zero)["far"] is True
+    assert enrollment.run_chain(zero) is not None and enrollment.run_chain(zero)["far"] is True
 
 
 def test_the_far_rule_is_in_the_structure_block_and_one_expiry_hashes_are_unchanged():
     one = {k: v for k, v in CAL.items() if k != "far_expiry"}
     part = {k: one[k] for k in ("symbol", "expiry", "legs")}  # the block's keys before far expiries
     text = json.dumps(part, sort_keys=True, separators=(",", ":"), default=str)
-    assert enrolment.block_hash(one, "structure") == hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
-    assert enrolment.block_hash(CAL, "structure") != enrolment.block_hash(
+    assert enrollment.block_hash(one, "structure") == hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+    assert enrollment.block_hash(CAL, "structure") != enrollment.block_hash(
         cal(far_expiry={"kind": "after_near", "days": 35, "monthly": True}), "structure"
     )
 

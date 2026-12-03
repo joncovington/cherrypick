@@ -10,12 +10,12 @@ that defaulted silently would change what is measured):
                   `config.groups`), or null for none; the shipped eight are the `default` group
     register      {"item": N, "verdict": "passed"|"failed"|"no_verdict", "blocks": {block: hash}}: the
                   research register's verdict on it, a label read from the register, never from a
-                  result file; `blocks` records each block as the study ran it (`enrolment`)
-    start         ISO date: the first session paper may enter it (`enrolment.joins`)
+                  result file; `blocks` records each block as the study ran it (`enrollment`)
+    start         ISO date: the first session paper may enter it (`enrollment.joins`)
     retired       false, or the ISO date it was retired: a retired automation is off whatever its
                   `enabled` says (`load_arms`), and a group or a switch never turns it on; reinstating it
                   (false) leaves it off until it is switched on
-    forward       the forward-check rule its paper record is read by (`enrolment` docstring)
+    forward       the forward-check rule its paper record is read by (`enrollment` docstring)
     expiry        {"kind": "dte"|"market_days"|"calendar", "days": N, "tolerance": D}
                   {"kind": "at_least", "days": N}: the nearest listed expiry N or more calendar days out
                   {"kind": "between", "min": N, "max": M, "prefer": "first"|"last"}: a listed expiry N
@@ -71,7 +71,7 @@ import copy
 from cherrypick.core import entrychecks as ec
 from cherrypick.core import signals
 
-from . import enrolment, sizing
+from . import enrollment, sizing
 from . import gates as gates_mod
 from . import strikes as st
 
@@ -714,7 +714,7 @@ def validate(arm: dict) -> list[str]:
     if g is not None and not (isinstance(g, str) and g.strip() == g != ""):
         p.append(f"{name}.group: a name, or null for none")
     retired = arm.get("retired", False)
-    if retired is not False and not enrolment._iso(retired):
+    if retired is not False and not enrollment._iso(retired):
         p.append(f"{name}.retired: false, or the ISO date it was retired")
     reg = arm.get("register")
     if reg is not None and not (
@@ -725,7 +725,7 @@ def validate(arm: dict) -> list[str]:
         and reg["verdict"] in VERDICTS
     ):
         p.append(f"{name}.register: {{item: N, verdict: {'|'.join(VERDICTS)}}}")
-    p.extend(enrolment.problems(arm))
+    p.extend(enrollment.problems(arm))
     if arm["entry"].get("kind") not in ("time", "orb", "trigger"):
         p.append(f"{name}.entry.kind: {arm['entry'].get('kind')!r}")
     if arm["entry"].get("kind") == "trigger":

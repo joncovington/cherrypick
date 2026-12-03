@@ -335,7 +335,7 @@ def cmd_replay(args) -> int:
 def cmd_builder(args) -> int:
     from cherrypick.core.clock import now_et
 
-    from . import enrolment, paper_loop
+    from . import enrollment, paper_loop
 
     config = config_mod.load_config(args.config)
     arms = config_mod.load_arms(config)
@@ -348,11 +348,11 @@ def cmd_builder(args) -> int:
     except ValueError:
         pinned = {}
     rows = [
-        {**enrolment.builder_view(a, suggestions.get(n)), "reference": pinned.get(n)}
+        {**enrollment.builder_view(a, suggestions.get(n)), "reference": pinned.get(n)}
         for n, a in sorted(arms.items())
     ]
     return _print(
-        {"ok": True, "date": today.isoformat(), "blocks": list(enrolment.BLOCKS), "automations": rows}
+        {"ok": True, "date": today.isoformat(), "blocks": list(enrollment.BLOCKS), "automations": rows}
     )
 
 
