@@ -1063,7 +1063,9 @@ figures are the module's (`analytics.equity`); the page scales them and computes
 with no bid for an open lot breaks the solid line, never carries a price forward. Paper only: the live
 ledger keeps no marks. The tab's header carries an arm picker (`ScopeSelect`, default all arms, shown
 on this tab only since no other ladder tab takes an arm): a picked arm is drawn alone, wide, on its
-own scale, and the shared slide is narrowed to it through its `arm` prop. Pinned by
+own scale, and the shared slide is narrowed to it through its `arm` prop. With all arms, the shared
+slide lists the arms (`ArmList`, by standing, history folded), each row opening the arm's page
+(`armLink`), in place of a pointer to those pages. Pinned by
 `server/test/ladder-bridge.test.ts` and `web/test/ladderEquity.test.tsx`.
 
 **The ladder's Live mode** (the header's Paper/Live selector, `?mode=live`, as on MEIC, BWB and flies; paper
