@@ -72,9 +72,10 @@ export default function App() {
         <Route path="calendars/arm/:name" element={<ModuleRoute forced={{ module: "calendars", slide: "arms" }} />} />
         <Route path="contango/arm/:name" element={<ModuleRoute forced={{ module: "contango", slide: "arms" }} />} />
         <Route path="ladder/arm/:name" element={<ModuleRoute forced={{ module: "ladder", slide: "arms" }} />} />
-        {/* Earnings and weeklyput have no arms tab: their arms' pages sit under performance. */}
+        {/* Earnings and weeklyput have no arms tab, and pmcc's compares closed results: their arms' pages sit under performance. */}
         <Route path="earnings/arm/:name" element={<ModuleRoute forced={{ module: "earnings", slide: "performance" }} />} />
         <Route path="weeklyput/arm/:name" element={<ModuleRoute forced={{ module: "weeklyput", slide: "performance" }} />} />
+        <Route path="pmcc/arm/:name" element={<ModuleRoute forced={{ module: "pmcc", slide: "performance" }} />} />
         <Route path=":module" element={<ModuleRoute />} />
         <Route path=":module/:slide" element={<ModuleRoute />} />
         {/* Catch-all. Without it an unmatched path renders NOTHING — a blank screen that reads as

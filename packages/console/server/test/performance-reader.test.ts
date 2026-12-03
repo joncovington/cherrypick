@@ -178,6 +178,8 @@ describe("readModulePerformance", () => {
     expect(seen).toEqual([["pmcc", "shield"], ["curve_vx", null]]);
     expect(pmcc.era).toMatchObject({ key: "current", from: "2026-08-21", moduleEra: "shield" });
     expect(excursionEras[0]).toBe("shield");
+    // The arm list's standings are the era-scoped groups' own: one per arm the era's read returned.
+    expect(pmcc.groups.map((g) => [g.tag, g.standing?.kind])).toEqual([["control", "trading"]]);
   });
 
   it("era='ALL' on pmcc widens its own era too, the excursions read included", async () => {
