@@ -511,10 +511,10 @@ function RunningTile({ t, studies, nowMs, onOpen }: { t: ResearchTask; studies?:
 
 /** Who started a run outside the queue: "Scheduled · backtest-fetch", "Started by hand", or, for a
  *  progress file older than the field, "Outside the queue". */
-export function originLabel(p: ResearchProgress): string {
-  if (p.origin === "scheduled") return p.scheduledJob ? `Scheduled · ${p.scheduledJob}` : "Scheduled";
-  if (p.origin === "hand") return "Started by hand";
-  return "Outside the queue";
+export function originLabel(p: ResearchProgress, lower = false): string {
+  const word = (s: string) => (lower ? s.toLowerCase() : s);
+  if (p.origin === "scheduled") return p.scheduledJob ? `${word("Scheduled")} · ${p.scheduledJob}` : word("Scheduled");
+  return word(p.origin === "hand" ? "Started by hand" : "Outside the queue");
 }
 
 function HandTile({ p, nowMs, onOpen, live }: { p: ResearchProgress; nowMs: number; onOpen: () => void; live: boolean }) {
@@ -614,7 +614,7 @@ export function handRow(item: Extract<QueueItem, { kind: "hand" }>, nowMs: numbe
     label: `Open ${p.job}`,
     lead: <span className={PROGRESS_CHIP[p.state]}>{p.state}</span>,
     title: <span className="q-mono">{p.job}</span>,
-    meta: originLabel(p).toLowerCase(),
+    meta: originLabel(p, true),
     end: live ? progressLine(p) : ago(p.updatedAt === null ? null : p.updatedAt * 1000 - (Date.now() - nowMs), nowMs),
     data: { "data-task": `hand:${p.file}` },
     onOpen,

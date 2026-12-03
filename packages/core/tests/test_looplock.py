@@ -141,10 +141,13 @@ def test_a_process_this_one_may_not_open_still_has_a_start_time(monkeypatch, liv
         setattr(kernel32, name, _Refused())
     opened = looplock.process_start_time(live_pid)
     monkeypatch.setattr(ctypes, "windll", type("Loader", (), {"kernel32": kernel32})())
+    monkeypatch.setattr(ctypes, "GetLastError", lambda: 5)  # ERROR_ACCESS_DENIED
 
     listed = looplock.process_start_time(live_pid)
     assert listed is not None and abs(listed - opened) < 0.01
     assert looplock.process_start_time(dead_pid) is None
+    monkeypatch.setattr(ctypes, "GetLastError", lambda: 87)  # no such process: no list scan
+    assert looplock.process_start_time(live_pid) is None
 
 
 def test_an_unknown_creation_time_is_never_grounds_to_steal(monkeypatch):

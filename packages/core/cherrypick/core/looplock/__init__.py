@@ -125,7 +125,9 @@ def process_start_time(pid: int | None) -> float | None:
             PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
             handle = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
             if not handle:
-                return _listed_start_time(pid)
+                # Only a process that exists and refuses us is looked up; a dead one is None.
+                refused = ctypes.GetLastError() == _ERROR_ACCESS_DENIED
+                return _listed_start_time(pid) if refused else None
             try:
                 created, exited, kernel, user = (wintypes.FILETIME() for _ in range(4))
                 ok = k32.GetProcessTimes(
