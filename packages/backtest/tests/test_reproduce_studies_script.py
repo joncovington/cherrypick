@@ -541,7 +541,14 @@ def test_a_merge_that_touched_no_code_does_not_run_a_finished_study_again(world,
     calls = _stopped_at_item91(world, monkeypatch)
     # A merge was pulled before the retry: a new commit, and only docs and tests changed.
     monkeypatch.setattr(m, "_head", lambda: "beef00")
-    for rel in ("docs/guide.md", "packages/backtest/tests/test_x.py", "packages/backtest/scripts/notes.md"):
+    for rel in (
+        "docs/guide.md",
+        "packages/backtest/tests/test_x.py",
+        "packages/backtest/scripts/notes.md",
+        "packages/backtest/docs/x.json",
+        "packages/console/server/src/page.json",
+        "packages/meic/.tmp/scratch.py",
+    ):
         (world["repo"] / rel).parent.mkdir(parents=True, exist_ok=True)
         (world["repo"] / rel).write_text("new\n", encoding="utf-8")
     assert m.main(["run", "--studies", "item90", "item91"]) == 0
@@ -556,6 +563,11 @@ def test_a_merge_that_touched_no_code_does_not_run_a_finished_study_again(world,
         "packages/core/cherrypick/core/bs.py",  # a module some module it imports imports
         "packages/meic/src/cherrypick/meic/replay.py",  # a replay a runner starts by subprocess
         "packages/backtest/src/cherrypick/backtest/store_contract.json",
+        "packages/meic/config.example.json",  # a config falls back to its example
+        "packages/earnings/config/config.example.json",
+        "packages/orchestrator/run.py",
+        "packages/technicals/tools/build.py",
+        "packages/automations/pyproject.toml",
         "scripts/helper.py",
     ],
 )
@@ -610,6 +622,22 @@ def test_an_old_copy_in_temp_the_same_as_the_folder_is_left_alone_and_the_study_
     assert m.main(["run", "--studies", "item90"]) == 0
     assert _report(world)["studies"]["item90"]["status"] == "identical"
     assert copy.is_dir(), "an older run still going may be about to put it back"
+
+
+def test_a_copy_whose_folder_a_stopped_run_deleted_holds_the_study_even_with_no_row(world):
+    # The older script deleted the folder, then was stopped before it copied the recorded one back.
+    copy = _old_copy(world)
+    shutil.rmtree(world["folder"])
+    assert m.main(["run", "--studies", "item90"]) == 1
+    out = _report(world)["studies"]["item90"]
+    assert out["status"] == "held" and str(copy) in out["why"]
+
+
+def test_an_empty_copy_lost_nothing_and_the_study_runs(world):
+    (world["temp"] / "reproduce-item90-abc12345").mkdir()  # stopped before it copied anything
+    _queue(world, "same")
+    assert m.main(["run", "--studies", "item90"]) == 0
+    assert _report(world)["studies"]["item90"]["status"] == "identical"
 
 
 def test_an_old_copy_is_matched_by_its_whole_name_only(world):

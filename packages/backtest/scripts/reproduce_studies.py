@@ -26,18 +26,18 @@ loses nothing recorded and redoes only the study it was in:
   research queue's retry of a row resumes; the file goes once a report with no failed study is
   written. It is keyed on the checkout too, so a PR worktree's run never carries on from the live
   checkout's. Each entry records the commit it ran at and one hash of all the code it could run on
-  (`code_fingerprint`: every Python and JSON file of the packages' source and the scripts), taken
-  as it started; it carries on into a later start only while that is unchanged, so a merge of docs,
-  tests or the console does not run it again, and one that touched code does. A study that `failed`
-  or is `held` is never saved there, so it runs again: a shutdown can stop its process first, and
-  that reads as a failure;
+  (`code_fingerprint`: every Python, JSON and TOML file of the packages but the console, and of
+  the root scripts, tests and docs aside), taken as it started; it carries on into a later start
+  only while that is unchanged, so a merge of docs, tests or the console does not run it again, and
+  one that touched code does. A study that `failed` or is `held` is never saved there, so it runs
+  again: a shutdown can stop its process first, and that reads as a failure;
 - one run at a time (`state/reproduce.lock`), so a second run cannot put back a folder the first is
   still re-running;
-- a copy in the temp folder from a run of the script before the copies moved
-  (`reproduce-<study>-` and eight characters) is never put back by itself. One that differs from the
-  folder, or cannot be read, may be the recorded result the folder lost: the study is `held`, naming
-  the copy, until a person compares the two and deletes it, and the run exits 1 so the queue row
-  says so. One identical to the folder is left alone and the study runs.
+- a copy of a study's folder in the temp folder (`reproduce-<study>-` and the eight characters
+  `tempfile.mkdtemp` adds) is never put back by itself. One that differs from the folder, or cannot
+  be read, or whose folder is gone, may be the recorded result the folder lost: the study is `held`,
+  naming the copy, until a person compares the two and deletes it, and the run exits 1 so the queue
+  row says so. One identical to the folder, or empty, is left alone and the study runs.
 
 A study is `identical`, `differs` (with the JSON paths that moved, never their values), `expected`
 (it differs, and a correction was logged since the recorded run: its script's own log grew, the
@@ -177,9 +177,9 @@ def temp_dir() -> Path:
 
 
 def legacy_copies(study: str) -> list[Path]:
-    """Copies of `study`'s folder in the temp folder, left by a run of the script before the copies
-    moved under the results directory (a run of it may still be going when this lands, and a kill
-    leaves one): `reproduce-<study>-` and the eight characters `tempfile.mkdtemp` adds."""
+    """Copies of `study`'s folder in this process's temp folder named as `tempfile.mkdtemp` names
+    them: `reproduce-<study>-` and eight characters. The research queue runs every row under one
+    account, so the temp folder a stopped row used is the one its retry reads."""
     name = re.compile(rf"reproduce-{re.escape(study)}-[a-z0-9_]{{8}}")
     try:
         return sorted(p for p in temp_dir().iterdir() if p.is_dir() and name.fullmatch(p.name))
@@ -200,40 +200,57 @@ def _same_tree(a: Path, b: Path) -> bool:
 
 
 def legacy_hold(study: str, folder: Path) -> str | None:
-    """Why `study` must wait for a person, or None: a copy the older script left of its folder that
-    differs from it (or cannot be read) may be the recorded result the folder lost, and is never put
-    back by itself. A copy holding exactly what the folder holds says nothing is lost, and is left
-    where it is: a run of the older script still going may be about to put it back."""
+    """Why `study` must wait for a person, or None: a copy of its folder in the temp folder that
+    differs from it (or cannot be read, or the folder is gone) may be the recorded result the folder
+    lost, and is never put back by itself. A copy holding exactly what the folder holds, or nothing
+    at all, says nothing is lost, and is left where it is: the run that made it may still be going
+    and about to put it back."""
     for copy in legacy_copies(study):
-        if not _same_tree(copy / "before", folder):
+        try:
+            copied = (copy / "before").is_dir()
+        except OSError:
+            copied = True  # cannot be read: a person looks
+        if copied and not _same_tree(copy / "before", folder):  # none copied: nothing was lost
             return (
-                f"a stopped run of the older script left a copy of its folder at {copy} that differs "
-                "from the folder (or cannot be read): compare the two, put back the recorded one, then "
-                "delete the copy"
+                f"a stopped run left a copy of its folder at {copy} that differs from the folder (or "
+                "cannot be read): compare the two, put back the recorded one, then delete the copy"
             )
     return None
 
 
-#: Where the code a study can run on lives: every package's source, core, and the scripts.
-CODE_ROOTS = ("packages/*/src", "packages/core/cherrypick", "packages/*/scripts", "scripts")
+#: What a study can run on: every package (the console aside: it serves pages, runs no study) and the
+#: root scripts, each file of `CODE_SUFFIXES` outside `NOT_CODE` folders.
+CODE_ROOTS = ("packages/*", "scripts")
+NOT_CODE_PACKAGES = frozenset({"console"})
+NOT_CODE = frozenset({"tests", "docs", "node_modules", "__pycache__"})
+CODE_SUFFIXES = (".py", ".json", ".toml")
 
 
 def code_fingerprint() -> str:
-    """One hash of every Python and JSON file under `CODE_ROOTS`, path and bytes. A study can reach
-    any of them (a module imports another, the runner starts a replay by subprocess), so a finished
-    entry carries on into a later start only while this is unchanged: a merge of docs, tests or the
-    console leaves it, one that touched code does not."""
+    """One hash of all the code a study could run on, path and bytes: each Python, JSON and TOML file
+    of every package but the console, its config examples, tools and launcher included, and of the
+    root scripts. A study can reach any of them (a module imports another, the runner starts a
+    replay by subprocess, a config falls back to its example), so a finished entry carries on into a
+    later start only while this is unchanged: a merge of docs, tests or the console leaves it, one
+    that touched code does not."""
     h = hashlib.sha256()
-    roots = sorted({p for pattern in CODE_ROOTS for p in REPO.glob(pattern) if p.is_dir()})
+    roots = sorted(
+        p
+        for pattern in CODE_ROOTS
+        for p in REPO.glob(pattern)
+        if p.is_dir() and not (p.parent.name == "packages" and p.name in NOT_CODE_PACKAGES)
+    )
+    files = []
     for root in roots:
-        for p in sorted(root.rglob("*")):
-            if p.suffix not in (".py", ".json") or "__pycache__" in p.parts or not p.is_file():
-                continue
-            h.update(p.relative_to(REPO).as_posix().encode("utf-8") + b"\0")
-            try:
-                h.update(hashlib.sha256(p.read_bytes()).digest())
-            except OSError:
-                h.update(b"unreadable")
+        for here, dirs, names in os.walk(root):
+            dirs[:] = [d for d in dirs if d not in NOT_CODE and not d.startswith(".")]  # never walked
+            files += [Path(here) / n for n in names if Path(n).suffix in CODE_SUFFIXES]
+    for p in sorted(files):
+        h.update(p.relative_to(REPO).as_posix().encode("utf-8") + b"\0")
+        try:
+            h.update(hashlib.sha256(p.read_bytes()).digest())
+        except OSError:
+            h.update(b"unreadable")
     return h.hexdigest()
 
 
@@ -484,14 +501,14 @@ def reproduce(
 ) -> dict:
     """Re-run one study and compare; its result folder is always restored, and the stamps of an
     identical one brought to the code now."""
+    folder = results_dir() / study
+    if why := legacy_hold(study, folder):  # first: a stopped run may have taken the folder with it
+        return {"status": "held", "why": why}
     rows = last_study_rows(study, db)
     if not rows:
         return {"status": "skipped", "why": "no finished study row in the queue"}
-    folder = results_dir() / study
     if not folder.is_dir():
         return {"status": "skipped", "why": f"no result folder {folder}"}
-    if why := legacy_hold(study, folder):
-        return {"status": "held", "why": why}
     scripts = [script_path(r["path"]) for r in rows]
     if any(s is None for s in scripts):
         return {"status": "skipped", "why": "a script its rows ran is no longer in the repo"}
