@@ -25,8 +25,8 @@ loses nothing recorded and redoes only the study it was in:
   list of studies), and a run over the same list carries on from it under the same stamp, so the
   research queue's retry of a row resumes; the file goes once the report is written. It is keyed on
   the checkout too, so a PR worktree's run never carries on from the live checkout's. Each entry
-  records the commit it ran at, since a long run can span a merge. A study recorded `failed` runs
-  again: a shutdown can stop its process first, and that reads as its failure;
+  records the commit it ran at, since a long run can span a merge. A study that `failed` is never
+  saved there, so it runs again: a shutdown can stop its process first, and that reads as a failure;
 - one run at a time (`state/reproduce.lock`), so a second run cannot put back a folder the first is
   still re-running.
 
@@ -538,9 +538,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _resume(studies: list[str]) -> dict | None:
-    """The progress of an earlier run over the same studies that stopped before its report, or None.
-    A study it recorded `failed` is dropped, to run again: a shutdown can stop the study's own process
-    before this one, which then records the kill as the study's failure."""
+    """The progress of an earlier run over the same studies that stopped before its report, or None."""
     doc = _load(progress_path(studies))
     if (
         isinstance(doc, dict)
@@ -548,7 +546,6 @@ def _resume(studies: list[str]) -> dict | None:
         and isinstance(doc.get("done"), dict)
         and isinstance(doc.get("starts"), int)
     ):
-        doc["done"] = {s: e for s, e in doc["done"].items() if (e or {}).get("status") != "failed"}
         return doc
     return None
 
@@ -570,6 +567,7 @@ def _run(args) -> int:
     write_json_atomic(progress, state)
     reporter = core_progress.Reporter("reproduce_studies-run")
     reporter.split("studies", studies, unit="studies", done=list(state["done"]))
+    failures: dict[str, dict] = {}
     try:
         for s in studies:
             if s in state["done"]:
@@ -580,15 +578,20 @@ def _run(args) -> int:
             reporter.at("studies", s)
             entry = reproduce(s, db=queue_db(), out_root=out_root)
             entry["commit"] = _head()
-            state["done"][s] = entry
-            write_json_atomic(progress, state)
+            if entry["status"] == "failed":
+                # Never saved, so a retry runs it again: a shutdown can stop the study's own process
+                # before this one, which then reads the kill as the study's failure.
+                failures[s] = entry
+            else:
+                state["done"][s] = entry
+                write_json_atomic(progress, state)
             print(f"{s}: {entry['status']}", file=sys.stderr)
             reporter.advance("studies", key=s, current=s)
     except BaseException:
         reporter.finish("failed")
         raise
     reporter.finish("done")
-    done = {s: state["done"][s] for s in studies}  # in the order asked, a re-run failure in its place
+    done = {s: state["done"].get(s) or failures[s] for s in studies}  # in the order asked
     report = {"at": state["at"], "repo": str(REPO), "starts": state["starts"], "studies": done}
     counts: dict[str, int] = {}
     for r in report["studies"].values():

@@ -482,29 +482,31 @@ def test_a_second_run_is_refused_while_one_holds_the_lock(world):
         looplock.release(m.lock_path())
 
 
-def test_a_study_saved_as_failed_runs_again_on_the_retry(world, monkeypatch):
-    # A shutdown stopped item 90's own process first: the step saved that as its failure, then died.
-    _queue(world, "same")
-    studies = ["item90", "item91"]
-    failed = {"status": "failed", "step": "study", "exit": 1, "said": "KeyboardInterrupt"}
-    kept = {"status": "skipped", "why": "no finished study row in the queue"}
-    stopped = {
-        "at": "20261202-074500",
-        "studies": studies,
-        "done": {"item90": failed, "item91": kept},
-        "starts": 1,
-    }
-    m.progress_path(studies).parent.mkdir(parents=True, exist_ok=True)
-    m.progress_path(studies).write_text(json.dumps(stopped), encoding="utf-8")
+def test_a_study_that_failed_is_never_saved_so_the_retry_runs_it_again(world, monkeypatch):
+    # A shutdown can stop item 90's own process first, which reads as its failure, then stop the step.
+    _queue(world, "crash")
+    studies = ["item90", "item91", "item92"]
     calls = []
     real = m.reproduce
-    monkeypatch.setattr(m, "reproduce", lambda study, **kw: calls.append(study) or real(study, **kw))
+
+    def power_cut_at_item92(study, **kw):
+        calls.append(study)
+        if study == "item92" and calls.count("item92") == 1:
+            raise KeyboardInterrupt
+        return real(study, **kw)
+
+    monkeypatch.setattr(m, "reproduce", power_cut_at_item92)
+    with pytest.raises(KeyboardInterrupt):
+        m.main(["run", "--studies", *studies])
+    saved = json.loads(m.progress_path(studies).read_text(encoding="utf-8"))
+    assert list(saved["done"]) == ["item91"], "the failure is not saved; the study after it is"
+    _queue(world, "same", rid=2)  # back up: its process now finishes
     assert m.main(["run", "--studies", *studies]) == 0
-    assert calls == ["item90"], "the failed one runs again, the finished one does not"
+    assert calls == ["item90", "item91", "item92", "item90", "item92"]
     report = _report(world)
     assert list(report["studies"]) == studies, "in the order asked"
     assert report["studies"]["item90"]["status"] == "identical"
-    assert report["counts"] == {"identical": 1, "skipped": 1}
+    assert report["counts"] == {"identical": 1, "skipped": 2}
 
 
 def test_diff_paths_reads_lists_missing_keys_and_exact_floats():
