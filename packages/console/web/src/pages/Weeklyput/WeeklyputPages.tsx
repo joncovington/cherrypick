@@ -24,8 +24,7 @@ import { MeasurementBreaks } from "../../components/MeasurementBreaks";
 import { ListViewContext, ViewSwitch, useViewChoice } from "../../components/ViewSwitch";
 import { StatusLine } from "../../components/summary/ModuleSummary";
 import { useModulePerformance, useWeeklyputHistory } from "../../lib/api";
-import { ArmList } from "../../components/performance/ArmList";
-import { LIST_HELP, armRow } from "../../components/performance/PerformanceSlide";
+import { ArmListSection } from "../../components/performance/ArmListSection";
 import { armHref } from "../../components/armpage/ModuleArmPage";
 import { fmtCash, fmtMoney, fmtNum } from "../../lib/format";
 import { TradeCard, TradeCards } from "../Live/TradeCard";
@@ -327,15 +326,14 @@ export function WeeklyputArms() {
   // The way into each arm's page: never silently absent, so a read that has not answered says so.
   const empty = data === undefined ? "reading the arms…" : data.ok ? "no closed trades in this window yet" : `the arms could not be read: ${data.error ?? "unknown error"}`;
   return (
-    <Section concept="stand" tag="the arms" question="How has each arm done, and where does it stand?">
-      <Card title={`arms · ${String(groups.length)}`} collapseKey="performance-weeklyput-arms" updatedAt={dataUpdatedAt} help={LIST_HELP}>
-        {groups.length === 0 ? (
-          <p className="muted">{empty}</p>
-        ) : (
-          <ArmList rows={groups.map(armRow)} worstHead="worst session" href={(arm) => armHref("weeklyput", arm)} />
-        )}
-      </Card>
-    </Section>
+    <ArmListSection
+      module="weeklyput"
+      groups={groups}
+      href={(arm) => armHref("weeklyput", arm)}
+      updatedAt={dataUpdatedAt}
+      question="How has each arm done, and where does it stand?"
+      empty={empty}
+    />
   );
 }
 
