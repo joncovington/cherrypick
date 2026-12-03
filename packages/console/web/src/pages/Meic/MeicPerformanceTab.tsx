@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ChangeRow, TradingMode } from "@console/shared";
 import { READING_CHIP, gapWords, readingWords } from "../../components/changes/ChangesSlide";
 import { useModuleChanges, useModulePerformance, getJson } from "../../lib/api";
-import { standingLabel } from "../../components/performance/ArmList";
+import { historyFoldLabel, standingLabel } from "../../components/performance/ArmList";
 import { meicArmHref } from "./MeicArmPage";
 import { Card, PnlCell, SortTh, fmtMoney, fmtNum, fmtPct, sortRows, useSort } from "../../components/DataTable";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
@@ -282,6 +282,7 @@ export function MeicPerformanceTab({
   const vsByArm = vsControlByArm(changes.data?.rows);
   // Where each arm stands, from the suite's performance read (the module's registry and config).
   const standings = new Map((useModulePerformance("meic", "current", mode).data?.groups ?? []).map((g) => [g.tag, g.standing]));
+  // A picked arm always shows, history or not: the header's pick narrows the table to it.
   const [showHistory, setShowHistory] = useState(false);
   const isHistory = (arm: string) => standings.get(arm)?.kind === "history";
   const labelOf = (arm: string) => standingLabel(standings.get(arm));
@@ -345,7 +346,7 @@ export function MeicPerformanceTab({
                   </tr>
                 ) : (
                   sortRows(data?.arms ?? [], armSort, ARM_SORTS)
-                    .filter((p) => showHistory || !isHistory(p.arm))
+                    .filter((p) => showHistory || profile !== null || !isHistory(p.arm))
                     .map((p) => (
                     <tr key={p.arm} className={labelOf(p.arm) !== null ? "mp-faint" : undefined}>
                       <td>
@@ -372,9 +373,9 @@ export function MeicPerformanceTab({
               </tbody>
             </table>
           </div>
-          {historyCount > 0 && (
+          {historyCount > 0 && profile === null && (
             <button type="button" className="al-fold" aria-expanded={showHistory} onClick={() => setShowHistory((v) => !v)}>
-              {showHistory ? "▾ Hide history arms" : `▸ Show ${String(historyCount)} history arms`}
+              {historyFoldLabel(showHistory, historyCount)}
             </button>
           )}
         </Card>

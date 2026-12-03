@@ -39,6 +39,12 @@ export function openingArm(rows: ReadonlyArray<{ tag: string; standing?: ArmStan
 const tone = (v: number | null) => (v === null ? "" : v >= 0 ? "pnl-pos" : "pnl-neg");
 const num = (v: number | null) => (v === null ? "—" : String(v));
 
+/** The history fold's button: "▸ Show 1 history arm", "▸ Show 3 history arms", or "▾ Hide history arms". */
+export function historyFoldLabel(open: boolean, count: number): string {
+  if (open) return "▾ Hide history arms";
+  return `▸ Show ${String(count)} history arm${count === 1 ? "" : "s"}`;
+}
+
 /** A tag broken after its last colon, so a long one wraps there rather than mid-word. */
 function TagName({ tag }: { tag: string }) {
   const cut = tag.lastIndexOf(":") + 1;
@@ -128,7 +134,7 @@ export function ArmList({
               </div>
               {g.kind === "history" && (
                 <button type="button" className="al-fold" aria-expanded={showHistory} onClick={() => setShowHistory((v) => !v)}>
-                  {showHistory ? "▾ Hide history arms" : `▸ Show ${String(g.rows.length)} history arms`}
+                  {historyFoldLabel(showHistory, g.rows.length)}
                 </button>
               )}
               {!folded &&

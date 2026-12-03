@@ -104,7 +104,13 @@ describe("MEIC's arms in one table", () => {
     expect(out).toContain('<tr class="mp-faint"><td><a href="/meic/arm/gex-open">gex-open</a><span class="al-st">retired 2026-11-10</span>');
     expect(out).toMatch(/<tr><td><a href="\/meic\/arm\/bp-10k">bp-10k<\/a><\/td>/);
     expect(out).not.toContain("advised:late");
-    expect(out).toContain("Show 1 history arms");
+    expect(out).toContain("Show 1 history arm<");
+    // The header's pick narrows the table to one arm, which shows even when it is history.
+    const picked = { ...meicPerf, arms: [arm("advised:late", 10)] };
+    c.setQueryData(["meic-performance", "paper", "daily", null, "advised:late", null], picked);
+    const one = html(<MeicPerformanceTab mode="paper" symbol={null} profile="advised:late" />, c);
+    expect(one).toContain('href="/meic/arm/advised%3Alate"');
+    expect(one).not.toContain("history arm<");
   });
 
   it("has no analysis tab: each arm's page holds it, and the old address reaches performance", () => {

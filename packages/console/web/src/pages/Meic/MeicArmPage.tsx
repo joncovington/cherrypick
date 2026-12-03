@@ -60,7 +60,7 @@ export function MeicArmPage({
   reasons: string[];
 }) {
   const scope = { day, symbol, profile: name, era: resolvedEra };
-  const standing = useModulePerformance("meic", "current", "paper").data?.groups.find((g) => g.tag === name)?.standing;
+  const standing = useModulePerformance("meic", "current", mode).data?.groups.find((g) => g.tag === name)?.standing;
   return (
     <div className="pf-layout meic-arm-page">
       <nav className="grp-crumbs" aria-label="Where you are">
