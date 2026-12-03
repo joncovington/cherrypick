@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { withStandings } from "./fixtures/standings";
 import type { AutomationReadingRow } from "@console/shared";
 import { ordered, readingChip, VsBacktestTable } from "../src/pages/Automations/AutomationsVsBacktest";
 
@@ -13,21 +14,6 @@ const html = (el: React.ReactElement) =>
   )
     .replace(/<!--\s*-->/g, "")
     .replace(/ data-discover="true"/g, "");
-
-const seeded = (el: React.ReactElement, groups: Array<{ tag: string; standing: { kind: "trading" | "retired" | "history"; since: string | null } }>) => {
-  const c = new QueryClient();
-  c.setQueryData(["performance", "automations", "ALL", "paper"], {
-    ok: true,
-    groups: groups.map((g) => ({ ...g, reading: {}, sessionNets: [], tradeNets: [] })),
-  });
-  return renderToString(
-    <QueryClientProvider client={c}>
-      <MemoryRouter>{el}</MemoryRouter>
-    </QueryClientProvider>,
-  )
-    .replace(/<!--\s*-->/g, "")
-    .replace(/ data-discover="true"/g, "");
-};
 
 const BASE: AutomationReadingRow = {
   name: "plain",
@@ -77,11 +63,11 @@ describe("automations against their backtests", () => {
 
   it("marks a retired or history automation beside its name, and a trading one not at all", () => {
     const rows = [BASE, { ...BASE, name: "old" }, { ...BASE, name: "gone" }];
-    const out = seeded(<VsBacktestTable data={{ automations: rows, error: null }} />, [
-      { tag: "plain", standing: { kind: "trading", since: null } },
-      { tag: "old", standing: { kind: "retired", since: "2026-11-21" } },
-      { tag: "gone", standing: { kind: "history", since: null } },
-    ]);
+    const out = withStandings(<VsBacktestTable data={{ automations: rows, error: null }} />, "automations", {
+      plain: { kind: "trading", since: null },
+      old: { kind: "retired", since: "2026-11-21" },
+      gone: { kind: "history", since: null },
+    });
     expect(out).toContain('old</a><span class="chip ae-off">retired 2026-11-21</span>');
     expect(out).toContain('gone</a><span class="chip ae-off">history</span>');
     expect(out).toMatch(/plain<\/a><\/td>/);

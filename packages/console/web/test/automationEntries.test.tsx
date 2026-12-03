@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { withStandings } from "./fixtures/standings";
 import type { AutomationEntries, AutomationsEntries, EntryFunnel } from "@console/shared";
 import { EntriesBody, EntriesTable, reasonWords } from "../src/pages/Automations/AutomationEntries";
 
@@ -13,21 +14,6 @@ const html = (el: React.ReactElement) =>
   )
     .replace(/<!--\s*-->/g, "")
     .replace(/ data-discover="true"/g, "");
-
-const seeded = (el: React.ReactElement, groups: Array<{ tag: string; standing: { kind: "trading" | "retired" | "history"; since: string | null } }>) => {
-  const c = new QueryClient();
-  c.setQueryData(["performance", "automations", "ALL", "paper"], {
-    ok: true,
-    groups: groups.map((g) => ({ ...g, reading: {}, sessionNets: [], tradeNets: [] })),
-  });
-  return renderToString(
-    <QueryClientProvider client={c}>
-      <MemoryRouter>{el}</MemoryRouter>
-    </QueryClientProvider>,
-  )
-    .replace(/<!--\s*-->/g, "")
-    .replace(/ data-discover="true"/g, "");
-};
 
 const RUN = "builder-mine-2611201000";
 
@@ -139,13 +125,20 @@ describe("an automation's entries", () => {
       automations: [
         { name: "old", group: "g", symbol: "SPX", enabled: false, configured: true, first: null, last: null, funnel: funnel(0, 0, {}) },
         { name: "paused", group: "g", symbol: "SPX", enabled: false, configured: true, first: null, last: null, funnel: funnel(0, 0, {}) },
+        { name: "gone", group: null, symbol: null, enabled: false, configured: false, first: null, last: null, funnel: funnel(0, 0, {}) },
+        { name: "live", group: "g", symbol: "SPX", enabled: true, configured: true, first: null, last: null, funnel: funnel(0, 0, {}) },
       ],
     };
-    const out = seeded(<EntriesTable data={data} />, [
-      { tag: "old", standing: { kind: "retired", since: "2026-11-21" } },
-      { tag: "paused", standing: { kind: "trading", since: null } },
-    ]);
+    const out = withStandings(<EntriesTable data={data} />, "automations", {
+      old: { kind: "retired", since: "2026-11-21" },
+      paused: { kind: "trading", since: null },
+      gone: { kind: "history", since: null },
+    });
     expect(out).toContain('old</a><span class="chip ae-off">retired 2026-11-21</span>');
     expect(out).toContain('paused</a><span class="chip ae-off">off</span>');
+    // Removed from the config: it says removed, and nothing beside.
+    expect(out).toContain('gone<span class="chip ae-off">removed</span></td>');
+    // On and trading: no chip at all.
+    expect(out).toContain('live</a></td>');
   });
 });

@@ -256,6 +256,13 @@ export function EntriesSection({ name }: { name: string }) {
 const STEPS: EntryStep[] = ["data", "trigger", "limits", "gates", "structure", "size"];
 
 /** Automations › entries: every automation's funnel in one table, each linking to its page. */
+/** An automation's chip beside its name: removed (gone from the config), else its standing where it has
+ *  one ("retired 2026-11-21"), else off while switched off; none for one on and trading. */
+function stateChip(r: { configured: boolean; enabled: boolean }, standing: string | null) {
+  const words = !r.configured ? "removed" : (standing ?? (r.enabled ? null : "off"));
+  return words === null ? null : <span className="chip ae-off">{words}</span>;
+}
+
 export function EntriesTable({ data }: { data: AutomationsEntries | undefined }) {
   const rows = data?.automations ?? [];
   // A retired automation says so, with its date, where an off one says off.
@@ -278,12 +285,7 @@ export function EntriesTable({ data }: { data: AutomationsEntries | undefined })
         <tr key={r.name} id={r.name}>
           <td>
             {r.configured ? <Link to={automationHref(r.name)}>{r.name}</Link> : r.name}
-            {r.configured && standings.get(r.name)?.kind === "retired" ? (
-              <span className="chip ae-off">{standingLabel(standings.get(r.name))}</span>
-            ) : (
-              !r.enabled && r.configured && <span className="chip ae-off">off</span>
-            )}
-            {!r.configured && <span className="chip ae-off">removed</span>}
+            {stateChip(r, standingLabel(standings.get(r.name)))}
           </td>
           <td>{r.group ?? "—"}</td>
           <td>{r.first ? `${r.first} to ${r.last ?? "?"}` : "—"}</td>
