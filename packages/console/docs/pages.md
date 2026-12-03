@@ -661,6 +661,11 @@ under the running net, on the same dates (`UnderwaterCard`, `core.analysis.under
 and typical (median episode) falls and the mean calendar days from a high to a new one over the falls
 that recovered. The analysis slide's first section on the page is "the run", so it does not repeat
 the reading's "the record".
+An automation's own page (`pages/Automations/AutomationRecord.tsx`) takes the same two pieces from
+the automations module's performance read: `StandingLine` under its path back, and the drawdown
+(`DrawdownCard`, the same `UnderwaterCard`) in "what it did", a full-width card under the tiles. It
+reads the current measurement era by session; the drawdown tile reads the automations line by trade,
+so the two can differ. Neither shows until the performance read has the automation.
 
 **The slides fit the screen:** `.pf-layout` and `.pf-sec` are one `minmax(0, 1fr)` column, so
 a card is never wider than the page at 768 or 390; a wide table scrolls inside its own card.
