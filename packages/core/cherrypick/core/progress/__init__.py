@@ -13,8 +13,9 @@ and no way to tell how far it had got (progress-queue-arms-plan (archived), phas
                  "current": "vendor", "started_at": ...}, ...],
      "note": null}
 
-**Where the file goes.** A queued task gets ``CHERRYPICK_PROGRESS_FILE`` from the queue. A job
-started by hand writes ``<job>-<pid>.json`` and sets the variable itself. Either way a child
+**Where the file goes.** A queued task gets ``CHERRYPICK_PROGRESS_FILE`` from the queue. Any other
+job writes ``<job>-<pid>.json`` and sets the variable itself, recording in ``scheduled`` the
+supervisor job that started it (``CHERRYPICK_SCHEDULED_JOB``) or null when a person did. Either way a child
 process inherits the variable and, finding the file is not its own, writes a SIBLING
 (``<stem>.<pid>.json``) naming its parent: two processes never write one file. The reader joins a
 job's own phases with its live children's, outermost first, so a validation reads
@@ -25,7 +26,8 @@ fraction and ETA across nested phases, the innermost counted phase's rate (``8.2
 the ETA of only the step under way where a job counts unlike stages in a phase whose unit is
 ``steps`` (`steps_after` says how many follow),
 ``stalled`` (alive, no update for `STALL_SECONDS`) and
-``orphaned`` (the process is gone and never wrote a final state).
+``orphaned`` (the process is gone, or its PID now names a process younger than the job, and it never
+wrote a final state).
 
 **Per symbol.** A phase may split its count by key (`phase(..., by={"SPX": 120, "QQQ": 80})`,
 `advance(..., key="SPX")`): the view's `by_symbol` is each key's done, total and share, read from the
@@ -48,12 +50,16 @@ from cherrypick.core import home as _home
 from cherrypick.core.jsonio import write_json_atomic
 
 ENV = "CHERRYPICK_PROGRESS_FILE"
+#: Set by the supervisor on a scheduled job's process: the job's id, recorded in the file as
+#: `scheduled`, so a reader can tell a scheduled run from one a person started.
+SCHEDULED_ENV = "CHERRYPICK_SCHEDULED_JOB"
 STALL_SECONDS = 600
 RETAIN_DAYS = 30
 _THROTTLE_S = 1.0
 
 __all__ = [
     "ENV",
+    "SCHEDULED_ENV",
     "Reporter",
     "counts_by",
     "progress_dir",
@@ -76,6 +82,26 @@ def _pid_alive(pid: Any) -> bool:
         return bool(pid_alive(int(pid)))
     except Exception:  # noqa: BLE001 -- unknown reads as alive: never call a live job orphaned on a guess
         return True
+
+
+def _pid_reused(pid: Any, since: float) -> bool:
+    try:
+        from cherrypick.core.looplock import pid_reused
+
+        return bool(pid_reused(int(pid), float(since)))
+    except Exception:  # noqa: BLE001 -- unknown is not reused, as above
+        return False
+
+
+def _job_alive(doc: dict) -> bool:
+    """The job that wrote `doc` is still running: its PID is alive and is not a reused number. A
+    process created after the job's own `started_at` cannot be the job (2026-12-02: a fetch that
+    died read `stalled` for hours, its PID now a service's svchost)."""
+    pid = doc.get("pid")
+    if not _pid_alive(pid):
+        return False
+    started = doc.get("started_at")
+    return started is None or not _pid_reused(pid, started)
 
 
 # --------------------------------------------------------------------------- writing
@@ -117,6 +143,8 @@ class Reporter:
             "job": job,
             "pid": os.getpid(),
             "parent": self.parent,
+            # The supervisor job that started this process, or None: a person started it.
+            "scheduled": os.environ.get(SCHEDULED_ENV) or None,
             "started_at": now,
             "updated_at": now,
             "state": "running",
@@ -405,14 +433,14 @@ def _per_item(name: str) -> str:
 
 
 def _view(doc: dict, children: list[dict], now: float) -> dict:
-    live = [c for c in children if c.get("state") == "running" and _pid_alive(c.get("pid"))]
+    live = [c for c in children if c.get("state") == "running" and _job_alive(c)]
     phases = list(doc.get("phases") or [])
     if live:
         phases += list(max(live, key=lambda c: c.get("updated_at") or 0).get("phases") or [])
     updated = max([doc.get("updated_at") or 0] + [c.get("updated_at") or 0 for c in live])
     state = doc.get("state") or "running"
     if state == "running":
-        if not _pid_alive(doc.get("pid")):
+        if not _job_alive(doc):
             state = "orphaned"
         elif now - updated > STALL_SECONDS:
             state = "stalled"
@@ -424,6 +452,10 @@ def _view(doc: dict, children: list[dict], now: float) -> dict:
     view = {
         "job": doc.get("job"),
         "pid": doc.get("pid"),
+        # Who started it: "scheduled" (the supervisor job's id in `scheduled_job`), "hand", or None
+        # for a file written before the field existed.
+        "origin": ("scheduled" if doc["scheduled"] else "hand") if "scheduled" in doc else None,
+        "scheduled_job": doc.get("scheduled") or None,
         "state": state,
         "started_at": started,
         "updated_at": updated,
@@ -510,7 +542,7 @@ def prune(directory: Path | None = None, *, days: int = RETAIN_DAYS, now: float 
     for path in directory.glob("*.json") if directory.exists() else []:
         doc = _load(path)
         stamp = (doc or {}).get("updated_at") or path.stat().st_mtime
-        finished = doc is None or doc.get("state") != "running" or not _pid_alive(doc.get("pid"))
+        finished = doc is None or doc.get("state") != "running" or not _job_alive(doc)
         if finished and now - float(stamp) > days * 86400:
             try:
                 path.unlink()

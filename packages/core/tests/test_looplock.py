@@ -123,6 +123,33 @@ def test_process_start_time_answers_for_live_and_not_for_dead(live_pid, dead_pid
     assert looplock.process_start_time(None) is None
 
 
+@pytest.mark.skipif(os.name != "nt", reason="the Windows process list")
+def test_a_process_this_one_may_not_open_still_has_a_start_time(monkeypatch, live_pid, dead_pid):
+    """2026-12-02: a dead fetch's ThetaData lock PID came back as a service's svchost, which refuses
+    an interactive OpenProcess. Its start time read None, so the reuse was never seen and the next
+    fetch waited on a lock nothing held. The system's process list answers without a handle."""
+    import ctypes
+
+    class _Refused:
+        argtypes = restype = None
+
+        def __call__(self, *args):
+            return 0
+
+    kernel32 = type("K32", (), {})()
+    for name in ("OpenProcess", "GetProcessTimes", "CloseHandle"):
+        setattr(kernel32, name, _Refused())
+    opened = looplock.process_start_time(live_pid)
+    monkeypatch.setattr(ctypes, "windll", type("Loader", (), {"kernel32": kernel32})())
+    monkeypatch.setattr(ctypes, "GetLastError", lambda: 5)  # ERROR_ACCESS_DENIED
+
+    listed = looplock.process_start_time(live_pid)
+    assert listed is not None and abs(listed - opened) < 0.01
+    assert looplock.process_start_time(dead_pid) is None
+    monkeypatch.setattr(ctypes, "GetLastError", lambda: 87)  # no such process: no list scan
+    assert looplock.process_start_time(live_pid) is None
+
+
 def test_an_unknown_creation_time_is_never_grounds_to_steal(monkeypatch):
     """The probe returning None must read as "cannot tell", which keeps the strong never-steal rule."""
     monkeypatch.setattr(looplock, "process_start_time", lambda pid: None)

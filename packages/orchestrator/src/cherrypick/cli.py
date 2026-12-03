@@ -1977,7 +1977,8 @@ def cmd_queue_list(cfg, args) -> None:
             if r["status"] == "queued" and r.get("after")
         }
     # Every job's progress file, read once (core.progress): a queued task's is `q<id>`; anything else
-    # is a run started by hand, shown beside the queue while it runs and for 30 days after.
+    # is a run outside the queue (a scheduled job or one started by hand, its `origin`), shown
+    # beside the queue while it runs and for 30 days after.
     _progress.prune()
     views = {v["file"]: v for v in _progress.read_all()}
     running = [r for r in universe if r["status"] == "running"]
