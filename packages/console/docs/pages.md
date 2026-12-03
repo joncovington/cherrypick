@@ -648,6 +648,11 @@ picks the arm shown below (`?an-arm=`), and the tab opens on the first arm still
 (`openingArm`), never a history arm. At 768 the heads shorten and the name wraps after its last
 colon; on a phone the figures sit under the name, with net beside it.
 
+Weeklyput's performance tab lists its arms the same way (`WeeklyputArms`), between its cycle reading
+and its per-cycle tiles, each row opening `/weeklyput/arm/<name>`; while the read has not answered,
+or names no arm, the card says so. It has no analysis tab either, and `/weeklyput/analysis` reaches
+performance.
+
 **An arm's page** (`components/armpage/ModuleArmPage.tsx`) puts the arm's standing under the path
 back (`StandingLine`): its chip and what it means for the arm. Its cumulative card draws the drawdown
 under the running net, on the same dates (`UnderwaterCard`, `core.analysis.underwater` through

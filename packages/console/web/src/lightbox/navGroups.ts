@@ -232,7 +232,8 @@ export type ContangoSlideId = (typeof CONTANGO_SLIDES)[number]["id"];
  * entry session and each name's row for the cycle; `cycles` is the judged unit (one expiry, the
  * equal-weight mean of its names in bp) and `performance` the forward read of those cycles; `costs`
  * keeps fees, settlement and slippage apart. Open and settled puts are separate tables. No regime
- * or analysis tab: the module keeps no daily series.
+ * tab: the module keeps no daily series. `performance` also lists the arms, each row opening the
+ * arm's page (its reading, drawdown and analysis); the old `analysis` id reaches performance.
  */
 export const WEEKLYPUT_SLIDES = [
   { id: "summary", label: "today" },
@@ -241,7 +242,6 @@ export const WEEKLYPUT_SLIDES = [
   { id: "history", label: "history" },
   { id: "decisions", label: "decisions" },
   { id: "performance", label: "performance" },
-  { id: "analysis", label: "analysis" },
   { id: "costs", label: "costs" },
   { id: "changes", label: "changes" },
   { id: "guide", label: "help" },
@@ -596,10 +596,10 @@ export const NAV_DECL: Record<ModuleId, ModuleNavDecl> = {
       { label: "today", ids: ["summary"] },
       { label: "tables", ids: ["cycles", "positions", "history"] },
       { label: "evidence", ids: ["decisions"] },
-      { label: "study", ids: ["performance", "analysis", "costs", "changes"] },
+      { label: "study", ids: ["performance", "costs", "changes"] },
       { label: "help", ids: ["guide"] },
     ],
-    legacy: { session: "summary" },
+    legacy: { session: "summary", analysis: "performance" },
   },
   ladder: {
     slides: LADDER_SLIDES,

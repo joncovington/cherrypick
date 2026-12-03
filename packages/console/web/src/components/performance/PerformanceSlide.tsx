@@ -135,7 +135,7 @@ export function cumulativeHelp(live: boolean, era: EraStamp, arm: string | null,
 
 const HERE = { exits: "exit reasons", breaks: "measurement breaks" } as const;
 
-const LIST_HELP: CardHelpContent = {
+export const LIST_HELP: CardHelpContent = {
   title: "The arms",
   body: (
     <>
