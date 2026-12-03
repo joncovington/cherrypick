@@ -9,7 +9,7 @@ import { etToday } from "../../lib/etTime";
  * dates does not bury the back button under one history entry per keystroke.
  */
 
-const ISO = /^\d{4}-\d{2}-\d{2}$/;
+export const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 export function useUrlDateRange(): {
   from: string | null;

@@ -616,7 +616,7 @@ chosen arm per module held together, plus any backtest arms, a bridge.
   `<arm> (backtest)`.
 - **The window:** the filter panel's window group: the suite window (the default, from the floor),
   while every chosen arm trades (core's `shared`), the last 20 sessions (weeks when weekly), or any
-  from and to. It is kept in the page address (`?from=&to=&last=&cmp=`) and passed to core, which
+  from and to. It is kept in the page address (`?from=&to=&last=&compare=`) and passed to core, which
   resolves it; a chosen window wins over a backtest's earlier start. The picker card says the window
   and its sessions, marked thin under core's minimum.
 - **By window:** "read it again over" its two halves or as long before it adds core's `compare`

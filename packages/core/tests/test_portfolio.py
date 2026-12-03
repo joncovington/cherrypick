@@ -180,7 +180,7 @@ def test_the_window_resolves_from_the_floor_shared_and_last():
 
 def test_halves_split_the_periods_and_before_is_as_many_again_cut_at_the_floor():
     halves = P.compare_windows(DAYS[0], DAYS[9], floor=START, how="halves")
-    assert [(w["start"], w["end"]) for w in halves] == [(DAYS[0], "2026-09-20"), (DAYS[5], DAYS[9])]
+    assert [(w["start"], w["end"]) for w in halves] == [(DAYS[0], DAYS[4]), (DAYS[5], DAYS[9])]
     assert P.compare_windows(DAYS[6], DAYS[9], floor=START, how="before") == [
         {"kind": "before", "start": DAYS[2], "end": "2026-09-21"}
     ]
@@ -246,7 +246,7 @@ def test_compare_reads_the_same_arms_again_over_each_window(tmp_path, capsys):
     assert doc["compare"]["how"] == "halves"
     assert [(r["kind"], r["start"], r["end"], r["periods"]) for r in rows] == [
         ("window", START, END, 10),
-        ("first_half", START, "2026-09-20", 5),
+        ("first_half", START, DAYS[4], 5),
         ("second_half", DAYS[5], END, 5),
     ]
     assert rows[1]["no_closes"] == ["b"] and rows[2]["no_closes"] == []

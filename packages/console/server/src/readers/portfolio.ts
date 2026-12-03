@@ -1,6 +1,7 @@
 import { BACKTEST_ARM_PREFIX, type PerformanceModuleId, type PortfolioReading, type PortfolioSource, type PortfolioSources, type TradingMode } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { suiteEra } from "./db.js";
+import { isoDate } from "./dateRange.js";
 import { MODULE_ERA, MODULE_SCHEMA, moduleLedgerPath } from "./performance.js";
 import { spawnModuleCliAsync } from "../services/moduleCli.js";
 import { backtestResultsOn, getFeatures } from "../services/featuresBridge.js";
@@ -48,13 +49,13 @@ export interface PortfolioQuery {
   compare?: "halves" | "before";
 }
 
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
-
 /** The window parameters as the route received them, each dropped unless it has the one shape core takes. */
 export function windowQuery(raw: { from?: string; to?: string; last?: string; compare?: string }): Pick<PortfolioQuery, "from" | "to" | "last" | "compare"> {
   const out: Pick<PortfolioQuery, "from" | "to" | "last" | "compare"> = {};
-  if (raw.from === "shared" || (raw.from !== undefined && ISO_DAY.test(raw.from))) out.from = raw.from;
-  if (raw.to !== undefined && ISO_DAY.test(raw.to)) out.to = raw.to;
+  const from = raw.from === "shared" ? raw.from : isoDate(raw.from);
+  const to = isoDate(raw.to);
+  if (from !== null) out.from = from;
+  if (to !== null) out.to = to;
   const last = raw.last !== undefined && /^\d{1,3}$/.test(raw.last) ? Number(raw.last) : 0;
   if (last > 0) out.last = last;
   if (raw.compare === "halves" || raw.compare === "before") out.compare = raw.compare;

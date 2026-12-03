@@ -12,6 +12,7 @@ import {
 import { Card, PnlCell } from "../../components/DataTable";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { FilterGroup } from "../../components/FilterSort";
+import { ISO } from "../../components/table/DateRange";
 import { Section } from "../../components/Section";
 import { useFilterPanel } from "../useFilterPanel";
 import { TileGrid } from "../../components/performance/TileGrid";
@@ -94,19 +95,34 @@ export function backtestOptions(sources: PortfolioSource[]): BacktestOption[] {
  *  `LAST_N` periods, or any from and to. */
 export type WindowPreset = "suite" | "shared" | "last" | "custom";
 export const LAST_N = 20;
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** The window's keys, the same in the page address and the request. */
+const WINDOW_KEYS = ["from", "to", "last", "compare"] as const;
+const PRESET_WINDOW: Record<Exclude<WindowPreset, "custom">, PortfolioWindow> = { suite: {}, shared: { from: "shared" }, last: { last: LAST_N } };
 
-/** The window the page address holds (`?from=&to=&last=&cmp=`), each field dropped unless well formed. */
+/** The window the page address holds (`?from=&to=&last=&compare=`), each field dropped unless well formed. */
 export function readWindow(params: URLSearchParams): PortfolioWindow {
   const w: PortfolioWindow = {};
   const from = params.get("from");
   const to = params.get("to");
-  if (from === "shared" || (from !== null && ISO_DAY.test(from))) w.from = from;
-  if (to !== null && ISO_DAY.test(to)) w.to = to;
+  if (from === "shared" || (from !== null && ISO.test(from))) w.from = from;
+  if (to !== null && ISO.test(to)) w.to = to;
   if (params.get("last") === String(LAST_N)) w.last = LAST_N;
-  const cmp = params.get("cmp");
-  if (cmp === "halves" || cmp === "before") w.compare = cmp;
+  const compare = params.get("compare");
+  if (compare === "halves" || compare === "before") w.compare = compare;
   return w;
+}
+
+/** One choice of several as toggle chips (the console's `button.chip[aria-pressed]` group). */
+function ChipGroup<T extends string>({ label, options, value, onPick }: { label: string; options: ReadonlyArray<readonly [T, string]>; value: T; onPick: (v: T) => void }) {
+  return (
+    <div role="group" aria-label={label} style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+      {options.map(([k, text]) => (
+        <button key={k} type="button" className="chip" aria-pressed={value === k} onClick={() => onPick(k)}>
+          {text}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export function presetOf(w: PortfolioWindow): WindowPreset {
@@ -132,7 +148,7 @@ const ROW_WORDS: Record<PortfolioWindowRow["kind"], string> = {
 };
 
 /** The same arms read again over other windows: one row each, the window itself first. */
-export function WindowsCard({ p, onPick }: { p: PortfolioReading; onPick?: (from: string, to: string) => void }) {
+export function WindowsCard({ p, onPick }: { p: PortfolioReading; onPick: (from: string, to: string) => void }) {
   if (p.compare === undefined) return null;
   const unit = p.period === "week" ? "weeks" : "sessions";
   return (
@@ -158,7 +174,7 @@ export function WindowsCard({ p, onPick }: { p: PortfolioReading; onPick?: (from
           </thead>
           <tbody>
             {p.compare.windows.map((r) =>
-              r.start === null || r.end === null ? (
+              r.start === null ? (
                 <tr key={r.kind} className="muted">
                   <td>{ROW_WORDS[r.kind]}</td>
                   <td colSpan={7}>
@@ -168,35 +184,35 @@ export function WindowsCard({ p, onPick }: { p: PortfolioReading; onPick?: (from
                   </td>
                 </tr>
               ) : (
-                <tr key={r.kind} className={r.thin === true ? "muted" : undefined}>
+                <tr key={r.kind} className={r.thin ? "muted" : undefined}>
                   <td>
-                    {r.kind === "window" || onPick === undefined ? (
+                    {r.kind === "window" ? (
                       ROW_WORDS[r.kind]
                     ) : (
-                      <button type="button" className="link-button" onClick={() => onPick(r.start as string, r.end as string)} title="read every card over this window">
+                      <button type="button" className="link-button" onClick={() => onPick(r.start, r.end)} title="read every card over this window">
                         {ROW_WORDS[r.kind]}
                       </button>
                     )}
                     <div className="mono muted" style={{ fontSize: 11 }}>{`${r.start} → ${r.end}`}</div>
                   </td>
                   <td>
-                    {String(r.periods ?? 0)}
-                    {r.thin === true && (
+                    {String(r.periods)}
+                    {r.thin && (
                       <span className="chip" style={{ marginLeft: 6, fontSize: 9 }} title={`fewer than ${String(p.min_periods)} shared ${unit}`}>
                         thin
                       </span>
                     )}
                   </td>
-                  <td>{r.effective_arms === null || r.effective_arms === undefined ? "—" : `${r.effective_arms.toFixed(2)} of ${String(r.arms ?? 0)}`}</td>
-                  <td>{fmtMoney(r.drawdown ?? 0)}</td>
-                  <td>{r.benefit === null || r.benefit === undefined ? "—" : fmtPct(r.benefit * 100)}</td>
-                  <td><PnlCell v={r.combined_net ?? null} /></td>
+                  <td>{r.effective_arms === null ? "—" : `${r.effective_arms.toFixed(2)} of ${String(r.arms)}`}</td>
+                  <td>{fmtMoney(r.drawdown)}</td>
+                  <td>{r.benefit === null ? "—" : fmtPct(r.benefit * 100)}</td>
+                  <td><PnlCell v={r.combined_net} /></td>
                   <td className="mono">
-                    {r.top_pair === null || r.top_pair === undefined
+                    {r.top_pair === null
                       ? "—"
                       : `${fmtR(r.top_pair.r)} ${portfolioArmLabel(r.top_pair.a)} · ${portfolioArmLabel(r.top_pair.b)} (${String(r.top_pair.periods)})`}
                   </td>
-                  <td className="muted">{(r.no_closes ?? []).length === 0 ? "—" : (r.no_closes ?? []).map(portfolioArmLabel).join(", ")}</td>
+                  <td className="muted">{r.no_closes.length === 0 ? "—" : r.no_closes.map(portfolioArmLabel).join(", ")}</td>
                 </tr>
               ),
             )}
@@ -302,7 +318,7 @@ const OPEN_RISK_HELP: CardHelpContent = {
   ),
 };
 
-export function PortfolioView({ p, onPickWindow }: { p: PortfolioReading; onPickWindow?: (from: string, to: string) => void }) {
+export function PortfolioView({ p, onPickWindow = () => undefined }: { p: PortfolioReading; onPickWindow?: (from: string, to: string) => void }) {
   const n = p.shared.arms?.length ?? p.arms.filter((a) => a.periods_traded > 0).length;
   const tooNew = p.shared.too_new ?? [];
   const unit = p.period === "week" ? "weeks" : "sessions";
@@ -569,11 +585,11 @@ export function PortfolioTab() {
   const preset = presetOf(win);
   const setWin = (next: PortfolioWindow) => {
     const out = new URLSearchParams(params);
-    for (const k of ["from", "to", "last", "cmp"]) out.delete(k);
-    if (next.from !== undefined) out.set("from", next.from);
-    if (next.to !== undefined) out.set("to", next.to);
-    if (next.last !== undefined) out.set("last", String(next.last));
-    if (next.compare !== undefined) out.set("cmp", next.compare);
+    for (const k of WINDOW_KEYS) {
+      const v = next[k];
+      if (v === undefined) out.delete(k);
+      else out.set(k, String(v));
+    }
     setParams(out, { replace: true });
   };
   const sources = usePortfolioSources();
@@ -586,13 +602,8 @@ export function PortfolioTab() {
   const changed =
     changedPicks + backtests.length + (period !== "day" ? 1 : 0) + (weights !== "equal_risk" ? 1 : 0) + (preset !== "suite" ? 1 : 0) + (win.compare !== undefined ? 1 : 0);
   const unitWord = period === "week" ? "weeks" : "sessions";
-  const choose = (next: WindowPreset) => {
-    const compare = win.compare;
-    if (next === "suite") setWin({ compare });
-    else if (next === "shared") setWin({ from: "shared", compare });
-    else if (next === "last") setWin({ last: LAST_N, compare });
-    else setWin({ from: data?.ok === true ? data.window.start : undefined, compare });
-  };
+  const choose = (next: WindowPreset) =>
+    setWin({ ...(next === "custom" ? { from: data?.ok === true ? data.window.start : undefined } : PRESET_WINDOW[next]), compare: win.compare });
   const filter = useFilterPanel({
     parts: [
       arms.length === 0 ? "no arm chosen" : arms.map(portfolioArmLabel).join(", "),
@@ -660,46 +671,38 @@ export function PortfolioTab() {
           )}
         </FilterGroup>
         <FilterGroup title="window" note="every figure rests on it">
-          <div role="group" aria-label="window" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-            {(
-              [
-                ["suite", "suite window"],
-                ["shared", "while every arm trades"],
-                ["last", `last ${String(LAST_N)} ${unitWord}`],
-                ["custom", "from and to"],
-              ] as const
-            ).map(([k, label]) => (
-              <button key={k} type="button" className="chip" aria-pressed={preset === k} onClick={() => choose(k)}>
-                {label}
-              </button>
-            ))}
-          </div>
+          <ChipGroup
+            label="window"
+            value={preset}
+            onPick={choose}
+            options={[
+              ["suite", "suite window"],
+              ["shared", "while every arm trades"],
+              ["last", `last ${String(LAST_N)} ${unitWord}`],
+              ["custom", "from and to"],
+            ]}
+          />
           {preset === "custom" && (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
-              <label style={{ fontSize: 12 }}>
-                from{" "}
-                <input type="date" className="chip review-session-select" aria-label="window from" value={win.from ?? ""} onChange={(e) => setWin({ ...win, from: e.target.value === "" ? undefined : e.target.value })} />
-              </label>
-              <label style={{ fontSize: 12 }}>
-                to{" "}
-                <input type="date" className="chip review-session-select" aria-label="window to" value={win.to ?? ""} onChange={(e) => setWin({ ...win, to: e.target.value === "" ? undefined : e.target.value })} />
-              </label>
+              {(["from", "to"] as const).map((k) => (
+                <label key={k} style={{ fontSize: 12 }}>
+                  {k}{" "}
+                  <input type="date" className="chip review-session-select" aria-label={`window ${k}`} value={win[k] ?? ""} onChange={(e) => setWin({ ...win, [k]: e.target.value === "" ? undefined : e.target.value })} />
+                </label>
+              ))}
             </div>
           )}
           <div className="muted" style={{ fontSize: 11, margin: "8px 0 4px" }}>read it again over</div>
-          <div role="group" aria-label="read it again over" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-            {(
-              [
-                [undefined, "nothing else"],
-                ["halves", "its two halves"],
-                ["before", "as long before"],
-              ] as const
-            ).map(([k, label]) => (
-              <button key={label} type="button" className="chip" aria-pressed={win.compare === k} onClick={() => setWin({ ...win, compare: k })}>
-                {label}
-              </button>
-            ))}
-          </div>
+          <ChipGroup
+            label="read it again over"
+            value={win.compare ?? "none"}
+            onPick={(k) => setWin({ ...win, compare: k === "none" ? undefined : k })}
+            options={[
+              ["none", "nothing else"],
+              ["halves", "its two halves"],
+              ["before", "as long before"],
+            ]}
+          />
         </FilterGroup>
         <FilterGroup title="period">
           <select className="chip review-session-select" aria-label="period" value={period} onChange={(e) => setPeriod(e.target.value === "week" ? "week" : "day")}>

@@ -123,10 +123,10 @@ describe("the window", () => {
   it("reads the window from the page address, dropping anything malformed", () => {
     const w = (q: string) => readWindow(new URLSearchParams(q));
     expect(w("")).toEqual({});
-    expect(w("from=2026-10-13&to=2026-11-25&cmp=halves")).toEqual({ from: "2026-10-13", to: "2026-11-25", compare: "halves" });
-    expect(w("from=shared&cmp=before")).toEqual({ from: "shared", compare: "before" });
+    expect(w("from=2026-10-13&to=2026-11-25&compare=halves")).toEqual({ from: "2026-10-13", to: "2026-11-25", compare: "halves" });
+    expect(w("from=shared&compare=before")).toEqual({ from: "shared", compare: "before" });
     expect(w("last=20")).toEqual({ last: 20 });
-    expect(w("from=--manifest&to=soon&last=7&cmp=all")).toEqual({});
+    expect(w("from=--manifest&to=soon&last=7&compare=all")).toEqual({});
     expect([presetOf({}), presetOf({ from: "shared" }), presetOf({ last: 20 }), presetOf({ to: "2026-11-25" })]).toEqual(["suite", "shared", "last", "custom"]);
     expect(windowWords({ last: 20, compare: "halves" }, "weeks")).toBe("last 20 weeks, and its halves");
     expect(windowWords({ from: "2026-10-13" }, "sessions")).toBe("2026-10-13 → the latest close");

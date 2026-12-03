@@ -97,8 +97,17 @@ def _pct(sorted_values: Sequence[float], q: float) -> float:
     return sorted_values[i]
 
 
-def open_risk(intervals: Mapping[str, Sequence[Mapping]], *, account: float | None = None) -> dict:
+def open_risk(
+    intervals: Mapping[str, Sequence[Mapping]],
+    *,
+    account: float | None = None,
+    start: str | None = None,
+    end: str | None = None,
+) -> dict:
     """The open-risk reading of `intervals` ({arm key: [{start, end, risk, whole_session}]}).
+
+    With `start` and `end` (YYYY-MM-DD) only the trades that closed in that window are read, as the
+    portfolio reading counts them by their close.
 
     Per session the peak of the summed max loss open at once, the arms behind that peak, and the
     distribution of those peaks over the sessions anything was open. A trade closing at the same
@@ -107,8 +116,17 @@ def open_risk(intervals: Mapping[str, Sequence[Mapping]], *, account: float | No
     unmeasured: dict[str, int] = {}
     measured: dict[str, int] = {}
     whole: dict[str, int] = {}
+
+    lo, hi = start, end  # `end` is reused below for each trade's own end
+
+    def closed_inside(iv: Mapping) -> bool:
+        day = iv["end"].date().isoformat() if iv.get("end") is not None else None
+        return day is not None and (lo is None or day >= lo) and (hi is None or day <= hi)
+
     for key, rows in intervals.items():
         for iv in rows:
+            if (lo is not None or hi is not None) and not closed_inside(iv):
+                continue
             if iv.get("start") is None or iv.get("end") is None:
                 unmeasured[key] = unmeasured.get(key, 0) + 1
                 continue

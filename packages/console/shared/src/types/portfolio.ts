@@ -118,19 +118,23 @@ export interface PortfolioReading {
   compare?: { how: "halves" | "before"; windows: PortfolioWindowRow[] };
 }
 
-/** One window's row of the comparison; `start` null where the window has nothing to read. */
-export interface PortfolioWindowRow {
-  kind: "window" | "first_half" | "second_half" | "before";
-  start: string | null;
-  end: string | null;
-  periods?: number;
-  shared_periods?: number;
-  thin?: boolean;
-  arms?: number;
-  effective_arms?: number | null;
-  drawdown?: number;
-  benefit?: number | null;
-  combined_net?: number;
-  top_pair?: { a: string; b: string; r: number; periods: number } | null;
-  no_closes?: string[];
+export type PortfolioWindowKind = "window" | "first_half" | "second_half" | "before";
+
+/** One window's row of the comparison: its figures, or start and end null where it has nothing to read. */
+export type PortfolioWindowRow = { kind: PortfolioWindowKind; start: null; end: null } | PortfolioWindowFigures;
+
+export interface PortfolioWindowFigures {
+  kind: PortfolioWindowKind;
+  start: string;
+  end: string;
+  periods: number;
+  shared_periods: number;
+  thin: boolean;
+  arms: number;
+  effective_arms: number | null;
+  drawdown: number;
+  benefit: number | null;
+  combined_net: number;
+  top_pair: { a: string; b: string; r: number; periods: number } | null;
+  no_closes: string[];
 }

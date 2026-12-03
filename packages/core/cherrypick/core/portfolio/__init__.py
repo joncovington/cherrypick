@@ -111,7 +111,9 @@ def portfolio(
     (contango) or closes rarely (curve) is running between its closes, and a span ending at its last
     close would empty the window every other arm shares. Before its span an arm did not exist and
     contributes nothing. `span_from` ({key: session}) starts an arm's span earlier, where the source
-    records when it was running: a backtest's run window, whose first sessions may close nothing.
+    records when it was running: a backtest's run window, whose first sessions may close nothing. An
+    arm with a close before `start` was running when the window opened, so its span starts with the
+    window.
 
     `weights`: `equal_risk` (the default) scales each arm to the median arm's per-period standard
     deviation over its own span, so the combined figures are not one large book's (MEIC's paper
@@ -141,6 +143,9 @@ def portfolio(
             p = next((q for q in periods if q >= _period_of(s, period)), None)
             if p is not None and p < first[k]:
                 first[k] = p
+    for k in keys:
+        if periods and any(s[:10] < start for s in series[k]):
+            first[k] = periods[0]
 
     def span(ks) -> list[str]:
         if not ks:
@@ -281,8 +286,8 @@ def portfolio(
 COMPARE = ("halves", "before")
 
 
-def _day_before(day: str) -> str:
-    return (date.fromisoformat(day[:10]) - timedelta(days=1)).isoformat()
+def _session_before(day: str) -> str:
+    return _cal.previous_trading_day(date.fromisoformat(day[:10])).isoformat()
 
 
 def resolve_window(
@@ -326,7 +331,7 @@ def compare_windows(start: str, end: str, *, floor: str, how: str, period: str =
     """The windows `how` names beside [start, end]: {kind, start, end}, start None where there is none.
 
     `halves` splits the window's periods in two (the first half the shorter by one when odd);
-    `before` is as many periods again ending the day before the window, cut at `floor`."""
+    `before` is as many periods again ending the session before the window, cut at `floor`."""
     if how not in COMPARE:
         raise ValueError(f"compare must be one of {COMPARE}, got {how!r}")
     periods = market_periods(start, end, period)
@@ -338,14 +343,45 @@ def compare_windows(start: str, end: str, *, floor: str, how: str, period: str =
             ]
         mid = len(periods) // 2
         return [
-            {"kind": "first_half", "start": start, "end": _day_before(periods[mid])},
+            {"kind": "first_half", "start": start, "end": _session_before(periods[mid])},
             {"kind": "second_half", "start": max(periods[mid], start), "end": end},
         ]
-    prior_end = _day_before(start)
+    prior_end = _session_before(start)
     earlier = market_periods(floor, prior_end, period) if prior_end >= floor else []
     if not earlier or not periods:
         return [{"kind": "before", "start": None, "end": None}]
     return [{"kind": "before", "start": max(earlier[-len(periods) :][0], floor), "end": prior_end}]
+
+
+def read_windows(
+    series: Mapping[str, Mapping[str, float]],
+    *,
+    floor: str,
+    start: str | None = None,
+    end: str | None = None,
+    last: int | None = None,
+    compare: str | None = None,
+    period: str = "day",
+    weights: str = "equal_risk",
+    span_from: Mapping[str, str] | None = None,
+) -> dict:
+    """`portfolio` over the window `resolve_window` gives, plus `floor` and, with `compare`, the same
+    arms read again over each of `compare_windows`: `compare: {how, windows: [headline]}`, the window
+    itself first."""
+    lo, hi = resolve_window(
+        series, floor=floor, start=start, end=end, period=period, last=last, span_from=span_from
+    )
+
+    def read(a: str, b: str) -> dict:
+        return portfolio(series, start=a, end=b, period=period, weights=weights, span_from=span_from)
+
+    reading = {**read(lo, hi), "floor": floor}
+    if compare:
+        windows = [headline(reading, "window")]
+        for w in compare_windows(lo, hi, floor=floor, how=compare, period=period):
+            windows.append(w if w["start"] is None else headline(read(w["start"], w["end"]), w["kind"]))
+        reading["compare"] = {"how": compare, "windows": windows}
+    return reading
 
 
 def headline(reading: Mapping, kind: str) -> dict:
