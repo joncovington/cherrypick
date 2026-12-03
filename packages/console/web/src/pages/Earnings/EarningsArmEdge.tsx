@@ -1,0 +1,182 @@
+import { useState } from "react";
+import type { VerdictArm } from "@console/shared";
+import { Card, DataCard, PnlCell } from "../../components/DataTable";
+import { Section } from "../../components/Section";
+import { Tile } from "../../components/performance/Tile";
+import { TileGrid } from "../../components/performance/TileGrid";
+import { fmtMoney } from "../../lib/format";
+import { COVARIATE_LABEL, NotReady, VerdictScope, intervalRead, pctFmt, useVerdict, useVerdictScope } from "./EarningsVerdict";
+
+/**
+ * The strategy verdict for one arm, at the top of its page (`/earnings/arm/<name>`): is there an edge
+ * after costs and how sure are we, whether it rests on a few reports, and whether an entry reading
+ * sorts it. Every figure is the module's (`strategy_report --json`), read in the verdict's own scope
+ * (controls only, flagged rows left out unless asked), which the scope line states, because the
+ * performance section below reads every row. The verdict reads each strategy's control; any other arm
+ * gets one line saying so.
+ */
+
+/** The section's name, and its jump on the arm page. */
+export const EDGE_LABEL = "edge after costs";
+
+/** The worst trades shown before "show all": enough to see whether a few reports carry the loss. */
+export const WORST_TOP = 10;
+
+const tone = (v: number | null) => (v === null ? "dim" : v >= 0 ? "pos" : "neg");
+
+export function EarningsArmEdge({ name, era }: { name: string; era: string | null }) {
+  const { flagged, toggleFlagged } = useVerdictScope();
+  const q = useVerdict(era, flagged);
+  const v = q.data?.verdict ?? null;
+  const arm = v?.arms.find((a) => a.arm === name);
+  return (
+    <>
+      <Section concept="edge" tag={EDGE_LABEL} question="Is there an edge after costs, and how sure are we?">
+        <Card title="the verdict" collapseKey="earnings-arm-verdict">
+          {v === null ? (
+            <NotReady q={q} />
+          ) : (
+            <>
+              <VerdictScope v={v} flagged={flagged} onToggle={toggleFlagged} />
+              {arm === undefined ? (
+                <p className="muted">
+                  The strategy verdict reads each strategy&apos;s control, and has no closed trades for this arm in its scope. How it does
+                  against its control is the section below.
+                </p>
+              ) : (
+                <EdgeTiles arm={arm} />
+              )}
+            </>
+          )}
+        </Card>
+      </Section>
+      {arm !== undefined && <ConcentrationSection key={arm.arm} arm={arm} />}
+      {arm !== undefined && <ReadingsSection arm={arm} />}
+    </>
+  );
+}
+
+function EdgeTiles({ arm }: { arm: VerdictArm }) {
+  const ci = arm.ci.ror_pct;
+  const worst = arm.concentration.worst_events;
+  return (
+    <TileGrid count={4}>
+      <Tile
+        label="net ÷ capital at risk"
+        value={arm.ror_pct === null ? "—" : pctFmt(arm.ror_pct)}
+        tone={tone(arm.ror_pct)}
+        afterFees
+        n={arm.n}
+        note={ci === null ? "too few events for an interval" : [`90% interval ${pctFmt(ci[0])} to ${pctFmt(ci[1])}`, intervalRead(arm)]}
+        title="net over the capital at risk at entry, summed over the arm's closed trades. The interval resamples earnings events, so trades opened on one report count as one draw"
+      />
+      <Tile
+        label="events"
+        value={String(arm.ci.events)}
+        tone="dim"
+        note={`${arm.n} trades over ${arm.ci.events} reports`}
+        title="the interval's sample: every strategy opens on the same name the same night, so the reports, not the trades, are the draws"
+      />
+      <Tile
+        label="without its worst 3 events"
+        value={fmtMoney(arm.concentration.net_ex_worst3)}
+        tone={tone(arm.concentration.net_ex_worst3)}
+        afterFees
+        note={worst.length === 0 ? undefined : worst.map((e) => `${e.symbol} ${fmtMoney(e.net)}`).join(" · ")}
+        title="the arm's net with its three worst reports taken out, and those three"
+      />
+      <Tile
+        label="stop exits"
+        value={String(arm.stops.n)}
+        tone="dim"
+        note={[`net ${fmtMoney(arm.stops.net)}`, `${arm.stops.green_first} in the green first (${fmtMoney(arm.stops.green_first_net)})`]}
+        title="trades closed by the stop, and how many of them had been in the green before it"
+      />
+    </TileGrid>
+  );
+}
+
+function ConcentrationSection({ arm }: { arm: VerdictArm }) {
+  const [all, setAll] = useState(false);
+  const worstFirst = [...arm.trades].sort((a, b) => a.net - b.net);
+  const shown = all ? worstFirst : worstFirst.slice(0, WORST_TOP);
+  return (
+    <Section concept="risk" tag="concentration" question="Does it rest on a few reports?">
+      <DataCard
+        title={`trades, worst first · ${String(worstFirst.length)}`}
+        headers={["opened", "sym", "exit", "net", "at risk", "best mark"]}
+        numFrom={3}
+        loading={false}
+        rowCount={shown.length}
+        controls={
+          worstFirst.length > WORST_TOP && (
+            <button type="button" className="btn btn-quiet" onClick={() => setAll(!all)}>
+              {all ? `show worst ${String(WORST_TOP)}` : `show all ${String(worstFirst.length)}`}
+            </button>
+          )
+        }
+      >
+        {shown.map((t) => (
+          <tr key={t.order_id}>
+            <td>{t.opened ?? "—"}</td>
+            <td>{t.symbol}</td>
+            <td className="muted">{(t.exit_reason ?? "n/r").replaceAll("_", " ")}</td>
+            <td>
+              <PnlCell v={t.net} />
+            </td>
+            <td>{fmtMoney(t.capital_at_risk)}</td>
+            <td>
+              <PnlCell v={t.max_unrealized_pnl} />
+            </td>
+          </tr>
+        ))}
+      </DataCard>
+    </Section>
+  );
+}
+
+function ReadingsSection({ arm }: { arm: VerdictArm }) {
+  const rows = Object.entries(arm.covariates);
+  if (rows.length === 0) return null;
+  return (
+    <Section concept="dir" tag="entry readings" question="Does any reading at entry sort the winners?">
+      <DataCard
+        title="net ÷ capital at risk by tercile of each entry reading"
+        headers={["reading", "trades", "low third", "middle third", "high third"]}
+        numFrom={1}
+        loading={false}
+        rowCount={rows.length}
+        footer={
+          <p className="muted" style={{ fontSize: 12, margin: "0.5rem 0 0" }}>
+            Terciles are a read across readings, not a test: five readings over a few dozen events will show a spread by chance. Declare a
+            threshold before trusting one.
+          </p>
+        }
+      >
+        {rows.map(([k, c]) => (
+          <tr key={k}>
+            <td>{COVARIATE_LABEL[k] ?? k}</td>
+            <td>{c.n}</td>
+            {c.buckets.length === 0 ? (
+              <td colSpan={3} className="muted">
+                too few readings to split
+              </td>
+            ) : (
+              c.buckets.map((b, i) => (
+                <td key={i} title={`${b.lo} to ${b.hi} · ${b.n} trades · net ${fmtMoney(b.net)}`}>
+                  <span className={b.ror_pct === null ? "muted" : b.ror_pct >= 0 ? "pnl-pos" : "pnl-neg"}>
+                    {b.ror_pct === null ? "—" : pctFmt(b.ror_pct)}
+                  </span>
+                  <span className="muted">
+                    {" "}
+                    ({b.lo.toFixed(2)} to {b.hi.toFixed(2)})
+                  </span>
+                </td>
+              ))
+            )}
+          </tr>
+        ))}
+      </DataCard>
+    </Section>
+  );
+}

@@ -1,5 +1,6 @@
 import { ChangesSlide } from "../../components/changes/ChangesSlide";
 import { ModuleArmPage, armHref } from "../../components/armpage/ModuleArmPage";
+import { EDGE_LABEL, EarningsArmEdge } from "../../pages/Earnings/EarningsArmEdge";
 import { useParams } from "react-router-dom";
 import { EarningsHelp } from "../../pages/Earnings/EarningsHelp";
 import { SharedCosts } from "../../components/costs/SharedCosts";
@@ -219,7 +220,12 @@ export function EarningsLightbox({ slide }: { slide: string }) {
       label: EARNINGS_LABEL.performance,
       render: () =>
         armPage !== null ? (
-          <ModuleArmPage module="earnings" name={armPage} back={{ to: "/earnings/performance", label: "performance" }} />
+          <ModuleArmPage
+            module="earnings"
+            name={armPage}
+            back={{ to: "/earnings/performance", label: "performance" }}
+            lead={{ label: EDGE_LABEL, node: <EarningsArmEdge name={armPage} era={era} /> }}
+          />
         ) : (
           <PerformanceSlide module="earnings" armLink={(arm) => armHref("earnings", arm)} />
         ),

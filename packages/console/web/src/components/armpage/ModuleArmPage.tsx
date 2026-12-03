@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { ArmStanding, ChangeRow, ChangesModule, PerformanceModuleId } from "@console/shared";
 import { useModuleChanges } from "../../lib/api";
@@ -10,11 +11,15 @@ import { STANDING_NOTE, standingLabel, useArmStandings } from "../performance/Ar
  * One arm's page for a module on the shared slides (`/<module>/arm/<name>`, framed as its arms tab):
  * against control (its changes row), what it did (the performance slide narrowed to the arm: its card,
  * its running net beside control's, its exit reasons and breaks) and its analysis. Each section is the
- * module's own tab with the arm fixed, so the page reads nothing of its own. MEIC has its own page
+ * module's own tab with the arm fixed, so the page reads nothing of its own. A module may put one
+ * section of its own first (`lead`): earnings' strategy verdict for the arm. MEIC has its own page
  * (`pages/Meic/MeicArmPage.tsx`) with its attempts, costs, regime cuts and history besides.
  */
 
 export type ArmPageModule = PerformanceModuleId & ChangesModule;
+
+/** The jump to a module's own first section, where it gives one. */
+export const LEAD_JUMP_ID = "arm-lead";
 
 export const ARM_JUMPS = [
   { id: "arm-control", label: "Against control" },
@@ -63,12 +68,16 @@ export function ModuleArmPage({
   module,
   name,
   back = { to: `/${module}/arms`, label: "arms" },
+  lead,
 }: {
   module: ArmPageModule;
   name: string;
   /** Where the crumbs lead back to: the arms tab, or the tab that lists the arms where there is none. */
   back?: { to: string; label: string };
+  /** A section of the module's own, drawn first with its own jump (earnings' verdict for the arm). */
+  lead?: { label: string; node: ReactNode };
 }) {
+  const jumps = lead === undefined ? ARM_JUMPS : [{ id: LEAD_JUMP_ID, label: lead.label }, ...ARM_JUMPS];
   const changes = useModuleChanges(module);
   const rows = changes.data?.rows;
   const control = isControl(name, rows);
@@ -84,12 +93,13 @@ export function ModuleArmPage({
       </nav>
       {standing !== undefined && <StandingLine s={standing} />}
       <nav className="ar-jump" aria-label="On this page">
-        {ARM_JUMPS.map((j) => (
+        {jumps.map((j) => (
           <a key={j.id} href={`#${j.id}`}>
             {j.label}
           </a>
         ))}
       </nav>
+      {lead !== undefined && <div id={LEAD_JUMP_ID}>{lead.node}</div>}
       <div id="arm-control">
         {control ? (
           <p className="muted">{baseWords(name, rows)}</p>
