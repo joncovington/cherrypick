@@ -96,7 +96,7 @@ describe("MEIC's arms in one table", () => {
     });
     const c = new QueryClient();
     c.setQueryData(["meic-performance", "paper", "daily", null, null, null], meicPerf);
-    c.setQueryData(["performance", "meic", "current", "paper"], {
+    c.setQueryData(["performance", "meic", "ALL", "paper"], {
       ok: true,
       groups: [group("control", "trading"), group("bp-10k", "trading"), group("gex-open", "retired", "2026-11-10"), group("advised:late", "history")],
     });

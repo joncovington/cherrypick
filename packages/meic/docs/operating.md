@@ -112,9 +112,9 @@ which port you opened, which is what the old two-port arrangement (5050 live / 5
 It also defaults to the module's own `CURRENT_ERA`, the way this module's analytics do, with earlier
 eras reachable through a visible scope control.
 
-The MEIC page has a rail of tabs: **session**, **summary**, **forest**, **attempts**, **positions**,
-**history**, **sessions**, **exits**, **regime cuts**, **calibration**, **performance**,
-**costs** and **help** (see the [README](../README.md#the-read-surface) for what each holds).
+The MEIC page has a rail of tabs: **today**, **arms**, **forest**, **attempts**, **positions**,
+**history**, **sessions**, **exits**, **regime cuts**, **performance**, **costs**, **changes** and
+**help** (see the [README](../README.md#the-read-surface) for what each holds).
 Each arm's analysis is on its own page, `/meic/arm/<name>`.
 
 The console reads `meic_trades.db` and `paper_trades.db` from the data home

@@ -4,10 +4,11 @@ import type { ArmStanding, PerformanceModuleId, TradingMode } from "@console/sha
 import { fmtMoney } from "../../lib/format";
 import { useModulePerformance } from "../../lib/api";
 
-/** Each arm's standing in `module`, by tag, from the performance read over the current era (the
- *  same query the performance slide makes, so it costs no request of its own). */
+/** Each arm's standing in `module`, by tag. A standing does not depend on the window (it is the
+ *  module's registry and config), so this reads every era: an arm with no trade in the current one,
+ *  shown under an older era, still has its standing. */
 export function useArmStandings(module: PerformanceModuleId, mode: TradingMode = "paper"): Map<string, ArmStanding | undefined> {
-  return new Map((useModulePerformance(module, "current", mode).data?.groups ?? []).map((g) => [g.tag, g.standing]));
+  return new Map((useModulePerformance(module, "ALL", mode).data?.groups ?? []).map((g) => [g.tag, g.standing]));
 }
 
 /** One arm's row: where it stands and what says how it went. Every figure is the server's. */

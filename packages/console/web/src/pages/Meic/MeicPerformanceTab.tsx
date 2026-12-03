@@ -288,6 +288,8 @@ export function MeicPerformanceTab({
   const label = new Map((data?.arms ?? []).map((p) => [p.arm, standingLabel(standings.get(p.arm))]));
   const isHistory = (arm: string) => standings.get(arm)?.kind === "history";
   const historyCount = (data?.arms ?? []).filter((p) => isHistory(p.arm)).length;
+  // Folded only beside other arms: a picked arm, or a table of nothing but history, shows in full.
+  const fold = profile === null && historyCount > 0 && historyCount < (data?.arms.length ?? 0);
   const risk = data?.risk;
   const equity = data?.equity ?? [];
   const periods = data?.periods ?? [];
@@ -347,7 +349,7 @@ export function MeicPerformanceTab({
                   </tr>
                 ) : (
                   sortRows(data?.arms ?? [], armSort, ARM_SORTS)
-                    .filter((p) => showHistory || profile !== null || !isHistory(p.arm))
+                    .filter((p) => showHistory || !fold || !isHistory(p.arm))
                     .map((p) => (
                     <tr key={p.arm} className={label.get(p.arm) ? "mp-faint" : undefined}>
                       <td>
@@ -374,7 +376,7 @@ export function MeicPerformanceTab({
               </tbody>
             </table>
           </div>
-          {historyCount > 0 && profile === null && (
+          {fold && (
             <button type="button" className="al-fold" aria-expanded={showHistory} onClick={() => setShowHistory((v) => !v)}>
               {historyFoldLabel(showHistory, historyCount)}
             </button>
