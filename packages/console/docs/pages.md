@@ -879,8 +879,8 @@ opens `forest`), then each arm's realised net, its payoff in small, entered / st
 checks: fills of attempts and the refusal that turned most away, with its share. Arms sort by realised
 net; a losing arm's tile has a red edge. Control on another scale (`controlScaleOf`, the Backtest
 tiles' rule) is dashed, sorts last, says "not ranked", and is left out of the large tile. A tile opens
-the shared lightbox (`?arm=`): *forest* (the forest card narrowed to the arm, its attempt timeline
-beneath), *attempts* (rail, timeline and strike occupancy for the arm) and *trades* (its positions).
+the arm's page (`/meic/arm/<name>`, with the page's query), whose today section holds the arm's forest
+card, its positions and its attempts; an old `?arm=` link goes to that page with the rest of its query.
 It sits after `today` and replaces `forest` in the simple view; `forest` and `attempts` stay as tabs.
 
 **Automations' `today` tab** (`pages/Automations/AutomationsDay.tsx` over `GET /api/automations/day?date=`

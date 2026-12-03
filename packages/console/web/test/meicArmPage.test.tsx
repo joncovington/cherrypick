@@ -33,7 +33,14 @@ describe("a MEIC arm's page", () => {
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     for (const j of MEIC_ARM_JUMPS) expect(out).toContain(`href="#${j.id}"`);
     expect(out).toContain('<a href="/meic/arms">arms</a> / <b>bp-10k</b>');
-    expect(out).toContain('href="/meic/arms?arm=bp-10k"');
+    expect(out).not.toContain("?arm=");
+  });
+
+  it("holds what the arms tab's drill-down showed: its payoff at expiry, positions and attempts, under today", () => {
+    const out = page("bp-10k");
+    const today = out.slice(out.indexOf('id="meic-arm-today"'), out.indexOf('id="meic-arm-ahead"'));
+    expect(today).toContain("What does its book pay at expiry?");
+    expect(today).toContain("Positions");
   });
 
   it("says the control is the control rather than a change of itself", () => {

@@ -107,7 +107,7 @@ export const MEIC_SLIDES = [
   // suite's theme, and the pattern for every module's own summary — one per module, each in its
   // own KPI vocabulary; no central summary page.
   { id: "summary", label: "today" },
-  // A card per arm (2026-11-04): each opens its forest, attempts and trades; the big tile opens the forest.
+  // A card per arm: each opens the arm's page; the big tile opens the forest.
   { id: "arms", label: "arms" },
   { id: "forest", label: "forest" },
   { id: "attempts", label: "attempts" },

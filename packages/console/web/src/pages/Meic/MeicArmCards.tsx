@@ -1,24 +1,20 @@
-import { useState } from "react";
 import { meicArmHref } from "./MeicArmPage";
-import { Link } from "react-router-dom";
+import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import type { TradingMode } from "@console/shared";
-import { AttemptTimeline, useAttempts, type ArmRailEntry, type AttemptsScope } from "../../components/Attempts";
-import { AttemptsTab } from "../../components/AttemptsTab";
+import { armParamTarget } from "../../components/armpage/ModuleArmPage";
+import { useAttempts, type ArmRailEntry, type AttemptsScope } from "../../components/Attempts";
 import { ARM_COLORS, OUTCOME_LABEL_OF } from "../../components/chart/tokens";
 import { fmtCash } from "../../lib/format";
-import { CardLightbox, LightboxFrame, useOpenParam, type LightboxTab } from "../Backtest/CardLightbox";
 import { controlScaleOf } from "../Backtest/StudyCards";
-import { MeicForestCard, useMeicForest, type ForestArm } from "./MeicForestCard";
-import { Section } from "../../components/Section";
-import { MeicPositionsTable, type MeicScope } from "./MeicTables";
+import { useMeicForest, type ForestArm } from "./MeicForestCard";
+import type { MeicScope } from "./MeicTables";
 
 /**
  * MEIC's arms board (2026-11-04, the user's pick "A" off the mock-up canvas): a large tile with every
  * arm's book drawn together (it opens the forest tab), then one tile per arm. A tile is the arm's
  * realised net, its payoff at expiry in small, what it entered, stopped and holds, and its entry
- * checks: fills of attempts and the refusal that turned most of them away. A tile opens the shared
- * lightbox on that arm: its forest with its attempt timeline beneath, its attempts in full (rail,
- * timeline, strike occupancy), and its trades.
+ * checks: fills of attempts and the refusal that turned most of them away. A tile opens the arm's page,
+ * which holds its payoff at expiry, its positions and its attempts; an old `?arm=` link goes there too.
  *
  * Two reads the page already makes, nothing new: the forest (`/api/meic/forest`) and the attempts
  * (`/api/meic/attempts`), both under the page's own scope. Payoff is at expiry, never a mark. After
@@ -127,10 +123,10 @@ function toneOf(v: number | null): string {
   return v === null ? "muted" : v < 0 ? "pnl-neg" : v > 0 ? "pnl-pos" : "";
 }
 
-export function ArmTileView({ t, spot, onOpen }: { t: ArmTile; spot: number | null; onOpen: () => void }) {
+export function ArmTileView({ t, spot, to }: { t: ArmTile; spot: number | null; to: string }) {
   const cls = ["study-tile", "meic-arm-tile", t.realised !== null && t.realised < 0 ? "is-neg" : "", t.otherScale ? "is-other-scale" : ""].filter(Boolean).join(" ");
   return (
-    <button type="button" className={cls} onClick={onOpen} aria-label={`${t.arm}: realised ${money(t.realised)}`}>
+    <Link to={to} className={cls} aria-label={`${t.arm}: realised ${money(t.realised)}`}>
       <span className="meic-arm-top">
         <span className="meic-arm-name">{t.arm}</span>
         <span className={`meic-arm-net ${toneOf(t.realised)}`}>{money(t.realised)}</span>
@@ -148,95 +144,22 @@ export function ArmTileView({ t, spot, onOpen }: { t: ArmTile; spot: number | nu
           <span style={{ width: `${t.otherScale || t.refusal === null ? 0 : Math.round(t.refusal.share * 100)}%` }} />
         </span>
       </span>
-    </button>
+    </Link>
   );
 }
 
-type ArmTab = "forest" | "attempts" | "trades";
-
-function ArmDialog({
-  tiles,
-  index,
-  mode,
-  scope,
-  attemptsScope,
-  onStep,
-  onClose,
-}: {
-  tiles: ArmTile[];
-  index: number;
-  mode: TradingMode;
-  scope: MeicScope;
-  attemptsScope: AttemptsScope;
-  onStep: (to: number) => void;
-  onClose: () => void;
-}) {
-  const [tab, setTab] = useState<ArmTab>("forest");
-  const t = tiles[index];
-  if (t === undefined) return null;
-  const armScope: MeicScope = { ...scope, profile: t.arm };
-  const armAttempts: AttemptsScope = { ...attemptsScope, arm: t.arm };
-  const tabs: LightboxTab<ArmTab>[] = [
-    { id: "forest", label: "forest" },
-    { id: "attempts", label: "attempts" },
-    { id: "trades", label: "trades" },
-  ];
-  return (
-    <CardLightbox count={tiles.length} index={index} onStep={onStep} onClose={onClose}>
-      {(nav) => (
-        <LightboxFrame
-          kicker={`MEIC · ${mode} · ${scope.day ?? "latest session"}`}
-          title={t.arm}
-          chips={
-            <>
-              <span className={`chip ${toneOf(t.realised)}`}>realised {money(t.realised)}</span>
-              <span className="chip">
-                entered {t.entered} · stopped {t.stopped} · open {t.open}
-              </span>
-              {t.otherScale ? <span className="chip chip-warn">sampling arm: another scale</span> : null}
-              <Link className="chip" to={meicArmHref(t.arm)}>
-                its page ›
-              </Link>
-            </>
-          }
-          tabs={tabs}
-          tab={tab}
-          onTab={setTab}
-          position={nav.position}
-          onPrev={nav.prev}
-          onNext={nav.next}
-          onClose={onClose}
-        >
-          {tab === "forest" ? (
-            <div className="pf-layout">
-              <Section concept="dir" tag="forest" question="What does this arm's book pay at expiry?">
-                <MeicForestCard mode={mode} scope={armScope} />
-              </Section>
-              <Section concept="risk" tag="refusals" question="When was each entry tried, and what stopped it?">
-                <AttemptTimeline module="meic" mode={mode} date={scope.day} scope={armAttempts} />
-              </Section>
-            </div>
-          ) : tab === "attempts" ? (
-            <AttemptsTab module="meic" mode={mode} date={scope.day} scope={armAttempts} />
-          ) : (
-            <MeicPositionsTable mode={mode} scope={armScope} />
-          )}
-        </LightboxFrame>
-      )}
-    </CardLightbox>
-  );
-}
-
-/** The board: the whole book large, then a tile per arm; a tile opens its arm (`?arm=`). */
+/** The board: the whole book large, then a tile per arm; a tile opens the arm's page. */
 export function MeicArmCards({ mode, scope, attemptsScope }: { mode: TradingMode; scope: MeicScope; attemptsScope: AttemptsScope }) {
+  const [params] = useSearchParams();
+  const { search } = useLocation();
   const forest = useMeicForest(mode, scope, null);
   const attempts = useAttempts("meic", mode, scope.day, attemptsScope);
-  const lightbox = useOpenParam("arm");
+  const target = armParamTarget(params, meicArmHref);
+  if (target !== null) return <Navigate to={target} replace />;
   const live = (forest.data?.arms.length ?? 0) > 0;
   const forestArms = live ? (forest.data?.arms ?? []) : (forest.data?.asEntered ?? []);
   const tiles = armTiles(forestArms, attempts.data?.arms ?? []);
   const spot = forest.data?.lastSpot ?? null;
-  const index = tiles.findIndex((t) => t.arm === lightbox.open);
   if (forest.isLoading || attempts.isLoading) {
     return (
       <div className="study-tiles">
@@ -252,8 +175,7 @@ export function MeicArmCards({ mode, scope, attemptsScope }: { mode: TradingMode
   const realised = book.reduce<number | null>((s, t) => (t.realised === null ? s : (s ?? 0) + t.realised), null);
   const left = tiles.find((t) => t.otherScale);
   return (
-    <>
-      <div className="study-tiles meic-arm-tiles">
+    <div className="study-tiles meic-arm-tiles">
         <Link to="/meic/forest" className="study-tile study-hero meic-arm-hero">
           <span className="meic-arm-top">
             <span className="meic-arm-name">Every arm's book</span>
@@ -275,20 +197,8 @@ export function MeicArmCards({ mode, scope, attemptsScope }: { mode: TradingMode
           </span>
         </Link>
         {tiles.map((t) => (
-          <ArmTileView key={t.arm} t={t} spot={spot} onOpen={() => lightbox.show(t.arm)} />
+          <ArmTileView key={t.arm} t={t} spot={spot} to={`${meicArmHref(t.arm)}${search}`} />
         ))}
-      </div>
-      {index >= 0 ? (
-        <ArmDialog
-          tiles={tiles}
-          index={index}
-          mode={mode}
-          scope={scope}
-          attemptsScope={attemptsScope}
-          onStep={(to) => lightbox.step(tiles[to]?.arm ?? "")}
-          onClose={lightbox.close}
-        />
-      ) : null}
-    </>
+    </div>
   );
 }
