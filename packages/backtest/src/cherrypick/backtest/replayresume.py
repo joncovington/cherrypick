@@ -5,7 +5,7 @@ Builder's backtest, `scripts/automation_backtest.py`) opens a `Resume` with what
 skips the sessions it says are done, and hands it the book after each session:
 
     rs = replayresume.open_resume("automation_backtest-run", parts, CODE)
-    book, done = rs.start(driver.Book)
+    book, done = rs.start(driver.Book, sessions)
     for session in sessions:
         if session in done:
             continue
@@ -21,9 +21,10 @@ uninterrupted replay would hold, because the driver carries nothing between sess
 source and its store, the costs, the vol index closes up to the last session) and the code the
 replay runs: the committed tree of each named source tree (`code_pin`). A run whose key matches a
 stopped one carries on from it. Anything else starts afresh: other inputs, other code, uncommitted
-changes in that code (nothing is saved then), or a run that is still going (its file names its
-process; this run neither reads nor writes it). Inputs a caller leaves out of `parts` are not checked,
-so it names every one that can change between a stop and its retry.
+changes in that code (nothing is saved then), a run that is still going (its file names its
+process; this run neither reads nor writes it), or saved sessions that are not this run's first ones
+in order. A failed save stops the saving, never the run. Inputs a caller leaves out of `parts` are
+not checked, so it names every one that can change between a stop and its retry.
 
 **The state** (the book and the sessions done) is pickled, written whole or not at all, at most
 every `EVERY_S` seconds, so a stop loses at most that much replay. It lives under the backtest
@@ -91,8 +92,9 @@ class Resume:
         self._done: list[str] = []
         self._last = clock()
 
-    def start(self, new_book: Callable[[], Any]) -> tuple[Any, list[str]]:
-        """The stopped run's book and the sessions it finished, or a new book and none."""
+    def start(self, new_book: Callable[[], Any], sessions: list[str]) -> tuple[Any, list[str]]:
+        """The stopped run's book and the sessions it finished (the first of `sessions`, in order), or
+        a new book and none."""
         state = _read(self.path) if self.path is not None and self.path.is_file() else None
         if state is None:
             return new_book(), []
@@ -100,18 +102,28 @@ class Resume:
         if owner and owner != os.getpid() and _alive(owner, self.path):
             self.path, self.why_not = None, f"another run (pid {owner}) is replaying it"
             return new_book(), []
-        self._done = list(state["done"])
-        return state["book"], list(self._done)
+        done = list(state["done"])
+        if done != sessions[: len(done)]:
+            # The book is cumulative: only a stop after the first sessions, in order, can carry on.
+            return new_book(), []
+        self._done = done
+        return state["book"], list(done)
 
     def saved(self, book: Any, session: str) -> None:
         """Record `session` done with `book` as it stands after it, written once `EVERY_S` has passed
         since the last write."""
-        if self.path is None:
+        if self.path is None or self.why_not:
             return
         self._done.append(session)
         now = self._clock()
         if now - self._last >= EVERY_S:
-            self._write(book)
+            try:
+                self._write(book)
+            except Exception as exc:  # noqa: BLE001 -- saving only spares a retry; it never stops a run
+                # No more saves; `finish` still clears what an earlier one wrote.
+                self.why_not = f"saving failed: {type(exc).__name__}: {exc}"
+                self._tmp().unlink(missing_ok=True)
+                return
             self._last = now
 
     def finish(self) -> None:
@@ -119,9 +131,12 @@ class Resume:
         if self.path is not None:
             self.path.unlink(missing_ok=True)
 
+    def _tmp(self) -> Path:
+        return self.path.with_name(f"{self.path.name}.{os.getpid()}.tmp")
+
     def _write(self, book: Any) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_name(f"{self.path.name}.{os.getpid()}.tmp")
+        tmp = self._tmp()
         with open(tmp, "wb") as fh:
             pickle.dump(
                 {"pid": os.getpid(), "done": self._done, "book": book}, fh, protocol=pickle.HIGHEST_PROTOCOL

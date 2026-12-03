@@ -305,10 +305,11 @@ REPLAY_CODE = (
 
 
 def resume_parts(chosen, symbol, sessions, source, store, h, cfg, vix_daily, volumes) -> dict:
-    """What a run's replay reads, for matching a stopped run to its retry. The VIX closes and the
-    volumes grow every day, so only those up to the run's last session count. Not here: the event
-    calendar (its past dates are fixed) and what the store holds for those sessions (re-fetched only by
-    hand)."""
+    """What a run's replay reads, for matching a stopped run to its retry. The daily bars, the VIX
+    closes and the volumes grow every day, so only those up to the run's last session count. The
+    sessions count which days the store holds, so a backfill starts afresh. Not here: the event calendar
+    (its past dates are fixed) and a session the store already held being written again (a re-fetch by
+    hand), so after one, delete `results/replays/pending/`."""
     last = sessions[-1] if sessions else ""
     return {
         "arms": chosen,
@@ -317,6 +318,7 @@ def resume_parts(chosen, symbol, sessions, source, store, h, cfg, vix_daily, vol
         "source": source,
         "store": str(store),
         "history": type(h).__name__,
+        "daily": [r for r in getattr(h, "daily", []) if r.get("session", "") <= last],
         "config": cfg,
         "vix": {d: v for d, v in vix_daily.items() if d <= last},
         "volumes": {s: {d: v for d, v in by.items() if d <= last} for s, by in volumes.items()},
@@ -459,7 +461,7 @@ def cmd_run(args) -> int:
             resume_parts(chosen, symbol, sessions, source.name, store, h, cfg, vix_daily, volumes),
             REPLAY_CODE,
         )
-        book, done = rs.start(driver.Book)
+        book, done = rs.start(driver.Book, sessions)
         rep.split("sessions", [symbol] * len(sessions), unit="days", done=[symbol] * len(done))
         finished = set(done)
         for session in sessions:

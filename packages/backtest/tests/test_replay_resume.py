@@ -30,6 +30,7 @@ eod = _load("driver_eod_fixtures", PACKAGES / "automations" / "tests" / "test_dr
 ab = _load("automation_backtest", PACKAGES / "backtest" / "scripts" / "automation_backtest.py")
 
 CODE = "tree-a,tree-b"
+DAYS = ["2026-03-02", "2026-03-03"]
 
 
 def _replay(arms, h, days, resume=None, stop_after=None):
@@ -37,7 +38,7 @@ def _replay(arms, h, days, resume=None, stop_after=None):
     from cherrypick.automations import driver
     from market import CALENDAR
 
-    book, done = resume.start(driver.Book) if resume else (driver.Book(), [])
+    book, done = resume.start(driver.Book, days) if resume else (driver.Book(), [])
     for i, session in enumerate(days):
         if session in done:
             continue
@@ -71,7 +72,7 @@ def test_a_replay_cut_while_a_position_is_held_ends_with_the_uncut_book(monkeypa
 
     retry = rr.open_resume("test-replay", {"days": days}, (), code=CODE)
     assert retry.path == first.path
-    book, done = retry.start(lambda: pytest.fail("a stopped run's book is read back, not a new one"))
+    book, done = retry.start(lambda: pytest.fail("a stopped run's book is read back, not a new one"), days)
     assert done == days[:6]
     ended, how = _replay(arms, h, days, retry)
     assert how == "done"
@@ -83,12 +84,12 @@ def test_a_replay_cut_while_a_position_is_held_ends_with_the_uncut_book(monkeypa
 def test_saves_wait_for_the_interval(monkeypatch):
     now = [0.0]
     r = rr.Resume(rr.pending_dir() / "throttle.pkl", clock=lambda: now[0])
-    r.start(dict)
+    r.start(dict, DAYS)
     r.saved({"n": 1}, "2026-03-02")
     assert not r.path.exists(), "within the interval nothing is written"
     now[0] = rr.EVERY_S
     r.saved({"n": 2}, "2026-03-03")
-    book, done = rr.Resume(r.path).start(dict)
+    book, done = rr.Resume(r.path).start(dict, DAYS)
     assert book == {"n": 2} and done == ["2026-03-02", "2026-03-03"]
 
 
@@ -106,7 +107,7 @@ def test_uncommitted_or_unknown_code_never_saves(monkeypatch):
     for code, why in ((CODE + "+dirty", "uncommitted"), (None, "not a committed checkout")):
         r = rr.open_resume("job", {}, ("a",), code=code)
         assert r.path is None and why in r.why_not
-        book, done = r.start(lambda: "new")
+        book, done = r.start(lambda: "new", DAYS)
         r.saved(book, "2026-03-02")
         assert (book, done) == ("new", []) and not rr.pending_dir().exists()
 
@@ -126,13 +127,13 @@ def test_the_code_pin_reads_each_tree_and_marks_uncommitted_changes():
 def test_a_run_still_going_is_neither_read_nor_written(monkeypatch):
     r = rr.open_resume("job", {}, (), code=CODE)
     monkeypatch.setattr(rr, "EVERY_S", 0.0)
-    r.start(dict)
+    r.start(dict, DAYS)
     r.saved({"n": 1}, "2026-03-02")
     other = rr.open_resume("job", {}, (), code=CODE)
     me = os.getpid()
     monkeypatch.setattr(rr.os, "getpid", lambda: me + 1)  # a second process
     monkeypatch.setattr(rr, "_alive", lambda pid, path: True)
-    book, done = other.start(lambda: "new")
+    book, done = other.start(lambda: "new", DAYS)
     assert (book, done) == ("new", []) and other.path is None and "another run" in other.why_not
 
 
@@ -140,7 +141,7 @@ def test_an_unreadable_state_is_a_fresh_start():
     r = rr.open_resume("job", {}, (), code=CODE)
     r.path.parent.mkdir(parents=True, exist_ok=True)
     r.path.write_bytes(b"not a pickle")
-    assert r.start(lambda: "new") == ("new", [])
+    assert r.start(lambda: "new", DAYS) == ("new", [])
 
 
 def test_the_builders_key_counts_only_closes_and_volumes_up_to_its_last_session():
@@ -153,3 +154,40 @@ def test_the_builders_key_counts_only_closes_and_volumes_up_to_its_last_session(
     )
     assert before == grown, "a day recorded after the run's window leaves its key alone"
     assert before != ab.resume_parts(*args, {**vix, "2026-03-03": 30.0}, vols), "one inside it does not"
+
+
+def test_a_failed_save_stops_the_saving_never_the_run(monkeypatch):
+    monkeypatch.setattr(rr, "EVERY_S", 0.0)
+    r = rr.open_resume("job", {}, (), code=CODE)
+    r.start(dict, DAYS)
+    r.saved({"n": 1}, DAYS[0])
+    assert r.path.is_file()
+
+    def full(*_a, **_kw):
+        raise OSError("no space left on the device")
+
+    monkeypatch.setattr(rr, "replace_with_retry", full)
+    r.saved({"n": 2}, DAYS[1])  # does not raise
+    assert "saving failed" in r.why_not
+    assert not list(r.path.parent.glob("*.tmp")), "the half-written copy goes"
+    r.finish()
+    assert not r.path.exists(), "what an earlier save wrote still goes once the result is written"
+
+
+def test_saved_sessions_that_are_not_this_runs_first_ones_start_afresh(monkeypatch):
+    monkeypatch.setattr(rr, "EVERY_S", 0.0)
+    r = rr.open_resume("job", {}, (), code=CODE)
+    r.start(dict, DAYS)
+    r.saved({"n": 1}, DAYS[1])  # out of order
+    assert rr.open_resume("job", {}, (), code=CODE).start(lambda: "new", DAYS) == ("new", [])
+
+
+def test_the_builders_key_counts_daily_bars_only_up_to_its_last_session():
+    days = ["2026-03-02", "2026-03-03"]
+    bars = [{"session": d, "close": 1.0} for d in days]
+
+    def parts(daily):
+        return ab.resume_parts({}, "SPX", days, "src", Path("s.db"), SimpleNamespace(daily=daily), {}, {}, {})
+
+    assert parts(bars) == parts([*bars, {"session": "2026-03-04", "close": 2.0}])
+    assert parts(bars) != parts([bars[0], {"session": days[1], "close": 9.0}])
