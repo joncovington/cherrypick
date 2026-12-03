@@ -267,6 +267,17 @@ def test_validation_refuses_what_would_silently_change_a_strike():
     assert any("before it is placed" in p for p in arms.validate(bad_width))
 
 
+def test_a_delta_target_is_an_absolute_delta_at_most_one():
+    """#1570: 30 meant 0.30, and `nearest` would have taken the deepest listed strike without a word."""
+    assert with_leg({"rule": "delta", "target": 1, "match": "nearest"}) == []
+    assert with_leg({"rule": "delta", "target": 0.3, "match": "nearest", "at_most": True}) == []
+    refused = with_leg({"rule": "delta", "target": 30, "match": "nearest"})
+    assert len(refused) == 1 and ".legs[0].strike.target: an absolute delta, at most 1" in refused[0]
+    assert any(".target:" in p for p in with_leg({"rule": "delta", "target": 1.01, "match": "below"}))
+    # Premium's target is dollars, so the cap is delta's alone.
+    assert with_leg({"rule": "premium", "target": 30.0, "price": "mid", "match": "nearest"}) == []
+
+
 def test_validation_refuses_a_malformed_expiry():
     def expiry(rule):
         a = copy.deepcopy(A["gld-call-spread-20d"])

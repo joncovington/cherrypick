@@ -57,7 +57,8 @@ def test_expiry_types_agree_with_the_expiry_check(key):
 
 
 STRIKE_BASE = {
-    "target": {"rule": "delta"},
+    # The shared type is premium's (dollars); delta's own is in `STRIKE_BY_RULE`, probed below.
+    "target": {"rule": "premium", "price": "mid"},
     "price": {"rule": "premium", "target": 1.0},
     "points": {"rule": "spot"},
     "pct": {"rule": "spot"},
@@ -85,6 +86,16 @@ def test_strike_types_agree_with_the_strike_check(key):
     if base["rule"] in ("max_abs_gex", "gex_max"):
         base.pop("match")
     agree(fieldtypes.STRIKE[key], lambda v: _path(arms._strike_problems("x", {**base, key: v}, False), key))
+
+
+@pytest.mark.parametrize(
+    ("rule", "key"), [(r, k) for r, keys in sorted(fieldtypes.STRIKE_BY_RULE.items()) for k in sorted(keys)]
+)
+def test_a_rules_own_strike_type_agrees_with_the_strike_check(rule, key):
+    assert key in arms.STRIKE_KEYS[rule]
+    base = {"rule": rule, "match": "nearest"}
+    t = fieldtypes.STRIKE_BY_RULE[rule][key]
+    agree(t, lambda v: _path(arms._strike_problems("x", {**base, key: v}, False), key))
 
 
 #: Exit keys the engine reads without a type check (`engine.manage`), and the objects checked whole.

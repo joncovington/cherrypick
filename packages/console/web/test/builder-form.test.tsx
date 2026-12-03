@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import type { BuilderSchema, BuilderToday } from "@console/shared";
 import FIXTURE from "./fixtures/builderSchema.json";
 import { numberProblem } from "../src/pages/Builder/BuilderField";
-import { LegFields, parseValue, showValue, withKey } from "../src/pages/Builder/BuilderFields";
+import { LegFields, parseValue, showValue, strikeTypes, withKey } from "../src/pages/Builder/BuilderFields";
 import { BuilderForm, type OpenSections, type Strategy } from "../src/pages/Builder/BuilderForm";
 import { at, cut, plain, rangeTemplate, say, setAt, valueWords, without } from "../src/pages/Builder/sentence";
 import { automationWords, blockWords } from "../src/pages/Builder/specWords";
@@ -410,6 +410,14 @@ describe("editing the legs", () => {
 
   it("offers only the legs placed before this one for a leg reference, each in words", () => {
     expect(out).toContain('<select id="f-leg-1-leg" class="builder-input" required="" aria-required="true"><option value="">choose…</option><option value="short_put" selected="">Short Put</option></select>');
+  });
+
+  it("bounds a delta target at 1 and leaves premium's in dollars (#1570)", () => {
+    expect(strikeTypes(SCHEMA.types, "delta")?.["target"]).toEqual({ type: "number", above: 0, max: 1 });
+    expect(strikeTypes(SCHEMA.types, "premium")?.["target"]).toEqual({ type: "number", above: 0 });
+    expect(strikeTypes(SCHEMA.types, "delta")?.["points"]).toEqual(SCHEMA.types?.strike["points"]);
+    expect(out).toMatch(/<input id="f-leg-0-target"[^>]*max="1"/);
+    expect(numberProblem(strikeTypes(SCHEMA.types, "delta")!["target"]!, "30")).toBe("at most 1");
   });
 
   it("offers the engine's default match when none is set", () => {

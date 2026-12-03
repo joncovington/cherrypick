@@ -21,6 +21,9 @@ export interface BuilderTypes {
   trigger: Record<string, BuilderFieldType>;
   signals: { kinds: Record<string, Record<string, BuilderFieldType>>; rules: Record<string, BuilderFieldType> };
   strike: Record<string, BuilderFieldType>;
+  /** A strike rule's own type for a key it shares with other rules (delta's `target`, at most 1), laid
+   *  over `strike`. Absent from an older module. */
+  strike_by_rule?: Record<string, Record<string, BuilderFieldType>>;
   gates: Record<string, Record<string, BuilderFieldType>>;
   exit: Record<string, BuilderFieldType>;
   size: Record<string, BuilderFieldType>;
