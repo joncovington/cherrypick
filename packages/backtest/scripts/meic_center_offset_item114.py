@@ -46,7 +46,7 @@ from pathlib import Path
 
 from cherrypick.core import calendar as core_calendar
 from cherrypick.core import db as core_db
-from cherrypick.core import home, robustness, treasury, volindex
+from cherrypick.core import home, jsonio, robustness, treasury, volindex
 from cherrypick.core import progress as core_progress
 from cherrypick.core.procs import default_workers
 
@@ -168,11 +168,10 @@ def study_registry(registry: dict) -> dict:
     return {**registry, "profiles": profiles}
 
 
-def read_design(window: tuple[str, str], path: Path | None = None) -> dict | None:
+def read_design(window: tuple[str, str]) -> dict | None:
     """The design result, if it is the declared design window's; None when absent or unreadable."""
-    f = path or result_path("design")
     try:
-        doc = json.loads(f.read_text(encoding="utf-8"))
+        doc = json.loads(result_path("design").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     if not isinstance(doc, dict) or doc.get("smoke") or list(doc.get("span") or []) != list(window):
@@ -184,13 +183,13 @@ def read_design(window: tuple[str, str], path: Path | None = None) -> dict | Non
 
 
 def session_rows(run_id: str) -> dict[str, dict]:
-    """{session: {net, fees, trades}} for `sampler` from the run's session results."""
+    """{session: {net, trades}} for `sampler` from the run's session results."""
     conn = results.connect()
     try:
         return {
-            day: {"net": net or 0.0, "fees": fees or 0.0, "trades": trades or 0}
-            for day, net, fees, trades in conn.execute(
-                "SELECT session, net, fees, trades FROM session_results WHERE run_id = ? AND arm = ?",
+            day: {"net": net or 0.0, "trades": trades or 0}
+            for day, net, trades in conn.execute(
+                "SELECT session, net, trades FROM session_results WHERE run_id = ? AND arm = ?",
                 (run_id, ARM),
             )
         }
@@ -289,34 +288,39 @@ def side(offset: float | None, threshold: float = THRESHOLD) -> str | None:
     return "at"
 
 
-def beyond_step(t: dict, threshold: float = THRESHOLD) -> bool:
+def beyond_step(t: dict) -> bool:
     """Whether a condor's midpoint sits more than `STEP_POINTS` further below spot than the threshold,
     in points (offset x entry spot), so the strike grid alone cannot have put it below."""
     if t.get("offset") is None or not t.get("spot"):
         return False
     spot = float(t["spot"])
-    return float(t["offset"]) * spot < -(threshold * spot + STEP_POINTS)
+    return float(t["offset"]) * spot < -(THRESHOLD * spot + STEP_POINTS)
 
 
-def session_values(trades: list[dict], *, threshold: float = THRESHOLD, a: str = "below", b: str = "at",
+def session_values(trades: list[dict], *, threshold: float = THRESHOLD, a: str = "below",
                    keep_a=None, stress: float = 1.0) -> dict[str, float]:  # fmt: skip
-    """{session: value}: the mean over its session-hour cells of `a`'s mean net per trade less `b`'s,
+    """{session: value}: the mean over its session-hour cells of `a`'s mean net per trade less `at`'s,
     for cells holding at least one of each. `keep_a` narrows `a`'s trades (the step check); `stress`
     scales each trade's cost (net - (stress - 1) x cost). A trade with no net or hour is left out."""
-    cells: dict[tuple[str, str], dict[str, list[float]]] = {}
+    cells: dict[tuple[str, str], tuple[list[float], list[float]]] = {}
     for t in trades:
         if t.get("net") is None or not t.get("hour"):
             continue
         s = side(t.get("offset"), threshold)
-        if s not in (a, b) or (s == a and keep_a is not None and not keep_a(t)):
+        if s not in (a, "at") or (s == a and keep_a is not None and not keep_a(t)):
             continue
         net = t["net"] - (stress - 1.0) * t["cost"]
-        cells.setdefault((t["date"], t["hour"]), {a: [], b: []})[s].append(net)
+        cells.setdefault((t["date"], t["hour"]), ([], []))[s == "at"].append(net)
     per_session: dict[str, list[float]] = {}
-    for (day, _hour), c in cells.items():
-        if c[a] and c[b]:
-            per_session.setdefault(day, []).append(statistics.fmean(c[a]) - statistics.fmean(c[b]))
+    for (day, _hour), (xs, ats) in cells.items():
+        if xs and ats:
+            per_session.setdefault(day, []).append(statistics.fmean(xs) - statistics.fmean(ats))
     return {d: statistics.fmean(v) for d, v in sorted(per_session.items())}
+
+
+def cell_summary(trades: list[dict], **kw) -> dict:
+    """`summary` of `session_values(trades, **kw)`."""
+    return summary(list(session_values(trades, **kw).values()))
 
 
 def t_stat(xs: list[float]) -> float | None:
@@ -349,8 +353,8 @@ def measures(trades: list[dict], moves: dict[str, int], span: tuple[str, str]) -
         "up": summary([v for d, v in vals.items() if moves.get(d) == 1]),
         "down": summary([v for d, v in vals.items() if moves.get(d) == -1]),
         "unchanged_or_unknown": sum(1 for d in vals if moves.get(d) not in (1, -1)),
-        "beyond_step": summary(list(session_values(trades, keep_a=beyond_step).values())),
-        "stress": summary(list(session_values(trades, stress=VERDICT["pass_stress"]).values())),
+        "beyond_step": cell_summary(trades, keep_a=beyond_step),
+        "stress": cell_summary(trades, stress=VERDICT["pass_stress"]),
     }
 
 
@@ -437,10 +441,8 @@ def reported(trades: list[dict], vix_prior: dict[str, float], days: list[str], s
     """What the declaration reports beside the verdict, from the same window's trades."""
     vals = session_values(trades)
     return {
-        "above_vs_at": summary(list(session_values(trades, a="above").values())),
-        "neighbours": {
-            str(th): summary(list(session_values(trades, threshold=th).values())) for th in NEIGHBOURS
-        },
+        "above_vs_at": cell_summary(trades, a="above"),
+        "neighbours": {str(th): cell_summary(trades, threshold=th) for th in NEIGHBOURS},
         "by_year": {
             y: summary([v for d, v in vals.items() if d[:4] == y]) for y in sorted({d[:4] for d in vals})
         },
@@ -463,9 +465,7 @@ def classes(trades: list[dict]) -> dict[str, int]:
 def by_hour(trades: list[dict]) -> dict:
     """Per entry hour: the cell difference over the sessions where that hour holds a cell."""
     hours = sorted({t["hour"] for t in trades if t.get("hour")})
-    return {
-        h: summary(list(session_values([t for t in trades if t.get("hour") == h]).values())) for h in hours
-    }
+    return {h: cell_summary([t for t in trades if t.get("hour") == h]) for h in hours}
 
 
 def by_tercile(vals: dict[str, float], vix_prior: dict[str, float]) -> dict:
@@ -634,7 +634,8 @@ def refuse(why: str) -> int:
 
 
 def write(doc: dict, path: Path) -> None:
-    path.write_text(json.dumps(finite(doc), indent=1, default=str, allow_nan=False), encoding="utf-8")
+    # Atomic, so a stop mid-write never leaves a truncated design result for the holdout to read.
+    jsonio.write_json_atomic(path, finite(doc), indent=1, default=str)
     print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
 
 
