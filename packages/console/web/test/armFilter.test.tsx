@@ -97,7 +97,8 @@ describe("the arm list as the analysis picker", () => {
     expect(openingArm(rows, "gone")).toBe("iron_condor");
     expect(openingArm([{ tag: "control" }], null)).toBe("control");
     expect(openingArm([], "control")).toBeNull();
-    expect(openingArm([{ tag: "h", standing: history }, { tag: "r", standing: retired }], null)).toBe("h");
+    expect(openingArm([{ tag: "h", standing: history }, { tag: "r", standing: retired }], null)).toBe("r");
+    expect(openingArm([{ tag: "h", standing: history }], null)).toBe("h");
   });
 
   it("reads a performance row's figures from the reading: worst_session is {session, net}", () => {

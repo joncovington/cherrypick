@@ -636,10 +636,10 @@ chosen arm per module held together, plus any backtest arms, a bridge.
   equal-risk scale factors are shown per arm.
 
 **The arm list** (`components/performance/ArmList.tsx`). Every arm under where it stands, from
-`ModulePerformanceGroup.standing` (`readers/armStatus.ts::armStandings`): `trading`, `retired` (still
-configured, opens nothing new; earnings' date from its strategy report's `retired`, every other
-module's `enabled: false` with no date) and `history` (the registry no longer names it, folded until
-shown). History outranks retired; an unreadable registry or report makes an arm trading, never hidden.
+the `standing` the performance and analysis reads both carry (`readers/armStatus.ts::standingsFor`):
+`trading`, `retired` (still configured, opens nothing new; earnings' date from its strategy report's
+`retired`, automations' from each automation's `retired`, every other module's `enabled: false` with
+no date) and `history` (the registry no longer names it, folded until shown). History outranks retired; an unreadable registry or report makes an arm trading, never hidden.
 Each row gives sessions, trades, net, the deepest fall by session (`underwater.max`) and the worst
 session, all from the reading. On earnings' performance tab (`armLink` given, no arm picked) it stands
 in for the per-arm cards and each row opens the arm's page; earnings has no analysis tab, and

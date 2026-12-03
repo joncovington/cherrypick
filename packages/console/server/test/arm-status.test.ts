@@ -107,6 +107,29 @@ describe("each arm's standing: trading, retired or history", () => {
     expect((await retiredSince(config, "ladder")).size).toBe(0);
   });
 
+  it("reads automations' retired date on each automation, and calendars' friday twins", async () => {
+    const dir = path.dirname(config.paths.fliesConfig);
+    fs.writeFileSync(
+      path.join(dir, "automations.json"),
+      JSON.stringify({ automations: { a: { retired: "2026-11-21", enabled: false }, b: { retired: false }, c: {} } }),
+    );
+    fs.writeFileSync(path.join(dir, "calendars.json"), JSON.stringify({ books: { control: {}, wide: { enabled: false } } }));
+    expect([...(await retiredSince(config, "automations"))]).toEqual([["a", "2026-11-21"]]);
+    expect([...(await retiredSince(config, "calendars"))]).toEqual([
+      ["wide", null],
+      ["friday:wide", null],
+    ]);
+  });
+
+  it("never rejects: a throwing report retires nothing", async () => {
+    resetVerdictCache();
+    setVerdictCaller(() => {
+      throw new Error("boom");
+    });
+    expect((await retiredSince(config, "earnings")).size).toBe(0);
+    resetVerdictCache();
+  });
+
   it("joins the registry and the retired list for each tag asked for", async () => {
     const s = await standingsFor(config, "flies", ["callwall", "control"], retiredSince(config, "flies"));
     expect(s.get("callwall")).toEqual({ kind: "retired", since: null });

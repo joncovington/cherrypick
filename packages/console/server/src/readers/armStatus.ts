@@ -92,17 +92,42 @@ export function armStandings(
 
 /**
  * The arms `module` has retired, each with its date where the module records one, from the module's
- * own source: earnings' strategy report (the verdict's per-arm `retired`, the first session the arm's
- * structure opened nothing), every other module's `enabled: false` with no date. An unavailable report
- * retires nothing (`armStandings` fails open).
+ * own source, by the shapes `armsIn` reads: earnings' strategy report (the verdict's per-arm
+ * `retired`, the first session the arm's structure opened nothing), automations' `retired` date on
+ * each automation, and every other module's `enabled: false` with no date (calendars' under its
+ * `friday:` twin too). An unavailable report or file retires nothing (`armStandings` fails open), and
+ * this never rejects: a caller starts it beside its own read and may return before awaiting it.
  */
 export async function retiredSince(config: ConsoleConfig, module: string): Promise<Map<string, string | null>> {
-  if (module === "earnings") {
-    const res = await readVerdict(null, false);
-    const arms = res.ok && res.verdict !== null ? res.verdict.arms : [];
-    return new Map(arms.filter((a) => a.retired !== null).map((a) => [a.arm, a.retired]));
+  try {
+    if (module === "earnings") {
+      const res = await readVerdict(null, false);
+      const arms = res.ok && res.verdict !== null ? res.verdict.arms : [];
+      return new Map(arms.filter((a) => a.retired !== null).map((a) => [a.arm, a.retired]));
+    }
+    if (module === "automations") return new Map(retiredAutomations(config));
+    const off = disabledArms(config, module);
+    const tags = module === "calendars" ? [...off, ...off.map((b) => `friday:${b}`)] : off;
+    return new Map(tags.map((arm) => [arm, null]));
+  } catch {
+    return new Map();
   }
-  return new Map(disabledArms(config, module).map((arm) => [arm, null]));
+}
+
+/** Each automation whose `retired` is set, with that date (`automations.arms`: false, or the ISO
+ *  date it was retired). */
+function retiredAutomations(config: ConsoleConfig): Array<[string, string]> {
+  try {
+    const doc = readJson(registryFile(config, "automations")) as Record<string, unknown>;
+    const block = doc["automations"];
+    if (block === null || typeof block !== "object" || Array.isArray(block)) return [];
+    return Object.entries(block as Record<string, unknown>).flatMap(([name, v]) => {
+      const retired = v !== null && typeof v === "object" ? (v as Record<string, unknown>)["retired"] : undefined;
+      return typeof retired === "string" && retired !== "" ? [[name, retired] as [string, string]] : [];
+    });
+  } catch {
+    return [];
+  }
 }
 
 /** Each of `tags`' standing in `module`: `armStandings` over its registry and `retired`, the

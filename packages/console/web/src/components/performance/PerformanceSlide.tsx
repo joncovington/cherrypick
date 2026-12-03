@@ -203,7 +203,8 @@ export function PerformanceSlide({
   /** The arm a narrowed slide draws beside the picked one: what it is read against (calendars' Friday
    *  arms against `friday:control`); null draws none (the picked arm is a control). */
   reference?: string | null;
-  /** Where an arm's card leads, for a module whose arms have pages and no arms table to open them from. */
+  /** Each arm's page, for a module whose arms have pages and no arms table to open them from: with no
+   *  arm picked, the slide lists the arms (`ArmList`), each row leading here, in place of a card each. */
   armLink?: (arm: string) => string;
   /** The page's arm picker (flies, MEIC): narrows the arm cards and exit reasons to that arm.
    *  The cumulative chart keeps `control` beside it as the reference. null is every arm. */

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { ArmStanding } from "@console/shared";
 import { fmtMoney } from "../../lib/format";
@@ -29,10 +29,11 @@ const KINDS = Object.keys(STANDING_NOTE) as Kind[];
 
 const kindOf = (r: { standing?: ArmStanding }): Kind => r.standing?.kind ?? "trading";
 
-/** The arm a picker opens on: the address's, else the first still trading, else the first listed. */
+/** The arm a picker opens on: the address's, else the first still trading, else the first not
+ *  history, else the first listed. */
 export function openingArm(rows: ReadonlyArray<{ tag: string; standing?: ArmStanding }>, asked: string | null): string | null {
   if (asked !== null && rows.some((r) => r.tag === asked)) return asked;
-  return (rows.find((r) => kindOf(r) === "trading") ?? rows[0])?.tag ?? null;
+  return (rows.find((r) => kindOf(r) === "trading") ?? rows.find((r) => kindOf(r) !== "history") ?? rows[0])?.tag ?? null;
 }
 
 const tone = (v: number | null) => (v === null ? "" : v >= 0 ? "pnl-pos" : "pnl-neg");
@@ -80,6 +81,10 @@ export function ArmList({
 }) {
   const pickedKind = rows.find((r) => r.tag === picked)?.standing?.kind;
   const [showHistory, setShowHistory] = useState(pickedKind === "history");
+  // Picking a history arm later (the address moved) opens the fold, so the picked row shows.
+  useEffect(() => {
+    if (pickedKind === "history") setShowHistory(true);
+  }, [pickedKind]);
   const groups = KINDS.map((kind) => ({ kind, note: STANDING_NOTE[kind], rows: rows.filter((r) => kindOf(r) === kind) })).filter(
     (g) => g.rows.length > 0,
   );
