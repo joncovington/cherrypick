@@ -50,10 +50,16 @@ export interface PortfolioQuery {
 }
 
 /** The window parameters as the route received them, each dropped unless it has the one shape core takes. */
+/** A YYYY-MM-DD that is a real calendar day (2026-13-45 is not), else null. */
+function realDay(v: unknown): string | null {
+  const d = isoDate(v);
+  return d !== null && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d ? d : null;
+}
+
 export function windowQuery(raw: { from?: string; to?: string; last?: string; compare?: string }): Pick<PortfolioQuery, "from" | "to" | "last" | "compare"> {
   const out: Pick<PortfolioQuery, "from" | "to" | "last" | "compare"> = {};
-  const from = raw.from === "shared" ? raw.from : isoDate(raw.from);
-  const to = isoDate(raw.to);
+  const from = raw.from === "shared" ? raw.from : realDay(raw.from);
+  const to = realDay(raw.to);
   if (from !== null) out.from = from;
   if (to !== null) out.to = to;
   const last = raw.last !== undefined && /^\d{1,3}$/.test(raw.last) ? Number(raw.last) : 0;

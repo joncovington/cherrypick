@@ -127,6 +127,7 @@ describe("the window", () => {
     expect(w("from=shared&compare=before")).toEqual({ from: "shared", compare: "before" });
     expect(w("last=20")).toEqual({ last: 20 });
     expect(w("from=--manifest&to=soon&last=7&compare=all")).toEqual({});
+    expect(w("from=2026-13-45&to=2026-02-30")).toEqual({}); // shaped like dates, but no calendar day
     expect([presetOf({}), presetOf({ from: "shared" }), presetOf({ last: 20 }), presetOf({ to: "2026-11-25" })]).toEqual(["suite", "shared", "last", "custom"]);
     expect(windowWords({ last: 20, compare: "halves" }, "weeks")).toBe("last 20 weeks, and its halves");
     expect(windowWords({ from: "2026-10-13" }, "sessions")).toBe("2026-10-13 → the latest close");

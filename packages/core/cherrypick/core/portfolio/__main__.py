@@ -109,17 +109,20 @@ def cmd_read(args) -> dict:
                 raise ValueError(f"unknown manifest kind {kind!r}")
         except (sqlite3.Error, OSError, ValueError, KeyError) as exc:
             failures.append({"key": entry.get("key"), "error": str(exc)})
-    reading = read_windows(
-        series,
-        floor=floor,
-        start=getattr(args, "window_from", None),
-        end=args.end,
-        last=getattr(args, "last", None),
-        compare=getattr(args, "compare", None),
-        period=args.period,
-        weights=args.weights,
-        span_from=runs,
-    )
+    try:
+        reading = read_windows(
+            series,
+            floor=floor,
+            start=getattr(args, "window_from", None),
+            end=args.end,
+            last=getattr(args, "last", None),
+            compare=getattr(args, "compare", None),
+            period=args.period,
+            weights=args.weights,
+            span_from=runs,
+        )
+    except ValueError as exc:  # a window date that is no calendar day
+        return {"ok": False, "error": f"window: {exc}"}
     window = reading["window"]
     account = getattr(args, "account", None)
     return {

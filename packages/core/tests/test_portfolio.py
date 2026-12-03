@@ -270,3 +270,30 @@ def test_a_window_s_highest_correlation_is_never_a_thin_pair():
         P.headline(P.portfolio({"a": a, "c": c}, start=START, end=END, min_periods=5), "window")["top_pair"]
         is None
     )
+
+
+def test_a_window_reads_only_its_trades_and_still_names_one_it_cannot_place():
+    from datetime import datetime
+
+    from cherrypick.core.portfolio import openrisk
+
+    def at(day, hour):
+        return datetime.fromisoformat(f"{day}T{hour:02d}:00:00-04:00")
+
+    intervals = {
+        "a": [
+            {"start": at(DAYS[1], 10), "end": at(DAYS[1], 15), "risk": 100.0, "whole_session": False},
+            {"start": at(DAYS[6], 10), "end": at(DAYS[6], 15), "risk": 200.0, "whole_session": False},
+            {"start": None, "end": None, "risk": 50.0, "whole_session": True},  # no time, no session
+        ]
+    }
+    out = openrisk.open_risk(intervals, start=DAYS[4], end=END)
+    assert out["sessions"] == 1 and out["peaks"]["max"] == 200.0  # DAYS[1]'s trade is before it
+    assert out["unmeasured"] == {"a": 1} and out["floor"]
+
+
+def test_a_window_date_that_is_no_calendar_day_is_an_error_not_a_traceback(tmp_path, capsys):
+    db = _ledger(tmp_path, [("a", DAYS[1], 5.0)])
+    code = cli.main(["read", "--manifest", _manifest(db, "a"), "--start", START, "--from", "2026-13-45"])
+    doc = json.loads(capsys.readouterr().out)
+    assert code == 1 and doc["ok"] is False and doc["error"].startswith("window:")

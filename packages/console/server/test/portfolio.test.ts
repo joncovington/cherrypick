@@ -117,5 +117,6 @@ describe("readPortfolio", () => {
     expect(windowQuery({ from: "shared" })).toEqual({ from: "shared" });
     expect(windowQuery({ from: "--manifest", to: "2026-1-1", last: "-3", compare: "all" })).toEqual({});
     expect(windowQuery({ last: "0" })).toEqual({});
+    expect(windowQuery({ from: "2026-13-45", to: "2026-02-30" })).toEqual({}); // shaped like dates, but no calendar day
   });
 });

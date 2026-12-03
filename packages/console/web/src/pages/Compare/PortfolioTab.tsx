@@ -12,7 +12,7 @@ import {
 import { Card, PnlCell } from "../../components/DataTable";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { FilterGroup } from "../../components/FilterSort";
-import { ISO } from "../../components/table/DateRange";
+import { ISO, etToday } from "../../components/table/DateRange";
 import { Section } from "../../components/Section";
 import { useFilterPanel } from "../useFilterPanel";
 import { TileGrid } from "../../components/performance/TileGrid";
@@ -99,13 +99,18 @@ export const LAST_N = 20;
 const WINDOW_KEYS = ["from", "to", "last", "compare"] as const;
 const PRESET_WINDOW: Record<Exclude<WindowPreset, "custom">, PortfolioWindow> = { suite: {}, shared: { from: "shared" }, last: { last: LAST_N } };
 
+/** A YYYY-MM-DD that is a real calendar day (2026-13-45 is not). */
+function isRealDay(v: string): boolean {
+  return ISO.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+}
+
 /** The window the page address holds (`?from=&to=&last=&compare=`), each field dropped unless well formed. */
 export function readWindow(params: URLSearchParams): PortfolioWindow {
   const w: PortfolioWindow = {};
   const from = params.get("from");
   const to = params.get("to");
-  if (from === "shared" || (from !== null && ISO.test(from))) w.from = from;
-  if (to !== null && ISO.test(to)) w.to = to;
+  if (from === "shared" || (from !== null && isRealDay(from))) w.from = from;
+  if (to !== null && isRealDay(to)) w.to = to;
   if (params.get("last") === String(LAST_N)) w.last = LAST_N;
   const compare = params.get("compare");
   if (compare === "halves" || compare === "before") w.compare = compare;
@@ -229,7 +234,7 @@ const WINDOWS_HELP: CardHelpContent = {
     <HelpSection title="The same reading, over other windows">
       <p>
         Each row is the portfolio read again over one window: the window you chose, then its two halves or as many sessions again just
-        before it. The arms overlap only since early October 2026, so a row over an earlier stretch may hold fewer arms. Choosing a row's
+        before it. A row over a stretch before an arm's first close holds fewer arms. Choosing a row's
         name reads every card on the tab over that window.
       </p>
     </HelpSection>
@@ -603,7 +608,7 @@ export function PortfolioTab() {
     changedPicks + backtests.length + (period !== "day" ? 1 : 0) + (weights !== "equal_risk" ? 1 : 0) + (preset !== "suite" ? 1 : 0) + (win.compare !== undefined ? 1 : 0);
   const unitWord = period === "week" ? "weeks" : "sessions";
   const choose = (next: WindowPreset) =>
-    setWin({ ...(next === "custom" ? { from: data?.ok === true ? data.window.start : undefined } : PRESET_WINDOW[next]), compare: win.compare });
+    setWin({ ...(next === "custom" ? { from: data?.ok === true ? data.window.start : etToday() } : PRESET_WINDOW[next]), compare: win.compare });
   const filter = useFilterPanel({
     parts: [
       arms.length === 0 ? "no arm chosen" : arms.map(portfolioArmLabel).join(", "),
@@ -755,7 +760,7 @@ export function PortfolioTab() {
         )}
       </Card>
       </Section>
-      {ready && data !== undefined ? <PortfolioView p={data} onPickWindow={(from, to) => setWin({ from, to })} /> : null}
+      {ready && data !== undefined ? <PortfolioView p={data} onPickWindow={(from, to) => setWin({ from, to, compare: win.compare })} /> : null}
     </div>
   );
 }
