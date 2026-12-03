@@ -91,6 +91,7 @@ describe("an arm's page in calendars and contango", () => {
     // Ladder draws no arm cards and lists its arms instead: the list, each row its page, and no pointer.
     const listed = html(<PerformanceSlide module="ladder" armCards={false} armLink={(a) => armHref("ladder", a)} />, client());
     expect(listed).toContain('href="/ladder/arm/path"');
+    expect(listed).toContain("arms · 1");
     expect(listed).not.toContain("Each arm&#x27;s card is on its own page");
   });
 });
