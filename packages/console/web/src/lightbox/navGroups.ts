@@ -319,8 +319,8 @@ export const PMCC_SLIDES = [
   { id: "history", label: "history" },
   { id: "decisions", label: "decisions" },
   { id: "arms", label: "arms" },
+  // Lists the arms, each opening its page (`/pmcc/arm/<name>`), which holds its analysis: no analysis tab.
   { id: "performance", label: "performance" },
-  { id: "analysis", label: "analysis" },
   { id: "costs", label: "costs" },
   { id: "guide", label: "help" },
 ] as const satisfies readonly NavSlide[];
@@ -645,10 +645,10 @@ export const NAV_DECL: Record<ModuleId, ModuleNavDecl> = {
       { label: "today", ids: ["summary", "board"] },
       { label: "tables", ids: ["positions", "tracker", "history"] },
       { label: "evidence", ids: ["decisions", "arms"] },
-      { label: "study", ids: ["performance", "analysis", "costs"] },
+      { label: "study", ids: ["performance", "costs"] },
       { label: "help", ids: ["guide"] },
     ],
-    legacy: { session: "summary", now: "summary" },
+    legacy: { session: "summary", now: "summary", analysis: "performance" },
   },
   gex: { slides: GEX_SLIDES, legacy: { volume: "skew", history: "gex" } },
   gexpanel: { slides: GEX_PANEL_SLIDES },

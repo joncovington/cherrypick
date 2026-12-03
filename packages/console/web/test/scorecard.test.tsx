@@ -63,6 +63,7 @@ describe("the scorecard", () => {
   it("links each row to its own page where it has one", () => {
     expect(rowHref({ module: "meic", arm: "pm1400-n3" })).toBe("/meic/arm/pm1400-n3");
     expect(rowHref({ module: "automations", arm: "a b" })).toBe("/automations/automation/a%20b");
+    expect(rowHref({ module: "pmcc", arm: "shield:held" })).toBe("/pmcc/arm/shield%3Aheld");
     expect(rowHref({ module: "curve", arm: "c1" })).toBeNull();
   });
 

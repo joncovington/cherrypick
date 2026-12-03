@@ -14,7 +14,7 @@ import { useScorecard } from "../../lib/api";
  */
 
 /** Modules whose arms have a page of their own, and where it is. */
-const ARM_PAGES = new Set(["meic", "calendars", "contango", "ladder", "earnings"]);
+const ARM_PAGES = new Set(["meic", "calendars", "contango", "ladder", "earnings", "pmcc"]);
 
 export function rowHref(r: Pick<ScorecardRow, "module" | "arm">): string | null {
   if (r.module === "automations") return `/automations/automation/${encodeURIComponent(r.arm)}`;

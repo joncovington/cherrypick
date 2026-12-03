@@ -32,7 +32,7 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 | Automations | `/automations` | today, builder, groups, positions, history, decisions, entries, vs backtest, performance, analysis, costs, changes, help (13 tabs) | Paper only. The automations are whatever the ledger names; the Builder writes them, and `groups` (every group › one group › one automation, staged in the save bar) switches, budgets and groups them; an automation's own page retires it. |
 | Ladder | `/ladder` | today, open lots, history, arms, decisions, performance, costs, changes, help (9 tabs) | Experimental. Paper by default; the header's Paper/Live selector (`?mode=live`) swaps today, open lots and history for the live path's read, which only reads and ships in dry-run and off. Not a tested edge; the help tab says so. |
 | Experiments | `/experiments` | experiments | The comparison page for the paper-only experiments and the retired modules below. |
-| PMCC | `/pmcc` | today, by arm, positions, tracker, history, decisions, arms, performance, analysis, costs, help | Retired; ships off. |
+| PMCC | `/pmcc` | today, by arm, positions, tracker, history, decisions, arms, performance, costs, help | Retired; ships off. |
 | Calendars | `/calendars` | today, plan, positions, history, decisions, arms, policies, performance, analysis, help | Retired; ships off. |
 | Curve | `/curve` | today, regime, positions, history, decisions, arms, performance, analysis, costs, help | Retired; ships off. |
 | Contango | `/contango` | today, regime, positions, history, decisions, arms, performance, analysis, costs, help | Retired; ships off. |
@@ -641,9 +641,10 @@ the `standing` the performance and analysis reads both carry (`readers/armStatus
 `retired`, automations' from each automation's `retired`, every other module's `enabled: false` with
 no date) and `history` (the registry no longer names it, folded until shown). History outranks retired; an unreadable registry or report makes an arm trading, never hidden.
 Each row gives sessions, trades, net, the deepest fall by session (`underwater.max`) and the worst
-session, all from the reading. On earnings' performance tab (`armLink` given, no arm picked) it stands
-in for the per-arm cards and each row opens the arm's page; earnings has no analysis tab, and
-`/earnings/analysis` reaches performance. On every other module's analysis tab it is the picker: a row
+session, all from the reading. On earnings' and pmcc's performance tabs (`armLink` given, no arm
+picked) it stands in for the per-arm cards and each row opens the arm's page (`/<module>/arm/<name>`,
+framed as performance); neither has an analysis tab, and `/earnings/analysis` and `/pmcc/analysis`
+reach performance. pmcc's list is its current era's arms, the era its performance read is scoped to. On every other module's analysis tab it is the picker: a row
 picks the arm shown below (`?an-arm=`), and the tab opens on the first arm still trading
 (`openingArm`), never a history arm. At 768 the heads shorten and the name wraps after its last
 colon; on a phone the figures sit under the name, with net beside it.
