@@ -295,8 +295,8 @@ export const AUTOMATIONS_SLIDES = [
   { id: "entries", label: "entries" },
   // Every automation's paper record against its pinned Builder run, one row each.
   { id: "backtest", label: "vs backtest" },
+  // No analysis tab: each automation's page holds its analysis, and the old `analysis` id reaches performance.
   { id: "performance", label: "performance" },
-  { id: "analysis", label: "analysis" },
   { id: "costs", label: "costs" },
   { id: "changes", label: "changes" },
   { id: "guide", label: "help" },
@@ -621,10 +621,10 @@ export const NAV_DECL: Record<ModuleId, ModuleNavDecl> = {
       { label: "set up", ids: ["builder", "groups"] },
       { label: "tables", ids: ["positions", "history"] },
       { label: "evidence", ids: ["decisions", "entries", "backtest"] },
-      { label: "study", ids: ["performance", "analysis", "costs", "changes"] },
+      { label: "study", ids: ["performance", "costs", "changes"] },
       { label: "help", ids: ["guide"] },
     ],
-    legacy: { session: "summary" },
+    legacy: { session: "summary", analysis: "performance" },
   },
   calendars: {
     slides: CALENDARS_SLIDES,
