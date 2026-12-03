@@ -26,18 +26,19 @@ loses nothing recorded and redoes only the study it was in:
   research queue's retry of a row resumes; the file goes once a report with no failed study is
   written. It is keyed on the checkout too, so a PR worktree's run never carries on from the live
   checkout's. Each entry records the commit it ran at and one hash of all the code it could run on
-  (`code_fingerprint`: every Python, JSON and TOML file of the packages but the console, and of
-  the root scripts, tests and docs aside), taken as it started; it carries on into a later start
-  only while that is unchanged, so a merge of docs, tests or the console does not run it again, and
-  one that touched code does. A study that `failed` or is `held` is never saved there, so it runs
-  again: a shutdown can stop its process first, and that reads as a failure;
+  (`code_fingerprint`: every code, config and data file of each package but the console, and of the
+  root `scripts` folder, leaving out tests and docs), taken as it started; it carries on into a
+  later start only while that is unchanged, so a merge of docs, tests or the console does not run it
+  again, and one that touched code does. A study that `failed` or is `held` is never saved there, so
+  it runs again: a shutdown can stop its process first, and that reads as a failure;
 - one run at a time (`state/reproduce.lock`), so a second run cannot put back a folder the first is
   still re-running;
 - a copy of a study's folder in the temp folder (`reproduce-<study>-` and the eight characters
   `tempfile.mkdtemp` adds) is never put back by itself. One that differs from the folder, or cannot
   be read, or whose folder is gone, may be the recorded result the folder lost: the study is `held`,
   naming the copy, until a person compares the two and deletes it, and the run exits 1 so the queue
-  row says so. One identical to the folder, or empty, is left alone and the study runs.
+  row says so. One identical to the folder but for its `*.version.json` stamps (an `identical` run
+  re-stamps the folder), or empty, is left alone and the study runs.
 
 A study is `identical`, `differs` (with the JSON paths that moved, never their values), `expected`
 (it differs, and a correction was logged since the recorded run: its script's own log grew, the
@@ -188,10 +189,18 @@ def legacy_copies(study: str) -> list[Path]:
 
 
 def _same_tree(a: Path, b: Path) -> bool:
-    """`a` and `b` hold the same files with the same bytes. False when either cannot be read."""
+    """`a` and `b` hold the same files with the same bytes, stamps aside (an `identical` run
+    re-stamps the folder, which loses nothing). False when either cannot be read."""
+
+    def files(root: Path) -> dict:
+        return {
+            p.relative_to(root): p
+            for p in root.rglob("*")
+            if p.is_file() and not p.name.endswith(".version.json")
+        }
+
     try:
-        files_a = {p.relative_to(a): p for p in a.rglob("*") if p.is_file()}
-        files_b = {p.relative_to(b): p for p in b.rglob("*") if p.is_file()}
+        files_a, files_b = files(a), files(b)
         return files_a.keys() == files_b.keys() and all(
             files_a[k].read_bytes() == files_b[k].read_bytes() for k in files_a
         )
@@ -222,17 +231,17 @@ def legacy_hold(study: str, folder: Path) -> str | None:
 #: root scripts, each file of `CODE_SUFFIXES` outside `NOT_CODE` folders.
 CODE_ROOTS = ("packages/*", "scripts")
 NOT_CODE_PACKAGES = frozenset({"console"})
-NOT_CODE = frozenset({"tests", "docs", "node_modules", "__pycache__"})
-CODE_SUFFIXES = (".py", ".json", ".toml")
+NOT_CODE = frozenset({"tests", "docs", "node_modules", "__pycache__", "build", "dist"})
+CODE_SUFFIXES = (".py", ".json", ".toml", ".csv", ".sql", ".txt", ".yaml", ".yml")
 
 
 def code_fingerprint() -> str:
-    """One hash of all the code a study could run on, path and bytes: each Python, JSON and TOML file
-    of every package but the console, its config examples, tools and launcher included, and of the
-    root scripts. A study can reach any of them (a module imports another, the runner starts a
-    replay by subprocess, a config falls back to its example), so a finished entry carries on into a
-    later start only while this is unchanged: a merge of docs, tests or the console leaves it, one
-    that touched code does not."""
+    """One hash of all the code a study could run on, path and bytes: each code, config and data
+    file (`CODE_SUFFIXES`) of every package but the console, its config examples, tools and launcher
+    included, and of the root scripts. A study can reach any of them (a module imports another, the
+    runner starts a replay by subprocess, a config falls back to its example), so a finished entry
+    carries on into a later start only while this is unchanged: a merge of docs, tests or the
+    console leaves it, one that touched code does not."""
     h = hashlib.sha256()
     roots = sorted(
         p
@@ -243,7 +252,9 @@ def code_fingerprint() -> str:
     files = []
     for root in roots:
         for here, dirs, names in os.walk(root):
-            dirs[:] = [d for d in dirs if d not in NOT_CODE and not d.startswith(".")]  # never walked
+            dirs[:] = [  # never walked (and os.walk follows no link)
+                d for d in dirs if d not in NOT_CODE and not d.startswith(".") and not d.endswith(".egg-info")
+            ]
             files += [Path(here) / n for n in names if Path(n).suffix in CODE_SUFFIXES]
     for p in sorted(files):
         h.update(p.relative_to(REPO).as_posix().encode("utf-8") + b"\0")

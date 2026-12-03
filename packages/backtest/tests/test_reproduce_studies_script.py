@@ -624,6 +624,17 @@ def test_an_old_copy_in_temp_the_same_as_the_folder_is_left_alone_and_the_study_
     assert copy.is_dir(), "an older run still going may be about to put it back"
 
 
+def test_an_old_copy_the_same_but_for_its_stamps_holds_nothing(world):
+    # An identical run re-stamps the folder; the copy left alone beside it then differs only there.
+    copy = _old_copy(world)
+    (world["folder"] / "results.version.json").write_text(
+        '{"version": 0, "reproduced": "now"}', encoding="utf-8"
+    )
+    _queue(world, "same")
+    assert m.main(["run", "--studies", "item90"]) == 0
+    assert _report(world)["studies"]["item90"]["status"] == "identical" and copy.is_dir()
+
+
 def test_a_copy_whose_folder_a_stopped_run_deleted_holds_the_study_even_with_no_row(world):
     # The older script deleted the folder, then was stopped before it copied the recorded one back.
     copy = _old_copy(world)
