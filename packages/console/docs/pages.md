@@ -643,7 +643,9 @@ no date) and `history` (the registry no longer names it, folded until shown). Hi
 Each row gives sessions, trades, net, the deepest fall by session (`underwater.max`) and the worst
 session, all from the reading. On earnings' performance tab (`armLink` given, no arm picked) it stands
 in for the per-arm cards and each row opens the arm's page; earnings has no analysis tab, and
-`/earnings/analysis` reaches performance. On every other module's analysis tab it is the picker: a row
+`/earnings/analysis` reaches performance. Weeklyput's performance tab lists its arms the same way
+(`WeeklyputArms`) between its cycle reading and its per-cycle tiles, each row opening
+`/weeklyput/arm/<name>`; it has no analysis tab either, and `/weeklyput/analysis` reaches performance. On every other module's analysis tab it is the picker: a row
 picks the arm shown below (`?an-arm=`), and the tab opens on the first arm still trading
 (`openingArm`), never a history arm. At 768 the heads shorten and the name wraps after its last
 colon; on a phone the figures sit under the name, with net beside it.

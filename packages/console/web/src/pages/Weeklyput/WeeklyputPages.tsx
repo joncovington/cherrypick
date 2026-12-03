@@ -23,7 +23,10 @@ import { DecisionsCard } from "../../components/DecisionsCard";
 import { MeasurementBreaks } from "../../components/MeasurementBreaks";
 import { ListViewContext, ViewSwitch, useViewChoice } from "../../components/ViewSwitch";
 import { StatusLine } from "../../components/summary/ModuleSummary";
-import { useWeeklyputHistory } from "../../lib/api";
+import { useModulePerformance, useWeeklyputHistory } from "../../lib/api";
+import { ArmList } from "../../components/performance/ArmList";
+import { LIST_HELP, armRow } from "../../components/performance/PerformanceSlide";
+import { armHref } from "../../components/armpage/ModuleArmPage";
 import { fmtCash, fmtMoney, fmtNum } from "../../lib/format";
 import { TradeCard, TradeCards } from "../Live/TradeCard";
 import {
@@ -313,6 +316,24 @@ export function WeeklyputCycles({ cycles, status }: { cycles: WeeklyputCycles | 
   );
 }
 
+/**
+ * Every arm under where it stands (trading, retired, then history, folded), each row opening the
+ * arm's page (`/weeklyput/arm/<name>`): the suite's performance read over the current era, in
+ * dollars. The cycle reading above it is the module's judged measure; this is the way into each arm.
+ */
+export function WeeklyputArms() {
+  const { data, dataUpdatedAt } = useModulePerformance("weeklyput", "current", "paper");
+  const groups = data?.groups ?? [];
+  if (groups.length === 0) return null;
+  return (
+    <Section concept="stand" tag="the arms" question="How has each arm done, and where does it stand?">
+      <Card title={`arms · ${String(groups.length)}`} collapseKey="performance-weeklyput-arms" updatedAt={dataUpdatedAt} help={LIST_HELP}>
+        <ArmList rows={groups.map(armRow)} worstHead="worst session" href={(arm) => armHref("weeklyput", arm)} />
+      </Card>
+    </Section>
+  );
+}
+
 export function WeeklyputPerformance({ summary, cycles }: { summary: WeeklyputSummary | undefined; cycles: WeeklyputCycles | undefined }) {
   const arms = Object.entries(summary?.arms ?? {});
   const points = cumulativeBp(cycles?.cycles ?? []);
@@ -331,6 +352,7 @@ export function WeeklyputPerformance({ summary, cycles }: { summary: WeeklyputSu
           </p>
         </Card>
       </Section>
+      <WeeklyputArms />
       <Section concept="stand" tag="per cycle" question="What has each cycle added up to?">
         {arms.length === 0 ? (
           <FliesTile title="finished cycles" value={summary === undefined ? null : "0"} tone="dim" foot="a cycle finishes once all its puts have settled" />
