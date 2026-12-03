@@ -207,3 +207,19 @@ def test_the_standard_monthly_is_the_third_friday_or_the_session_before_a_holida
     assert c.monthly_expiry(2026, 11) == date(2026, 11, 20)
     assert c.monthly_expiry(2025, 4) == date(2025, 4, 17)  # Good Friday
     assert c.is_monthly_expiry(date(2026, 12, 18)) and not c.is_monthly_expiry(date(2026, 11, 27))
+
+
+def test_the_next_monthly_expiry_is_never_more_than_its_reach_away():
+    """From every day of ten years, the next standard monthly (third Friday, or the Thursday before a
+    Friday holiday) lands within `MONTHLY_REACH` calendar days, and some day needs all of it."""
+    from datetime import date, timedelta
+
+    from cherrypick.core import calendar as cal
+
+    worst, d = 0, date(2020, 1, 1)
+    while d < date(2030, 1, 1):
+        gap = next(k for k in range(0, 60) if cal.is_monthly_expiry(d + timedelta(days=k)))
+        worst = max(worst, gap)
+        d += timedelta(days=1)
+    assert worst <= cal.MONTHLY_REACH
+    assert worst >= cal.MONTHLY_REACH - 1  # the bound is tight, not a guess left loose

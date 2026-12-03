@@ -21,7 +21,7 @@ from cherrypick.core import calendar as _cal
 from cherrypick.core import volindex
 
 from . import arms as arms_mod
-from . import db, enrolment, provider
+from . import db, provider
 from . import indicators as ind
 from . import strikes as strikes_mod
 from .model import Chain, OpenPosition, Snapshot, hhmm
@@ -148,7 +148,7 @@ def far_target_dates(arm: dict, today: date, near: list[date]) -> list[date]:
     rule = arm["far_expiry"]
     if rule["kind"] != "after_near":
         return target_dates({**arm, "expiry": rule}, today)
-    reach = enrolment.MONTHLY_REACH if rule.get("monthly") else AT_LEAST_REACH
+    reach = _cal.MONTHLY_REACH if rule.get("monthly") else AT_LEAST_REACH
     out = sorted({d + timedelta(days=rule["days"] + k) for d in near for k in range(reach + 1)})
     return [d for d in out if _cal.is_monthly_expiry(d)][:1] if rule.get("monthly") else out
 

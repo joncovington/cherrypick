@@ -252,24 +252,26 @@ def span(rule: dict) -> tuple[int, int] | None:
     return None
 
 
-#: The most calendar days past a date the next standard monthly expiry can land (they are four or
-#: five weeks apart); `feed.far_target_dates` searches as far.
-MONTHLY_REACH = 35
-
-
 def farthest(rule: dict, near: dict | None = None) -> int | None:
-    """The farthest calendar day out a monthly expiry rule can land, or None where it has no bound:
-    `span`'s, or an `at_least` rule's days plus `MONTHLY_REACH`, or an `after_near` rule's days past
-    the farthest its near rule lands (`near`), plus the same."""
+    """The farthest calendar day out an expiry rule can land, or None where it has no bound. `span`'s
+    last day; `market_days` N within 7 days for every 4 trading days (no 7 days hold two market
+    holidays), plus its tolerance. The standard monthlies are always listed, so the nearest listed
+    expiry at or past a day lands within `cal.MONTHLY_REACH` of it, monthly or not: an `at_least`
+    rule's days plus that, and an `after_near` rule's days past the farthest its near rule lands
+    (`near`), plus that."""
     days = span(rule)
     if days is not None:
         return days[1]
-    if not (rule.get("monthly") and _whole(rule.get("days"))):
+    kind, n = rule.get("kind"), rule.get("days")
+    if not _whole(n):
         return None
-    if rule.get("kind") == "at_least":
-        return rule["days"] + MONTHLY_REACH
-    base = farthest(near) if rule.get("kind") == "after_near" and near else None
-    return None if base is None else base + rule["days"] + MONTHLY_REACH
+    if kind == "market_days":
+        tol = rule.get("tolerance", 0)
+        return 7 * -(-n // 4) + tol if _whole(tol) else None
+    if kind == "at_least":
+        return n + cal.MONTHLY_REACH
+    base = farthest(near) if kind == "after_near" and near else None
+    return None if base is None else base + n + cal.MONTHLY_REACH
 
 
 def _store_reach(source: src.Source, expiry: str | None) -> int | None:
@@ -383,17 +385,19 @@ def needs(arm: dict) -> list[dict]:
 
     A chain need inside the session for every expiry (`all`) whose rule lands only where the symbol's
     intraday stores hold every listed expiry (`every_expiry_days`) carries `within`: the farthest day
-    out it lands, which names the store asked for it (`replays`). One for monthlies carries `farthest`
-    (see there), as the intraday stores hold them only so far out."""
+    out it lands, which names the store asked for it (`replays`). Any other inside the session for
+    `all` or monthlies carries `farthest` (see there), as the intraday stores hold monthlies only so
+    far out."""
     expiry, cadence = _expiry_class(arm), _cadence(arm)
     # A later expiry inside the session: the intraday chain stores, the coarser at five minutes.
     chain_cadence = INTRADAY_CADENCE if cadence == "1m" and expiry != "0dte" else cadence
 
     def held(cls: str, rule: dict | None, cadence: str) -> dict:
-        if cadence == INTRADAY_CADENCE and cls == "monthly":
-            return {"farthest": farthest(rule, arm.get("expiry"))}
-        to = _held_to(rule, arm["symbol"]) if cadence == INTRADAY_CADENCE and cls == "all" else None
-        return {"within": to} if to else {}
+        if cadence != INTRADAY_CADENCE or cls not in ("all", "monthly"):
+            return {}
+        to = _held_to(rule, arm["symbol"]) if cls == "all" else None
+        # Not held within: the farthest it lands, also for the monthly alternative to an `all` need.
+        return {"within": to} if to else {"farthest": farthest(rule or {}, arm.get("expiry"))}
 
     near_held = held(expiry, arm.get("expiry"), chain_cadence)
     out = [{"field": "chain", "expiry": expiry, "cadence": chain_cadence, **near_held}]

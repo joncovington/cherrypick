@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from cherrypick.core import bs
+from cherrypick.core import calendar as core_cal
 from market import spx_snapshot
 
 from cherrypick.automations import (
@@ -335,9 +336,15 @@ def test_a_far_leg_asks_for_the_far_chain_too():
     got = enrolment.needs(loaded(CAL))
     chains = [n for n in got if n["field"] == "chain"]
     assert chains == [
-        {"field": "chain", "expiry": "all", "cadence": "5m"},
-        # The near rule has no farthest day, so neither has the far one past it (#1655).
-        {"field": "chain", "expiry": "monthly", "cadence": "5m", "far": True, "farthest": None},
+        # The farthest each lands: the next monthly past 25 days, and past that plus 21 (#1655).
+        {"field": "chain", "expiry": "all", "cadence": "5m", "farthest": 25 + core_cal.MONTHLY_REACH},
+        {
+            "field": "chain",
+            "expiry": "monthly",
+            "cadence": "5m",
+            "far": True,
+            "farthest": 25 + 21 + 2 * core_cal.MONTHLY_REACH,
+        },
     ]
     assert enrolment.run_chain(loaded(CAL))["far"] is True
 

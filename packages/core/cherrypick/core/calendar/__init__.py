@@ -243,6 +243,11 @@ def is_quarterly_expiry(d: date) -> bool:
     return d in quarterly_expiry_dates(d.year)
 
 
+#: The most calendar days past any date the next standard monthly expiry can land: third Fridays are
+#: four or five weeks apart (pinned in `tests/test_calendar.py`).
+MONTHLY_REACH = 35
+
+
 def monthly_expiry(year: int, month: int) -> date:
     """The standard monthly option expiry: the third Friday, or the trading day before it when that
     Friday is a holiday."""
