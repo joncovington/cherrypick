@@ -151,6 +151,11 @@ watch:
   is dolt. **Never run a bare `dolt` command in `data/earnings` from the desktop** while the service
   runs the server: dolt 2.4 reads `.dolt/sql-server.info`, gets Access Denied checking the PID, takes
   the server for dead and deletes the file, then opens the clone read-only. Use `run.py dolt-sql <db> --query "..."`, which connects by address.
+  A fixed-time job that reads it is held (`waiting: dolt`) until it takes a connection, and the
+  keep-alive is asked to run at once (`Supervisor._dolt_ok`); a pipeline waits before each such step
+  instead (`pipeline._wait_for_dolt`, 20 min, then runs). What reads it is `jobspec.DOLT_SCRIPTS` and
+  `DOLT_TECHNICALS_VERBS`; a test holds the scripts to every `scripts/` file that opens a MySQL
+  connection, so a new reader there must join the set.
 
 **The watchdog** (`orchestrator/watchdog.py`, a 10-minute job) checks each module's paper pipeline (job
 present, data fresh in-session, streamer alive, earnings SLA met), the supervisor/anchor, and the

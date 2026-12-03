@@ -14,6 +14,7 @@ import json
 import os
 import time
 from datetime import datetime, timedelta
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -78,6 +79,8 @@ def spawned(monkeypatch, tmp_path):
     monkeypatch.setattr(supervisor._looplock, "process_start_time", lambda pid: None)
     # No test resolves a real hostname: DNS "answers" unless a test says otherwise.
     monkeypatch.setattr(supervisor, "dns_resolves", lambda *a, **k: True)
+    # Nor opens a real port: the Dolt server "answers" unless a test says otherwise.
+    monkeypatch.setattr(supervisor, "dolt_answers", lambda *a, **k: True)
     logs = tmp_path / "logs"
     logs.mkdir()
     monkeypatch.setattr(cfgmod, "LOGS_DIR", logs, raising=False)
@@ -1105,6 +1108,140 @@ def test_every_real_network_job_is_gated():
     by_id = {j.id: j for j in jobs}
     assert jobspec.needs_network(by_id["flies-fee-reconcile"])
     assert jobspec.needs_network(by_id["reconcile"])
+
+
+# --------------------------------------------------------------------------- waiting for the Dolt server
+# 2026-12-02: power came back at 20:37 ET. The Dolt keep-alive had last run before the second boot and
+# was not due for 13 minutes; earnings-moves spent all three attempts on a closed port.
+
+
+def _dolt_cfg():
+    return base_cfg(
+        capabilities={"dolt": True},
+        modules={
+            "earnings": {
+                "enabled": True,
+                "path": "C:/repo/earnings",
+                "paper": {"dolt_service": {"interval_minutes": 15}, "dolt_port": 3306},
+            }
+        },
+    )
+
+
+def _keepalive(interval=900):
+    return jobspec.JobSpec(
+        id="earnings-dolt",
+        argv=("pythonw", "run.py", "ensure-dolt"),
+        kind=jobspec.KIND_INTERVAL,
+        interval_seconds=interval,
+    )
+
+
+def test_a_dolt_job_waits_for_the_server_and_asks_the_keep_alive_to_run_now(spawned, fixed_jobs, monkeypatch):
+    fixed_jobs.extend([_daily("earnings-moves", "fetch_earnings_moves.py"), _keepalive()])
+    dolt = {"up": False}
+    monkeypatch.setattr(supervisor, "dolt_answers", lambda *a, **k: dolt["up"])
+    monkeypatch.setattr(supervisor, "DOLT_RECHECK_SECONDS", 0.0)
+    sup = supervisor.Supervisor(_dolt_cfg())
+    # As on 12-02: the keep-alive's next run inherited from the supervisor before the reboot, 13 min out.
+    sup._state["earnings-dolt"] = {"next_run_epoch": time.time() + 780}
+    res = sup.pass_once(now=EVENING)
+    assert res["started"] == ["earnings-dolt"]  # asked to run at once, and it did
+    st = sup._state["earnings-moves"]
+    assert st["waiting"] == "dolt" and st.get("last_fire_day") is None  # still due, retries unspent
+
+    spawned[-1].exit(0)
+    dolt["up"] = True
+    assert sup.pass_once(now=EVENING)["started"] == ["earnings-moves"]
+    assert "waiting" not in sup._state["earnings-moves"]
+
+
+def test_the_keep_alive_is_asked_at_most_every_two_minutes(spawned, fixed_jobs, monkeypatch):
+    fixed_jobs.extend([_daily("earnings-moves", "fetch_earnings_moves.py"), _keepalive()])
+    monkeypatch.setattr(supervisor, "dolt_answers", lambda *a, **k: False)
+    sup = supervisor.Supervisor(_dolt_cfg())
+    sup._state["earnings-dolt"] = {"next_run_epoch": time.time() + 780}
+    assert sup.pass_once(now=EVENING)["started"] == ["earnings-dolt"]  # asked
+    spawned[-1].exit(0)
+    assert sup.pass_once(now=EVENING)["started"] == []  # still down, but too soon to ask again
+    sup._dolt_kicked -= supervisor.DOLT_KICK_SECONDS + 1
+    assert sup.pass_once(now=EVENING)["started"] == ["earnings-dolt"]
+
+
+def test_a_job_that_reads_no_dolt_is_not_held_for_it(spawned, fixed_jobs, monkeypatch):
+    fixed_jobs.append(_daily("market-files", "fetch_market_files.py"))
+    monkeypatch.setattr(supervisor, "dolt_answers", lambda *a, **k: False)
+    assert supervisor.Supervisor(_dolt_cfg()).pass_once(now=EVENING)["started"] == ["market-files"]
+
+
+def test_nothing_waits_for_a_dolt_server_stopped_on_purpose_or_not_kept(spawned, fixed_jobs, monkeypatch):
+    """A held `dolt-server` was stopped by a person: a reader fails at once, as before, instead of
+    waiting out its catch-up window into a miss. With no server kept, there is nothing to wait for."""
+    fixed_jobs.append(_daily("earnings-moves", "fetch_earnings_moves.py"))
+    monkeypatch.setattr(supervisor, "dolt_answers", lambda *a, **k: False)
+    assert supervisor.Supervisor(base_cfg()).pass_once(now=EVENING)["started"] == ["earnings-moves"]
+    spawned[-1].exit(0)
+
+    monkeypatch.setattr(supervisor._holds, "all_holds", lambda: {"dolt-server": {"by": "test", "at": 0}})
+    assert supervisor.dolt_server(_dolt_cfg()) is None
+    assert supervisor.Supervisor(_dolt_cfg()).pass_once(now=EVENING)["started"] == ["earnings-moves"]
+
+
+def test_the_dolt_rule_reads_what_a_job_runs():
+    assert jobspec.needs_dolt(_daily("x", "fetch_earnings_moves.py"))
+    assert jobspec.needs_dolt(_daily("technicals-land"))  # `-m cherrypick.technicals land`
+    for verb in (
+        ("earnings-calendar",),
+        ("earnings-record",),
+        ("history", "land"),
+        ("history", "fundamentals"),
+    ):
+        assert jobspec.argv_reads_dolt(("pythonw", "-m", "cherrypick.technicals", *verb)), verb
+    for verb in (("report",), ("stage-lists",), ("history", "check"), ("iv-rank",)):
+        assert not jobspec.argv_reads_dolt(("pythonw", "-m", "cherrypick.technicals", *verb)), verb
+    assert not jobspec.needs_dolt(_daily("x", "fetch_market_files.py"))
+    tagged = jobspec.JobSpec(
+        id="earnings-entry", argv=("pythonw", "run.py", "run-earnings-entry"), kind=jobspec.KIND_DAILY,
+        at_et="15:45", tags=("dolt",),
+    )  # fmt: skip
+    assert jobspec.needs_dolt(tagged)
+    step = jobspec.PipelineStep(id="x", argv=_daily("technicals-land").argv, at_et="18:35")
+    pipe = jobspec.JobSpec(
+        id="evening-data", argv=("pythonw", "run.py", "pipeline", "evening-data"), kind=jobspec.KIND_DAILY,
+        at_et="18:35", steps=(step,),
+    )  # fmt: skip
+    assert not jobspec.needs_dolt(pipe)  # held step by step inside the run, not whole
+
+
+def test_dolt_scripts_is_every_script_that_opens_a_mysql_connection():
+    """A new script that reads Dolt joins DOLT_SCRIPTS, or the gate misses it."""
+    scripts = Path(__file__).resolve().parents[3] / "scripts"
+    found = {p.name for p in scripts.glob("*.py") if "mysql.connector" in p.read_text(encoding="utf-8")}
+    assert found == set(jobspec.DOLT_SCRIPTS)
+
+
+def test_the_suites_own_dolt_readers_are_gated():
+    from test_jobspec import derive, suite_cfg
+
+    cfg = suite_cfg()
+    cfg["modules"]["earnings"]["paper"]["requires_dolt"] = True
+    by_id = {j.id: j for j in derive(cfg, pipelines=True)[0]}
+    # The late earnings-calendar pass stays a job of its own; its evening pass is a pipeline step.
+    for job_id in (
+        "earnings-moves",
+        "earnings-entry",
+        "pmcc-earnings-refresh",
+        "technicals-earnings-calendar",
+    ):
+        assert jobspec.needs_dolt(by_id[job_id]), job_id
+    assert not jobspec.needs_dolt(by_id["earnings-exit"])
+    steps = {s.id: s for j in by_id.values() for s in j.steps}
+    for step_id in (
+        "earnings-dolt-pull", "technicals-land", "technicals-history", "technicals-fundamentals",
+        "technicals-earnings-record", "technicals-earnings-calendar",
+    ):  # fmt: skip
+        assert jobspec.argv_reads_dolt(steps[step_id].argv), step_id
+    assert not jobspec.argv_reads_dolt(steps["technicals-dollar-volume"].argv)
 
 
 def test_restart_of_a_daily_job_runs_it_once_now_without_stealing_its_scheduled_run(spawned, monkeypatch):

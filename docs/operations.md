@@ -150,6 +150,13 @@ newer run is the one that fires. The page shows the last run as `fired MM-DD@HH:
 
 Missed-fire policy after sleep/hibernate: interval jobs fire once immediately and resume cadence
 (never a burst); daily/monthly jobs fire inside their catchup window, else record `missed` and skip.
+A due daily or monthly job is held, still due and its retries unspent, while what it needs is not
+there yet: a job that reaches the network waits until DNS resolves, and one that reads the local Dolt
+server (`jobspec.needs_dolt`: the scripts that open a MySQL connection and the technicals verbs that
+read Dolt) waits until the server takes a connection, the Dolt keep-alive being asked to run at once
+rather than at its next turn. Its registry row shows `waiting: network` or `waiting: dolt`. The hold
+ends with the catch-up window, which then records `missed`. Nothing waits for a `dolt-server` that is
+held (stopped on purpose): its readers fail at once.
 A job that was off for the whole window (new to the table, or switched on in config after it closed)
 skips the occurrence without recording `missed`: it never had it to run. The supervisor keeps when each
 job came on and went off (`enabled_since`, `off_since`) in its registry row. With the registry
@@ -240,6 +247,10 @@ that runs long delays the later ones instead of leaving them to read yesterday's
   calendar are not independent. Which is which is `jobspec.PIPELINES`.
 - **A step that is off in config, or whose trading-day gate fails today, is skipped, not failed.**
   A pipeline with every step off is listed off.
+- **A step that reads the local Dolt server waits for it**, up to 20 minutes, and asks the Dolt
+  keep-alive to run at once; its state reads `waiting` "for the Dolt server" meanwhile. After 20
+  minutes it runs anyway, so a server that never comes fails that step and not the whole run. The
+  rest of the pipeline never waits for Dolt.
 - **Each pipeline starts at its first step's time and catches up for its longest step.** A failed run
   is retried twice inside that window, from the step that failed: steps that were `ok` that day are
   not run again. `run.py pipeline <name> --fresh` runs everything again.

@@ -483,6 +483,53 @@ def needs_network(spec: JobSpec) -> bool:
     return is_fixed_time(spec) and (script_of(spec) is not None or "network" in spec.tags)
 
 
+# What reads the local Dolt sql-server. The scripts are every `scripts/` file that opens a MySQL
+# connection (a test scans the folder and holds this to it); the technicals verbs are the ones whose
+# module connects through `technicals.land`. 2026-12-02: power came back at 20:37 ET, the Dolt
+# keep-alive was not due for 13 minutes, and every catch-up run that read Dolt spent its retries on a
+# closed port.
+DOLT_SCRIPTS = frozenset(
+    {
+        "emfly_history.py",
+        "fetch_earnings_moves.py",
+        "impliedvar_validate.py",
+        "pmcc_earnings_refresh.py",
+        "premium_cycle_replay.py",
+        "refresh_dolt_data.py",
+    }
+)
+DOLT_TECHNICALS_VERBS = frozenset(
+    {
+        ("land",),
+        ("earnings-calendar",),
+        ("earnings-record",),
+        ("history", "land"),
+        ("history", "fundamentals"),
+    }
+)
+
+
+def argv_reads_dolt(argv: tuple[str, ...]) -> bool:
+    """Whether a command reads the local Dolt server: a script in `DOLT_SCRIPTS`, or a technicals
+    verb in `DOLT_TECHNICALS_VERBS`."""
+    args = [str(a) for a in argv]
+    for arg in args[1:]:
+        path = Path(arg)
+        if path.suffix == ".py" and path.parent.name == "scripts" and path.name in DOLT_SCRIPTS:
+            return True
+    if "cherrypick.technicals" in args:
+        rest = tuple(args[args.index("cherrypick.technicals") + 1 :])
+        return any(rest[: len(verb)] == verb for verb in DOLT_TECHNICALS_VERBS)
+    return False
+
+
+def needs_dolt(spec: JobSpec) -> bool:
+    """A fixed-time job that reads Dolt (by what it runs, or a `run.py` verb tagged `dolt`), so the
+    supervisor holds it until the server answers. A pipeline is not held whole (most of its steps
+    read no Dolt); it waits before each step that does (`pipeline.run`)."""
+    return is_fixed_time(spec) and not spec.steps and (argv_reads_dolt(spec.argv) or "dolt" in spec.tags)
+
+
 def uses_browser(spec: JobSpec) -> bool:
     return is_fixed_time(spec) and script_of(spec) in BROWSER_SCRIPTS
 
@@ -1474,6 +1521,8 @@ def derive_jobs(
                     kind=KIND_DAILY,
                     at_et=paper["entry_time"],
                     catchup_minutes=CATCHUP_MINUTES["entry"],
+                    # The entry scan reads the Dolt calendar when the module says it needs it.
+                    tags=("dolt",) if paper.get("requires_dolt") else (),
                 ),
             )
             add(

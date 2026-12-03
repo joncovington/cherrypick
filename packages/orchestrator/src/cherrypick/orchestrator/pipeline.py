@@ -121,6 +121,44 @@ def _at(day: datetime, hhmm: str) -> datetime:
     return day.replace(hour=h, minute=m, second=0, microsecond=0)
 
 
+# A step that reads Dolt (`jobspec.argv_reads_dolt`) waits up to DOLT_WAIT_SECONDS for the server,
+# asking the keep-alive for an early run, then runs whatever the answer: a server that never comes is
+# that step's failure, as before, not the whole pipeline's.
+DOLT_WAIT_SECONDS = 20 * 60
+DOLT_POLL_SECONDS = 15
+DOLT_REASK_SECONDS = 105  # inside the supervisor's two-minute life of a run request
+
+
+def _wait_for_dolt(
+    cfg: dict[str, Any],
+    name: str,
+    doc: dict[str, Any],
+    entry: dict[str, Any],
+    sleep: Callable[[float], None],
+) -> None:
+    from . import supervisor
+
+    target = supervisor.dolt_server(cfg)
+    if target is None:
+        return
+    host, port, keeper = target
+    if supervisor.dolt_answers(host, port):
+        return
+    entry.update(status="waiting", reason="for the Dolt server")
+    _write(name, doc)
+    waited = since_ask = 0.0
+    supervisor.request_run(keeper, by=f"pipeline {name}")
+    while waited < DOLT_WAIT_SECONDS:
+        sleep(DOLT_POLL_SECONDS)
+        waited += DOLT_POLL_SECONDS
+        since_ask += DOLT_POLL_SECONDS
+        if supervisor.dolt_answers(host, port):
+            return
+        if since_ask >= DOLT_REASK_SECONDS:
+            supervisor.request_run(keeper, by=f"pipeline {name}")
+            since_ask = 0.0
+
+
 def run(
     name: str,
     cfg: dict[str, Any] | None = None,
@@ -179,6 +217,8 @@ def run(
             entry.update(status="waiting", reason=f"until {step.at_et} ET")
             _write(name, doc)
             sleep(wait)
+        if jobspec.argv_reads_dolt(step.argv):
+            _wait_for_dolt(cfg, name, doc, entry, sleep)
         begin = now_fn()
         entry.update(status="running", started_at=begin.isoformat())
         entry.pop("reason", None)
