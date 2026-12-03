@@ -486,6 +486,37 @@ def dns_resolves(hosts=NETWORK_PROBE_HOSTS, resolver=socket.getaddrinfo) -> bool
     return False
 
 
+# Jobs that read the local Dolt server wait for it (jobspec.needs_dolt). The keep-alive that starts it
+# runs every 15 minutes off-hours, so a job held for Dolt also asks for the keep-alive at once, at most
+# every DOLT_KICK_SECONDS so a server still starting up is not launched twice.
+DOLT_RECHECK_SECONDS = 10.0
+DOLT_KICK_SECONDS = 120.0
+DOLT_PROBE_TIMEOUT_SECONDS = 2.0
+
+
+def dolt_server(cfg: dict[str, Any]) -> tuple[str, int, str] | None:
+    """(host, port, keep-alive job id) of the suite's Dolt server, or None when nothing should wait for
+    it: no module keeps one (`config.dolt_hosts`), or `dolt-server` is held, stopped on purpose, when a
+    reader fails at once as it always did rather than waiting out its catch-up window."""
+    from .proc import DOLT_DAEMON
+
+    for name, mcfg in cfgmod.dolt_hosts(cfg).items():
+        if _holds.is_held(DOLT_DAEMON):
+            return None
+        paper = mcfg.get("paper") or {}
+        return str(paper.get("dolt_host", "127.0.0.1")), int(paper.get("dolt_port", 3306)), f"{name}-dolt"
+    return None
+
+
+def dolt_answers(host: str, port: int) -> bool:
+    """Whether the Dolt server accepts a TCP connection. A connect only, no query."""
+    try:
+        with socket.create_connection((host, port), timeout=DOLT_PROBE_TIMEOUT_SECONDS):
+            return True
+    except OSError:
+        return False
+
+
 class Supervisor:
     """The daemon's state machine, factored so tests can drive single passes with a fake clock."""
 
@@ -513,6 +544,9 @@ class Supervisor:
         self._net_checked = 0.0
         self._net_down_since: float | None = None
         self._net_warned = False
+        self._dolt_up: bool | None = None
+        self._dolt_checked = 0.0
+        self._dolt_kicked = 0.0
         self._last_fixed_spawn = 0.0
 
     # ----------------------------------------------------------------- config / derivation
@@ -1114,6 +1148,8 @@ class Supervisor:
         """Why a due fixed-time job must wait this pass, or None to start it."""
         if jobspec.needs_network(spec) and not self._network_ok():
             return "network"
+        if jobspec.needs_dolt(spec) and not self._dolt_ok():
+            return "dolt"
         if jobspec.uses_browser(spec) and browser_busy:
             return "browser"
         if time.time() - self._last_fixed_spawn < FIXED_SPAWN_SPACING_SECONDS:
@@ -1146,6 +1182,31 @@ class Supervisor:
             self._net_warned = True
             self._warn_network(int(t - self._net_down_since))
         return bool(self._net_ok)
+
+    def _dolt_ok(self) -> bool:
+        """Whether the Dolt server answers, re-probed at most every DOLT_RECHECK_SECONDS. While it does
+        not, the keep-alive job is asked to run now. True when nothing should wait (`dolt_server`)."""
+        target = dolt_server(self._load_cfg())
+        if target is None:
+            self._dolt_up = None  # held or not kept: what was known before the hold is stale after it
+            return True
+        host, port, keeper = target
+        t = time.time()
+        if self._dolt_up is None or t - self._dolt_checked >= DOLT_RECHECK_SECONDS:
+            ok = dolt_answers(host, port)
+            self._dolt_checked = t
+            if ok and self._dolt_up is False:
+                _log("Dolt server answering -- releasing the jobs held for it")
+            if not ok and self._dolt_up is not False:
+                _log(f"Dolt server not answering on {host}:{port} -- holding fixed-time jobs that read it")
+            self._dolt_up = ok
+        if not self._dolt_up and t - self._dolt_kicked >= DOLT_KICK_SECONDS:
+            st = self._state.get(keeper)
+            if st is not None and not st.get("running_pid"):
+                self._dolt_kicked = t
+                st["next_run_epoch"] = 0
+                _log(f"{keeper}: early run asked for a job held for the Dolt server")
+        return bool(self._dolt_up)
 
     def _warn_network(self, seconds: int) -> None:
         msg = (

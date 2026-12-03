@@ -172,6 +172,78 @@ def _run(spec, fake, now=MONDAY, **kw):
     )  # fmt: skip
 
 
+def _dolt_step(step_id="technicals-earnings-calendar", at="06:00", **kw):
+    argv = ("py", "-m", "cherrypick.technicals", "earnings-calendar")
+    return PipelineStep(id=step_id, argv=argv, at_et=at, **kw)
+
+
+@pytest.fixture
+def dolt(monkeypatch):
+    """A kept Dolt server whose answer the test sets; the early-run requests it was sent."""
+    from cherrypick.orchestrator import supervisor
+
+    state = {"up": False, "answers": [], "asked": []}
+
+    def answers(host, port):
+        return state["answers"].pop(0) if state["answers"] else state["up"]
+
+    monkeypatch.setattr(supervisor, "dolt_server", lambda cfg: ("127.0.0.1", 3306, "earnings-dolt"))
+    monkeypatch.setattr(supervisor, "dolt_answers", answers)
+    monkeypatch.setattr(supervisor, "request_run", lambda job, by: state["asked"].append(job))
+    return state
+
+
+def test_a_step_that_reads_dolt_waits_for_the_server_and_asks_for_it(dolt):
+    spec = _spec(_step("a"), _dolt_step())
+    slept: list[float] = []
+    dolt["answers"] = [False, False, True]
+    fake = Fake()
+    doc = _run(spec, fake, slept=slept)
+    assert fake.ran == ["a", "technicals-earnings-calendar"] and doc["result"] == "ok"
+    assert slept == [pipeline.DOLT_POLL_SECONDS] * 2  # a never waited; the Dolt step waited two polls
+    assert dolt["asked"] == ["earnings-dolt"]
+
+
+def test_a_dolt_step_runs_anyway_once_the_wait_is_over(dolt):
+    spec = _spec(_dolt_step())
+    slept: list[float] = []
+    fake = Fake(codes={"technicals-earnings-calendar": 1})
+    doc = _run(spec, fake, slept=slept)
+    assert fake.ran == ["technicals-earnings-calendar"]  # its own failure, not the pipeline's hang
+    assert sum(slept) == pipeline.DOLT_WAIT_SECONDS
+    assert doc["failed_step"] == "technicals-earnings-calendar"
+    # Asked again inside each request's two-minute life, not once and forgotten.
+    assert len(dolt["asked"]) == 1 + pipeline.DOLT_WAIT_SECONDS // 105
+
+
+def test_the_dolt_wait_is_one_allowance_for_the_whole_run(dolt):
+    """A server that stays down delays the run once, not once per step that reads it."""
+    ind = {"independent": True}
+    spec = _spec(
+        _dolt_step("land", **ind), _step("b"), _dolt_step("history", **ind), _dolt_step("calendar", **ind)
+    )
+    slept: list[float] = []
+    fake = Fake(codes={"land": 1, "history": 1, "calendar": 1})
+    _run(spec, fake, slept=slept)
+    assert fake.ran == ["land", "b", "history", "calendar"]
+    assert sum(slept) == pipeline.DOLT_WAIT_SECONDS  # all of it spent on the first, none after
+
+
+def test_what_one_step_spends_waiting_comes_off_the_next_steps(dolt):
+    spec = _spec(_dolt_step("land"), _dolt_step("history"))
+    slept: list[float] = []
+    dolt["answers"] = [False] + [False] * 3 + [True]  # the first step's wait: four polls, one minute
+    _run(spec, Fake(), slept=slept)
+    assert sum(slept) == pipeline.DOLT_WAIT_SECONDS  # 60 s, then the rest of the allowance
+
+
+def test_no_step_waits_while_the_dolt_server_answers(dolt):
+    dolt["up"] = True
+    slept: list[float] = []
+    _run(_spec(_dolt_step()), Fake(), slept=slept)
+    assert slept == [] and dolt["asked"] == []
+
+
 def test_the_steps_run_in_order_and_each_result_is_recorded():
     spec = _spec(_step("a"), _step("b"), _step("c"))
     fake = Fake()

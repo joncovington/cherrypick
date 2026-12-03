@@ -121,6 +121,52 @@ def _at(day: datetime, hhmm: str) -> datetime:
     return day.replace(hour=h, minute=m, second=0, microsecond=0)
 
 
+# A step that reads Dolt (`jobspec.argv_reads_dolt`) waits for the server, asking the keep-alive for an
+# early run, then runs whatever the answer: a server that never comes is that step's failure, as
+# before, not the whole pipeline's. The wait is one allowance for the whole run, DOLT_WAIT_SECONDS of
+# the run's own clock, so a server that stays down delays the run once, not once per Dolt step.
+DOLT_WAIT_SECONDS = 20 * 60
+DOLT_POLL_SECONDS = 15
+DOLT_REASK_SECONDS = 105  # inside the supervisor's two-minute life of a run request
+
+
+def _wait_for_dolt(
+    cfg: dict[str, Any],
+    name: str,
+    doc: dict[str, Any],
+    entry: dict[str, Any],
+    sleep: Callable[[float], None],
+    now_fn: Callable[[], datetime],
+    allowance: dict[str, float],
+) -> None:
+    """Wait for the Dolt server, spending from `allowance["left"]` (seconds, shared by the run)."""
+    from . import supervisor
+
+    if allowance["left"] <= 0:
+        return
+    target = supervisor.dolt_server(cfg)
+    if target is None:
+        return
+    host, port, keeper = target
+    if supervisor.dolt_answers(host, port):
+        return
+    entry.update(status="waiting", reason="for the Dolt server")
+    _write(name, doc)
+    start = asked = now_fn()
+    supervisor.request_run(keeper, by=f"pipeline {name}")
+    while True:
+        if (now_fn() - start).total_seconds() >= allowance["left"]:
+            allowance["left"] = 0
+            return
+        sleep(DOLT_POLL_SECONDS)
+        if supervisor.dolt_answers(host, port):
+            allowance["left"] -= (now_fn() - start).total_seconds()
+            return
+        if (now_fn() - asked).total_seconds() >= DOLT_REASK_SECONDS:
+            supervisor.request_run(keeper, by=f"pipeline {name}")
+            asked = now_fn()
+
+
 def run(
     name: str,
     cfg: dict[str, Any] | None = None,
@@ -158,6 +204,7 @@ def run(
     }
     t0 = time.monotonic()
     stopped_by: str | None = None
+    dolt_allowance = {"left": float(DOLT_WAIT_SECONDS)}
     for step in spec.steps:
         entry: dict[str, Any] = {"id": step.id, "status": "not_run", "independent": step.independent}
         doc["steps"].append(entry)
@@ -179,6 +226,8 @@ def run(
             entry.update(status="waiting", reason=f"until {step.at_et} ET")
             _write(name, doc)
             sleep(wait)
+        if jobspec.argv_reads_dolt(step.argv):
+            _wait_for_dolt(cfg, name, doc, entry, sleep, now_fn, dolt_allowance)
         begin = now_fn()
         entry.update(status="running", started_at=begin.isoformat())
         entry.pop("reason", None)

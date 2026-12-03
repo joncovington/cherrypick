@@ -233,7 +233,9 @@ failure, a closed lid. When it is back:
 
 1. **Check the basics.** `doctor`, then `status`. The supervisor should be running.
 2. **Let it catch up.** Interval jobs resume, daily jobs inside their catch-up window run late, and the
-   hourly settle job looks for anything left open. Most of the suite heals without you.
+   hourly settle job looks for anything left open. Most of the suite heals without you. A late job
+   that needs the network waits for it, and one that reads the local Dolt database waits for the
+   database server, which is started at once.
 3. **Look for what is still open.** Read Reports → eod once the review builds, and **System → health**.
    A module that was down shows as "did not tick" on the review. Check that the day's data are not
    just partial: a gap in the quote record cannot be refilled.
