@@ -259,8 +259,8 @@ def _classify_center_offset(
     snapshot: dict, params: dict, put_strike: float | None, call_strike: float | None
 ) -> tuple[str, float | None]:
     """Where the condor's midpoint (the average of its two short strikes) sits relative to spot,
-    signed and normalized by spot: positive means the structure's centre sits ABOVE spot (the put
-    side has more room, the call side less), negative the reverse. A symmetric-by-delta condor
+    signed and normalized by spot: positive means the structure's centre sits ABOVE spot (the call
+    side has more room, the put side less), negative the reverse. A symmetric-by-delta condor
     should read close to zero most of the time — that is what makes a persistent skew here worth
     watching, unlike flies' analogue where an intentional GEX-centred structure is the norm."""
     spot = snapshot.get("underlying_price")
