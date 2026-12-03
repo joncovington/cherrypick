@@ -23,10 +23,11 @@ loses nothing recorded and redoes only the study it was in:
   is deleted only after its folder is whole again;
 - each study's entry is written to `reproduce/progress-<key>.json` as it finishes (the key is the
   list of studies), and a run over the same list carries on from it under the same stamp, so the
-  research queue's retry of a row resumes; the file goes once the report is written. It is keyed on
-  the checkout too, so a PR worktree's run never carries on from the live checkout's. Each entry
-  records the commit it ran at, since a long run can span a merge. A study that `failed` is never
-  saved there, so it runs again: a shutdown can stop its process first, and that reads as a failure;
+  research queue's retry of a row resumes; the file goes once a report with no failed study is
+  written. It is keyed on the checkout too, so a PR worktree's run never carries on from the live
+  checkout's. Each entry records the commit it ran at, and only those at the checkout's HEAD now carry
+  on: after a merge, the studies run again. A study that `failed` is never saved there, so it runs
+  again: a shutdown can stop its process first, and that reads as a failure;
 - one run at a time (`state/reproduce.lock`), so a second run cannot put back a folder the first is
   still re-running.
 
@@ -537,8 +538,10 @@ def main(argv: list[str] | None = None) -> int:
         looplock.release(lock_path())
 
 
-def _resume(studies: list[str]) -> dict | None:
-    """The progress of an earlier run over the same studies that stopped before its report, or None."""
+def _resume(studies: list[str], head: str | None) -> dict | None:
+    """The progress of an earlier run over the same studies that stopped before its report, or None.
+    Only entries that ran at `head` carry on: one from other code says nothing about this code, so
+    its study runs again (and with no known commit, every one does)."""
     doc = _load(progress_path(studies))
     if (
         isinstance(doc, dict)
@@ -546,6 +549,7 @@ def _resume(studies: list[str]) -> dict | None:
         and isinstance(doc.get("done"), dict)
         and isinstance(doc.get("starts"), int)
     ):
+        doc["done"] = {s: e for s, e in doc["done"].items() if head and (e or {}).get("commit") == head}
         return doc
     return None
 
@@ -554,7 +558,7 @@ def _run(args) -> int:
     for s in recover():
         print(f"{s}: put back the folder a stopped run left aside", file=sys.stderr)
     studies = list(args.studies or SAMPLE)
-    state = _resume(studies) or {
+    state = _resume(studies, _head()) or {
         "at": datetime.now().strftime("%Y%m%d-%H%M%S"),
         "studies": studies,
         "done": {},
@@ -600,7 +604,8 @@ def _run(args) -> int:
     path = Path(args.out) if args.out else results_dir() / "reproduce" / "latest.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     write_json_atomic(path, report, indent=1)
-    progress.unlink(missing_ok=True)
+    if not failures:  # kept otherwise, so a retry runs only the studies that failed
+        progress.unlink(missing_ok=True)
     print(json.dumps({"written": str(path), "counts": counts}))
     return 1 if counts.get("differs") or counts.get("failed") else 0
 
