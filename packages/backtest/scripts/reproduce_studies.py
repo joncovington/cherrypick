@@ -25,11 +25,20 @@ loses nothing recorded and redoes only the study it was in:
   list of studies), and a run over the same list carries on from it under the same stamp, so the
   research queue's retry of a row resumes; the file goes once a report with no failed study is
   written. It is keyed on the checkout too, so a PR worktree's run never carries on from the live
-  checkout's. Each entry records the commit it ran at, and only those at the checkout's HEAD now carry
-  on: after a merge, the studies run again. A study that `failed` is never saved there, so it runs
-  again: a shutdown can stop its process first, and that reads as a failure;
+  checkout's. Each entry records the commit it ran at and one hash of all the code it could run on
+  (`code_fingerprint`: every code, config and data file of each package but the console, and of the
+  root `scripts` folder, leaving out tests and docs), taken as it started; it carries on into a
+  later start only while that is unchanged, so a merge of docs, tests or the console does not run it
+  again, and one that touched code does. A study that `failed` or is `held` is never saved there, so
+  it runs again: a shutdown can stop its process first, and that reads as a failure;
 - one run at a time (`state/reproduce.lock`), so a second run cannot put back a folder the first is
-  still re-running.
+  still re-running;
+- a copy of a study's folder in the temp folder (`reproduce-<study>-` and the eight characters
+  `tempfile.mkdtemp` adds) is never put back by itself. One that differs from the folder, or cannot
+  be read, or whose folder is gone, may be the recorded result the folder lost: the study is `held`,
+  naming the copy, until a person compares the two and deletes it, and the run exits 1 so the queue
+  row says so. One identical to the folder but for its `*.version.json` stamps (an `identical` run
+  re-stamps the folder), or empty, is left alone and the study runs.
 
 A study is `identical`, `differs` (with the JSON paths that moved, never their values), `expected`
 (it differs, and a correction was logged since the recorded run: its script's own log grew, the
@@ -39,7 +48,8 @@ end: the study reads whatever its store holds, so the two cannot be compared, an
 not known either; every such file is listed in `window_grew` whatever the status),
 `inputs_changed` (it differs, and its own `inputs` fingerprint moved: the paths it declared hold
 other data now, so its code is not what changed; the study kit's `Inputs`), `failed` (its run exited
-non-zero, with its last line) or `skipped` (why).
+non-zero, with its last line), `held` (an older run's copy of its folder needs a person, below) or
+`skipped` (why).
 
 **A package's correction log.** A change to shared replay code that moves results (the automations
 engine's half-day rule, say) is logged once, in a `REPLAY_CORRECTIONS` in that package's
@@ -58,7 +68,7 @@ has each result file's stamp brought to the code now (`studyversion.restamp`, li
 `restamped`), so the studies board stops reading it as stale, but only from a clean checkout whose
 HEAD is on `origin/main` (a PR's worktree says why in `restamp_skipped`).
 The report goes under the backtest results directory, like every result here, and the script exits
-1 when any study differs or failed, so a research-queue row notifies.
+1 when any study differs, failed or is held, so a research-queue row notifies.
 
 **Before merging a change to shared code**, run it from the PR's worktree (its packages first on
 `PYTHONPATH`), so the studies run on the new code against results the old code wrote. As a queue row
@@ -68,12 +78,15 @@ after the merge (`reproduce/run`) it confirms the live checkout.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -158,6 +171,108 @@ def recover() -> list[str]:
             _put_back(p, results_dir() / p.name)
             put_back.append(p.name)
     return put_back
+
+
+def temp_dir() -> Path:
+    return Path(tempfile.gettempdir())
+
+
+def legacy_copies(study: str) -> list[Path]:
+    """Copies of `study`'s folder in this process's temp folder named as `tempfile.mkdtemp` names
+    them: `reproduce-<study>-` and eight characters. The research queue runs every row under one
+    account, so the temp folder a stopped row used is the one its retry reads."""
+    name = re.compile(rf"reproduce-{re.escape(study)}-[a-z0-9_]{{8}}")
+    try:
+        return sorted(p for p in temp_dir().iterdir() if name.fullmatch(p.name) and not p.is_file())
+    except OSError:
+        return []
+
+
+def _same_tree(a: Path, b: Path) -> bool:
+    """`a` and `b` hold the same files with the same bytes, stamps aside (an `identical` run
+    re-stamps the folder, which loses nothing). False when either cannot be read."""
+
+    def files(root: Path) -> dict:
+        return {
+            p.relative_to(root): p
+            for p in root.rglob("*")
+            if p.is_file() and not p.name.endswith(".version.json")
+        }
+
+    try:
+        files_a, files_b = files(a), files(b)
+        return files_a.keys() == files_b.keys() and all(
+            files_a[k].read_bytes() == files_b[k].read_bytes() for k in files_a
+        )
+    except OSError:
+        return False
+
+
+def legacy_hold(study: str, folder: Path) -> str | None:
+    """Why `study` must wait for a person, or None: a copy of its folder in the temp folder that
+    differs from it (or cannot be read, or the folder is gone) may be the recorded result the folder
+    lost, and is never put back by itself. A copy holding exactly what the folder holds, or nothing
+    at all, says nothing is lost, and is left where it is: the run that made it may still be going
+    and about to put it back."""
+    held = []
+    for copy in legacy_copies(study):
+        try:
+            (copy / "before").stat()  # not is_dir(): from 3.13 that reads a refusal as no folder
+            copied = True
+        except FileNotFoundError:
+            copied = False  # none copied: nothing was lost
+        except OSError:
+            copied = True  # cannot be read: a person looks
+        if copied and not _same_tree(copy / "before", folder):
+            held.append(str(copy))
+    if not held:
+        return None
+    return (
+        f"a stopped run left a copy of its folder that differs from the folder (or cannot be read) at "
+        f"{', '.join(held)}: compare each with the folder, put back the recorded one, then delete them"
+    )
+
+
+#: What a study can run on: every package (the console aside: it serves pages, runs no study) and the
+#: root scripts, each file of `CODE_SUFFIXES` outside `NOT_CODE` folders.
+CODE_ROOTS = ("packages/*", "scripts")
+NOT_CODE_PACKAGES = frozenset({"console"})
+NOT_CODE = frozenset({"tests", "docs", "node_modules", "__pycache__", "build", "dist"})
+CODE_SUFFIXES = (
+    *(".py", ".pyi", ".json", ".jsonl", ".toml", ".ini", ".cfg"),
+    *(".csv", ".sql", ".txt", ".yaml", ".yml"),
+)
+
+
+def code_fingerprint() -> str:
+    """One hash of all the code a study could run on, path and bytes: each code, config and data
+    file (`CODE_SUFFIXES`) of every package but the console, its config examples, tools and launcher
+    included, and of the root scripts. A study can reach any of them (a module imports another, the
+    runner starts a replay by subprocess, a config falls back to its example), so a finished entry
+    carries on into a later start only while this is unchanged: a merge of docs, tests or the
+    console leaves it, one that touched code does not. Outside it: the Python and the installed
+    libraries, and the data under `~/.cherrypick` (`inputs_changed` reports a study's own inputs)."""
+    h = hashlib.sha256()
+    roots = sorted(
+        p
+        for pattern in CODE_ROOTS
+        for p in REPO.glob(pattern)
+        if p.is_dir() and not (p.parent.name == "packages" and p.name in NOT_CODE_PACKAGES)
+    )
+    files = []
+    for root in roots:
+        for here, dirs, names in os.walk(root):
+            dirs[:] = [  # never walked (and os.walk follows no link)
+                d for d in dirs if d not in NOT_CODE and not d.startswith(".") and not d.endswith(".egg-info")
+            ]
+            files += [Path(here) / n for n in names if Path(n).suffix in CODE_SUFFIXES]
+    for p in sorted(files):
+        h.update(p.relative_to(REPO).as_posix().encode("utf-8") + b"\0")
+        try:
+            h.update(hashlib.sha256(p.read_bytes()).digest())
+        except OSError:
+            h.update(b"unreadable")
+    return h.hexdigest()
 
 
 def progress_path(studies: list[str]) -> Path:
@@ -407,10 +522,12 @@ def reproduce(
 ) -> dict:
     """Re-run one study and compare; its result folder is always restored, and the stamps of an
     identical one brought to the code now."""
+    folder = results_dir() / study
+    if why := legacy_hold(study, folder):  # first: a stopped run may have taken the folder with it
+        return {"status": "held", "why": why}
     rows = last_study_rows(study, db)
     if not rows:
         return {"status": "skipped", "why": "no finished study row in the queue"}
-    folder = results_dir() / study
     if not folder.is_dir():
         return {"status": "skipped", "why": f"no result folder {folder}"}
     scripts = [script_path(r["path"]) for r in rows]
@@ -538,10 +655,10 @@ def main(argv: list[str] | None = None) -> int:
         looplock.release(lock_path())
 
 
-def _resume(studies: list[str], head: str | None) -> dict | None:
+def _resume(studies: list[str]) -> dict | None:
     """The progress of an earlier run over the same studies that stopped before its report, or None.
-    Only entries that ran at `head` carry on: one from other code says nothing about this code, so
-    its study runs again (and with no known commit, every one does)."""
+    Only entries that ran on the code there is now carry on (`code_fingerprint`): after a merge that
+    touched code, an entry says nothing about this code, so its study runs again."""
     doc = _load(progress_path(studies))
     if (
         isinstance(doc, dict)
@@ -549,7 +666,8 @@ def _resume(studies: list[str], head: str | None) -> dict | None:
         and isinstance(doc.get("done"), dict)
         and isinstance(doc.get("starts"), int)
     ):
-        doc["done"] = {s: e for s, e in doc["done"].items() if head and (e or {}).get("commit") == head}
+        now = code_fingerprint()
+        doc["done"] = {s: e for s, e in doc["done"].items() if isinstance(e, dict) and e.get("code") == now}
         return doc
     return None
 
@@ -558,7 +676,7 @@ def _run(args) -> int:
     for s in recover():
         print(f"{s}: put back the folder a stopped run left aside", file=sys.stderr)
     studies = list(args.studies or SAMPLE)
-    state = _resume(studies, _head()) or {
+    state = _resume(studies) or {
         "at": datetime.now().strftime("%Y%m%d-%H%M%S"),
         "studies": studies,
         "done": {},
@@ -580,11 +698,13 @@ def _run(args) -> int:
                 continue
             print(f"{s}: running", file=sys.stderr)
             reporter.at("studies", s)
+            code, commit = code_fingerprint(), _head()  # the code it runs on, read before it starts
             entry = reproduce(s, db=queue_db(), out_root=out_root)
-            entry["commit"] = _head()
-            if entry["status"] == "failed":
+            entry["commit"], entry["code"] = commit, code
+            if entry["status"] in ("failed", "held"):
                 # Never saved, so a retry runs it again: a shutdown can stop the study's own process
-                # before this one, which then reads the kill as the study's failure.
+                # before this one, which then reads the kill as the study's failure, and a held
+                # study is checked again once a person has read its copy.
                 failures[s] = entry
             else:
                 state["done"][s] = entry
@@ -607,7 +727,7 @@ def _run(args) -> int:
     if not failures:  # kept otherwise, so a retry runs only the studies that failed
         progress.unlink(missing_ok=True)
     print(json.dumps({"written": str(path), "counts": counts}))
-    return 1 if counts.get("differs") or counts.get("failed") else 0
+    return 1 if counts.get("differs") or counts.get("failed") or counts.get("held") else 0
 
 
 if __name__ == "__main__":
