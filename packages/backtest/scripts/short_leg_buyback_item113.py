@@ -5,9 +5,9 @@ derived from licensed data and stay under the backtest results directory, never 
 
 manage's `legs.short_take_profit` buys back a short leg that has given up 80% of its premium, with the
 wing that only protected it, while the rest of the trade stays open. This study asks whether that does
-better than leaving the leg in place, on the same trades, judged on efficiency (the user's choice,
-2026-12-02): the mean session net over the drawdown, the drawdown itself, a paired bootstrap of the
-two, and its own net at stress. Net over buying power is reported: see `judge`.
+better than leaving the leg in place, on the same trades, judged on efficiency: the mean session net
+over the drawdown, the drawdown itself, a paired bootstrap of the two, and its own net at stress. Net
+over buying power is reported: see `judge`.
 
 - The trades: on each standard SPY monthly in `SPY-monthly-1545.db`, a one-lot iron condor opened at
   the 15:45 ET mark of the stored session 45 to 48 days before the expiry, nearest 45: the
@@ -356,10 +356,17 @@ def window_of(day: str) -> str:
     return "design" if day < SPLIT else "holdout"
 
 
+def is_session(d: date) -> bool:
+    """A day this study marks: a full trading day. A half day closes at 13:00 ET, before the 15:45
+    mark, and is not tradeable: nothing enters, marks or exits on one."""
+    return cal.is_trading_day(d) and not cal.is_early_close(d)
+
+
 def trading_days(start: str, end: str) -> list[str]:
+    """The sessions (`is_session`) from `start` to `end`, both included."""
     d, stop, out = date.fromisoformat(start), date.fromisoformat(end), []
     while d <= stop:
-        if cal.is_trading_day(d):
+        if is_session(d):
             out.append(d.isoformat())
         d += timedelta(days=1)
     return out
@@ -452,11 +459,6 @@ def paired_shares(arms: dict[str, list[float]], base: list[float], rule: dict) -
             wins[name] += better(path_efficiency([a[i] for i in idx]), b, tie=False)
     return {name: {"draws": rule["paired_draws"], "share": round(w / rule["paired_draws"], 4)}
             for name, w in wins.items()}  # fmt: skip
-
-
-def paired_share(a: list[float], b: list[float], rule: dict) -> dict:
-    """`paired_shares` for one arm."""
-    return paired_shares({"arm": a}, b, rule)["arm"]
 
 
 def net_over_bp(rows: list[dict]) -> float | None:
@@ -708,15 +710,16 @@ def expiries(conn) -> list[date]:
 
 
 def load_expiry(conn, expiry: date) -> dict[date, tuple[float, Chain]]:
-    """{session: (spot, chain)} for one expiry, trading days only: the vendor answers a non-trading day
-    with a placeholder market that would mark a position at a ruinous loss."""
+    """{session: (spot, chain)} for one expiry, full trading days only (`is_session`): the vendor answers
+    a non-trading day with a placeholder market that would mark a position at a ruinous loss, and a
+    half day closes before the 15:45 mark."""
     out: dict[date, tuple[float, Chain]] = {}
     for day, k, r, b, a, dl, u in conn.execute(
         "SELECT day, strike, right, bid, ask, delta, underlying FROM quotes WHERE expiration = ?",
         (expiry.isoformat(),),
     ):
         d = date.fromisoformat(day[:10])
-        if not cal.is_trading_day(d):
+        if not is_session(d):
             continue
         spot, chain = out.get(d, (u, {}))
         chain[(float(k), str(r).upper()[:1])] = (b, a, dl)

@@ -225,7 +225,25 @@ def test_the_drawdown_bootstrap_is_seeded_and_needs_a_year():
 
 def test_the_paired_share_needs_the_same_sessions():
     with pytest.raises(ValueError):
-        m.paired_share([1.0, 2.0], [1.0], {**m.EFFICIENCY, "paired_draws": 10})
+        m.paired_shares({"buyback": [1.0, 2.0]}, [1.0], {**m.EFFICIENCY, "paired_draws": 10})
+
+
+def test_a_half_day_is_not_a_session():
+    # 2017-11-24, the day after Thanksgiving, closes at 13:00 ET: no 15:45 mark, so not a session.
+    assert m.cal.is_trading_day(date(2017, 11, 24))
+    assert not m.is_session(date(2017, 11, 24)) and m.is_session(date(2017, 11, 27))
+    assert "2017-11-24" not in m.trading_days("2017-11-20", "2017-11-30")
+
+
+def test_load_expiry_drops_a_stored_half_day():
+    import sqlite3
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE quotes (day, expiration, strike, right, bid, ask, delta, iv, underlying)")
+    for day in ("2017-11-22", "2017-11-24", "2017-11-27"):
+        row = (day, "2017-12-15", 95, "P", 1.0, 1.1, -0.16, 0.2, 100)
+        conn.execute("INSERT INTO quotes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", row)
+    assert sorted(m.load_expiry(conn, date(2017, 12, 15))) == [date(2017, 11, 22), date(2017, 11, 27)]
 
 
 def test_the_window_is_the_condor_s_entry():

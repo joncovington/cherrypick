@@ -10821,7 +10821,9 @@ short premium opened inside 30 days.
   by the legs closed) and the suite's slippage (`fees.slippage_dollars`).
 - **The observation:** one session. Each arm is marked at every stored session: a session's net is the
   change in the open legs' mid value less the fees and slippage paid that session. A session with
-  nothing open counts zero. A condor belongs to the window it was entered in.
+  nothing open counts zero. A condor belongs to the window it was entered in. A half day (a 13:00 ET
+  close, before the 15:45 mark) is not a session: nothing enters, marks or exits on one, and it is not
+  counted as missing.
 - **The rule (`EFFICIENCY`, judged), `buyback` against `leave`, all must hold:**
   - **efficiency:** `buyback`'s mean session net over its 99th-percentile drawdown of a 252-session path
     is at least `leave`'s. The drawdown comes from a stationary bootstrap of whole sessions with a mean
