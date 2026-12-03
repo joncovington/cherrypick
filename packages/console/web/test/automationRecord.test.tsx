@@ -2,8 +2,8 @@ import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { AutomationsLine, AutomationsPerformance, GroupsEditMember, GroupsEditView } from "@console/shared";
-import { AutomationRecordPage, findAutomation } from "../src/pages/Automations/AutomationRecord";
+import type { AutomationsLine, AutomationsPerformance, GroupsEditMember, GroupsEditView, ModulePerformanceResult } from "@console/shared";
+import { AutomationRecordPage, DrawdownCard, findAutomation } from "../src/pages/Automations/AutomationRecord";
 import { AutomationsGroupsPage } from "../src/pages/Automations/AutomationsGroups";
 import { automationHref } from "../src/pages/Automations/automationsModels";
 import { railSlide } from "../src/components/shell/Shell";
@@ -124,6 +124,37 @@ describe("one automation's page", () => {
     const decisions = out.slice(out.indexOf('id="automation-decisions"'));
     expect(decisions).toContain("vix_max");
     expect(decisions).not.toContain("par-a1-fly-1000");
+  });
+
+  it("says where it stands under the path back, and draws its drawdown by session in its record", () => {
+    const c = client(VIEW, { "iron-condor-1345": line({ trades: 9, net: 128 }) });
+    c.setQueryData(["performance", "automations", "current", "paper"], {
+      groups: [
+        {
+          tag: "iron-condor-1345",
+          reading: {},
+          sessionNets: [],
+          tradeNets: [],
+          standing: { kind: "retired", since: "2026-11-21" },
+          underwater: { series: [["2026-11-19", 0], ["2026-11-20", -42.5]], current: -42.5, max: -42.5, typical: -42.5, recovery_days: null, episodes: 1, closed: 0 },
+        },
+      ],
+    } as unknown as ModulePerformanceResult);
+    const out = html(<AutomationRecordPage name="iron-condor-1345" />, c);
+    const standing = out.indexOf("retired 2026-11-21");
+    expect(standing).toBeGreaterThan(out.indexOf("<b>iron-condor-1345</b>"));
+    expect(standing).toBeLessThan(out.indexOf('id="automation-rule"'));
+    const record = out.slice(out.indexOf('id="automation-record"'), out.indexOf('id="automation-entries"'));
+    expect(record).toContain("drawdown by session");
+    expect(record).toContain("days to a new high");
+    expect(record).toContain("-$42.50");
+  });
+
+  it("draws no drawdown card and no standing before the performance read has the automation", () => {
+    const out = html(<AutomationRecordPage name="iron-condor-1345" />, client());
+    expect(out).not.toContain("drawdown by session");
+    expect(out).not.toContain('class="arm-standing"');
+    expect(html(<DrawdownCard u={{ series: [], current: 0, max: 0, typical: 0, recovery_days: null, episodes: 0, closed: 0 }} />, client())).toBe("");
   });
 
   it("says so when no automation has the name", () => {
