@@ -15,6 +15,8 @@ writes the result:
 - **The result** is descriptive (an explore run: no trial, no verdict) and goes where its inputs allow:
   under `results/automations/` when it read the vendor's store (licensed, purged with it), beside it
   otherwise (`paths.automations_dir`). Never into the repo.
+- **A run cut short resumes** (`cherrypick.backtest.replayresume`): its book is saved as it goes, and a
+  retry over the same inputs on the same committed code carries on from where it stopped.
 
 Same-session arms read the recorder-schema stores through the day. Others read end-of-day chains (Dolt,
 or the vendor's store while licensed) at one tick a session, 15:59: an arm whose entry is not at the
@@ -39,7 +41,7 @@ from cherrypick.core import sources as src
 from cherrypick.core.clock import ET
 from cherrypick.core.sources import inventory as src_inventory
 
-from cherrypick.backtest import fullset, licensing, paths, settings
+from cherrypick.backtest import fullset, licensing, paths, replayresume, settings
 
 
 class Refused(Exception):
@@ -292,6 +294,37 @@ def dolt_loader(symbol: str):
     return load
 
 
+#: The code a run's replay rests on, for resuming it (`replayresume`): the engine and the driver, core,
+#: the backtest package and this script.
+REPLAY_CODE = (
+    "packages/automations/src",
+    "packages/core/cherrypick",
+    "packages/backtest/src",
+    "packages/backtest/scripts/automation_backtest.py",
+)
+
+
+def resume_parts(chosen, symbol, sessions, source, store, h, cfg, vix_daily, volumes) -> dict:
+    """What a run's replay reads, for matching a stopped run to its retry. The daily bars, the VIX
+    closes and the volumes grow every day, so only those up to the run's last session count. The
+    sessions count which days the store holds, so a backfill starts afresh. Not here: the event calendar
+    (its past dates are fixed) and a session the store already held being written again (a re-fetch by
+    hand), so after one, delete `results/replays/pending/`."""
+    last = sessions[-1] if sessions else ""
+    return {
+        "arms": chosen,
+        "symbol": symbol,
+        "sessions": sessions,
+        "source": source,
+        "store": str(store),
+        "history": type(h).__name__,
+        "daily": [r for r in getattr(h, "daily", []) if r.get("session", "") <= last],
+        "config": cfg,
+        "vix": {d: v for d, v in vix_daily.items() if d <= last},
+        "volumes": {s: {d: v for d, v in by.items() if d <= last} for s, by in volumes.items()},
+    }
+
+
 def summarise(book) -> dict:
     out = {}
     for name, why in sorted(book.why.items()):
@@ -423,16 +456,18 @@ def cmd_run(args) -> int:
             return 2
         sessions = [d for d in h.sessions if start <= d <= end]
         calendar = events.load_calendar((cfg.get("events") or {}).get("path"))
-        book = driver.Book()
-        for session in progress.track(
-            sessions,
-            job="automation_backtest-run",
-            phase="sessions",
-            unit="days",
-            key=lambda _: symbol,
-            current=lambda d: d,
-            reporter=rep,
-        ):
+        rs = replayresume.open_resume(
+            "automation_backtest-run",
+            resume_parts(chosen, symbol, sessions, source.name, store, h, cfg, vix_daily, volumes),
+            REPLAY_CODE,
+        )
+        book, done = rs.start(driver.Book, sessions)
+        rep.split("sessions", [symbol] * len(sessions), unit="days", done=[symbol] * len(done))
+        finished = set(done)
+        for session in sessions:
+            if session in finished:
+                continue
+            rep.at("sessions", session)
             book = driver.run(
                 chosen,
                 h,
@@ -443,6 +478,8 @@ def cmd_run(args) -> int:
                 volumes=volumes,
                 book=book,
             )
+            rs.saved(book, session)
+            rep.advance("sessions", key=symbol, current=session)
     result = {
         "name": args.name,
         "kind": "explore",
@@ -470,6 +507,7 @@ def cmd_run(args) -> int:
     }
     out = paths.automations_dir(source.licensed) / f"{args.name}.json"
     jsonio.write_json_atomic(out, result)
+    rs.finish()
     print(json.dumps({"ok": True, "path": str(out), "source": source.name, "trades": len(book.trades)}))
     return 0
 
