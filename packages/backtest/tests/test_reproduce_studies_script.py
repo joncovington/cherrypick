@@ -78,7 +78,6 @@ def world(tmp_path, monkeypatch):
         "out": tmp_path / "out",
         "recorded": recorded,
         "temp": tmp_path / "temp",
-        "research": research,
     }
 
 
@@ -397,7 +396,7 @@ def _stopped_mid_study(world):
 
 
 def _report(world) -> dict:
-    return json.loads((world["research"] / "reproduce" / "latest.json").read_text(encoding="utf-8"))
+    return json.loads((m.results_dir() / "reproduce" / "latest.json").read_text(encoding="utf-8"))
 
 
 def test_a_run_stopped_mid_study_is_put_back_first_so_the_next_never_reads_its_own_rerun(world):
@@ -419,7 +418,7 @@ def test_without_the_put_back_a_copy_still_aside_refuses_the_study_rather_than_o
     monkeypatch.setattr(m, "recover", lambda: [])
     with pytest.raises(FileExistsError, match="already aside"):  # refused before any copying
         m.main(["run", "--studies", "item90"])
-    assert (m.aside_root() / "item90" / "before" / "results.json").read_text(encoding="utf-8") == json.dumps(
+    assert (m.aside_root() / "item90" / "results.json").read_text(encoding="utf-8") == json.dumps(
         world["recorded"]
     ), "the recorded copy is never replaced"
 

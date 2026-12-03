@@ -69,7 +69,6 @@ after the merge (`reproduce/run`) it confirms the live checkout.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import shutil
@@ -82,6 +81,7 @@ from pathlib import Path
 
 from cherrypick.core import home, looplock
 from cherrypick.core import progress as core_progress
+from cherrypick.core.jsonio import canonical_sha256, write_json_atomic
 
 REPO = Path(__file__).resolve().parents[3]
 SCRIPT_HOMES = ("packages/backtest/scripts", "scripts")
@@ -127,7 +127,7 @@ def _put_aside(study: str, folder: Path) -> Path:
     partial = root / f"{study}.partial"
     if partial.exists():
         shutil.rmtree(partial)
-    shutil.copytree(folder, partial / "before")
+    shutil.copytree(folder, partial)
     partial.rename(final)
     return final
 
@@ -137,7 +137,7 @@ def _put_back(aside: Path, folder: Path) -> None:
     done again: the copy is renamed out of the way only once the folder is whole."""
     if folder.exists():
         shutil.rmtree(folder)
-    shutil.copytree(aside / "before", folder)
+    shutil.copytree(aside, folder)
     gone = aside.with_name(f"{aside.name}.restored")
     if gone.exists():
         shutil.rmtree(gone)
@@ -153,12 +153,10 @@ def recover() -> list[str]:
     if not root.is_dir():
         return []
     put_back = []
-    for p in sorted(root.iterdir()):
-        if not p.is_dir():
-            continue
+    for p in sorted(q for q in root.iterdir() if q.is_dir()):
         if p.name.endswith((".partial", ".restored")):
             shutil.rmtree(p, ignore_errors=True)
-        elif (p / "before").is_dir():
+        else:
             _put_back(p, results_dir() / p.name)
             put_back.append(p.name)
     return put_back
@@ -170,18 +168,20 @@ def temp_dir() -> Path:
 
 def legacy_copies(study: str) -> list[Path]:
     """Copies of `study`'s folder in the temp folder, left by a run stopped before the copies moved
-    under the results directory."""
+    under the results directory. Kept while a run of the older script may still be going (it was
+    running on the day this changed, and a kill leaves one): such a copy may be older than the
+    folder, so it is never put back by itself."""
     return sorted(temp_dir().glob(f"reproduce-{study}-*"))
 
 
 def progress_path(studies: list[str]) -> Path:
     """Keyed on the studies and the checkout, so a PR worktree's run never carries on from the live
     checkout's (its entries ran other code)."""
-    key = hashlib.sha256(json.dumps([str(REPO), studies]).encode("utf-8")).hexdigest()[:12]
-    return results_dir() / "reproduce" / f"progress-{key}.json"
+    return results_dir() / "reproduce" / f"progress-{canonical_sha256([str(REPO), studies])[:12]}.json"
 
 
 def _head(run=subprocess.run) -> str | None:
+    """The commit a study ran at, for the reader of the report: a long run can span a merge."""
     done = run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True)
     if done.returncode != 0:
         return None
@@ -501,9 +501,9 @@ def _rerun(study, rows, scripts, folder: Path, out_root: Path, run, python) -> d
             if done.returncode != 0:
                 said = _last_line(done.stderr) or _last_line(done.stdout)
                 return {**out, "status": "failed", "step": r["step"], "exit": done.returncode, "said": said}
-        out.update(compare_folders(keep / "before", folder, since))
+        out.update(compare_folders(keep, folder, since))
         if out["status"] == "differs":
-            now, recorded = _corrections(scripts[-1]), _recorded_version(keep / "before")
+            now, recorded = _corrections(scripts[-1]), _recorded_version(keep)
             moved = [p for ps in out["moved"].values() for p in ps]
             # Most specific first. A grown window compared nothing, so no log explains it; a package's
             # log is the broadest explanation, so it is read last and never over a moved input.
@@ -519,7 +519,7 @@ def _rerun(study, rows, scripts, folder: Path, out_root: Path, run, python) -> d
                 # hold more or other data than when it ran, so the code is not what changed.
                 out.update(status="inputs_changed", why="the inputs it declared hold different data now")
             elif not out.get("window_grew") and (
-                logged := _package_corrections(keep / "before", sorted(out["moved"]), REPO)
+                logged := _package_corrections(keep, sorted(out["moved"]), REPO)
             ):
                 names = sorted({Path(e["log"]).parent.name for e in logged})
                 out.update(
@@ -563,7 +563,12 @@ def main(argv: list[str] | None = None) -> int:
 def _resume(studies: list[str]) -> dict | None:
     """The progress of an earlier run over the same studies that stopped before its report, or None."""
     doc = _load(progress_path(studies))
-    if isinstance(doc, dict) and doc.get("studies") == studies and isinstance(doc.get("done"), dict):
+    if (
+        isinstance(doc, dict)
+        and doc.get("studies") == studies
+        and isinstance(doc.get("done"), dict)
+        and isinstance(doc.get("starts"), int)
+    ):
         return doc
     return None
 
@@ -578,11 +583,11 @@ def _run(args) -> int:
         "done": {},
         "starts": 0,
     }
-    state["starts"] = state.get("starts", 0) + 1
+    state["starts"] += 1
     out_root = results_dir() / "reproduce" / state["at"]
     out_root.mkdir(parents=True, exist_ok=True)
     progress = progress_path(studies)
-    core_progress.write_json_atomic(progress, state)
+    write_json_atomic(progress, state)
     reporter = core_progress.Reporter("reproduce_studies-run")
     reporter.split("studies", studies, unit="studies", done=list(state["done"]))
     try:
@@ -596,7 +601,7 @@ def _run(args) -> int:
             entry = reproduce(s, db=queue_db(), out_root=out_root)
             entry["commit"] = _head()
             state["done"][s] = entry
-            core_progress.write_json_atomic(progress, state)
+            write_json_atomic(progress, state)
             print(f"{s}: {entry['status']}", file=sys.stderr)
             reporter.advance("studies", key=s, current=s)
     except BaseException:
@@ -610,7 +615,7 @@ def _run(args) -> int:
     report["counts"] = counts
     path = Path(args.out) if args.out else results_dir() / "reproduce" / "latest.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(report, indent=1), encoding="utf-8")
+    write_json_atomic(path, report, indent=1)
     progress.unlink(missing_ok=True)
     print(json.dumps({"written": str(path), "counts": counts}))
     return 1 if counts.get("differs") or counts.get("failed") else 0
