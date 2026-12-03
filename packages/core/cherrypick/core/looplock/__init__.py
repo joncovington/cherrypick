@@ -39,6 +39,8 @@ DEFAULT_STALE_SECONDS = 180
 PID_REUSE_TOLERANCE_SECONDS = 2.0
 
 _FILETIME_EPOCH_DELTA_SECONDS = 11644473600  # 1601-01-01 -> 1970-01-01
+_SYSTEM_PROCESS_INFORMATION = 5
+_STATUS_INFO_LENGTH_MISMATCH = 0xC0000004
 _ERROR_ACCESS_DENIED = 5
 
 
@@ -90,7 +92,8 @@ def pid_alive(pid: int | None) -> bool:
 def process_start_time(pid: int | None) -> float | None:
     """Unix-epoch creation time of process `pid`, or None when it cannot be determined.
 
-    psutil when present, then Win32 GetProcessTimes, then macOS `ps -o lstart=`, then Linux /proc.
+    psutil when present, then Win32 GetProcessTimes, then (for a process this one may not open, such
+    as a service's) the system's process list, then macOS `ps -o lstart=`, then Linux /proc.
     None (never a guess) for a
     dead PID, a permission failure, or a platform with no probe — the caller keeps the strong
     never-steal behaviour in that case.
@@ -122,7 +125,7 @@ def process_start_time(pid: int | None) -> float | None:
             PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
             handle = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
             if not handle:
-                return None
+                return _listed_start_time(pid)
             try:
                 created, exited, kernel, user = (wintypes.FILETIME() for _ in range(4))
                 ok = k32.GetProcessTimes(
@@ -165,6 +168,49 @@ def process_start_time(pid: int | None) -> float | None:
         return btime + start_ticks / os.sysconf("SC_CLK_TCK")
     except Exception:
         return None
+
+
+def _listed_start_time(pid: int) -> float | None:
+    """Windows: `pid`'s creation time from the system's process list, which needs no handle.
+
+    A service's process refuses an interactive session's OpenProcess, so GetProcessTimes cannot
+    read it. On 2026-12-02 a fetch's ThetaData session lock still named PID 11288 after the fetch
+    died, and the number came back as a service's svchost a minute later: unreadable, so never
+    judged reused, and the next fetch waited on a lock nothing held. NtQuerySystemInformation's
+    process list (class 5) carries every process's id and CreateTime. None when the pid is not
+    listed or the list cannot be read."""
+    try:
+        import ctypes
+
+        query = ctypes.WinDLL("ntdll").NtQuerySystemInformation
+        query.argtypes = [ctypes.c_ulong, ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulong)]
+        query.restype = ctypes.c_long
+        word = ctypes.sizeof(ctypes.c_void_p)
+        # SYSTEM_PROCESS_INFORMATION: NextEntryOffset at 0, CreateTime at 0x20, UniqueProcessId at
+        # 0x50 (64-bit) or 0x44 (32-bit).
+        pid_at = 0x50 if word == 8 else 0x44
+        size = 1 << 20
+        for _ in range(6):
+            buf = ctypes.create_string_buffer(size)
+            need = ctypes.c_ulong(0)
+            status = query(_SYSTEM_PROCESS_INFORMATION, buf, size, ctypes.byref(need))
+            if status & 0xFFFFFFFF == _STATUS_INFO_LENGTH_MISMATCH:
+                size = max(size * 2, need.value + 65536)
+                continue
+            if status != 0:
+                return None
+            raw, at = buf.raw, 0
+            while True:
+                if int.from_bytes(raw[at + pid_at : at + pid_at + word], "little") == pid:
+                    ticks = int.from_bytes(raw[at + 0x20 : at + 0x28], "little")
+                    return ticks / 1e7 - _FILETIME_EPOCH_DELTA_SECONDS if ticks else None
+                step = int.from_bytes(raw[at : at + 4], "little")
+                if step == 0:
+                    return None
+                at += step
+    except Exception:
+        return None
+    return None
 
 
 def parse_lstart(text: str) -> float | None:
