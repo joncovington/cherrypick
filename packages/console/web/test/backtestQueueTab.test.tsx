@@ -16,6 +16,7 @@ import {
   headline,
   laneOf,
   laneStyle,
+  originLabel,
   paceText,
   rateText,
   plan,
@@ -307,11 +308,19 @@ describe("the research queue tab: sections", () => {
   });
 
   it("shows a run started by hand under Now with its meter, and a finished one under Recent", () => {
-    const html = render(queue([], [byHand({}), byHand({ file: "x-1", job: "meic-replay-check", state: "done", fraction: 1, line: "sessions 4/4 days" })]));
+    const html = render(queue([], [byHand({ origin: "hand" }), byHand({ file: "x-1", job: "meic-replay-check", state: "done", fraction: 1, line: "sessions 4/4 days" })]));
     expect(html).toContain("backtest-run-meic");
     expect(html).toContain("Started by hand");
     expect(html).toContain("30.0% · sessions 3/10 days");
     expect(html.indexOf("backtest-run-meic")).toBeLessThan(html.indexOf("meic-replay-check"));
+  });
+
+  it("names a scheduled run by its job, never as started by hand (2026-12-02: the nightly fetch read so)", () => {
+    const nightly = byHand({ file: "backtest-fetch-sessions-11288", job: "backtest-fetch-sessions", origin: "scheduled", scheduledJob: "backtest-fetch" });
+    const html = render(queue([], [nightly]));
+    expect(html).toContain("Scheduled · backtest-fetch");
+    expect(html).not.toContain("Started by hand");
+    expect(originLabel(byHand({}))).toBe("Outside the queue"); // a file from before the field
   });
 
   it("says when the queue is empty", () => {

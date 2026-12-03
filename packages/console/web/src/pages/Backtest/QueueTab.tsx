@@ -15,19 +15,19 @@ import { GuideLink } from "../../components/GuideLink";
 /**
  * The Backtest page's queue tab (2026-10-24; laid out again 2026-10-27, docs/history/progress-queue-arms-plan.md (tag archive/docs-2026-11)
  * phase 2; by study 2026-11-02): the research tasks the supervisor's `research-queue` job runs one at a
- * time, and the runs started by hand beside them, read through `/api/backtest/queue` (the
+ * time, and the runs outside the queue (scheduled jobs and runs started by hand) beside them, read through `/api/backtest/queue` (the
  * orchestrator's `queue-list`).
  *
  * What is happening, not what was found (2026-11-03): **Now** holds running tasks with their meters,
  * then queued ones in the order the runner takes them (ready first, oldest first), each with the
- * orchestrator's own reason for waiting, and runs started by hand that are still going; below it, the
- * runs started by hand in the last month. A study's finished rows live on its card on the studies
+ * orchestrator's own reason for waiting, and runs outside the queue that are still going; below it, the
+ * runs outside the queue in the last month. A study's finished rows live on its card on the studies
  * tab, beside its verdict, so this tab no longer lists them by study.
  *
- * As cards: each lane that runs something (vendor, local, and runs by hand while one is live) with its
+ * As cards: each lane that runs something (vendor, local, and runs outside the queue while one is live) with its
  * tasks large and their phase meters side by side, a lane with nothing running left out, then
  * up next (numbered, each with the orchestrator's own reason for waiting), the last week's failures
- * and the last month's runs by hand. A card opens a lightbox (`?task=`): overview, arguments,
+ * and the last month's runs outside the queue. A card opens a lightbox (`?task=`): overview, arguments,
  * result and the log's tail.
  * Read-only: rows are added with `run.py queue-add` and cancelled with `run.py queue-cancel`.
  */
@@ -237,7 +237,7 @@ export function plan(q: ResearchQueue, nowEpochS = Date.now() / 1000, nowMs = et
 /** "1 running · 2 queued · next: item19/fetch-resume (outside the 18:30–20:30 window)". */
 export function headline(p: QueuePlan): string {
   const parts = [`${p.running.length} running`, `${p.queued.length} queued`];
-  if (p.byHandLive.length > 0) parts.push(`${p.byHandLive.length} by hand`);
+  if (p.byHandLive.length > 0) parts.push(`${p.byHandLive.length} outside the queue`);
   for (const { lane } of LANES) {
     const next = p.queued.find((t) => laneOf(t) === lane);
     if (next) parts.push(`next ${lane}: ${next.name}${next.waits && next.waits !== "ready" ? ` (${next.waits})` : ""}`);
@@ -372,7 +372,7 @@ export function StudyChip({ study, studies }: { study: string; studies?: StudyIn
 
 // --------------------------------------------------------------------------- the cards (2026-11-03)
 
-/** One card on the tab: a queue row, or a run started by hand (its progress file). */
+/** One card on the tab: a queue row, or a run outside the queue (its progress file). */
 export type QueueItem =
   | { kind: "task"; key: string; section: QueueSection; t: ResearchTask; pos?: number; rerun?: ResearchTask }
   | { kind: "hand"; key: string; section: QueueSection; p: ResearchProgress };
@@ -509,11 +509,19 @@ function RunningTile({ t, studies, nowMs, onOpen }: { t: ResearchTask; studies?:
   );
 }
 
+/** Who started a run outside the queue: "Scheduled · backtest-fetch", "Started by hand", or, for a
+ *  progress file older than the field, "Outside the queue". */
+export function originLabel(p: ResearchProgress): string {
+  if (p.origin === "scheduled") return p.scheduledJob ? `Scheduled · ${p.scheduledJob}` : "Scheduled";
+  if (p.origin === "hand") return "Started by hand";
+  return "Outside the queue";
+}
+
 function HandTile({ p, nowMs, onOpen, live }: { p: ResearchProgress; nowMs: number; onOpen: () => void; live: boolean }) {
   return (
     <button type="button" className="study-tile q-hand" data-task={`hand:${p.file}`} aria-label={`Open ${p.job}`} onClick={onOpen}>
       <span className="study-tile-top">
-        <span className="study-tile-sub">Started by hand</span>
+        <span className="study-tile-sub">{originLabel(p)}</span>
         <span className={PROGRESS_CHIP[p.state]}>{p.state}</span>
       </span>
       <span className="q-mono">{p.job}</span>
@@ -598,7 +606,7 @@ export function taskRow(item: Extract<QueueItem, { kind: "task" }>, studies: Stu
   };
 }
 
-/** A run started by hand on one line: its state, its job, how far or how long ago. */
+/** A run outside the queue on one line: its state, its job, who started it, how far or how long ago. */
 export function handRow(item: Extract<QueueItem, { kind: "hand" }>, nowMs: number, live: boolean, onOpen: () => void): BtRow {
   const p = item.p;
   return {
@@ -606,7 +614,7 @@ export function handRow(item: Extract<QueueItem, { kind: "hand" }>, nowMs: numbe
     label: `Open ${p.job}`,
     lead: <span className={PROGRESS_CHIP[p.state]}>{p.state}</span>,
     title: <span className="q-mono">{p.job}</span>,
-    meta: "started by hand",
+    meta: originLabel(p).toLowerCase(),
     end: live ? progressLine(p) : ago(p.updatedAt === null ? null : p.updatedAt * 1000 - (Date.now() - nowMs), nowMs),
     data: { "data-task": `hand:${p.file}` },
     onOpen,
@@ -723,6 +731,7 @@ function HandOverview({ p }: { p: ResearchProgress }) {
       <KeyValues
         rows={[
           ["state", p.state],
+          ["started by", p.origin === "scheduled" ? `the schedule (${p.scheduledJob ?? "supervisor"})` : p.origin === "hand" ? "a person" : "not recorded"],
           ["progress file", p.file],
           ["last wrote", p.ageSeconds === null ? "—" : `${String(Math.round(p.ageSeconds))} s ago`],
         ]}
@@ -756,7 +765,7 @@ export function QueueDialogBody({
   if (item.kind === "hand") {
     const p = item.p;
     return (
-      <LightboxFrame kicker="Started by hand" title={p.job} chips={<span className={PROGRESS_CHIP[p.state]}>{p.state}</span>} tabs={[{ id: "overview", label: "Overview" }]} tab="overview" onTab={() => undefined} {...nav}>
+      <LightboxFrame kicker={originLabel(p)} title={p.job} chips={<span className={PROGRESS_CHIP[p.state]}>{p.state}</span>} tabs={[{ id: "overview", label: "Overview" }]} tab="overview" onTab={() => undefined} {...nav}>
         <HandOverview p={p} />
       </LightboxFrame>
     );
@@ -824,7 +833,7 @@ export function laneStyle(tiles: number): { flexGrow: number; flexBasis: string 
 }
 
 /** The tab's cards: each lane in use with its tasks large, then up next, the last week's failures,
- *  runs by hand. */
+ *  runs outside the queue. */
 export function QueueCards({ q, nowMs = etNowMs(), studies }: { q: ResearchQueue; nowMs?: number; studies?: StudyIndex }) {
   const lightbox = useOpenParam("task");
   // Rows apply to the lists below the lanes; the lanes' tiles stay tiles.
@@ -840,7 +849,7 @@ export function QueueCards({ q, nowMs = etNowMs(), studies }: { q: ResearchQueue
   const attention = of("attention");
   const resolved = of("resolved");
   const handRecent = of("hand-recent");
-  // Only what is in use takes a column: a lane with a task running, and the runs by hand while one
+  // Only what is in use takes a column: a lane with a task running, and the runs outside the queue while one
   // is live. With nothing running anywhere, one idle tile says whether anything is about to start.
   const inUse = LANES.map((l) => ({ ...l, here: tasksOf(running).filter((i) => laneOf(i.t) === l.lane) })).filter((l) => l.here.length > 0);
   const columns = inUse.length + (handLive.length > 0 ? 1 : 0);
@@ -860,9 +869,9 @@ export function QueueCards({ q, nowMs = etNowMs(), studies }: { q: ResearchQueue
           </section>
         ))}
         {handLive.length > 0 && (
-          <section className="q-lane q-side" data-lane="hand" aria-label="Started by hand" style={laneStyle(handLive.length)}>
+          <section className="q-lane q-side" data-lane="hand" aria-label="Outside the queue" style={laneStyle(handLive.length)}>
             <span className="q-lane-title">
-              By hand <span className="muted">· runs started outside the queue</span>
+              Outside the queue <span className="muted">· scheduled jobs and runs started by hand</span>
             </span>
             <div className="q-lane-tiles">
               {handLive.map((i) => (i.kind === "hand" ? <HandTile key={i.key} p={i.p} nowMs={nowMs} live onOpen={open(i)} /> : null))}
@@ -916,7 +925,7 @@ export function QueueCards({ q, nowMs = etNowMs(), studies }: { q: ResearchQueue
         </CardSection>
       ) : null}
       {handRecent.length > 0 ? (
-        <CardSection title="Started by hand" note={`last ${String(RECENT_DAYS)} days`}>
+        <CardSection title="Outside the queue" note={`last ${String(RECENT_DAYS)} days`}>
           {rows ? (
             <BtRows rows={handsOf(handRecent).map((i) => handRow(i, nowMs, false, open(i)))} />
           ) : (
@@ -989,7 +998,7 @@ export function BacktestQueueTab() {
             </HelpSection>
             <HelpSection title="Where results are">
               <p>
-                A study&apos;s finished rows, with their results and logs, are on its card on the studies tab. A run started by hand shows
+                A study&apos;s finished rows, with their results and logs, are on its card on the studies tab. A run outside the queue (a scheduled job, or one started by hand) shows
                 here through its progress file.
               </p>
             </HelpSection>

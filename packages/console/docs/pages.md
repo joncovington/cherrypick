@@ -801,12 +801,14 @@ behind the same gate): the research tasks the supervisor runs, read-only. Each r
 queued row waits are the orchestrator's words, shown verbatim, and a file argument is shown by its name
 only. What the queue is doing, not what a study found, as cards: the running task as a
 large tile (its overall share done, time left, and a meter per phase from its progress file), runs
-started by hand still going beside it, then up next, numbered in the runner's order (ready first,
+outside the queue still going beside it, each labelled by who started it ("Scheduled · <job>" for a
+supervisor job, "Started by hand" for a person, "Outside the queue" for a progress file that predates
+the record), then up next, numbered in the runner's order (ready first,
 oldest first, split on the orchestrator's `waits`; the page works out no run order), each with the
 orchestrator's reason for waiting verbatim, the first ready row marked as starting next and the rest
-as in line; then rows that failed or were stopped in the last 7 days, then runs started by hand in
-the last 30. A tile names its study by register title (its slug as a tag; "not in the register" only
-once the board has loaded) and opens a lightbox (`?task=`, by hand `?task=hand:<file>`): overview
+as in line; then rows that failed or were stopped in the last 7 days, then runs outside the queue
+in the last 30. A tile names its study by register title (its slug as a tag; "not in the register" only
+once the board has loaded) and opens a lightbox (`?task=`, outside the queue `?task=hand:<file>`): overview
 (queued, started, finished, the wait, the meters, the study with its verdict chip), arguments (a
 file by its name only), result (exit, counts, input, store, output marked missing, log, each by
 name) and the log's tail. A study's finished rows are on its card in the studies tab. The lightbox is

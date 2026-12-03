@@ -816,6 +816,7 @@ def test_an_exit_after_a_job_stops_being_derived_is_not_read_as_the_next_days(sp
     _settle(sup._state["meic-alert-daemon"])
 
     table.clear()  # disarmed at 17:00 -- the companion is no longer derived...
+    assert "CHERRYPICK_SCHEDULED_JOB" not in first.kw["env"]  # a resident is not a scheduled run
     sup.pass_once(now=datetime(2026, 8, 10, 17, 0, tzinfo=ET))
     first.exit(0)  # ...and the daemon reaches its own deadline a second later
     sup.pass_once(now=datetime(2026, 8, 10, 17, 1, tzinfo=ET))
@@ -1501,3 +1502,15 @@ def test_run_now_of_a_slotted_job_is_an_extra_run_that_stamps_nothing(spawned, f
     sup.pass_once(now=_at(5, 1))
     sup._last_fixed_spawn = 0.0
     assert sup.pass_once(now=_at(7, 45))["started"] == ["slotted"]  # the scheduled slot still comes
+
+
+def test_a_scheduled_job_is_named_to_its_progress_file(spawned, fixed_jobs, monkeypatch):
+    """The console's "started by hand" lane held the nightly fetch: nothing told it the supervisor
+    started it. Every spawn but a resident's carries the job's id; one inherited from the
+    supervisor's own environment never leaks through."""
+    monkeypatch.setenv("CHERRYPICK_SCHEDULED_JOB", "inherited")
+    fixed_jobs.append(_slotted())
+    sup = supervisor.Supervisor(base_cfg())
+    assert sup.pass_once(now=_at(7, 45))["started"] == ["slotted"]
+    assert spawned[-1].kw["env"]["CHERRYPICK_SCHEDULED_JOB"] == "slotted"
+    assert os.environ["CHERRYPICK_SCHEDULED_JOB"] == "inherited"  # the supervisor's own is untouched

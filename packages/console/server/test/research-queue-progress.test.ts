@@ -26,6 +26,11 @@ describe("a job's progress (core.progress)", () => {
     expect(p?.rate).toEqual({ phase: "sessions", secondsEach: 57.25 });
     expect(p?.stepsAfter).toBeNull();
     expect(toProgress({ ...view, steps_after: 1 })?.stepsAfter).toBe(1);
+    const nightly = toProgress({ ...view, origin: "scheduled", scheduled_job: "backtest-fetch" });
+    expect([nightly?.origin, nightly?.scheduledJob]).toEqual(["scheduled", "backtest-fetch"]);
+    expect(toProgress({ ...view, origin: "hand" })?.origin).toBe("hand");
+    expect(toProgress({ ...view, origin: "elsewhere" })?.origin).toBeNull();
+    expect(toProgress(view)?.origin).toBeNull();
     expect(toProgress({ ...view, rate: null })?.rate).toBeNull();
     expect(toProgress({ ...view, rate: { phase: "sessions", seconds_each: 0 } })?.rate).toBeNull();
     expect(p?.phases.map((ph) => `${ph.name} ${ph.done}/${ph.total} ${ph.current}`)).toEqual([

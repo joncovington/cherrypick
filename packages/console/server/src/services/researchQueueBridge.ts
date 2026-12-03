@@ -91,6 +91,8 @@ export function toProgress(v: unknown): ResearchProgress | null {
   return {
     file: s(r["file"]) ?? job,
     job,
+    origin: r["origin"] === "scheduled" ? "scheduled" : r["origin"] === "hand" ? "hand" : null,
+    scheduledJob: s(r["scheduled_job"]),
     state,
     phases,
     fraction: n(r["fraction"]),

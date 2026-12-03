@@ -82,9 +82,13 @@ export interface ResearchProgressSymbol {
 
 /** One job's progress, joined from its own file and its live children's (outermost phase first). */
 export interface ResearchProgress {
-  /** The file stem: `q<id>` for a queued task, `<job>-<pid>` for a run started by hand. */
+  /** The file stem: `q<id>` for a queued task, `<job>-<pid>` for a run outside the queue. */
   file: string;
   job: string;
+  /** Who started a run outside the queue: the supervisor's schedule (`scheduledJob` names the job),
+   *  a person, or null for a file written before the progress file said. */
+  origin?: "scheduled" | "hand" | null;
+  scheduledJob?: string | null;
   /** running / done / failed, or what the reader concluded: stalled (alive, silent 10 minutes) and
    *  orphaned (gone without a final state). */
   state: "running" | "done" | "failed" | "stalled" | "orphaned";
@@ -117,6 +121,7 @@ export interface ResearchQueue {
   /** The nightly backtest-fetch window ("HH:MM" ET) no ThetaData task runs inside, on trading days. */
   blackout: [string, string] | null;
   tasks: ResearchTask[];
-  /** Runs started by hand (no queue row), running or finished in the last 30 days. */
+  /** Runs outside the queue (no queue row: a scheduled job's or one a person started), running or
+   *  finished in the last 30 days. Each says which in `origin`. */
   byHand: ResearchProgress[];
 }

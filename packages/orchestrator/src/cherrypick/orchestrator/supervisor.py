@@ -43,6 +43,7 @@ from typing import Any
 
 from cherrypick.core import live as _live
 from cherrypick.core import looplock as _looplock
+from cherrypick.core import progress as _progress
 
 from . import config as cfgmod
 from . import holds as _holds
@@ -58,6 +59,17 @@ from .util import (
     read_json,
     rotate_if_large,
 )
+
+
+def _child_env(spec: jobspec.JobSpec) -> dict[str, str]:
+    """A job's environment: the supervisor's own, with a scheduled run named for `core.progress`, so
+    the console tells the nightly fetch from a run a person started. A resident job (the console
+    among them) is not named: what it starts on someone's behalf is theirs, not the schedule's."""
+    env = dict(os.environ)
+    env.pop(_progress.SCHEDULED_ENV, None)
+    if spec.kind != jobspec.KIND_RESIDENT:
+        env[_progress.SCHEDULED_ENV] = spec.id
+    return env
 
 
 def _throttle_word(off: bool) -> str:
@@ -989,6 +1001,7 @@ class Supervisor:
             handle = subprocess.Popen(
                 list(spec.argv),
                 cwd=spec.cwd or None,
+                env=_child_env(spec),
                 stdout=subprocess.DEVNULL,
                 stderr=err,
                 creationflags=CREATE_NO_WINDOW,
