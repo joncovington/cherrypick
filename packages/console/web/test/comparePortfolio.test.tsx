@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import { portfolioArmLabel, type PnlDay, type PortfolioReading, type PortfolioSource } from "@console/shared";
-import { PortfolioView, armsByModule, backtestOptions, defaultArm } from "../src/pages/Compare/PortfolioTab";
+import { PortfolioView, armsByModule, backtestOptions, defaultArm, presetOf, readWindow, windowWords } from "../src/pages/Compare/PortfolioTab";
 
 const html = (p: PortfolioReading) => renderToString(<PortfolioView p={p} />).replace(/<!--\s*-->/g, "");
 
@@ -116,5 +116,40 @@ describe("PortfolioView", () => {
     expect(out).toContain("iron-condor-1345 (backtest)");
     expect(out).toContain("2022-05-16");
     expect(html(reading)).not.toContain("this reading stays on this machine");
+  });
+});
+
+describe("the window", () => {
+  it("reads the window from the page address, dropping anything malformed", () => {
+    const w = (q: string) => readWindow(new URLSearchParams(q));
+    expect(w("")).toEqual({});
+    expect(w("from=2026-10-13&to=2026-11-25&compare=halves")).toEqual({ from: "2026-10-13", to: "2026-11-25", compare: "halves" });
+    expect(w("from=shared&compare=before")).toEqual({ from: "shared", compare: "before" });
+    expect(w("last=20")).toEqual({ last: 20 });
+    expect(w("from=--manifest&to=soon&last=7&compare=all")).toEqual({});
+    expect(w("from=2026-13-45&to=2026-02-30")).toEqual({}); // shaped like dates, but no calendar day
+    expect([presetOf({}), presetOf({ from: "shared" }), presetOf({ last: 20 }), presetOf({ to: "2026-11-25" })]).toEqual(["suite", "shared", "last", "custom"]);
+    expect(windowWords({ last: 20, compare: "halves" }, "weeks")).toBe("last 20 weeks, and its halves");
+    expect(windowWords({ from: "2026-10-13" }, "sessions")).toBe("2026-10-13 → the latest close");
+  });
+
+  it("shows the same arms read again over each window, and says where one has nothing to read", () => {
+    const withCompare: PortfolioReading = {
+      ...reading,
+      floor: "2026-08-21",
+      compare: {
+        how: "before",
+        windows: [
+          { kind: "window", start: "2026-08-21", end: "2026-10-16", periods: 40, shared_periods: 34, thin: false, arms: 2, effective_arms: 1.71, drawdown: 6694.72, benefit: 0.4345, combined_net: 11062, top_pair: { a: "flies:control", b: "meic:control", r: 0.4791, periods: 40 }, no_closes: ["pmcc:shield"] },
+          { kind: "before", start: null, end: null },
+        ],
+      },
+    };  // fmt: skip
+    const out = html(withCompare);
+    expect(out).toContain("by window");
+    expect(out).toContain("1.71 of 2");
+    expect(out).toContain("0.48 flies:control · meic:control (40)");
+    expect(out).toContain("nothing to read: the window starts at the first session read (2026-08-21)");
+    expect(html(reading)).not.toContain("by window");
   });
 });

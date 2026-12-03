@@ -1,6 +1,7 @@
 import { BACKTEST_ARM_PREFIX, type PerformanceModuleId, type PortfolioReading, type PortfolioSource, type PortfolioSources, type TradingMode } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { suiteEra } from "./db.js";
+import { isoDate } from "./dateRange.js";
 import { MODULE_ERA, MODULE_SCHEMA, moduleLedgerPath } from "./performance.js";
 import { spawnModuleCliAsync } from "../services/moduleCli.js";
 import { backtestResultsOn, getFeatures } from "../services/featuresBridge.js";
@@ -15,11 +16,15 @@ import { backtestResultsOn, getFeatures } from "../services/featuresBridge.js";
  * `python -m cherrypick.backtest read portfolio-sources` (`GET /api/portfolio/backtests`). Its key names
  * a listed source, never a path: the server resolves the id against the listing, so nothing outside it
  * is read. A licensed source is listed and read only while the orchestrator's results gate is open
- * (`backtestResultsOn`), the same gate every other licensed result answers to. With a backtest chosen,
- * the window starts at the earliest chosen run's first session, not the suite's.
+ * (`backtestResultsOn`), the same gate every other licensed result answers to.
  *
- * The window ends at the latest close any chosen arm made (core's default). Memoised two minutes per
- * selection; the sources listing ten minutes.
+ * The window: core reads from a floor (`--start`), the suite window's first session or the earliest
+ * chosen run's, whichever is earlier. With no window chosen it starts there. A chosen window
+ * (`from`, a date or `shared`; `to`; `last` N sessions or weeks) is core's to resolve
+ * (`portfolio.resolve_window`), and it wins over a backtest's earlier start: the run counts only
+ * inside it. `compare` reads the same arms again over the window's halves or as long again before it
+ * (`portfolio.compare_windows`), cut at the floor. The window ends at the latest close any chosen arm
+ * made unless `to` says otherwise. Memoised two minutes per selection; the sources listing ten minutes.
  */
 
 const UNAVAILABLE = "portfolio unavailable — cherrypick-core must be installed (pip install -e packages/core)";
@@ -34,6 +39,33 @@ export interface PortfolioQuery {
   period: "day" | "week";
   weights: "equal_risk" | "booked";
   mode: TradingMode;
+  /** The window's first session (YYYY-MM-DD) or `shared`; absent, the floor. */
+  from?: string;
+  /** The window's last session; absent, the latest close. */
+  to?: string;
+  /** Only the window's last N periods. */
+  last?: number;
+  /** The other windows to read the same arms over. */
+  compare?: "halves" | "before";
+}
+
+/** The window parameters as the route received them, each dropped unless it has the one shape core takes. */
+/** A YYYY-MM-DD that is a real calendar day (2026-13-45 is not), else null. */
+function realDay(v: unknown): string | null {
+  const d = isoDate(v);
+  return d !== null && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d ? d : null;
+}
+
+export function windowQuery(raw: { from?: string; to?: string; last?: string; compare?: string }): Pick<PortfolioQuery, "from" | "to" | "last" | "compare"> {
+  const out: Pick<PortfolioQuery, "from" | "to" | "last" | "compare"> = {};
+  const from = raw.from === "shared" ? raw.from : realDay(raw.from);
+  const to = realDay(raw.to);
+  if (from !== null) out.from = from;
+  if (to !== null) out.to = to;
+  const last = raw.last !== undefined && /^\d{1,3}$/.test(raw.last) ? Number(raw.last) : 0;
+  if (last > 0) out.last = last;
+  if (raw.compare === "halves" || raw.compare === "before") out.compare = raw.compare;
+  return out;
 }
 
 /** A listed source with the path core reads; the path never leaves the server. */
@@ -128,6 +160,10 @@ export async function readPortfolio(config: ConsoleConfig, q: PortfolioQuery, no
   }
   const argv = ["-m", "cherrypick.core.portfolio", "read", "--manifest", JSON.stringify(manifest), "--start", start];
   argv.push("--period", q.period, "--weights", q.weights);
+  if (q.from !== undefined) argv.push("--from", q.from);
+  if (q.to !== undefined) argv.push("--end", q.to);
+  if (q.last !== undefined) argv.push("--last", String(q.last));
+  if (q.compare !== undefined) argv.push("--compare", q.compare);
   const cacheKey = argv.join("\u0000");
   const hit = cache.get(cacheKey);
   let value: PortfolioReading;

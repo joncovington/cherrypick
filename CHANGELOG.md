@@ -11,6 +11,16 @@ beyond the latest release.
 
 ## [Unreleased]
 
+### What's new
+
+- **Compare's portfolio tab reads over a window you choose** (#997 item 6). The filter panel offers
+  the suite window (still the default), the stretch while every chosen arm trades, the last 20
+  sessions, or any from and to, kept in the page address. A chosen window wins over a backtest arm's
+  earlier start, and an arm that closed something before the window counts from its start. "Read it
+  again over" its two halves or as long before it adds a by-window card: the same arms' headline
+  figures over each window, side by side, each with its sessions and marked thin where they are few.
+  `core.portfolio read` takes `--from`, `--last` and `--compare`. Nothing to do.
+
 ### Fixes
 
 - **The reproduce step survives a reboot.** `reproduce_studies.py run` kept a study's recorded folder

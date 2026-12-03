@@ -163,3 +163,137 @@ def test_an_unreadable_arm_is_named_not_read_as_zeros(capsys, tmp_path):
     cli.main(["read", "--manifest", json.dumps(manifest), "--start", START, "--end", END])
     doc = json.loads(capsys.readouterr().out)
     assert [f["key"] for f in doc["failures"]] == ["x"] and doc["arms"] == []
+
+
+# --- chosen windows (#997 item 6) -------------------------------------------------------------------
+
+
+def test_the_window_resolves_from_the_floor_shared_and_last():
+    series = {"a": _series([1] * 10), "b": _series([None] * 4 + [1] * 6)}
+    assert P.resolve_window(series, floor=START) == (START, END)
+    assert P.resolve_window(series, floor=START, start="shared") == (DAYS[4], END)  # b's first close
+    assert P.resolve_window(series, floor=START, last=3) == (DAYS[7], END)
+    assert P.resolve_window(series, floor=DAYS[2], start=START) == (DAYS[2], END)  # never before the floor
+    # A backtest arm counts from its run's start, not its first close.
+    assert P.resolve_window(series, floor=START, start="shared", span_from={"b": DAYS[1]}) == (DAYS[1], END)
+
+
+def test_halves_split_the_periods_and_before_is_as_many_again_cut_at_the_floor():
+    halves = P.compare_windows(DAYS[0], DAYS[9], floor=START, how="halves")
+    assert [(w["start"], w["end"]) for w in halves] == [(DAYS[0], DAYS[4]), (DAYS[5], DAYS[9])]
+    assert P.compare_windows(DAYS[6], DAYS[9], floor=START, how="before") == [
+        {"kind": "before", "start": DAYS[2], "end": "2026-09-21"}
+    ]
+    assert P.compare_windows(DAYS[6], DAYS[9], floor=DAYS[4], how="before")[0]["start"] == DAYS[4]
+    assert P.compare_windows(START, END, floor=START, how="before") == [
+        {"kind": "before", "start": None, "end": None}
+    ]
+
+
+def _ledger(tmp_path, rows):
+    path = tmp_path / "meic.db"
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE ic_trades (symbol TEXT, risk_profile TEXT, pnl REAL, fees REAL, exit_time TEXT, "
+        "experiment_id TEXT, entry_time TEXT, wing_width REAL, net_credit REAL, quantity INTEGER)"
+    )
+    conn.executemany(
+        "INSERT INTO ic_trades VALUES ('SPX', ?, ?, 0, ?, NULL, ?, 10, 1, 1)",
+        [(arm, pnl, f"{day}T15:45:00", f"{day}T10:00:00") for arm, day, pnl in rows],
+    )
+    conn.commit()
+    conn.close()
+    return str(path)
+
+
+def _manifest(db, *tags):
+    return json.dumps([{"key": t, "db": db, "schema": "meic_ic", "tag": t, "era": None} for t in tags])
+
+
+def test_an_arm_that_closed_before_a_chosen_window_spans_it_from_its_start(tmp_path, capsys):
+    # `a` closed before the window and again on its last day: it was running all along, so the
+    # window's quiet days are its zeros, not days before it existed.
+    db = _ledger(
+        tmp_path, [("a", DAYS[1], 5.0), ("a", DAYS[9], -3.0), ("b", DAYS[5], 2.0), ("b", DAYS[9], 1.0)]
+    )
+    cli.main(
+        [
+            "read",
+            "--manifest",
+            _manifest(db, "a", "b"),
+            "--start",
+            START,
+            "--from",
+            DAYS[4],
+            "--weights",
+            "booked",
+        ]
+    )
+    doc = json.loads(capsys.readouterr().out)
+    assert (doc["window"]["start"], doc["window"]["end"], doc["floor"]) == (DAYS[4], END, START)
+    arms = {a["key"]: a for a in doc["arms"]}
+    assert arms["a"]["periods_in_span"] == 6 and arms["a"]["net"] == -3.0  # its pre-window close left out
+    assert arms["b"]["periods_in_span"] == 5  # b's first close is in the window: it counts from there
+    # Risk held at once reads the window's trades only.
+    assert doc["open_risk"]["sessions"] == 2  # DAYS[5] and DAYS[9]; DAYS[1] is before it
+
+
+def test_compare_reads_the_same_arms_again_over_each_window(tmp_path, capsys):
+    db = _ledger(tmp_path, [("a", d, float(i % 3 - 1)) for i, d in enumerate(DAYS)] + [("b", DAYS[7], 4.0)])
+    cli.main(["read", "--manifest", _manifest(db, "a", "b"), "--start", START, "--compare", "halves"])
+    doc = json.loads(capsys.readouterr().out)
+    rows = doc["compare"]["windows"]
+    assert doc["compare"]["how"] == "halves"
+    assert [(r["kind"], r["start"], r["end"], r["periods"]) for r in rows] == [
+        ("window", START, END, 10),
+        ("first_half", START, DAYS[4], 5),
+        ("second_half", DAYS[5], END, 5),
+    ]
+    assert rows[1]["no_closes"] == ["b"] and rows[2]["no_closes"] == []
+    assert rows[0]["combined_net"] == doc["combined_net"]
+    cli.main(["read", "--manifest", _manifest(db, "a"), "--start", START, "--compare", "before"])
+    assert json.loads(capsys.readouterr().out)["compare"]["windows"][1] == {
+        "kind": "before",
+        "start": None,
+        "end": None,
+    }
+
+
+def test_a_window_s_highest_correlation_is_never_a_thin_pair():
+    a = _series([5, -8, 2, 4, -6, 3, -2, 1, 2, -1])
+    b = _series([4, -7, 3, 3, -5, 2, -1, 2, 1, 0])  # close to a over every session
+    c = _series([None] * 7 + [-1, -2, 1])  # perfectly against a, but over three sessions
+    reading = P.portfolio({"a": a, "b": b, "c": c}, start=START, end=END, min_periods=5)
+    top = P.headline(reading, "window")["top_pair"]
+    assert (top["a"], top["b"], top["periods"]) == ("a", "b", 10)
+    assert (
+        P.headline(P.portfolio({"a": a, "c": c}, start=START, end=END, min_periods=5), "window")["top_pair"]
+        is None
+    )
+
+
+def test_a_window_reads_only_its_trades_and_still_names_one_it_cannot_place():
+    from datetime import datetime
+
+    from cherrypick.core.portfolio import openrisk
+
+    def at(day, hour):
+        return datetime.fromisoformat(f"{day}T{hour:02d}:00:00-04:00")
+
+    intervals = {
+        "a": [
+            {"start": at(DAYS[1], 10), "end": at(DAYS[1], 15), "risk": 100.0, "whole_session": False},
+            {"start": at(DAYS[6], 10), "end": at(DAYS[6], 15), "risk": 200.0, "whole_session": False},
+            {"start": None, "end": None, "risk": 50.0, "whole_session": True},  # no time, no session
+        ]
+    }
+    out = openrisk.open_risk(intervals, start=DAYS[4], end=END)
+    assert out["sessions"] == 1 and out["peaks"]["max"] == 200.0  # DAYS[1]'s trade is before it
+    assert out["unmeasured"] == {"a": 1} and out["floor"]
+
+
+def test_a_window_date_that_is_no_calendar_day_is_an_error_not_a_traceback(tmp_path, capsys):
+    db = _ledger(tmp_path, [("a", DAYS[1], 5.0)])
+    code = cli.main(["read", "--manifest", _manifest(db, "a"), "--start", START, "--from", "2026-13-45"])
+    doc = json.loads(capsys.readouterr().out)
+    assert code == 1 and doc["ok"] is False and doc["error"].startswith("window:")

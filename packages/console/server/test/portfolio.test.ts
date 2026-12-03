@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import { readPortfolio, readPortfolioSources, setPortfolioCaller } from "../src/readers/portfolio.js";
+import { readPortfolio, readPortfolioSources, setPortfolioCaller, windowQuery } from "../src/readers/portfolio.js";
 import { MODULE_ERA } from "../src/readers/performance.js";
 import type { ConsoleConfig } from "../src/config.js";
 import type { PortfolioReading } from "@console/shared";
@@ -104,5 +104,19 @@ describe("readPortfolio", () => {
     const out = await readPortfolio(fakeConfig(), { arms: ["curve:control", "nope:x"], period: "day", weights: "equal_risk", mode: "live" });
     // curve keeps no live ledger; "nope" is no module.
     expect(out.failures.map((f) => f.key)).toEqual(["curve:control", "nope:x"]);
+  });
+
+  it("passes a chosen window to core, the floor still the earliest run's, and drops anything malformed", async () => {
+    const seen: string[][] = [];
+    setPortfolioCaller((argv) => (seen.push(argv), Promise.resolve(ok)), listing, () => Promise.resolve(true));
+    const q = windowQuery({ from: "2026-10-13", to: "2026-11-25", last: "20", compare: "halves" });
+    await readPortfolio(fakeConfig(), { arms: ["bt:automations/builder-mine-2611161730#mine"], period: "day", weights: "equal_risk", mode: "paper", ...q });
+    const argv = seen[0] as string[];
+    const flag = (f: string) => (argv.includes(f) ? argv[argv.indexOf(f) + 1] : undefined);
+    expect([flag("--start"), flag("--from"), flag("--end"), flag("--last"), flag("--compare")]).toEqual(["2025-11-17", "2026-10-13", "2026-11-25", "20", "halves"]);
+    expect(windowQuery({ from: "shared" })).toEqual({ from: "shared" });
+    expect(windowQuery({ from: "--manifest", to: "2026-1-1", last: "-3", compare: "all" })).toEqual({});
+    expect(windowQuery({ last: "0" })).toEqual({});
+    expect(windowQuery({ from: "2026-13-45", to: "2026-02-30" })).toEqual({}); // shaped like dates, but no calendar day
   });
 });

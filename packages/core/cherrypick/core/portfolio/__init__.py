@@ -111,7 +111,9 @@ def portfolio(
     (contango) or closes rarely (curve) is running between its closes, and a span ending at its last
     close would empty the window every other arm shares. Before its span an arm did not exist and
     contributes nothing. `span_from` ({key: session}) starts an arm's span earlier, where the source
-    records when it was running: a backtest's run window, whose first sessions may close nothing.
+    records when it was running: a backtest's run window, whose first sessions may close nothing. An
+    arm with a close before `start` was running when the window opened, so its span starts with the
+    window.
 
     `weights`: `equal_risk` (the default) scales each arm to the median arm's per-period standard
     deviation over its own span, so the combined figures are not one large book's (MEIC's paper
@@ -141,6 +143,9 @@ def portfolio(
             p = next((q for q in periods if q >= _period_of(s, period)), None)
             if p is not None and p < first[k]:
                 first[k] = p
+    for k in keys:
+        if periods and any(s[:10] < start for s in series[k]):
+            first[k] = periods[0]
 
     def span(ks) -> list[str]:
         if not ks:
@@ -273,4 +278,137 @@ def portfolio(
             for k in keys
         ],
         "combined_net": combined_net,
+    }
+
+
+#: The other windows a reading can be read again over: the window's two halves, or as many periods
+#: again just before it.
+COMPARE = ("halves", "before")
+
+
+def _session_before(day: str) -> str:
+    return _cal.previous_trading_day(date.fromisoformat(day[:10])).isoformat()
+
+
+def resolve_window(
+    series: Mapping[str, Mapping[str, float]],
+    *,
+    floor: str,
+    start: str | None = None,
+    end: str | None = None,
+    period: str = "day",
+    last: int | None = None,
+    span_from: Mapping[str, str] | None = None,
+) -> tuple[str, str]:
+    """The [start, end] a reading covers, never before `floor` (the earliest session read).
+
+    `end` defaults to the latest close any arm made from `floor` on. `start` is a date, None (the
+    floor) or "shared": the latest first close among the arms, so every arm is running for the whole
+    window (a backtest arm counts from its run's start, `span_from`). `last` keeps only the last N
+    periods of that window."""
+    inside = {k: [s[:10] for s in nets if s[:10] >= floor] for k, nets in series.items()}
+    if end is None:
+        end = max((s for days in inside.values() for s in days), default=floor)
+    if start == "shared":
+        firsts = []
+        for k, days in inside.items():
+            days = [s for s in days if s <= end]
+            if not days:
+                continue
+            first = min(days)
+            run = (span_from or {}).get(k)
+            firsts.append(max(run, floor) if run and run < first else first)
+        start = max(firsts, default=floor)
+    start = max(start or floor, floor)
+    if last is not None and last > 0:
+        periods = market_periods(start, end, period)
+        if len(periods) > last:
+            start = max(periods[-last], start)
+    return start, end
+
+
+def compare_windows(start: str, end: str, *, floor: str, how: str, period: str = "day") -> list[dict]:
+    """The windows `how` names beside [start, end]: {kind, start, end}, start None where there is none.
+
+    `halves` splits the window's periods in two (the first half the shorter by one when odd);
+    `before` is as many periods again ending the session before the window, cut at `floor`."""
+    if how not in COMPARE:
+        raise ValueError(f"compare must be one of {COMPARE}, got {how!r}")
+    periods = market_periods(start, end, period)
+    if how == "halves":
+        if len(periods) < 2:
+            return [
+                {"kind": "first_half", "start": None, "end": None},
+                {"kind": "second_half", "start": None, "end": None},
+            ]
+        mid = len(periods) // 2
+        return [
+            {"kind": "first_half", "start": start, "end": _session_before(periods[mid])},
+            {"kind": "second_half", "start": max(periods[mid], start), "end": end},
+        ]
+    prior_end = _session_before(start)
+    earlier = market_periods(floor, prior_end, period) if prior_end >= floor else []
+    if not earlier or not periods:
+        return [{"kind": "before", "start": None, "end": None}]
+    return [{"kind": "before", "start": max(earlier[-len(periods) :][0], floor), "end": prior_end}]
+
+
+def read_windows(
+    series: Mapping[str, Mapping[str, float]],
+    *,
+    floor: str,
+    start: str | None = None,
+    end: str | None = None,
+    last: int | None = None,
+    compare: str | None = None,
+    period: str = "day",
+    weights: str = "equal_risk",
+    span_from: Mapping[str, str] | None = None,
+) -> dict:
+    """`portfolio` over the window `resolve_window` gives, plus `floor` and, with `compare`, the same
+    arms read again over each of `compare_windows`: `compare: {how, windows: [headline]}`, the window
+    itself first."""
+    lo, hi = resolve_window(
+        series, floor=floor, start=start, end=end, period=period, last=last, span_from=span_from
+    )
+
+    def read(a: str, b: str) -> dict:
+        return portfolio(series, start=a, end=b, period=period, weights=weights, span_from=span_from)
+
+    reading = {**read(lo, hi), "floor": floor}
+    if compare:
+        windows = [headline(reading, "window")]
+        for w in compare_windows(lo, hi, floor=floor, how=compare, period=period):
+            windows.append(w if w["start"] is None else headline(read(w["start"], w["end"]), w["kind"]))
+        reading["compare"] = {"how": compare, "windows": windows}
+    return reading
+
+
+def headline(reading: Mapping, kind: str) -> dict:
+    """One window's row of the comparison: its span, how many periods, and the held-together figures.
+
+    `top_pair` is the strongest every-period correlation among pairs spanning at least `min_periods`
+    together: a pair over four sessions would otherwise lead the row on noise."""
+    pairs = [
+        p
+        for p in reading["correlation"]
+        if p["zero_filled"] is not None and p["zero_filled_periods"] >= reading["min_periods"]
+    ]
+    top = max(pairs, key=lambda p: abs(p["zero_filled"]), default=None)
+    return {
+        "kind": kind,
+        "start": reading["window"]["start"],
+        "end": reading["window"]["end"],
+        "periods": reading["window"]["periods"],
+        "shared_periods": reading["shared"]["periods"],
+        "thin": reading["shared"]["thin"],
+        "arms": len(reading["shared"]["arms"]),
+        "effective_arms": reading["effective_arms"],
+        "drawdown": reading["drawdown"]["combined"],
+        "benefit": reading["drawdown"]["benefit"],
+        "combined_net": reading["combined_net"],
+        "top_pair": None
+        if top is None
+        else {"a": top["a"], "b": top["b"], "r": top["zero_filled"], "periods": top["zero_filled_periods"]},
+        "no_closes": reading["no_closes"],
     }

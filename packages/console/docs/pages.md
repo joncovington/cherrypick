@@ -612,7 +612,18 @@ chosen arm per module held together, plus any backtest arms, a bridge.
   server resolves the id against that listing, so no path the listing did not name is read. A
   licensed source is listed and read only while the results gate (`backtest_results`) is open, and
   the reading then says it holds one. A backtest arm counts from its run's first session, and with
-  one chosen the window starts at the earliest chosen run. Arms are labelled `<arm> (backtest)`.
+  one chosen the floor (the earliest session read) is the earliest chosen run's. Arms are labelled
+  `<arm> (backtest)`.
+- **The window:** the filter panel's window group: the suite window (the default, from the floor),
+  while every chosen arm trades (core's `shared`), the last 20 sessions (weeks when weekly), or any
+  from and to. It is kept in the page address (`?from=&to=&last=&compare=`) and passed to core, which
+  resolves it; a chosen window wins over a backtest's earlier start. The picker card says the window
+  and its sessions, marked thin under core's minimum.
+- **By window:** "read it again over" its two halves or as long before it adds core's `compare`
+  rows as one card above the others: sessions, effective arms, combined drawdown, what combining
+  saves, combined net, the highest correlation among pairs with enough periods together, and the arms
+  with no closes. A row with nothing to read says why. A half's or the earlier window's name reads
+  every card over it.
 - **Risk held at once:** core's `open_risk`: each session's peak of the max loss open across the
   chosen arms (a ledger record's `capital`, a backtest trade's `risk`), the median, 95th percentile
   and worst of those peaks, and the five worst sessions with each arm's part. Trades with no
