@@ -94,16 +94,14 @@ export function MeicArmPage({
       <div id="meic-arm-breakdowns" className="pf-layout">
         <MeicBreakdowns mode={mode} symbol={symbol} profile={name} era={resolvedEra} />
       </div>
-      <div id="meic-arm-today">
-        <div className="pf-layout">
-          <Section concept="dir" tag="forest" question="What does its book pay at expiry?">
-            <MeicForestCard mode={mode} scope={scope} />
-          </Section>
-          <Section concept="stand" tag="positions" question="What did it enter on this session?">
-            <MeicPositionsTable mode={mode} scope={scope} />
-          </Section>
-          <AttemptsTab module="meic" mode={mode} date={day} scope={{ arm: name, symbol, era: resolvedEra }} />
-        </div>
+      <div id="meic-arm-today" className="pf-layout">
+        <Section concept="dir" tag="forest" question="What does its book pay at expiry?">
+          <MeicForestCard mode={mode} scope={scope} />
+        </Section>
+        <Section concept="stand" tag="positions" question="What did it enter on this session?">
+          <MeicPositionsTable mode={mode} scope={scope} />
+        </Section>
+        <AttemptsTab module="meic" mode={mode} date={day} scope={{ arm: name, symbol, era: resolvedEra }} />
       </div>
       <div id="meic-arm-ahead">
         <SessionsAheadSection module="meic" arm={name} />

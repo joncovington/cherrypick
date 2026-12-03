@@ -148,14 +148,18 @@ export function ArmTileView({ t, spot, to }: { t: ArmTile; spot: number | null; 
   );
 }
 
-/** The board: the whole book large, then a tile per arm; a tile opens the arm's page. */
-export function MeicArmCards({ mode, scope, attemptsScope }: { mode: TradingMode; scope: MeicScope; attemptsScope: AttemptsScope }) {
+/** The arms tab: an old `?arm=` link goes to that arm's page before the board reads anything. */
+export function MeicArmCards(props: { mode: TradingMode; scope: MeicScope; attemptsScope: AttemptsScope }) {
   const [params] = useSearchParams();
+  const target = armParamTarget(params, meicArmHref);
+  return target !== null ? <Navigate to={target} replace /> : <ArmBoard {...props} />;
+}
+
+/** The board: the whole book large, then a tile per arm; a tile opens the arm's page. */
+function ArmBoard({ mode, scope, attemptsScope }: { mode: TradingMode; scope: MeicScope; attemptsScope: AttemptsScope }) {
   const { search } = useLocation();
   const forest = useMeicForest(mode, scope, null);
   const attempts = useAttempts("meic", mode, scope.day, attemptsScope);
-  const target = armParamTarget(params, meicArmHref);
-  if (target !== null) return <Navigate to={target} replace />;
   const live = (forest.data?.arms.length ?? 0) > 0;
   const forestArms = live ? (forest.data?.arms ?? []) : (forest.data?.asEntered ?? []);
   const tiles = armTiles(forestArms, attempts.data?.arms ?? []);
@@ -176,29 +180,29 @@ export function MeicArmCards({ mode, scope, attemptsScope }: { mode: TradingMode
   const left = tiles.find((t) => t.otherScale);
   return (
     <div className="study-tiles meic-arm-tiles">
-        <Link to="/meic/forest" className="study-tile study-hero meic-arm-hero">
-          <span className="meic-arm-top">
-            <span className="meic-arm-name">Every arm's book</span>
-            <span className={`meic-arm-net ${toneOf(realised)}`}>{money(realised)}</span>
-          </span>
-          <span className="meic-arm-counts">
-            {book.reduce((n, t) => n + t.entered, 0)} condors over {book.length} arm{book.length === 1 ? "" : "s"} · {book.reduce((n, t) => n + t.open, 0)} open ·{" "}
-            {book.reduce((n, t) => n + t.stopped, 0)} stopped · realised{left ? `, ${left.arm} left out (another scale)` : ""} · payoff at {live ? "expiry" : "expiry, the day's book as entered"}
-          </span>
-          <Payoff lines={book.map((t) => ({ arm: t.arm, colour: t.colour, pnl: t.pnl }))} prices={prices} spot={spot} tall />
-          <span className="meic-arm-legend">
-            {book.map((t) => (
-              <span key={t.arm}>
-                <span className="meic-arm-swatch" style={{ background: t.colour }} />
-                {t.arm}
-              </span>
-            ))}
-            <span className="muted">opens the forest</span>
-          </span>
-        </Link>
-        {tiles.map((t) => (
-          <ArmTileView key={t.arm} t={t} spot={spot} to={`${meicArmHref(t.arm)}${search}`} />
-        ))}
+      <Link to="/meic/forest" className="study-tile study-hero meic-arm-hero">
+        <span className="meic-arm-top">
+          <span className="meic-arm-name">Every arm's book</span>
+          <span className={`meic-arm-net ${toneOf(realised)}`}>{money(realised)}</span>
+        </span>
+        <span className="meic-arm-counts">
+          {book.reduce((n, t) => n + t.entered, 0)} condors over {book.length} arm{book.length === 1 ? "" : "s"} · {book.reduce((n, t) => n + t.open, 0)} open ·{" "}
+          {book.reduce((n, t) => n + t.stopped, 0)} stopped · realised{left ? `, ${left.arm} left out (another scale)` : ""} · payoff at {live ? "expiry" : "expiry, the day's book as entered"}
+        </span>
+        <Payoff lines={book.map((t) => ({ arm: t.arm, colour: t.colour, pnl: t.pnl }))} prices={prices} spot={spot} tall />
+        <span className="meic-arm-legend">
+          {book.map((t) => (
+            <span key={t.arm}>
+              <span className="meic-arm-swatch" style={{ background: t.colour }} />
+              {t.arm}
+            </span>
+          ))}
+          <span className="muted">opens the forest</span>
+        </span>
+      </Link>
+      {tiles.map((t) => (
+        <ArmTileView key={t.arm} t={t} spot={spot} to={`${meicArmHref(t.arm)}${search}`} />
+      ))}
     </div>
   );
 }
