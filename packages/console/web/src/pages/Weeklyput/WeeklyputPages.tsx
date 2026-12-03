@@ -324,11 +324,16 @@ export function WeeklyputCycles({ cycles, status }: { cycles: WeeklyputCycles | 
 export function WeeklyputArms() {
   const { data, dataUpdatedAt } = useModulePerformance("weeklyput", "current", "paper");
   const groups = data?.groups ?? [];
-  if (groups.length === 0) return null;
+  // The way into each arm's page: never silently absent, so a read that has not answered says so.
+  const empty = data === undefined ? "reading the arms…" : data.ok ? "no closed trades in this window yet" : `the arms could not be read: ${data.error ?? "unknown error"}`;
   return (
     <Section concept="stand" tag="the arms" question="How has each arm done, and where does it stand?">
       <Card title={`arms · ${String(groups.length)}`} collapseKey="performance-weeklyput-arms" updatedAt={dataUpdatedAt} help={LIST_HELP}>
-        <ArmList rows={groups.map(armRow)} worstHead="worst session" href={(arm) => armHref("weeklyput", arm)} />
+        {groups.length === 0 ? (
+          <p className="muted">{empty}</p>
+        ) : (
+          <ArmList rows={groups.map(armRow)} worstHead="worst session" href={(arm) => armHref("weeklyput", arm)} />
+        )}
       </Card>
     </Section>
   );
