@@ -1,7 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import type { ArmStanding } from "@console/shared";
+import type { ArmStanding, PerformanceModuleId, TradingMode } from "@console/shared";
 import { fmtMoney } from "../../lib/format";
+import { useModulePerformance } from "../../lib/api";
+
+/** Each arm's standing in `module`, by tag. A standing does not depend on the window (it is the
+ *  module's registry and config), so this reads every era: an arm with no trade in the current one,
+ *  shown under an older era, still has its standing. */
+export function useArmStandings(module: PerformanceModuleId, mode: TradingMode = "paper"): Map<string, ArmStanding | undefined> {
+  return new Map((useModulePerformance(module, "ALL", mode).data?.groups ?? []).map((g) => [g.tag, g.standing]));
+}
 
 /** One arm's row: where it stands and what says how it went. Every figure is the server's. */
 export interface ArmListRow {
@@ -38,6 +46,12 @@ export function openingArm(rows: ReadonlyArray<{ tag: string; standing?: ArmStan
 
 const tone = (v: number | null) => (v === null ? "" : v >= 0 ? "pnl-pos" : "pnl-neg");
 const num = (v: number | null) => (v === null ? "—" : String(v));
+
+/** The history fold's button: "▸ Show 1 history arm", "▸ Show 3 history arms", or "▾ Hide history arms". */
+export function historyFoldLabel(open: boolean, count: number): string {
+  if (open) return "▾ Hide history arms";
+  return `▸ Show ${String(count)} history arm${count === 1 ? "" : "s"}`;
+}
 
 /** A tag broken after its last colon, so a long one wraps there rather than mid-word. */
 function TagName({ tag }: { tag: string }) {
@@ -128,7 +142,7 @@ export function ArmList({
               </div>
               {g.kind === "history" && (
                 <button type="button" className="al-fold" aria-expanded={showHistory} onClick={() => setShowHistory((v) => !v)}>
-                  {showHistory ? "▾ Hide history arms" : `▸ Show ${String(g.rows.length)} history arms`}
+                  {historyFoldLabel(showHistory, g.rows.length)}
                 </button>
               )}
               {!folded &&

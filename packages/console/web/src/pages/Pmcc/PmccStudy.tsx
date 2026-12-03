@@ -1,4 +1,5 @@
 import { PerformanceSlide } from "../../components/performance/PerformanceSlide";
+import { armHref } from "../../components/armpage/ModuleArmPage";
 import { MarkedEquitySection } from "../../components/nav/MarkedEquitySection";
 import { CostsView } from "../../components/costs/CostsView";
 import { Section } from "../../components/Section";
@@ -23,7 +24,7 @@ export function PmccPerformance({ era }: { era: string | null }) {
           note="Dollars from zero, net of costs to date: each closed position's net on its close session, each open one valued at the session's close by the tracker (the long at its mark, each short realised or marked, delivered shares at spot). A session where a position cannot be priced carries its last value and is counted."
         />
       </Section>
-      <PerformanceSlide module="pmcc" />
+      <PerformanceSlide module="pmcc" armLink={(arm) => armHref("pmcc", arm)} />
     </div>
   );
 }

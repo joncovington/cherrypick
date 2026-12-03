@@ -1,5 +1,6 @@
 import { ChangesSlide } from "../../components/changes/ChangesSlide";
-import { AnalysisSlide } from "../../components/analysis/AnalysisSlide";
+import { useParams } from "react-router-dom";
+import { ModuleArmPage } from "../../components/armpage/ModuleArmPage";
 import { useWeeklyput, useWeeklyputCycles, useWeeklyputHistory, useWeeklyputStatus, useWeeklyputSummary } from "../../lib/api";
 import { PaperLiveBadge } from "../../components/shell/PaperLiveBadge";
 import { LoopPill } from "../../components/ScopeBar";
@@ -34,6 +35,8 @@ export function WeeklyputLightbox({ slide }: { slide: string }) {
   const costs = useWeeklyputHistory({ arm: null, from: null, to: null });
   const iteration = data?.lastIteration ?? null;
   const loopState = iteration === null ? "no-data" : iteration.ageSeconds < 900 ? "live" : "idle";
+  // `/weeklyput/arm/<name>`: the performance tab is that arm's page.
+  const armPage = useParams()["name"] ?? null;
 
   const slides: Array<SlideDef & { id: WeeklyputSlideId }> = [
     { id: "summary", label: LABEL.summary, render: () => <WeeklyputToday data={data} status={status.data} loading={isLoading} /> },
@@ -41,8 +44,16 @@ export function WeeklyputLightbox({ slide }: { slide: string }) {
     { id: "positions", label: LABEL.positions, render: () => <WeeklyputPositions data={data} /> },
     { id: "history", label: LABEL.history, render: () => <WeeklyputHistory data={data} /> },
     { id: "decisions", label: LABEL.decisions, render: () => <WeeklyputDecisions /> },
-    { id: "performance", label: LABEL.performance, render: () => <WeeklyputPerformance summary={summary.data} cycles={cycles.data} /> },
-    { id: "analysis", label: LABEL.analysis, render: () => <AnalysisSlide module="weeklyput" /> },
+    {
+      id: "performance",
+      label: LABEL.performance,
+      render: () =>
+        armPage !== null ? (
+          <ModuleArmPage module="weeklyput" name={armPage} back={{ to: "/weeklyput/performance", label: "performance" }} />
+        ) : (
+          <WeeklyputPerformance summary={summary.data} cycles={cycles.data} />
+        ),
+    },
     { id: "costs", label: LABEL.costs, render: () => <WeeklyputCosts summary={summary.data} history={costs.data?.rows} /> },
     { id: "changes", label: LABEL.changes, render: () => <ChangesSlide module="weeklyput" /> },
     { id: "guide", label: LABEL.guide, render: () => <WeeklyputHelp status={status.data} /> },

@@ -1,12 +1,20 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import type { GroupsEditMember, GroupsEditView } from "@console/shared";
+import type { GroupsEditMember, GroupsEditView, Underwater } from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { DecisionsCard } from "../../components/DecisionsCard";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
 import { FliesTile } from "../Flies/FliesSession";
-import { builderDraft, useAutomations, useAutomationsBuilder, useAutomationsPerformance, useBuilderSchema, useGroupsEdit } from "../../lib/api";
+import {
+  builderDraft,
+  useAutomations,
+  useAutomationsBuilder,
+  useAutomationsPerformance,
+  useBuilderSchema,
+  useGroupsEdit,
+  useModulePerformance,
+} from "../../lib/api";
 import { fmtMoney } from "../../lib/format";
 import { blockWords } from "../Builder/specWords";
 import { TradeShape } from "../Builder/TradeShape";
@@ -18,6 +26,8 @@ import { ChangesSection } from "../../components/changes/ChangesSlide";
 import { SessionsAheadSection } from "../../components/armpage/SessionsAhead";
 import { ConditionsSection } from "./AutomationConditions";
 import { RetiredSection } from "./RetiredSection";
+import { StandingLine } from "../../components/armpage/ModuleArmPage";
+import { UnderwaterCard } from "../../components/performance/UnderwaterCard";
 
 /**
  * One automation's page (`/automations/automation/<name>`): everything about one automation in one
@@ -131,10 +141,36 @@ const JUMPS = [
   { id: "automation-retired", label: "Retired" },
 ] as const;
 
+const DRAWDOWN_HELP: CardHelpContent = {
+  title: "Drawdown by session",
+  body: (
+    <HelpSection title="Below its highest net">
+      <p>
+        Each session, how far the automation's running net sat below the highest it had reached, over the suite's current measurement
+        era, from the same read as the performance tab. Current is the last session's; max the deepest; typical the median
+        depth of every fall, the open one included; days to a new high the mean over the falls that recovered. The drawdown tile above
+        is the automation's own line, read by trade and over its own window, so the two can differ.
+      </p>
+    </HelpSection>
+  ),
+};
+
+/** The automation's drawdown by session, from its group of the performance read; nothing before it has a session. */
+export function DrawdownCard({ u }: { u: Underwater | undefined }) {
+  if (u === undefined || u.series.length === 0) return null;
+  return (
+    <Card title="drawdown by session" collapseKey="automations-automation-underwater" className="lv-12" help={DRAWDOWN_HELP}>
+      <UnderwaterCard u={u} />
+    </Card>
+  );
+}
+
 export function AutomationRecordPage({ name }: { name: string }) {
   const view = useGroupsEdit();
   const perf = useAutomationsPerformance();
   const book = useAutomations();
+  // Where it stands and its fall below its highs come with the shared performance read (`armStatus.ts`).
+  const reading = useModulePerformance("automations", "current", "paper").data?.groups.find((g) => g.tag === name);
   if (view.isLoading) return <div className="muted">Reading the automation…</div>;
   if (view.error || !view.data) return <div className="error">Could not read the automations{view.error ? `: ${String(view.error)}` : "."}</div>;
   const found = findAutomation(view.data, name);
@@ -160,6 +196,7 @@ export function AutomationRecordPage({ name }: { name: string }) {
         {" / "}
         <b>{name}</b>
       </nav>
+      {reading?.standing !== undefined && <StandingLine s={reading.standing} />}
       <nav className="ar-jump" aria-label="On this page">
         {JUMPS.map((j) => (
           <a key={j.id} href={`#${j.id}`}>
@@ -194,6 +231,7 @@ export function AutomationRecordPage({ name }: { name: string }) {
         <FliesTile title="drawdown" value={line === undefined || line.trades === 0 ? "—" : fmtMoney(-line.drawdown)} tone={line !== undefined && line.drawdown > 0 ? "neg" : "dim"} foot="largest peak-to-trough fall of the running net" />
         <FliesTile title="closed trades" value={String(line?.trades ?? 0)} tone="dim" foot={line === undefined || line.trades === 0 ? "none closed yet" : `${String(line.wins)} with a net above zero`} />
         <FliesTile title="open now" value={String(open)} tone="dim" foot="held to the posted close or to its exit" />
+        <DrawdownCard u={reading?.underwater} />
         <DidCards name={name} line={line} />
         <OpenTable positions={positions} loading={book.isLoading} />
         <ClosedStructures arm={name} />

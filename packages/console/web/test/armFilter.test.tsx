@@ -76,7 +76,7 @@ describe("the arm list as the analysis picker", () => {
     expect(html.indexOf("trading · 1")).toBeLessThan(html.indexOf("retired · 1"));
     expect(html.indexOf("retired · 1")).toBeLessThan(html.indexOf("history · 1"));
     expect(html).toContain("retired 2026-10-15");
-    expect(html).toContain("Show 1 history arms");
+    expect(html).toContain("Show 1 history arm<");
     expect(html).not.toContain("advised:x:");
   });
 

@@ -26,13 +26,13 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 
 | Module | Route | Tabs | Status |
 |---|---|---|---|
-| MEIC | `/meic` | today, arms, forest, attempts, positions, history, sessions, exits, regime cuts, performance, analysis, costs, help | Active; live behind its own gate. |
+| MEIC | `/meic` | today, arms, forest, attempts, positions, history, sessions, exits, regime cuts, performance, costs, changes, help | Active; live behind its own gate. |
 | BWB | `/bwb` | today, positions, history, decisions, arms, entry vol, live vs paper, performance, analysis, help | Retired; ships off. |
 | Earnings | `/earnings` | today, positions, history, decisions, screening, strategies, performance, costs, changes, help | Active; paper only. |
 | Automations | `/automations` | today, builder, groups, positions, history, decisions, entries, vs backtest, performance, analysis, costs, changes, help (13 tabs) | Paper only. The automations are whatever the ledger names; the Builder writes them, and `groups` (every group › one group › one automation, staged in the save bar) switches, budgets and groups them; an automation's own page retires it. |
 | Ladder | `/ladder` | today, open lots, history, arms, decisions, performance, costs, changes, help (9 tabs) | Experimental. Paper by default; the header's Paper/Live selector (`?mode=live`) swaps today, open lots and history for the live path's read, which only reads and ships in dry-run and off. Not a tested edge; the help tab says so. |
 | Experiments | `/experiments` | experiments | The comparison page for the paper-only experiments and the retired modules below. |
-| PMCC | `/pmcc` | today, by arm, positions, tracker, history, decisions, arms, performance, analysis, costs, help | Retired; ships off. |
+| PMCC | `/pmcc` | today, by arm, positions, tracker, history, decisions, arms, performance, costs, help | Retired; ships off. |
 | Calendars | `/calendars` | today, plan, positions, history, decisions, arms, policies, performance, analysis, help | Retired; ships off. |
 | Curve | `/curve` | today, regime, positions, history, decisions, arms, performance, analysis, costs, help | Retired; ships off. |
 | Contango | `/contango` | today, regime, positions, history, decisions, arms, performance, analysis, costs, help | Retired; ships off. |
@@ -641,12 +641,18 @@ the `standing` the performance and analysis reads both carry (`readers/armStatus
 `retired`, automations' from each automation's `retired`, every other module's `enabled: false` with
 no date) and `history` (the registry no longer names it, folded until shown). History outranks retired; an unreadable registry or report makes an arm trading, never hidden.
 Each row gives sessions, trades, net, the deepest fall by session (`underwater.max`) and the worst
-session, all from the reading. On earnings' performance tab (`armLink` given, no arm picked) it stands
-in for the per-arm cards and each row opens the arm's page; earnings has no analysis tab, and
-`/earnings/analysis` reaches performance. On every other module's analysis tab it is the picker: a row
+session, all from the reading. On earnings' and pmcc's performance tabs (`armLink` given, no arm
+picked) it stands in for the per-arm cards and each row opens the arm's page (`/<module>/arm/<name>`,
+framed as performance); neither has an analysis tab, and `/earnings/analysis` and `/pmcc/analysis`
+reach performance. pmcc's list is its current era's arms, the era its performance read is scoped to. On every other module's analysis tab it is the picker: a row
 picks the arm shown below (`?an-arm=`), and the tab opens on the first arm still trading
 (`openingArm`), never a history arm. At 768 the heads shorten and the name wraps after its last
 colon; on a phone the figures sit under the name, with net beside it.
+
+Weeklyput's performance tab lists its arms the same way (`WeeklyputArms`), between its cycle reading
+and its per-cycle tiles, each row opening `/weeklyput/arm/<name>`; while the read has not answered,
+or names no arm, the card says so. It has no analysis tab either, and `/weeklyput/analysis` reaches
+performance.
 
 **An arm's page** (`components/armpage/ModuleArmPage.tsx`) puts the arm's standing under the path
 back (`StandingLine`): its chip and what it means for the arm. Its cumulative card draws the drawdown
@@ -655,6 +661,11 @@ under the running net, on the same dates (`UnderwaterCard`, `core.analysis.under
 and typical (median episode) falls and the mean calendar days from a high to a new one over the falls
 that recovered. The analysis slide's first section on the page is "the run", so it does not repeat
 the reading's "the record".
+An automation's own page (`pages/Automations/AutomationRecord.tsx`) takes the same two pieces from
+the automations module's performance read: `StandingLine` under its path back, and the drawdown
+(`DrawdownCard`, the same `UnderwaterCard`) in "what it did", a full-width card under the tiles. It
+reads the current measurement era by session; the drawdown tile reads the automations line by trade,
+so the two can differ. Neither shows until the performance read has the automation.
 
 **The slides fit the screen:** `.pf-layout` and `.pf-sec` are one `minmax(0, 1fr)` column, so
 a card is never wider than the page at 768 or 390; a wide table scrolls inside its own card.
@@ -1063,7 +1074,9 @@ figures are the module's (`analytics.equity`); the page scales them and computes
 with no bid for an open lot breaks the solid line, never carries a price forward. Paper only: the live
 ledger keeps no marks. The tab's header carries an arm picker (`ScopeSelect`, default all arms, shown
 on this tab only since no other ladder tab takes an arm): a picked arm is drawn alone, wide, on its
-own scale, and the shared slide is narrowed to it through its `arm` prop. Pinned by
+own scale, and the shared slide is narrowed to it through its `arm` prop. With all arms, the shared
+slide lists the arms (`ArmList`, by standing, history folded), each row opening the arm's page
+(`armLink`), in place of a pointer to those pages. Pinned by
 `server/test/ladder-bridge.test.ts` and `web/test/ladderEquity.test.tsx`.
 
 **The ladder's Live mode** (the header's Paper/Live selector, `?mode=live`, as on MEIC, BWB and flies; paper

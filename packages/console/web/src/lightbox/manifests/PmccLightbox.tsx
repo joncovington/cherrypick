@@ -1,6 +1,7 @@
-import { AnalysisSlide } from "../../components/analysis/AnalysisSlide";
 import { PmccArmBoard } from "../../pages/Pmcc/PmccArmBoard";
 import { useState } from "react";
+import { useParams } from "react-router-dom";
+import { ModuleArmPage } from "../../components/armpage/ModuleArmPage";
 import { usePmcc } from "../../lib/api";
 import { PaperLiveBadge } from "../../components/shell/PaperLiveBadge";
 import { DataCard, fmtPct } from "../../components/DataTable";
@@ -31,6 +32,8 @@ const PMCC_LABEL = Object.fromEntries(PMCC_SLIDES.map((s) => [s.id, s.label])) a
 export function PmccLightbox({ slide }: { slide: string }) {
   const [symbol, setSymbol] = useState<string | null>(null);
   const [era, setEra] = useState<string | null>(null);
+  // `/pmcc/arm/<name>`: the performance tab is that arm's page.
+  const armPage = useParams()["name"] ?? null;
   const { data, isLoading, isError, dataUpdatedAt } = usePmcc(era);
   const loopState =
     data?.today.lastIteration == null ? "no-data" : data.today.lastIteration.ageSeconds < 900 ? "live" : "idle";
@@ -133,8 +136,16 @@ export function PmccLightbox({ slide }: { slide: string }) {
       ),
     },
     { id: "board", label: PMCC_LABEL.board, render: () => <PmccArmBoard symbol={symbol} /> },
-    { id: "performance", label: PMCC_LABEL.performance, render: () => <PmccPerformance era={era} /> },
-    { id: "analysis", label: PMCC_LABEL.analysis, render: () => <AnalysisSlide module="pmcc" /> },
+    {
+      id: "performance",
+      label: PMCC_LABEL.performance,
+      render: () =>
+        armPage !== null ? (
+          <ModuleArmPage module="pmcc" name={armPage} back={{ to: "/pmcc/performance", label: "performance" }} />
+        ) : (
+          <PmccPerformance era={era} />
+        ),
+    },
     { id: "costs", label: PMCC_LABEL.costs, render: () => <PmccCosts era={era} /> },
     {
       id: "positions",

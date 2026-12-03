@@ -135,7 +135,7 @@ export function cumulativeHelp(live: boolean, era: EraStamp, arm: string | null,
 
 const HERE = { exits: "exit reasons", breaks: "measurement breaks" } as const;
 
-const LIST_HELP: CardHelpContent = {
+export const LIST_HELP: CardHelpContent = {
   title: "The arms",
   body: (
     <>
@@ -286,7 +286,7 @@ export function PerformanceSlide({
         </Section>
       ) : (
         <>
-          {!armCards && arm === null && (
+          {!armCards && !listing && arm === null && (
             <p className="muted pf-pointer">
               Each arm&apos;s card is on its own page, opened from the arm&apos;s name where the arms are listed.
             </p>

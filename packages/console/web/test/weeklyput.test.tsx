@@ -20,7 +20,7 @@ vi.mock("../src/lib/prefs", () => ({
   getPref: () => undefined,
 }));
 
-const { WeeklyputToday, WeeklyputCycles: CyclesPage, WeeklyputPerformance, WeeklyputCosts, WeeklyputHelp, WeeklyputPositions } = await import(
+const { WeeklyputArms, WeeklyputToday, WeeklyputCycles: CyclesPage, WeeklyputPerformance, WeeklyputCosts, WeeklyputHelp, WeeklyputPositions } = await import(
   "../src/pages/Weeklyput/WeeklyputPages"
 );
 const { cumulativeBp, cycleRows, distanceToStrike, pickCycle, putModel } = await import("../src/pages/Weeklyput/weeklyputModels");
@@ -294,8 +294,28 @@ describe("weeklyput's models", () => {
 });
 
 describe("weeklyput's place in the console", () => {
+  it("lists the arms on performance, each row opening its page, and says so while none are read", () => {
+    const c = new QueryClient();
+    c.setQueryData(["performance", "weeklyput", "current", "paper"], {
+      ok: true,
+      error: null,
+      groups: [
+        { tag: "spread", reading: { sessions: 3, sample: 12, net_pnl: 140, worst_session: null }, sessionNets: [], tradeNets: [], standing: { kind: "trading", since: null } },
+      ],
+    });
+    const listed = renderToString(
+      <QueryClientProvider client={c}>
+        <MemoryRouter>
+          <WeeklyputArms />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(listed).toContain('href="/weeklyput/arm/spread"');
+    expect(html(<WeeklyputArms />)).toContain("reading the arms");
+  });
+
   it("has a tab for each page the spec names", () => {
-    expect(WEEKLYPUT_SLIDES.map((s) => s.id)).toEqual(["summary", "cycles", "positions", "history", "decisions", "performance", "analysis", "costs", "changes", "guide"]);
+    expect(WEEKLYPUT_SLIDES.map((s) => s.id)).toEqual(["summary", "cycles", "positions", "history", "decisions", "performance", "costs", "changes", "guide"]);
   });
 
   it("is hidden when the suite says its module is off, shown when unknown", () => {

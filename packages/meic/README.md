@@ -226,7 +226,7 @@ which port you opened. The MEIC page has a left rail of tabs:
 - **calibration**, **performance** — arm comparison, cumulative net and drawdown, per-period
   statistics and risk-adjusted metrics (scaled to a notional $100k bankroll; filterable by symbol and
   arm)
-- **analysis**, **costs** — the module's analysis view and its cost breakdown
+- **costs** — the module's cost breakdown; each arm's analysis is on its own page, `/meic/arm/<name>`
 - **positions**, **history**, **sessions** — open trades, closed trades in the suite's standard money
   layout, and the per-session roll-up
 - **help** — what each view means

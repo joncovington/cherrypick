@@ -40,15 +40,19 @@ describe("the shared costs tab", () => {
     expect(out).toContain('href="/calendars/arm/path"');
   });
 
-  it("is a tab in earnings and ladder, with performance; weeklyput gains analysis, earnings help", () => {
+  it("is a tab in earnings and ladder, with performance, earnings help", () => {
     const ids = (s: readonly { id: string }[]) => s.map((x) => x.id);
     for (const t of ["performance", "costs", "guide"]) expect(ids(EARNINGS_SLIDES)).toContain(t);
     for (const t of ["performance", "costs"]) expect(ids(LADDER_SLIDES)).toContain(t);
-    expect(ids(WEEKLYPUT_SLIDES)).toContain("analysis");
   });
 
   it("earnings has no analysis tab: each arm's page holds it, and the old address reaches performance", () => {
     expect(EARNINGS_SLIDES.map((x) => x.id as string)).not.toContain("analysis");
     expect(NAV_DECL.earnings.legacy?.["analysis"]).toBe("performance");
+  });
+
+  it("weeklyput has no analysis tab: each arm's page holds it, and the old address reaches performance", () => {
+    expect(WEEKLYPUT_SLIDES.map((x) => x.id as string)).not.toContain("analysis");
+    expect(NAV_DECL.weeklyput.legacy?.["analysis"]).toBe("performance");
   });
 });

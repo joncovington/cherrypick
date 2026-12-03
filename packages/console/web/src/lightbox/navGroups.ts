@@ -117,8 +117,8 @@ export const MEIC_SLIDES = [
   { id: "exits", label: "exits" },
   { id: "regime", label: "regime cuts" },
   // `calibration` folded into `performance` 2026-10-30; the old id lands there (legacy below).
+  // No analysis tab: each arm's page holds its analysis, and the old `analysis` id reaches performance.
   { id: "performance", label: "performance" },
-  { id: "analysis", label: "analysis" },
   { id: "costs", label: "costs" },
   { id: "changes", label: "changes" },
   { id: "guide", label: "help" },
@@ -232,7 +232,8 @@ export type ContangoSlideId = (typeof CONTANGO_SLIDES)[number]["id"];
  * entry session and each name's row for the cycle; `cycles` is the judged unit (one expiry, the
  * equal-weight mean of its names in bp) and `performance` the forward read of those cycles; `costs`
  * keeps fees, settlement and slippage apart. Open and settled puts are separate tables. No regime
- * or analysis tab: the module keeps no daily series.
+ * tab: the module keeps no daily series. `performance` also lists the arms, each row opening the
+ * arm's page (its reading, drawdown and analysis); the old `analysis` id reaches performance.
  */
 export const WEEKLYPUT_SLIDES = [
   { id: "summary", label: "today" },
@@ -241,7 +242,6 @@ export const WEEKLYPUT_SLIDES = [
   { id: "history", label: "history" },
   { id: "decisions", label: "decisions" },
   { id: "performance", label: "performance" },
-  { id: "analysis", label: "analysis" },
   { id: "costs", label: "costs" },
   { id: "changes", label: "changes" },
   { id: "guide", label: "help" },
@@ -319,8 +319,8 @@ export const PMCC_SLIDES = [
   { id: "history", label: "history" },
   { id: "decisions", label: "decisions" },
   { id: "arms", label: "arms" },
+  // Lists the arms, each opening its page (`/pmcc/arm/<name>`), which holds its analysis: no analysis tab.
   { id: "performance", label: "performance" },
-  { id: "analysis", label: "analysis" },
   { id: "costs", label: "costs" },
   { id: "guide", label: "help" },
 ] as const satisfies readonly NavSlide[];
@@ -528,10 +528,10 @@ export const NAV_DECL: Record<ModuleId, ModuleNavDecl> = {
       { label: "today", ids: ["summary", "arms", "forest", "attempts"] },
       { label: "tables", ids: ["positions", "history", "sessions"] },
       { label: "evidence", ids: ["exits", "regime"] },
-      { label: "study", ids: ["performance", "analysis", "costs", "changes"] },
+      { label: "study", ids: ["performance", "costs", "changes"] },
       { label: "help", ids: ["guide"] },
     ],
-    legacy: { session: "summary", now: "summary", trades: "history", calibration: "performance" },
+    legacy: { session: "summary", now: "summary", trades: "history", calibration: "performance", analysis: "performance" },
   },
   bwb: {
     slides: BWB_SLIDES,
@@ -596,10 +596,10 @@ export const NAV_DECL: Record<ModuleId, ModuleNavDecl> = {
       { label: "today", ids: ["summary"] },
       { label: "tables", ids: ["cycles", "positions", "history"] },
       { label: "evidence", ids: ["decisions"] },
-      { label: "study", ids: ["performance", "analysis", "costs", "changes"] },
+      { label: "study", ids: ["performance", "costs", "changes"] },
       { label: "help", ids: ["guide"] },
     ],
-    legacy: { session: "summary" },
+    legacy: { session: "summary", analysis: "performance" },
   },
   ladder: {
     slides: LADDER_SLIDES,
@@ -645,10 +645,10 @@ export const NAV_DECL: Record<ModuleId, ModuleNavDecl> = {
       { label: "today", ids: ["summary", "board"] },
       { label: "tables", ids: ["positions", "tracker", "history"] },
       { label: "evidence", ids: ["decisions", "arms"] },
-      { label: "study", ids: ["performance", "analysis", "costs"] },
+      { label: "study", ids: ["performance", "costs"] },
       { label: "help", ids: ["guide"] },
     ],
-    legacy: { session: "summary", now: "summary" },
+    legacy: { session: "summary", now: "summary", analysis: "performance" },
   },
   gex: { slides: GEX_SLIDES, legacy: { volume: "skew", history: "gex" } },
   gexpanel: { slides: GEX_PANEL_SLIDES },

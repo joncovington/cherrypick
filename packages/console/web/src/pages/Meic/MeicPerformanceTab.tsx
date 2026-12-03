@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ChangeRow, TradingMode } from "@console/shared";
 import { READING_CHIP, gapWords, readingWords } from "../../components/changes/ChangesSlide";
 import { useModuleChanges, getJson } from "../../lib/api";
+import { historyFoldLabel, standingLabel, useArmStandings } from "../../components/performance/ArmList";
 import { meicArmHref } from "./MeicArmPage";
 import { Card, PnlCell, SortTh, fmtMoney, fmtNum, fmtPct, sortRows, useSort } from "../../components/DataTable";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
@@ -91,6 +92,12 @@ const ARMS_HELP: CardHelpContent = {
         <p>
           Every arm, ranked by net: the variance test&apos;s payoff. A header click re-ranks, and a third click returns to the server&apos;s order.
           Max DD sorts by the drawdown&apos;s size, deepest first. An arm&apos;s name opens it.
+        </p>
+      </HelpSection>
+      <HelpSection title="Where each arm stands">
+        <p>
+          A retired arm (configured, opens nothing new) is marked and faded, its record kept. A history arm, one the config no longer
+          names, is folded under the table until shown: kept as a record, never pooled with any arm.
         </p>
       </HelpSection>
       <HelpSection title="Against control">
@@ -273,6 +280,16 @@ export function MeicPerformanceTab({
   const armSort = useSort();
   const changes = useModuleChanges("meic");
   const vsByArm = vsControlByArm(changes.data?.rows);
+  // Where each arm stands, from the suite's performance read (the module's registry and config).
+  const standings = useArmStandings("meic", mode);
+  // A picked arm always shows, history or not: the header's pick narrows the table to it.
+  const [showHistory, setShowHistory] = useState(false);
+  // Each arm's standing word (null while trading), read once per arm.
+  const label = new Map((data?.arms ?? []).map((p) => [p.arm, standingLabel(standings.get(p.arm))]));
+  const isHistory = (arm: string) => standings.get(arm)?.kind === "history";
+  const historyCount = (data?.arms ?? []).filter((p) => isHistory(p.arm)).length;
+  // Folded only beside other arms: a picked arm, or a table of nothing but history, shows in full.
+  const fold = profile === null && historyCount > 0 && historyCount < (data?.arms.length ?? 0);
   const risk = data?.risk;
   const equity = data?.equity ?? [];
   const periods = data?.periods ?? [];
@@ -331,10 +348,13 @@ export function MeicPerformanceTab({
                     </td>
                   </tr>
                 ) : (
-                  sortRows(data?.arms ?? [], armSort, ARM_SORTS).map((p) => (
-                    <tr key={p.arm}>
+                  sortRows(data?.arms ?? [], armSort, ARM_SORTS)
+                    .filter((p) => showHistory || !fold || !isHistory(p.arm))
+                    .map((p) => (
+                    <tr key={p.arm} className={label.get(p.arm) ? "mp-faint" : undefined}>
                       <td>
                         <Link to={meicArmHref(p.arm)}>{p.arm}</Link>
+                        {label.get(p.arm) && <span className="al-st">{label.get(p.arm)}</span>}
                       </td>
                       <td>{p.trades}</td>
                       <td className="muted">{p.sessions}</td>
@@ -356,6 +376,11 @@ export function MeicPerformanceTab({
               </tbody>
             </table>
           </div>
+          {fold && (
+            <button type="button" className="al-fold" aria-expanded={showHistory} onClick={() => setShowHistory((v) => !v)}>
+              {historyFoldLabel(showHistory, historyCount)}
+            </button>
+          )}
         </Card>
       </Section>
 
