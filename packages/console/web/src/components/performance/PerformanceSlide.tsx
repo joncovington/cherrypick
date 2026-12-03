@@ -1,7 +1,6 @@
-import { Link } from "react-router-dom";
 import { Card, SortTh, sortRows, useSort } from "../DataTable";
 import { fmtMoney, fmtPct } from "../../lib/format";
-import type { ExitReasonRow, TradingMode } from "@console/shared";
+import type { ExitReasonRow, ModulePerformanceGroup, TradingMode } from "@console/shared";
 import { useModulePerformance, type PerformanceModuleId } from "../../lib/api";
 import { matchesArm } from "../../lib/armTag";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../CardHelp";
@@ -12,6 +11,8 @@ import { MetricTiles } from "./MetricTiles";
 import { ExcursionsCard } from "./ExcursionsCard";
 import { CumulativeCard } from "./CumulativeCard";
 import { TradeNetHistogram } from "./TradeNetHistogram";
+import { ArmList, type ArmListRow } from "./ArmList";
+import { UnderwaterCard } from "./UnderwaterCard";
 import { MaeNetCard, RegimeCard, RollingCard, TailCard } from "./PerformanceViews";
 import { GuideLink } from "../GuideLink";
 
@@ -134,6 +135,42 @@ export function cumulativeHelp(live: boolean, era: EraStamp, arm: string | null,
 
 const HERE = { exits: "exit reasons", breaks: "measurement breaks" } as const;
 
+const LIST_HELP: CardHelpContent = {
+  title: "The arms",
+  body: (
+    <>
+      <HelpSection title="Where each arm stands">
+        <p>
+          Trading arms enter on today&apos;s rule. Retired arms are still configured and open nothing new; their record stays. History arms
+          are no longer in the config: kept as a record, never pooled with any arm, and folded until you show them.
+        </p>
+      </HelpSection>
+      <HelpSection title="The columns">
+        <p>
+          Sessions traded, closed trades, net after fees, the deepest fall below a previous high (by session) and the worst session. A row
+          opens the arm&apos;s page, which holds everything else about it.
+        </p>
+      </HelpSection>
+    </>
+  ),
+};
+
+/** One arm's list row, from its reading: every figure is core's. */
+export function armRow(g: ModulePerformanceGroup): ArmListRow {
+  const n = (k: string) => (typeof g.reading[k] === "number" ? (g.reading[k] as number) : null);
+  // `worst_session` is {session, net}, or null before any session.
+  const worst = g.reading["worst_session"] as { net?: unknown } | null | undefined;
+  return {
+    tag: g.tag,
+    standing: g.standing,
+    sessions: n("sessions"),
+    trades: n("sample"),
+    net: n("net_pnl"),
+    fall: g.underwater?.max ?? null,
+    worst: typeof worst?.net === "number" ? worst.net : null,
+  };
+}
+
 /**
  * The suite-wide performance slide: one calibration reading per arm, via
  * `GET /api/performance/:module` (`server/src/readers/performance.ts`). Generic over every module
@@ -166,7 +203,8 @@ export function PerformanceSlide({
   /** The arm a narrowed slide draws beside the picked one: what it is read against (calendars' Friday
    *  arms against `friday:control`); null draws none (the picked arm is a control). */
   reference?: string | null;
-  /** Where an arm's card leads, for a module whose arms have pages and no arms table to open them from. */
+  /** Each arm's page, for a module whose arms have pages and no arms table to open them from: with no
+   *  arm picked, the slide lists the arms (`ArmList`), each row leading here, in place of a card each. */
   armLink?: (arm: string) => string;
   /** The page's arm picker (flies, MEIC): narrows the arm cards and exit reasons to that arm.
    *  The cumulative chart keeps `control` beside it as the reference. null is every arm. */
@@ -205,6 +243,8 @@ export function PerformanceSlide({
   const shown = data.groups.filter((g) => matchesArm(g.tag, arm));
   // The shape cards each read one arm: shown only when exactly one is picked.
   const only = shown.length === 1 ? shown[0] : undefined;
+  // A module whose arms have pages lists them, each row opening its page, in place of a card each.
+  const listing = armLink !== undefined && arm === null;
   const control = arm !== null && reference !== null && arm !== reference ? groupByTag.get(reference) : undefined;
   const charted = control !== undefined ? [...shown, control] : shown;
 
@@ -251,7 +291,14 @@ export function PerformanceSlide({
               Each arm&apos;s card is on its own page, opened from the arm&apos;s name where the arms are listed.
             </p>
           )}
-          {armCards && (
+          {listing && (
+            <Section concept="stand" tag="the arms" question={recordQuestion(null)}>
+              <Card title={`arms · ${String(shown.length)}`} collapseKey={`performance-${module}-arms`} updatedAt={dataUpdatedAt} help={LIST_HELP}>
+                <ArmList rows={shown.map(armRow)} worstHead="worst session" href={armLink} />
+              </Card>
+            </Section>
+          )}
+          {armCards && !listing && (
           <Section concept="stand" tag="the record" question={recordQuestion(arm)}>
             {shown.map((g) => (
               <Card
@@ -261,11 +308,6 @@ export function PerformanceSlide({
                 updatedAt={dataUpdatedAt}
                 help={armHelp()}
               >
-                {armLink && arm === null && (
-                  <Link className="pf-armlink" to={armLink(g.tag)}>
-                    its page ›
-                  </Link>
-                )}
                 <MetricTiles reading={g.reading} peakRisk={g.peakRisk} />
                 <TradeNetHistogram nets={g.tradeNets} />
               </Card>
@@ -290,7 +332,7 @@ export function PerformanceSlide({
               </Card>
             </Section>
           ) : (
-            <p className="muted pf-pointer">Pick an arm for its rolling, regime and tail cards: each reads one arm&apos;s sessions.</p>
+            !listing && <p className="muted pf-pointer">Pick an arm for its rolling, regime and tail cards: each reads one arm&apos;s sessions.</p>
           )}
 
           <Section concept="hist" tag="over time" question="How did it get here?">
@@ -303,6 +345,7 @@ export function PerformanceSlide({
               flag={data.mode === "live" ? "live ledger" : data.era.note !== null ? "evidence window" : undefined}
             >
               <CumulativeCard groups={charted} breaks={data.breaks} />
+              {only?.underwater !== undefined && only.underwater.series.length > 0 && <UnderwaterCard u={only.underwater} />}
               {tabs.length > 0 && (
                 <div className="pf-mores">
                   {tabs.map((x) => (

@@ -73,6 +73,12 @@ def test_session_nets_are_date_paired_and_match_session_nets_dated(meic_db):
     assert [list(p) for p in session_nets_dated(records)] == control["session_nets"]
 
 
+def test_each_group_carries_its_underwater_path_from_its_session_nets(meic_db):
+    control = cli.cmd_read(_args(db=meic_db, schema="meic_ic"))["groups"]["control"]
+    assert control["underwater"]["series"] == [["2026-08-20", 0.0], ["2026-08-21", -65.0]]
+    assert control["underwater"]["current"] == -65.0
+
+
 def test_start_end_bounds_are_pushed_into_the_reader(meic_db):
     out = cli.cmd_read(_args(db=meic_db, schema="meic_ic", start="2026-08-21", end="2026-08-21"))
     assert out["n_records"] == 1

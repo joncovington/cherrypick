@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import math
 import random
+import statistics
 from collections.abc import Mapping, Sequence
 from datetime import date
 
@@ -172,6 +173,40 @@ def _episode_summary(episodes: list[dict]) -> dict:
         "open": next((e for e in episodes if e["open"]), None),
         "deepest": sorted(episodes, key=lambda e: e["depth"], reverse=True)[:EPISODES_LISTED],
         "longest_closed": max(closed, key=length) if closed else None,
+    }
+
+
+def underwater(dated: Sequence[tuple[str, float]]) -> dict:
+    """How far below its highest net so far an arm sat after each session, and the four figures a
+    reader asks of that path, for a drawdown chart drawn under the cumulative one.
+
+    `series` is [session, depth] per session, depth zero or below (the equity path's fall from its
+    running high, which starts at zero before the first session, as in `drawdown_episodes`).
+    `current` is the last session's depth and `max` the lowest. `typical` is the median of every
+    episode's depth, the open one included, as a loss (zero or below). `recovery_days` is the mean
+    calendar days from an episode's high (the first session traded, for one that starts there) to
+    the session that regained it, over the closed episodes only: an open episode has no recovery yet,
+    and counting its time so far would report a live fall as a survived one. None with no closed
+    episode; `closed` says how many it averages."""
+    series: list[list] = []
+    equity = peak = 0.0
+    for session, net in dated:
+        equity = round(equity + net, 2)
+        peak = max(peak, equity)
+        series.append([session, round(equity - peak, 2)])
+    episodes = drawdown_episodes(dated)
+    closed = [e for e in episodes if not e["open"]]
+    first = dated[0][0] if dated else None
+    days = [d for e in closed if (d := _days(e["peak_session"] or first, e["recovered_session"])) is not None]
+    median = statistics.median(e["depth"] for e in episodes) if episodes else 0.0
+    return {
+        "series": series,
+        "current": series[-1][1] if series else 0.0,
+        "max": min((d for _, d in series), default=0.0),
+        "typical": round(-median, 2) if median else 0.0,
+        "recovery_days": round(sum(days) / len(days), 1) if days else None,
+        "episodes": len(episodes),
+        "closed": len(closed),
     }
 
 

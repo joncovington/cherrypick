@@ -10,6 +10,7 @@ import type { ConsoleConfig } from "../config.js";
 import { suiteEra } from "./db.js";
 import { LIVE_LEDGER, MODULE_ERA, MODULE_SCHEMA, moduleLedgerPath } from "./performance.js";
 import { readAnalysisAsync } from "../services/analysisBridge.js";
+import { retiredSince, standingsFor } from "./armStatus.js";
 
 /**
  * One module's strategy analysis, per arm, via `services/analysisBridge.ts`
@@ -36,11 +37,13 @@ export async function readModuleAnalysis(
     const error = `${module} has no live ledger — its analysis is paper only`;
     return { ok: false, module, mode, schema, era: eraOut, nRecords: 0, allocations: none, groups: [], error };
   }
+  const retired = retiredSince(config, module);
   const res = await readAnalysisAsync(dbPath, schema, start, null, moduleEra, module);
   if (!res.ok || res.analysis === null) {
     return { ok: false, module, mode, schema, era: eraOut, nRecords: 0, allocations: none, groups: [], error: res.error };
   }
-  const groups = Object.entries(res.analysis.groups).map(([tag, analysis]) => ({ tag, analysis }));
+  const standings = await standingsFor(config, module, Object.keys(res.analysis.groups), retired);
+  const groups = Object.entries(res.analysis.groups).map(([tag, analysis]) => ({ tag, analysis, standing: standings.get(tag)! }));
   return {
     ok: true,
     module,

@@ -4,6 +4,7 @@
 // Field names inside `reading` stay snake_case, matching `core.metrics`' own `calibration_reading`
 // JSON verbatim, rather than a ~20-key hand mapping to camelCase.
 
+import type { ArmStanding } from "./armStatus.js";
 import type { MeasurementBreak } from "./modules.js";
 import type { TradingMode } from "./status.js";
 
@@ -55,6 +56,24 @@ export interface ModulePerformanceGroup {
   rolling?: RollingEra[];
   tail?: CvarTail | null;
   byRegime?: Record<string, RegimeNet>;
+  /** The fall from the highest net so far, per session (`core.analysis.underwater`). Absent from an
+   *  older core. */
+  underwater?: Underwater;
+  /** Where the arm stands: trading, retired or history (`readers/armStatus.ts`). */
+  standing?: ArmStanding;
+}
+
+/** `core.analysis.underwater`: each session's depth below the running high (zero or below), the last
+ *  and lowest of them, the median episode's depth, and the mean calendar days from a high to the
+ *  session that regained it over the `closed` episodes (null with none closed). */
+export interface Underwater {
+  series: Array<[string, number]>;
+  current: number;
+  max: number;
+  typical: number;
+  recovery_days: number | null;
+  episodes: number;
+  closed: number;
 }
 
 /** One era of the rolling window (`core.metrics.rolling_eras`): a point [session, mean, sharpe] from

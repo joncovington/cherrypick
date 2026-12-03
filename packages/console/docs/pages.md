@@ -28,7 +28,7 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 |---|---|---|---|
 | MEIC | `/meic` | today, arms, forest, attempts, positions, history, sessions, exits, regime cuts, performance, analysis, costs, help | Active; live behind its own gate. |
 | BWB | `/bwb` | today, positions, history, decisions, arms, entry vol, live vs paper, performance, analysis, help | Retired; ships off. |
-| Earnings | `/earnings` | today, positions, history, decisions, screening, strategies, performance, analysis, costs, changes, help | Active; paper only. |
+| Earnings | `/earnings` | today, positions, history, decisions, screening, strategies, performance, costs, changes, help | Active; paper only. |
 | Automations | `/automations` | today, builder, groups, positions, history, decisions, entries, vs backtest, performance, analysis, costs, changes, help (13 tabs) | Paper only. The automations are whatever the ledger names; the Builder writes them, and `groups` (every group › one group › one automation, staged in the save bar) switches, budgets and groups them; an automation's own page retires it. |
 | Ladder | `/ladder` | today, open lots, history, arms, decisions, performance, costs, changes, help (9 tabs) | Experimental. Paper by default; the header's Paper/Live selector (`?mode=live`) swaps today, open lots and history for the live path's read, which only reads and ships in dry-run and off. Not a tested edge; the help tab says so. |
 | Experiments | `/experiments` | experiments | The comparison page for the paper-only experiments and the retired modules below. |
@@ -635,10 +635,34 @@ chosen arm per module held together, plus any backtest arms, a bridge.
 - **Labelling:** every figure shows its periods. Thin rows are dimmed and carry no tone, and
   equal-risk scale factors are shown per arm.
 
+**The arm list** (`components/performance/ArmList.tsx`). Every arm under where it stands, from
+the `standing` the performance and analysis reads both carry (`readers/armStatus.ts::standingsFor`):
+`trading`, `retired` (still configured, opens nothing new; earnings' date from its strategy report's
+`retired`, automations' from each automation's `retired`, every other module's `enabled: false` with
+no date) and `history` (the registry no longer names it, folded until shown). History outranks retired; an unreadable registry or report makes an arm trading, never hidden.
+Each row gives sessions, trades, net, the deepest fall by session (`underwater.max`) and the worst
+session, all from the reading. On earnings' performance tab (`armLink` given, no arm picked) it stands
+in for the per-arm cards and each row opens the arm's page; earnings has no analysis tab, and
+`/earnings/analysis` reaches performance. On every other module's analysis tab it is the picker: a row
+picks the arm shown below (`?an-arm=`), and the tab opens on the first arm still trading
+(`openingArm`), never a history arm. At 768 the heads shorten and the name wraps after its last
+colon; on a phone the figures sit under the name, with net beside it.
+
+**An arm's page** (`components/armpage/ModuleArmPage.tsx`) puts the arm's standing under the path
+back (`StandingLine`): its chip and what it means for the arm. Its cumulative card draws the drawdown
+under the running net, on the same dates (`UnderwaterCard`, `core.analysis.underwater` through
+`core.metrics read`): the fall below the highest net so far per session, with the current, deepest
+and typical (median episode) falls and the mean calendar days from a high to a new one over the falls
+that recovered. The analysis slide's first section on the page is "the run", so it does not repeat
+the reading's "the record".
+
+**The slides fit the screen:** `.pf-layout` and `.pf-sec` are one `minmax(0, 1fr)` column, so
+a card is never wider than the page at 768 or 390; a wide table scrolls inside its own card.
+
 **The performance slide's shape cards** (`components/performance/PerformanceViews.tsx`, from
 `GET /api/performance/:module`). Every figure comes from `core.metrics read`; the cards only draw it.
 They show on an arm's page, or on a module's performance tab once one arm is picked. With none
-picked, the tab says to pick one.
+picked, the tab says to pick one, except where it lists the arms (earnings): each row opens a page.
 - **Rolling · 20 sessions:** mean net per session and Sharpe per session over the last 20 sessions.
   The window restarts at each era start, so the chart has one line per era. An era under 20 sessions
   draws no line and says how far it has got ("18 of 20 sessions"). Caveat breaks

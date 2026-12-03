@@ -6,6 +6,7 @@
 
 import type { PerformanceModuleId } from "./performance.js";
 import type { TradingMode } from "./status.js";
+import type { ArmStanding } from "./armStatus.js";
 
 /** The `core.analysis.VERSION` this console renders. Any other is refused, never half-drawn.
  *  2 (2026-10-17): each arm is read over its own era where the module's breaks name arms. */
@@ -192,6 +193,8 @@ export interface ArmAnalysis {
 export interface ModuleAnalysisGroup {
   tag: string;
   analysis: ArmAnalysis;
+  /** Where the arm stands (`readers/armStatus.ts` `standingsFor`), as on the performance read. */
+  standing?: ArmStanding;
 }
 
 export interface ModuleAnalysisResult {

@@ -18,6 +18,7 @@ import { readMeasurementBreaks } from "./integrity.js";
 import { readExcursions } from "../services/excursionsBridge.js";
 import { onPeakRiskOver, peakRiskSessions } from "./fliesPeakRisk.js";
 import { CURRENT_ERA as PMCC_CURRENT_ERA } from "./pmcc.js";
+import { retiredSince, standingsFor } from "./armStatus.js";
 
 /**
  * A module whose ledger stamps its own era on every row, and the era it counts as evidence. The
@@ -143,6 +144,7 @@ export async function readModulePerformance(
   // excursion's net is joined in core on the position id (#996); it needs only the excursions, so it
   // runs beside the metrics read rather than after it.
   const excursionsRead = readExcursions(module, dbPath, start, moduleEra);
+  const retired = retiredSince(config, module);
   const [excursions, res, maeNet] = await Promise.all([
     excursionsRead,
     readModuleMetricsAsync(dbPath, schema, start, null, moduleEra, Date.now(), true),
@@ -174,6 +176,7 @@ export async function readModulePerformance(
       error: res.error,
     };
   }
+  const standings = await standingsFor(config, module, Object.keys(res.metrics.groups), retired);
   const plain: ModulePerformanceGroup[] = Object.entries(res.metrics.groups).map(([tag, g]: [string, ModuleMetricsGroup]) => ({
     tag,
     reading: g.reading,
@@ -183,6 +186,8 @@ export async function readModulePerformance(
     ...(g.rolling ? { rolling: g.rolling } : {}),
     ...(g.tail !== undefined ? { tail: g.tail } : {}),
     ...(g.by_regime ? { byRegime: g.by_regime } : {}),
+    ...(g.underwater ? { underwater: g.underwater } : {}),
+    standing: standings.get(tag)!,
   }));
   // Flies has no per-trade capital, so `return_on_capital` is always empty for it; return on peak
   // risk stands in, per group, over the same window the reading covers.

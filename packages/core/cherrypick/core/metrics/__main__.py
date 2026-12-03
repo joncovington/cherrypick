@@ -19,6 +19,7 @@ Output: {"ok": true, "schema": ..., "n_records": N,
          "groups": {tag: {"reading": <calibration_reading>,
                            "session_nets": [[session, net], ...],
                            "trade_nets": [net, ...],
+                           "rolling", "tail", "underwater" (`core.analysis.underwater`),
                            "money": {trades, unrecorded, gross, fees, settlement, slippage, net,
                                      slippage_inside_fill}}}}
 where `tag` is the record's arm.
@@ -108,7 +109,7 @@ def cmd_read(args) -> dict:
     if refusal is not None:
         return refusal
     era = getattr(args, "era", None)
-    from cherrypick.core.analysis import windows
+    from cherrypick.core.analysis import underwater, windows
 
     breaks, break_schema = _breaks(args.db)
     as_of = max((r.get("session") or "" for r in records), default=None) or None
@@ -132,6 +133,8 @@ def cmd_read(args) -> dict:
             # by the market's trend, each computed here so the page only draws them.
             "rolling": rolling_eras(dated, starts),
             "tail": cvar_tail([v for _, v in dated]),
+            # The fall from the highest net so far, per session, for the chart under the cumulative one.
+            "underwater": underwater(dated),
             **({"by_regime": net_by_label(dated, regime["labels"])} if regime is not None else {}),
             # An unrecorded net (n/r) is no trade's result; the reading's `unscored` counts it.
             "trade_nets": [round(r["net_pnl"], 2) for r in group if r.get("net_pnl") is not None],

@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import type { GroupMoney } from "@console/shared";
 import { CostsBody } from "../src/components/costs/SharedCosts";
-import { EARNINGS_SLIDES, LADDER_SLIDES, WEEKLYPUT_SLIDES } from "../src/lightbox/navGroups";
+import { EARNINGS_SLIDES, LADDER_SLIDES, NAV_DECL, WEEKLYPUT_SLIDES } from "../src/lightbox/navGroups";
 
 const html = (el: React.ReactElement) =>
   renderToString(<MemoryRouter>{el}</MemoryRouter>)
@@ -40,10 +40,15 @@ describe("the shared costs tab", () => {
     expect(out).toContain('href="/calendars/arm/path"');
   });
 
-  it("is a tab in earnings and ladder, with performance; weeklyput and earnings gain analysis, earnings help", () => {
+  it("is a tab in earnings and ladder, with performance; weeklyput gains analysis, earnings help", () => {
     const ids = (s: readonly { id: string }[]) => s.map((x) => x.id);
-    for (const t of ["performance", "analysis", "costs", "guide"]) expect(ids(EARNINGS_SLIDES)).toContain(t);
+    for (const t of ["performance", "costs", "guide"]) expect(ids(EARNINGS_SLIDES)).toContain(t);
     for (const t of ["performance", "costs"]) expect(ids(LADDER_SLIDES)).toContain(t);
     expect(ids(WEEKLYPUT_SLIDES)).toContain("analysis");
+  });
+
+  it("earnings has no analysis tab: each arm's page holds it, and the old address reaches performance", () => {
+    expect(EARNINGS_SLIDES.map((x) => x.id as string)).not.toContain("analysis");
+    expect(NAV_DECL.earnings.legacy?.["analysis"]).toBe("performance");
   });
 });
