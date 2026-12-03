@@ -10983,8 +10983,9 @@ less on the call side.
   protection is priced steeply against upside, so per point of room the put side collects more
   premium than it pays out intraday. A condor built then collects it from further away.
 - **The arm, `sampler`:** MEIC's own engine over the 60 s vendor store, with `pm-200`'s strikes,
-  credit floor, call-delta ceilings and 2x per-side stop. It enters one condor at every ten-minute
-  tick from 10:00 to 14:30 that those gates allow, with no overlap or buying-power cap. It samples
+  credit floor, call-delta ceilings and 2x per-side stop. Between 10:00 and 14:30 it enters a
+  condor whenever those gates allow and at least ten minutes have passed since its last entry (a
+  refused tick waits for the next), with no overlap or buying-power cap. It samples
   entries: no one would trade it as a rule. It records the offset itself, so MEIC gains no code.
 - **The observation:** one session-hour cell holding at least one `below` and one `at` entry. Its
   value is the cell's mean net per trade of `below` less that of `at`. A session's cells are averaged
@@ -10993,15 +10994,23 @@ less on the call side.
   - the mean of the session values has t at least 2.0;
   - it is positive in each time-half of the design window;
   - it is positive among sessions that closed above their open and among sessions that closed below
-    it, each read on its own (rival 1);
-  - it is positive when `below` keeps only entries more than one strike step (2.5 points) past the
-    threshold, compared with the same cells' `at` entries (rival 4);
+    it, each read on its own (rival 1). The open is the session's first spot sample in the store, the
+    close its settlement close there; a session that closed exactly at its open is in neither;
+  - it is positive when `below` keeps only entries whose midpoint sits more than 2.5 points (half a
+    strike step) further below spot than the threshold, compared in points as offset x entry spot,
+    against the same cells' `at` entries (rival 4);
   - it stays positive with fees and slippage at 1.5x;
-  - at least 100 sessions hold a cell, or no verdict.
-- **Windows, one run cut at a declared split:** the run covers 2022-05-16 through the store's last
-  session (`SPX-60s.db`; no fetch), split at 2025-07-01. Design is before the split. The holdout part
-  counts only after a design pass and is judged on the same checks without the halves. `sampler` is
-  a new spec, so the run spends only its own holdout.
+  - at least 100 sessions hold a cell, and at least 30 in each of the three subsets (up-closing,
+    down-closing, beyond the step), or no verdict.
+- **Windows, two runs:** design 2022-05-16 to 2025-06-30, holdout 2025-07-01 to 2026-10-12 (the
+  backtest's declared windows), over `SPX-60s.db`; no fetch. The holdout is replayed only after a
+  design pass, judged on the same checks without the halves, with at least 50 sessions holding a cell
+  and 15 in each subset, or no verdict. A pass needs both.
+- **Two runs, not one cut at a split, said out loud.** The one-run rule (2026-11-14) cannot hold on
+  MEIC's runner: a run reaching the holdout's dates spends them for its spec before any design
+  verdict exists, and the spend guard (`tests/test_holdout_spend_guard.py`) refuses a script that
+  spends without a design pass on record. So the holdout run is its own, queued by hand after a
+  design pass, and spends `sampler`'s holdout alone.
 - **Reported, never judged:**
   - `above` against `at`, and thresholds 0.05% and 0.20% (the neighbours);
   - by VIX tercile at the prior close, by year and by entry hour;
@@ -11027,7 +11036,7 @@ less on the call side.
 - **Minimum detectable effect:** computed from the design run's spread of session values and
   stated beside the verdict, so a no verdict reads "no effect larger than X".
 - **Data and results:** `packages/backtest/scripts/meic_center_offset_item114.py`, queued with
-  `run.py queue-chain` after its smoke. Replayed through `runner.run`, so an interrupted run resumes.
+  `run.py queue-chain` after its smoke; the holdout queued by hand after a design pass. Replayed through `runner.run`, so an interrupted run resumes.
   Licensed: results stay under `~/.cherrypick/data/backtest/results/research/item114/`, and this plan
   records the verdict without figures.
 - **Decides:**
@@ -11045,10 +11054,10 @@ less on the call side.
   "side": "neutral",
   "structure": "iron-condor",
   "window": "0dte",
-  "measure": "per session-hour cell, mean net per trade of entries whose 16-delta condor centre sits more than 0.10% below spot less that of entries centred within 0.10% of spot, in a sampler arm entering every ten minutes 10:00-14:30 on pm-200's strikes, gates and 2x per-side stop; a session's cells averaged into one value",
+  "measure": "per session-hour cell, mean net per trade of entries whose 16-delta condor centre sits more than 0.10% below spot less that of entries centred within 0.10% of spot, in a sampler arm entering 10:00-14:30 whenever its gates allow, at least ten minutes apart on pm-200's strikes, gates and 2x per-side stop; a session's cells averaged into one value",
   "expected": "below-centred entries earn more than at-spot entries of the same session-hour, in up and down sessions alike and beyond strike rounding",
-  "sample": "one run 2022-05-16 through the 60 s vendor store's last session, split at 2025-07-01 (design before, holdout after, read only after a design pass); unseen for this question; the question came from paper's regime cuts (2026-11-03..12-02, leaning the same way 08-21..10-16), not part of either part; MEIC history unvalidated; < 100 sessions holding a cell = no verdict",
-  "rule": "All must hold: mean of session values t >= 2.0; positive in each design half; positive among up-closing and among down-closing sessions apart; positive with below restricted to entries more than one strike step (2.5 points) past the threshold; positive at 1.5x fees and slippage; >= 100 sessions. Holdout: the same checks without the halves. Reported, never judged: above against at, thresholds 0.05% and 0.20%, VIX terciles, years, entry hours, the share within one strike step, the kit's three bars on sampler",
+  "sample": "design 2022-05-16..2025-06-30 over the 60 s vendor store, unseen for this question; holdout 2025-07-01..2026-10-12, a second run only after a design pass (the runner spends a holdout before any verdict, so one run cut at a split cannot hold); the question came from paper's regime cuts (2026-11-03..12-02, leaning the same way 08-21..10-16), not part of either window; MEIC history unvalidated; design < 100 sessions holding a cell or < 30 in a subset = no verdict; holdout < 50 or < 15",
+  "rule": "All must hold: mean of session values t >= 2.0; positive in each design half; positive among up-closing and among down-closing sessions apart (open = first stored spot sample, close = settlement close, unchanged sessions in neither); positive with below restricted to midpoints more than 2.5 points further below spot than the threshold (offset x entry spot); positive at 1.5x fees and slippage; >= 100 sessions holding a cell and >= 30 in each subset. Holdout: the same checks without the halves, >= 50 sessions and >= 15 a subset. Reported, never judged: above against at, thresholds 0.05% and 0.20%, VIX terciles, years, entry hours, the share within one strike step, the kit's three bars on sampler",
   "mechanism": "MEIC picks each short by delta, so a centre below spot means the 16-delta put sits further out than the 16-delta call: downside is priced steeply against upside, and the put side collects more premium per point of room than it pays out intraday",
   "rivals": [
     {
