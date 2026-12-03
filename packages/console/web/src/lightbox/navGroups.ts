@@ -164,8 +164,8 @@ export type BwbSlideId = (typeof BWB_SLIDES)[number]["id"];
  * slide over the same ledger (core.metrics), as on every module, so it agrees with every other
  * module's; the verdict is the chart's. The slide's arms are a list, each row opening the arm's page,
  * which opens on that arm's verdict and holds its reading and its analysis (core.analysis). Earnings
- * has no analysis tab and no strategies tab since the verdict moved there: the old `analysis`,
- * `strategies` and `detail` ids reach performance, and an old `?arm=` the arm's page. `screening` absorbed `upcoming` and the
+ * has no analysis or strategies tab: those ids and `detail` reach performance, and a `?arm=` on
+ * them the arm's page. `screening` absorbed `upcoming` and the
  * rejection funnel that sat on the strategies page: the forward scan, the screen's verdicts and
  * why it refused, in one place. The old ids reach their new homes. `summary` stays: it is the
  * module's simple-view page, a suite pattern (packages/console/docs/pages.md, "A summary slide is a module's own").

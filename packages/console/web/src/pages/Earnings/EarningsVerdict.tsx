@@ -64,11 +64,11 @@ export const COVARIATE_LABEL: Record<string, string> = {
 };
 
 /** A path in the verdict's scope: `?flagged=1` while flagged rows are included. */
-export function withScope(path: string, flagged: boolean): string {
+function withScope(path: string, flagged: boolean): string {
   return flagged ? `${path}?flagged=1` : path;
 }
 
-/** The verdict's one scope switch, `?flagged=1`, shared by the board and an arm's page. */
+/** The verdict's one scope switch, `?flagged=1`, shared by the performance tab's chart and an arm's page. */
 export function useVerdictScope() {
   const [params, setParams] = useSearchParams();
   const flagged = params.get("flagged") === "1";
@@ -103,8 +103,9 @@ export function VerdictScope({ v, flagged, onToggle }: { v: Verdict; flagged: bo
   );
 }
 
-/** Below this many pixels the chart puts each arm's name above its strip instead of beside it. */
-const EDGE_NARROW_BELOW = 760; // where the performance layout's cards stack (`@container pf`)
+/** The chart's own cutoff: below this many pixels of chart it puts each arm's name above its strip
+ *  instead of beside it, where a name column beside the strip would leave the strip too short. */
+const EDGE_NARROW_BELOW = 760;
 
 /**
  * The edge chart: net ÷ capital at risk per arm, a dot at the point estimate and a line across its
