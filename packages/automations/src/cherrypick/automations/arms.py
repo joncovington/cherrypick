@@ -291,6 +291,10 @@ def _strike_problems(where: str, rule, daily_entry: bool) -> list[str]:
             p.append(f"{where}: {kind} takes match, not round")
     if kind in ("delta", "premium") and "target" in rule and _number(rule["target"]) and rule["target"] <= 0:
         p.append(f"{where}.target: above zero")
+    if kind == "delta" and "target" in rule and _number(rule["target"]) and rule["target"] > 1:
+        # An absolute delta is never above 1, so `nearest` would take the deepest listed strike: 30 is
+        # almost always someone meaning 0.30.
+        p.append(f"{where}.target: an absolute delta, at most 1 (0.30, not 30)")
     if kind == "premium" and "price" in rule and rule["price"] not in st.PRICES:
         p.append(f"{where}.price: {', '.join(st.PRICES)}")
     if kind == "opening_range":

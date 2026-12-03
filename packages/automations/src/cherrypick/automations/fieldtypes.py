@@ -84,6 +84,9 @@ STRIKE = {
     "strikes": INT1,
     "measure": _enum(st.GEX_MEASURES),
 }
+#: A strike rule's own type for a key it shares with other rules, laid over `STRIKE` by the form:
+#: delta's `target` is an absolute delta, never above 1, where premium's is dollars.
+STRIKE_BY_RULE = {"delta": {"target": {"type": "number", "above": 0, "max": 1}}}
 #: Each gate's parameters, by what its function reads; a default is the function's own.
 GATE_PARAMS = {
     "min": NUM,
@@ -216,6 +219,7 @@ def types(event_labels=()) -> dict:
         "trigger": TRIGGER,
         "signals": signal_types(event_labels),
         "strike": STRIKE,
+        "strike_by_rule": STRIKE_BY_RULE,
         "gates": gate_types(),
         "exit": EXIT,
         "size": SIZE,

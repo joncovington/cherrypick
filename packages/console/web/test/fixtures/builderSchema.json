@@ -841,6 +841,15 @@
     ]
    }
   },
+  "strike_by_rule": {
+   "delta": {
+    "target": {
+     "type": "number",
+     "above": 0,
+     "max": 1
+    }
+   }
+  },
   "gates": {
    "sd_change": {
     "min": {

@@ -26,6 +26,13 @@ function list(v: unknown): unknown[] {
   return Array.isArray(v) ? v : [];
 }
 
+/** A strike rule's field types: the shared ones, with the rule's own laid over them (delta's `target` is
+ *  at most 1, where premium's is dollars). Undefined from a module too old to type its fields. */
+export function strikeTypes(types: BuilderSchema["types"], rule: string): Record<string, BuilderFieldType> | undefined {
+  if (!types) return undefined;
+  return { ...types.strike, ...types.strike_by_rule?.[rule] };
+}
+
 /** `o` with `key` set to `value`, or removed when the value is undefined. */
 export function withKey(o: Obj, key: string, value: unknown): Obj {
   const out = { ...o };
@@ -356,7 +363,7 @@ export function LegFields({ schema, spec, onChange }: SectionProps) {
               <KeyFields
                 prefix={`f-leg-${i}`}
                 keys={def?.keys ?? {}}
-                types={schema.types?.strike}
+                types={strikeTypes(schema.types, rule)}
                 legs={legs.slice(0, i).map((l) => String(l["name"] ?? ""))}
                 legLabels={labels}
                 o={strike}
