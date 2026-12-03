@@ -153,7 +153,9 @@ watch:
   the server for dead and deletes the file, then opens the clone read-only. Use `run.py dolt-sql <db> --query "..."`, which connects by address.
   A fixed-time job that reads it is held (`waiting: dolt`) until it takes a connection, and the
   keep-alive is asked to run at once (`Supervisor._dolt_ok`); a pipeline waits before each such step
-  instead (`pipeline._wait_for_dolt`, 20 min, then runs). What reads it is `jobspec.DOLT_SCRIPTS` and
+  instead (`pipeline._wait_for_dolt`), out of one 20-minute allowance per run (a retry gets its
+  own); once it is spent, later Dolt steps run at once without asking the keep-alive. What reads it
+  is `jobspec.DOLT_SCRIPTS` and
   `DOLT_TECHNICALS_VERBS`; a test holds the scripts to every `scripts/` file that imports a MySQL
   driver or calls a Dolt connect helper (`_dolt_connect`, `land._connect`), so a new reader there must
   join the set. A script reading Dolt only through some other package function is not seen.
