@@ -64,13 +64,22 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(m, "REPO", repo)
     monkeypatch.setattr(m, "results_dir", lambda: research)
     monkeypatch.setattr(m, "queue_db", lambda: tmp_path / "q.db")
+    (tmp_path / "temp").mkdir()
+    monkeypatch.setattr(m, "temp_dir", lambda: tmp_path / "temp")  # never this machine's own temp folder
     monkeypatch.setattr(m, "_head", lambda: "c0ffee")  # the fake repo has no git
     db = tmp_path / "q.db"
     conn = sqlite3.connect(db)
     conn.execute("CREATE TABLE tasks (id INTEGER, study TEXT, step TEXT, kind TEXT, status TEXT, args TEXT)")
     conn.commit()
     conn.close()
-    return {"repo": repo, "folder": folder, "db": db, "out": tmp_path / "out", "recorded": recorded}
+    return {
+        "repo": repo,
+        "folder": folder,
+        "db": db,
+        "out": tmp_path / "out",
+        "recorded": recorded,
+        "temp": tmp_path / "temp",
+    }
 
 
 def _queue(w, mode, step="study", rid=1, path="packages/backtest/scripts/fake_item90.py"):
@@ -503,16 +512,17 @@ def test_a_study_that_failed_is_never_saved_so_the_retry_runs_it_again(world, mo
     assert list(saved["done"]) == ["item91"], "the failure is not saved; the study after it is"
     _queue(world, "same", rid=2)  # back up: its process now finishes
     assert m.main(["run", "--studies", *studies]) == 0
-    assert calls == ["item90", "item91", "item92", "item90", "item92"]
+    # Item 91, a skip with no finished row, is checked again too: nothing says what it rests on.
+    assert calls == ["item90", "item91", "item92", "item90", "item91", "item92"]
     report = _report(world)
     assert list(report["studies"]) == studies, "in the order asked"
     assert report["studies"]["item90"]["status"] == "identical"
     assert report["counts"] == {"identical": 1, "skipped": 2}
 
 
-def test_after_a_merge_the_studies_a_stopped_run_finished_run_again(world, monkeypatch):
+def _stopped_at_item91(world, monkeypatch) -> list[str]:
+    """Item 90 finished and saved, then the power went in item 91: the studies each start ran."""
     _queue(world, "same")
-    studies = ["item90", "item91"]
     calls = []
     real = m.reproduce
 
@@ -524,11 +534,68 @@ def test_after_a_merge_the_studies_a_stopped_run_finished_run_again(world, monke
 
     monkeypatch.setattr(m, "reproduce", power_cut_at_item91)
     with pytest.raises(KeyboardInterrupt):
-        m.main(["run", "--studies", *studies])
-    monkeypatch.setattr(m, "_head", lambda: "beef00")  # a merge was pulled before the retry
-    assert m.main(["run", "--studies", *studies]) == 0
-    assert calls == ["item90", "item91", "item90", "item91"], "item 90 ran at other code"
-    assert _report(world)["studies"]["item90"]["commit"] == "beef00"
+        m.main(["run", "--studies", "item90", "item91"])
+    return calls
+
+
+def test_a_merge_that_touched_nothing_a_study_reads_does_not_run_it_again(world, monkeypatch):
+    calls = _stopped_at_item91(world, monkeypatch)
+    # A merge was pulled before the retry: a new commit, and a file item 90 does not read.
+    monkeypatch.setattr(m, "_head", lambda: "beef00")
+    (world["repo"] / "packages/backtest/scripts/other_item91.py").write_text("x = 1\n", encoding="utf-8")
+    assert m.main(["run", "--studies", "item90", "item91"]) == 0
+    assert calls == ["item90", "item91", "item91"], "item 90's code is unchanged, so it carries on"
+    report = _report(world)
+    assert report["studies"]["item90"]["commit"] == "c0ffee", "and says the commit it ran at"
+    assert list(report["studies"]["item90"]["code"]) == ["packages/backtest/scripts/fake_item90.py"]
+
+
+def test_a_merge_that_changed_a_file_a_study_reads_runs_it_again(world, monkeypatch):
+    calls = _stopped_at_item91(world, monkeypatch)
+    script = world["repo"] / "packages/backtest/scripts/fake_item90.py"
+    script.write_text(script.read_text(encoding="utf-8") + "# changed\n", encoding="utf-8")
+    assert m.main(["run", "--studies", "item90", "item91"]) == 0
+    assert calls == ["item90", "item91", "item90", "item91"], "item 90 ran on other code"
+
+
+def test_an_entry_with_no_record_of_its_code_runs_again(world, monkeypatch):
+    calls = _stopped_at_item91(world, monkeypatch)
+    progress = m.progress_path(["item90", "item91"])
+    saved = json.loads(progress.read_text(encoding="utf-8"))
+    del saved["done"]["item90"]["code"]  # a progress file from before the code was recorded
+    progress.write_text(json.dumps(saved), encoding="utf-8")
+    assert m.main(["run", "--studies", "item90", "item91"]) == 0
+    assert calls == ["item90", "item91", "item90", "item91"]
+
+
+def test_a_study_with_an_old_copy_in_temp_is_skipped_until_a_person_reads_it(world):
+    (world["temp"] / "reproduce-item90-abc123" / "before").mkdir(parents=True)
+    (world["temp"] / "reproduce-item900-xyz").mkdir()  # another study's copy
+    _queue(world, "same")
+    out = m.reproduce("item90", db=world["db"], out_root=world["out"])
+    assert out["status"] == "skipped" and "reproduce-item90-abc123" in out["why"]
+    assert m.legacy_copies("item9") == []
+
+
+def test_a_studys_code_is_what_its_scripts_rest_on(world):
+    _queue(world, "same")
+    code = m.code_hashes("item90")
+    assert list(code) == ["packages/backtest/scripts/fake_item90.py"] and all(code.values())
+    assert m.code_hashes("item91") == {}, "no finished row: it cannot be told"
+    assert not m._unchanged({}) and not m._unchanged(None)
+
+
+def test_without_the_orchestrator_a_studys_code_is_its_scripts(world, monkeypatch):
+    # The package's own CI job does not install the orchestrator, where `dependencies` lives.
+    monkeypatch.setitem(sys.modules, "cherrypick.orchestrator.studyversion", None)
+    parent = sys.modules.get("cherrypick.orchestrator")
+    if parent is not None and hasattr(parent, "studyversion"):  # imported already by another test
+        monkeypatch.delattr(parent, "studyversion")
+    with pytest.raises(ImportError):
+        from cherrypick.orchestrator import studyversion  # noqa: F401
+    _queue(world, "same")
+    code = m.code_hashes("item90")
+    assert list(code) == ["packages/backtest/scripts/fake_item90.py"] and m._unchanged(code)
 
 
 def test_a_report_with_a_failed_study_keeps_the_progress_for_the_retry(world, monkeypatch):
@@ -542,7 +609,8 @@ def test_a_report_with_a_failed_study_keeps_the_progress_for_the_retry(world, mo
     real = m.reproduce
     monkeypatch.setattr(m, "reproduce", lambda study, **kw: calls.append(study) or real(study, **kw))
     assert m.main(["run", "--studies", *studies]) == 0
-    assert calls == ["item90"], "only the failed study runs again"
+    # Item 91 has no finished row, so what it rests on cannot be told: a skip is checked again.
+    assert calls == ["item90", "item91"], "the failed study runs again"
     assert not m.progress_path(studies).exists(), "and with none failed the progress goes"
 
 

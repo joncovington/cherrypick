@@ -25,11 +25,17 @@ loses nothing recorded and redoes only the study it was in:
   list of studies), and a run over the same list carries on from it under the same stamp, so the
   research queue's retry of a row resumes; the file goes once a report with no failed study is
   written. It is keyed on the checkout too, so a PR worktree's run never carries on from the live
-  checkout's. Each entry records the commit it ran at, and only those at the checkout's HEAD now carry
-  on: after a merge, the studies run again. A study that `failed` is never saved there, so it runs
-  again: a shutdown can stop its process first, and that reads as a failure;
+  checkout's. Each entry records the commit it ran at and a hash of every file its scripts rest on
+  (`code`: `studyversion.dependencies`, or the scripts alone where the orchestrator is not
+  installed), taken as it started; it carries on into a later start only while each of those files
+  is unchanged, so a merge that touched nothing a study reads does not run it again, and one that did
+  does. A study that `failed` is never saved there, so it runs again: a shutdown can stop its process
+  first, and that reads as a failure;
 - one run at a time (`state/reproduce.lock`), so a second run cannot put back a folder the first is
-  still re-running.
+  still re-running;
+- a copy in the temp folder from a run of the script before the copies moved (`reproduce-<study>-*`)
+  is never put back by itself, since it may be older than the folder: that study is skipped with
+  where the copy is, until a person compares the two and deletes it.
 
 A study is `identical`, `differs` (with the JSON paths that moved, never their values), `expected`
 (it differs, and a correction was logged since the recorded run: its script's own log grew, the
@@ -68,12 +74,14 @@ after the merge (`reproduce/run`) it confirms the live checkout.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -158,6 +166,50 @@ def recover() -> list[str]:
             _put_back(p, results_dir() / p.name)
             put_back.append(p.name)
     return put_back
+
+
+def temp_dir() -> Path:
+    return Path(tempfile.gettempdir())
+
+
+def legacy_copies(study: str) -> list[Path]:
+    """Copies of `study`'s folder in the temp folder, left by a run of the script before the copies
+    moved under the results directory (a run of it may still be going when this lands, and a kill
+    leaves one). Such a copy may be older than the folder, so it is never put back by itself."""
+    return sorted(temp_dir().glob(f"reproduce-{study}-*"))
+
+
+def code_hashes(study: str) -> dict[str, str | None]:
+    """A hash of each repo file `study`'s scripts rest on now (`studyversion.dependencies`, or the
+    scripts alone where the orchestrator is not installed), None for one that is gone. Empty when
+    it cannot be told (no finished row, a script gone), and an empty one never carries on."""
+    try:
+        from cherrypick.orchestrator import studyversion
+    except ImportError:
+        studyversion = None
+    paths: set[str] = set()
+    for r in last_study_rows(study, queue_db()):
+        script = script_path(r["path"])
+        if script is None:
+            return {}
+        rel = script.relative_to(REPO).as_posix()
+        paths.update(studyversion.dependencies(script, REPO) if studyversion else [rel])
+    return _hashes(sorted(paths))
+
+
+def _hashes(paths) -> dict[str, str | None]:
+    out: dict[str, str | None] = {}
+    for rel in paths:
+        try:
+            out[rel] = hashlib.sha256((REPO / rel).read_bytes()).hexdigest()
+        except OSError:
+            out[rel] = None
+    return out
+
+
+def _unchanged(code) -> bool:
+    """Every file an entry's study rested on as it ran is the same now."""
+    return isinstance(code, dict) and bool(code) and _hashes(code) == code
 
 
 def progress_path(studies: list[str]) -> Path:
@@ -413,6 +465,14 @@ def reproduce(
     folder = results_dir() / study
     if not folder.is_dir():
         return {"status": "skipped", "why": f"no result folder {folder}"}
+    if legacy := legacy_copies(study):
+        return {
+            "status": "skipped",
+            "why": (
+                f"a stopped run left a copy of its folder at {legacy[0]}, which may be older than the "
+                "folder: compare the two, put back the recorded one, then delete the copy"
+            ),
+        }
     scripts = [script_path(r["path"]) for r in rows]
     if any(s is None for s in scripts):
         return {"status": "skipped", "why": "a script its rows ran is no longer in the repo"}
@@ -538,10 +598,10 @@ def main(argv: list[str] | None = None) -> int:
         looplock.release(lock_path())
 
 
-def _resume(studies: list[str], head: str | None) -> dict | None:
+def _resume(studies: list[str]) -> dict | None:
     """The progress of an earlier run over the same studies that stopped before its report, or None.
-    Only entries that ran at `head` carry on: one from other code says nothing about this code, so
-    its study runs again (and with no known commit, every one does)."""
+    Only entries whose study's files are all unchanged since it ran carry on (`code`): a merge that
+    touched one of them leaves the entry saying nothing about this code, so that study runs again."""
     doc = _load(progress_path(studies))
     if (
         isinstance(doc, dict)
@@ -549,7 +609,7 @@ def _resume(studies: list[str], head: str | None) -> dict | None:
         and isinstance(doc.get("done"), dict)
         and isinstance(doc.get("starts"), int)
     ):
-        doc["done"] = {s: e for s, e in doc["done"].items() if head and (e or {}).get("commit") == head}
+        doc["done"] = {s: e for s, e in doc["done"].items() if _unchanged((e or {}).get("code"))}
         return doc
     return None
 
@@ -558,7 +618,7 @@ def _run(args) -> int:
     for s in recover():
         print(f"{s}: put back the folder a stopped run left aside", file=sys.stderr)
     studies = list(args.studies or SAMPLE)
-    state = _resume(studies, _head()) or {
+    state = _resume(studies) or {
         "at": datetime.now().strftime("%Y%m%d-%H%M%S"),
         "studies": studies,
         "done": {},
@@ -580,8 +640,9 @@ def _run(args) -> int:
                 continue
             print(f"{s}: running", file=sys.stderr)
             reporter.at("studies", s)
+            code, commit = code_hashes(s), _head()  # the code it runs on, read before it starts
             entry = reproduce(s, db=queue_db(), out_root=out_root)
-            entry["commit"] = _head()
+            entry["commit"], entry["code"] = commit, code
             if entry["status"] == "failed":
                 # Never saved, so a retry runs it again: a shutdown can stop the study's own process
                 # before this one, which then reads the kill as the study's failure.
