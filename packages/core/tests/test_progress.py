@@ -7,7 +7,9 @@ import os
 
 import pytest
 
-from cherrypick.core import progress
+from cherrypick.core import looplock, progress
+
+_REAL_PID_REUSED = progress._pid_reused
 
 
 class Clock:
@@ -21,7 +23,11 @@ class Clock:
 @pytest.fixture(autouse=True)
 def _no_inherited_file(monkeypatch, tmp_path):
     monkeypatch.delenv(progress.ENV, raising=False)
+    monkeypatch.delenv(progress.SCHEDULED_ENV, raising=False)
     monkeypatch.setenv("CHERRYPICK_HOME", str(tmp_path / "home"))
+    # The fake clocks below start at 1000.0, long before this test process: only the reuse test
+    # asks the real question.
+    monkeypatch.setattr(progress, "_pid_reused", lambda pid, since: False)
 
 
 def _doc(path):
@@ -261,6 +267,51 @@ def test_a_live_job_with_no_update_reads_stalled_and_a_dead_one_orphaned(tmp_pat
     assert progress.read_job("q7", tmp_path, now=1000.0 + progress.STALL_SECONDS + 1)["state"] == "stalled"
     monkeypatch.setattr(progress, "_pid_alive", lambda pid: False)
     assert progress.read_job("q7", tmp_path, now=1001.0)["state"] == "orphaned"
+
+
+def test_a_job_whose_pid_now_names_a_younger_process_reads_orphaned(tmp_path, monkeypatch):
+    """2026-12-02: a fetch died and its PID came back as a service's svchost, so the card read
+    `stalled` for hours. A process created after the job started cannot be the job. The real probe:
+    this test process, as the job's PID, against a start an hour before it existed."""
+    import time
+
+    monkeypatch.setattr(progress, "_pid_reused", _REAL_PID_REUSED)
+    born = looplock.process_start_time(os.getpid())
+    if born is None:
+        pytest.skip("no creation-time probe on this platform")
+    path = tmp_path / "fetch-1.json"
+    rep = progress.Reporter("fetch", path=path, clock=lambda: born - 3600)
+    rep.phase("sessions", total=4)
+    assert progress.read_job("fetch-1", tmp_path, now=time.time())["state"] == "orphaned"
+    current = progress.Reporter("fetch", path=tmp_path / "fetch-2.json")
+    current.phase("sessions", total=4)
+    assert progress.read_job("fetch-2", tmp_path)["state"] == "running"
+
+
+def test_a_scheduled_run_says_which_job_and_a_hand_run_says_hand(tmp_path, monkeypatch):
+    """The console's "started by hand" lane held the supervisor's nightly fetch: a file outside the
+    queue was all it could see. The supervisor names its job; a file from before the field says
+    neither."""
+    monkeypatch.setenv(progress.SCHEDULED_ENV, "backtest-fetch")
+    progress.Reporter("fetch", path=tmp_path / "a.json").finish("done")
+    monkeypatch.delenv(progress.SCHEDULED_ENV)
+    progress.Reporter("fetch", path=tmp_path / "b.json").finish("done")
+    (tmp_path / "c.json").write_text(
+        json.dumps(
+            {
+                "job": "fetch",
+                "pid": 1,
+                "parent": None,
+                "started_at": 1.0,
+                "updated_at": 1.0,
+                "state": "done",
+                "phases": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    origin = {v["file"]: (v["origin"], v["scheduled_job"]) for v in progress.read_all(tmp_path)}
+    assert origin == {"a": ("scheduled", "backtest-fetch"), "b": ("hand", None), "c": (None, None)}
 
 
 def test_a_stale_file_from_a_dead_run_is_taken_over_not_nested_under(tmp_path, monkeypatch):
