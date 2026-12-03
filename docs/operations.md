@@ -247,10 +247,13 @@ that runs long delays the later ones instead of leaving them to read yesterday's
   calendar are not independent. Which is which is `jobspec.PIPELINES`.
 - **A step that is off in config, or whose trading-day gate fails today, is skipped, not failed.**
   A pipeline with every step off is listed off.
-- **A step that reads the local Dolt server waits for it**, up to 20 minutes, and asks the Dolt
-  keep-alive to run at once; its state reads `waiting` "for the Dolt server" meanwhile. After 20
-  minutes it runs anyway, so a server that never comes fails that step and not the whole run. The
-  rest of the pipeline never waits for Dolt.
+- **A step that reads the local Dolt server waits for it** and asks the Dolt keep-alive to run at
+  once; its state reads `waiting` "for the Dolt server" meanwhile. Each run has one 20-minute
+  allowance for these waits, and what one step spends comes off the next. Once it is spent, the later
+  Dolt steps run at once, without waiting or asking the keep-alive, so a server that never comes fails
+  those steps, not the whole run, and delays a run by 20 minutes at most. A retry is a new run with its
+  own allowance, so with the server down all day the two retries can add 40 minutes more. The other
+  steps never wait for Dolt.
 - **Each pipeline starts at its first step's time and catches up for its longest step.** A failed run
   is retried twice inside that window, from the step that failed: steps that were `ok` that day are
   not run again. `run.py pipeline <name> --fresh` runs everything again.
