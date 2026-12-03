@@ -624,6 +624,36 @@ def test_an_old_copy_in_temp_the_same_as_the_folder_is_left_alone_and_the_study_
     assert copy.is_dir(), "an older run still going may be about to put it back"
 
 
+def test_a_copy_that_cannot_be_read_holds_the_study(world, monkeypatch):
+    # The queue's elevated account made it owner-only; from 3.13 is_dir() reads that as no folder.
+    copy = _old_copy(world)
+    real_stat = Path.stat
+
+    def refused(self, *a, **kw):
+        if self == copy / "before":
+            raise PermissionError(13, "Access is denied", str(self))
+        return real_stat(self, *a, **kw)
+
+    real_is_dir = Path.is_dir
+    monkeypatch.setattr(Path, "stat", refused)
+    monkeypatch.setattr(
+        Path, "is_dir", lambda self, **kw: self != copy / "before" and real_is_dir(self, **kw)
+    )
+    monkeypatch.setattr(m, "_same_tree", lambda *_: False)  # its files cannot be read either
+    _queue(world, "same")
+    assert m.main(["run", "--studies", "item90"]) == 1
+    assert _report(world)["studies"]["item90"]["status"] == "held"
+
+
+def test_every_differing_copy_is_named_at_once(world):
+    first = _old_copy(world, same=False)
+    second = _old_copy(world, name="reproduce-item90-def67890", same=False)
+    _queue(world, "same")
+    assert m.main(["run", "--studies", "item90"]) == 1
+    why = _report(world)["studies"]["item90"]["why"]
+    assert str(first) in why and str(second) in why
+
+
 def test_an_old_copy_the_same_but_for_its_stamps_holds_nothing(world):
     # An identical run re-stamps the folder; the copy left alone beside it then differs only there.
     copy = _old_copy(world)

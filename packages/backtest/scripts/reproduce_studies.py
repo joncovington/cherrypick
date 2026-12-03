@@ -183,7 +183,7 @@ def legacy_copies(study: str) -> list[Path]:
     account, so the temp folder a stopped row used is the one its retry reads."""
     name = re.compile(rf"reproduce-{re.escape(study)}-[a-z0-9_]{{8}}")
     try:
-        return sorted(p for p in temp_dir().iterdir() if p.is_dir() and name.fullmatch(p.name))
+        return sorted(p for p in temp_dir().iterdir() if name.fullmatch(p.name) and not p.is_file())
     except OSError:
         return []
 
@@ -214,17 +214,23 @@ def legacy_hold(study: str, folder: Path) -> str | None:
     lost, and is never put back by itself. A copy holding exactly what the folder holds, or nothing
     at all, says nothing is lost, and is left where it is: the run that made it may still be going
     and about to put it back."""
+    held = []
     for copy in legacy_copies(study):
         try:
-            copied = (copy / "before").is_dir()
+            (copy / "before").stat()  # not is_dir(): from 3.13 that reads a refusal as no folder
+            copied = True
+        except FileNotFoundError:
+            copied = False  # none copied: nothing was lost
         except OSError:
             copied = True  # cannot be read: a person looks
-        if copied and not _same_tree(copy / "before", folder):  # none copied: nothing was lost
-            return (
-                f"a stopped run left a copy of its folder at {copy} that differs from the folder (or "
-                "cannot be read): compare the two, put back the recorded one, then delete the copy"
-            )
-    return None
+        if copied and not _same_tree(copy / "before", folder):
+            held.append(str(copy))
+    if not held:
+        return None
+    return (
+        f"a stopped run left a copy of its folder that differs from the folder (or cannot be read) at "
+        f"{', '.join(held)}: compare each with the folder, put back the recorded one, then delete them"
+    )
 
 
 #: What a study can run on: every package (the console aside: it serves pages, runs no study) and the
@@ -232,7 +238,10 @@ def legacy_hold(study: str, folder: Path) -> str | None:
 CODE_ROOTS = ("packages/*", "scripts")
 NOT_CODE_PACKAGES = frozenset({"console"})
 NOT_CODE = frozenset({"tests", "docs", "node_modules", "__pycache__", "build", "dist"})
-CODE_SUFFIXES = (".py", ".json", ".toml", ".csv", ".sql", ".txt", ".yaml", ".yml")
+CODE_SUFFIXES = (
+    *(".py", ".pyi", ".json", ".jsonl", ".toml", ".ini", ".cfg"),
+    *(".csv", ".sql", ".txt", ".yaml", ".yml"),
+)
 
 
 def code_fingerprint() -> str:
@@ -241,7 +250,8 @@ def code_fingerprint() -> str:
     included, and of the root scripts. A study can reach any of them (a module imports another, the
     runner starts a replay by subprocess, a config falls back to its example), so a finished entry
     carries on into a later start only while this is unchanged: a merge of docs, tests or the
-    console leaves it, one that touched code does not."""
+    console leaves it, one that touched code does not. Outside it: the Python and the installed
+    libraries, and the data under `~/.cherrypick` (`inputs_changed` reports a study's own inputs)."""
     h = hashlib.sha256()
     roots = sorted(
         p
