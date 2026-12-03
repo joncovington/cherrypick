@@ -6,6 +6,7 @@ import { Section } from "../../components/Section";
 import { useAutomationsReadings } from "../../lib/api";
 import { fmtMoney, fmtFrac } from "../../lib/format";
 import { automationHref } from "./automationsModels";
+import { standingLabel, useArmStandings } from "../../components/performance/ArmList";
 import { PLACE_CHIP, STATE_WORDS } from "./AutomationWorking";
 
 /**
@@ -69,6 +70,8 @@ export function ordered(rows: AutomationReadingRow[]): AutomationReadingRow[] {
 
 export function VsBacktestTable({ data }: { data: AutomationsReadings | undefined }) {
   const rows = ordered(data?.automations ?? []);
+  // Where each automation stands: retired (with its date) or history, beside its name.
+  const standings = useArmStandings("automations");
   return (
     <DataCard
       title="every automation against its backtest"
@@ -84,10 +87,12 @@ export function VsBacktestTable({ data }: { data: AutomationsReadings | undefine
         const p = r.paper;
         const c = p?.counts ?? null;
         const needed = r.sample?.needed ?? null;
+        const standing = standingLabel(standings.get(r.name));
         return (
           <tr key={r.name}>
             <td>
               <Link to={automationHref(r.name)}>{r.name}</Link>
+              {standing !== null && <span className="chip ae-off">{standing}</span>}
             </td>
             <td>{r.group ?? "—"}</td>
             <td>

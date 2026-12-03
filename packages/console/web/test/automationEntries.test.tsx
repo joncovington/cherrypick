@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { withStandings } from "./fixtures/standings";
 import type { AutomationEntries, AutomationsEntries, EntryFunnel } from "@console/shared";
 import { EntriesBody, EntriesTable, reasonWords } from "../src/pages/Automations/AutomationEntries";
 
@@ -116,5 +117,28 @@ describe("an automation's entries", () => {
     expect(out).toContain(">gates<");
     expect(out).not.toContain(">other<");
     expect(out).not.toContain('href="/automations/automation/gone"');
+  });
+
+  it("says retired, with its date, where a retired automation would read off", () => {
+    const data: AutomationsEntries = {
+      error: null,
+      automations: [
+        { name: "old", group: "g", symbol: "SPX", enabled: false, configured: true, first: null, last: null, funnel: funnel(0, 0, {}) },
+        { name: "paused", group: "g", symbol: "SPX", enabled: false, configured: true, first: null, last: null, funnel: funnel(0, 0, {}) },
+        { name: "gone", group: null, symbol: null, enabled: false, configured: false, first: null, last: null, funnel: funnel(0, 0, {}) },
+        { name: "live", group: "g", symbol: "SPX", enabled: true, configured: true, first: null, last: null, funnel: funnel(0, 0, {}) },
+      ],
+    };
+    const out = withStandings(<EntriesTable data={data} />, "automations", {
+      old: { kind: "retired", since: "2026-11-21" },
+      paused: { kind: "trading", since: null },
+      gone: { kind: "history", since: null },
+    });
+    expect(out).toContain('old</a><span class="chip ae-off">retired 2026-11-21</span>');
+    expect(out).toContain('paused</a><span class="chip ae-off">off</span>');
+    // Removed from the config: it says removed, and nothing beside.
+    expect(out).toContain('gone<span class="chip ae-off">removed</span></td>');
+    // On and trading: no chip at all.
+    expect(out).toContain('live</a></td>');
   });
 });

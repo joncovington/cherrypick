@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { withStandings } from "./fixtures/standings";
 import type { AutomationReadingRow } from "@console/shared";
 import { ordered, readingChip, VsBacktestTable } from "../src/pages/Automations/AutomationsVsBacktest";
 
@@ -58,5 +59,17 @@ describe("automations against their backtests", () => {
     expect(text).toContain("read g below its band 9 of 40 6 · 2 · 1 -$13.33 $35.00 64% 71%");
     expect(text).toContain("plain g no reference — — — — — —");
     expect(out).toContain('href="/automations/automation/read#automation-working"');
+  });
+
+  it("marks a retired or history automation beside its name, and a trading one not at all", () => {
+    const rows = [BASE, { ...BASE, name: "old" }, { ...BASE, name: "gone" }];
+    const out = withStandings(<VsBacktestTable data={{ automations: rows, error: null }} />, "automations", {
+      plain: { kind: "trading", since: null },
+      old: { kind: "retired", since: "2026-11-21" },
+      gone: { kind: "history", since: null },
+    });
+    expect(out).toContain('old</a><span class="chip ae-off">retired 2026-11-21</span>');
+    expect(out).toContain('gone</a><span class="chip ae-off">history</span>');
+    expect(out).toMatch(/plain<\/a><\/td>/);
   });
 });
