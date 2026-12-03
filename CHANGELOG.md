@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### Fixes
 
+- **A Builder backtest survives a reboot.** `automation_backtest.py run` saves its replay's book about
+  once a minute, and a retry over the same inputs on the same committed code carries on from the
+  session it stopped at, with the same result an uninterrupted run writes. The saved state sits under
+  the backtest results folder, which `purge --derived` clears.
+
 - **The reproduce step survives a reboot.** `reproduce_studies.py run` kept a study's recorded folder
   in the temp folder while the study re-ran, and put it back only if it exited normally: a power cut
   left the re-run's files in place, and the next run copied them as the recorded result, so it could

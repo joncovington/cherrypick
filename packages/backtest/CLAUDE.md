@@ -438,7 +438,10 @@ work. An arm that declares a volume symbol reads it
 from the recorded one-minute bars (`profile-bars`, regular hours), and the run is refused where those
 do not cover the dates. The result is an explore run (no trial, no
 verdict; `signal_versions` names each library signal an arm read, by version) under `paths.automations_dir`: `results/automations/` when it read the vendor's store, beside
-it otherwise. The Builder's runs (`builder-<name>-<stamp>.json`) are read back by `read automation-runs`
+it otherwise. **A run cut short resumes** (`replayresume`): the replay's book is saved about once a
+minute under `results/replays/pending/`, keyed on what it reads (arms, sessions, source and store, the
+config, the VIX closes and volumes up to its last session) and the committed trees of its code, and a
+retry with the same key carries on from it; uncommitted code never saves. The Builder's runs (`builder-<name>-<stamp>.json`) are read back by `read automation-runs`
 and `read automation-run` (`automationcards.py`, pure): the net is the verdict kind's, every year row is
 gross - fees - settlement - slippage = P&L, with the run's own `net["mid"]` beside it as net at mid
 (P&L before slippage, context only), trades fall in their exit year, the drawdown is the closed
