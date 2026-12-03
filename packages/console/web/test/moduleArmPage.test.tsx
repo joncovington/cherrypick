@@ -78,6 +78,7 @@ describe("an arm's page in calendars and contango", () => {
     const client = () => {
       const c = new QueryClient();
       c.setQueryData(["performance", "calendars", "current", "paper"], perf);
+      c.setQueryData(["performance", "ladder", "current", "paper"], { ...perf, module: "ladder" });
       return c;
     };
     expect(html(<PerformanceSlide module="calendars" armCards={false} />, client())).toContain("Each arm&#x27;s card is on its own page");
@@ -87,5 +88,10 @@ describe("an arm's page in calendars and contango", () => {
     expect(html(<PerformanceSlide module="calendars" />, client())).not.toContain("its page ›");
     // Narrowed to one arm, its card is the page: no pointer.
     expect(html(<PerformanceSlide module="calendars" arm="path" />, client())).not.toContain("Each arm&#x27;s card is on its own page");
+    // Ladder draws no arm cards and lists its arms instead: the list, each row its page, and no pointer.
+    const listed = html(<PerformanceSlide module="ladder" armCards={false} armLink={(a) => armHref("ladder", a)} />, client());
+    expect(listed).toContain('href="/ladder/arm/path"');
+    expect(listed).toContain("arms · 1");
+    expect(listed).not.toContain("Each arm&#x27;s card is on its own page");
   });
 });

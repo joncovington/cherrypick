@@ -286,7 +286,7 @@ export function PerformanceSlide({
         </Section>
       ) : (
         <>
-          {!armCards && arm === null && (
+          {!armCards && !listing && arm === null && (
             <p className="muted pf-pointer">
               Each arm&apos;s card is on its own page, opened from the arm&apos;s name where the arms are listed.
             </p>
