@@ -40,7 +40,7 @@ describe("a MEIC arm's page", () => {
     const out = page("bp-10k");
     const today = out.slice(out.indexOf('id="meic-arm-today"'), out.indexOf('id="meic-arm-ahead"'));
     expect(today).toContain("What does its book pay at expiry?");
-    expect(today).toContain("Positions");
+    expect(today).toContain("What did it enter on this session?");
   });
 
   it("says the control is the control rather than a change of itself", () => {
