@@ -3,8 +3,8 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { ChangeRow, TradingMode } from "@console/shared";
 import { READING_CHIP, gapWords, readingWords } from "../../components/changes/ChangesSlide";
-import { useModuleChanges, useModulePerformance, getJson } from "../../lib/api";
-import { historyFoldLabel, standingLabel } from "../../components/performance/ArmList";
+import { useModuleChanges, getJson } from "../../lib/api";
+import { historyFoldLabel, standingLabel, useArmStandings } from "../../components/performance/ArmList";
 import { meicArmHref } from "./MeicArmPage";
 import { Card, PnlCell, SortTh, fmtMoney, fmtNum, fmtPct, sortRows, useSort } from "../../components/DataTable";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
@@ -281,11 +281,12 @@ export function MeicPerformanceTab({
   const changes = useModuleChanges("meic");
   const vsByArm = vsControlByArm(changes.data?.rows);
   // Where each arm stands, from the suite's performance read (the module's registry and config).
-  const standings = new Map((useModulePerformance("meic", "current", mode).data?.groups ?? []).map((g) => [g.tag, g.standing]));
+  const standings = useArmStandings("meic", mode);
   // A picked arm always shows, history or not: the header's pick narrows the table to it.
   const [showHistory, setShowHistory] = useState(false);
+  // Each arm's standing word (null while trading), read once per arm.
+  const label = new Map((data?.arms ?? []).map((p) => [p.arm, standingLabel(standings.get(p.arm))]));
   const isHistory = (arm: string) => standings.get(arm)?.kind === "history";
-  const labelOf = (arm: string) => standingLabel(standings.get(arm));
   const historyCount = (data?.arms ?? []).filter((p) => isHistory(p.arm)).length;
   const risk = data?.risk;
   const equity = data?.equity ?? [];
@@ -348,10 +349,10 @@ export function MeicPerformanceTab({
                   sortRows(data?.arms ?? [], armSort, ARM_SORTS)
                     .filter((p) => showHistory || profile !== null || !isHistory(p.arm))
                     .map((p) => (
-                    <tr key={p.arm} className={labelOf(p.arm) !== null ? "mp-faint" : undefined}>
+                    <tr key={p.arm} className={label.get(p.arm) ? "mp-faint" : undefined}>
                       <td>
                         <Link to={meicArmHref(p.arm)}>{p.arm}</Link>
-                        {labelOf(p.arm) !== null && <span className="al-st">{labelOf(p.arm)}</span>}
+                        {label.get(p.arm) && <span className="al-st">{label.get(p.arm)}</span>}
                       </td>
                       <td>{p.trades}</td>
                       <td className="muted">{p.sessions}</td>

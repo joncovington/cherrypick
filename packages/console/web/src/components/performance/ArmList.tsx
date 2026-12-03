@@ -1,7 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import type { ArmStanding } from "@console/shared";
+import type { ArmStanding, PerformanceModuleId, TradingMode } from "@console/shared";
 import { fmtMoney } from "../../lib/format";
+import { useModulePerformance } from "../../lib/api";
+
+/** Each arm's standing in `module`, by tag, from the performance read over the current era (the
+ *  same query the performance slide makes, so it costs no request of its own). */
+export function useArmStandings(module: PerformanceModuleId, mode: TradingMode = "paper"): Map<string, ArmStanding | undefined> {
+  return new Map((useModulePerformance(module, "current", mode).data?.groups ?? []).map((g) => [g.tag, g.standing]));
+}
 
 /** One arm's row: where it stands and what says how it went. Every figure is the server's. */
 export interface ArmListRow {

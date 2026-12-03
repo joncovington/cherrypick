@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { useModulePerformance } from "../../lib/api";
+import { useArmStandings } from "../../components/performance/ArmList";
 import { StandingLine } from "../../components/armpage/ModuleArmPage";
 import type { TradingMode } from "@console/shared";
 import { AnalysisSlide } from "../../components/analysis/AnalysisSlide";
@@ -60,7 +60,7 @@ export function MeicArmPage({
   reasons: string[];
 }) {
   const scope = { day, symbol, profile: name, era: resolvedEra };
-  const standing = useModulePerformance("meic", "current", mode).data?.groups.find((g) => g.tag === name)?.standing;
+  const standing = useArmStandings("meic", mode).get(name);
   return (
     <div className="pf-layout meic-arm-page">
       <nav className="grp-crumbs" aria-label="Where you are">
