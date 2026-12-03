@@ -74,7 +74,10 @@ def test_underwater_is_the_fall_from_the_running_high_each_session():
     dated = [("2026-10-01", 10), ("2026-10-02", -5), ("2026-10-05", 10), ("2026-10-06", -20)]
     u = analysis.underwater(dated)
     assert u["series"] == [
-        ["2026-10-01", 0.0], ["2026-10-02", -5.0], ["2026-10-05", 0.0], ["2026-10-06", -20.0],
+        ["2026-10-01", 0.0],
+        ["2026-10-02", -5.0],
+        ["2026-10-05", 0.0],
+        ["2026-10-06", -20.0],
     ]
     assert u["current"] == -20.0 and u["max"] == -20.0
     assert u["episodes"] == 2 and u["closed"] == 1
@@ -83,8 +86,12 @@ def test_underwater_is_the_fall_from_the_running_high_each_session():
 def test_underwater_typical_is_the_median_episode_depth_open_one_included():
     # Depths 5 (closed), 20 (closed), 8 (open): median 8.
     dated = [
-        ("2026-10-01", 10), ("2026-10-02", -5), ("2026-10-03", 5),
-        ("2026-10-06", -20), ("2026-10-07", 30), ("2026-10-08", -8),
+        ("2026-10-01", 10),
+        ("2026-10-02", -5),
+        ("2026-10-03", 5),
+        ("2026-10-06", -20),
+        ("2026-10-07", 30),
+        ("2026-10-08", -8),
     ]
     assert analysis.underwater(dated)["typical"] == -8.0
 
@@ -92,8 +99,12 @@ def test_underwater_typical_is_the_median_episode_depth_open_one_included():
 def test_underwater_recovery_days_average_closed_episodes_only():
     # Closed: 10-01 high to 10-03 new high (2 days), 10-03 to 10-10 (7 days). The open one is left out.
     dated = [
-        ("2026-10-01", 10), ("2026-10-02", -5), ("2026-10-03", 10),
-        ("2026-10-06", -20), ("2026-10-10", 30), ("2026-10-13", -1),
+        ("2026-10-01", 10),
+        ("2026-10-02", -5),
+        ("2026-10-03", 10),
+        ("2026-10-06", -20),
+        ("2026-10-10", 30),
+        ("2026-10-13", -1),
     ]
     u = analysis.underwater(dated)
     assert u["recovery_days"] == 4.5 and u["closed"] == 2 and u["episodes"] == 3
@@ -111,8 +122,13 @@ def test_underwater_with_no_closed_episode_has_no_recovery_days():
 
 def test_underwater_on_nothing_is_flat():
     assert analysis.underwater([]) == {
-        "series": [], "current": 0.0, "max": 0.0, "typical": 0.0,
-        "recovery_days": None, "episodes": 0, "closed": 0,
+        "series": [],
+        "current": 0.0,
+        "max": 0.0,
+        "typical": 0.0,
+        "recovery_days": None,
+        "episodes": 0,
+        "closed": 0,
     }
 
 
