@@ -11,6 +11,10 @@ import {
 import { setMetricsCaller, resetMetricsCache } from "../src/services/metricsBridge.js";
 import { setExcursionsCaller, resetExcursionsCache } from "../src/services/excursionsBridge.js";
 import type { ConsoleConfig } from "../src/config.js";
+import { setVerdictCaller } from "../src/services/verdictBridge.js";
+
+// Earnings' retired dates come from its strategy report; never the real one against the home ledger.
+setVerdictCaller(() => ({ ok: false, verdict: null, error: "stubbed" }));
 
 /**
  * `readModulePerformance` ties a module id to its schema and paper-ledger path, then reads
@@ -130,8 +134,20 @@ describe("readModulePerformance", () => {
         reading: { sample: 3, net_pnl: 12.5 },
         sessionNets: [["2026-08-20", 12.5]],
         tradeNets: [4.0, 4.0, 4.5],
+        // No readable registry or retired list: trading, never hidden.
+        standing: { kind: "trading", since: null },
       },
     ]);
+  });
+
+  it("passes core's underwater reading through as it came", async () => {
+    const underwater = { series: [["2026-08-20", 0]], current: 0, max: 0, typical: 0, recovery_days: null, episodes: 0, closed: 0 };
+    setMetricsCaller(() => ({
+      ...READING,
+      metrics: { ...READING.metrics, groups: { control: { ...READING.metrics.groups.control, underwater } } },
+    }));
+    const out = await readModulePerformance(fakeConfig(null), "curve", "ALL");
+    expect(out.groups[0]?.underwater).toEqual(underwater);
   });
 
   it("era='current' bounds start to the suite's own data_epoch date", async () => {

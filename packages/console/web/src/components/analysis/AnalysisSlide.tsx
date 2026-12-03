@@ -1,5 +1,6 @@
 import type {
   ArmAnalysis,
+  ArmStanding,
   AnalysisStreaks,
   ArmWindow,
   BucketTable,
@@ -18,7 +19,8 @@ import { useOpenParam } from "../../pages/Backtest/CardLightbox";
 import { BoxOpen, FliesBoxHost, type FliesBox } from "../../pages/Flies/FliesBoxes";
 import { ArmRegime } from "./ArmRegime";
 import { fmtRun, fmtMoney, fmtNum, fmtFrac } from "../../lib/format";
-import { useModuleAnalysis, type PerformanceModuleId } from "../../lib/api";
+import { useModuleAnalysis, useModulePerformance, type PerformanceModuleId } from "../../lib/api";
+import { ArmList, openingArm, type ArmListRow } from "../performance/ArmList";
 import { matchesArm } from "../../lib/armTag";
 import { Tile } from "../performance/Tile";
 import { TileGrid } from "../performance/TileGrid";
@@ -631,7 +633,7 @@ export function ArmCard({
         {a.window !== undefined && <WindowLine w={a.window} />}
       </div>
 
-      <Section concept="hist" tag="the record" question="How has it run?">
+      <Section concept="hist" tag="the run" question="How has it run?">
         <Card title="runs and extremes" collapseKey={key("runs")} updatedAt={updatedAt} help={RUNS_HELP}>
           <TileGrid count={6}>
             <Tile label="longest up run" value={String(a.session_streaks.longest_win)} tone="dim" nUnit="sessions" n={s.sessions} />
@@ -739,64 +741,19 @@ export function ArmCard({
   );
 }
 
-/** The arm whose sections show when no arm is picked in the header: the address's, else the first. */
-export function pickedArm(tags: readonly string[], asked: string | null): string | null {
-  if (tags.length === 0) return null;
-  return asked !== null && tags.includes(asked) ? asked : tags[0]!;
-}
-
-/**
- * Every arm in one table, with what says how it went: sessions, trades, net, the deepest fall and the
- * worst trade. A row's name picks the arm whose sections show below; the pick is in the address
- * (`?an-arm=`), so it links. Shown only when no arm is picked in the header and there is more than one.
- */
-export function ArmPicker({
-  groups,
-  picked,
-  onPick,
-}: {
-  groups: Array<{ tag: string; analysis: ArmAnalysis }>;
-  picked: string | null;
-  onPick: (tag: string) => void;
-}) {
-  return (
-    <div className="table-scroll">
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th>arm</th>
-            <th className="num">sessions</th>
-            <th className="num">trades</th>
-            <th className="num">net</th>
-            <th className="num">deepest fall</th>
-            <th className="num">worst trade</th>
-          </tr>
-        </thead>
-        <tbody>
-          {groups.map((g) => {
-            const a = g.analysis;
-            const net = typeof a.reading["net_pnl"] === "number" ? (a.reading["net_pnl"] as number) : null;
-            const deepest = loss(a.drawdowns?.deepest[0]?.depth ?? null);
-            const worst = a.worst_trade?.net ?? null;
-            return (
-              <tr key={g.tag}>
-                <td>
-                  <button type="button" className="chip" aria-pressed={g.tag === picked} onClick={() => onPick(g.tag)} title={`Show ${g.tag}'s analysis`}>
-                    {g.tag}
-                  </button>
-                </td>
-                <td className="num">{String(a.stress.sessions)}</td>
-                <td className="num">{a.coverage === undefined ? "—" : String(a.coverage.trades)}</td>
-                <td className={`num ${net === null ? "" : net >= 0 ? "pnl-pos" : "pnl-neg"}`}>{fmtMoney(net)}</td>
-                <td className={`num ${deepest === null ? "" : "pnl-neg"}`}>{fmtMoney(deepest)}</td>
-                <td className={`num ${worst === null ? "" : worst >= 0 ? "pnl-pos" : "pnl-neg"}`}>{fmtMoney(worst)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
+/** One arm's picker row, from its analysis: sessions, trades, net, its deepest fall and worst trade,
+ *  under where it stands. Every figure is core's; the deepest fall is shown as the loss it is. */
+export function pickerRow(tag: string, a: ArmAnalysis, standing: ArmStanding | undefined): ArmListRow {
+  const net = typeof a.reading["net_pnl"] === "number" ? (a.reading["net_pnl"] as number) : null;
+  return {
+    tag,
+    standing,
+    sessions: a.stress.sessions,
+    trades: a.coverage === undefined ? null : a.coverage.trades,
+    net,
+    fall: loss(a.drawdowns?.deepest[0]?.depth ?? null),
+    worst: a.worst_trade?.net ?? null,
+  };
 }
 
 const PICKER_HELP: CardHelpContent = {
@@ -804,8 +761,9 @@ const PICKER_HELP: CardHelpContent = {
   body: (
     <HelpSection title="Picking an arm">
       <p>
-        Every arm read, each over its own window. Pick a name to show that arm&apos;s runs, drawdowns, durability and what was known at entry
-        below. Picking an arm in the header narrows the page to it instead.
+        Every arm read, each over its own window, under where it stands: trading, retired (still configured, opens nothing new) and history
+        (no longer in the config, folded until shown). The tab opens on the first arm still trading. Pick a row to show that arm&apos;s runs,
+        drawdowns, durability and what was known at entry below. Picking an arm in the header narrows the page to it instead.
       </p>
     </HelpSection>
   ),
@@ -850,6 +808,8 @@ export function AnalysisSlide({
   arm?: string | null;
 }) {
   const { data, isLoading, dataUpdatedAt } = useModuleAnalysis(module, "current", mode);
+  // Where each arm stands comes with the performance read (the module's own sources, `armStatus.ts`).
+  const standings = new Map((useModulePerformance(module, "current", mode).data?.groups ?? []).map((g) => [g.tag, g.standing]));
   const [params, setParams] = useSearchParams();
   const pickArm = (tag: string) =>
     setParams(
@@ -883,7 +843,8 @@ export function AnalysisSlide({
   const matching = data.groups.filter((g) => matchesArm(g.tag, arm));
   // With no arm picked in the header and several read, one arm's sections show at a time.
   const picking = arm === null && matching.length > 1;
-  const picked = picking ? pickedArm(matching.map((g) => g.tag), params.get("an-arm")) : null;
+  const rows = matching.map((g) => pickerRow(g.tag, g.analysis, standings.get(g.tag)));
+  const picked = picking ? openingArm(rows, params.get("an-arm")) : null;
   const shown = picking ? matching.filter((g) => g.tag === picked) : matching;
   return (
     <div className="pf-layout an-layout">
@@ -921,7 +882,7 @@ export function AnalysisSlide({
       {picking && (
         <Section concept="stand" tag="the arms" question="Which arm?">
           <Card title={`arms · ${String(matching.length)}`} collapseKey={`analysis-${module}-arms`} updatedAt={dataUpdatedAt} help={PICKER_HELP}>
-            <ArmPicker groups={matching} picked={picked} onPick={pickArm} />
+            <ArmList rows={rows} worstHead="worst trade" picked={picked} onPick={pickArm} />
           </Card>
         </Section>
       )}

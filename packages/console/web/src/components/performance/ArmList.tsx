@@ -1,0 +1,184 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import type { ArmStanding } from "@console/shared";
+import { fmtMoney } from "../../lib/format";
+
+/** One arm's row: where it stands and what says how it went. Every figure is the server's. */
+export interface ArmListRow {
+  tag: string;
+  standing?: ArmStanding;
+  sessions: number | null;
+  trades: number | null;
+  net: number | null;
+  /** Its deepest fall below a previous high, as a loss (zero or below). */
+  fall: number | null;
+  /** The row's worst single figure (a session or a trade, as `worstHead` says), as signed net. */
+  worst: number | null;
+}
+
+type Kind = ArmStanding["kind"];
+
+const GROUPS: Array<{ kind: Kind; note: string }> = [
+  { kind: "trading", note: "enters on today’s rule" },
+  { kind: "retired", note: "still configured, opens nothing new; its record stays" },
+  { kind: "history", note: "no longer in the config: kept as a record, never pooled with any arm" },
+];
+
+const kindOf = (r: { standing?: ArmStanding }): Kind => r.standing?.kind ?? "trading";
+
+/** The tags in the list's order: trading, then retired, then history, each in the order given. */
+export function byStanding<T extends { standing?: ArmStanding }>(rows: readonly T[]): T[] {
+  return GROUPS.flatMap((g) => rows.filter((r) => kindOf(r) === g.kind));
+}
+
+/** The arm a picker opens on: the address's, else the first still trading, else the first listed. */
+export function openingArm(rows: ReadonlyArray<{ tag: string; standing?: ArmStanding }>, asked: string | null): string | null {
+  if (rows.length === 0) return null;
+  if (asked !== null && rows.some((r) => r.tag === asked)) return asked;
+  return byStanding(rows)[0]!.tag;
+}
+
+const tone = (v: number | null) => (v === null ? "" : v >= 0 ? "pnl-pos" : "pnl-neg");
+const num = (v: number | null) => (v === null ? "—" : String(v));
+
+/** A tag broken after its last colon, so a long one wraps there rather than mid-word. */
+function TagName({ tag }: { tag: string }) {
+  const cut = tag.lastIndexOf(":") + 1;
+  return (
+    <span className="al-tag">
+      {tag.slice(0, cut)}
+      <wbr />
+      {tag.slice(cut)}
+    </span>
+  );
+}
+
+function standingLabel(s: ArmStanding | undefined): string | null {
+  if (s === undefined || s.kind === "trading") return null;
+  if (s.kind === "history") return "history";
+  return s.since === null ? "retired" : `retired ${s.since}`;
+}
+
+/**
+ * Every arm under where it stands: trading, retired (still configured, opens nothing new) and history
+ * (no longer in the config, folded until asked for). Each row says how the arm went: sessions, trades,
+ * net, its deepest fall and its worst figure. A row is a link to the arm's page (`href`), or picks the
+ * arm the page shows below (`onPick`). Fits 768 and 390: the name wraps at its last colon, and on a
+ * phone the figures sit under the name.
+ */
+export function ArmList({
+  rows,
+  worstHead,
+  href,
+  picked = null,
+  onPick,
+}: {
+  rows: ArmListRow[];
+  /** What `worst` is: "worst session" or "worst trade". */
+  worstHead: string;
+  href?: (tag: string) => string;
+  picked?: string | null;
+  onPick?: (tag: string) => void;
+}) {
+  const pickedKind = rows.find((r) => r.tag === picked)?.standing?.kind;
+  const [showHistory, setShowHistory] = useState(pickedKind === "history");
+  const counts = GROUPS.map((g) => ({ ...g, rows: rows.filter((r) => kindOf(r) === g.kind) })).filter((g) => g.rows.length > 0);
+  return (
+    <div className="al">
+      {counts.length > 1 && (
+        <p className="al-counts">
+          {counts.map((g, i) => (
+            <span key={g.kind}>
+              {i > 0 && " · "}
+              <b>{g.rows.length}</b> {g.kind}
+            </span>
+          ))}
+        </p>
+      )}
+      <div className="al-grid" role="group" aria-label={href ? "Arms: each opens its own page" : "Arms: pick one to show it below"}>
+        <div className="al-hdr" aria-hidden="true">
+          <span>arm</span>
+          <span>sessions</span>
+          <span>trades</span>
+          <span>net</span>
+          <span>
+            <span className="al-long">deepest fall</span>
+            <span className="al-short">fall</span>
+          </span>
+          <span>
+            <span className="al-long">{worstHead}</span>
+            <span className="al-short">worst</span>
+          </span>
+          <span />
+        </div>
+        {counts.map((g) => {
+          const folded = g.kind === "history" && !showHistory;
+          return (
+            <div key={g.kind} className="al-group">
+              <div className="al-gh">
+                <span className="al-gname">
+                  {g.kind} · {g.rows.length}
+                </span>
+                <span className="al-gnote">{g.note}</span>
+              </div>
+              {g.kind === "history" && (
+                <button type="button" className="al-fold" aria-expanded={showHistory} onClick={() => setShowHistory((v) => !v)}>
+                  {showHistory ? "▾ Hide history arms" : `▸ Show ${String(g.rows.length)} history arms`}
+                </button>
+              )}
+              {!folded &&
+                g.rows.map((r) => {
+                  const status = standingLabel(r.standing);
+                  const cells = (
+                    <>
+                      <span className="al-nm">
+                        <TagName tag={r.tag} />
+                        {status !== null && <span className="al-st">{status}</span>}
+                      </span>
+                      <span className="al-c num">{num(r.sessions)}</span>
+                      <span className="al-c num">{num(r.trades)}</span>
+                      <span className={`al-c al-net num ${tone(r.net)}`}>{fmtMoney(r.net)}</span>
+                      <span className={`al-c num ${r.fall === null || r.fall === 0 ? "" : "pnl-neg"}`}>{fmtMoney(r.fall)}</span>
+                      <span className={`al-c num ${tone(r.worst)}`}>{fmtMoney(r.worst)}</span>
+                      <span className="al-m">
+                        <span>
+                          <span className="num">{num(r.sessions)}</span> sessions · <span className="num">{num(r.trades)}</span> trades
+                        </span>
+                        <span>
+                          fall <span className={`num ${r.fall === null || r.fall === 0 ? "" : "pnl-neg"}`}>{fmtMoney(r.fall)}</span>
+                        </span>
+                        <span>
+                          worst <span className={`num ${tone(r.worst)}`}>{fmtMoney(r.worst)}</span>
+                        </span>
+                      </span>
+                      <span className="al-go" aria-hidden="true">
+                        {href ? "›" : ""}
+                      </span>
+                    </>
+                  );
+                  const cls = `al-row${g.kind === "trading" ? "" : " al-faint"}${r.tag === picked ? " is-picked" : ""}`;
+                  return href ? (
+                    <Link key={r.tag} className={cls} to={href(r.tag)} aria-label={`Open ${r.tag}'s page`}>
+                      {cells}
+                    </Link>
+                  ) : (
+                    <button
+                      key={r.tag}
+                      type="button"
+                     
+                      className={cls}
+                      aria-pressed={r.tag === picked}
+                      onClick={() => onPick?.(r.tag)}
+                      title={`Show ${r.tag} below`}
+                    >
+                      {cells}
+                    </button>
+                  );
+                })}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

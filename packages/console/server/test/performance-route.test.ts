@@ -7,6 +7,10 @@ import type { ConsoleConfig } from "../src/config.js";
 import { registerSecurity } from "../src/security.js";
 import { registerPerformanceRoutes } from "../src/routes/performance.js";
 import { setMetricsCaller, resetMetricsCache } from "../src/services/metricsBridge.js";
+import { setVerdictCaller } from "../src/services/verdictBridge.js";
+
+// Earnings' retired dates come from its strategy report; never the real one against the home ledger.
+setVerdictCaller(() => ({ ok: false, verdict: null, error: "stubbed" }));
 
 /**
  * `GET /api/performance/:module` is the one HTTP door onto every module's calibration reading.

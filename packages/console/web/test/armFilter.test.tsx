@@ -1,9 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
-import type { ArmAnalysis, RegimeArm, RegimeCuts } from "@console/shared";
+import type { ArmAnalysis, ArmStanding, RegimeArm, RegimeCuts } from "@console/shared";
+import { MemoryRouter } from "react-router-dom";
 import { matchesArm } from "../src/lib/armTag";
 import { cutsForArm } from "../src/components/RegimeCutsTab";
-import { ArmPicker, pickedArm } from "../src/components/analysis/AnalysisSlide";
+import { pickerRow } from "../src/components/analysis/AnalysisSlide";
+import { ArmList, byStanding, openingArm } from "../src/components/performance/ArmList";
+import { armRow } from "../src/components/performance/PerformanceSlide";
 
 const text = (node: React.ReactElement) => renderToString(node).replace(/<!--\s*-->/g, "");
 
@@ -40,31 +43,87 @@ describe("cutsForArm", () => {
   });
 });
 
-describe("ArmPicker", () => {
-  const g = (tag: string, net: number) => ({
-    tag,
-    analysis: {
+describe("the arm list as the analysis picker", () => {
+  const a = (net: number) =>
+    ({
       reading: { net_pnl: net },
       stress: { sessions: 12 },
       coverage: { trades: 30 },
-      drawdowns: { deepest: [{ depth: -400 }] },
+      drawdowns: { deepest: [{ depth: 400 }] },
       worst_trade: { net: -120 },
-    } as unknown as ArmAnalysis,
-  });
+    }) as unknown as ArmAnalysis;
+  const trading: ArmStanding = { kind: "trading", since: null };
+  const retired: ArmStanding = { kind: "retired", since: "2026-10-15" };
+  const history: ArmStanding = { kind: "history", since: null };
 
   it("lists every arm with its net toned by sign, its deepest fall as a loss, and marks the picked one", () => {
-    const html = text(<ArmPicker groups={[g("control", 1545.88), g("range-high", -2795.66)]} picked="range-high" onPick={() => {}} />);
-    expect(html).toMatch(/class="num pnl-pos">\$1545\.88/);
-    expect(html).toMatch(/class="num pnl-neg">-\$2795\.66/);
+    const rows = [pickerRow("control", a(1545.88), trading), pickerRow("range-high", a(-2795.66), trading)];
+    const html = text(<ArmList rows={rows} worstHead="worst trade" picked="range-high" onPick={() => {}} />);
+    expect(html).toMatch(/al-net num pnl-pos">\$1545\.88/);
+    expect(html).toMatch(/al-net num pnl-neg">-\$2795\.66/);
+    expect(html).toMatch(/pnl-neg">-\$400\.00/);
     expect(html).toContain('aria-pressed="true" title="Show range-high');
     expect(html).toContain('aria-pressed="false" title="Show control');
-    expect(html).toContain(">30<");
   });
 
-  it("shows the address's arm when it was read, else the first", () => {
-    expect(pickedArm(["control", "range-high"], "range-high")).toBe("range-high");
-    expect(pickedArm(["control", "range-high"], "gone")).toBe("control");
-    expect(pickedArm(["control"], null)).toBe("control");
-    expect(pickedArm([], "control")).toBeNull();
+  it("groups trading, then retired with its date, then history folded", () => {
+    const rows = [
+      pickerRow("strat_test:double_calendar", a(-1), retired),
+      pickerRow("advised:x:iron_fly", a(1), history),
+      pickerRow("strat_test:iron_condor", a(1), trading),
+    ];
+    const html = text(<ArmList rows={rows} worstHead="worst trade" picked="strat_test:iron_condor" onPick={() => {}} />);
+    expect(html.indexOf("trading · 1")).toBeLessThan(html.indexOf("retired · 1"));
+    expect(html.indexOf("retired · 1")).toBeLessThan(html.indexOf("history · 1"));
+    expect(html).toContain("retired 2026-10-15");
+    expect(html).toContain("Show 1 history arms");
+    expect(html).not.toContain("advised:x:");
+  });
+
+  it("opens history when the picked arm is one", () => {
+    const html = text(<ArmList rows={[pickerRow("advised:x:iron_fly", a(1), history)]} worstHead="worst trade" picked="advised:x:iron_fly" onPick={() => {}} />);
+    expect(html).toContain("Hide history arms");
+    expect(html).toContain("advised:x:");
+  });
+
+  it("opens on the address's arm when it was read, else the first still trading, never a history arm", () => {
+    const rows = [
+      { tag: "advised:x", standing: history },
+      { tag: "double_calendar", standing: retired },
+      { tag: "iron_condor", standing: trading },
+    ];
+    expect(openingArm(rows, null)).toBe("iron_condor");
+    expect(openingArm(rows, "advised:x")).toBe("advised:x");
+    expect(openingArm(rows, "gone")).toBe("iron_condor");
+    expect(openingArm([{ tag: "control" }], null)).toBe("control");
+    expect(openingArm([], "control")).toBeNull();
+  });
+
+  it("orders rows trading, retired, history, each as given", () => {
+    const rows = [{ tag: "h", standing: history }, { tag: "r", standing: retired }, { tag: "t1" }, { tag: "t2", standing: trading }];
+    expect(byStanding(rows).map((r) => r.tag)).toEqual(["t1", "t2", "r", "h"]);
+  });
+
+  it("reads a performance row's figures from the reading: worst_session is {session, net}", () => {
+    const row = armRow({
+      tag: "iron_condor",
+      reading: { sessions: 37, sample: 105, net_pnl: 4775.13, worst_session: { session: "2026-11-05", net: -2829.73 } },
+      sessionNets: [],
+      tradeNets: [],
+      underwater: { series: [], current: -2355, max: -2829.73, typical: -767, recovery_days: 19, episodes: 4, closed: 3 },
+      standing: trading,
+    });
+    expect(row).toEqual({ tag: "iron_condor", standing: trading, sessions: 37, trades: 105, net: 4775.13, fall: -2829.73, worst: -2829.73 });
+    expect(armRow({ tag: "x", reading: { worst_session: null }, sessionNets: [], tradeNets: [] }).worst).toBeNull();
+  });
+
+  it("links each row to its page where the module has them", () => {
+    const html = renderToString(
+      <MemoryRouter>
+        <ArmList rows={[pickerRow("iron_condor", a(1), trading)]} worstHead="worst session" href={(t) => `/earnings/arm/${t}`} />
+      </MemoryRouter>,
+    );
+    expect(html).toContain('href="/earnings/arm/iron_condor"');
+    expect(html).toContain("Open iron_condor&#x27;s page");
   });
 });

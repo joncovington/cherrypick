@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
-import type { ChangeRow, ChangesModule, PerformanceModuleId } from "@console/shared";
-import { useModuleChanges } from "../../lib/api";
+import type { ArmStanding, ChangeRow, ChangesModule, PerformanceModuleId } from "@console/shared";
+import { useModuleChanges, useModulePerformance } from "../../lib/api";
 import { AnalysisSlide } from "../analysis/AnalysisSlide";
 import { ChangesSection } from "../changes/ChangesSlide";
 import { PerformanceSlide } from "../performance/PerformanceSlide";
@@ -47,6 +47,23 @@ export function referenceFor(name: string, rows: ChangeRow[] | undefined): strin
   return rows?.find((r) => r.arm === name && r.kind !== "declared")?.against ?? "control";
 }
 
+const STANDING_WORDS: Record<ArmStanding["kind"], string> = {
+  trading: "enters on today’s rule",
+  retired: "still configured, opens nothing new; its record stays",
+  history: "no longer in the config: kept as a record, never pooled with any arm",
+};
+
+/** Where the arm stands, and what that means for it, under the path back. */
+export function StandingLine({ s }: { s: ArmStanding }) {
+  const chip = s.kind === "retired" && s.since !== null ? `retired ${s.since}` : s.kind;
+  return (
+    <p className="arm-standing">
+      <span className={`chip is-${s.kind}`}>{chip}</span>
+      <span>{STANDING_WORDS[s.kind]}</span>
+    </p>
+  );
+}
+
 export function ModuleArmPage({
   module,
   name,
@@ -62,6 +79,8 @@ export function ModuleArmPage({
   const control = isControl(name, rows);
   // Drawn beside the arm: what its own row is read against, none for a control.
   const reference = referenceFor(name, rows);
+  // The same read the performance section below makes, so this costs no request of its own.
+  const standing = useModulePerformance(module, "current", "paper").data?.groups.find((g) => g.tag === name)?.standing;
   return (
     <div className="pf-layout arm-page">
       <nav className="grp-crumbs" aria-label="Where you are">
@@ -69,6 +88,7 @@ export function ModuleArmPage({
         {" / "}
         <b>{name}</b>
       </nav>
+      {standing !== undefined && <StandingLine s={standing} />}
       <nav className="ar-jump" aria-label="On this page">
         {ARM_JUMPS.map((j) => (
           <a key={j.id} href={`#${j.id}`}>

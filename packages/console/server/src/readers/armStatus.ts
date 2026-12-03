@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { ArmModule, RetiredArmsPayload } from "@console/shared";
+import type { ArmModule, ArmStanding, RetiredArmsPayload } from "@console/shared";
 import { meicRiskConfigPath, type ConsoleConfig } from "../config.js";
 import { readJson } from "./db.js";
 
@@ -69,6 +69,47 @@ export function registryArms(config: ConsoleConfig, module: string): Set<string>
  *  registry makes nothing history, so a lost config never hides or unpairs a live arm. */
 export function isHistory(arm: string, registry: Set<string> | null): boolean {
   return registry !== null && !registry.has(arm);
+}
+
+/**
+ * Each arm's standing in `module`: history from the registry (`isHistory`), else retired where the
+ * module says so, else trading. `retiredSince` is the module's retired arms with their dates:
+ * earnings' come from its strategy report (`STRAT_TEST_RETIRED`, by strategy, so an `advised:` twin
+ * of a retired structure reads retired too unless it is history), every other module's from
+ * `enabled: false` with no date. Fails open: an unknown registry or retired list makes an arm
+ * trading, never hidden.
+ */
+export function armStandings(
+  tags: readonly string[],
+  registry: Set<string> | null,
+  retiredSince: ReadonlyMap<string, string | null>,
+): Map<string, ArmStanding> {
+  const standing = (tag: string): ArmStanding => {
+    if (isHistory(tag, registry)) return { kind: "history", since: null };
+    if (retiredSince.has(tag)) return { kind: "retired", since: retiredSince.get(tag) ?? null };
+    return { kind: "trading", since: null };
+  };
+  return new Map(tags.map((tag) => [tag, standing(tag)]));
+}
+
+/** The arms `module` has retired, each with its date where the module records one (`armStandings`).
+ *  Earnings' dates are by strategy, so they are matched on each tag's last part. */
+export function retiredArmsOf(
+  config: ConsoleConfig,
+  module: string,
+  tags: readonly string[],
+  earningsRetired: ReadonlyMap<string, string> | null,
+): Map<string, string | null> {
+  if (module === "earnings") {
+    const out = new Map<string, string | null>();
+    for (const tag of tags) {
+      const since = earningsRetired?.get(tag.split(":").pop() ?? "");
+      if (since !== undefined) out.set(tag, since);
+    }
+    return out;
+  }
+  const listed = (readRetiredArms(config).retired as Record<string, string[] | undefined>)[module] ?? [];
+  return new Map(listed.map((arm) => [arm, null]));
 }
 
 /** Retired = the module's own config says `enabled: false`. A missing or unreadable file lists

@@ -175,6 +175,42 @@ def _episode_summary(episodes: list[dict]) -> dict:
     }
 
 
+def underwater(dated: Sequence[tuple[str, float]]) -> dict:
+    """How far below its highest net so far an arm sat after each session, and the four figures a
+    reader asks of that path, for a drawdown chart drawn under the cumulative one.
+
+    `series` is [session, depth] per session, depth zero or below (the equity path's fall from its
+    running high, which starts at zero before the first session, as in `drawdown_episodes`).
+    `current` is the last session's depth and `max` the lowest. `typical` is the median of every
+    episode's depth, the open one included, as a loss (zero or below). `recovery_days` is the mean
+    calendar days from an episode's high (the first session traded, for one that starts there) to
+    the session that regained it, over the closed episodes only: an open episode has no recovery yet,
+    and counting its time so far would report a live fall as a survived one. None with no closed
+    episode; `closed` says how many it averages."""
+    series: list[list] = []
+    equity = peak = 0.0
+    for session, net in dated:
+        equity = round(equity + net, 2)
+        peak = max(peak, equity)
+        series.append([session, round(equity - peak, 2)])
+    episodes = drawdown_episodes(dated)
+    closed = [e for e in episodes if not e["open"]]
+    first = dated[0][0] if dated else None
+    days = [d for e in closed if (d := _days(e["peak_session"] or first, e["recovered_session"])) is not None]
+    depths = sorted(e["depth"] for e in episodes)
+    mid = len(depths) // 2
+    median = (depths[mid] if len(depths) % 2 else (depths[mid - 1] + depths[mid]) / 2) if depths else 0.0
+    return {
+        "series": series,
+        "current": series[-1][1] if series else 0.0,
+        "max": min((d for _, d in series), default=0.0),
+        "typical": round(-median, 2) if median else 0.0,
+        "recovery_days": round(sum(days) / len(days), 1) if days else None,
+        "episodes": len(episodes),
+        "closed": len(closed),
+    }
+
+
 # --------------------------------------------------------------------------- durability
 def durability(values: Sequence[float], fractions: Sequence[float] = DURABILITY_FRACTIONS) -> dict:
     """The net with the largest winners taken out: for each fraction, the top ceil(fraction x n)
