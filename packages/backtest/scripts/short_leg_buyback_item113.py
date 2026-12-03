@@ -6,8 +6,8 @@ derived from licensed data and stay under the backtest results directory, never 
 manage's `legs.short_take_profit` buys back a short leg that has given up 80% of its premium, with the
 wing that only protected it, while the rest of the trade stays open. This study asks whether that does
 better than leaving the leg in place, on the same trades, judged on efficiency (the user's choice,
-2026-12-02): the mean session net over the drawdown, the drawdown itself and the net over the buying
-power held.
+2026-12-02): the mean session net over the drawdown, the drawdown itself, a paired bootstrap of the
+two, and its own net at stress. Net over buying power is reported: see `judge`.
 
 - The trades: on each standard SPY monthly in `SPY-monthly-1545.db`, a one-lot iron condor opened at
   the 15:45 ET mark of the stored session 45 to 48 days before the expiry, nearest 45: the
@@ -298,8 +298,9 @@ def simulate(sessions: dict[date, tuple[float, Chain]], expiry: date, capture: f
         slip_paid_x += day_slip_x
         out_rows.append({"day": d, "net": day_net - day_fees - day_slip, "fees": day_fees,
                          "stress_extra": day_slip_x - day_slip, "bp": bp if open_legs else 0.0})  # fmt: skip
-        if close_all:
-            reason, exit_day = close_all, d
+        # A leg close that leaves nothing open (both shorts captured, or the last side's) ends the trade.
+        if close_all or not open_legs:
+            reason, exit_day = close_all or "legs_closed", d
             break
     if reason is None:
         return None
@@ -497,9 +498,11 @@ def judge(arm: dict, base: dict, counts: dict, rule: dict, *, split_halves: bool
     - its 99th-percentile drawdown below `leave`'s;
     - the paired bootstrap: its path efficiency strictly ahead in at least `paired_share` of the draws;
     - in the design, the first check in each time-half;
-    - its summed net over its summed buying power at least `leave`'s;
     - its own mean session net above zero, and still above zero at `pass_stress` times its fees with a
       quarter of each quote's spread as slippage.
+    Net over buying power is reported, not judged: a buy-back lowers the credit the remaining side holds,
+    which raises that side's max loss, so `buyback` holds at least `leave`'s buying power on every
+    session and the ratio could pass only by out-earning `leave` in dollars, a bar the user declined.
     No verdict: fewer than `min_trades` condors or `min_fires` buy-backs; more than `max_missing_share`
     of the trading days missing from the store; neither arm earning (efficiency cannot order two arms
     that lose: the paired difference and the tails are reported instead); a figure that is not a
@@ -522,12 +525,10 @@ def judge(arm: dict, base: dict, counts: dict, rule: dict, *, split_halves: bool
     if (ae.get("mean_net") or 0) <= 0 and (be.get("mean_net") or 0) <= 0:
         return {"verdict": "no verdict", "why": "neither arm earns, so efficiency cannot order them"}
     a_dd, b_dd = ae.get("drawdown_p99"), be.get("drawdown_p99")
-    a_bp, b_bp = arm["own"]["net_over_bp"], base["own"]["net_over_bp"]
     checks = {
         "efficiency_at_least_leave": better(_point(ae), _point(be), tie=True),
         "drawdown_below_leave": a_dd is not None and b_dd is not None and a_dd < b_dd,
         "paired_share_at_bar": (arm["paired"]["share"] or 0) >= rule["paired_share"],
-        "net_over_bp_at_least_leave": a_bp is not None and b_bp is not None and a_bp >= b_bp,
         "own_mean_positive": (arm["own"]["mean_net"] or 0) > 0,
         "own_survives_stress": bool(arm["own"]["survives_stress"]),
     }
@@ -564,7 +565,7 @@ def trade_reading(condors: list[dict], arm: str) -> dict:
         "win_share": statistics.fmean(1.0 if x > 0 else 0.0 for x in nets) if nets else None,
         "exits": {
             r: sum(1 for c in condors if c["arms"][arm]["trade"]["reason"] == r)
-            for r in ("time_exit", "stop", "take_profit")
+            for r in ("time_exit", "stop", "take_profit", "legs_closed")
         },  # fmt: skip
         "forced_legs": sum(c["arms"][arm]["trade"]["forced_legs"] for c in condors),
     }
@@ -763,6 +764,48 @@ def in_window(condors: list[dict], window: str) -> list[dict]:
     return [c for c in condors if window_of(c["entry"]) == window]
 
 
+def results_doc(condors: list[dict], drops: dict, read: list, stored: set[str], rule: dict,
+                rep: core_progress.Reporter, *, smoke: bool, rate) -> dict:  # fmt: skip
+    """The result file's body for one run's condors. The design is judged; the holdout is analyzed,
+    and its rows reach the kit's bars, only after a design pass. Verdict words are the kit's."""
+    doc: dict = {
+        "licence": "derived from licensed vendor data: never commit or publish",
+        "item": ITEM,
+        "rule": rule,
+        "drops": drops,
+        "inputs": fingerprint(read),
+    }
+    if smoke:
+        days = trading_days(f"{SMOKE_YEAR}-01-01", f"{SMOKE_YEAR}-12-31")
+        rows = {a: series(condors, a, days) for a in ARMS}
+        doc.update({
+            "smoke": True,
+            "verdict": "smoke",
+            "arms": {a: {"n": len(condors), "trades": trade_reading(condors, a),
+                         "sessions_open": sum(1 for r in rows[a] if r["open"])} for a in ARMS},
+            "fires": sum(1 for c in condors if c["arms"][BUYBACK]["trade"]["fired"]),
+        })  # fmt: skip
+        return doc
+    last_stored = max(stored)
+    design = in_window(condors, "design")
+    days = window_days(design, "design", last_stored)
+    doc["design"] = analyze(design, days, stored, list(ARMS), rule, split_halves=True, rep=rep)
+    passed = doc["design"]["verdict"] == "pass"
+    if passed:
+        hold = in_window(condors, "holdout")
+        doc["holdout"] = analyze(hold, window_days(hold, "holdout", last_stored), stored, [LEAVE, BUYBACK],
+                                 rule, split_halves=False, rep=rep)  # fmt: skip
+        word = doc["holdout"]["verdict"]
+    else:
+        doc["holdout"] = {"verdict": kit_rule.NOT_READ, "why": "no design pass"}
+        word = doc["design"]["verdict"]
+    doc["verdict"] = {BUYBACK: word}
+    read_rows = condors if passed else design
+    doc["kit_bars_reported"] = kit_bars(read_rows, rate, RULE["splits"] if passed else [])
+    doc["arms"] = {a: {"n": len(read_rows)} for a in (LEAVE, BUYBACK)}
+    return doc
+
+
 def cmd_study(args) -> int:
     rule = EFFICIENCY
     conn = store()
@@ -770,44 +813,8 @@ def cmd_study(args) -> int:
     try:
         with core_progress.Reporter(job) as rep:
             condors, drops, read = run_all(conn, rep, (SMOKE_YEAR, SMOKE_YEAR) if args.smoke else None)
-            stored = stored_days(conn)
-            last_stored = max(stored)
-            doc: dict = {
-                "licence": "derived from licensed vendor data: never commit or publish",
-                "item": ITEM,
-                "rule": rule,
-                "drops": drops,
-                "inputs": fingerprint(read),
-            }
-            if args.smoke:
-                days = trading_days(f"{SMOKE_YEAR}-01-01", f"{SMOKE_YEAR}-12-31")
-                rows = {a: series(condors, a, days) for a in ARMS}
-                doc.update({
-                    "smoke": True,
-                    "verdict": "smoke",
-                    "arms": {a: {"n": len(condors), "trades": trade_reading(condors, a),
-                                 "sessions_open": sum(1 for r in rows[a] if r["open"])} for a in ARMS},
-                    "fires": sum(1 for c in condors if c["arms"][BUYBACK]["trade"]["fired"]),
-                })  # fmt: skip
-            else:
-                design = in_window(condors, "design")
-                days = window_days(design, "design", last_stored)
-                doc["design"] = analyze(design, days, stored, list(ARMS), rule, split_halves=True, rep=rep)
-                passed = doc["design"]["verdict"] == "pass"
-                if passed:
-                    hold = in_window(condors, "holdout")
-                    doc["holdout"] = analyze(hold, window_days(hold, "holdout", last_stored), stored,
-                                             [LEAVE, BUYBACK], rule, split_halves=False, rep=rep)  # fmt: skip
-                    word = {"pass": "passed", "fail": "failed"}.get(doc["holdout"]["verdict"], "no verdict")
-                else:
-                    doc["holdout"] = {"verdict": kit_rule.NOT_READ, "why": "no design pass"}
-                    word = {"fail": "failed"}.get(doc["design"]["verdict"], "no verdict")
-                doc["verdict"] = {BUYBACK: word}
-                read_rows = condors if passed else in_window(condors, "design")
-                doc["kit_bars_reported"] = kit_bars(
-                    read_rows, rate_reader(), RULE["splits"] if passed else []
-                )
-                doc["arms"] = {a: {"n": len(read_rows)} for a in (LEAVE, BUYBACK)}
+            doc = results_doc(condors, drops, read, stored_days(conn), rule, rep, smoke=args.smoke,
+                              rate=rate_reader())  # fmt: skip
     finally:
         conn.close()
     name = "smoke.json" if args.smoke else "results.json"

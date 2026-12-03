@@ -230,3 +230,128 @@ def test_the_paired_share_needs_the_same_sessions():
 
 def test_the_window_is_the_condor_s_entry():
     assert m.window_of("2021-12-20") == "design" and m.window_of("2022-01-03") == "holdout"
+
+
+def test_a_leg_close_that_leaves_nothing_open_ends_the_trade_that_session():
+    # Both shorts at 81% captured, the wings near zero: the whole condor (cost 0.36 of 0.60) is under its
+    # 50% target: the leg rule closes all four legs, and the trade ends there.
+    s = sessions(
+        (date(2017, 2, 6), 0.19, 0.01, 0.19, 0.01),
+        (date(2017, 2, 24), 0.10, 0.05, 0.10, 0.05),
+    )
+    t = m.simulate(s, EXPIRY, 0.80, LEGS, START)["trade"]
+    assert t["reason"] == "legs_closed" and t["exit"] == "2017-02-06"
+    assert m.simulate(s, EXPIRY, None, LEGS, START)["trade"]["reason"] == "time_exit"
+
+
+# ------------------------------------------------------------------------------------------------
+# The judged path end to end, over invented years: every condor tested on the put side while its call
+# side decays, so the buy-back fires on each.
+
+SMALL = {
+    **m.EFFICIENCY,
+    "min_trades": 3,
+    "min_fires": 1,
+    "horizon": 20,
+    "mean_block": 3,
+    "resamples": 50,
+    "paired_draws": 50,
+}
+
+
+def _trading_on_or_before(d: date) -> date:
+    return d if m.cal.is_trading_day(d) else m.cal.previous_trading_day(d)
+
+
+def _monthly(y: int, mo: int) -> date:
+    first = date(y, mo, 1)
+    return _trading_on_or_before(first + m.timedelta(days=(4 - first.weekday()) % 7 + 14))
+
+
+def invented_condors(years=range(2017, 2024)) -> list[dict]:
+    out = []
+    for y in years:
+        for mo in range(1, 13):
+            exp = _monthly(y, mo)
+            start = next(
+                exp - m.timedelta(days=k)
+                for k in range(45, 49)
+                if m.cal.is_trading_day(exp - m.timedelta(days=k))
+            )
+            # The last mark is 20 days or fewer from the expiry, so the time exit always comes.
+            marks = [_trading_on_or_before(start + m.timedelta(days=k)) for k in (7, 14, 31)]
+            lean = 0.05 * ((y + mo) % 3)
+            s = {start: (100.0, chain(1.00, 0.70, 1.00, 0.70))}
+            for d, px in zip(marks, ((1.50, 1.05, 0.15, 0.05), (1.55 + lean, 1.08, 0.10, 0.03),
+                                     (1.20 - lean, 0.85, 0.05, 0.02)), strict=True):  # fmt: skip
+                s[d] = (100.0, chain(*px))
+            c, why = m.condor(s, exp)
+            assert c is not None, why
+            out.append(c)
+    return out
+
+
+class _Rep:
+    def split(self, *a, **k):
+        pass
+
+    def advance(self, *a, **k):
+        pass
+
+
+def _stored():
+    return set(m.trading_days("2016-12-01", "2023-12-31"))
+
+
+def test_the_whole_judged_path_runs_and_leaves_an_unpassed_holdout_unread():
+    condors = invented_condors()
+    design = [c for c in condors if c["entry"] < m.SPLIT]  # January 2022's condor opens in December 2021
+    assert len(design) == 61
+    doc = m.results_doc(condors, {}, [("x", 1)], _stored(), SMALL, _Rep(), smoke=False, rate=lambda d: 0.02)
+    assert doc["design"]["verdict"] in ("pass", "fail", "no verdict")
+    assert doc["design"]["counts"]["fires"] == doc["design"]["counts"]["trades"] == 61
+    assert set(doc["design"]["arms"]) == set(m.ARMS)
+    assert "checks" in doc["design"]["arms"]["buyback"] or "why" in doc["design"]["arms"]["buyback"]
+    # Too few buy-backs for the floor: no verdict, and the holdout stays unread, kit bars included.
+    strict = {**SMALL, "min_fires": 1000}
+    doc = m.results_doc(condors, {}, [], _stored(), strict, _Rep(), smoke=False, rate=lambda d: 0.02)
+    assert doc["verdict"]["buyback"] == "no verdict" and doc["holdout"]["verdict"] == kit_rule.NOT_READ
+    assert doc["arms"]["buyback"]["n"] == 61
+    assert len(doc["kit_bars_reported"]["arms"]["buyback"]["parts"]) == 1
+
+
+def test_a_design_pass_opens_the_holdout_and_the_kit_reads_both_parts(monkeypatch):
+    monkeypatch.setattr(m, "judge", lambda *a, **k: {"verdict": "pass", "checks": {}})
+    doc = m.results_doc(
+        invented_condors(), {}, [], _stored(), SMALL, _Rep(), smoke=False, rate=lambda d: 0.02
+    )
+    assert doc["holdout"]["verdict"] == "pass" and set(doc["holdout"]["arms"]) == {"leave", "buyback"}
+    assert doc["arms"]["buyback"]["n"] == 84
+    assert len(doc["kit_bars_reported"]["arms"]["buyback"]["parts"]) == 2
+
+
+def test_a_missing_bill_leaves_the_kit_bars_unavailable_not_the_study_failed():
+    def rate(d):
+        raise m.NoRate("none")
+
+    doc = m.results_doc(invented_condors(), {}, [], _stored(), SMALL, _Rep(), smoke=False, rate=rate)
+    assert "unavailable" in doc["kit_bars_reported"]
+
+
+def test_study_writes_strict_json(monkeypatch, tmp_path):
+    class _Conn:
+        def close(self):
+            pass
+
+    condors = invented_condors(range(2017, 2019))
+    monkeypatch.setattr(m, "store", lambda: _Conn())
+    monkeypatch.setattr(m, "run_all", lambda conn, rep, years=None: (condors, {}, [("e", 1)]))
+    monkeypatch.setattr(m, "stored_days", lambda conn: _stored())
+    monkeypatch.setattr(m, "rate_reader", lambda: lambda d: 0.02)
+    monkeypatch.setattr(m, "EFFICIENCY", SMALL)
+    out = tmp_path / "results.json"
+    assert m.main(["study", "--out", str(out)]) == 0
+    import json
+
+    doc = json.loads(out.read_text(encoding="utf-8"))
+    assert doc["item"] == 113 and "buyback" in doc["verdict"]
