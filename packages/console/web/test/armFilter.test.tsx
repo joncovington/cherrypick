@@ -6,7 +6,7 @@ import { matchesArm } from "../src/lib/armTag";
 import { cutsForArm } from "../src/components/RegimeCutsTab";
 import { pickerRow } from "../src/components/analysis/AnalysisSlide";
 import { ArmList, openingArm } from "../src/components/performance/ArmList";
-import { armRow } from "../src/components/performance/PerformanceSlide";
+import { ArmListSection, armRow } from "../src/components/performance/ArmListSection";
 
 const text = (node: React.ReactElement) => renderToString(node).replace(/<!--\s*-->/g, "");
 
@@ -122,5 +122,17 @@ describe("the arm list as the analysis picker", () => {
     );
     expect(html).toContain('href="/earnings/arm/iron_condor"');
     expect(html).toContain("Open iron_condor&#x27;s page");
+  });
+
+  it("is one section for every module that lists its arms: its card, its rows, and its empty line where given", () => {
+    const section = (el: React.ReactElement) => text(<MemoryRouter>{el}</MemoryRouter>);
+    const group = { tag: "iron_condor", reading: { sessions: 3, sample: 4, net_pnl: 12 }, sessionNets: [], tradeNets: [], standing: trading };
+    const listed = section(<ArmListSection module="weeklyput" groups={[group]} href={(t) => `/weeklyput/arm/${t}`} question="Which arm?" empty="reading the arms…" />);
+    expect(listed).toContain("arms · 1");
+    expect(listed).toContain('href="/weeklyput/arm/iron_condor"');
+    expect(listed).not.toContain("reading the arms…");
+    const none = section(<ArmListSection module="weeklyput" groups={[]} href={(t) => t} question="Which arm?" empty="reading the arms…" />);
+    expect(none).toContain("arms · 0");
+    expect(none).toContain("reading the arms…");
   });
 });
