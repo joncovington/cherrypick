@@ -14,6 +14,21 @@ const html = (el: React.ReactElement) =>
     .replace(/<!--\s*-->/g, "")
     .replace(/ data-discover="true"/g, "");
 
+const seeded = (el: React.ReactElement, groups: Array<{ tag: string; standing: { kind: "trading" | "retired" | "history"; since: string | null } }>) => {
+  const c = new QueryClient();
+  c.setQueryData(["performance", "automations", "ALL", "paper"], {
+    ok: true,
+    groups: groups.map((g) => ({ ...g, reading: {}, sessionNets: [], tradeNets: [] })),
+  });
+  return renderToString(
+    <QueryClientProvider client={c}>
+      <MemoryRouter>{el}</MemoryRouter>
+    </QueryClientProvider>,
+  )
+    .replace(/<!--\s*-->/g, "")
+    .replace(/ data-discover="true"/g, "");
+};
+
 const RUN = "builder-mine-2611201000";
 
 function funnel(due: number, entered: number, stops: Record<string, number>): EntryFunnel {
@@ -116,5 +131,21 @@ describe("an automation's entries", () => {
     expect(out).toContain(">gates<");
     expect(out).not.toContain(">other<");
     expect(out).not.toContain('href="/automations/automation/gone"');
+  });
+
+  it("says retired, with its date, where a retired automation would read off", () => {
+    const data: AutomationsEntries = {
+      error: null,
+      automations: [
+        { name: "old", group: "g", symbol: "SPX", enabled: false, configured: true, first: null, last: null, funnel: funnel(0, 0, {}) },
+        { name: "paused", group: "g", symbol: "SPX", enabled: false, configured: true, first: null, last: null, funnel: funnel(0, 0, {}) },
+      ],
+    };
+    const out = seeded(<EntriesTable data={data} />, [
+      { tag: "old", standing: { kind: "retired", since: "2026-11-21" } },
+      { tag: "paused", standing: { kind: "trading", since: null } },
+    ]);
+    expect(out).toContain('old</a><span class="chip ae-off">retired 2026-11-21</span>');
+    expect(out).toContain('paused</a><span class="chip ae-off">off</span>');
   });
 });

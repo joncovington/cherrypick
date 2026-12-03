@@ -14,6 +14,21 @@ const html = (el: React.ReactElement) =>
     .replace(/<!--\s*-->/g, "")
     .replace(/ data-discover="true"/g, "");
 
+const seeded = (el: React.ReactElement, groups: Array<{ tag: string; standing: { kind: "trading" | "retired" | "history"; since: string | null } }>) => {
+  const c = new QueryClient();
+  c.setQueryData(["performance", "automations", "ALL", "paper"], {
+    ok: true,
+    groups: groups.map((g) => ({ ...g, reading: {}, sessionNets: [], tradeNets: [] })),
+  });
+  return renderToString(
+    <QueryClientProvider client={c}>
+      <MemoryRouter>{el}</MemoryRouter>
+    </QueryClientProvider>,
+  )
+    .replace(/<!--\s*-->/g, "")
+    .replace(/ data-discover="true"/g, "");
+};
+
 const BASE: AutomationReadingRow = {
   name: "plain",
   group: "g",
@@ -58,5 +73,17 @@ describe("automations against their backtests", () => {
     expect(text).toContain("read g below its band 9 of 40 6 · 2 · 1 -$13.33 $35.00 64% 71%");
     expect(text).toContain("plain g no reference — — — — — —");
     expect(out).toContain('href="/automations/automation/read#automation-working"');
+  });
+
+  it("marks a retired or history automation beside its name, and a trading one not at all", () => {
+    const rows = [BASE, { ...BASE, name: "old" }, { ...BASE, name: "gone" }];
+    const out = seeded(<VsBacktestTable data={{ automations: rows, error: null }} />, [
+      { tag: "plain", standing: { kind: "trading", since: null } },
+      { tag: "old", standing: { kind: "retired", since: "2026-11-21" } },
+      { tag: "gone", standing: { kind: "history", since: null } },
+    ]);
+    expect(out).toContain('old</a><span class="chip ae-off">retired 2026-11-21</span>');
+    expect(out).toContain('gone</a><span class="chip ae-off">history</span>');
+    expect(out).toMatch(/plain<\/a><\/td>/);
   });
 });

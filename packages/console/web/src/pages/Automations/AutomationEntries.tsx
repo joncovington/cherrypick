@@ -7,6 +7,7 @@ import { FliesTile } from "../Flies/FliesSession";
 import { useAutomationEntries, useAutomationsEntries } from "../../lib/api";
 import { runLabel } from "../Builder/BuilderRunCard";
 import { automationHref } from "./automationsModels";
+import { standingLabel, useArmStandings } from "../../components/performance/ArmList";
 import { fmtFrac } from "../../lib/format";
 
 /**
@@ -257,6 +258,8 @@ const STEPS: EntryStep[] = ["data", "trigger", "limits", "gates", "structure", "
 /** Automations › entries: every automation's funnel in one table, each linking to its page. */
 export function EntriesTable({ data }: { data: AutomationsEntries | undefined }) {
   const rows = data?.automations ?? [];
+  // A retired automation says so, with its date, where an off one says off.
+  const standings = useArmStandings("automations");
   const stopped = (f: EntryFunnel, step: EntryStep) => f.steps.find((s) => s.step === step)?.stopped ?? 0;
   // A reason no step names is rare; its column shows only when some automation gave one.
   const steps: EntryStep[] = rows.some((r) => stopped(r.funnel, "due") > 0) ? [...STEPS, "due"] : STEPS;
@@ -275,7 +278,11 @@ export function EntriesTable({ data }: { data: AutomationsEntries | undefined })
         <tr key={r.name} id={r.name}>
           <td>
             {r.configured ? <Link to={automationHref(r.name)}>{r.name}</Link> : r.name}
-            {!r.enabled && r.configured && <span className="chip ae-off">off</span>}
+            {r.configured && standings.get(r.name)?.kind === "retired" ? (
+              <span className="chip ae-off">{standingLabel(standings.get(r.name))}</span>
+            ) : (
+              !r.enabled && r.configured && <span className="chip ae-off">off</span>
+            )}
             {!r.configured && <span className="chip ae-off">removed</span>}
           </td>
           <td>{r.group ?? "—"}</td>
