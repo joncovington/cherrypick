@@ -25,12 +25,12 @@ export function EarningsHelp() {
             <ol className="pmcc-rules">
               <li>P&amp;L is net: gross less fees, settlement and slippage, each its own column on the history, costs and performance tabs.</li>
               <li>
-                <b>screening</b> shows which names passed and why the rest did not; <b>strategies</b> compares the structures against each other, net
-                of costs.
+                <b>screening</b> shows which names passed and why the rest did not.
               </li>
               <li>
-                <b>performance</b> reads each arm per trade (its expectancy, win rate, drawdown and spread), and <b>changes</b> shows each variant
-                under test against the arm it would replace.
+                <b>performance</b> opens on the strategy verdict, every strategy&apos;s net as a share of capital at risk with its interval, then
+                lists the arms; each arm&apos;s page opens on its own verdict, then reads it per trade (its expectancy, win rate, drawdown and
+                spread). <b>changes</b> shows each variant under test against the arm it would replace.
               </li>
               <li>An announcement is a few sessions a quarter per name, so a strategy's sample grows slowly: judge it over many quarters, never one.</li>
             </ol>

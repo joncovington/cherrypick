@@ -3,24 +3,29 @@ import { Link, Navigate, useSearchParams } from "react-router-dom";
 import type { Verdict, VerdictArm, VerdictResult } from "@console/shared";
 import { armHref } from "../../components/armpage/ModuleArmPage";
 import { AXIS_FONT, CHART_GRID, CHART_GRID_STRONG } from "../../components/Charts";
-import { DataCard, PnlCell } from "../../components/DataTable";
-import { DivergingBars } from "../../components/grid/DivergingBars";
-import { GridCard } from "../../components/grid/GridCard";
-import { fmtMoney, fmtPct } from "../../lib/format";
+import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
+import { Card } from "../../components/DataTable";
+import { PerformanceSlide } from "../../components/performance/PerformanceSlide";
+import { Section } from "../../components/Section";
+import { fmtMoney } from "../../lib/format";
+import { useMeasure } from "../../lib/useMeasure";
 import { getJson } from "../../lib/api";
 
 /**
- * earnings' strategies page (2026-10-23): the verdict board. One question per arm -- is there an
- * edge after costs, and how sure are we -- drawn from the module's own derivation
- * (`strategy_report --json`, `cherrypick.earnings.verdict`); nothing here computes a figure.
- *
- * The verdict is this board's alone; the shared `performance` and `analysis` tabs beside it describe
- * the same ledger and judge nothing. Each arm is read on its own, never pooled into its control, and
- * no trade count is called "significant". The interval resamples earnings EVENTS, because every
- * strategy opens on the same name the same night -- ten trades on one report are one draw. Each arm
- * opens its own page (`/earnings/arm/<name>`), whose top section is this verdict for that arm
- * (`EarningsArmEdge`); an old `?arm=` link is sent there.
+ * earnings' strategy verdict: one question per arm -- is there an edge after costs, and how sure are
+ * we -- drawn from the module's own derivation (`strategy_report --json`, `cherrypick.earnings.verdict`);
+ * nothing here computes a figure. It is read in two places. The performance tab opens on every arm's
+ * edge in one chart (`EarningsEdgeSection`) above the shared slide's list of arms, and each arm's page
+ * opens on its own (`EarningsArmEdge`). The shared slides beside it (record, costs, analysis) describe
+ * the ledger and judge nothing: the verdict is these sections'. Each arm is read on its own, never
+ * pooled into its control, and no trade count is called "significant". The interval resamples
+ * earnings EVENTS, because every strategy opens on the same name the same night -- ten trades on one
+ * report are one draw. The verdict reads the paper ledger, controls only, flagged rows left out unless
+ * asked; each section states that scope, because the slides beside it read every row.
  */
+
+/** The section's name on an arm's page, and its jump there. */
+export const EDGE_LABEL = "edge after costs";
 
 export function useVerdict(era: string | null, flagged: boolean) {
   return useQuery<VerdictResult>({
@@ -98,151 +103,99 @@ export function VerdictScope({ v, flagged, onToggle }: { v: Verdict; flagged: bo
   );
 }
 
+/** Below this many pixels the chart puts each arm's name above its strip instead of beside it. */
+const EDGE_NARROW_BELOW = 760; // where the performance layout's cards stack (`@container pf`)
+
 /**
  * The edge chart: net ÷ capital at risk per arm, a dot at the point estimate and a line across its
  * 90% event-clustered interval, against one zero. One axis, so a $300 butterfly and a $3,000 iron
- * fly read on the same scale. A retired arm is drawn faint and says when it stopped.
+ * fly read on the same scale. A retired arm is drawn faint and says when it stopped. It is drawn at
+ * the width its card has (`useMeasure`), so its text keeps its size; a narrow card (a tablet's
+ * column, a phone) puts each name on a line of its own above the strip.
  */
-function EdgeChart({ arms, armHref }: { arms: VerdictArm[]; armHref: (arm: string) => string }) {
-  const width = 1150;
-  const rowH = 30;
-  const m = { l: 250, r: 150, t: 22, b: 8 };
+function EdgeChart({ arms, hrefFor }: { arms: VerdictArm[]; hrefFor: (arm: string) => string }) {
+  const [ref, width] = useMeasure(1150);
+  const narrow = width < EDGE_NARROW_BELOW;
+  const rowH = narrow ? 46 : 30;
+  const m = narrow ? { l: 8, r: 56, t: 22, b: 8 } : { l: 300, r: 110, t: 22, b: 8 };
   const height = m.t + m.b + rowH * arms.length;
   const vals = arms.flatMap((a) => [a.ror_pct ?? 0, ...(a.ci.ror_pct ?? [])]);
   const span = Math.max(10, ...vals.map((v) => Math.abs(v)));
   const lo = -span * 1.05;
   const hi = span * 1.05;
   const X = (v: number) => m.l + ((v - lo) / (hi - lo)) * (width - m.l - m.r);
-  const step = span > 60 ? 50 : span > 30 ? 20 : 10;
+  // Half the ticks on a phone, where a label every 10% would touch its neighbour.
+  const step = (span > 60 ? 50 : span > 30 ? 20 : 10) * (width < 480 ? 2 : 1);
   const ticks: number[] = [];
   for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) ticks.push(v);
 
   return (
-    <svg
-      viewBox={`0 0 ${width} ${height}`}
-      role="img"
-      aria-label="net as a share of capital at risk, by arm, with 90% intervals"
-      style={{ width: "100%", height: "auto", display: "block" }}
-    >
-      {ticks.map((v) => (
-        <g key={v}>
-          <line
-            x1={X(v)}
-            y1={m.t - 6}
-            x2={X(v)}
-            y2={height - m.b}
-            stroke={v === 0 ? CHART_GRID_STRONG : CHART_GRID}
-            strokeWidth={v === 0 ? 1.5 : 1}
-          />
-          <text x={X(v)} y={m.t - 10} textAnchor="middle" {...AXIS_FONT}>
-            {v === 0 ? "0" : pctFmt(v)}
-          </text>
-        </g>
-      ))}
-      {arms.map((a, i) => {
-        const y = m.t + rowH * i + rowH / 2;
-        const point = a.ror_pct;
-        const ci = a.ci.ror_pct;
-        const color = point === null ? "var(--text-muted)" : point >= 0 ? "var(--pos)" : "var(--neg)";
-        const faint = a.retired !== null;
-        return (
-          <Link key={a.arm} to={armHref(a.arm)} aria-label={`${armLabel(a)}: open the drill-down`}>
-            <g opacity={faint ? 0.45 : 1} style={{ cursor: "pointer" }}>
-              <title>
-                {`${armLabel(a)} · ${a.n} trades over ${a.ci.events} events\n` +
-                  `net ${fmtMoney(a.net)} on ${fmtMoney(a.capital_at_risk)} at risk = ${point === null ? "—" : pctFmt(point)}\n` +
-                  (ci === null ? "no interval" : `90% interval ${pctFmt(ci[0])} to ${pctFmt(ci[1])} · ${intervalRead(a)}`)}
-              </title>
-              {/* the whole row is the hit target, not just the dot */}
-              <rect x={0} y={y - rowH / 2} width={width} height={rowH} fill="transparent" />
-              <text x={8} y={y + 4} fontSize={13} fill="var(--text)">
-                {armLabel(a)}
-              </text>
-              <text x={m.l - 12} y={y + 4} textAnchor="end" {...AXIS_FONT} fontSize={11}>
-                {faint ? `retired ${a.retired}` : `n ${a.n}`}
-              </text>
-              {ci !== null && <line x1={X(ci[0])} y1={y} x2={X(ci[1])} y2={y} stroke={color} strokeWidth={2} strokeLinecap="round" />}
-              {point !== null && <circle cx={X(point)} cy={y} r={5} fill={color} stroke="var(--card)" strokeWidth={2} />}
-              <text x={width - m.r + 12} y={y + 4} {...AXIS_FONT} fontSize={11}>
-                {point === null ? "—" : pctFmt(point)}
-              </text>
-            </g>
-          </Link>
-        );
-      })}
-    </svg>
-  );
-}
-
-/** Cumulative net by trade number, with each measurement break as a faint tick and no label on the
- *  plot -- the names live in the hover and the integrity strip, where they cannot overlap. */
-function CumulativeMini({ arm, breaks }: { arm: VerdictArm; breaks: Array<{ date: string; key: string }> }) {
-  const pts = arm.cumulative;
-  if (pts.length < 2) return <p className="muted">fewer than two closed trades</p>;
-  const width = 360;
-  const height = 120;
-  const m = { l: 4, r: 4, t: 6, b: 6 };
-  const ys = pts.map((p) => p.cumulative);
-  const lo = Math.min(0, ...ys);
-  const hi = Math.max(0, ...ys);
-  const X = (i: number) => m.l + ((i - 1) / (pts.length - 1)) * (width - m.l - m.r);
-  const Y = (v: number) => m.t + ((hi - v) / (hi - lo || 1)) * (height - m.t - m.b);
-  const ticks = breaks
-    .map((b) => ({ ...b, i: pts.find((p) => (p.opened ?? "") >= b.date)?.i }))
-    .filter((b): b is { date: string; key: string; i: number } => b.i !== undefined && b.i > 1);
-  const last = ys[ys.length - 1]!;
-  return (
-    <svg
-      viewBox={`0 0 ${width} ${height}`}
-      role="img"
-      aria-label={`cumulative net of ${armLabel(arm)} by trade`}
-      // A fixed height, stretched to the card's width: a card with a long exit-reason list must not
-      // shrink its line to a sliver. Strokes stay their own width under the stretch.
-      preserveAspectRatio="none"
-      style={{ width: "100%", height: 96, flexShrink: 0, display: "block" }}
-    >
-      <line x1={m.l} y1={Y(0)} x2={width - m.r} y2={Y(0)} stroke={CHART_GRID_STRONG} vectorEffect="non-scaling-stroke" />
-      {ticks.map((b) => (
-        <line key={`${b.key}-${b.date}`} x1={X(b.i)} y1={m.t} x2={X(b.i)} y2={height - m.b} stroke={CHART_GRID} strokeDasharray="2 3" vectorEffect="non-scaling-stroke">
-          <title>{`${b.date} · ${b.key}`}</title>
-        </line>
-      ))}
-      <polyline
-        points={pts.map((p) => `${X(p.i).toFixed(1)},${Y(p.cumulative).toFixed(1)}`).join(" ")}
-        fill="none"
-        stroke={last >= 0 ? "var(--pos)" : "var(--neg)"}
-        strokeWidth={2}
-        vectorEffect="non-scaling-stroke"
-      />
-    </svg>
-  );
-}
-
-function ArmCard({ arm, breaks, href }: { arm: VerdictArm; breaks: Array<{ date: string; key: string }>; href: string }) {
-  return (
-    // The label is the link rather than `to`: GridCard appends the current query string to `to`,
-    // and the arm's link may carry the scope (`?flagged=1`) already, so `to` would write two `?`s.
-    <GridCard
-      label={
-        <Link to={href} className="gcard-label-link" title={`${armLabel(arm)}: trades, stops and covariates`}>
-          {armLabel(arm)}
-          {arm.retired !== null ? ` · retired ${arm.retired}` : ""}
-        </Link>
-      }
-      span={4}
-      h={304}
-      foot={`${arm.n} trades · net ${fmtMoney(arm.net)} · without its worst 3 events ${fmtMoney(arm.concentration.net_ex_worst3)}`}
-    >
-      <CumulativeMini arm={arm} breaks={breaks} />
-      <div className="card-subhead">net by exit reason</div>
-      <DivergingBars
-        rows={arm.by_exit_reason.map((r) => ({
-          label: `${r.reason.replaceAll("_", " ")} · ${r.n}`,
-          value: r.net,
-        }))}
-        format={fmtMoney}
-      />
-    </GridCard>
+    <div ref={ref}>
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label="net as a share of capital at risk, by arm, with 90% intervals"
+        style={{ width: "100%", height: "auto", display: "block" }}
+      >
+        {ticks.map((v) => (
+          <g key={v}>
+            <line
+              x1={X(v)}
+              y1={m.t - 6}
+              x2={X(v)}
+              y2={height - m.b}
+              stroke={v === 0 ? CHART_GRID_STRONG : CHART_GRID}
+              strokeWidth={v === 0 ? 1.5 : 1}
+            />
+            <text x={X(v)} y={m.t - 10} textAnchor="middle" {...AXIS_FONT}>
+              {v === 0 ? "0" : pctFmt(v)}
+            </text>
+          </g>
+        ))}
+        {arms.map((a, i) => {
+          // Narrow: the name and its count on a line of their own, the strip under them.
+          const top = m.t + rowH * i;
+          const y = narrow ? top + rowH - 12 : top + rowH / 2;
+          const textY = narrow ? top + 16 : y + 4;
+          const point = a.ror_pct;
+          const ci = a.ci.ror_pct;
+          const color = point === null ? "var(--text-muted)" : point >= 0 ? "var(--pos)" : "var(--neg)";
+          const faint = a.retired !== null;
+          const count = faint ? `retired ${a.retired}` : `n ${a.n}`;
+          return (
+            <Link key={a.arm} to={hrefFor(a.arm)} aria-label={`${armLabel(a)}: open its page`}>
+              <g opacity={faint ? 0.45 : 1} style={{ cursor: "pointer" }}>
+                <title>
+                  {`${armLabel(a)} · ${a.n} trades over ${a.ci.events} events\n` +
+                    `net ${fmtMoney(a.net)} on ${fmtMoney(a.capital_at_risk)} at risk = ${point === null ? "—" : pctFmt(point)}\n` +
+                    (ci === null ? "no interval" : `90% interval ${pctFmt(ci[0])} to ${pctFmt(ci[1])} · ${intervalRead(a)}`)}
+                </title>
+                {/* the whole row is the hit target, not just the dot */}
+                <rect x={0} y={top} width={width} height={rowH} fill="transparent" />
+                <text x={8} y={textY} fontSize={13} fill="var(--text)">
+                  {armLabel(a)}
+                  {narrow && (
+                    <tspan {...AXIS_FONT} fontSize={11} dx={8}>
+                      {count}
+                    </tspan>
+                  )}
+                </text>
+                {!narrow && (
+                  <text x={m.l - 12} y={textY} textAnchor="end" {...AXIS_FONT} fontSize={11}>
+                    {count}
+                  </text>
+                )}
+                {ci !== null && <line x1={X(ci[0])} y1={y} x2={X(ci[1])} y2={y} stroke={color} strokeWidth={2} strokeLinecap="round" />}
+                {point !== null && <circle cx={X(point)} cy={y} r={5} fill={color} stroke="var(--card)" strokeWidth={2} />}
+                <text x={width - m.r + 10} y={y + 4} {...AXIS_FONT} fontSize={11}>
+                  {point === null ? "—" : pctFmt(point)}
+                </text>
+              </g>
+            </Link>
+          );
+        })}
+      </svg>
+    </div>
   );
 }
 
@@ -252,91 +205,73 @@ export function NotReady({ q }: { q: ReturnType<typeof useVerdict> }) {
   return <p className="muted">{q.data?.error ?? "no verdict"}</p>;
 }
 
-export function EarningsVerdict({ era }: { era: string | null }) {
-  const [params] = useSearchParams();
+const EDGE_HELP: CardHelpContent = {
+  title: "Edge after costs",
+  body: (
+    <>
+      <HelpSection title="What it shows">
+        <p>
+          Each strategy&apos;s net as a share of the capital it put at risk, a dot, and its 90% interval, the line. A dot right of zero
+          with its whole line right of zero is an edge this sample can show; a line across zero is not yet a read either way.
+        </p>
+      </HelpSection>
+      <HelpSection title="Why the interval counts reports">
+        <p>
+          Every strategy opens on the same name the same night, so ten trades on one report are one draw. The interval resamples the
+          reports, not the trades.
+        </p>
+      </HelpSection>
+      <HelpWarn title="Its own scope">
+        <p>
+          The verdict reads the paper ledger, each strategy&apos;s control only, and leaves the flagged rows out unless you include them.
+          The arm list below reads every row, so the two nets need not match.
+        </p>
+      </HelpWarn>
+    </>
+  ),
+};
+
+/** Every arm's edge after costs in one chart, at the top of the performance tab. */
+export function EarningsEdgeSection({ era }: { era: string | null }) {
   const { flagged, toggleFlagged } = useVerdictScope();
-  const armParam = params.get("arm");
   const q = useVerdict(era, flagged);
   const v = q.data?.verdict ?? null;
+  return (
+    <Section concept="edge" tag={EDGE_LABEL} question="Which strategies show an edge after costs?">
+      <Card title="net ÷ capital at risk, 90% interval" collapseKey="earnings-edge" help={EDGE_HELP} flag="paper ledger">
+        {v === null ? (
+          <NotReady q={q} />
+        ) : (
+          <>
+            <VerdictScope v={v} flagged={flagged} onToggle={toggleFlagged} />
+            <EdgeChart arms={v.arms} hrefFor={(arm) => withScope(armHref("earnings", arm), flagged)} />
+          </>
+        )}
+      </Card>
+    </Section>
+  );
+}
 
-  // An arm's page, carrying the verdict's scope with it.
-  const hrefFor = (arm: string) => withScope(armHref("earnings", arm), flagged);
+/**
+ * earnings' performance tab: the edge chart, then the shared slide listing the arms, each opening its
+ * page. An old link to the strategies board's drill-down (`/earnings/strategies?arm=`, which the
+ * legacy `strategies` id resolves here) goes to the arm's page with the rest of its query.
+ */
+export function EarningsPerformance({ era }: { era: string | null }) {
+  const [params] = useSearchParams();
+  const armParam = params.get("arm");
   if (armParam !== null) {
-    // An old drill-down link: its arm's page, with the rest of its query (the scope included).
     const rest = new URLSearchParams(params);
     rest.delete("arm");
     const search = rest.toString();
     return <Navigate to={`${armHref("earnings", armParam)}${search === "" ? "" : `?${search}`}`} replace />;
   }
-
-  if (v === null) return <NotReady q={q} />;
-  const scopeLine = <VerdictScope v={v} flagged={flagged} onToggle={toggleFlagged} />;
-
-  const live = v.arms.filter((a) => a.retired === null);
   return (
-    <div className="grid-12">
-      <div className="span-12">{scopeLine}</div>
-      <GridCard
-        label="edge after costs — net ÷ capital at risk, 90% interval"
-        span={12}
-        h={304}
-        foot="a dot right of zero with its whole line right of zero is an edge this sample can show; a line across zero is not yet a read either way"
-      >
-        <EdgeChart arms={v.arms} armHref={hrefFor} />
-      </GridCard>
-
-      <div className="span-12">
-        <DataCard
-          title="Where the money goes (net of costs)"
-          headers={[
-            "arm",
-            "trades",
-            "win %",
-            "gross",
-            "costs",
-            "net",
-            "cost drag",
-            "net ÷ risk",
-            "90% interval",
-            "without worst 3 events",
-            "stops · green first",
-          ]}
-          numFrom={1}
-          loading={false}
-          rowCount={v.arms.length}
-        >
-          {v.arms.map((a) => (
-            <tr key={a.arm} className={a.retired !== null ? "muted" : ""}>
-              <td>
-                <Link to={hrefFor(a.arm)}>{armLabel(a)}</Link>
-              </td>
-              <td>{a.n}</td>
-              <td>{fmtPct(a.win_pct)}</td>
-              <td>
-                <PnlCell v={a.gross} />
-              </td>
-              <td>{fmtMoney(-a.costs)}</td>
-              <td>
-                <PnlCell v={a.net} />
-              </td>
-              <td title="costs ÷ premium at entry">{fmtPct(a.cost_drag_pct, 1)}</td>
-              <td>{a.ror_pct === null ? "—" : pctFmt(a.ror_pct)}</td>
-              <td className="muted">{a.ci.ror_pct === null ? "—" : `${pctFmt(a.ci.ror_pct[0])} to ${pctFmt(a.ci.ror_pct[1])}`}</td>
-              <td>
-                <PnlCell v={a.concentration.net_ex_worst3} />
-              </td>
-              <td title="stop exits, and how many were in the green first">
-                {a.stops.n} · {a.stops.green_first}
-              </td>
-            </tr>
-          ))}
-        </DataCard>
+    <>
+      <div className="pf-layout">
+        <EarningsEdgeSection era={era} />
       </div>
-
-      {/* arm cards: direct children of the board's grid */}
-      {[...live, ...v.arms.filter((a) => a.retired !== null)].map((a) => (
-        <ArmCard key={a.arm} arm={a} breaks={v.breaks} href={hrefFor(a.arm)} />
-      ))}
-    </div>
+      <PerformanceSlide module="earnings" armLink={(arm) => armHref("earnings", arm)} />
+    </>
   );
 }

@@ -4,8 +4,8 @@ import { Card, DataCard, PnlCell } from "../../components/DataTable";
 import { Section } from "../../components/Section";
 import { Tile } from "../../components/performance/Tile";
 import { TileGrid } from "../../components/performance/TileGrid";
-import { fmtMoney } from "../../lib/format";
-import { COVARIATE_LABEL, NotReady, VerdictScope, intervalRead, pctFmt, useVerdict, useVerdictScope } from "./EarningsVerdict";
+import { fmtMoney, fmtPct } from "../../lib/format";
+import { COVARIATE_LABEL, EDGE_LABEL, NotReady, VerdictScope, intervalRead, pctFmt, useVerdict, useVerdictScope } from "./EarningsVerdict";
 
 /**
  * The strategy verdict for one arm, at the top of its page (`/earnings/arm/<name>`): is there an edge
@@ -15,9 +15,6 @@ import { COVARIATE_LABEL, NotReady, VerdictScope, intervalRead, pctFmt, useVerdi
  * performance section below reads every row. The verdict reads each strategy's control; any other arm
  * gets one line saying so.
  */
-
-/** The section's name, and its jump on the arm page. */
-export const EDGE_LABEL = "edge after costs";
 
 /** The worst trades shown before "show all": enough to see whether a few reports carry the loss. */
 export const WORST_TOP = 10;
@@ -60,7 +57,7 @@ function EdgeTiles({ arm }: { arm: VerdictArm }) {
   const ci = arm.ci.ror_pct;
   const worst = arm.concentration.worst_events;
   return (
-    <TileGrid count={4}>
+    <TileGrid count={5}>
       <Tile
         label="net ÷ capital at risk"
         value={arm.ror_pct === null ? "—" : pctFmt(arm.ror_pct)}
@@ -91,6 +88,13 @@ function EdgeTiles({ arm }: { arm: VerdictArm }) {
         tone="dim"
         note={[`net ${fmtMoney(arm.stops.net)}`, `${arm.stops.green_first} in the green first (${fmtMoney(arm.stops.green_first_net)})`]}
         title="trades closed by the stop, and how many of them had been in the green before it"
+      />
+      <Tile
+        label="cost drag"
+        value={fmtPct(arm.cost_drag_pct, 1)}
+        tone="dim"
+        note={`costs ${fmtMoney(-arm.costs)} on gross ${fmtMoney(arm.gross)}`}
+        title="every cost (fees, settlement, slippage) as a share of the premium taken in at entry, in the verdict's scope"
       />
     </TileGrid>
   );

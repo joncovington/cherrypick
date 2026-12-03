@@ -1,10 +1,9 @@
 import { ChangesSlide } from "../../components/changes/ChangesSlide";
 import { ModuleArmPage, armHref } from "../../components/armpage/ModuleArmPage";
-import { EDGE_LABEL, EarningsArmEdge } from "../../pages/Earnings/EarningsArmEdge";
+import { EarningsArmEdge } from "../../pages/Earnings/EarningsArmEdge";
 import { useParams } from "react-router-dom";
 import { EarningsHelp } from "../../pages/Earnings/EarningsHelp";
 import { SharedCosts } from "../../components/costs/SharedCosts";
-import { PerformanceSlide } from "../../components/performance/PerformanceSlide";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { TradingMode } from "@console/shared";
@@ -18,7 +17,7 @@ import { EarningsHistory } from "../../pages/Earnings/EarningsHistory";
 import { useUrlDateRange } from "../../components/table/DateRange";
 import { EarningsLiveCard, EarningsManagementLog } from "../../pages/Earnings/EarningsLive";
 import { EarningsSession, type EarningsAnalytics } from "../../pages/Earnings/EarningsSession";
-import { EarningsVerdict } from "../../pages/Earnings/EarningsVerdict";
+import { EDGE_LABEL, EarningsPerformance } from "../../pages/Earnings/EarningsVerdict";
 import { ScreenRejections } from "../../pages/Earnings/ScreenRejections";
 import { ModuleFrame } from "../ModuleFrame";
 import { EARNINGS_SLIDES, type EarningsSlideId } from "../navGroups";
@@ -91,8 +90,8 @@ function EraScope({ era, onChange }: { era: string | null; onChange: (v: string 
 
 /**
  * earnings on the module frame (2026-09-25): a left rail of pages, and nothing on the surface opens
- * an overlay. The tab names and the reasons for them are declared in `navGroups.ts` (eight since
- * 2026-10-23: `strategies` is the verdict board, `screening` holds the forward scan and the funnel).
+ * an overlay. The tab names and the reasons for them are declared in `navGroups.ts` (`screening` holds
+ * the forward scan and the funnel; the strategy verdict opens `performance` and each arm's page).
  */
 export function EarningsLightbox({ slide }: { slide: string }) {
   // `/<module>/arm/<name>`: the arm's own page.
@@ -139,9 +138,6 @@ export function EarningsLightbox({ slide }: { slide: string }) {
         </div>
       ),
     },
-    // The verdict reads the paper ledger whatever the header's toggle says: the strat_test arms and
-    // their twins are paper books by construction.
-    { id: "strategies", label: EARNINGS_LABEL.strategies, render: () => <EarningsVerdict era={era} /> },
     {
       id: "screening",
       label: EARNINGS_LABEL.screening,
@@ -227,7 +223,9 @@ export function EarningsLightbox({ slide }: { slide: string }) {
             lead={{ label: EDGE_LABEL, node: <EarningsArmEdge name={armPage} era={era} /> }}
           />
         ) : (
-          <PerformanceSlide module="earnings" armLink={(arm) => armHref("earnings", arm)} />
+          // The edge chart reads the paper ledger whatever the header's toggle says: the strat_test arms
+          // and their twins are paper books by construction, and so is the slide (earnings has no live book).
+          <EarningsPerformance era={era} />
         ),
     },
     { id: "costs", label: EARNINGS_LABEL.costs, render: () => <SharedCosts module="earnings" armLink={(arm) => armHref("earnings", arm)} /> },
