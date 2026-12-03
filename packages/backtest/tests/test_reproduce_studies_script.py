@@ -63,22 +63,13 @@ def world(tmp_path, monkeypatch):
     (folder / "notes.md").write_text("kept", encoding="utf-8")
     monkeypatch.setattr(m, "REPO", repo)
     monkeypatch.setattr(m, "results_dir", lambda: research)
-    (tmp_path / "temp").mkdir()
-    monkeypatch.setattr(m, "temp_dir", lambda: tmp_path / "temp")  # never this machine's own temp folder
     monkeypatch.setattr(m, "queue_db", lambda: tmp_path / "q.db")
     db = tmp_path / "q.db"
     conn = sqlite3.connect(db)
     conn.execute("CREATE TABLE tasks (id INTEGER, study TEXT, step TEXT, kind TEXT, status TEXT, args TEXT)")
     conn.commit()
     conn.close()
-    return {
-        "repo": repo,
-        "folder": folder,
-        "db": db,
-        "out": tmp_path / "out",
-        "recorded": recorded,
-        "temp": tmp_path / "temp",
-    }
+    return {"repo": repo, "folder": folder, "db": db, "out": tmp_path / "out", "recorded": recorded}
 
 
 def _queue(w, mode, step="study", rid=1, path="packages/backtest/scripts/fake_item90.py"):
@@ -491,13 +482,29 @@ def test_a_second_run_is_refused_while_one_holds_the_lock(world):
         looplock.release(m.lock_path())
 
 
-def test_a_study_with_an_old_copy_in_temp_is_skipped_until_a_person_reads_it(world):
-    (world["temp"] / "reproduce-item90-abc123" / "before").mkdir(parents=True)
-    (world["temp"] / "reproduce-item900-xyz").mkdir()  # another study's copy
+def test_a_study_saved_as_failed_runs_again_on_the_retry(world, monkeypatch):
+    # A shutdown stopped item 90's own process first: the step saved that as its failure, then died.
     _queue(world, "same")
-    out = m.reproduce("item90", db=world["db"], out_root=world["out"])
-    assert out["status"] == "skipped" and "reproduce-item90-abc123" in out["why"]
-    assert m.legacy_copies("item9") == []
+    studies = ["item90", "item91"]
+    failed = {"status": "failed", "step": "study", "exit": 1, "said": "KeyboardInterrupt"}
+    kept = {"status": "skipped", "why": "no finished study row in the queue"}
+    stopped = {
+        "at": "20261202-074500",
+        "studies": studies,
+        "done": {"item90": failed, "item91": kept},
+        "starts": 1,
+    }
+    m.progress_path(studies).parent.mkdir(parents=True, exist_ok=True)
+    m.progress_path(studies).write_text(json.dumps(stopped), encoding="utf-8")
+    calls = []
+    real = m.reproduce
+    monkeypatch.setattr(m, "reproduce", lambda study, **kw: calls.append(study) or real(study, **kw))
+    assert m.main(["run", "--studies", *studies]) == 0
+    assert calls == ["item90"], "the failed one runs again, the finished one does not"
+    report = _report(world)
+    assert list(report["studies"]) == studies, "in the order asked"
+    assert report["studies"]["item90"]["status"] == "identical"
+    assert report["counts"] == {"identical": 1, "skipped": 1}
 
 
 def test_diff_paths_reads_lists_missing_keys_and_exact_floats():

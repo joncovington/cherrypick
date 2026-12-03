@@ -25,12 +25,10 @@ loses nothing recorded and redoes only the study it was in:
   list of studies), and a run over the same list carries on from it under the same stamp, so the
   research queue's retry of a row resumes; the file goes once the report is written. It is keyed on
   the checkout too, so a PR worktree's run never carries on from the live checkout's. Each entry
-  records the commit it ran at, since a long run can span a merge;
+  records the commit it ran at, since a long run can span a merge. A study recorded `failed` runs
+  again: a shutdown can stop its process first, and that reads as its failure;
 - one run at a time (`state/reproduce.lock`), so a second run cannot put back a folder the first is
-  still re-running;
-- a copy in the temp folder from a run made before the copies moved (`reproduce-<study>-*`) is not
-  put back by itself, since it may be older than the folder: that study is skipped with where the
-  copy is, until a person compares the two and deletes it.
+  still re-running.
 
 A study is `identical`, `differs` (with the JSON paths that moved, never their values), `expected`
 (it differs, and a correction was logged since the recorded run: its script's own log grew, the
@@ -75,7 +73,6 @@ import shutil
 import sqlite3
 import subprocess
 import sys
-import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -160,18 +157,6 @@ def recover() -> list[str]:
             _put_back(p, results_dir() / p.name)
             put_back.append(p.name)
     return put_back
-
-
-def temp_dir() -> Path:
-    return Path(tempfile.gettempdir())
-
-
-def legacy_copies(study: str) -> list[Path]:
-    """Copies of `study`'s folder in the temp folder, left by a run stopped before the copies moved
-    under the results directory. Kept while a run of the older script may still be going (it was
-    running on the day this changed, and a kill leaves one): such a copy may be older than the
-    folder, so it is never put back by itself."""
-    return sorted(temp_dir().glob(f"reproduce-{study}-*"))
 
 
 def progress_path(studies: list[str]) -> Path:
@@ -427,14 +412,6 @@ def reproduce(
     folder = results_dir() / study
     if not folder.is_dir():
         return {"status": "skipped", "why": f"no result folder {folder}"}
-    if legacy := legacy_copies(study):
-        return {
-            "status": "skipped",
-            "why": (
-                f"a stopped run left a copy of its folder at {legacy[0]}, which may be older than the "
-                "folder: compare the two, put back the recorded one, then delete the copy"
-            ),
-        }
     scripts = [script_path(r["path"]) for r in rows]
     if any(s is None for s in scripts):
         return {"status": "skipped", "why": "a script its rows ran is no longer in the repo"}
@@ -561,7 +538,9 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _resume(studies: list[str]) -> dict | None:
-    """The progress of an earlier run over the same studies that stopped before its report, or None."""
+    """The progress of an earlier run over the same studies that stopped before its report, or None.
+    A study it recorded `failed` is dropped, to run again: a shutdown can stop the study's own process
+    before this one, which then records the kill as the study's failure."""
     doc = _load(progress_path(studies))
     if (
         isinstance(doc, dict)
@@ -569,6 +548,7 @@ def _resume(studies: list[str]) -> dict | None:
         and isinstance(doc.get("done"), dict)
         and isinstance(doc.get("starts"), int)
     ):
+        doc["done"] = {s: e for s, e in doc["done"].items() if (e or {}).get("status") != "failed"}
         return doc
     return None
 
@@ -608,7 +588,8 @@ def _run(args) -> int:
         reporter.finish("failed")
         raise
     reporter.finish("done")
-    report = {"at": state["at"], "repo": str(REPO), "starts": state["starts"], "studies": state["done"]}
+    done = {s: state["done"][s] for s in studies}  # in the order asked, a re-run failure in its place
+    report = {"at": state["at"], "repo": str(REPO), "starts": state["starts"], "studies": done}
     counts: dict[str, int] = {}
     for r in report["studies"].values():
         counts[r["status"]] = counts.get(r["status"], 0) + 1

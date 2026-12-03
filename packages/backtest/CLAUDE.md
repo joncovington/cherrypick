@@ -65,7 +65,7 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   while its study re-runs, and the next run puts back any copy a stopped one left before it runs
   anything; each study's entry is saved as it finishes, so a retry over the same studies from the same
   checkout carries on from the study it was in. One run at a time (`state/reproduce.lock`): a second
-  is refused. A study killed partway still re-runs from its start.
+  is refused. A study killed partway, or saved as `failed`, re-runs from its start.
 - **A study reports only what its verdict read.** Every figure a result file carries beside the
   kit's block (a breakdown by year or band, other fills, neighbours, a placebo, worst trades, a
   planned MDE, a trade dump) is computed from the rows `study.reported.only_read` keeps for that arm,

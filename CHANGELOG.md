@@ -19,9 +19,8 @@ beyond the latest release.
   read a changed study as `identical` and re-stamp it. The copy now waits under the results folder,
   whole or not at all, and every run first puts back any copy a stopped one left. Each study's entry
   is saved as it finishes, so a research-queue retry carries on from the study it was in instead of
-  starting over, and the report says how many starts it took. One run at a time. A copy left in the
-  temp folder by an older run is never put back on its own: that study is skipped, naming the copy,
-  until a person compares the two and deletes it.
+  starting over, and the report says how many starts it took. A study saved as `failed` runs again on
+  the retry, since a shutdown can stop the study before the step. One run at a time.
 
 ## v0.16.0 — 2026-12-02 — excursions and the day in words
 Every module's performance tab now reads its MAE/MFE from one pricer in core, MEIC included: its
