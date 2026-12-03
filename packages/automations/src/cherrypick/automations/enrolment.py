@@ -252,6 +252,49 @@ def span(rule: dict) -> tuple[int, int] | None:
     return None
 
 
+#: The most calendar days from one standard monthly expiry to the next (four or five weeks).
+MONTHLY_GAP = 35
+
+
+def farthest(rule: dict, near: dict | None = None) -> int | None:
+    """The farthest calendar day out a monthly expiry rule can land, or None where it has no bound:
+    `span`'s, or an `at_least` rule's days plus the widest gap to the next monthly, or an `after_near`
+    rule's days past the farthest its near rule lands (`near`), plus that gap."""
+    days = span(rule)
+    if days is not None:
+        return days[1]
+    reach = MONTHLY_GAP - 1
+    if rule.get("kind") == "at_least" and rule.get("monthly") and _whole(rule.get("days")):
+        return rule["days"] + reach
+    if rule.get("kind") == "after_near" and rule.get("monthly") and _whole(rule.get("days")) and near:
+        out = farthest(near)
+        return None if out is None else out + rule["days"] + reach
+    return None
+
+
+def _store_reach(source: src.Source, expiry: str | None) -> int | None:
+    """How many days out `source` holds the `expiry` class, where the registry bounds it (`reach`)."""
+    return next((last for cls, _, last in source.reach if cls == expiry), None)
+
+
+def past_store_reach(need: dict, symbol: str) -> str | None:
+    """Why a need inside the session is not held by the symbol's intraday stores that bound its class:
+    its rule can land past the farthest of them (`farthest`), or has no farthest day. None otherwise."""
+    if need["cadence"] != INTRADAY_CADENCE or need.get("within"):
+        return None
+    bounds = [b for s in _intraday_sources(symbol) if (b := _store_reach(s, need.get("expiry"))) is not None]
+    if not bounds:
+        return None
+    last, far = max(bounds), need.get("farthest")
+    if far is not None and far <= last:
+        return None
+    lands = "has no farthest day" if far is None else f"can land {far} days out"
+    return (
+        f"this expiry rule {lands}, and the full set's intraday stores hold {need['expiry']} expiries only "
+        f"to {last} days out; keep it within {last} days, or enter at the close"
+    )
+
+
 def _held_to(rule: dict | None, symbol: str) -> int | None:
     """The farthest day out a rule lands when the symbol's intraday stores hold every listed expiry
     over all of its days (1 to `every_expiry_days`; a same-day expiry is the same-day store's); else
@@ -283,7 +326,10 @@ def replays(need: dict, source: src.Source) -> bool:
         return source.cadence == "1d"
     if need.get("within"):
         return source.every_expiry is not None  # which of them, `_parts` says
-    return source.probe.where.endswith(INTRADAY_STORES)
+    if not source.probe.where.endswith(INTRADAY_STORES):
+        return False
+    bound = _store_reach(source, need.get("expiry"))
+    return bound is None or (need.get("farthest") is not None and need["farthest"] <= bound)
 
 
 def _reader(need: dict):
@@ -337,12 +383,16 @@ def needs(arm: dict) -> list[dict]:
 
     A chain need inside the session for every expiry (`all`) whose rule lands only where the symbol's
     intraday stores hold every listed expiry (`every_expiry_days`) carries `within`: the farthest day
-    out it lands, which names the store asked for it (`replays`)."""
+    out it lands, which names the store asked for it (`replays`). One inside the session for monthlies
+    carries `farthest`, the farthest day out its rule lands (None: no bound), since the intraday stores
+    hold monthlies only so far out (`core.sources` `reach`)."""
     expiry, cadence = _expiry_class(arm), _cadence(arm)
     # A later expiry inside the session: the intraday chain stores, the coarser at five minutes.
     chain_cadence = INTRADAY_CADENCE if cadence == "1m" and expiry != "0dte" else cadence
 
     def held(cls: str, rule: dict | None, cadence: str) -> dict:
+        if cadence == INTRADAY_CADENCE and cls == "monthly":
+            return {"farthest": farthest(rule, arm.get("expiry"))}
         to = _held_to(rule, arm["symbol"]) if cadence == INTRADAY_CADENCE and cls == "all" else None
         return {"within": to} if to else {}
 
@@ -438,7 +488,11 @@ def suggestion(
             # The nearest our stores come: the first source holding anything, with its span and why it
             # falls short (own recordings that began recently, a source without the expiry).
             near = next((s for s in got.get("sources") or [] if s.get("first")), None)
-            if near is not None:
+            beyond = past_store_reach(need, arm["symbol"])
+            if beyond is not None:
+                # The symbol's intraday stores hold this class, never as far out as the rule lands.
+                row["why"] = beyond
+            elif near is not None:
                 row["nearest"] = {k: near.get(k) for k in ("source", "first", "last", "why")}
                 if nearest_licensed:
                     row["nearest"]["licensed"] = True

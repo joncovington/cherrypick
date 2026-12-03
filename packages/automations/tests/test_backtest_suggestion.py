@@ -569,3 +569,94 @@ def test_a_rule_held_past_a_week_needs_the_near_store_as_well_as_the_middle_one(
     behind = held(**{"vendor-near-spx": "2026-11-10", "vendor-mid-spx": "2026-11-13"})
     s = enrolment.suggestion(arm, behind, TODAY, src.coverage, licensed_ok=True)
     assert s["possible"] is True and s["window"][1] == "2026-11-10"
+
+
+def _diagonal(near: dict, far: dict, **changes):
+    """An SPY poor man's covered call entered inside the session: a far call bought, a near one sold."""
+    legs = [
+        {"name": "L1", "action": "BTO", "qty": 1, "side": "call", "expiry": "far",
+         "strike": {"rule": "delta", "target": 0.75, "match": "nearest"}},
+        {"name": "L2", "action": "STO", "qty": 1, "side": "call",
+         "strike": {"rule": "delta", "target": 0.30, "match": "nearest"}},
+    ]  # fmt: skip
+    arm = fresh(
+        symbol="SPY",
+        expiry=near,
+        far_expiry=far,
+        entry={"kind": "time", "at": "10:30", "window": 30},
+        legs=[arms.internal_leg(g)[0] for g in legs],
+        exit={"close_at_dte": 21, "close_before_expiry_min": 60},
+    )
+    arm.update(changes)
+    return arm
+
+
+NEAR_MONTHLY = {"kind": "between", "min": 35, "max": 70, "prefer": "first", "monthly": True}
+
+
+def test_the_middle_store_reach_is_the_full_sets_own():
+    fullset = pytest.importorskip("cherrypick.backtest.fullset")
+    mid = (("weekly", fullset.MID_DAYS[0], fullset.MID_WEEKLY_DAYS), ("monthly", *fullset.MID_DAYS))
+    for s in src.SOURCES:
+        if s.probe.where.endswith("-mid-5m.db"):
+            assert s.reach == mid, s.name
+        elif s.probe.where.endswith("-near-1m.db"):
+            assert s.reach == (), s.name  # every expiry it holds, by `every_expiry`
+
+
+def test_a_monthly_rule_lands_no_further_out_than_its_farthest_day():
+    gap = enrolment.MONTHLY_GAP - 1
+    assert enrolment.farthest({"kind": "between", "min": 150, "max": 240, "monthly": True}) == 240
+    assert enrolment.farthest({"kind": "at_least", "days": 45, "monthly": True}) == 45 + gap
+    after = {"kind": "after_near", "days": 120, "monthly": True}
+    assert enrolment.farthest(after, NEAR_MONTHLY) == 70 + 120 + gap
+    assert enrolment.farthest(after, {"kind": "market_days", "days": 5}) is None
+    for rule in ({"kind": "at_least", "days": 45}, {"kind": "market_days", "days": 20, "monthly": True}):
+        assert enrolment.farthest(rule) is None
+
+
+def test_a_far_monthly_past_the_middle_stores_reach_is_refused_and_says_why():
+    """#1655: a long call 150-240 days out was matched to SPY's middle store, which holds monthlies only
+    to 90 days, so a topped-up store read as covering a run that would find no quote for it."""
+    arm = _diagonal(
+        NEAR_MONTHLY, {"kind": "between", "min": 150, "max": 240, "prefer": "first", "monthly": True}
+    )
+    far = [n for n in enrolment.needs(arm) if n.get("far")]
+    assert far and all(n["farthest"] == 240 for n in far)
+    assert not enrolment.replays(far[0], src.by_name("vendor-mid-spy"))
+    s = enrolment.suggestion(arm, _full_set_spx("SPY"), TODAY, src.coverage, licensed_ok=True)
+    short = [n for n in s["needs"] if not n["covered"]]
+    assert s["possible"] is False and short and all(n.get("far") for n in short)
+    assert all(n["why"] == enrolment.past_store_reach(n, "SPY") for n in short)
+    assert "240 days out" in short[0]["why"] and "only to 90 days" in short[0]["why"]
+    assert s["windows"] == []
+    near = [n for n in s["needs"] if not n.get("far")]
+    assert near and all(n["covered"] and n["source"] == "vendor-mid-spy" for n in near)
+
+
+def test_a_far_monthly_inside_the_middle_stores_reach_is_covered_by_it():
+    arm = _diagonal(
+        {"kind": "between", "min": 21, "max": 35, "monthly": True},
+        {"kind": "between", "min": 60, "max": 90, "prefer": "first", "monthly": True},
+    )
+    s = enrolment.suggestion(arm, _full_set_spx("SPY"), TODAY, src.coverage, licensed_ok=True)
+    assert s["possible"] is True
+    assert {n["source"] for n in s["needs"] if n["field"] in ("chain", "greeks")} == {"vendor-mid-spy"}
+
+
+def test_a_far_monthly_with_no_farthest_day_is_refused_inside_the_session():
+    arm = _diagonal({"kind": "market_days", "days": 30, "monthly": True},
+                    {"kind": "after_near", "days": 60, "monthly": True})  # fmt: skip
+    s = enrolment.suggestion(arm, _full_set_spx("SPY"), TODAY, src.coverage, licensed_ok=True)
+    far = [n for n in s["needs"] if n.get("far")]
+    assert s["possible"] is False and far and all(n["farthest"] is None for n in far)
+    assert all("has no farthest day" in n["why"] for n in far)
+
+
+def test_a_far_monthly_entered_at_the_close_reads_end_of_day_chains_whatever_its_reach():
+    """The end-of-day chains hold every listed expiry: the reach is the intraday stores' alone."""
+    arm = _diagonal(NEAR_MONTHLY, {"kind": "between", "min": 150, "max": 240, "monthly": True},
+                    entry={"kind": "time", "at": "15:45", "window": 15})  # fmt: skip
+    assert not any("farthest" in n for n in enrolment.needs(arm))
+    dolt = {"source": "dolt-chains", "first": "2019-02-09", "through": "2026-11-13"}
+    assert enrolment.suggestion(arm, {}, TODAY, _sources(monthly=dolt))["possible"] is True

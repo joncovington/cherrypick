@@ -336,7 +336,8 @@ def test_a_far_leg_asks_for_the_far_chain_too():
     chains = [n for n in got if n["field"] == "chain"]
     assert chains == [
         {"field": "chain", "expiry": "all", "cadence": "5m"},
-        {"field": "chain", "expiry": "monthly", "cadence": "5m", "far": True},
+        # The near rule has no farthest day, so neither has the far one past it (#1655).
+        {"field": "chain", "expiry": "monthly", "cadence": "5m", "far": True, "farthest": None},
     ]
     assert enrolment.run_chain(loaded(CAL))["far"] is True
 

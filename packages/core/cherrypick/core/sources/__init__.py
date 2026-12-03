@@ -106,6 +106,11 @@ class Source:
     #: None: only the classes in `expiries` (the full set's middle stores hold the standard weeklies
     #: and monthlies). Read by the automations' backtest suggestion (`enrolment`).
     every_expiry: tuple[int, int] | None = None
+    #: (class, first, last): the calendar days out over which a chain store holds each expiry class it
+    #: lists, for a store that holds a class only so far out (the full set's middle stores: monthlies
+    #: 8-90, weeklies 8-45). Empty: no bound declared. Read by the automations' backtest suggestion
+    #: (`enrolment`), which refuses a rule that can land past it.
+    reach: tuple[tuple[str, int, int], ...] = ()
     note: str = ""
 
 
@@ -119,6 +124,9 @@ NEAR_EVERY = (1, 7)
 #: The full set's middle stores that also hold every listed expiry from 8 days out to the plan's
 #: `mid_daily_days` (backtest `fullset`, pinned by a backtest test). Checked on the stored sessions.
 MID_EVERY = {"SPX": (8, 28)}
+#: How far out the full set's middle stores hold each class (backtest `fullset.MID_DAYS` and
+#: `MID_WEEKLY_DAYS`, pinned by an automations test).
+MID_REACH = (("weekly", 8, 45), ("monthly", 8, 90))
 
 SOURCES: tuple[Source, ...] = (
     Source(
@@ -354,15 +362,17 @@ SOURCES: tuple[Source, ...] = (
             symbols=(sym,),
             ongoing=False,
             every_expiry=every,
+            reach=reach,
         )
         for sym in FULL_SET
-        for part, cadence, expiries, what, every in (
+        for part, cadence, expiries, what, every, reach in (
             (
                 "near",
                 "1m",
                 ("1dte", "weekly"),
                 "expiries 1-7 days out, each session at one minute",
                 NEAR_EVERY,
+                (),
             ),
             (
                 "mid",
@@ -372,6 +382,7 @@ SOURCES: tuple[Source, ...] = (
                 + (f", every expiry to {MID_EVERY[sym][1]}" if sym in MID_EVERY else "")
                 + ", at five minutes",
                 MID_EVERY.get(sym),
+                MID_REACH,
             ),
         )
     ),
@@ -403,14 +414,16 @@ SOURCES: tuple[Source, ...] = (
             licensed=True,
             ongoing=False,
             every_expiry=every,
+            reach=reach,
         )
-        for part, cadence, expiries, what, every in (
+        for part, cadence, expiries, what, every, reach in (
             (
                 "near",
                 "1m",
                 ("1dte", "weekly"),
                 "expiries 1-7 days out, each session at one minute",
                 NEAR_EVERY,
+                (),
             ),
             (
                 "mid",
@@ -418,6 +431,7 @@ SOURCES: tuple[Source, ...] = (
                 ("weekly", "monthly"),
                 "monthlies 8-90 days out and weeklies to 45, at five minutes",
                 None,
+                MID_REACH,
             ),
         )
     ),
