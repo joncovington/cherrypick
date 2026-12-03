@@ -5,13 +5,32 @@ without any test noticing: CI has no licensed data. This re-runs each named stud
 last finished queue row ran, from the checkout this script sits in, and compares every result file
 with the one recorded:
 
-1. the study's result folder is copied aside;
+1. the study's result folder is copied aside, to `reproduce/aside/<study>/` under the results
+   directory (copied under a `.partial` name and renamed once whole, so a copy cut short is never
+   taken for one);
 2. the study runs (its script writes where it always writes);
 3. each JSON file the study wrote is compared field by field with its recorded copy, run-time fields
    ignored (`VOLATILE`, and a top-level `run_id`, new on every run), and an old validation mark the
    re-run no longer writes (`readout.OLD_MARKS`) left out of the recorded copy, as the readout does;
 4. the folder is put back exactly as it was, whatever happened, and the re-run's files are kept beside
    it under `reproduce/<stamp>/<study>/` for a look.
+
+**A run can be stopped anywhere** (a reboot, a power cut, a cancelled queue row) and the next one
+loses nothing recorded and redoes only the study it was in:
+
+- a copy left aside is put back before anything else runs (`recover`), so a study's folder never
+  stays as a stopped re-run left it, and a later run never copies that as the recorded one; the copy
+  is deleted only after its folder is whole again;
+- each study's entry is written to `reproduce/progress-<key>.json` as it finishes (the key is the
+  list of studies), and a run over the same list carries on from it under the same stamp, so the
+  research queue's retry of a row resumes; the file goes once the report is written. It is keyed on
+  the checkout too, so a PR worktree's run never carries on from the live checkout's. Each entry
+  records the commit it ran at, since a long run can span a merge;
+- one run at a time (`state/reproduce.lock`), so a second run cannot put back a folder the first is
+  still re-running;
+- a copy in the temp folder from a run made before the copies moved (`reproduce-<study>-*`) is not
+  put back by itself, since it may be older than the folder: that study is skipped with where the
+  copy is, until a person compares the two and deletes it.
 
 A study is `identical`, `differs` (with the JSON paths that moved, never their values), `expected`
 (it differs, and a correction was logged since the recorded run: its script's own log grew, the
@@ -50,6 +69,7 @@ after the merge (`reproduce/run`) it confirms the live checkout.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -60,7 +80,7 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
-from cherrypick.core import home
+from cherrypick.core import home, looplock
 from cherrypick.core import progress as core_progress
 
 REPO = Path(__file__).resolve().parents[3]
@@ -83,6 +103,89 @@ def results_dir() -> Path:
 
 def queue_db() -> Path:
     return home.state_dir() / "research_queue.db"
+
+
+def lock_path() -> Path:
+    return home.state_dir() / "reproduce.lock"
+
+
+def aside_root() -> Path:
+    """Where a study's recorded folder waits while it re-runs: under the results directory, so it
+    survives a reboot and sits inside the licensed tree `purge` clears."""
+    return results_dir() / "reproduce" / "aside"
+
+
+def _put_aside(study: str, folder: Path) -> Path:
+    """Copy `folder` aside whole: copied under a `.partial` name, then renamed, so a copy that exists
+    under the study's own name is always complete. Never over a copy already there (`recover` runs
+    first, so one there now is not ours to replace)."""
+    root = aside_root()
+    root.mkdir(parents=True, exist_ok=True)
+    final = root / study
+    if final.exists():
+        raise FileExistsError(f"a copy of {study}'s folder is already aside at {final}")
+    partial = root / f"{study}.partial"
+    if partial.exists():
+        shutil.rmtree(partial)
+    shutil.copytree(folder, partial / "before")
+    partial.rename(final)
+    return final
+
+
+def _put_back(aside: Path, folder: Path) -> None:
+    """Make `folder` exactly the copy in `aside`, then drop the copy. Each step can be cut short and
+    done again: the copy is renamed out of the way only once the folder is whole."""
+    if folder.exists():
+        shutil.rmtree(folder)
+    shutil.copytree(aside / "before", folder)
+    gone = aside.with_name(f"{aside.name}.restored")
+    if gone.exists():
+        shutil.rmtree(gone)
+    aside.rename(gone)
+    shutil.rmtree(gone, ignore_errors=True)
+
+
+def recover() -> list[str]:
+    """Put back every folder a stopped run left aside, before anything else runs: the studies put
+    back. A `.partial` copy (cut short before its study ran) and a `.restored` one (already put back)
+    are deleted."""
+    root = aside_root()
+    if not root.is_dir():
+        return []
+    put_back = []
+    for p in sorted(root.iterdir()):
+        if not p.is_dir():
+            continue
+        if p.name.endswith((".partial", ".restored")):
+            shutil.rmtree(p, ignore_errors=True)
+        elif (p / "before").is_dir():
+            _put_back(p, results_dir() / p.name)
+            put_back.append(p.name)
+    return put_back
+
+
+def temp_dir() -> Path:
+    return Path(tempfile.gettempdir())
+
+
+def legacy_copies(study: str) -> list[Path]:
+    """Copies of `study`'s folder in the temp folder, left by a run stopped before the copies moved
+    under the results directory."""
+    return sorted(temp_dir().glob(f"reproduce-{study}-*"))
+
+
+def progress_path(studies: list[str]) -> Path:
+    """Keyed on the studies and the checkout, so a PR worktree's run never carries on from the live
+    checkout's (its entries ran other code)."""
+    key = hashlib.sha256(json.dumps([str(REPO), studies]).encode("utf-8")).hexdigest()[:12]
+    return results_dir() / "reproduce" / f"progress-{key}.json"
+
+
+def _head(run=subprocess.run) -> str | None:
+    done = run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True)
+    if done.returncode != 0:
+        return None
+    return done.stdout.strip() or None
 
 
 def last_study_rows(study: str, db: Path) -> list[dict]:
@@ -324,6 +427,14 @@ def reproduce(
     folder = results_dir() / study
     if not folder.is_dir():
         return {"status": "skipped", "why": f"no result folder {folder}"}
+    if legacy := legacy_copies(study):
+        return {
+            "status": "skipped",
+            "why": (
+                f"a stopped run left a copy of its folder at {legacy[0]}, which may be older than the "
+                "folder: compare the two, put back the recorded one, then delete the copy"
+            ),
+        }
     scripts = [script_path(r["path"]) for r in rows]
     if any(s is None for s in scripts):
         return {"status": "skipped", "why": "a script its rows ran is no longer in the repo"}
@@ -380,8 +491,7 @@ def restamp(folder: Path, names: list[str], fallback: Path) -> tuple[list[str], 
 
 
 def _rerun(study, rows, scripts, folder: Path, out_root: Path, run, python) -> dict:
-    keep = Path(tempfile.mkdtemp(prefix=f"reproduce-{study}-"))
-    shutil.copytree(folder, keep / "before")
+    keep = _put_aside(study, folder)
     since = datetime.now().timestamp() - 1
     out = {"rows": [r["id"] for r in rows]}
     try:
@@ -429,9 +539,7 @@ def _rerun(study, rows, scripts, folder: Path, out_root: Path, run, python) -> d
             shutil.copy2(folder / name, dest / name)
         return out
     finally:
-        shutil.rmtree(folder)
-        shutil.copytree(keep / "before", folder)
-        shutil.rmtree(keep, ignore_errors=True)
+        _put_back(keep, folder)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -443,17 +551,59 @@ def main(argv: list[str] | None = None) -> int:
     )
     p.add_argument("--out", default=None)
     args = ap.parse_args(argv)
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    out_root = results_dir() / "reproduce" / stamp
+    if not looplock.acquire(lock_path(), alive=looplock.pid_alive):
+        print(f"refused: another reproduce run holds {lock_path()}", file=sys.stderr)
+        return 2
+    try:
+        return _run(args)
+    finally:
+        looplock.release(lock_path())
+
+
+def _resume(studies: list[str]) -> dict | None:
+    """The progress of an earlier run over the same studies that stopped before its report, or None."""
+    doc = _load(progress_path(studies))
+    if isinstance(doc, dict) and doc.get("studies") == studies and isinstance(doc.get("done"), dict):
+        return doc
+    return None
+
+
+def _run(args) -> int:
+    for s in recover():
+        print(f"{s}: put back the folder a stopped run left aside", file=sys.stderr)
+    studies = list(args.studies or SAMPLE)
+    state = _resume(studies) or {
+        "at": datetime.now().strftime("%Y%m%d-%H%M%S"),
+        "studies": studies,
+        "done": {},
+        "starts": 0,
+    }
+    state["starts"] = state.get("starts", 0) + 1
+    out_root = results_dir() / "reproduce" / state["at"]
     out_root.mkdir(parents=True, exist_ok=True)
-    studies = args.studies or list(SAMPLE)
-    report = {"at": stamp, "repo": str(REPO), "studies": {}}
-    for s in core_progress.track(
-        studies, job="reproduce_studies-run", phase="studies", unit="studies", key=lambda s: s, current=str
-    ):
-        print(f"{s}: running", file=sys.stderr)
-        report["studies"][s] = reproduce(s, db=queue_db(), out_root=out_root)
-        print(f"{s}: {report['studies'][s]['status']}", file=sys.stderr)
+    progress = progress_path(studies)
+    core_progress.write_json_atomic(progress, state)
+    reporter = core_progress.Reporter("reproduce_studies-run")
+    reporter.split("studies", studies, unit="studies", done=list(state["done"]))
+    try:
+        for s in studies:
+            if s in state["done"]:
+                # `split` already counted it as skipped.
+                print(f"{s}: {state['done'][s]['status']} (from an earlier start)", file=sys.stderr)
+                continue
+            print(f"{s}: running", file=sys.stderr)
+            reporter.at("studies", s)
+            entry = reproduce(s, db=queue_db(), out_root=out_root)
+            entry["commit"] = _head()
+            state["done"][s] = entry
+            core_progress.write_json_atomic(progress, state)
+            print(f"{s}: {entry['status']}", file=sys.stderr)
+            reporter.advance("studies", key=s, current=s)
+    except BaseException:
+        reporter.finish("failed")
+        raise
+    reporter.finish("done")
+    report = {"at": state["at"], "repo": str(REPO), "starts": state["starts"], "studies": state["done"]}
     counts: dict[str, int] = {}
     for r in report["studies"].values():
         counts[r["status"]] = counts.get(r["status"], 0) + 1
@@ -461,6 +611,7 @@ def main(argv: list[str] | None = None) -> int:
     path = Path(args.out) if args.out else results_dir() / "reproduce" / "latest.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(report, indent=1), encoding="utf-8")
+    progress.unlink(missing_ok=True)
     print(json.dumps({"written": str(path), "counts": counts}))
     return 1 if counts.get("differs") or counts.get("failed") else 0
 

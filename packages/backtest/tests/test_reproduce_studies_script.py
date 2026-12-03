@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import shutil
 import sqlite3
 import sys
 from pathlib import Path
@@ -62,12 +63,23 @@ def world(tmp_path, monkeypatch):
     (folder / "notes.md").write_text("kept", encoding="utf-8")
     monkeypatch.setattr(m, "REPO", repo)
     monkeypatch.setattr(m, "results_dir", lambda: research)
+    (tmp_path / "temp").mkdir()
+    monkeypatch.setattr(m, "temp_dir", lambda: tmp_path / "temp")  # never this machine's own temp folder
+    monkeypatch.setattr(m, "queue_db", lambda: tmp_path / "q.db")
     db = tmp_path / "q.db"
     conn = sqlite3.connect(db)
     conn.execute("CREATE TABLE tasks (id INTEGER, study TEXT, step TEXT, kind TEXT, status TEXT, args TEXT)")
     conn.commit()
     conn.close()
-    return {"repo": repo, "folder": folder, "db": db, "out": tmp_path / "out", "recorded": recorded}
+    return {
+        "repo": repo,
+        "folder": folder,
+        "db": db,
+        "out": tmp_path / "out",
+        "recorded": recorded,
+        "temp": tmp_path / "temp",
+        "research": research,
+    }
 
 
 def _queue(w, mode, step="study", rid=1, path="packages/backtest/scripts/fake_item90.py"):
@@ -375,6 +387,118 @@ def test_a_script_moved_since_its_row_was_queued_is_found_where_it_lives_now(wor
 
 def test_nothing_to_rerun_is_skipped(world):
     assert m.reproduce("item90", db=world["db"], out_root=world["out"])["status"] == "skipped"
+
+
+def _stopped_mid_study(world):
+    """What a power cut leaves: the recorded folder aside, and the re-run's file in its place."""
+    m._put_aside("item90", world["folder"])
+    moved = {**world["recorded"], "arms": {"A": {"mean": 2}}, "at": "now"}
+    (world["folder"] / "results.json").write_text(json.dumps(moved), encoding="utf-8")
+
+
+def _report(world) -> dict:
+    return json.loads((world["research"] / "reproduce" / "latest.json").read_text(encoding="utf-8"))
+
+
+def test_a_run_stopped_mid_study_is_put_back_first_so_the_next_never_reads_its_own_rerun(world):
+    recorded = _snapshot(world["folder"])
+    _stopped_mid_study(world)
+    _queue(world, "moved")  # the re-run writes what the stopped one wrote
+    assert m.main(["run", "--studies", "item90"]) == 1
+    # Put back before the study ran again, so the re-run is compared with the recorded result.
+    assert _report(world)["studies"]["item90"]["status"] == "differs"
+    assert _snapshot(world["folder"]) == recorded
+    assert not any(m.aside_root().iterdir()), "the copy goes once its folder is whole again"
+
+
+def test_without_the_put_back_a_copy_still_aside_refuses_the_study_rather_than_overwrite_it(
+    world, monkeypatch
+):
+    _stopped_mid_study(world)
+    _queue(world, "moved")
+    monkeypatch.setattr(m, "recover", lambda: [])
+    with pytest.raises(FileExistsError, match="already aside"):  # refused before any copying
+        m.main(["run", "--studies", "item90"])
+    assert (m.aside_root() / "item90" / "before" / "results.json").read_text(encoding="utf-8") == json.dumps(
+        world["recorded"]
+    ), "the recorded copy is never replaced"
+
+
+def test_a_copy_cut_short_is_dropped_and_its_folder_left_as_it_is(world):
+    (m.aside_root() / "item90.partial" / "before").mkdir(parents=True)
+    (m.aside_root() / "item90.restored").mkdir()
+    before = _snapshot(world["folder"])
+    assert m.recover() == []
+    assert _snapshot(world["folder"]) == before and not any(m.aside_root().iterdir())
+
+
+def test_a_put_back_cut_short_is_finished_by_the_next_run(world, monkeypatch):
+    recorded = _snapshot(world["folder"])
+    _stopped_mid_study(world)
+    real = shutil.copytree
+
+    def cut(src, dst, **kw):  # the power goes halfway through copying the folder back
+        Path(dst).mkdir(parents=True)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(shutil, "copytree", cut)
+    with pytest.raises(KeyboardInterrupt):
+        m.recover()
+    monkeypatch.setattr(shutil, "copytree", real)
+    assert m.recover() == ["item90"] and _snapshot(world["folder"]) == recorded
+
+
+def test_a_stopped_run_carries_on_from_the_studies_it_finished(world, monkeypatch):
+    _queue(world, "same")
+    calls = []
+    real = m.reproduce
+
+    def once_then_power_cut(study, **kw):
+        calls.append(study)
+        if study == "item91" and calls.count("item91") == 1:
+            raise KeyboardInterrupt
+        return real(study, **kw)
+
+    monkeypatch.setattr(m, "reproduce", once_then_power_cut)
+    with pytest.raises(KeyboardInterrupt):
+        m.main(["run", "--studies", "item90", "item91"])
+    progress = m.progress_path(["item90", "item91"])
+    first = json.loads(progress.read_text(encoding="utf-8"))
+    assert list(first["done"]) == ["item90"]
+    assert m.main(["run", "--studies", "item90", "item91"]) == 0
+    assert calls == ["item90", "item91", "item91"], "item 90 is not run again"
+    report = _report(world)
+    assert report["at"] == first["at"] and report["starts"] == 2
+    assert report["studies"]["item90"]["status"] == "identical"
+    assert report["studies"]["item91"]["status"] == "skipped"
+    assert "commit" in report["studies"]["item90"]
+    assert not progress.exists(), "the progress goes once the report is written"
+
+
+def test_progress_is_kept_apart_per_list_of_studies_and_per_checkout(world, monkeypatch):
+    a = m.progress_path(["item90", "item91"])
+    assert a != m.progress_path(["item91", "item90"]) and a != m.progress_path(["item90"])
+    monkeypatch.setattr(m, "REPO", world["repo"] / "worktree")
+    assert m.progress_path(["item90", "item91"]) != a
+
+
+def test_a_second_run_is_refused_while_one_holds_the_lock(world):
+    from cherrypick.core import looplock
+
+    assert looplock.acquire(m.lock_path())
+    try:
+        assert m.main(["run", "--studies", "item90"]) == 2
+    finally:
+        looplock.release(m.lock_path())
+
+
+def test_a_study_with_an_old_copy_in_temp_is_skipped_until_a_person_reads_it(world):
+    (world["temp"] / "reproduce-item90-abc123" / "before").mkdir(parents=True)
+    (world["temp"] / "reproduce-item900-xyz").mkdir()  # another study's copy
+    _queue(world, "same")
+    out = m.reproduce("item90", db=world["db"], out_root=world["out"])
+    assert out["status"] == "skipped" and "reproduce-item90-abc123" in out["why"]
+    assert m.legacy_copies("item9") == []
 
 
 def test_diff_paths_reads_lists_missing_keys_and_exact_floats():
