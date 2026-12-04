@@ -77,11 +77,6 @@ def block(
             "verdict": word,
             "declared": arm == declared,
         }  # fmt: skip
-        if own.get("floor_settled"):
-            # The count and the mean without them, as the run's summary wrote them from
-            # `core.floortotals`; the mean above stays the whole one and the labels read it.
-            row["floor_settled"] = own["floor_settled"]
-            row["mean_priced"] = own.get("mean_net_priced")
         rows.append(row)
     means = {r["setting"]: r["mean"] for r in rows}
 

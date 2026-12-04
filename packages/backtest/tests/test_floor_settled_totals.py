@@ -1,5 +1,5 @@
 """A trade that settled with a far leg at its floor is counted beside the whole net on every surface that
-totals a run: the card's tiles, years, curve, log and brief, the reference, the grid row and the summary. The
+totals a run: the card's tiles, years, curve, log and brief, the reference and the summary. The
 whole net stays the headline; `core.floortotals` is the one place that decides (invented trades only)."""
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import pytest
 from cherrypick.core import floortotals
 
 from cherrypick.backtest import automationcards as ac
-from cherrypick.backtest import automationref, grid
+from cherrypick.backtest import automationref
 
 
 def _t(session, net, *, floor=False, minute="15:00"):
@@ -85,18 +85,6 @@ def test_the_reference_sets_the_priced_mean_beside_the_whole_mean():
     ref = automationref.reference({"trades": trades, "summary": {}}, "mine", resamples=50)
     assert ref["floor_settled"] == 2
     assert ref["mean"] == pytest.approx((280.0 - 300.0) / 30, abs=0.01) and ref["mean_priced"] == 10.0
-
-
-def test_a_grid_row_carries_the_count_and_priced_mean_its_run_summary_wrote():
-    doc = {
-        "arms": {"a": {"own": {"mean_net": 4.0, "n": 9, "floor_settled": 2, "mean_net_priced": 7.5}}},
-        "reference": {},
-    }
-    row = grid.block(doc, "p", {"a": 1.0}, "a")["rows"][0]
-    assert (row["mean"], row["floor_settled"], row["mean_priced"]) == (4.0, 2, 7.5)
-    doc["arms"]["a"]["own"] = {"mean_net": 4.0, "n": 9}
-    row = grid.block(doc, "p", {"a": 1.0}, "a")["rows"][0]
-    assert "floor_settled" not in row and row["mean"] == 4.0
 
 
 def _driver():
