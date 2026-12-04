@@ -49,3 +49,11 @@ def test_an_exception_ends_the_file_failed_and_goes_on_up():
     ):
         raise RuntimeError("boom")
     assert _file("broken-fetch")["state"] == "failed"
+
+
+def test_the_report_is_read_when_the_block_ends_not_when_it_opens_and_an_abort_is_not_a_stop():
+    report: dict = {}
+    with fetchprogress.track("late-fetch", "requests", "windows", SYMBOLS, (), report):
+        report.update(stopped=True, aborted="unauthenticated: another login")
+    doc = _file("late-fetch")
+    assert doc["state"] == "failed" and doc["note"] is None

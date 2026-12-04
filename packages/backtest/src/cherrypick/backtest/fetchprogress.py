@@ -1,6 +1,6 @@
-"""The progress every vendor fetch shares: one phase over the whole list of things to fetch, split by
-symbol, the ones already held counted as skipped, one count per unit once it is handled, a note when
-the run stopped, and a file that ends `failed` when the run aborted or raised.
+"""The progress of a vendor fetch (`intradayfetch` uses it): one phase over the whole list of things
+to fetch, split by symbol, the ones already held counted as skipped, one count per unit once it is
+handled, a note when the run stopped, and a file that ends `failed` when the run aborted or raised.
 
     with fetchprogress.track(JOB, "requests", "windows", symbols, held, report) as progress:
         ...                                   # per unit, once handled:
@@ -42,7 +42,7 @@ def track(job: str, phase: str, unit: str, symbols: Iterable[str], held: Iterabl
     with core_progress.Reporter(job) as rep:
         rep.split(phase, symbols, unit=unit, done=held)
         yield FetchProgress(rep, phase)
-        if report.get("stopped"):
-            rep.note(STOPPED)
         if report.get("aborted"):
             rep.finish("failed")  # a state the file already holds stands when the block exits
+        elif report.get("stopped"):
+            rep.note(STOPPED)
