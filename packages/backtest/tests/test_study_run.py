@@ -64,3 +64,9 @@ def test_an_explicit_path_wins(tmp_path):
     target = tmp_path / "elsewhere.json"
     study_run.write_result({"verdict": "fail"}, smoke=False, results=tmp_path / "unused", out=str(target))
     assert target.exists()
+
+
+def test_a_missing_folder_is_made_rather_than_the_verdict_lost(tmp_path):
+    target = tmp_path / "new" / "dir" / "x.json"
+    study_run.write_result({"verdict": "fail"}, smoke=False, results=tmp_path, out=str(target))
+    assert target.exists()

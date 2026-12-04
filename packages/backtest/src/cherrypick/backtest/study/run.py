@@ -44,6 +44,7 @@ def write_result(doc: dict, *, smoke: bool, results: Path, out: str | None = Non
     if smoke:
         doc = {**doc, "smoke": True, "verdict": "smoke"}
     path = Path(out) if out else results / ("smoke.json" if smoke else "results.json")
+    path.parent.mkdir(parents=True, exist_ok=True)  # a long run must not lose its verdict to a missing folder
     path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
     print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
     return 0
