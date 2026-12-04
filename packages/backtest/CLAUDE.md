@@ -36,6 +36,16 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   (the paths its own requests file names) and writes `Inputs.fingerprint` into its result as
   `inputs`, so another study's fetch cannot move its result and the reproduce step can tell a data
   change (`inputs_changed`) from a code change.
+- **A new study adjusts a share path across a split through `cherrypick.backtest.study.splits`**,
+  from the committed calendar `study/splits.csv` (ticker, ex-date, ratio: public facts for the
+  symbols the share studies read, ex-dates from 2010-01-01 where the source's history for the ticker reaches), never with its own split arithmetic. The
+  ex-date bar is already post-split; bars before it take prices times `for / to` and volumes the
+  other way, so a reverse split raises the old prices. An unknown ticker, and a split outside the
+  path, change nothing; a ratio that is not positive is refused. It restates splits only
+  (`cherrypick.technicals.adjust` also does dividends). A split the studies' symbols made and the
+  calendar lacks is added as a row after a second public source agrees; the calendar's test checks
+  its shape and the known splits. Finished studies keep their own handling until a logged
+  correction moves them.
 - **A new study declares its queue chain** as a module-level `CHAIN` literal (plan, fetches,
   study), and is queued with `run.py queue-chain --script <path>`, never row by row
   (`orchestrator/studychain.py`; item 76's script is the example).
