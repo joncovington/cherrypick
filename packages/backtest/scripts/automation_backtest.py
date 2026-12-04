@@ -347,6 +347,8 @@ def summarise(book) -> dict:
         if whole["floor_settled"]:
             for k in ("floor_settled", "net_priced", "mean_net_priced"):
                 out[name][k] = whole[k]
+        if estimated := sum(1 for t in trades if t.get("estimated")):  # `engine.close_position`
+            out[name]["estimated"] = estimated
     return out
 
 
