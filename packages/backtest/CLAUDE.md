@@ -247,6 +247,11 @@ key=symbol)`, so the queue and the console show the whole and each symbol. A res
 already holds as skipped, overall and per symbol. A new fetch or study is not done until it does both.
 A study from the scaffold has it wired: its `study` (smoke included) opens the `Reporter` and hands it
 to `trades`, whose docstring says what to count (`tools/tests/test_study_new.py` holds the wiring).
+Reporting is also held at run time: `tests/stall_guard.py` counts the SQLite instructions a job runs
+between two of its reports, so a step that scans a large store in one call (a `SELECT DISTINCT` over
+the whole symbol) fails by work done, not by seconds. `tests/test_stall_guard.py` runs it over the
+Builder run's `load` and shows it failing on the scan that once stalled it. A new long read of a
+vendor store gets a fixture with many rows and few items, and the same guard.
 
 ## The runner
 

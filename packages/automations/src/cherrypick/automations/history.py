@@ -242,7 +242,10 @@ class DailyChainHistory:
         return [r for d, r in self.bars.items() if d < session]
 
 
-SESSIONS_SQL = "SELECT DISTINCT session FROM intraday_chain_quotes WHERE symbol = ?"
+#: The next session after one: an index seek on the table's key (symbol, session, ...). A `SELECT
+#: DISTINCT session` walks every row of the symbol instead, which took 25 minutes over the 85 GiB
+#: near store; this is one seek per session (under a second a store).
+NEXT_SESSION_SQL = "SELECT MIN(session) FROM intraday_chain_quotes WHERE symbol = ? AND session > ?"
 EXPIRIES_SQL = "SELECT DISTINCT expiration FROM intraday_chain_quotes WHERE symbol = ? AND session = ?"
 
 
@@ -290,13 +293,30 @@ class IntradayChainHistory:
         self.closes = {r["session"]: float(r["close"]) for r in self.daily if r.get("close") is not None}
         held: set[str] = set(self.zero.sessions) if self.zero else set()
         for path, _ in self.stores:
-            held |= set(self._query(path, SESSIONS_SQL, (self.root,)))
+            held |= set(self._sessions(path, self.root))
         self.sessions = sorted(held)
         self._session: str | None = None
         self._expiries: dict[str, tuple[Path, int]] = {}
         self._bars: dict[str, dict[int, list[dict]]] = {}
         self._spot: dict[int, float] = {}
         self._trails: dict[str, list[tuple[int, float]]] = {}
+
+    @staticmethod
+    def _sessions(path: Path, root: str) -> list[str]:
+        """Every session the store holds quotes for under `root`, by one key seek each."""
+        if not path.exists():
+            return []
+        conn = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+        found: list[str] = []
+        try:
+            nxt = ""
+            while (nxt := conn.execute(NEXT_SESSION_SQL, (root, nxt)).fetchone()[0]) is not None:
+                found.append(nxt)
+        except sqlite3.Error:
+            return []
+        finally:
+            conn.close()
+        return found
 
     @staticmethod
     def _query(path: Path, sql: str, args: tuple) -> list:
