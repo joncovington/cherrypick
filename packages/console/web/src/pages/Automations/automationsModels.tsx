@@ -22,8 +22,10 @@ const money = (v: number | null): string =>
  * stays the whole net.
  */
 export function floorFoot(line: AutomationsLine | undefined, base: string): string {
-  if (line === undefined || line.floorSettled === 0) return base;
-  return `${base}; ${String(line.floorSettled)} settled at a floor, P&L without them ${fmtMoney(line.netPriced)}`;
+  // A line from a server that predates the count carries neither field: it reads as no floor trades.
+  const count = (line as { floorSettled?: number } | undefined)?.floorSettled ?? 0;
+  if (line === undefined || count === 0) return base;
+  return `${base}; ${String(count)} settled at a floor, P&L without them ${fmtMoney(line.netPriced ?? null)}`;
 }
 
 /** The engine's exit kinds (`engine.exit_due`, `settle_position`) in words. */

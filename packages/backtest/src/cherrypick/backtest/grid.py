@@ -68,7 +68,7 @@ def block(
     for arm, setting in sorted(settings.items(), key=lambda kv: kv[1]):
         own = _own(doc, arm) or {}
         word = ((doc.get("arms") or {}).get(arm) or {}).get("verdict")
-        row = {
+        rows.append({
             "arm": arm,
             "setting": setting,
             "label": (labels or {}).get(arm, f"{setting:g}"),
@@ -76,8 +76,7 @@ def block(
             "n": own.get("n"),
             "verdict": word,
             "declared": arm == declared,
-        }  # fmt: skip
-        rows.append(row)
+        })  # fmt: skip
     means = {r["setting"]: r["mean"] for r in rows}
 
     def label(setting: float) -> str:
