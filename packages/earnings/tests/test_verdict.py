@@ -138,6 +138,7 @@ def test_the_verdicts_cost_drag_is_cores_over_the_same_trades():
 
     from cherrypick.core import ledgers
     from cherrypick.core.metrics import money
+
     from cherrypick.earnings import db_paper
 
     trades = [
@@ -152,8 +153,20 @@ def test_the_verdicts_cost_drag_is_cores_over_the_same_trades():
     conn = sqlite3.connect(":memory:")
     conn.row_factory = sqlite3.Row
     conn.executescript(db_paper._DDL)
-    cols = ("order_id", "arm", "strategy", "symbol", "opened_at", "closed_at", "pnl", "entry_cost",
-            "exit_cost", "capital_at_risk", "entry_credit", "exit_reason")
+    cols = (
+        "order_id",
+        "arm",
+        "strategy",
+        "symbol",
+        "opened_at",
+        "closed_at",
+        "pnl",
+        "entry_cost",
+        "exit_cost",
+        "capital_at_risk",
+        "entry_credit",
+        "exit_reason",
+    )
     for t in trades:
         conn.execute(
             f"INSERT INTO trades (expiration, {', '.join(cols)}) VALUES ('2026-10-17', {', '.join('?' * len(cols))})",

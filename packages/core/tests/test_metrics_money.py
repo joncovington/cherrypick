@@ -48,7 +48,10 @@ def test_an_open_record_is_no_trade():
 
 
 def test_cost_drag_divides_the_cost_of_the_trades_that_record_a_premium_by_their_premium():
-    priced = [{**_r(100.0, 3.0, 1.0, 2.0), "cost": 6.0, "entry_premium": 150.0}, {**_r(-40.0, 2.0, 0.0, 2.0), "cost": 4.0, "entry_premium": 50.0}]
+    priced = [
+        {**_r(100.0, 3.0, 1.0, 2.0), "cost": 6.0, "entry_premium": 150.0},
+        {**_r(-40.0, 2.0, 0.0, 2.0), "cost": 4.0, "entry_premium": 50.0},
+    ]
     unpriced = {**_r(10.0, 9.0, 0.0, 1.0), "cost": 10.0, "entry_premium": None}
     m = money([*priced, unpriced])
     assert (m["premium"], m["premium_trades"]) == (200.0, 2)
