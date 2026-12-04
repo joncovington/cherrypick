@@ -282,8 +282,8 @@ def test_the_volumes_step_counts_each_symbol_it_reads_in_a_phase_of_its_own(tmp_
     arms = {"a": _arm({"kind": "dte", "days": 0}, {"kind": "time", "at": "10:00", "window": 5})}
     ab.prepare(arms, "SPX", "2026-11-02", "2026-11-13", None, {}, min_density=0.95, rep=rep)
     assert seen == [
-        ("QQQ", [("volume-bars", 0, 2, None)]),
-        ("SPY", [("volume-bars", 1, 2, None)]),
+        ("QQQ", [("volume-symbols", 0, 2, None)]),
+        ("SPY", [("volume-symbols", 1, 2, None)]),
     ], "each symbol is counted done once its bars are read"
     assert _phases(rep) == [], "closed with the step: nothing is left nested under the load"
 

@@ -394,7 +394,7 @@ def prepare(
     vols = volume_symbols(chosen)
     check_volume(vols, start, end, inv=inv, min_density=min_density)
     vix_daily = volindex.closes("VIX")
-    volumes = {s: profile_volumes(s) for s in step.items("volume-bars", sorted(vols), "symbols")}
+    volumes = {s: profile_volumes(s) for s in step.items("volume-symbols", sorted(vols), "symbols")}
     step("history")
     if same_day(chosen):
         store = store_path(source, s)
