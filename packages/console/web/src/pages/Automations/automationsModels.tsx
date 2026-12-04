@@ -1,5 +1,5 @@
 import type { AutomationsEntryRow, AutomationsHistoryRow, AutomationsLeg, AutomationsLine, AutomationsPosition } from "@console/shared";
-import { fmtCash } from "../../lib/format";
+import { fmtCash, fmtMoney } from "../../lib/format";
 import type { TradeCardLeg, TradeCardModel } from "../Live/TradeCard";
 
 /**
@@ -15,6 +15,18 @@ export function automationHref(name: string): string {
 
 const money = (v: number | null): string =>
   v === null ? "—" : `$${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/**
+ * A P&L tile's foot: `base`, then, when some closed trades settled with a far leg at its floor (held to
+ * the near expiry, a floor and not a measured close), how many and the P&L without them. The tile's value
+ * stays the whole net.
+ */
+export function floorFoot(line: AutomationsLine | undefined, base: string): string {
+  // A line from a server that predates the count carries neither field: it reads as no floor trades.
+  const count = (line as { floorSettled?: number } | undefined)?.floorSettled ?? 0;
+  if (line === undefined || count === 0) return base;
+  return `${base}; ${String(count)} settled at a floor, P&L without them ${fmtMoney(line.netPriced ?? null)}`;
+}
 
 /** The engine's exit kinds (`engine.exit_due`, `settle_position`) in words. */
 const HOW: Record<string, string> = {

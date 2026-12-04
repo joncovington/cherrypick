@@ -28,6 +28,7 @@ from collections import Counter
 from datetime import date
 
 from cherrypick.core import calendar as cal
+from cherrypick.core import floortotals
 
 from . import ahead as ahead_mod
 from . import db, engine, entries, stream_request, words
@@ -199,6 +200,7 @@ def settling_estimate(conn, pos: dict) -> dict | None:
         "settlement": trade["settlement"],
         "slippage": trade["slippage"]["verdict"],
         "net": trade["net"]["verdict"],
+        "floor_settled": floortotals.is_floor(trade),
     }
 
 

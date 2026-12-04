@@ -352,6 +352,13 @@ export function RunCardView({ card }: { card: BuilderRunCard }) {
       <div className="builder-tiles">
         <Tile label="P&L" value={fmtMoney(t.net)} foot="net of fees, settlement, slippage" />
         {t.net_mid !== undefined && <Tile label="Net at mid" value={fmtMoney(t.net_mid)} foot="filled at mid: P&L before slippage" />}
+        {t.floor_settled !== undefined && t.floor_settled > 0 && (
+          <Tile
+            label="Settled at a floor"
+            value={String(t.floor_settled)}
+            foot={`held to expiry with a far leg at its intrinsic value; P&L without them ${fmtMoney(t.net_priced ?? null)}`}
+          />
+        )}
         <Tile label="Trades" value={String(t.trades)} foot={t.sessions !== null ? `of ${t.sessions} sessions` : undefined} />
         <Tile label="Per trade" value={fmtMoney(t.per_trade)} foot="net" />
         <Tile label="Win rate" value={t.win_rate === null ? "—" : `${Math.round(t.win_rate * 100)}%`} />
@@ -429,6 +436,16 @@ export function RunCardView({ card }: { card: BuilderRunCard }) {
             </table>
           </div>
           <p className="muted">Gross − fees − settlement − slippage = P&amp;L on every row; the years add to All.</p>
+          {card.years.some((y) => y.floor_settled) && (
+            <p className="muted">
+              Settled at a floor (held to expiry with a far leg at its intrinsic value), and the P&amp;L without them:{" "}
+              {card.years
+                .filter((y) => y.floor_settled)
+                .map((y) => `${y.period} ${String(y.floor_settled)}, ${fmtMoney(y.net_priced ?? null)}`)
+                .join("; ")}
+              .
+            </p>
+          )}
         </section>
 
         <section className="builder-run-section">
@@ -511,7 +528,10 @@ export function RunCardView({ card }: { card: BuilderRunCard }) {
                     <td>
                       {x.exit_session} {clock(x.exit_minute)}
                     </td>
-                    <td>{x.exit_kind ?? "—"}</td>
+                    <td>
+                      {x.exit_kind ?? "—"}
+                      {x.floor_settled ? <span className="chip chip-warn"> floor</span> : null}
+                    </td>
                     <td className="builder-legs">{legChain(x)}</td>
                     <td>{fmtMoney(x.gross)}</td>
                     <td>{fmtMoney(x.fees)}</td>

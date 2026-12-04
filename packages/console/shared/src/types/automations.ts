@@ -147,6 +147,10 @@ export interface AutomationsLine {
   drawdown: number;
   /** The running net after each closed trade, in exit order. */
   curve: Array<{ x: string; y: number }>;
+  /** Closed trades that settled with a far leg at its floor (the ledger's `floor_settled`), counted inside `net`. */
+  floorSettled: number;
+  /** Net without them: null when every closed trade is one. */
+  netPriced: number | null;
 }
 
 export interface AutomationsPerformance {
@@ -521,6 +525,10 @@ export interface BuilderRunYear {
   net: number;
   /** Gross - fees - settlement at mid, before slippage. */
   net_mid?: number;
+  /** Trades that settled with a far leg at its floor; absent on a card read by an older backtest package. */
+  floor_settled?: number;
+  /** P&L without those trades; null when there are none left. Absent as `floor_settled` is. */
+  net_priced?: number | null;
   max_dd: number;
 }
 
@@ -576,6 +584,8 @@ export interface BuilderRunTrade {
   exit_session: string | null;
   exit_minute: string | number | null;
   exit_kind: string | null;
+  /** Settled with a far leg at its floor, not a measured close; absent on an older card. */
+  floor_settled?: boolean;
   expiry: string | null;
   legs: Array<{ name?: string; right?: string; side?: number; strike?: number }>;
   quantity: number | null;
@@ -612,8 +622,14 @@ export interface BuilderRunCard {
     win_rate: number | null;
     max_dd: number;
     net_over_dd: number | null;
+    /** Trades that settled with a far leg at its floor, counted inside `net`; absent on an older card. */
+    floor_settled?: number;
+    /** P&L without them (null when every trade is one), the figure beside the whole `net`. */
+    net_priced?: number | null;
+    /** The largest fall of the running P&L without them. */
+    max_dd_priced?: number;
   };
-  curve: Array<{ i: number; session: string | null; net: number; gross: number; dd: number }>;
+  curve: Array<{ i: number; session: string | null; net: number; net_priced?: number; gross: number; dd: number }>;
   years: BuilderRunYear[];
   /** Absent on a card read by an older backtest package. */
   robustness?: BuilderRunRobustness;
