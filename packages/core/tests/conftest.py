@@ -19,6 +19,16 @@ import keyring.errors  # noqa: E402
 import pytest  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def managed_home(tmp_path, monkeypatch):
+    """Autouse, as in every other package: a test must never read or write the real home (a script
+    run through `main` writes its progress file under `state/progress`)."""
+    home = tmp_path / "cherrypick-home"
+    monkeypatch.setenv("CHERRYPICK_HOME", str(home))
+    monkeypatch.delenv("CHERRYPICK_PROGRESS_FILE", raising=False)
+    return home
+
+
 @pytest.fixture
 def mem_keyring(monkeypatch):
     """Patch keyring's password functions with an in-memory dict keyed by (service, entry)."""
