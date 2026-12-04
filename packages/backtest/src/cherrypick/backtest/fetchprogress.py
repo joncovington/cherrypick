@@ -1,6 +1,7 @@
-"""The progress of a vendor fetch (`intradayfetch`, `chainfetch.fetch_paths` and `flowfetch.fetch_plan`
-use it): one phase over the whole list of things to fetch, split by symbol, the ones already held counted as skipped, one count per unit once it is
-handled, a note when the run stopped, and a file that ends `failed` when the run aborted or raised.
+"""The progress of a vendor fetch (`intradayfetch`, `chainfetch.fetch_paths` and `flowfetch.fetch_plan` use
+it): one phase over the whole list of things to fetch, split by symbol, the ones already held counted as
+skipped, one count per unit once it is handled, a note when the run stopped, and a file that ends `failed`
+when the run aborted or raised.
 
     with fetchprogress.track(JOB, "requests", "windows", symbols, held, report) as progress:
         ...                                   # per unit, once handled:
