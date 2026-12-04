@@ -22,7 +22,7 @@ writes the result:
   weekday an automation trades, read for whether its expiries resolve, its strikes are listed, its legs
   price, one contract fits its size rule and its close before expiry prices. A check that fails on most
   of them refuses the run (exit 2, the reason printed as the error the Builder shows) unless `--go-on`;
-  what it found is printed, and kept in the result either way.
+  each failing check is printed to stderr, and the reports are kept in the result either way.
 - **`--one-contract`** replays every automation at one contract, its group's caps set aside, without
   saving a copy: the read of whether the trade works, before the sized run's read of how the sizing
   behaves. The result records `sizing` (`one_contract` or `as_saved`) and keeps the saved automation,
@@ -549,11 +549,9 @@ def cmd_run(args) -> int:
         sessions = [d for d in h.sessions if start <= d <= end]
         calendar = events.load_calendar((cfg.get("events") or {}).get("path"))
         checked = run_preflight(
-            replayed, h, sessions, rep, events=calendar, vix_daily=vix_daily, volumes=volumes, costs=cfg
+            replayed, h, sessions, rep, events=calendar, vix_daily=vix_daily, volumes=volumes
         )
-        found = [line for r in checked for line in preflight.words(r)]
-        print(json.dumps({"preflight": checked}))
-        for line in found:
+        for line in (line for r in checked for line in preflight.words(r)):
             print(f"pre-flight: {line}", file=sys.stderr)
         refused = [f"{r['arm']}: {', '.join(r['refuse'])}" for r in checked if r["refuse"]]
         if refused and not args.go_on:

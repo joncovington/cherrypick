@@ -126,6 +126,7 @@ def read_session(
     out["size"] = sizing.base(arm["size"], s["max_loss"], allocation=budget.get("allocation")) >= 1
     if not out["size"]:
         out["why"]["size"] = "size"
+        return out
     if (arm.get("exit") or {}).get("close_before_expiry_min") is None:
         return out
     expiry = s["expiry"]

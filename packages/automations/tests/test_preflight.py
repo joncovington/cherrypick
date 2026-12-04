@@ -110,6 +110,7 @@ def test_strikes_not_listed_and_a_size_of_none_each_refuse():
     assert set(narrow["checks"]["strikes"]["reasons"]) == {"strike:short_call"}
     tiny = run(arm(size={"max_risk": 1, "minimum": 0}), eod(days), days)
     assert tiny["refuse"] == ["size"]
+    assert tiny["checks"]["close"]["read"] == 0, "nothing after a failed check is read"
 
 
 def test_a_close_before_expiry_the_store_cannot_price_refuses():

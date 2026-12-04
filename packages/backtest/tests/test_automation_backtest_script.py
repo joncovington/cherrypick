@@ -5,6 +5,7 @@ that the vendor's is refused once its licence ends, and where a result goes. The
 from __future__ import annotations
 
 import importlib.util
+import inspect
 import json
 import sys
 from pathlib import Path
@@ -376,9 +377,13 @@ def stub_run(monkeypatch, tmp_path):
     monkeypatch.setattr(ab.events, "load_calendar", lambda path=None: None)
     monkeypatch.setattr(paths, "automations_dir", lambda licensed: tmp_path / "out")
 
-    def check(a, hist, sessions, *, tick=None, **reads):
+    reader = inspect.signature(ab.preflight.read_session)
+
+    def read(a, hist, session, **reads):
+        reader.bind(a, hist, session, **reads)  # what the driver hands the pre-flight, the reader takes
         seen["checked"].append(a)
-        return {"arm": a["name"], "sessions": sessions, "checks": {}, "refuse": seen.get("refuse", [])}
+        refuse = seen.get("refuse", [])
+        return {**{c: c not in refuse for c in ab.preflight.CHECKS}, "why": dict.fromkeys(refuse, "stub")}
 
     def run(arms, hist, sessions, **kw):
         seen["replayed"].append(arms)
@@ -386,7 +391,7 @@ def stub_run(monkeypatch, tmp_path):
         book.why.setdefault("a", ab.driver.Counter())["entered"] += 1
         return book
 
-    monkeypatch.setattr(ab.preflight, "check", check)
+    monkeypatch.setattr(ab.preflight, "read_session", read)
     monkeypatch.setattr(ab.preflight, "sample", lambda sessions, weekdays: sessions[:1])
     monkeypatch.setattr(ab.driver, "run", run)
     return seen
