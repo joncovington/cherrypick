@@ -409,11 +409,14 @@ def test_the_near_store_reach_is_the_full_sets_own():
     for s in src.SOURCES:
         if s.probe.where.endswith("-near-1m.db"):
             assert s.every_expiry == (1, fullset.NEAR_DAYS), s.name
-        elif s.probe.where.endswith("-mid-5m.db"):
+        elif s.probe.where.endswith("-mid-5m.db") and s.since is None:
             # A middle store claims every expiry exactly as far as the plan fetches every trading day.
             daily = fullset.mid_daily_days(s.symbols[0]) if s.symbols else 0
             assert s.every_expiry == ((fullset.MID_DAYS[0], daily) if daily else None), s.name
-    assert enrollment.every_expiry_days("SPX") == fullset.mid_daily_days("SPX")
+    # A dated claim picks up the day after the plan's own, so the reach has no gap.
+    for sym, ((first, last), _since) in src.MID_EVERY_SINCE.items():
+        assert first == fullset.mid_daily_days(sym) + 1
+        assert enrollment.every_expiry_days(sym) == last
     assert enrollment.every_expiry_days("QQQ") == fullset.NEAR_DAYS
 
 
@@ -511,7 +514,7 @@ def test_the_reach_follows_what_the_registry_says_each_store_holds(monkeypatch):
     out: the near store's 1-7 alone, a middle store's 8-28 beside it, but not one that leaves a gap."""
     import dataclasses
 
-    assert enrollment.every_expiry_days("SPX") == 28
+    assert enrollment.every_expiry_days("SPX") == 36  # the middle store's 8-28, and its dated 29-36
     assert enrollment.every_expiry_days("QQQ") == 7 and enrollment.every_expiry_days("ABC") == 7
 
     def claim(every):
@@ -537,6 +540,22 @@ def test_the_reach_follows_what_the_registry_says_each_store_holds(monkeypatch):
     assert enrollment.every_expiry_days("SPX") == 7
     claim(None)
     assert enrollment.every_expiry_days("SPX") == 7
+
+
+def test_a_dated_claim_offers_windows_only_from_its_session():
+    """SPX's every expiry 29-36 days out is held only from the session its claim names: a calendar
+    whose far leg lands 33 days out is offered windows from then and never before, though the stores
+    hold years more, while one held within 28 days keeps the whole span."""
+    ((_days, since),) = src.MID_EVERY_SINCE.values()
+    doc = _full_set_spx()
+    doc["sources"]["vendor-mid-spx-to36"] = doc["sources"]["vendor-mid-spx"]
+    far = enrollment.windows(_double_calendar(7, 33), doc, TODAY, src.coverage, licensed_ok=True)
+    assert far and min(w["start"] for w in far) == since
+    assert "vendor-mid-spx-to36" in {w["source"] for w in far}
+    near = enrollment.windows(_double_calendar(14, 28), doc, TODAY, src.coverage, licensed_ok=True)
+    assert min(w["start"] for w in near) == "2020-01-02"
+    del doc["sources"]["vendor-mid-spx-to36"]  # not inventoried yet: nothing past 28 days is offered
+    assert enrollment.windows(_double_calendar(7, 33), doc, TODAY, src.coverage, licensed_ok=True) == []
 
 
 def test_a_rule_held_past_a_week_needs_the_near_store_as_well_as_the_middle_one(monkeypatch):
@@ -601,9 +620,9 @@ def test_the_middle_store_reach_is_the_full_sets_own():
     fullset = pytest.importorskip("cherrypick.backtest.fullset")
     mid = (("weekly", fullset.MID_WEEKLY_DAYS), ("monthly", fullset.MID_DAYS[1]))
     for s in src.SOURCES:
-        if s.probe.where.endswith("-mid-5m.db"):
+        if s.probe.where.endswith("-mid-5m.db") and s.since is None:
             assert s.reach == mid, s.name
-        elif s.probe.where.endswith("-near-1m.db"):
+        elif s.probe.where.endswith("-near-1m.db") or s.since is not None:
             assert s.reach == (), s.name  # every expiry it holds, by `every_expiry`
 
 
