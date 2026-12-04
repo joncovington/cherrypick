@@ -239,6 +239,33 @@ def test_a_near_leg_far_out_of_the_money_beyond_the_band_is_worth_nothing_on_its
     assert trade["exit_mid"] == pytest.approx(round((far["bid"] + far["ask"]) / 2, 4))
 
 
+def _exit_slippage(pos, trade) -> dict:
+    return {k: round(trade["slippage"][k] - pos.entry.slippage[k], 2) for k in pricing.KINDS}
+
+
+def test_a_close_that_buys_back_a_worthless_short_still_concedes_the_stress_fill():
+    _, pos = held()
+    sn = snap(session=NEAR, minute=945, expiries={NEAR: 0.25 / 24, FAR: 28})
+    k = pos.entry.legs[0].strike
+    near, far = sn.chains[NEAR].get(k, "P"), sn.chains[FAR].get(k, "P")
+    near["bid"], near["ask"] = 0.0, 0.05  # nothing bid for the sold leg: it can still be bought back
+    trade = engine.close_position(pos, "time", sn)
+    widths = (near["ask"] - near["bid"]) + (far["ask"] - far["bid"])
+    out = _exit_slippage(pos, trade)
+    assert out["stress"] == pytest.approx(round(widths / 4 * 100 * trade["quantity"], 2))
+    assert out["stress"] >= out["verdict"] > 0
+
+
+def test_an_estimated_close_concedes_the_stress_fill_on_the_legs_it_read():
+    _, pos = held()
+    sn, k = _near_band(pos, NEAR, lambda x, k: x > k, 50.0)  # the sold put is read at nothing
+    trade = engine.close_position(pos, "time", sn)
+    far = sn.chains[FAR].get(k, "P")
+    out = _exit_slippage(pos, trade)
+    assert out["stress"] == pytest.approx(round((far["ask"] - far["bid"]) / 4 * 100 * trade["quantity"], 2))
+    assert out["stress"] >= out["verdict"] > 0
+
+
 def test_only_a_close_reads_the_intrinsic_never_an_exit_rule():
     _, pos = held()
     sn, k = _near_band(pos, NEAR, lambda x, k: x < k, -50.0)
