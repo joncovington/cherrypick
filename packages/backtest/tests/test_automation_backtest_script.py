@@ -332,3 +332,6 @@ def test_the_summary_sets_floor_settled_trades_beside_the_whole_net():
     assert (got["floor_settled"], got["net_priced"], got["mean_net_priced"]) == (1, 150.0, 75.0)
     book.trades = book.trades[:2]
     assert "floor_settled" not in ab.summarise(book)["a"]
+    book.trades = [trade(-400.0, floor_settled=True)]
+    only = ab.summarise(book)["a"]
+    assert (only["net_priced"], only["mean_net_priced"]) == (None, None)

@@ -349,7 +349,7 @@ def summarise(book) -> dict:
         }
         if len(priced) < len(nets):
             out[name]["floor_settled"] = len(nets) - len(priced)
-            out[name]["net_priced"] = round(sum(priced), 2)
+            out[name]["net_priced"] = round(sum(priced), 2) if priced else None
             out[name]["mean_net_priced"] = round(sum(priced) / len(priced), 2) if priced else None
     return out
 

@@ -445,7 +445,7 @@ named); a vendor store only while `licensing.status` is active, so new work neve
 data after its subscription ends. An arm that does not expire the session it enters reads end-of-day
 chains instead (`dolt-chains`, or `vendor-eod-chains` while licensed, its delta computed from mids by
 `core.chaindelta`) at one tick a session, 15:59, with daily bars from the stock history (raw);
-`--min-density` accepts Dolt's thinner years knowingly. An arm that enters inside the session on a
+A run's summary counts the trades that settled with a far leg at its floor (`floor_settled`) and gives the net without them beside the whole (`net_priced`, `mean_net_priced`); the run card and grid still total every trade. `--min-density` accepts Dolt's thinner years knowingly. An arm that enters inside the session on a
 later expiry, or holds a leg on one (`intraday`, `enrollment.run_chain`), reads the symbol's full-set intraday chain stores instead
 (`history.IntradayChainHistory`: near at one minute, middle at five, the same-day store for spot where
 it holds the session, else the nearest expiry's parity forward), only while the licence allows new
