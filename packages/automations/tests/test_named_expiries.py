@@ -213,6 +213,11 @@ def _near_band(pos, on, keep, spot_from_strike):
     sn = snap(session=on, minute=945, expiries={NEAR: 0.25 / 24, FAR: 28})
     sn.chains[NEAR] = engine.Chain(NEAR, [r for r in sn.chains[NEAR].rows if keep(r["strike"], k)])
     sn.spot = k + spot_from_strike
+    for right in "CP":  # the band's edge strikes carry no time value, as hours from expiry they would not
+        edge = [r for r in sn.chains[NEAR].rows if r["right"] == right]
+        for r in (min(edge, key=lambda r: r["strike"]), max(edge, key=lambda r: r["strike"])):
+            v = max(sn.spot - r["strike"], 0.0) if right == "C" else max(r["strike"] - sn.spot, 0.0)
+            r["bid"], r["ask"] = v, v + 0.05
     return sn, k
 
 
@@ -244,6 +249,20 @@ def test_only_a_close_reads_the_intrinsic_never_an_exit_rule():
     assert engine.manage(pos, early) is None
     assert engine.close_position(pos, "touch", early) is None  # nor does an early close of another kind
     assert engine.close_position(pos, "time", early) is not None
+
+
+def test_a_thin_band_whose_edge_still_has_time_value_is_not_read_past():
+    from types import SimpleNamespace
+
+    sn = snap(session=NEAR, minute=945, expiries={NEAR: 0.25 / 24, FAR: 28})
+    sn.spot = 6000.0
+    rows = [r for r in sn.chains[NEAR].rows if 5900 <= r["strike"] <= 6100]
+    for r in rows:
+        if r["strike"] == 5900 and r["right"] == "C":
+            r["bid"], r["ask"] = 117.0, 119.0  # 100 in the money plus 18 of time value at the edge
+    chain = engine.Chain(NEAR, rows)
+    entry = SimpleNamespace(legs=[Leg("L1", "C", -1, 5800.0)], expiry=NEAR)
+    assert engine._with_deep_itm_near(chain, entry, sn).get(5800.0, "C") is None
 
 
 def test_a_call_beyond_the_band_is_read_at_its_intrinsic_either_way():

@@ -429,13 +429,24 @@ def held_chain(entry: Entry, snap: Snapshot, *, closing: bool = False) -> Chain 
     return chain.with_others(snap.chains)
 
 
+#: The most time value (index points) the quoted strike at the edge of the band may carry for a near leg
+#: beyond it to be read at its intrinsic value.
+EDGE_TIME_VALUE = 1.0
+
+
+def _intrinsic(row: dict, spot: float) -> float:
+    k = float(row["strike"])
+    return max(spot - k, 0.0) if row["right"] == "C" else max(k - spot, 0.0)
+
+
 def _with_deep_itm_near(chain: Chain, entry: Entry, snap: Snapshot) -> Chain:
     """`chain`, with each near leg that has no quote because its strike lies outside the strikes the
     chain holds read at its intrinsic value, on the near expiry's own session only. A store holds a band
     of strikes around the spot, and on a day the market runs a short leg can end far outside it, deep in
     the money or far out; with no reading the close before expiry never fires and the position settles
     with its far legs at their floor. Hours from expiry an option that far from the money has next to no
-    time value, so intrinsic is the reading; earlier it is not, and the leg stays unread. Only the close
+    time value, so intrinsic is the reading, provided the band's own edge strike shows next to none
+    (`EDGE_TIME_VALUE`); earlier, or past a thin band, the leg stays unread. Only the close
     before expiry reads it, so no other exit fires or closes on a made-up mark. The row is `bounded`
     (never a real quote, so it does not count toward the structure's own prices) and `synthetic` (the
     close notes it). It has no spread, so the leg's exit slippage is nil."""
@@ -446,9 +457,20 @@ def _with_deep_itm_near(chain: Chain, entry: Entry, snap: Snapshot) -> Chain:
         if leg.expiry is not None or chain.get(leg.strike, leg.right) is not None:
             continue
         k = float(leg.strike)
-        held = [float(r["strike"]) for r in chain.rows if r["right"] == leg.right]
-        if held and (k < min(held) or k > max(held)):
-            v = max(snap.spot - k, 0.0) if leg.right == "C" else max(k - snap.spot, 0.0)
+        held = [
+            r for r in chain.rows if r["right"] == leg.right and r.get("bid") is not None and r.get("ask")
+        ]
+        if not held:
+            continue
+        edge = min(held, key=lambda r: r["strike"]) if k < min(r["strike"] for r in held) else None
+        edge = edge or (max(held, key=lambda r: r["strike"]) if k > max(r["strike"] for r in held) else None)
+        # The edge strike is quoted, so its time value bounds what the made-up intrinsic leaves out: a
+        # thin band whose edge still carries time value is no band to read past.
+        if (
+            edge is not None
+            and (edge["bid"] + edge["ask"]) / 2 - _intrinsic(edge, snap.spot) <= EDGE_TIME_VALUE
+        ):
+            v = _intrinsic({"strike": k, "right": leg.right}, snap.spot)
             rows.append(
                 {"strike": k, "right": leg.right, "bid": v, "ask": v, "bounded": True, "synthetic": True}
             )
