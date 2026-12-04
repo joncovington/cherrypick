@@ -67,6 +67,26 @@ def test_the_spot_is_the_nearest_expirys_parity_forward_where_no_same_day_store_
     assert h.listed(days[0], 600) == [EXPIRY]
 
 
+def test_the_sessions_a_store_holds_are_its_own_symbols_and_equal_the_distinct_read(tmp_path):
+    days = sessions(3)
+    path = store(tmp_path / "near.db", days, EXPIRY, step=60)
+    conn = sqlite3.connect(path)
+    # Another root's session, which must not be read as GLD's, and a gap before the first.
+    conn.execute(
+        "INSERT INTO intraday_chain_quotes VALUES ('SPXW','2019-01-02',?,'09:30',1.0,'CALL',1,2,0,0,NULL)",
+        (EXPIRY,),
+    )
+    conn.commit()
+    distinct = [r[0] for r in conn.execute(
+        "SELECT DISTINCT session FROM intraday_chain_quotes WHERE symbol = 'GLD' ORDER BY session"
+    )]  # fmt: skip
+    conn.close()
+    assert history.IntradayChainHistory._sessions(path, "GLD") == distinct == days
+    assert history.IntradayChainHistory._sessions(path, "SPXW") == ["2019-01-02"]
+    assert history.IntradayChainHistory._sessions(path, "QQQ") == []
+    assert history.IntradayChainHistory._sessions(tmp_path / "absent.db", "GLD") == []
+
+
 def test_a_bar_is_read_until_its_interval_ends_and_never_after(tmp_path):
     days = sessions(1)
     h = history.IntradayChainHistory(
