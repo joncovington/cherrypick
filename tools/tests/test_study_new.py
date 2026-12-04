@@ -58,7 +58,8 @@ def _function(tree: ast.Module, name: str) -> ast.FunctionDef:
 
 def test_the_study_reports_its_progress(repo):
     # A queued study runs for hours; without a progress file the queue cannot tell slow from stuck.
-    # Read as source: this job installs only pytest, so the script cannot be imported here.
+    # Read as source: this job installs only pytest, so the script cannot be imported here. What the
+    # helper does is tested where the package is installed (`test_study_run.py`).
     script, _ = sn.write("item78", "dividend_spread", repo=repo)
     tree = ast.parse((repo / script).read_text(encoding="utf-8"))
     assert [a.arg for a in _function(tree, "trades").args.args] == ["inputs", "conn", "rep"]
@@ -68,11 +69,11 @@ def test_the_study_reports_its_progress(repo):
         for w in ast.walk(study)
         if isinstance(w, ast.With)
         for item in w.items
-        if ast.unparse(item.context_expr).startswith("core_progress.Reporter(")
+        if ast.unparse(item.context_expr) == "study_run.reporter(78, args.smoke)"
         and isinstance(item.optional_vars, ast.Name)
         and item.optional_vars.id == "rep"
     ]
-    assert reporters, "cmd_study opens no Reporter as rep"
+    assert reporters, "cmd_study opens no study_run.reporter as rep"
     calls = [ast.unparse(c) for c in ast.walk(reporters[0]) if isinstance(c, ast.Call)]
     assert "trades(inputs, conn, rep)" in calls
     doc = ast.get_docstring(_function(tree, "trades")) or ""
@@ -90,9 +91,15 @@ def test_what_the_study_reports_is_cut_to_the_parts_its_verdict_read(repo):
         if isinstance(n, ast.Assign) and any(ast.unparse(t) == "doc['reported']" for t in n.targets)
     ]
     assert reported, "cmd_study writes no reported block"
-    calls = [ast.unparse(c) for c in ast.walk(reported[0].value) if isinstance(c, ast.Call)]
-    assert any(c.startswith("report(kit_reported.only_read(") for c in calls), calls
-    assert "kit_reported.read_parts(block)" in ast.unparse(study)
+    assert ast.unparse(reported[0].value) == "study_run.reported_beside(block, arms, RULE['splits'], report)"
+
+
+def test_the_result_is_written_by_the_helper_so_a_smoke_is_always_marked(repo):
+    # The queue excuses a warm-up arm only on `"smoke": true`; the helper is the one place that writes it.
+    script, _ = sn.write("item78", "dividend_spread", repo=repo)
+    study = _function(ast.parse((repo / script).read_text(encoding="utf-8")), "cmd_study")
+    ret = next(n for n in study.body if isinstance(n, ast.Return))
+    assert ast.unparse(ret.value).startswith("study_run.write_result(doc, smoke=args.smoke")
 
 
 def test_it_prints_the_plan_sections_register_row_with_its_files(repo):

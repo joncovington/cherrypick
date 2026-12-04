@@ -51,7 +51,9 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   (`orchestrator/studychain.py`; item 76's script is the example).
 - **A new study starts from the scaffold:** `python tools/study_new.py itemNN <name>` writes its
   script (the correction log, an unfilled `RULE`, the `CHAIN`, `plan` and `study` writing the kit's
-  verdict block) and its test file, whose rule test fails until the declaration fills `RULE`. Its
+  verdict block, its progress file, the cut of what it reports and its result file through
+`study/run.py`, so a smoke is always marked for the queue) and its test file, whose rule test fails
+until the declaration fills `RULE`. Its
   chain fetches a sample of 20 paths and runs `study --smoke` on it (`smoke.json`, never a verdict)
   before the full fetch, so a crash or an arm judging no trades shows in minutes (#1072). An arm
   whose gate reads more history than the sample holds is named in the smoke's `warmup_arms` with

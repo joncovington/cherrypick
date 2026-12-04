@@ -24,7 +24,8 @@ only those in a part each arm's verdict read, so an unread holdout stays unseen)
 into the holdout refused unless the study's design result passes every arm), `holdout_arms` (the
 arms a runner holdout run may spend: those whose design passed), `inputs` (the
 chain paths a study declared in its own requests file, the only ones it may read, and a fingerprint
-of what they hold) and `splits` (a share path restated across a split from the committed split
-calendar, `splits.csv`: the ex-date bar is post-split, earlier prices times `for / to`, volumes the
-other way).
+of what they hold), `run` (what every study's `study` step does the same way: its progress file, the
+cut of what it reports beside the verdict, and the result file with a smoke marked for the queue) and
+`splits` (a share path restated across a split from the committed split calendar, `splits.csv`: the
+ex-date bar is post-split, earlier prices times `for / to`, volumes the other way).
 """

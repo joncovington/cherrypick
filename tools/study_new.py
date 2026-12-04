@@ -15,9 +15,10 @@ script carries everything the process now asks of a study, empty where the decla
   rule's splits) beside the licence note, and a `reported` block whose every figure is computed
   from the rows in a part that arm's verdict read (`cherrypick.backtest.study.reported`), so a
   holdout the verdict left unread is never in a result file;
-- a progress file: `study` opens a `cherrypick.core.progress.Reporter` and hands it to `trades`,
-  which counts its sessions overall and per symbol, so the queue shows how far a long run has got,
-  its rate and ETA.
+- a progress file: `study` opens it through `study.run.reporter` and hands it to `trades`, which counts
+  its sessions overall and per symbol, so the queue shows how far a long run has got, its rate and ETA.
+  The cut of what is reported and the result file (a smoke marked `smoke: true`) come from the same
+  module, so a new study cannot leave them out.
 - a stall test that fails until the declaration fills `_small_store`: `trades` runs on a small invented
   store under the stall guard (`packages/backtest/tests/stall_guard.py`), so a step that scans between
   two reports fails.
@@ -59,10 +60,8 @@ import json
 import sys
 from pathlib import Path
 
-from cherrypick.core import progress as core_progress
-
-from cherrypick.backtest.study import reported as kit_reported
 from cherrypick.backtest.study import rule as kit_rule
+from cherrypick.backtest.study import run as study_run
 from cherrypick.backtest.study.inputs import Inputs
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
@@ -122,7 +121,7 @@ def chain_store():
     return sqlite3.connect(f"file:{{db}}?mode=ro", uri=True)
 
 
-def trades(inputs: Inputs, conn, rep: core_progress.Reporter) -> dict[str, list[dict]]:
+def trades(inputs: Inputs, conn, rep) -> dict[str, list[dict]]:
     """Each arm's trades from one run over the whole history, each with its entry `date`, `net`,
     `bp`, `days`, `rate` and, when the delta bar applies, `financed` (see the kit's `rule`). Read
     the store only through `inputs` (`inputs.sessions`, `inputs.chain`): the paths this study asked
@@ -137,7 +136,7 @@ def trades(inputs: Inputs, conn, rep: core_progress.Reporter) -> dict[str, list[
 
 def report(rows: list[dict]) -> dict:
     """What the study reports beside the verdict for one arm. `cmd_study` hands it only the rows in a
-    part that arm's verdict read (`kit_reported.only_read`), so no figure here shows a holdout the
+    part that arm's verdict read (`study_run.reported_beside`), so no figure here shows a holdout the
     verdict left unread. Counts only, until the declaration names what else is reported."""
     return {{"n": len(rows)}}
 
@@ -152,9 +151,8 @@ def cmd_plan(args) -> int:
 def cmd_study(args) -> int:
     inputs = Inputs(out_dir() / "path_requests.json")
     conn = chain_store()
-    job = "item{n}-smoke" if args.smoke else "item{n}-study"
     try:
-        with core_progress.Reporter(job) as rep:
+        with study_run.reporter({n}, args.smoke) as rep:
             arms = trades(inputs, conn, rep)
             block = kit_rule.evaluate(RULE, arms)
             read = inputs.fingerprint(conn)
@@ -162,17 +160,9 @@ def cmd_study(args) -> int:
         conn.close()
     doc = {{"licence": "derived from licensed vendor data: never commit or publish", "item": {n}, **block}}
     # Everything reported beside the verdict covers only the parts each arm's verdict read.
-    parts = kit_reported.read_parts(block)
-    doc["reported"] = {{a: report(kit_reported.only_read(arms[a], parts[a], RULE["splits"])) for a in arms}}
+    doc["reported"] = study_run.reported_beside(block, arms, RULE["splits"], report)
     doc["inputs"] = read
-    if args.smoke:
-        # A look at the sample, never a verdict: the queue fails it on an arm with no trades.
-        doc = {{**doc, "smoke": True, "verdict": "smoke"}}
-    name = "smoke.json" if args.smoke else "results.json"
-    path = Path(args.out) if args.out else out_dir() / name
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
-    print(json.dumps({{"written": str(path), "verdict": doc["verdict"]}}))
-    return 0
+    return study_run.write_result(doc, smoke=args.smoke, results=out_dir(), out=args.out)
 
 
 def main(argv: list[str] | None = None) -> int:
