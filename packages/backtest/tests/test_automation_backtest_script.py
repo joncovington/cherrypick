@@ -7,6 +7,7 @@ from __future__ import annotations
 import importlib.util
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from cherrypick.core import sources as src
@@ -317,3 +318,20 @@ def test_the_intraday_history_counts_each_store_it_reads(tmp_path, monkeypatch):
     assert seen == [[("stores", 0, 2, None)], [("stores", 1, 2, None)]]
     assert _phases(rep) == [], "the stores phase closes when the history is built"
     assert by == [None, None], "stores are not a symbol's own progress, so no per-symbol split"
+
+
+def test_the_summary_sets_floor_settled_trades_beside_the_whole_net():
+    def trade(net, **more):
+        return {"arm": "a", "net": {"verdict": net}, **more}
+
+    book = SimpleNamespace(
+        why={"a": {"entered": 3}}, trades=[trade(100.0), trade(50.0), trade(-400.0, floor_settled=True)]
+    )
+    got = ab.summarise(book)["a"]
+    assert (got["trades"], got["net"]) == (3, -250.0)
+    assert (got["floor_settled"], got["net_priced"], got["mean_net_priced"]) == (1, 150.0, 75.0)
+    book.trades = book.trades[:2]
+    assert "floor_settled" not in ab.summarise(book)["a"]
+    book.trades = [trade(-400.0, floor_settled=True)]
+    only = ab.summarise(book)["a"]
+    assert (only["net_priced"], only["mean_net_priced"]) == (None, None)

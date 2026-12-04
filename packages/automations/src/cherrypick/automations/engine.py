@@ -670,11 +670,12 @@ def close_position(pos: Position, kind: str, snap: Snapshot, *, costs: dict | No
 def settle_position(pos: Position, settle: float, session: str | None = None) -> dict:
     """Held to the expiry's settlement print `settle`: intrinsic value, no exit slippage. A far leg (one
     on a later expiry) is valued at its intrinsic too, the least a bought one is worth: such a position
-    is meant to close before its near expiry (`arms` requires `close_before_expiry_min`)."""
+    is meant to close before its near expiry (`arms` requires `close_before_expiry_min`). Such a trade
+    carries `floor_settled`: its net is that floor, not a measured close."""
     e = pos.entry
     value = pricing.intrinsic_value(e.legs, settle)
     zero = dict.fromkeys(pricing.KINDS, 0.0)
-    return _trade(
+    trade = _trade(
         pos,
         "settlement",
         session or e.expiry,
@@ -684,6 +685,9 @@ def settle_position(pos: Position, settle: float, session: str | None = None) ->
         0.0,
         pricing.settlement_fee([g for g in e.legs if g.expiry is None], settle),
     )
+    if far_legs(e.legs):
+        trade["floor_settled"] = True
+    return trade
 
 
 def _trade(pos, kind, session, minute, exit_credit, exit_slip, close_fee, settlement) -> dict:
