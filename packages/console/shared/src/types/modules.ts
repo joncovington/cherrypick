@@ -19,6 +19,8 @@ export interface Paged<T> {
 export interface MeicTradeRow {
   mode: TradingMode;
   id: number;
+  /** The ledger's own id for the condor: the key the excursion, trace and attribution reads take. Paper history rows carry it. */
+  icOrderId?: string | null;
   tradeDate: string;
   entryTime: string | null;
   symbol: string;

@@ -17,7 +17,7 @@ import sqlite3
 from itertools import count
 
 import pytest
-from test_attribution import _files
+from test_attribution import DAY, _files
 
 from cherrypick.core import attribution as A
 from cherrypick.core import excursions
@@ -270,6 +270,32 @@ def test_read_gives_the_stored_row_and_its_steps_on_demand(tmp_path):
     refused = _read(tmp_path, db, history, "c3")
     assert refused["ok"] and not refused["attributed"] and "no gross, fees or net" in refused["reason"]
     assert not _read(tmp_path, db, history, "nope")["ok"]
+
+
+def test_each_arm_counts_its_sessions_thin_coverage_unpriced_steps_and_unread_trades(tmp_path, monkeypatch):
+    db, history = _files(tmp_path)
+    _price(tmp_path, db, history)
+    out = _list(tmp_path, db, limit=0)
+    assert out["rows"] == [] and out["rows_total"] == 2  # the totals do not wait on the rows
+    assert out["total"]["sessions"] == 1 and out["arms"]["wide"]["sessions"] == 1
+    assert out["total"]["first_session"] == out["total"]["last_session"] == DAY
+    assert out["coverage_floor"] == store.LOW_COVERAGE
+    # c3 (control) could not be read: counted under its reason in its own arm, in no other
+    reason = "the ledger records no gross, fees or net for the trade"
+    assert out["arms"]["control"]["not_read"] == {reason: 1} and out["arms"]["wide"]["not_read"] == {}
+    assert out["total"]["not_read"] == out["not_read"]
+    rows = _list(tmp_path, db)["rows"]
+    assert out["total"]["low_coverage"] == sum(r["coverage"] < store.LOW_COVERAGE for r in rows)
+    assert out["total"]["unpriced_leg_steps"] == sum(r["unpriced_leg_steps"] for r in rows)
+    monkeypatch.setattr(store, "LOW_COVERAGE", 2.0)  # every trade is thinner than that
+    assert _list(tmp_path, db)["total"]["low_coverage"] == 2
+
+
+def test_a_read_says_when_each_side_left_the_book(tmp_path):
+    db, history = _files(tmp_path)
+    out = _read(tmp_path, db, history, "c1")
+    assert out["coverage_floor"] == store.LOW_COVERAGE and out["reasons"] == A.RESIDUAL_REASONS
+    assert out["exits"] == [{"side": "put", "time": "2026-12-03T11:00:00-05:00", "reason": None}]
 
 
 def test_a_module_that_is_not_read_says_so(tmp_path):

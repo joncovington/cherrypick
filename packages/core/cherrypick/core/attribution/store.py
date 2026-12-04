@@ -49,6 +49,10 @@ NOT_PRICED_YET = "not priced yet: the nightly attribution job prices each closed
 #: Refusals no later run can turn into a price: kept, never tried again.
 PERMANENT = frozenset({excursions.BEFORE_QUOTES})
 
+#: A priced trade whose quotes span less than this share of the time it was held is counted as thinly
+#: covered: its marked path is a part of the trade, and the rest sits in `unmarked`.
+LOW_COVERAGE = 0.9
+
 #: The ledger record's own money fields, part of a row's fingerprint beside the pricing inputs.
 _RECORD_FIELDS = ("arm", "session", "gross_pnl", "cost", "fees", "settlement", "net_pnl", "slippage")
 
@@ -236,6 +240,25 @@ def lookup(conn, record: dict, *, db, store=None) -> dict | str | None:
     return row["reason"] if row["reason"] is not None else _as_row(row)
 
 
+def leg_exits(conn, position_id: str) -> list[dict]:
+    """When each side of one condor left the book, and why where the ledger records it (a stop is
+    `per_side_stop`): [{"side", "time", "reason"}], the page's marks on the path. Read from the ledger,
+    never stored."""
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(ic_spread_legs)")}
+    reason = "exit_reason" if "exit_reason" in cols else "NULL"
+    rows = conn.execute(
+        f"SELECT side, exit_time, {reason} FROM ic_spread_legs"
+        " WHERE ic_order_id = ? AND exit_time IS NOT NULL ORDER BY exit_time",
+        (position_id,),
+    ).fetchall()
+    exits = [(r[0], excursions.as_et(r[1]), r[2]) for r in rows]
+    return [
+        {"side": side, "time": at.isoformat(), "reason": reason}
+        for side, at, reason in exits
+        if at is not None
+    ]
+
+
 #: The figures a group's totals add up, row by row. Slippage is the measure inside gross, never a cost.
 _SUMMED = (*MONEY, "theta_vega", "crossing_theta_vega", "slippage_in_gross")
 
@@ -246,6 +269,12 @@ def new_totals() -> dict:
         "not_priced_yet": 0,
         "over_bound": 0,
         "settlement_not_recorded": 0,
+        "low_coverage": 0,
+        "unpriced_leg_steps": 0,
+        "sessions": 0,
+        "first_session": None,
+        "last_session": None,
+        "not_read": {},
         **{k: 0.0 for k in _SUMMED},
     }
 
@@ -256,6 +285,8 @@ def add_to(totals: dict, row: dict) -> None:
     totals["trades"] += 1
     totals["over_bound"] += bool(row["over_bound"])
     totals["settlement_not_recorded"] += row["settlement"] is None
+    totals["low_coverage"] += row["coverage"] is not None and row["coverage"] < LOW_COVERAGE
+    totals["unpriced_leg_steps"] += row["unpriced_leg_steps"] or 0
     for k in _SUMMED:
         if row[k] is not None:
             totals[k] = round(totals[k] + row[k], 2)
@@ -263,9 +294,11 @@ def add_to(totals: dict, row: dict) -> None:
 
 def listing(conn, records, *, db, store=None, arm=None, limit=ROWS_LIMIT) -> dict:
     """The stored attribution of a window's closed `records` (`ledgers.open_window`'s), sums done here:
-    {"stored": {store, priced_at}, "clock", the clock's constants, "residual_bound", "reasons",
-    "arms": {arm: totals}, "total": totals, "not_read": {reason: n}, "not_priced_yet", "over_bound":
-    [rows' ids and cause], "rows": [priced rows, newest session first, at most `limit`], "rows_total"}.
+    {"stored": {store, priced_at}, "clock", the clock's constants, "residual_bound", "coverage_floor",
+    "reasons", "arms": {arm: totals}, "total": totals, "not_read": {reason: n}, "not_priced_yet",
+    "over_bound": [rows' ids, entry time and cause], "rows": [priced rows, newest session first, at most
+    `limit`], "rows_total"}. A group's totals also count its sessions, its trades under `coverage_floor`,
+    its first and last session, its unpriced leg steps and, per reason, the trades it could not read.
     A record with no current row is counted `not_priced_yet` (overall and in its arm), never a zero; a
     refusal is counted under its reason in `not_read`. `arm` limits the rows and the over-bound list."""
     where = default_store(store)
@@ -273,6 +306,8 @@ def listing(conn, records, *, db, store=None, arm=None, limit=ROWS_LIMIT) -> dic
     inputs = excursions.meic_pricing_inputs(conn)
     arms: dict[str, dict] = {}
     total, not_read, rows = new_totals(), {}, []
+    # the sessions each arm's priced rows fall on; None is every arm
+    seen: dict[str | None, set] = {None: set()}
     for pid, record in excursions.unique_positions(records):
         key = record.get("arm") or ""
         stored = have.get(pid)
@@ -280,16 +315,19 @@ def listing(conn, records, *, db, store=None, arm=None, limit=ROWS_LIMIT) -> dic
             arms.setdefault(key, new_totals())["not_priced_yet"] += 1
             total["not_priced_yet"] += 1
         elif stored["reason"] is not None:
-            not_read[stored["reason"]] = not_read.get(stored["reason"], 0) + 1
+            for group in (not_read, arms.setdefault(key, new_totals())["not_read"]):
+                group[stored["reason"]] = group.get(stored["reason"], 0) + 1
         else:
             row = _as_row(stored)
             add_to(arms.setdefault(key, new_totals()), row)
             add_to(total, row)
+            seen.setdefault(key, set()).add(row["session"])
+            seen[None].add(row["session"])
             if arm is None or key == arm:
                 rows.append(row)
     over = [
         {
-            **{k: row[k] for k in ("position_id", "arm", "session", "residual", "marked")},
+            **{k: row[k] for k in ("position_id", "arm", "session", "entry_time", "residual", "marked")},
             "cause": row["over_bound_cause"],
         }
         for row in rows
@@ -298,6 +336,11 @@ def listing(conn, records, *, db, store=None, arm=None, limit=ROWS_LIMIT) -> dic
     no_id = sum(1 for r in records if r.get("position_id") is None)
     if no_id:
         not_read["the record has no position id"] = no_id
+    for key, days in seen.items():
+        group = total if key is None else arms[key]
+        group["sessions"] = len(days)
+        group["first_session"], group["last_session"] = min(days, default=None), max(days, default=None)
+    total["not_read"] = not_read
     rows.sort(key=lambda r: (str(r["session"]), r["position_id"]), reverse=True)
     return {
         "stored": {
@@ -306,6 +349,7 @@ def listing(conn, records, *, db, store=None, arm=None, limit=ROWS_LIMIT) -> dic
         },
         **A.clock_note(),
         "residual_bound": {"fraction": A.RESIDUAL_BOUND_FRACTION, "floor": A.RESIDUAL_BOUND_FLOOR},
+        "coverage_floor": LOW_COVERAGE,
         "reasons": A.RESIDUAL_REASONS,
         "arms": arms,
         "total": total,

@@ -3,6 +3,7 @@ import type { ConsoleConfig } from "../config.js";
 import { MODULE_SCHEMA, readModulePerformance, type PerformanceModuleId } from "../readers/performance.js";
 import { readArmsRisk, readModuleAnalysis } from "../readers/analysis.js";
 import { readPnlCalendar, readPnlExcursion, readPnlTrace, readPnlTrades } from "../readers/pnlCalendar.js";
+import { readArmAttribution, readTradeAttribution } from "../readers/attribution.js";
 import { readPortfolio, readPortfolioSources, windowQuery } from "../readers/portfolio.js";
 
 function isPerformanceModule(v: string): v is PerformanceModuleId {
@@ -62,6 +63,42 @@ export function registerPerformanceRoutes(app: FastifyInstance, config: ConsoleC
       }
       const mode = req.query.mode === "live" ? "live" : "paper";
       return readPnlExcursion(config, module, position, mode);
+    },
+  );
+
+  // One arm's Greek P&L attribution over the header's era: MEIC's arm page.
+  app.get<{ Querystring: { module?: string; arm?: string; era?: string; mode?: string } }>(
+    "/api/attribution",
+    async (req, reply) => {
+      const { module, arm } = req.query;
+      if (module === undefined || !isPerformanceModule(module)) {
+        reply.code(404);
+        return { ok: false, error: `unknown module ${JSON.stringify(module)}` };
+      }
+      if (!arm) {
+        reply.code(400);
+        return { ok: false, error: "arm is required" };
+      }
+      const mode = req.query.mode === "live" ? "live" : "paper";
+      return readArmAttribution(config, module, arm, req.query.era ? req.query.era : null, mode);
+    },
+  );
+
+  // One closed position's attribution with its steps: a trade card, opened on a click.
+  app.get<{ Querystring: { module?: string; position?: string; mode?: string } }>(
+    "/api/attribution/trade",
+    async (req, reply) => {
+      const { module, position } = req.query;
+      if (module === undefined || !isPerformanceModule(module)) {
+        reply.code(404);
+        return { ok: false, error: `unknown module ${JSON.stringify(module)}` };
+      }
+      if (!position) {
+        reply.code(400);
+        return { ok: false, error: "position is required" };
+      }
+      const mode = req.query.mode === "live" ? "live" : "paper";
+      return readTradeAttribution(config, module, position, mode);
     },
   );
 
