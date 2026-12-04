@@ -78,9 +78,10 @@ REPLAY_CORRECTIONS = (
      "read only the cost, net and settlement columns moved, and what is computed from them (cost "
      "stress, drawdown, the means by name, regime and neighbourhood); every cell's verdict is unchanged",
      "decided": "suite rule: a number recorded wrong is fixed at once", "before_read": False},
-    {"on": "2026-12-04", "what": "a delivered short's buy-back is charged the stock clearing fee "
-     "(core.fees.assignment_round_trip_fee, #1574)", "why": "the buy-back is an ordinary stock buy; it "
-     "moves the same cost and net columns, and every cell's verdict is unchanged", "decided": "user, "
+    {"on": "2026-12-04", "what": "the buy-back of a short call's delivered shares is charged the "
+     "stock clearing fee (core.fees.assignment_round_trip_fee, #1574)", "why": "the buy-back is an "
+     "ordinary stock buy; it moves the same cost and net columns, and every cell's verdict is "
+     "unchanged", "decided": "user, "
      "2026-12-04: land it now as a fix to a number recorded wrong", "before_read": False},
 )  # fmt: skip
 
