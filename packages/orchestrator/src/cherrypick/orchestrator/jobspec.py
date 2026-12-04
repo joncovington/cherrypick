@@ -2866,9 +2866,7 @@ def derive_jobs(
             trading_days_only=True,
             enabled=mr["income"],
             enabled_reason="" if mr["income"] else "disabled in config (market_report.income)",
-            # Its failures are a `{"ok": false, "reason": ...}` line on stdout (2026-12-03: exit 1, no
-            # reason anywhere).
-            keep_stdout=True,
+            keep_stdout=True,  # it reports a failure on stdout
         ),
     )
     skate_q_on = mr["screener_greeks"] and skate_on

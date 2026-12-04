@@ -85,7 +85,7 @@ which quotes the vendor's list rows only while the collector is on and the earni
 
 **A child's stderr goes to `logs/jobs/<job-id>.stderr.log`** (a file, never a pipe: a child that
 outlives a supervisor restart keeps writing), and its stdout too when the job sets `keep_stdout`
-(`report-income-chains`, whose script reports a failure on stdout); otherwise stdout is discarded. On a failed exit the supervisor masks the run's last
+(otherwise stdout is discarded). On a failed exit the supervisor masks the run's last
 lines through `core.redact` and puts them in `supervisor.log` and the registry as `last_error`, which
 `status` shows and the churn and live-loop findings quote.
 
