@@ -707,11 +707,9 @@ function EntrySection({
 }
 
 // --------------------------------------------------------------------------- 5 size and limits
-/** The select's text for a size's `compound` (not stated, true or false) and back: unstated is its own state. */
-export const compoundText = (v: unknown): string => (v === undefined ? "" : String(v));
-export const compoundValue = (t: string): boolean | undefined => (t === "" ? undefined : t === "true");
-/** The third state of a size's `compound`: not stated, so its group decides (when the size states no allocation of its own). */
-const COMPOUND_UNSET = "not set: its group's setting, when this size states no allocation of its own";
+/** The select's text for a size's `compound` and back. Compounding is the automation's own switch: a size that does not state it is a fixed allocation, so it reads as off. */
+export const compoundText = (v: unknown): string => String(v === true);
+export const compoundValue = (t: string): boolean => t === "true";
 
 function SizeSection({ schema, W, spec, onChange, tips, payoff, closedTrades }: { schema: BuilderSchema; W: BuilderWords; spec: Spec; onChange: (s: Spec) => void; tips: ReturnType<typeof useTips>; payoff: Payoff; closedTrades?: number | null }) {
   const size = obj(spec["size"]);
@@ -775,9 +773,9 @@ function SizeSection({ schema, W, spec, onChange, tips, payoff, closedTrades }: 
             value={compoundText(size["compound"])}
             onChange={(e) => setSize(withKey(size, "compound", compoundValue(e.currentTarget.value)))}
           >
-            {(["", "true", "false"] as const).map((v) => (
+            {(["true", "false"] as const).map((v) => (
               <option key={v} value={v}>
-                {v === "" ? COMPOUND_UNSET : (sw?.values?.["compound"]?.[v] ?? v)}
+                {sw?.values?.["compound"]?.[v] ?? v}
               </option>
             ))}
           </select>
