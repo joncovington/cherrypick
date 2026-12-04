@@ -22,7 +22,8 @@ def test_every_source_is_declared_in_the_registry_words():
         assert s.cadence in src.CADENCE_SECONDS, s.name
         assert set(s.expiries) <= set(src.EXPIRIES), s.name
         assert s.holds and s.writer, s.name
-        held = bool(s.expiries or s.every_expiry)
+        # A chain says which expiries it holds; a dated claim, which days out it holds every one.
+        held = bool(s.expiries) or bool(s.every_expiry and s.since)
         assert (s.kind == "chain") == held, f"{s.name}: a chain says which expiries it holds"
         assert s.probe.backend in ("sqlite", "dolt", "csv", "store_cache"), s.name
         if s.probe.backend == "sqlite":

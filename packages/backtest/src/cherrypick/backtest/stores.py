@@ -26,9 +26,10 @@ from . import fullset, fullsetadd, paths
 
 def _dated(sym: str) -> str:
     """A middle store's dated claim, in its words (`core.sources.MID_EVERY_SINCE`); empty where none."""
-    if sym not in src.MID_EVERY_SINCE:
+    claim = src.MID_EVERY_SINCE.get(sym)
+    if claim is None:
         return ""
-    (first, last), since = src.MID_EVERY_SINCE[sym]
+    (first, last), since = claim
     return f" (and every expiry {first}-{last} days out from {since})"
 
 

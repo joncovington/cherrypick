@@ -25,7 +25,7 @@ from __future__ import annotations
 import bisect
 import functools
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
 from cherrypick.core import calendar as cal
@@ -393,26 +393,6 @@ SOURCES: tuple[Source, ...] = (
             ),
         )
     ),
-    # Dated claims on the full set's middle stores (`MID_EVERY_SINCE`).
-    *(
-        Source(
-            name=f"vendor-mid-{sym.lower()}-to{every[1]}",
-            holds=f"{sym} every expiry {every[0]}-{every[1]} days out ({sym}-mid-5m.db), from {since}, "
-            "at five minutes",
-            kind="chain",
-            fields=("chain", "greeks"),
-            cadence="5m",
-            expiries=(),
-            probe=Probe("store_cache", f"{sym}-mid-5m.db"),
-            writer=_VENDOR,
-            licensed=True,
-            symbols=(sym,),
-            ongoing=False,
-            every_expiry=every,
-            since=since,
-        )
-        for sym, (every, since) in MID_EVERY_SINCE.items()
-    ),
     # The full set's additions (backtest `fullsetadd`): every underlying added on this machine shares
     # these, each row keyed by its symbol, so the store's per-symbol spans say which it holds.
     Source(
@@ -496,6 +476,23 @@ SOURCES: tuple[Source, ...] = (
         licensed=True,
         ongoing=False,
     ),
+)
+# Dated claims on the full set's middle stores (`MID_EVERY_SINCE`): each its middle store, holding no
+# expiry class, every expiry over its days, from its session.
+SOURCES += tuple(
+    replace(
+        mid,
+        name=f"{mid.name}-to{every[1]}",
+        holds=f"{sym} every expiry {every[0]}-{every[1]} days out ({mid.probe.where}), from {since}, "
+        "at five minutes",
+        expiries=(),
+        every_expiry=every,
+        reach=(),
+        since=since,
+    )
+    for sym, (every, since) in MID_EVERY_SINCE.items()
+    for mid in SOURCES
+    if mid.name == f"vendor-mid-{sym.lower()}"
 )
 
 _OWN = "a module's own ledgers, caches and records"
