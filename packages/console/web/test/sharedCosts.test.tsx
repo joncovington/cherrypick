@@ -31,6 +31,18 @@ describe("the shared costs tab", () => {
     expect(out).not.toContain("-$0.00");
   });
 
+  it("shows cost drag where core gives a premium, and no column where it gives none", () => {
+    const priced = m({ premium: 260, premium_trades: 3, cost_drag_pct: 5.0 });
+    const out = html(<CostsBody groups={[["iron_fly", priced], ["calendar", m({ premium: null, premium_trades: 0, cost_drag_pct: null })]]} total={priced} />);
+    expect(out).toContain("cost drag");
+    expect(out).toContain("5.0%");
+    expect(out).toContain("3 of 3 trades, every row of the ledger");
+    expect(out).toContain("—");
+    const none = html(<CostsBody groups={[["lot", m()]]} total={m()} />);
+    expect(none).not.toContain("cost drag</");
+    expect(none).not.toContain("%");
+  });
+
   it("counts trades whose cost was never recorded", () => {
     expect(html(<CostsBody groups={[]} total={m({ unrecorded: 2 })} />)).toContain("2 trades have no recorded cost");
   });
