@@ -36,3 +36,11 @@ def mem_keyring(monkeypatch):
     monkeypatch.setattr(keyring, "set_password", set_password)
     monkeypatch.setattr(keyring, "delete_password", delete_password)
     return store
+
+
+@pytest.fixture
+def progress_docs():
+    """The progress views of one job, as the console reads them: `progress_docs("backtest-fetch-oi")`."""
+    from cherrypick.core import progress
+
+    return lambda job: [v for v in progress.read_all() if v["job"] == job]
