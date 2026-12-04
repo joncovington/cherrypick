@@ -132,70 +132,20 @@ def test_kit_row_finances_the_entry_delta_to_the_arms_exit():
     assert row["financed"] > 0
 
 
-def _block(p_settle, p_buyback):
-    def part(p):
-        bars = {
-            "capital": {"p": p, "verdict": "pass"},
-            "delta": {"p": p, "verdict": "pass"},
-            "tail": {"verdict": "pass"},
-        }
-        return {"from": None, "before": "2025-01-01", "n": 130, "verdict": "pass", "failed": [], "bars": bars}
-
-    def hold():
-        return {"from": "2025-01-01", "before": None, "n": 90, "verdict": "pass", "bars": {}}
-
-    return {
-        "arms": {
-            "settle": {"n": 220, "parts": [part(p_settle), hold()], "verdict": "pass"},
-            "buyback_0935": {"n": 220, "parts": [part(p_buyback), hold()], "verdict": "pass"},
-        },
-        "verdict": {"settle": "pass", "buyback_0935": "pass"},
-    }
+def test_an_entry_is_unpriced_for_an_arm_when_it_or_that_arms_exit_was_skipped():
+    weekends = [("2024-10-18", None), ("2024-10-25", None), ("2024-11-01", None)]
+    skips = {"2024-10-18": "no chain", "2024-10-25:buyback_0935": "no quote"}
+    got = m.unpriced(weekends, skips)
+    assert set(got) == set(m.ARMS)
+    assert got["settle"]["skipped"] == ["2024-10-18"]
+    assert got["buyback_0935"]["skipped"] == ["2024-10-18", "2024-10-25"]
+    assert all(c["eligible"] == ["2024-10-18", "2024-10-25", "2024-11-01"] for c in got.values())
 
 
-def test_holm_fails_both_arms_when_the_smaller_p_misses_half_alpha():
-    b = m.holm_gate(_block(0.03, 0.04))
-    assert b["verdict"] == {"settle": "fail", "buyback_0935": "fail"}
-    assert b["arms"]["settle"]["parts"][1]["verdict"] == "not read"
-    assert "holm" in b["arms"]["settle"]["parts"][0]["failed"]
-
-
-def test_holm_passes_both_when_each_clears_its_step():
-    b = m.holm_gate(_block(0.01, 0.04))
-    assert b["verdict"] == {"settle": "pass", "buyback_0935": "pass"}
-
-
-def test_coverage_makes_a_thin_part_no_verdict():
-    b = m.coverage_gate(_block(0.01, 0.01), {0: 100, 1: 90}, {"settle": {0: 11}, "buyback_0935": {}})
-    assert b["verdict"]["settle"] == "no verdict"
-    assert b["arms"]["settle"]["parts"][1]["verdict"] == "not read"
-    b = m.coverage_gate(_block(0.01, 0.01), {0: 100, 1: 90}, {"settle": {0: 10}, "buyback_0935": {}})
-    assert b["verdict"]["settle"] == "pass"
-
-
-def test_coverage_is_judged_per_arm():
-    # Buy-back quotes missing on a fifth of the mornings thin that arm alone.
-    b = m.coverage_gate(_block(0.01, 0.01), {0: 100, 1: 90}, {"settle": {}, "buyback_0935": {0: 20}})
-    assert b["verdict"] == {"settle": "pass", "buyback_0935": "no verdict"}
-
-
-def test_coverage_never_lifts_a_fail():
-    blk = _block(0.01, 0.01)
-    blk["arms"]["settle"]["parts"][0]["verdict"] = "fail"
-    blk["arms"]["settle"]["verdict"] = "fail"
-    b = m.coverage_gate(blk, {0: 100}, {"settle": {0: 50}, "buyback_0935": {}})
-    assert b["verdict"]["settle"] == "fail"
-
-
-def test_a_holdout_the_verdict_did_not_read_is_left_out_of_what_is_reported():
-    # Holm refuses settle (p 0.06), so its holdout is not read; buy-back passes and reads both parts.
-    b = m.holm_gate(_block(0.06, 0.01))
-    parts = m.read_parts(b)
-    assert parts == {"settle": {0}, "buyback_0935": {0, 1}}
-    rows = [{"date": "2024-12-27", "net": 1.0}, {"date": "2025-01-03", "net": 2.0}]
-    splits = m.RULE["splits"]
-    assert [r["date"] for r in m.only_read(rows, parts["settle"], splits)] == ["2024-12-27"]
-    assert len(m.only_read(rows, parts["buyback_0935"], splits)) == 2
+def test_holm_and_the_coverage_floor_are_declared_in_the_rule():
+    # The values the script's own gates held before they moved into the kit (#1565).
+    assert m.RULE["holm"] == {"alpha": 0.05, "bars": ["capital", "delta"]}
+    assert m.RULE["coverage"] == {"max_skipped_share": 0.10}
 
 
 def test_a_long_leg_without_a_delta_is_skipped_not_a_crash():

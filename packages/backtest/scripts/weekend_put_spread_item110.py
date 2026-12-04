@@ -36,17 +36,17 @@ import math
 import sqlite3
 import statistics
 import sys
-from collections import Counter, defaultdict
+from collections import defaultdict
 from datetime import date, timedelta
 from pathlib import Path
 
 from cherrypick.core import calendar as cal
 from cherrypick.core import fees, robustness
 from cherrypick.core import progress as core_progress
-from cherrypick.core import stats as core_stats
 
 from cherrypick.backtest.study import checks as ck
 from cherrypick.backtest.study import rule as kit_rule
+from cherrypick.backtest.study.reported import only_read, read_parts
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
 REPLAY_CORRECTIONS = (
@@ -54,6 +54,14 @@ REPLAY_CORRECTIONS = (
         "on": "2026-11-30",
         "what": "everything reported beside the verdict covers only the parts each arm's verdict read",
         "why": "the first run's breakdowns, fills, neighbours, placebo and MDE covered the unread holdout",
+        "decided": "user",
+        "before_read": False,
+    },
+    {
+        "on": "2026-12-04",
+        "what": "Holm across the arms and the coverage floor are the study kit's, declared in RULE, "
+        "with the same alpha, bars and share; the verdicts are unchanged",
+        "why": "the script rewrote the kit's verdict block after it was judged (#1565)",
         "decided": "user",
         "before_read": False,
     },
@@ -67,11 +75,11 @@ RULE = {
     "tail": {"per_year": "sample", "resamples": 10000, "seed": 110},
     "delta": True,
     "splits": ["2025-01-01"],
+    # Holm across the two arms, on the design part's capital and delta p.
+    "holm": {"alpha": 0.05, "bars": ["capital", "delta"]},
+    # A part where more than this share of an arm's weekend entries could not be priced is no verdict.
+    "coverage": {"max_skipped_share": 0.10},
 }
-#: Holm across the two arms, on the design part's capital and delta p.
-HOLM_ALPHA = 0.05
-#: A part where more than this share of its weekend entries could not be priced is no verdict.
-MAX_SKIPPED_SHARE = 0.10
 
 WINDOW = {
     "symbol": "SPX",
@@ -100,8 +108,6 @@ CHAIN = (
     {"step": "smoke", "kind": "script", "args": ["study", "--smoke"], "output": "{results}/smoke.json"},
     {"step": "study", "kind": "script", "args": ["study"], "output": "{results}/results.json"},
 )
-
-PASS, FAIL, NO_VERDICT, NOT_READ = "pass", "fail", "no verdict", "not read"
 
 
 # --------------------------------------------------------------------------- the calendar
@@ -275,76 +281,14 @@ def kit_row(day: str, expiration: str, t: dict, arm: str, rate: float) -> dict |
     }
 
 
-# --------------------------------------------------------------------------- verdict gates
-# Both gates run on the kit's verdict block after `kit_rule.evaluate`: the kit leaves Holm across
-# arms to the study, and has no coverage floor.
-def refuse(b: dict, i: int, verdict: str, **why) -> None:
-    """Rewrite arm `b`'s part `i` to `verdict`, mark every later part not read, and set the arm's verdict."""
-    b["parts"][i] = {**b["parts"][i], "verdict": verdict, **why}
-    b["parts"][i + 1 :] = [
-        {"from": p["from"], "before": p["before"], "n": p["n"], "verdict": NOT_READ}
-        for p in b["parts"][i + 1 :]
-    ]
-    b["verdict"] = verdict
-
-
-def holm_gate(block: dict, alpha: float = HOLM_ALPHA) -> dict:
-    """Holm across the arms on each one's design p (the larger of its capital and delta p). An arm whose
-    design the kit passed but Holm refuses fails, and its later parts are marked not read."""
-    ps = {}
-    for arm, b in block["arms"].items():
-        bars = b["parts"][0].get("bars") or {}
-        p = [bars.get(k, {}).get("p") for k in ("capital", "delta")]
-        ps[arm] = max(p) if all(x is not None for x in p) else 1.0
-    ok = core_stats.holm(ps, alpha=alpha)
-    for arm, b in block["arms"].items():
-        b["holm"] = {"p": ps[arm], "ok": ok[arm]}
-        if b["parts"][0].get("verdict") == PASS and not ok[arm]:
-            refuse(b, 0, FAIL, failed=[*b["parts"][0].get("failed", []), "holm"])
-        block["verdict"][arm] = b["verdict"]
-    block["holm_alpha"] = alpha
-    return block
-
-
-def coverage_gate(
-    block: dict,
-    eligible: dict[int, int],
-    skipped: dict[str, dict[int, int]],
-    max_share: float = MAX_SKIPPED_SHARE,
-) -> dict:
-    """A part where more than `max_share` of its weekend entries could not be priced for an arm (`skipped`
-    per arm, per part) is no verdict for that arm, and its later parts are not read (a fail stands)."""
-    block["coverage"] = {
-        arm: {
-            i: {"eligible": eligible.get(i, 0), "skipped": skipped[arm].get(i, 0)} for i in sorted(eligible)
-        }
-        for arm in block["arms"]
-    }
-    for arm, b in block["arms"].items():
-        short = {i for i, n in eligible.items() if n and skipped[arm].get(i, 0) / n > max_share}
-        for i, part in enumerate(b["parts"]):
-            if i in short and part.get("verdict") not in (NOT_READ, FAIL):
-                refuse(b, i, NO_VERDICT, why="too many entries unpriced")
-                break
-        block["verdict"][arm] = b["verdict"]
-    return block
-
-
-def part_of(day: str, splits: list[str]) -> int:
-    return sum(1 for s in splits if day >= s)
-
-
-def read_parts(block: dict) -> dict[str, set[int]]:
-    """Each arm's parts the verdict read. A part marked not read stays unseen in everything reported."""
+def unpriced(weekends: list[tuple], skips: dict) -> dict[str, dict[str, list[str]]]:
+    """Each arm's weekend entries and the ones it could not price, as the kit's coverage floor reads
+    them: an entry is unpriced for an arm when the whole entry was skipped or only that arm's exit was."""
+    eligible = [d for d, _ in weekends]
     return {
-        arm: {i for i, p in enumerate(b["parts"]) if p.get("verdict") != NOT_READ}
-        for arm, b in block["arms"].items()
+        a: {"eligible": eligible, "skipped": [d for d in eligible if d in skips or f"{d}:{a}" in skips]}
+        for a in ARMS
     }
-
-
-def only_read(rows: list[dict], parts: set[int], splits: list[str]) -> list[dict]:
-    """The rows dated in a part the verdict read, so nothing reported shows a holdout it did not read."""
-    return [r for r in rows if part_of(r["date"], splits) in parts]
 
 
 # --------------------------------------------------------------------------- reporting
@@ -546,14 +490,8 @@ def cmd_study(args) -> int:
         spx.close()
 
     splits = RULE["splits"]
-    eligible = Counter(part_of(d, splits) for d, _ in weekends)
     # An entry is unpriced for an arm when the whole entry was skipped or only that arm's exit was.
-    skipped = {
-        a: Counter(part_of(d, splits) for d, _ in weekends if d in skips or f"{d}:{a}" in skips) for a in ARMS
-    }
-    block = kit_rule.evaluate(RULE, {a: rows[a] for a in ARMS})
-    block = holm_gate(block)
-    block = coverage_gate(block, eligible, skipped)
+    block = kit_rule.evaluate(RULE, {a: rows[a] for a in ARMS}, coverage=unpriced(weekends, skips))
     parts = read_parts(block)
 
     def seen(arm_rows: dict[str, list[dict]]) -> dict[str, list[dict]]:
