@@ -71,7 +71,10 @@ def test_the_sessions_a_store_holds_are_its_own_symbols_and_equal_the_distinct_r
     days = sessions(3)
     path = store(tmp_path / "near.db", days, EXPIRY, step=60)
     conn = sqlite3.connect(path)
-    # Another root's session, which must not be read as GLD's, and a gap before the first.
+    # A gap between two GLD sessions (the seek must step over it) and another root's session, which
+    # must not be read as GLD's.
+    conn.execute("DELETE FROM intraday_chain_quotes WHERE session = ?", (days[1],))
+    days = [days[0], *days[2:]]
     conn.execute(
         "INSERT INTO intraday_chain_quotes VALUES ('SPXW','2019-01-02',?,'09:30',1.0,'CALL',1,2,0,0,NULL)",
         (EXPIRY,),
