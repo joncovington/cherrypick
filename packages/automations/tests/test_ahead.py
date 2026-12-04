@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from cherrypick.automations import ahead
+from cherrypick.automations import ahead, words
 from cherrypick.automations.events import EventCalendar
 
 ARM = {
@@ -46,3 +46,18 @@ def test_filter_gates_in_the_builders_words():
     assert v["name"] == "VIX level"
     assert v["effect"] == "Enters only when VIX is at most 20."
     assert v["depends_on"] == "VIX now, in index points"
+
+
+def test_a_signed_gate_bounded_at_zero_reads_as_a_direction():
+    down = {"gate": "vix_change_pct", "max": 0}
+    up = {"gate": "change_pct", "min": 0}
+    assert ahead.value_gates({"gates": [down]})[0]["effect"] == "Enters only when VIX is flat or down today."
+    assert ahead.value_gates({"gates": [up]})[0]["effect"] == "Enters only when today's move is flat or up."
+    assert set(ahead.ZERO_BOUND) <= set(words.GATES)
+    # A bound off zero, or both bounds, still reads as a range.
+    assert (
+        ahead._fill("VIX's change today is {range}%", {"gate": "vix_change_pct", "max": 2})
+        == "VIX's change today is at most 2%"
+    )
+    both = {"gate": "change_pct", "min": 0, "max": 0.7}
+    assert ahead._fill("today's move is {range}%", both) == "today's move is between 0 and 0.7%"

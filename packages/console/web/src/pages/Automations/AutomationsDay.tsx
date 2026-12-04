@@ -53,7 +53,7 @@ export function headline(doc: AutomationsDay): string {
   if (c.due === 0) parts.push(doc.isToday && !doc.sessionOver ? "No automation is due today." : "No automation was due.");
   else {
     const took = c.entered === 0 ? "None of the automations due entered" : `${cap(n2w(c.entered))} ${plural(c.entered, "automation")} entered`;
-    const rest = [c.passed > 0 ? `${n2w(c.passed)} passed` : null, c.noData > 0 ? `${n2w(c.noData)} had no data` : null, c.pending > 0 ? `${n2w(c.pending)} ${plural(c.pending, "is", "are")} still to decide` : null].filter(
+    const rest = [c.passed > 0 ? `${n2w(c.passed)} stayed out` : null, c.noData > 0 ? `${n2w(c.noData)} had no data` : null, c.pending > 0 ? `${n2w(c.pending)} ${plural(c.pending, "is", "are")} still to decide` : null].filter(
       (x): x is string => x !== null,
     );
     const all = [took, ...rest];
@@ -107,7 +107,7 @@ const STATE: Record<AutomationDayState, { label: string; cls: string }> = {
   closed: { label: "closed", cls: "ad-chip ad-chip-done" },
   entered: { label: "entered", cls: "ad-chip ad-chip-in" },
   held: { label: "held", cls: "ad-chip" },
-  passed: { label: "passed", cls: "ad-chip" },
+  passed: { label: "no entry", cls: "ad-chip" },
   no_data: { label: "no data", cls: "ad-chip ad-chip-warn" },
   pending: { label: "pending", cls: "ad-chip" },
 };
@@ -449,7 +449,7 @@ export function DayView({ doc }: { doc: AutomationsDay }) {
             </p>
           ))}
           <div className="ad-tiles">
-            <Tile k="Entered" v={c.due === 0 ? "—" : `${String(c.entered)} of ${String(c.due)}`} foot={[c.passed ? `${String(c.passed)} passed` : null, c.noData ? `${String(c.noData)} no data` : null, c.pending ? `${String(c.pending)} pending` : null].filter(Boolean).join(" · ") || "due this session"} />
+            <Tile k="Entered" v={c.due === 0 ? "—" : `${String(c.entered)} of ${String(c.due)}`} foot={[c.passed ? `${String(c.passed)} stayed out` : null, c.noData ? `${String(c.noData)} no data` : null, c.pending ? `${String(c.pending)} pending` : null].filter(Boolean).join(" · ") || "due this session"} />
             <Tile k="Closed or settled" v={String(c.closed + c.settled)} foot={c.settling > 0 ? `${String(c.settling)} expired, settling` : "nothing waiting to settle"} />
             <Tile k="Realized net" v={money(doc.book.realised)} cls={tone(doc.book.realised)} foot={doc.book.realised === null ? "the session is not over" : c.closed + c.settled === 0 ? "nothing closed or settled" : "closed and settled today"} />
             <Tile

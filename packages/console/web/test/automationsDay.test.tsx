@@ -153,10 +153,10 @@ const DOC: AutomationsDay = {
 describe("Automations › today", () => {
   it("says what happened in a sentence from the module's counts", () => {
     expect(headline(DOC)).toBe(
-      "One automation entered and one passed. One of the day's positions expired at the close and settles when the close posts, usually the next morning.",
+      "One automation entered and one stayed out. One of the day's positions expired at the close and settles when the close posts, usually the next morning.",
     );
     const counts = { ...DOC.counts, due: 5, passed: 2, noData: 2, settling: 0 };
-    expect(headline({ ...DOC, counts })).toBe("One automation entered, two passed and two had no data.");
+    expect(headline({ ...DOC, counts })).toBe("One automation entered, two stayed out and two had no data.");
   });
 
   it("says once when several underlyings were missing the same stretch", () => {
