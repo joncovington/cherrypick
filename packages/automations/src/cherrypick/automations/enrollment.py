@@ -349,8 +349,7 @@ def _parts(need: dict, symbol: str) -> list[tuple[int, int]]:
 
 def _every_part(ask, need: dict, symbol: str) -> dict:
     """`ask(only)`, a coverage answer, for each of a held need's `_parts`, as one answer: covered only
-    when every part is, from the farthest part's store, from the latest any of them starts, through
-    the earliest any of them reaches and
+    when every part is, from the farthest part's store, through the earliest any of them reaches and
     at the thinnest density; not covered, the sources of the parts that fall short."""
     answers = [ask(lambda s, p=p: replays(need, s) and s.every_expiry == p) for p in _parts(need, symbol)]
     if len(answers) == 1:
@@ -360,7 +359,6 @@ def _every_part(ask, need: dict, symbol: str) -> dict:
         return {"covered": False, "best": None, "sources": short}
     rows = [next((r for r in a.get("sources") or [] if r.get("source") == a["best"]), {}) for a in answers]
     far = dict(rows[-1])
-    far["first"] = max((r["first"] for r in rows if r.get("first")), default=far.get("first"))
     far["through"] = min((r["through"] for r in rows if r.get("through")), default=far.get("through"))
     densities = [r["density"] for r in rows if r.get("density") is not None]
     far["density"] = min(densities) if densities else far.get("density")

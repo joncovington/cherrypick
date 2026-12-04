@@ -554,6 +554,11 @@ def test_a_dated_claim_offers_windows_only_from_its_session():
     assert "vendor-mid-spx-to36" in {w["source"] for w in far}
     near = enrollment.windows(_double_calendar(14, 28), doc, TODAY, src.coverage, licensed_ok=True)
     assert min(w["start"] for w in near) == "2020-01-02"
+    # A part that starts later still holds the window back: the near store's days are walked too.
+    late = {**doc["sources"]["vendor-near-spx"]["symbols"]["SPX"], "first": "2026-01-05"}
+    doc["sources"]["vendor-near-spx"] = {"symbols": {"SPX": late}, "store": late}
+    later = enrollment.windows(_double_calendar(7, 33), doc, TODAY, src.coverage, licensed_ok=True)
+    assert later and min(w["start"] for w in later) == "2026-01-05"
     del doc["sources"]["vendor-mid-spx-to36"]  # not inventoried yet: nothing past 28 days is offered
     assert enrollment.windows(_double_calendar(7, 33), doc, TODAY, src.coverage, licensed_ok=True) == []
 
