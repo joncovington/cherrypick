@@ -96,6 +96,7 @@ def fetch_vix(
             expirations = sorted(client.expirations(SYMBOL)) if days else []
         except Exception as exc:  # noqa: BLE001 -- the listing refused: every session waits, nothing raises
             reason = f"vix_expirations: {type(exc).__name__}: {exc}"[:200]
+            progress.note(f"stopped: {reason}")
             return {
                 "sessions": len(days),
                 "written": written,
