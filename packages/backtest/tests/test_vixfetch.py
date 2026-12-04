@@ -194,6 +194,40 @@ def test_a_refused_session_is_counted_and_a_run_without_a_reporter_finishes_its_
     assert list(out["refused"]) == [DAY]
     [file] = list(progress.progress_dir().glob(f"{vixfetch.JOB}-*.json"))
     doc = json.loads(file.read_text(encoding="utf-8"))
-    assert doc["state"] == "done"
+    assert doc["state"] == "failed", "a refused session leaves a shortfall, as the verb's exit code says"
     vix = next(p for p in doc["phases"] if p["name"] == "vix")
     assert (vix["done"], vix["total"]) == (1, 1) and list(vix["by"]) == ["SPX"]
+
+
+def _own_file(progress):
+    import json
+
+    [file] = list(progress.progress_dir().glob(f"{vixfetch.JOB}-*.json"))
+    return json.loads(file.read_text(encoding="utf-8"))
+
+
+def test_a_resumed_run_counts_the_sessions_it_already_holds_as_skipped(tmp_path):
+    from cherrypick.core import progress
+
+    s = _store(tmp_path)
+    vixfetch.fetch_vix(
+        s, FakeVix(), "SPX", DAY, DAY, log=lambda _m: None, progress=progress.Reporter("first")
+    )
+    rep = progress.Reporter("again")
+    again = FakeVix()
+    vixfetch.fetch_vix(s, again, "SPX", DAY, DAY, log=lambda _m: None, progress=rep)
+    vix = _vix_phase(rep)
+    assert again.calls == [] and (vix["done"], vix["total"]) == (1, 1), "held sessions are done, not absent"
+
+
+def test_a_standalone_run_that_leaves_a_session_without_a_series_is_not_done(tmp_path):
+    from cherrypick.core import progress
+
+    class NoListing(FakeVix):
+        def expirations(self, root):
+            raise RuntimeError("permission denied")
+
+    vixfetch.fetch_vix(_store(tmp_path), NoListing(), "spx", DAY, DAY, log=lambda _m: None)
+    doc = _own_file(progress)
+    assert doc["state"] == "failed"
+    assert [p["name"] for p in doc["phases"]] == ["vix"] and list(doc["phases"][0]["by"]) == ["SPX"]
