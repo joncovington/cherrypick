@@ -136,3 +136,120 @@ def test_a_scripts_rule_is_read_without_importing_it(tmp_path):
         ru.read_rule(q)
     (tmp_path / "z.py").write_text("X = 1\n", encoding="utf-8")
     assert ru.read_rule(tmp_path / "z.py") is None
+
+
+# --------------------------------------------------------------------------- Holm and the coverage floor
+# Each part's bars are stubbed from its rows (`p`, `v`), so a test fixes every arm's design p.
+GATED = {**RULE, "delta": True, "holm": {"alpha": 0.05, "bars": ["capital", "delta"]}}
+COVERED = {**RULE, "coverage": {"max_skipped_share": 0.10}}
+
+
+def stub_rows(p_design, v_design="pass", v_holdout="pass"):
+    return [
+        {"date": "2020-06-01", "p": p_design, "v": v_design},
+        {"date": "2021-06-01", "p": 0.01, "v": v_holdout},
+    ]
+
+
+@pytest.fixture
+def judged(monkeypatch):
+    seen = []
+
+    def fake(rule, rows, min_n, so_far=None):
+        seen.append(rows[0]["date"])
+        p, v = rows[0]["p"], rows[0]["v"]
+        bars = {"capital": {"p": p, "verdict": v}, "delta": {"p": p, "verdict": v}, "tail": {"verdict": v}}
+        return {"verdict": v, "failed": ["capital"] if v == ck.FAIL else [], "bars": bars}
+
+    monkeypatch.setattr(ru, "judge_part", fake)
+    return seen
+
+
+def test_holm_fails_both_arms_when_the_smaller_p_misses_half_alpha(judged):
+    out = ru.evaluate(GATED, {"A": stub_rows(0.03), "B": stub_rows(0.04)})
+    assert out["verdict"] == {"A": ck.FAIL, "B": ck.FAIL}
+    assert out["arms"]["A"]["parts"][0]["failed"] == ["holm"]
+    assert out["arms"]["A"]["parts"][1]["verdict"] == ru.NOT_READ
+    assert out["arms"]["A"]["holm"] == {"p": 0.03, "ok": False} and out["holm_alpha"] == 0.05
+
+
+def test_holm_passes_both_when_each_clears_its_step(judged):
+    out = ru.evaluate(GATED, {"A": stub_rows(0.01), "B": stub_rows(0.04)})
+    assert out["verdict"] == {"A": ck.PASS, "B": ck.PASS}
+
+
+def test_holm_is_applied_before_any_holdout_is_read(judged):
+    # A's design passes its bars but not Holm: its holdout never reaches the bars at all.
+    ru.evaluate(GATED, {"A": stub_rows(0.06), "B": stub_rows(0.01)})
+    assert judged == ["2020-06-01", "2020-06-01", "2021-06-01"]
+
+
+def test_holm_counts_an_arm_with_no_p_as_one(judged):
+    out = ru.evaluate(GATED, {"A": stub_rows(None, v_design=ck.NO_VERDICT), "B": stub_rows(0.02)})
+    assert out["arms"]["A"]["holm"] == {"p": 1.0, "ok": False}
+    assert out["verdict"] == {"A": ck.NO_VERDICT, "B": ck.PASS}
+
+
+def cover(skipped_design=0, skipped_holdout=0):
+    eligible = ["2020-06-01"] * 100 + ["2021-06-01"] * 90
+    return {
+        "eligible": eligible,
+        "skipped": ["2020-06-01"] * skipped_design + ["2021-06-01"] * skipped_holdout,
+    }
+
+
+def test_coverage_makes_a_thin_part_no_verdict_and_leaves_its_holdout_unread(judged):
+    out = ru.evaluate(COVERED, {"A": stub_rows(0.01)}, coverage={"A": cover(11)})
+    assert out["verdict"] == {"A": ck.NO_VERDICT}
+    assert out["arms"]["A"]["parts"][0]["why"] == ru.UNPRICED
+    assert out["arms"]["A"]["parts"][1]["verdict"] == ru.NOT_READ
+    assert out["coverage"]["A"] == {0: {"eligible": 100, "skipped": 11}, 1: {"eligible": 90, "skipped": 0}}
+    assert ru.evaluate(COVERED, {"A": stub_rows(0.01)}, coverage={"A": cover(10)})["verdict"] == {
+        "A": ck.PASS
+    }
+
+
+def test_coverage_is_judged_per_arm_and_per_part(judged):
+    arms = {"A": stub_rows(0.01), "B": stub_rows(0.01)}
+    out = ru.evaluate(COVERED, arms, coverage={"A": cover(), "B": cover(skipped_holdout=20)})
+    assert out["verdict"] == {"A": ck.PASS, "B": ck.NO_VERDICT}
+    assert out["arms"]["B"]["parts"][0]["verdict"] == ck.PASS
+    assert out["arms"]["B"]["parts"][1]["why"] == ru.UNPRICED
+
+
+def test_coverage_never_lifts_a_fail(judged):
+    out = ru.evaluate(COVERED, {"A": stub_rows(0.01, v_design=ck.FAIL)}, coverage={"A": cover(50)})
+    assert out["verdict"] == {"A": ck.FAIL}
+    out = ru.evaluate(COVERED, {"A": stub_rows(0.01, v_holdout=ck.FAIL)}, coverage={"A": cover(0, 50)})
+    assert out["verdict"] == {"A": ck.FAIL}
+
+
+def test_a_rule_without_either_key_writes_neither(judged):
+    out = ru.evaluate(RULE, {"A": stub_rows(0.01)})
+    assert "holm_alpha" not in out and "coverage" not in out and "holm" not in out["arms"]["A"]
+
+
+def test_coverage_counts_go_with_a_declared_floor_only():
+    with pytest.raises(ValueError):
+        ru.evaluate(COVERED, {"A": []})
+    with pytest.raises(ValueError):
+        ru.evaluate(RULE, {"A": []}, coverage={"A": cover()})
+    with pytest.raises(ValueError):
+        ru.evaluate(COVERED, {"A": [], "B": []}, coverage={"A": cover()})
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"holm": {"alpha": 0.05}},
+        {"holm": {"alpha": 1.5, "bars": ["capital"]}},
+        {"holm": {"alpha": 0.05, "bars": []}},
+        {"holm": {"alpha": 0.05, "bars": ["tail"]}},
+        {"holm": {"alpha": 0.05, "bars": ["delta"]}},  # RULE's delta bar does not apply
+        {"coverage": {"max_skipped_share": 1.0}},
+        {"coverage": {"share": 0.1}},
+    ],
+)
+def test_a_malformed_holm_or_coverage_is_refused(extra):
+    with pytest.raises(ru.BadRule):
+        ru.check_rule({**RULE, **extra})
