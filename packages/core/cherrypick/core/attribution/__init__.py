@@ -210,10 +210,11 @@ def _leg_step(leg: Leg, a, b, rate: float, div: float) -> dict:
     vega = p(s0, t1, v1) - p(s0, t1, v0)
     spot_move = p(s1, t1, v1) - p(s0, t1, v1)
     start_spot_move = p(s1, t0, v0) - start
-    delta0 = None if leg.american else bs.delta(s0, leg.strike, t0, v0, leg.right, rate, div)
-    if delta0 is None:  # an American leg has no closed form: a central difference
+    if leg.american:  # no closed form: a central difference
         bump = 1e-4 * s0
         delta0 = (p(s0 + bump, t0, v0) - p(s0 - bump, t0, v0)) / (2.0 * bump)
+    else:
+        delta0 = bs.delta(s0, leg.strike, t0, v0, leg.right, rate, div)
     delta = delta0 * (s1 - s0)
     gamma = start_spot_move - delta
     vanna_charm = spot_move - start_spot_move
@@ -299,6 +300,17 @@ def attribute(
         "steps": steps,
         "totals": totals,
     }
+
+
+def clock_note(clock: str = TRADING) -> dict:
+    """The clock a figure ran on and, for the trading clock, its two declared fractions."""
+    note = {"clock": clock}
+    if clock == TRADING:
+        note |= {
+            "overnight_fraction": OVERNIGHT_FRACTION,
+            "non_trading_day_fraction": NON_TRADING_DAY_FRACTION,
+        }
+    return note
 
 
 def over_bound(totals: dict) -> bool:

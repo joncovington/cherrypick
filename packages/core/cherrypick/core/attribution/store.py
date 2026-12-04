@@ -32,6 +32,7 @@ from cherrypick.core import attribution as A
 from cherrypick.core.attribution import meic
 from cherrypick.core.clock import now_iso
 from cherrypick.core.db import connect, connect_ro
+from cherrypick.core.excursions import store as excursion_store
 
 #: The one schema read so far. Any other module is "not read for this module".
 STORED_SCHEMAS = frozenset({"meic_ic"})
@@ -53,16 +54,14 @@ _RECORD_FIELDS = ("arm", "session", "gross_pnl", "cost", "fees", "settlement", "
 
 MONEY = (*A.FACTORS, "residual", "marked", "unmarked", "gross", "fees", "settlement", "net")
 
-#: Rows written per transaction: a run stopped part way keeps what it priced, and a page read waits at
-#: most one short batch.
-BATCH = 500
+BATCH = excursion_store.BATCH
 
 #: `listing` hands over this many rows, newest session first, unless asked for another count; the
 #: totals always cover every row.
 ROWS_LIMIT = 1000
 
 _REAL = (*A.FACTORS, "residual", "theta_vega", "crossing_theta_vega", "marked", "unmarked", "gross")
-_REAL += ("fees", "settlement", "net", "slippage_in_gross", "coverage")
+_REAL = (*_REAL, "fees", "settlement", "net", "slippage_in_gross", "coverage")
 _COLUMNS = (
     ("ledger", "TEXT NOT NULL"),
     ("position_id", "TEXT NOT NULL"),
@@ -94,20 +93,6 @@ _DDL = (
 _INSERT = "INSERT OR REPLACE INTO attribution VALUES (" + ", ".join(f":{name}" for name, _ in _COLUMNS) + ")"
 
 
-def _without_docstrings(tree: ast.AST) -> ast.AST:
-    for node in ast.walk(tree):
-        body = getattr(node, "body", None)
-        if (
-            isinstance(body, list)
-            and body
-            and isinstance(body[0], ast.Expr)
-            and isinstance(getattr(body[0], "value", None), ast.Constant)
-            and isinstance(body[0].value.value, str)
-        ):
-            node.body = body[1:] or [ast.Pass()]
-    return tree
-
-
 def pricer_digest() -> str:
     """The sha256 of the code a stored row depends on: the attribution calculation and its MEIC
     adapter, the two pricing models, the excursions helpers it reads times and the quote history's
@@ -118,7 +103,7 @@ def pricer_digest() -> str:
     trees = [ast.parse(Path(f).read_text(encoding="utf-8")) for f in files]
     trees.append(ast.parse(textwrap.dedent(inspect.getsource(excursions.as_et))))
     trees.append(ast.parse(textwrap.dedent(inspect.getsource(quotehistory.session))))
-    dumped = "\n".join(ast.dump(_without_docstrings(t)) for t in trees)
+    dumped = "\n".join(ast.dump(excursion_store._without_docstrings(t)) for t in trees)
     dumped += f"\n{excursions.QUOTE_HISTORY_FROM}|{excursions.BEFORE_QUOTES}"
     return hashlib.sha256(dumped.encode()).hexdigest()
 
@@ -200,9 +185,9 @@ def price_ledger(
     budget ended the run."""
     ledger, where = _ledger_key(db), default_store(store)
     inputs = excursions.meic_pricing_inputs(conn)
-    with connect(where, row_factory=None) as made:  # the table first, so a run cut short leaves one
-        made.execute(_DDL)
-    made.close()
+    w = connect(where, row_factory=None)
+    with w:  # the table first, so a run cut short leaves one
+        w.execute(_DDL)
     have = _stored(where, ledger)
     load = lru_cache(maxsize=2)(lambda symbol, day: quotehistory.session(symbol, day, history_db=history_db))
     new, retry = [], []
@@ -218,7 +203,6 @@ def price_ledger(
             retry.append((pid, record, fp, row))
     todo = new + retry
     started, done = clock(), 0
-    w = connect(where, row_factory=None)
     try:
         batch: list[dict] = []
         for pid, record, fp, row in todo:
@@ -320,9 +304,7 @@ def listing(conn, records, *, db, store=None, arm=None, limit=ROWS_LIMIT) -> dic
             "store": str(where),
             "priced_at": max((r["priced_at"] for r in have.values()), default=None),
         },
-        "clock": A.TRADING,
-        "overnight_fraction": A.OVERNIGHT_FRACTION,
-        "non_trading_day_fraction": A.NON_TRADING_DAY_FRACTION,
+        **A.clock_note(),
         "residual_bound": {"fraction": A.RESIDUAL_BOUND_FRACTION, "floor": A.RESIDUAL_BOUND_FLOOR},
         "reasons": A.RESIDUAL_REASONS,
         "arms": arms,

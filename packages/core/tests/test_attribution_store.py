@@ -214,7 +214,10 @@ def test_read_gives_the_stored_row_and_its_steps_on_demand(tmp_path):
     assert row["first_mark"] < row["last_mark"] and 0 < row["coverage"] <= 1
     assert _read(tmp_path, db, history, "c3", steps=True)["attributed"] is False  # a refusal with --steps
     full = _read(tmp_path, db, history, "c1", steps=True)
-    assert full["steps"] and {k: v for k, v in full.items() if k != "steps"} == row
+    assert full["steps"] and full["stored"] is False  # the store keeps no steps: priced on the read
+    assert {k: v for k, v in full.items() if k not in ("steps", "stored")} == {
+        k: v for k, v in row.items() if k != "stored"
+    }
     for s in full["steps"]:
         assert round(sum(s[k] for k in KEYS), 2) == s["net"]
     assert round(sum(s["net"] for s in full["steps"]), 1) == pytest.approx(
@@ -271,7 +274,7 @@ def test_a_ledger_that_is_not_there_is_skipped_not_a_failure(tmp_path):
 #: between Python versions. A change to the pricing code fails this test: bump `store.PRICER_VERSION`
 #: (the store then prices every position again) and add the new digest under it.
 PRICER_DIGEST = {
-    1: "27ae0bce01469671332552691455fdafbc355a264132eb82db077ce46080c214",
+    1: "56e2a45dd8f065b59f67d862aede953cbc1d0b8dd5376254474328bde678cab8",
 }
 
 

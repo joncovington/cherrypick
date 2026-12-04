@@ -44,14 +44,6 @@ from cherrypick.core.attribution import meic, store
 DEFAULT_BUDGET_SECONDS = 600
 
 
-def _clock_note() -> dict:
-    return {
-        "clock": A.TRADING,
-        "overnight_fraction": A.OVERNIGHT_FRACTION,
-        "non_trading_day_fraction": A.NON_TRADING_DAY_FRACTION,
-    }
-
-
 def _not_read(schema: str) -> dict | None:
     if ledgers.canonical_schema(schema) in store.STORED_SCHEMAS:
         return None
@@ -77,21 +69,19 @@ def cmd_read(args) -> dict:
             record = next((r for r in records if str(r.get("position_id")) == args.position_id), None)
             if record is None:
                 return {"ok": False, "error": f"no closed position {args.position_id!r}"}
-            got = store.lookup(conn, record, db=args.db, store=args.store)
+            got = None if args.steps else store.lookup(conn, record, db=args.db, store=args.store)
             load = lru_cache(maxsize=2)(
                 lambda symbol, day: quotehistory.session(symbol, day, history_db=args.history_db)
             )
             stored = got is not None
-            if got is None or (args.steps and not isinstance(got, str)):
-                # Not in the store yet (one condor is quick to price now), or the steps are wanted:
-                # the store keeps none.
+            if got is None:  # not in the store yet, or the steps are wanted (it keeps none)
                 got = meic.priced(conn, args.position_id, record, load, steps=args.steps)
     except (ledgers.WindowRefused, sqlite3.Error) as refused:
         return {"ok": False, "error": str(refused)}
     base = {"ok": True, "schema": args.schema, "position_id": args.position_id, "stored": stored}
     if isinstance(got, str):
         return {**base, "attributed": False, "reason": got}
-    return {**base, "attributed": True, **_clock_note(), **got}
+    return {**base, "attributed": True, **A.clock_note(), **got}
 
 
 def cmd_price(args) -> dict:
