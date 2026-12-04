@@ -352,7 +352,8 @@ reading open, the engine fixes one and says so here, because each is a measureme
 `pricing.py`, following `docs/conventions/money-layout.md`: gross is mid to mid (or mid to the settlement
 intrinsic), fees (`core.fees`), settlement and slippage are separate columns, and net is reported at three
 fills: **verdict** (the suite's slippage model, `fees.slippage_dollars`), **stress** (halfway from mid to the
-natural fill of the order placed: a close buys back what was sold) and **mid** (context). Per-share prices are signed so a credit is `+`.
+natural fill) and **mid** (context). A fill is the order placed, so a close buys back what was sold.
+Per-share prices are signed so a credit is `+`.
 
 ## Dependencies
 
