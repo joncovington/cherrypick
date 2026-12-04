@@ -263,8 +263,8 @@ and few items), and the same guard. The guard runs in tests only; a job's stretc
 is not detected, so a step that reads a store of unbounded size still needs its own count.
 A keyed fetch opens its progress through `fetchprogress.track`: the whole list split by symbol, the
 requests it holds skipped, one count per handled request, a stop note, and `failed` on an abort or an
-exception. `intradayfetch`, `chainfetch.fetch_paths` and `flowfetch.fetch_plan` are on it; the others still open
-their own Reporter.
+exception. Every pooled fetch is on it (`intradayfetch`, `chainfetch`, `addonfetch`, `flowfetch`, `oifetch`);
+`fetch` (sessions) and `vixfetch` are plain loops and open their own Reporter.
 
 ## The runner
 

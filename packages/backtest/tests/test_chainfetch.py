@@ -467,3 +467,19 @@ def test_the_path_progress_skips_the_paths_a_resume_already_holds(tmp_path):
     doc = max(_path_progress_docs(), key=lambda d: d["phases"][0]["total"])
     (phase,) = doc["phases"]
     assert (phase["total"], phase["done"], phase["skipped"]) == (2, 2, 1)
+
+
+def _chain_progress_docs() -> list[dict]:
+    return [v for v in progress.read_all() if v["job"] == "backtest-fetch-chains"]
+
+
+def test_the_chain_progress_ends_failed_on_a_fatal_refusal_and_skips_the_held_on_a_resume(tmp_path):
+    s = _settings(tmp_path)
+    many = [(f"N{k:03d}", "2024-02-02", "2024-03-15") for k in range(5)]
+    chainfetch.fetch_chains(s, FakeChains(), many[:2], log=lambda m: None)
+    out = chainfetch.fetch_chains(s, FakeChains(fatal_at=1), many, workers=1, log=lambda m: None)
+    assert out["aborted"]
+    doc = max(_chain_progress_docs(), key=lambda d: d["phases"][0]["total"])
+    (phase,) = doc["phases"]
+    assert doc["state"] == "failed"
+    assert (phase["name"], phase["unit"], phase["total"], phase["skipped"]) == ("requests", "chains", 5, 2)

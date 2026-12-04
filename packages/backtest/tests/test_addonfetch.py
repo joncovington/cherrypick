@@ -9,6 +9,7 @@ import json
 import sqlite3
 
 import pytest
+from cherrypick.core import progress
 
 from cherrypick.backtest import addonfetch as af
 from cherrypick.backtest import oifetch, paths, settings, stores
@@ -204,3 +205,14 @@ def test_spxw_open_interest_keeps_only_its_weeklies_within_ten_days():
     # any other root keeps every expiry within MAX_DAYS, as before
     assert len(oifetch.keep(report, "2025-04-16", "AAPL")) == 4
     assert len(oifetch.keep(report, "2025-04-16")) == 4
+
+
+def test_the_addon_progress_counts_spans_and_ends_failed_on_a_fatal_refusal(tmp_path):
+    s = _settings(tmp_path)
+    spans = [(f"2025-05-{d:02d}", f"2025-05-{d - 6:02d}", f"2025-05-{d:02d}") for d in (9, 16, 23, 30)]
+    out = af.fetch_spans(s, FakeClient(fatal_after=2), spans, log=lambda m: None)
+    assert "aborted" in out
+    [doc] = [v for v in progress.read_all() if v["job"] == "backtest-fetch-addon-weeklies"]
+    (phase,) = doc["phases"]
+    assert doc["state"] == "failed"
+    assert (phase["name"], phase["unit"], phase["total"]) == ("requests", "spans", 4)

@@ -40,7 +40,6 @@ from pathlib import Path
 from typing import Any
 
 from cherrypick.core import calendar as cal
-from cherrypick.core import progress as core_progress
 from cherrypick.core.db import connect_ro
 
 from . import fetchprogress, paths
@@ -230,54 +229,55 @@ def fetch_chains(
         started = time.monotonic()
         # Answered of the whole request list, as `progress` below counts it: a resumed fetch starts
         # where the last one stopped rather than at zero.
-        rep = core_progress.Reporter("backtest-fetch-chains")
-        rep.split(
-            "requests", (k[0] for k in requests), unit="chains", done=(k[0] for k in requests if k in done)
-        )
+        with fetchprogress.track(
+            "backtest-fetch-chains",
+            "requests",
+            "chains",
+            (k[0] for k in requests),
+            (k[0] for k in requests if k in done),
+            report,
+        ) as counter:
 
-        def submit(ex, key):
-            return ex.submit(client.eod_chain, vendor_root(key[0]), key[1], key[2])
+            def submit(ex, key):
+                return ex.submit(client.eod_chain, vendor_root(key[0]), key[1], key[2])
 
-        def after_batch() -> None:
-            done_n = report["complete"] + report["empty"] + report["refused"]
-            if done_n and done_n % 500 == 0:
-                rate = done_n / max(1e-9, time.monotonic() - started)
-                log(f"chains {done_n}/{len(todo)} ({rate:.2f}/s), {report['refused']} refused")
+            def after_batch() -> None:
+                done_n = report["complete"] + report["empty"] + report["refused"]
+                if done_n and done_n % 500 == 0:
+                    rate = done_n / max(1e-9, time.monotonic() - started)
+                    log(f"chains {done_n}/{len(todo)} ({rate:.2f}/s), {report['refused']} refused")
 
-        def handle(key, fut):
-            try:
-                rows = fut.result()
-            except VendorRefusal as refusal:
-                if refusal.reason == NO_DATA:
-                    write_chain(conn, key, [])
-                    report["empty"] += 1
-                else:
+            def handle(key, fut):
+                try:
+                    rows = fut.result()
+                except VendorRefusal as refusal:
+                    if refusal.reason == NO_DATA:
+                        write_chain(conn, key, [])
+                        report["empty"] += 1
+                    else:
+                        with conn:
+                            _record(conn, key, REFUSED, 0, f"{refusal.reason}: {refusal.detail}"[:300])
+                        report["refused"] += 1
+                        report["settled"] += settled(refusal, key, prior)
+                    if refusal.reason in FATAL:
+                        report["aborted"] = f"{refusal.reason}: {refusal.detail}"[:300]
+                        return ABORT
+                except Exception as exc:  # noqa: BLE001 -- one request's failure is that request's
                     with conn:
-                        _record(conn, key, REFUSED, 0, f"{refusal.reason}: {refusal.detail}"[:300])
+                        _record(conn, key, REFUSED, 0, f"{type(exc).__name__}: {exc}"[:300])
                     report["refused"] += 1
-                    report["settled"] += settled(refusal, key, prior)
-                if refusal.reason in FATAL:
-                    report["aborted"] = f"{refusal.reason}: {refusal.detail}"[:300]
-                    return ABORT
-            except Exception as exc:  # noqa: BLE001 -- one request's failure is that request's
-                with conn:
-                    _record(conn, key, REFUSED, 0, f"{type(exc).__name__}: {exc}"[:300])
-                report["refused"] += 1
-            else:
-                n = write_chain(conn, key, rows)
-                report["complete" if n else "empty"] += 1
-                report["rows"] += n
-            rep.advance("requests", current=f"{key[0]} {key[1]}", key=key[0])
-            return OK
+                else:
+                    n = write_chain(conn, key, rows)
+                    report["complete" if n else "empty"] += 1
+                    report["rows"] += n
+                counter.advance(key[0], f"{key[0]} {key[1]}")
+                return OK
 
-        report["stopped"] = run_pool(
-            todo, submit, handle, workers=workers, stop=stop, after_batch=after_batch
-        )
-        report["seconds"] = round(time.monotonic() - started, 1)
-        if report.get("stopped"):
-            rep.note("stopped: resumes from here on the next run")
-        rep.finish("failed" if report.get("aborted") else "done")
-        return report
+            report["stopped"] = run_pool(
+                todo, submit, handle, workers=workers, stop=stop, after_batch=after_batch
+            )
+            report["seconds"] = round(time.monotonic() - started, 1)
+            return report
     finally:
         conn.close()
 

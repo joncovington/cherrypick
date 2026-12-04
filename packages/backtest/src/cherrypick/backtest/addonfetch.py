@@ -32,10 +32,9 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from cherrypick.core import progress as core_progress
 from cherrypick.core.db import connect_ro
 
-from . import paths
+from . import fetchprogress, paths
 from .fetchpool import ABORT, OK, run_pool
 from .storeopen import open_store
 from .vendor import FATAL, VendorRefusal
@@ -178,33 +177,38 @@ def fetch_spans(
             "rows": 0,
             "stopped": False,
         }
-        rep = core_progress.Reporter("backtest-fetch-addon-weeklies")
-        rep.split("requests", ["SPXW"] * len(spans), unit="spans", done=["SPXW"] * report["already"])
+        with fetchprogress.track(
+            "backtest-fetch-addon-weeklies",
+            "requests",
+            "spans",
+            ["SPXW"] * len(spans),
+            ["SPXW"] * report["already"],
+            report,
+        ) as counter:
 
-        def submit(ex, span):
-            return ex.submit(_vendor_span, client, span)
+            def submit(ex, span):
+                return ex.submit(_vendor_span, client, span)
 
-        def handle(key, fut):
-            span = key
-            try:
-                rows = fut.result()
-            except VendorRefusal as refusal:
-                _record_refusal(conn, span, refusal)
-                report["refused"] += 1
-                log(f"{span[0]} {span[1]}..{span[2]}: refused ({refusal.reason})")
-                if refusal.reason in FATAL:
-                    report["aborted"] = f"{refusal.reason}: {refusal.detail}"[:300]
-                    return ABORT
-            else:
-                report["rows"] += write_span(conn, span, rows)
-                report["complete"] += 1
-                log(f"{span[0]} {span[1]}..{span[2]}: {len(rows)} rows")
-            rep.advance("requests", current=f"{span[0]} {span[1]}", key="SPXW")
-            return OK
+            def handle(key, fut):
+                span = key
+                try:
+                    rows = fut.result()
+                except VendorRefusal as refusal:
+                    _record_refusal(conn, span, refusal)
+                    report["refused"] += 1
+                    log(f"{span[0]} {span[1]}..{span[2]}: refused ({refusal.reason})")
+                    if refusal.reason in FATAL:
+                        report["aborted"] = f"{refusal.reason}: {refusal.detail}"[:300]
+                        return ABORT
+                else:
+                    report["rows"] += write_span(conn, span, rows)
+                    report["complete"] += 1
+                    log(f"{span[0]} {span[1]}..{span[2]}: {len(rows)} rows")
+                counter.advance("SPXW", f"{span[0]} {span[1]}")
+                return OK
 
-        report["stopped"] = run_pool(todo, submit, handle, workers=workers, stop=stop)
-        rep.finish("failed" if report.get("aborted") else "done")
-        return report
+            report["stopped"] = run_pool(todo, submit, handle, workers=workers, stop=stop)
+            return report
     finally:
         conn.close()
 
