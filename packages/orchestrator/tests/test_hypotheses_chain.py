@@ -39,8 +39,13 @@ def test_legacy_and_retired_rows_may_leave_the_chain_out():
 
 
 def test_a_paper_arm_read_forward_names_no_script_but_still_its_tests():
-    forward = {**NEW, "forward": {}, "scripts": []}
-    assert not any("scripts" in p for p in hy.check({"hypotheses": [forward]}))
+    block = {
+        "module": "weeklyput", "schema": "weeklyput_put", "arm": "spread-long3", "measure": "cycle_mean",
+        "field": "net_pnl", "per": "capital", "since": "2026-12-04", "min_obs": 30, "reference": None,
+        "kill_z": -2.0, "drift_z": -1.0, "beside": ["unhedged"],
+    }  # fmt: skip
+    forward = {**NEW, "forward": block, "scripts": []}  # item 112's own block
+    assert hy.check({"hypotheses": [forward]}) == []
     assert any("tests must be a list" in p for p in hy.check({"hypotheses": [{**forward, "tests": []}]}))
     assert any(
         "names its scripts" in p
