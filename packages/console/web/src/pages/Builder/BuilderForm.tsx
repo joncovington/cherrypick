@@ -715,8 +715,13 @@ function SizeSection({ schema, W, spec, onChange, tips }: { schema: BuilderSchem
   const st = schema.types?.size;
   const setSize = (next: Obj) => onChange(withKey(spec, "size", next));
   const setLimit = (k: string, v: unknown) => onChange(withKey(spec, "limits", withKey(limits, k, v)));
+  const sizeSlot = (slot: string, width: number, w?: BuilderChoiceWords) => (
+    <Slot id={`s-${slot}`} label={slot.replaceAll("_", " ")} {...(w ? { wordKey: slot, w } : {})} t={st?.[slot]} value={size[slot]} width={width} onChange={(v) => setSize(withKey(size, slot, v))} />
+  );
   const prog = size["progression"] === undefined ? null : obj(size["progression"]);
-  const items: MoreItem[] = Object.entries(sw?.more ?? {}).map(([k, phrase]) => ({ key: k, phrase, t: st?.[k], w: sw, value: size[k], set: (v) => setSize(withKey(size, k, v)) }));
+  // Compounding changes what the size means, so it sits on the Size line, not inside "More options".
+  const compoundPhrase = sw?.more?.["compound"];
+  const items: MoreItem[] = Object.entries(sw?.more ?? {}).filter(([k]) => k !== "compound").map(([k, phrase]) => ({ key: k, phrase, t: st?.[k], w: sw, value: size[k], set: (v) => setSize(withKey(size, k, v)) }));
   for (const k of ["every_days", "one_per_expiry"].filter((x) => schema.limits.includes(x))) {
     const lw = W.limits[k];
     if (lw) items.push({ key: k, phrase: lw.sentence, t: schema.types?.limits[k], w: lw, value: limits[k], set: (v) => setLimit(k, v) });
@@ -748,12 +753,17 @@ function SizeSection({ schema, W, spec, onChange, tips }: { schema: BuilderSchem
         {sw && (
           <Line
             template={without(sw.sentence, "Trade")}
-            control={(slot) => <Slot id={`s-${slot}`} label={slot.replaceAll("_", " ")} t={st?.[slot]} value={size[slot]} width={72} onChange={(v) => setSize(withKey(size, slot, v))} />}
+            control={(slot) => sizeSlot(slot, 72)}
           />
         )}
         <Tip id="size" open={tips.open} onToggle={tips.toggle} label="How big should it be?" />
       </Row>
       <TipText id="size" open={tips.open} />
+      {compoundPhrase !== undefined && (
+        <Row lead="Compound">
+          <Line template={compoundPhrase} control={(slot) => sizeSlot(slot, 60, sw)} />
+        </Row>
+      )}
       <Row lead="Limits">
         {limitLine("max_open")}
         <span className="word">·</span>
