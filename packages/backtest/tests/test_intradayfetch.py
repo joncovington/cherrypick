@@ -106,6 +106,21 @@ def test_progress_counts_the_whole_and_each_symbol_from_where_a_resume_starts(tm
     assert phase["skipped"] == 1  # the first run's request: done, but no part of the rate
 
 
+def test_the_progress_file_is_the_queues_and_ends_failed_on_a_fatal_refusal(tmp_path):
+    import json
+
+    from cherrypick.core import progress
+
+    s = _settings(tmp_path)
+    reqs = [_key("AAPL"), _key("DAL"), _key("MSFT")]
+    out = ix.fetch_windows(s, FakeWindows(fatal_after=1), reqs, log=lambda m: None)
+    assert out["aborted"]
+    [path] = list(progress.progress_dir().glob(f"{ix.JOB}-*.json"))
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    assert doc["job"] == "backtest-fetch-intraday-chains" and doc["state"] == "failed"
+    assert [p["name"] for p in doc["phases"]] == ["requests"]
+
+
 def test_only_rows_inside_the_requested_window_are_kept(tmp_path):
     s = _settings(tmp_path)
     rows = _rows(bars=("15:30", "15:35", "15:50", "15:55"))
