@@ -715,7 +715,9 @@ def close_position(pos: Position, kind: str, snap: Snapshot, *, costs: dict | No
     exit_credit = sum(n * (x["bid"] + x["ask"]) / 2 for x, n in q)
     if not pricing.within_bounds(e.legs, exit_credit):
         return None
-    slip = {k: pricing.slippage(k, q, e.quantity, pos.symbol, costs) for k in pricing.KINDS}
+    # The closing order's own quotes: a held short is bought back, so a bid of zero still prices it.
+    # A bounded row is one price, bid and ask alike, and concedes nothing.
+    slip = {k: pricing.slippage(k, real, e.quantity, pos.symbol, costs) for k in pricing.KINDS}
     fee = pricing.close_fee(pos.symbol, e.quantity, e.legs)
     trade = _trade(pos, kind, snap.session, snap.minute, exit_credit, slip, fee, 0.0)
     if any(x.get("synthetic") for x, _ in q):
