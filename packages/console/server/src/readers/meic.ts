@@ -513,27 +513,81 @@ export function readMeic(config: ConsoleConfig, mode: TradingMode, query: MeicTr
   // Bounded to the same era as the trade log above it — daily_summary has no era column, so the
   // bound is the era's DATE span; pre-cutover rows aggregate the retired arms and answering with
   // them beside an era-scoped log was the mismatch the 2026-08-21 report caught.
+  // Live ledgers do not run rollup_daily_summary, so synthesize fallback rows from settled
+  // ic_trades for any session missing from daily_summary (preferring daily_summary when present).
   const eraSql = eraDateSql(query.era, "summary_date");
-  const summaries = withReadOnlyDb<MeicSummaryRow[]>(dbPath, [], (db) =>
-    db
-      .prepare<string[], Record<string, unknown>>(
-        `SELECT summary_date, symbol, total_entries, entries_filled, entries_stopped,
-                net_pnl, win_rate_pct
-           FROM daily_summary${eraSql.sql !== null ? ` WHERE ${eraSql.sql}` : ""}
-          ORDER BY summary_date DESC LIMIT 20`,
-      )
-      .all(...eraSql.params)
-      .map((r: Record<string, unknown>) => ({
-        mode,
-        summaryDate: str(r["summary_date"]) ?? "",
-        symbol: str(r["symbol"]),
-        totalEntries: num(r["total_entries"]),
-        entriesFilled: num(r["entries_filled"]),
-        entriesStopped: num(r["entries_stopped"]),
-        netPnl: num(r["net_pnl"]),
-        winRatePct: num(r["win_rate_pct"]),
-      })),
-  );
+  const summaries = withReadOnlyDb<MeicSummaryRow[]>(dbPath, [], (db) => {
+    const byDate = new Map<string, MeicSummaryRow>();
+    if (hasTable(db, "daily_summary")) {
+      const fromDaily = db
+        .prepare<string[], Record<string, unknown>>(
+          `SELECT summary_date, symbol, total_entries, entries_filled, entries_stopped,
+                  net_pnl, win_rate_pct
+             FROM daily_summary${eraSql.sql !== null ? ` WHERE ${eraSql.sql}` : ""}
+            ORDER BY summary_date DESC LIMIT 20`,
+        )
+        .all(...eraSql.params);
+      for (const r of fromDaily) {
+        const summaryDate = str(r["summary_date"]) ?? "";
+        if (summaryDate === "") continue;
+        byDate.set(summaryDate, {
+          mode,
+          summaryDate,
+          symbol: str(r["symbol"]),
+          totalEntries: num(r["total_entries"]),
+          entriesFilled: num(r["entries_filled"]),
+          entriesStopped: num(r["entries_stopped"]),
+          netPnl: num(r["net_pnl"]),
+          winRatePct: num(r["win_rate_pct"]),
+        });
+      }
+    }
+    if (hasTable(db, "ic_trades")) {
+      const era = query.era ?? CURRENT_ERA;
+      const eraClauses: string[] = [];
+      const eraParams: string[] = [];
+      if (era !== "ALL" && hasColumn(db, "ic_trades", "era")) {
+        eraClauses.push("era = ?");
+        eraParams.push(era);
+      }
+      const tradeWhere = [`status NOT IN ('cancelled','pending','partial_entry')`, "pnl IS NOT NULL", ...eraClauses].join(" AND ");
+      const fromTrades = db
+        .prepare<string[], Record<string, unknown>>(
+          `SELECT trade_date,
+                  CASE WHEN COUNT(DISTINCT symbol) = 1 THEN MAX(symbol) ELSE NULL END AS symbol,
+                  COUNT(*) AS total_entries,
+                  COUNT(*) AS entries_filled,
+                  SUM(CASE WHEN status = 'stopped' THEN 1 ELSE 0 END) AS entries_stopped,
+                  ROUND(COALESCE(SUM(pnl - COALESCE(fees, 0)), 0), 2) AS net_pnl,
+                  CASE WHEN COUNT(*) > 0
+                    THEN ROUND(100.0 * SUM(CASE WHEN pnl - COALESCE(fees, 0) > 0 THEN 1 ELSE 0 END) / COUNT(*), 1)
+                    ELSE NULL END AS win_rate_pct
+             FROM ic_trades
+            WHERE ${tradeWhere}
+            GROUP BY trade_date
+            ORDER BY trade_date DESC
+            LIMIT 20`,
+        )
+        .all(...eraParams);
+      for (const r of fromTrades) {
+        const summaryDate = str(r["trade_date"]) ?? "";
+        if (summaryDate === "" || byDate.has(summaryDate)) continue;
+        byDate.set(summaryDate, {
+          mode,
+          summaryDate,
+          symbol: str(r["symbol"]),
+          totalEntries: num(r["total_entries"]),
+          entriesFilled: num(r["entries_filled"]),
+          entriesStopped: num(r["entries_stopped"]),
+          netPnl: num(r["net_pnl"]),
+          winRatePct: num(r["win_rate_pct"]),
+        });
+      }
+    }
+    return [...byDate.values()]
+      .sort((a, b) => b.summaryDate.localeCompare(a.summaryDate))
+      .slice(0, 20);
+  });
 
   // What bounds how far the numbers above can be trusted. MEIC records five measurement breaks and
   // none of them reached this page until 2026-08-27 -- including the 2026-08-21 control
@@ -2453,7 +2507,7 @@ export function readMeicSummary(
           bucket: String(r["bucket"] ?? "?"),
           trades: Number(r["trades"] ?? 0),
           winPct: Number(r["trades"] ?? 0) > 0 ? (Number(r["wins"] ?? 0) / Number(r["trades"] ?? 1)) * 100 : null,
-          avgNet: r["avg_net"] === null ? null : Math.round(Number(r["avg_net"]) * 100) / 100,
+          avgNet: r["avg_net"] === null ? null : Number(r["avg_net"]),
         }));
     const delta = breakdown(
       `CASE WHEN ABS(COALESCE(call_delta_at_entry, 0)) < 0.10 THEN '<0.10'
