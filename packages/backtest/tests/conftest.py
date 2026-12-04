@@ -10,6 +10,9 @@ def managed_home(tmp_path, monkeypatch):
     monkeypatch.setenv("CHERRYPICK_HOME", str(home))
     monkeypatch.delenv("BACKTEST_DATA_DIR", raising=False)
     monkeypatch.delenv("BACKTEST_CONFIG", raising=False)
+    # A Reporter writes this straight into `os.environ`: set it first, so teardown clears it.
+    monkeypatch.setenv("CHERRYPICK_PROGRESS_FILE", "")
+    monkeypatch.delenv("CHERRYPICK_PROGRESS_FILE")
     return home
 
 
