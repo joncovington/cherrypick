@@ -79,3 +79,13 @@ def test_the_guard_fails_on_the_scan_that_stalled_the_run(tmp_path, monkeypatch)
     guard = _run(tmp_path, monkeypatch)
     with pytest.raises(AssertionError, match="no progress report after"):
         guard.assert_quiet()
+
+
+def test_a_guard_that_fails_to_open_leaves_nothing_patched(monkeypatch):
+    import stall_guard
+
+    real_connect, real_advance = sqlite3.connect, progress.Reporter.advance
+    monkeypatch.setattr(stall_guard, "REPORTS", ("advance", "no_such_method"))
+    with pytest.raises(AttributeError), StallGuard(1):
+        pass
+    assert sqlite3.connect is real_connect and progress.Reporter.advance is real_advance

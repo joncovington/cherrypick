@@ -13,8 +13,9 @@ between two reports than one that seeks by key, whatever the machine.
     guard.assert_quiet()
 
 The fixture is the whole of the test: many rows, few items, so a scan costs many more instructions than
-a seek. Limits: it sees SQLite only (a Python loop with no report is not counted), and it counts the
-instructions of every connection in the process.
+a seek. Limits: it sees SQLite only (a Python loop with no report is not counted), it counts the
+instructions of every connection in the process, so a test under it stays single-threaded, and it is
+a test: a job's quiet stretch in production is not detected.
 """
 
 from __future__ import annotations
@@ -61,22 +62,29 @@ class StallGuard:
             self.connections += 1
             return conn
 
-        sqlite3.connect = connect
-        self._undo.append(lambda: setattr(sqlite3, "connect", real_connect))
-        for name in REPORTS:
-            real = getattr(progress.Reporter, name)
+        try:
+            sqlite3.connect = connect
+            self._undo.append(lambda: setattr(sqlite3, "connect", real_connect))
+            for name in REPORTS:
+                real = getattr(progress.Reporter, name)
 
-            def wrapped(rep, *args, _real=real, _name=name, **kwargs):
-                named = ", ".join(repr(a) for a in args[:2] if isinstance(a, str))
-                self._report(f"{_name}({named})")
-                return _real(rep, *args, **kwargs)
+                def wrapped(rep, *args, _real=real, _name=name, **kwargs):
+                    named = ", ".join(repr(a) for a in args[:2] if isinstance(a, str))
+                    self._report(f"{_name}({named})")
+                    return _real(rep, *args, **kwargs)
 
-            setattr(progress.Reporter, name, wrapped)
-            self._undo.append(lambda n=name, r=real: setattr(progress.Reporter, n, r))
+                setattr(progress.Reporter, name, wrapped)
+                self._undo.append(lambda n=name, r=real: setattr(progress.Reporter, n, r))
+        except BaseException:
+            self._restore()  # a half-patched process would count for every later test
+            raise
         return self
 
     def __exit__(self, *exc) -> None:
         self._report("end")  # the stretch after the last report counts too
+        self._restore()
+
+    def _restore(self) -> None:
         for undo in reversed(self._undo):
             undo()
         self._undo.clear()
