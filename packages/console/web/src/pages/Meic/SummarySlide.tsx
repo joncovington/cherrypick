@@ -576,7 +576,7 @@ function Toolbar({
         ))}
       </div>
       <div className="ts-daynav">
-        <button aria-label="previous day" disabled={!canStepDay} onClick={() => onDayStep(-1)}>
+        <button aria-label="previous day" disabled={!canStepDay || range !== "day"} onClick={() => onDayStep(-1)} title={range !== "day" ? "day stepping applies to the day range" : undefined}>
           ‹
         </button>
         <span>
