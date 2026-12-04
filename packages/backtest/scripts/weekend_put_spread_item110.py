@@ -481,11 +481,9 @@ def cmd_study(args) -> int:
 
     splits = RULE["splits"]
     # An entry is unpriced for an arm when the whole entry was skipped or only that arm's exit was.
+    eligible = [d for d, _ in weekends]
     coverage = {
-        a: {
-            "eligible": [d for d, _ in weekends],
-            "skipped": [d for d, _ in weekends if d in skips or f"{d}:{a}" in skips],
-        }
+        a: {"eligible": eligible, "skipped": [d for d in eligible if d in skips or f"{d}:{a}" in skips]}
         for a in ARMS
     }
     block = kit_rule.evaluate(RULE, {a: rows[a] for a in ARMS}, coverage=coverage)

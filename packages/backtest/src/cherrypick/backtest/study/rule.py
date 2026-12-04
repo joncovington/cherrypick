@@ -134,12 +134,16 @@ def read_rule(script: Path) -> dict | None:
     return None
 
 
+def part_of(day: str, splits: list[str]) -> int:
+    """The index of the part `day` falls in: 0 before the first split, 1 from it, and so on."""
+    return sum(1 for s in splits if day >= s)
+
+
 def cut(rows: list[dict], splits: list[str]) -> list[list[dict]]:
     """The rows in each part, by entry date: before the first split, between each pair, from the last."""
     parts: list[list[dict]] = [[] for _ in range(len(splits) + 1)]
     for r in sorted(rows, key=lambda r: r["date"]):
-        i = sum(1 for s in splits if r["date"] >= s)
-        parts[i].append(r)
+        parts[part_of(r["date"], splits)].append(r)
     return parts
 
 
@@ -175,11 +179,6 @@ def judge_part(rule: dict, rows: list[dict], min_n: int, so_far: list[dict] | No
         else None
     )
     return ck.verdict(capital, tail_out, delta)
-
-
-def part_of(day: str, splits: list[str]) -> int:
-    """The index of the part `day` falls in: 0 before the first split, 1 from it, and so on."""
-    return sum(1 for s in splits if day >= s)
 
 
 def _coverage_counts(splits: list[str], coverage: dict) -> dict[str, dict[int, dict]]:

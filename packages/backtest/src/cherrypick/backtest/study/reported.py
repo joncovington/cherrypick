@@ -7,14 +7,12 @@ planned MDE) is the study's own, and a figure computed over every row shows the 
 left unread. A study cuts each of those through `only_read` with the parts `read_parts` names, so an
 unread holdout stays unseen, and a holdout a design pass opened is reported with the rest.
 
-Copied from item 110's script (`weekend_put_spread_item110.py`), which now reads it from here.
+Item 110's script (`weekend_put_spread_item110.py`) reads it from here.
 """
 
 from __future__ import annotations
 
 from .rule import NOT_READ, part_of
-
-__all__ = ["part_of", "read_parts", "only_read"]
 
 
 def read_parts(block: dict) -> dict[str, set[int]]:
