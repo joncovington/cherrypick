@@ -46,7 +46,7 @@ function shapeWindows(v: unknown): BuilderWindow[] {
     const [key, start, end, source] = [str(w["key"]), str(w["start"]), str(w["end"]), str(w["source"])];
     if (key === null || start === null || end === null || source === null) return [];
     // Fail closed: a window not plainly our own is read as licensed.
-    return [{ key, start, end, source, licensed: w["licensed"] !== false, density: num(w["density"]), thin: w["thin"] === true, holds: String(w["holds"] ?? "") }];
+    return [{ key, start, end, source, licensed: w["licensed"] !== false, density: num(w["density"]), thin: w["thin"] === true, holds: str(w["holds"]) ?? "" }];
   });
 }
 
