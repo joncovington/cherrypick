@@ -12224,6 +12224,26 @@ svg.vol-curve text {
 .builder-run-head h3 {
   margin: 0;
 }
+/* A run that entered few of the sessions open to it, or replayed past the pre-flight. */
+.builder-run-warning {
+  margin: 0.4rem 0;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+  border-radius: 6px;
+  color: var(--warn);
+}
+/* A close's kind and how it was read stay on one line; a narrow card scrolls the table, as the years do. */
+.builder-closes-table th,
+.builder-closes-table td {
+  white-space: nowrap;
+}
+.builder-one-contract {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.75rem;
+  white-space: nowrap;
+}
 .builder-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));

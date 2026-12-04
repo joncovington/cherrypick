@@ -56,6 +56,15 @@ def test_the_plan_names_the_newest_long_enough_run_and_fixes_its_split(world):
              "generated_at": "2026-11-17T17:30:00"}  # fmt: skip
     (world["own"] / "builder-mine-2611171730.json").write_text(json.dumps(short), encoding="utf-8")
     assert ideafiles.plan("mine")["run"] == RUN, "a run too short to search is passed over"
+    stored = json.loads((world["own"] / f"{RUN}.json").read_text(encoding="utf-8"))
+    one = {
+        **stored,
+        "name": "builder-mine-2611181730",
+        "generated_at": "2026-11-18T17:30:00",
+        "sizing": "one_contract",
+    }
+    (world["own"] / "builder-mine-2611181730.json").write_text(json.dumps(one), encoding="utf-8")
+    assert ideafiles.plan("mine")["run"] == RUN, "a one-contract run is passed over"
     assert ideafiles.plan("other")["ok"] is False
 
 

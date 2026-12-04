@@ -143,3 +143,71 @@ def test_the_cli_reads_no_ledger_as_no_sessions(tmp_path, capsys):
     assert cli.main(["--db", str(tmp_path / "none.db"), "entries", "--name", "a"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["paper"]["due"] == 0 and not (tmp_path / "none.db").exists()
+
+
+def test_the_entry_share_counts_only_the_sessions_open_to_the_automation():
+    # 40 due: its rules passed 15 over (trigger, holding, an event, a gate); of the 25 left it entered 5.
+    reasons = {
+        "entered": 5,
+        "entry_not_due": 6,
+        "max_open": 4,
+        "every_days": 2,
+        "event:CPI": 1,
+        "gate:sd_change": 2,
+        "no_far_expiry": 12,
+        "strike:far_call": 5,
+        "size": 3,
+    }
+    got = entries.entry_share(reasons)
+    assert (got["due"], got["passed_over"], got["available"], got["entered"]) == (40, 15, 25, 5)
+    assert got["share"] == 0.2 and got["floor"] == entries.ENTRY_FLOOR
+    # The lost sessions grouped by the step that lost them, the largest first with its chief cause.
+    assert [(s["step"], s["sessions"]) for s in got["lost"]] == [
+        ("limits", 12),
+        ("structure", 5),
+        ("size", 3),
+    ]
+    assert got["lost"][0]["causes"] == [{"reason": "no_far_expiry", "sessions": 12}]
+    assert (
+        "5 of the 25" in got["warning"]
+        and "limits (12)" in got["warning"]
+        and "no_far_expiry" in got["warning"]
+    )
+
+
+def test_no_warning_at_or_over_the_floor_or_with_no_session_open_to_it():
+    assert entries.entry_share({"entered": 5, "unpriced": 5})["warning"] is None  # exactly half
+    assert entries.entry_share({"entered": 9, "unpriced": 1})["warning"] is None
+    closed = entries.entry_share({"entry_not_due": 30})
+    assert (closed["available"], closed["share"], closed["warning"]) == (0, None, None)
+    assert entries.entry_share({})["share"] is None
+
+
+def test_a_share_just_under_the_floor_warns():
+    got = entries.entry_share({"entered": 4, "no_data": 5})
+    assert got["share"] < entries.ENTRY_FLOOR and got["warning"].startswith("entered 4 of the 9")
+    assert entries.entry_share({"entered": 4, "no_data": 5}, floor=0.4)["warning"] is None
+
+
+@pytest.mark.parametrize(
+    "reason, ruled",
+    [
+        ("entry_not_due", True),
+        ("no_breakout", True),
+        ("max_open", True),
+        ("one_per_expiry", True),
+        ("half_day_no_entries", True),
+        ("event:FOMC", True),
+        ("gate:mid_price", True),
+        ("no_expiry", False),
+        ("no_far_expiry", False),
+        ("strike:short_put", False),
+        ("unpriced", False),
+        ("size", False),
+        ("group_risk", False),
+        ("no_snapshot", False),
+        ("something_new", False),
+    ],
+)
+def test_which_reasons_are_the_automations_own_rule(reason, ruled):
+    assert entries.by_rule(reason) is ruled

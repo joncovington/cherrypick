@@ -464,6 +464,10 @@ export interface BuilderBacktestResult {
   source?: string | null;
   /** The window key the run took, or null for the last year. */
   key?: string | null;
+  /** Replayed at one contract, the group's caps set aside. */
+  one_contract?: boolean;
+  /** Replayed even where the pre-flight finds the store cannot price most entries. */
+  go_on?: boolean;
   error?: string;
   code?: string;
 }
@@ -505,6 +509,50 @@ export interface BuilderRunResult {
   net: number;
   /** What this run's stored automation changed from the run before. */
   changes: BuilderRunChange[];
+  /** `one_contract` for a run made at one contract; absent on a list read by an older backtest package. */
+  sizing?: BuilderRunSizing;
+  /** The driver's warning when the run entered under the floor of the sessions open to it. */
+  entry_warning?: string | null;
+}
+
+/** How a run was sized: at one contract whatever the saved rule, or as saved. */
+export type BuilderRunSizing = "one_contract" | "as_saved";
+
+/** Sessions entered against those open to the automation, as the run's summary states them (#1702). */
+export interface BuilderRunEntries {
+  entered: number;
+  /** Every decided session less those the automation's own rules passed over. */
+  available: number;
+  passed_over: number;
+  /** Entered over available; null when no session was open to it. */
+  share: number | null;
+  floor: number;
+  /** The other sessions by the step that lost them, most first. */
+  lost: Array<{ step: string; sessions: number; causes: Array<{ reason: string; sessions: number }> }>;
+  warning: string | null;
+}
+
+/** One exit kind's closes and how each was read (#1705). */
+export interface BuilderRunCloses {
+  kind: string;
+  trades: number;
+  net: number;
+  /** Read from the store's quotes. */
+  quoted: number;
+  /** A near leg read at its intrinsic value. */
+  estimated: number;
+  /** Held to expiry with a far leg at its floor. */
+  floor_settled: number;
+  /** Held to expiry and settled at its print. */
+  settled: number;
+}
+
+/** One automation's pre-flight: each check over the sampled sessions (#1703). */
+export interface BuilderPreflightReport {
+  arm: string;
+  sessions: string[];
+  checks: Record<string, { passed: number; failed: number; unread: number; fail_share: number | null; reasons: Record<string, number>; failed_on: string[] }>;
+  refuse: string[];
 }
 
 /** One key that differs between two runs' stored automations. */
@@ -611,6 +659,18 @@ export interface BuilderRunCard {
   still_open: number | null;
   generated_at: string | null;
   licensed: boolean;
+  /** Absent on a card read by an older backtest package. */
+  sizing?: BuilderRunSizing;
+  /** The automation's saved size rule, on a one-contract run. */
+  saved_size?: Record<string, unknown> | null;
+  /** What the pre-flight found; null on a run made before it. */
+  preflight?: { reports: BuilderPreflightReport[]; refused: string[]; went_on: boolean } | null;
+  /** Null on a run whose summary did not carry them. */
+  entries?: BuilderRunEntries | null;
+  /** The net at each fill kind side by side, and the closes by exit kind. */
+  fill_model?: { net: { mid: number; verdict: number; stress: number }; closes: BuilderRunCloses[] };
+  /** The exit rules the automation ran with (its stored `exit`). */
+  exit_rules?: Record<string, unknown> | null;
   tiles: {
     net: number;
     /** The same trades at mid: gross - fees - settlement, before slippage (P&L + slippage). */

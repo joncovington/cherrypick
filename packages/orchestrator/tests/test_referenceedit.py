@@ -125,3 +125,11 @@ def test_configcli_routes_the_op(cfgfile, monkeypatch):
     monkeypatch.setattr(referenceedit, "run_backtest_runs", listed(RUN))
     assert configcli.handle({"op": "automation_reference", **REQ})["ok"] is True
     assert doc(cfgfile)["references"] == {"iron-condor-1345": RUN}
+
+
+def test_a_one_contract_run_is_never_pinned(cfgfile):
+    before = cfgfile.read_text(encoding="utf-8")
+    one = lambda name: {"ok": True, "name": name, "runs": [{"run": RUN, "sizing": "one_contract"}]}  # noqa: E731
+    out = referenceedit.save({}, REQ, module(), one)
+    assert out["ok"] is False and out["code"] == "invalid" and "one contract" in out["error"]
+    assert cfgfile.read_text(encoding="utf-8") == before

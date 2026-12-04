@@ -55,7 +55,7 @@ export type BridgeRequest =
   | { op: "live_arm_options" }
   | { op: "set_live_arm"; module: "meic"; arm: string; confirm: string }
   | { op: "features" }
-  | { op: "automation_backtest"; name: string; window?: string }
+  | { op: "automation_backtest"; name: string; window?: string; one_contract?: boolean; go_on?: boolean }
   | { op: "automation_runs"; name: string }
   | { op: "automation_run"; name: string; run: string }
   | { op: "automation_ideas"; name: string }

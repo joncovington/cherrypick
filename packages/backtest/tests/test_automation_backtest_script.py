@@ -5,6 +5,8 @@ that the vendor's is refused once its licence ends, and where a result goes. The
 from __future__ import annotations
 
 import importlib.util
+import inspect
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -337,3 +339,97 @@ def test_the_summary_sets_floor_settled_trades_beside_the_whole_net():
     assert (only["net_priced"], only["mean_net_priced"]) == (None, None)
     book.trades = [trade(100.0, estimated=True), trade(50.0)]
     assert ab.summarise(book)["a"]["estimated"] == 1
+
+
+def test_the_summary_sets_entries_against_the_sessions_open_and_the_fill_and_close_model():
+    t = {"arm": "a", "exit_kind": "time", "net": {"verdict": -5.0, "mid": 1.0, "stress": -9.0}}
+    book = SimpleNamespace(why={"a": {"entered": 1, "entry_not_due": 4, "no_far_expiry": 5}}, trades=[t])
+    got = ab.summarise(book, {"a": {"exit": {"close_before_expiry_min": 60}}})["a"]
+    assert (got["entered"], got["available"], got["entries"]["passed_over"]) == (1, 6, 4)
+    assert got["entries"]["share"] == round(1 / 6, 4) and "no_far_expiry" in got["entries"]["warning"]
+    assert got["net_by_kind"] == {"mid": 1.0, "verdict": -5.0, "stress": -9.0}
+    assert got["closes"][0]["kind"] == "time" and got["closes"][0]["quoted"] == 1
+    assert got["exit_rules"] == {"close_before_expiry_min": 60}
+
+
+def test_one_contract_sets_the_size_and_the_groups_caps_aside_and_leaves_the_saved_arm():
+    saved = {"name": "a", "size": {"allocation_pct": 5, "compound": True}, "budget": {"group_max_risk": 900}}
+    one = ab.one_contract(saved)
+    assert one["size"] == {"contracts": 1} and "budget" not in one
+    assert saved["size"] == {"allocation_pct": 5, "compound": True} and "budget" in saved
+
+
+@pytest.fixture
+def stub_run(monkeypatch, tmp_path):
+    """`cmd_run` over stubs: one saved automation, a history of four sessions, no store read. Records
+    the arms the replay and the pre-flight were handed."""
+    arm = {"name": "a", "symbol": "SPY", "weekdays": [0, 1, 2, 3, 4], "size": {"allocation_pct": 5},
+           "budget": {"group_max_risk": 500}, "expiry": {"kind": "dte", "days": 0}, "legs": []}  # fmt: skip
+    seen: dict = {"replayed": [], "checked": []}
+    days = ["2026-03-02", "2026-03-03", "2026-03-04", "2026-03-05"]
+    h = SimpleNamespace(sessions=days, close_only=False, daily=[])
+    store = tmp_path / "store.db"
+    monkeypatch.setattr(ab.settings, "load", lambda _p: {})
+    monkeypatch.setattr(ab.ens_config, "load_config", lambda: {})
+    monkeypatch.setattr(ab.ens_config, "load_arms", lambda cfg: {"a": arm})
+    monkeypatch.setattr(ab.ens_config, "signal_versions", lambda cfg, names: {})
+    monkeypatch.setattr(ab, "prepare", lambda *a, **k: (src.by_name("recorded-0dte"), store, h, {}, {}))
+    monkeypatch.setattr(ab.events, "load_calendar", lambda path=None: None)
+    monkeypatch.setattr(paths, "automations_dir", lambda licensed: tmp_path / "out")
+
+    reader = inspect.signature(ab.preflight.read_session)
+
+    def read(a, hist, session, **reads):
+        reader.bind(a, hist, session, **reads)  # what the driver hands the pre-flight, the reader takes
+        seen["checked"].append(a)
+        refuse = seen.get("refuse", [])
+        return {**{c: c not in refuse for c in ab.preflight.CHECKS}, "why": dict.fromkeys(refuse, "stub")}
+
+    def run(arms, hist, sessions, **kw):
+        seen["replayed"].append(arms)
+        book = kw["book"]
+        book.why.setdefault("a", ab.driver.Counter())["entered"] += 1
+        return book
+
+    monkeypatch.setattr(ab.preflight, "read_session", read)
+    monkeypatch.setattr(ab.preflight, "sample", lambda sessions, weekdays: sessions[:1])
+    monkeypatch.setattr(ab.driver, "run", run)
+    return seen
+
+
+def _args(*more):
+    return ["run", "--arms", "a", "--symbol", "SPY", "--name", "builder-a-2612041000", "--from", "2026-03-02",
+            "--to", "2026-03-05", *more]  # fmt: skip
+
+
+def _result(tmp_path):
+    return json.loads((tmp_path / "out" / "builder-a-2612041000.json").read_text(encoding="utf-8"))
+
+
+def test_a_pre_flight_refusal_stops_the_run_before_any_session_and_says_why(stub_run, capsys, tmp_path):
+    stub_run["refuse"] = ["expiry"]
+    assert ab.main(_args()) == 2
+    last = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert last["ok"] is False and last["error"].startswith("pre-flight:") and "a: expiry" in last["error"]
+    assert stub_run["replayed"] == [] and not (tmp_path / "out").exists()
+
+
+def test_go_on_replays_past_a_refusal_and_the_result_says_so(stub_run, capsys, tmp_path):
+    stub_run["refuse"] = ["expiry"]
+    assert ab.main(_args("--go-on")) == 0
+    assert len(stub_run["replayed"]) == 4
+    doc = _result(tmp_path)
+    assert doc["preflight"]["went_on"] is True and doc["preflight"]["refused"] == ["a: expiry"]
+    assert doc["sizing"] == "as_saved" and "saved_size" not in doc
+
+
+def test_one_contract_replays_at_one_contract_and_keeps_the_saved_automation(stub_run, tmp_path):
+    assert ab.main(_args("--one-contract")) == 0
+    assert all(
+        arms["a"]["size"] == {"contracts": 1} and "budget" not in arms["a"] for arms in stub_run["replayed"]
+    )
+    assert stub_run["checked"][0]["size"] == {"contracts": 1}
+    doc = _result(tmp_path)
+    assert doc["sizing"] == "one_contract"
+    assert doc["arms"]["a"]["size"] == {"allocation_pct": 5}, "the result keeps the automation as saved"
+    assert doc["preflight"]["went_on"] is False

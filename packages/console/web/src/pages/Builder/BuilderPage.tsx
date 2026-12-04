@@ -217,8 +217,9 @@ function ReplaceNote({ name, replaces }: { name: string; replaces: Replaces }) {
   );
 }
 
-/** The automation's explore runs, and one run's card when opened. */
-function RunsPanel({ name }: { name: string }) {
+/** The automation's explore runs, and one run's card when opened. `onRunAnyway` queues the run again
+ *  past the pre-flight, over the window and sizing chosen above. */
+function RunsPanel({ name, onRunAnyway, busy = false }: { name: string; onRunAnyway?: () => void; busy?: boolean }) {
   const q = useBuilderRuns(name, true);
   const builder = useAutomationsBuilder();
   const qc = useQueryClient();
@@ -239,7 +240,15 @@ function RunsPanel({ name }: { name: string }) {
   if (q.error || !q.data) return <div className="error">Could not read the runs.</div>;
   return (
     <>
-      <ExploreRunsList data={q.data} onOpen={setOpen} reference={reference} onPin={(run) => void pin(run)} pinning={pinning} />
+      <ExploreRunsList
+        data={q.data}
+        onOpen={setOpen}
+        reference={reference}
+        onPin={(run) => void pin(run)}
+        pinning={pinning}
+        onRunAnyway={onRunAnyway}
+        busy={busy}
+      />
       {pinError && <p className="error">{pinError}</p>}
     </>
   );
@@ -288,6 +297,8 @@ export function ActionRow({
   windows = [],
   chosen = null,
   onChoose = () => {},
+  oneContract = false,
+  onOneContract = () => {},
   onCheck,
   onSave,
   onRun,
@@ -302,6 +313,9 @@ export function ActionRow({
   windows?: BuilderWindow[];
   chosen?: string | null;
   onChoose?: (key: string) => void;
+  /** Run at one contract, the group's caps set aside, without saving a copy. */
+  oneContract?: boolean;
+  onOneContract?: (on: boolean) => void;
   onCheck: () => void;
   onSave: () => void;
   onRun: () => void;
@@ -334,6 +348,10 @@ export function ActionRow({
             </select>
           </span>
         )}
+        <label className="builder-one-contract" title="Replays at one contract, its group's caps set aside, without saving a copy">
+          <input type="checkbox" checked={oneContract} disabled={busy} onChange={(e) => onOneContract(e.currentTarget.checked)} />
+          one contract
+        </label>
         <button type="button" className="btn btn-primary" disabled={busy || !canRun} title={runWhy ?? undefined} onClick={onRun}>
           Explore run
         </button>
@@ -354,7 +372,10 @@ export function ActionRow({
       )}
       <p className="muted">
         Explore run queues the saved automation over the window you pick, each a span one of our stores holds for every block
-        (the vendor&apos;s only where it reaches further back than ours). It is descriptive, never a trial or a verdict, and moves no label. Declare is a study declaration made and reviewed
+        (the vendor&apos;s only where it reaches further back than ours). It is descriptive, never a trial or a verdict, and moves no label.
+        Read an automation at one contract first: whether the trade works, before how its sizing behaves. A one-contract run is never
+        pinned as the reference or read for a budget. Before it replays, a pre-flight reads a few sessions for whether the store can price
+        it, and stops a run it cannot. Declare is a study declaration made and reviewed
         outside the page. Promote turns the automation on, which stays a hand edit or its group's switch.
       </p>
     </div>
@@ -411,6 +432,7 @@ export function Workspace({
   const [today, setToday] = useState(false);
   const windows = mode.kind === "saved" ? (a?.suggestion?.windows ?? []) : [];
   const [windowKey, setWindowKey] = useState<string | null>(null);
+  const [oneContract, setOneContract] = useState(false);
   const chosen = windows.some((w) => w.key === windowKey) ? windowKey : (windows[0]?.key ?? null);
   // The note on turning compounding on counts the trades this name has closed. It is for the saved
   // automation being edited (not another name typed over a copy) and not once it compounds as saved.
@@ -520,13 +542,14 @@ export function Workspace({
     }
   };
 
-  const run = async () => {
+  const run = async (goOn = false) => {
     setBusy(true);
-    const r = await builderBacktest(name, chosen ?? undefined);
+    const r = await builderBacktest(name, chosen ?? undefined, { oneContract, goOn });
     setBusy(false);
     if (!r.ok) setOutcome({ kind: "error", text: `Not queued: ${r.error}` });
     else {
-      setOutcome({ kind: "queued", text: `Queued ${r.run} (task ${r.task ?? "?"}), ${r.window?.[0]} to ${r.window?.[1]}.` });
+      const how = [r.one_contract ? "at one contract" : null, r.go_on ? "past the pre-flight" : null].filter(Boolean).join(", ");
+      setOutcome({ kind: "queued", text: `Queued ${r.run} (task ${r.task ?? "?"}), ${r.window?.[0]} to ${r.window?.[1]}${how ? `, ${how}` : ""}.` });
       void qc.invalidateQueries({ queryKey: ["automations-builder-runs", name] });
     }
   };
@@ -709,6 +732,8 @@ export function Workspace({
             windows={windows}
             chosen={chosen}
             onChoose={setWindowKey}
+            oneContract={oneContract}
+            onOneContract={setOneContract}
             onCheck={() => {}}
             onSave={() => {}}
             onRun={() => void run()}
@@ -719,7 +744,7 @@ export function Workspace({
                 <h4>Explore runs · this automation</h4>
                 <CardHelpButton cardTitle="Explore runs" help={SECTION_HELP["runs"]!} />
               </div>
-              <RunsPanel name={mode.name} />
+              <RunsPanel name={mode.name} onRunAnyway={why === null ? () => void run(true) : undefined} busy={busy} />
             </div>
             <div className="builder-section">
               <div className="builder-run-section-head">

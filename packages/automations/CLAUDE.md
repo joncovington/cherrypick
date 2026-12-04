@@ -69,7 +69,20 @@ got to it and `stopped` those whose last try ended there, by cause; `most_lost` 
 the most (the earlier on a tie). A session counts where its last tick stopped, not the furthest any
 tick got. A Builder run's `summary.reasons` are the driver's last reasons in the same words, so
 `--run-reasons` cuts the run by the same steps and `causes` sets the two side by side. Read-only;
-no ledger reads as no sessions.
+no ledger reads as no sessions. `entry_share` is a replay's entries against the sessions open to it
+(#1702): `available` is every decided session less those the automation's own rule passed over
+(`by_rule`: its trigger, the limits on what it holds, a half day, an event skip, a gate), and the rest
+(data, no expiry, a strike not listed, no price, no size) are `lost`, grouped by step. Under
+`ENTRY_FLOOR` (half, the one place it is set) a `warning` names the largest step and its chief cause.
+
+**The pre-flight** (`preflight.py`; called by the backtest's driver before it replays, #1703). A few
+sessions of the window on each weekday the automation trades (`PER_WEEKDAY`, spread evenly, never a
+half day), each read on the driver's own snapshot (`driver.snapshot_at`, an empty book) through
+`engine.structure` and `engine.held_chain`: `data`, `expiry` (and the far expiry), `strikes`,
+`price`, `size` (one contract fits the size rule, `sizing.base`) and `close` (the legs held in the
+band at the close before expiry, where the automation sets one and the expiry is inside the window). A
+check failing on more than `1 - ENTRY_FLOOR` of the sessions it read is in `refuse`. Read-only; the
+fence keeps it here because the backtest package may not import the engine.
 
 **One session as it happened** (`day.py`; `cli day [--date]`, the console's today tab). Over the
 ledger read-only: each automation due that session (the register; today, also those whose window is
