@@ -57,6 +57,14 @@ def test_an_unknown_ticker_is_a_no_op():
     assert sp.splits_for("ZZZZ") == ()
 
 
+def test_a_ticker_is_matched_upper_cased_and_trimmed():
+    # A lower-case or padded name must find its splits, or the path would come back raw across the split.
+    for name in ("aapl", " AAPL ", "Aapl"):
+        assert sp.splits_for(name) == sp.splits_for("AAPL") != ()
+    adjusted = sp.adjust_closes(" aaa", ["2020-08-28", "2020-08-31"], [400.0, 100.0], CAL)
+    assert adjusted == [100.0, 100.0]
+
+
 def test_an_empty_path_is_empty():
     assert sp.adjust_closes("AAA", [], [], CAL) == []
 

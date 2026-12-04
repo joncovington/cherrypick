@@ -1,5 +1,5 @@
 # Public split facts: ticker, ex-date, `to` new shares for `for` old. Sorted by ticker, then date.
-# Source: Yahoo Finance split history (yfinance), fetched 2026-12-04; ex-dates from 2010-01-01.
+# Source: Yahoo Finance split history (yfinance); ex-dates from 2010-01-01 where its history for the ticker reaches.
 # GOOGL 2014-04-03 is 2-for-1 (Yahoo's 1.998 carries the class C dividend). Adding a row means a split the
 # studies' symbols made: check it against a second public source first.
 ticker,ex_date,to,for

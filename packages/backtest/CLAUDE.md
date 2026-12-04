@@ -38,7 +38,7 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   change (`inputs_changed`) from a code change.
 - **A new study adjusts a share path across a split through `cherrypick.backtest.study.splits`**,
   from the committed calendar `study/splits.csv` (ticker, ex-date, ratio: public facts for the
-  symbols the share studies read, ex-dates from 2010-01-01), never with its own split arithmetic. The
+  symbols the share studies read, ex-dates from 2010-01-01 where the source's history for the ticker reaches), never with its own split arithmetic. The
   ex-date bar is already post-split; bars before it take prices times `for / to` and volumes the
   other way, so a reverse split raises the old prices. An unknown ticker, and a split outside the
   path, change nothing; a ratio that is not positive is refused. It restates splits only

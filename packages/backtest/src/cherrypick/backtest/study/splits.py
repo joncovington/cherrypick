@@ -8,13 +8,16 @@ ends on the prices the market quotes today. Dividends are not adjusted here (`ch
 adjusts those, and is the reference this layer is tested against); this is the split half only.
 
 **The calendar** is `splits.csv` beside this file: public facts only (ticker, ex-date, ratio) for the
-symbols the share studies read, ex-dates from 2010-01-01. A ticker the calendar does not hold has no
-splits, so its path is returned unchanged: unknown is a no-op, not an error. A split whose ex-date is
+symbols the share studies read, from 2010-01-01 where the source's history for the ticker reaches (VXX
+holds the three reverse splits since 2021; the older series' earlier splits are not in the table). The
+calendar lists only tickers that split, so a ticker it does not hold has no splits and its path is
+returned unchanged: unknown is a no-op, not an error. A ticker is matched upper-cased and trimmed, so
+`aapl` finds AAPL. A split whose ex-date is
 at or before the path's first bar, or after its last, changes nothing, so a calendar entry never has to
 be cut to the path. A ratio that is zero or negative, a bad date, and a path out of date order or with a
 repeated date are refused.
 
-Option strikes and multipliers are out of scope: the vendor's chain stores that held them are purged.
+Option strikes and multipliers are out of scope: this adjusts share paths only.
 The pure core (`split_factors`) takes the splits as an argument, so a test or a study can pass its own.
 """
 
@@ -80,8 +83,9 @@ def load_calendar(path: Path = CALENDAR) -> dict[str, tuple[Split, ...]]:
 
 
 def splits_for(ticker: str, calendar: dict[str, tuple[Split, ...]] | None = None) -> tuple[Split, ...]:
-    """The ticker's splits, oldest first; none for a ticker the calendar does not hold."""
-    return (load_calendar() if calendar is None else calendar).get(ticker, ())
+    """The ticker's splits, oldest first; none for a ticker the calendar does not hold. The ticker is
+    matched upper-cased and trimmed."""
+    return (load_calendar() if calendar is None else calendar).get(ticker.strip().upper(), ())
 
 
 def split_factors(dates: Sequence[str], splits: Sequence[Split]) -> list[float]:
