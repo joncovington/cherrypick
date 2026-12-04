@@ -233,7 +233,7 @@ export function setAttributionCallers(arm?: ArmCaller, trade?: TradeCaller): voi
 // arm at once, so one read serves every arm page over a window; the answer moves only when the
 // nightly job prices or a condor closes.
 const LIST_TTL_MS = 120_000;
-const lists = new AsyncMemo<Record<string, unknown> | string>();
+const lists = new AsyncMemo<Record<string, unknown>>();
 
 export async function readAttributionArm(
   dbPath: string,
@@ -242,10 +242,17 @@ export async function readAttributionArm(
   window: { from: string | null; to: string | null },
   now = Date.now(),
 ): Promise<AttributionArmResult> {
-  const json = await lists.get(`${dbPath}|${schema}|${window.from ?? ""}|${window.to ?? ""}`, LIST_TTL_MS, now, () =>
-    armCaller(dbPath, schema, window.from, window.to),
-  );
-  if (typeof json === "string") return { ok: false, read: false, reason: null, error: json, data: null };
+  // A failed spawn throws inside the memo so it is not kept for the TTL; the next request asks again.
+  let json: Record<string, unknown>;
+  try {
+    json = await lists.get(`${dbPath}|${schema}|${window.from ?? ""}|${window.to ?? ""}`, LIST_TTL_MS, now, async () => {
+      const res = await armCaller(dbPath, schema, window.from, window.to);
+      if (typeof res === "string") throw new Error(res);
+      return res;
+    });
+  } catch (e) {
+    return { ok: false, read: false, reason: null, error: e instanceof Error ? e.message : String(e), data: null };
+  }
   const reason = notRead(json);
   if (reason !== null) return { ok: true, read: false, reason, error: null, data: null };
   return { ok: true, read: true, reason: null, error: null, data: normalizeArm(json, arm, window) };

@@ -47,10 +47,10 @@ export function pct(n: number, of: number): string {
   return share > 0 && share < 1 ? "<1%" : `${String(Math.round(share))}%`;
 }
 
-/** The marked path's six rows added in cents: factors plus residual. */
 /** Tile tone for a signed figure: none for null or zero. */
 export const tileTone = (v: number | null): "pos" | "neg" | undefined => (v === null || v === 0 ? undefined : v > 0 ? "pos" : "neg");
 
+/** The marked path's six rows added in cents: factors plus residual. */
 export function factorsSum(m: Pick<AttributionMoney, FactorKey>): number {
   return FACTORS.reduce((a, f) => a + cents(m[f.key]), 0) / 100;
 }

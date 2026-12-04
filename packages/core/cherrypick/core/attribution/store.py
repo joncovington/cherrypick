@@ -251,7 +251,12 @@ def leg_exits(conn, position_id: str) -> list[dict]:
         " WHERE ic_order_id = ? AND exit_time IS NOT NULL ORDER BY exit_time",
         (position_id,),
     ).fetchall()
-    return [{"side": r[0], "time": excursions.as_et(r[1]).isoformat(), "reason": r[2]} for r in rows]
+    exits = [(r[0], excursions.as_et(r[1]), r[2]) for r in rows]
+    return [
+        {"side": side, "time": at.isoformat(), "reason": reason}
+        for side, at, reason in exits
+        if at is not None
+    ]
 
 
 #: The figures a group's totals add up, row by row. Slippage is the measure inside gross, never a cost.
