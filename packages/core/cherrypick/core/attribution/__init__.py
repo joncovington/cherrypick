@@ -9,7 +9,8 @@ order, each difference being that factor's P&L:
 1. time: the new time to expiry, the old spot, the old implied vol  -> theta
 2. vol: the new implied vol, at the new time and the old spot       -> vega
 3. spot: the new spot, at the new time and the new vol, which splits three ways:
-   - delta: the model delta at the step's start times the spot move
+   - delta: the model's analytic delta at the step's start (a central difference only for an
+     American leg, which has no closed form) times the spot move
    - gamma: the rest of the spot move priced at the step's START state (convexity, and anything
      higher-order)
    - vanna + charm: what the time and vol changes did to the spot move's value (the cross terms)
@@ -65,6 +66,16 @@ RESIDUAL_BOUND_FRACTION = 0.10
 RESIDUAL_BOUND_FLOOR = 25.0
 
 FACTORS = ("theta", "vega", "delta", "gamma", "vanna_charm")
+
+#: Why a step's residual is what it is, by the evidence on the step: a leg with no quote (or whose
+#: quote came back after a gap), else a leg whose mid sits at or under intrinsic (the vol solves to
+#: its floor, so the model cannot reach it), else the model missing a mid it could reach.
+QUOTE_GAP, AT_INTRINSIC, MODEL_MISS = "quote_gap", "at_intrinsic", "model_miss"
+RESIDUAL_REASONS = {
+    QUOTE_GAP: "a leg had no quote on the step, or its quote came back after a gap",
+    AT_INTRINSIC: "a leg's mid was at or under its intrinsic value, where no vol prices it",
+    MODEL_MISS: "the model missed a mid it could price",
+}
 _ET = _clock.ET
 
 
@@ -199,8 +210,10 @@ def _leg_step(leg: Leg, a, b, rate: float, div: float) -> dict:
     vega = p(s0, t1, v1) - p(s0, t1, v0)
     spot_move = p(s1, t1, v1) - p(s0, t1, v1)
     start_spot_move = p(s1, t0, v0) - start
-    bump = 1e-4 * s0
-    delta0 = (p(s0 + bump, t0, v0) - p(s0 - bump, t0, v0)) / (2.0 * bump)
+    delta0 = None if leg.american else bs.delta(s0, leg.strike, t0, v0, leg.right, rate, div)
+    if delta0 is None:  # an American leg has no closed form: a central difference
+        bump = 1e-4 * s0
+        delta0 = (p(s0 + bump, t0, v0) - p(s0 - bump, t0, v0)) / (2.0 * bump)
     delta = delta0 * (s1 - s0)
     gamma = start_spot_move - delta
     vanna_charm = spot_move - start_spot_move
@@ -214,6 +227,8 @@ def _leg_step(leg: Leg, a, b, rate: float, div: float) -> dict:
         "vanna_charm": vanna_charm,
         "residual": actual - modelled,
         "net": actual,
+        "at_intrinsic": mid0 <= bs.intrinsic(s0, leg.strike, leg.right) + 1e-9
+        or mid1 <= bs.intrinsic(s1, leg.strike, leg.right) + 1e-9,
     }
 
 
@@ -223,7 +238,8 @@ def attribute(
     """The factor series along `marks` (oldest first) for `legs`, in whole-position dollars.
 
     {"clock", "overnight_fraction", "non_trading_day_fraction", "steps": [{t0, t1, net, theta, vega,
-    delta, gamma, vanna_charm, residual, theta_vega, crosses_close, unpriced_legs}], "totals": {...the
+    delta, gamma, vanna_charm, residual, theta_vega, crosses_close, unpriced_legs, at_intrinsic_legs}],
+    "totals": {...the
     same, summed, plus steps, unpriced_leg_steps, crossing_theta_vega}}. Every step's factors and
     residual sum to its `net`, and the totals to the sum of the steps. `rate` and `div` are the
     model's carry, zero as the suite's chain reads are."""
@@ -234,7 +250,7 @@ def attribute(
     keys = (*FACTORS, "residual", "net")
     for i, mark in enumerate(marks):
         step = {k: 0.0 for k in keys}
-        unpriced = 0
+        unpriced = intrinsic = 0
         for leg in legs:
             if (leg.since is not None and mark.t < leg.since) or (
                 leg.until is not None and mark.t > leg.until
@@ -251,6 +267,7 @@ def attribute(
             size = leg.qty * leg.multiplier
             if held[0] == i - 1:
                 parts = _leg_step(leg, held[1], state, rate, div)
+                intrinsic += parts["at_intrinsic"]
             else:  # the quote came back after a gap: no step to attribute it to
                 change = state[0] - held[1][0]
                 parts = {k: 0.0 for k in keys} | {"residual": change, "net": change}
@@ -268,6 +285,7 @@ def attribute(
                 "theta_vega": step["theta"] + step["vega"],
                 "crosses_close": crosses_close(prev.t, mark.t),
                 "unpriced_legs": unpriced,
+                "at_intrinsic_legs": intrinsic,
             }
         )
     totals = {k: sum(s[k] for s in steps) for k in (*keys, "theta_vega")}
@@ -290,6 +308,21 @@ def over_bound(totals: dict) -> bool:
     return abs(totals["residual"]) > max(RESIDUAL_BOUND_FLOOR, RESIDUAL_BOUND_FRACTION * moved)
 
 
+def worst_residual(result: dict) -> dict | None:
+    """The step with the largest residual, and why: {t0, t1, residual, reason} with `reason` one of
+    `RESIDUAL_REASONS`' codes, read off the step's own evidence. None for a path with no step."""
+    if not result["steps"]:
+        return None
+    step = max(result["steps"], key=lambda s: abs(s["residual"]))
+    if step["unpriced_legs"]:
+        reason = QUOTE_GAP
+    elif step["at_intrinsic_legs"]:
+        reason = AT_INTRINSIC
+    else:
+        reason = MODEL_MISS
+    return {"t0": step["t0"], "t1": step["t1"], "residual": step["residual"], "reason": reason}
+
+
 def cents(result: dict) -> dict:
     """`result` with every figure rounded to the cent so each row adds up: the residual is the rounded
     net less the rounded factors (it takes the rounding), `theta_vega` the sum of the rounded two, and
@@ -301,6 +334,6 @@ def cents(result: dict) -> dict:
         r["residual"] = round(r["net"] - sum(r[k] for k in FACTORS), 2)
         r["theta_vega"] = round(r["theta"] + r["vega"], 2)
         steps.append(r)
-    totals = {**result["totals"], **{k: round(sum(s[k] for s in steps), 2) for k in keys}}
-    totals["crossing_theta_vega"] = round(sum(s["theta_vega"] for s in steps if s["crosses_close"]), 2)
+    totals = {**result["totals"], **{k: round(sum((s[k] for s in steps), 0.0), 2) for k in keys}}
+    totals["crossing_theta_vega"] = round(sum((s["theta_vega"] for s in steps if s["crosses_close"]), 0.0), 2)
     return {**result, "steps": steps, "totals": totals}

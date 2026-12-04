@@ -4,7 +4,12 @@
 A condor is four legs on one expiry (the session's close); the cash-settled index options are European,
 so `core.bs` prices them at zero carry. A side that exited early (a stop) stops being held at its exit
 time; the part of the trade's P&L outside the marks (a fill against the mid, the last sample before an
-exit, settlement) is `unmarked`, so the marked figure plus it equals the ledger's gross.
+exit, settlement) is `unmarked`, so the marked figure plus it equals the ledger's gross. The
+quotes may end before the trade does: `first_mark`, `last_mark` and `coverage` (the marked stretch's
+share of the time between entry and exit) say how much of the trade the marked path is.
+
+The money, top to bottom: marked + unmarked = gross; gross - fees - settlement = net; slippage is
+already inside gross; a settlement the ledger does not record is None, never 0.
 """
 
 from __future__ import annotations
@@ -40,6 +45,12 @@ def _marks(samples: list[dict], legs: list[A.Leg]) -> list[A.Mark]:
             mids[leg.id] = None if q is None else q.get("mid")
         marks.append(A.Mark(excursions.as_et(s["ts"]), s.get("underlying_price"), mids))
     return marks
+
+
+def _coverage(samples: list[dict], t0, t1) -> float | None:
+    """The share of the trade's time (entry to exit) the marked path spans, 0 to 1."""
+    held = (t1 - t0).total_seconds()
+    return round((samples[-1]["ts"] - samples[0]["ts"]) / held, 4) if held > 0 else None
 
 
 def trade(conn, position_id: str, record: dict, load, *, clock: str = A.TRADING) -> dict | str:
@@ -82,8 +93,14 @@ def trade(conn, position_id: str, record: dict, load, *, clock: str = A.TRADING)
         "position_id": position_id,
         "arm": record.get("arm"),
         "session": record.get("session"),
+        "symbol": t["symbol"],
         "clock": clock,
         "samples": len(samples),
+        "entry_time": t0.isoformat(),
+        "exit_time": t1.isoformat(),
+        "first_mark": excursions.as_et(samples[0]["ts"]).isoformat(),
+        "last_mark": excursions.as_et(samples[-1]["ts"]).isoformat(),
+        "coverage": _coverage(samples, t0, t1),
         "marked": totals["net"],
         "unmarked": gross - totals["net"],
         "gross": gross,
@@ -94,3 +111,51 @@ def trade(conn, position_id: str, record: dict, load, *, clock: str = A.TRADING)
         "over_bound": A.over_bound(totals),
         "attribution": result,
     }
+
+
+def priced(conn, position_id: str, record: dict, load) -> dict | str:
+    """One condor's stored row (`row`, no steps), or the reason it cannot be read: what the store
+    keeps. A record the reader cannot make sense of is a reason, not a crash."""
+    try:
+        out = trade(conn, position_id, record, load)
+    except (ValueError, KeyError, TypeError) as odd:
+        return f"the record could not be read ({type(odd).__name__})"
+    return out if isinstance(out, str) else row(out)
+
+
+def _money(value) -> float | None:
+    return None if value is None else round(value, 2)
+
+
+def row(out: dict, *, steps: bool = False) -> dict:
+    """One condor's result as `trade` gave it, to the cent: the marked path's rows add up and
+    `unmarked` takes the rest of the ledger's gross. With `steps`, every step's row too."""
+    rounded = A.cents(out["attribution"])
+    totals = rounded["totals"]
+    gross = round(out["gross"], 2)
+    body = {
+        "position_id": out["position_id"],
+        "arm": out["arm"],
+        "session": out["session"],
+        "symbol": out["symbol"],
+        **{k: totals[k] for k in (*A.FACTORS, "residual")},
+        "theta_vega": totals["theta_vega"],
+        "crossing_theta_vega": totals["crossing_theta_vega"],
+        "marked": totals["net"],
+        "unmarked": round(gross - totals["net"], 2),
+        "gross": gross,
+        "fees": _money(out["fees"]),
+        "settlement": _money(out["settlement"]),
+        "net": _money(out["net"]),
+        "slippage_in_gross": _money(out["slippage_in_gross"]),
+        "unpriced_leg_steps": totals["unpriced_leg_steps"],
+        "samples": out["samples"],
+        "entry_time": out["entry_time"],
+        "exit_time": out["exit_time"],
+        "first_mark": out["first_mark"],
+        "last_mark": out["last_mark"],
+        "coverage": out["coverage"],
+        "over_bound": out["over_bound"],
+        "over_bound_cause": A.worst_residual(rounded) if out["over_bound"] else None,
+    }
+    return {**body, **({"steps": rounded["steps"]} if steps else {})}

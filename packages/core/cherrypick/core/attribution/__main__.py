@@ -1,15 +1,30 @@
-"""`python -m cherrypick.core.attribution` -- Greek P&L attribution for MEIC's closed 0DTE condors.
+"""`python -m cherrypick.core.attribution` -- Greek P&L attribution for MEIC's closed 0DTE condors, as JSON.
 
 Commands:
-    trade --db PATH --position-id ID [--clock trading|calendar] [--history-db PATH] [--steps]
-    summary --db PATH [--start YYYY-MM-DD] [--end YYYY-MM-DD] [--clock trading|calendar] [--history-db PATH]
+    price --db PATH [--db PATH ...] [--budget-seconds N] [--store PATH] [--history-db PATH]
+    list --db PATH --schema SCHEMA [--start YYYY-MM-DD] [--end YYYY-MM-DD] [--era ERA] [--arm ARM]
+         [--limit N] [--store PATH]
+    read --db PATH --schema SCHEMA --position-id ID [--steps] [--store PATH] [--history-db PATH]
 
-`trade` is one condor: its money laid out to add up (marked P&L split into theta, vega, delta, gamma,
-vanna + charm and the residual; `unmarked`, the part of the ledger's gross outside the marks; gross;
-fees; settlement; net) and, with `--steps`, every step. `summary` adds those per arm over a window,
-counts the trades it could not read under their reason, and lists every trade whose residual is past
-the stated bound. Read only: it opens the ledger and the quote history for reading and writes nothing.
-Output is JSON; money is whole-position dollars, rounded to the cent so each row adds up.
+`price` is the nightly job (`attribution-meic`): each ledger's closed condors the store has no current
+row for, priced into the store (`store.price_ledger`) until `--budget-seconds` (default 600, 0 for no
+limit) is spent, the budget shared over the ledgers in the order given. The next run takes up what is
+left, so a first backfill of tens of thousands runs in chunks. {"ok": ..., "ledgers": [{"db",
+"records", "priced", "refused", "kept", "remaining", "budget_spent", "seconds"} or {"db", "skipped"} or
+{"db", "error"}]}. A ledger that is not there is skipped, not a failure.
+
+`list` is the stored attribution over a window (`store.listing`): per-arm and overall totals summed in
+core, the rows, the trades it could not read under their reason, those not priced yet, and every trade
+whose residual is past the bound with its cause. A schema other than MEIC's is ok with `read: false`
+and the reason: that is an answer, not a failure.
+
+`read` is one condor: its stored row (priced live where the store has none yet, `stored` says which),
+its money laid out to add up (marked P&L split into theta, vega, delta, gamma, vanna + charm and the
+residual; `unmarked`, the part of the ledger's gross off the marked path; gross; fees; settlement, None
+where the ledger records none; net), where its marked path starts and ends and how much of the trade
+that covers, and with `--steps` every step. Money is whole-position dollars, to the cent.
+
+The ledgers are opened read-only; the store is the only thing written.
 """
 
 from __future__ import annotations
@@ -18,130 +33,131 @@ import argparse
 import json
 import sqlite3
 import sys
-from collections import Counter
+import time
 from functools import lru_cache
+from pathlib import Path
 
 from cherrypick.core import attribution as A
-from cherrypick.core import excursions, ledgers, quotehistory
-from cherrypick.core.attribution import meic
+from cherrypick.core import ledgers, quotehistory
+from cherrypick.core.attribution import meic, store
 
-MONEY = (*A.FACTORS, "residual", "marked", "unmarked", "gross", "fees", "settlement", "net")
+DEFAULT_BUDGET_SECONDS = 600
 
 
-def _rounded(out: dict, steps: bool) -> dict:
-    """One condor's result, to the cent: the marked path's rows add up, `unmarked` takes the rest."""
-    rounded = A.cents(out["attribution"])
-    totals = rounded["totals"]
-    gross = round(out["gross"], 2)
-    row = {
-        **{k: totals[k] for k in (*A.FACTORS, "residual")},
-        "theta_vega": totals["theta_vega"],
-        "crossing_theta_vega": totals["crossing_theta_vega"],
-        "marked": totals["net"],
-        "unmarked": round(gross - totals["net"], 2),
-        "gross": gross,
-        "fees": None if out["fees"] is None else round(out["fees"], 2),
-        "settlement": None if out["settlement"] is None else round(out["settlement"], 2),
-        "net": None if out["net"] is None else round(out["net"], 2),
-        "slippage_in_gross": None if out["slippage_in_gross"] is None else round(out["slippage_in_gross"], 2),
-        "unpriced_leg_steps": totals["unpriced_leg_steps"],
-        "samples": out["samples"],
-        "over_bound": out["over_bound"],
+def _clock_note() -> dict:
+    return {
+        "clock": A.TRADING,
+        "overnight_fraction": A.OVERNIGHT_FRACTION,
+        "non_trading_day_fraction": A.NON_TRADING_DAY_FRACTION,
     }
-    base = {"position_id": out["position_id"], "arm": out["arm"], "session": out["session"]}
-    return {**base, **row, **({"steps": rounded["steps"]} if steps else {})}
 
 
-def _loader(history_db):
-    return lru_cache(maxsize=2)(lambda symbol, day: quotehistory.session(symbol, day, history_db=history_db))
+def _not_read(schema: str) -> dict | None:
+    if ledgers.canonical_schema(schema) in store.STORED_SCHEMAS:
+        return None
+    return {"ok": True, "schema": schema, "read": False, "reason": store.NOT_READ}
 
 
-def cmd_trade(args) -> dict:
+def cmd_list(args) -> dict:
+    if (answer := _not_read(args.schema)) is not None:
+        return answer
     try:
-        with ledgers.open_window(args.db, "meic_ic") as (conn, records):
+        with ledgers.open_window(args.db, args.schema, args.start, args.end, args.era) as (conn, records):
+            out = store.listing(conn, records, db=args.db, store=args.store, arm=args.arm, limit=args.limit)
+    except (ledgers.WindowRefused, sqlite3.Error) as refused:
+        return {"ok": False, "error": str(refused)}
+    return {"ok": True, "schema": args.schema, "read": True, **out}
+
+
+def cmd_read(args) -> dict:
+    if (answer := _not_read(args.schema)) is not None:
+        return answer
+    try:
+        with ledgers.open_window(args.db, args.schema) as (conn, records):
             record = next((r for r in records if str(r.get("position_id")) == args.position_id), None)
             if record is None:
                 return {"ok": False, "error": f"no closed position {args.position_id!r}"}
-            out = meic.trade(conn, args.position_id, record, _loader(args.history_db), clock=args.clock)
+            got = store.lookup(conn, record, db=args.db, store=args.store)
+            load = lru_cache(maxsize=2)(
+                lambda symbol, day: quotehistory.session(symbol, day, history_db=args.history_db)
+            )
+            stored = got is not None
+            if got is None:  # not in the store yet: one condor is quick to price now
+                got = meic.priced(conn, args.position_id, record, load)
+            if not isinstance(got, str) and args.steps:
+                got = meic.row(meic.trade(conn, args.position_id, record, load), steps=True)
     except (ledgers.WindowRefused, sqlite3.Error) as refused:
         return {"ok": False, "error": str(refused)}
-    if isinstance(out, str):
-        return {"ok": True, "attributed": False, "reason": out}
-    return {
-        "ok": True,
-        "attributed": True,
-        **_clock_note(args.clock),
-        **_rounded(out, args.steps),
-    }
+    base = {"ok": True, "schema": args.schema, "position_id": args.position_id, "stored": stored}
+    if isinstance(got, str):
+        return {**base, "attributed": False, "reason": got}
+    return {**base, "attributed": True, **_clock_note(), **got}
 
 
-def _clock_note(clock: str) -> dict:
-    note = {"clock": clock}
-    if clock == A.TRADING:
-        note |= {
-            "overnight_fraction": A.OVERNIGHT_FRACTION,
-            "non_trading_day_fraction": A.NON_TRADING_DAY_FRACTION,
-        }
-    return note
-
-
-def cmd_summary(args) -> dict:
-    try:
-        with ledgers.open_window(args.db, "meic_ic", args.start, args.end) as (conn, records):
-            load = _loader(args.history_db)
-            arms: dict[str, dict] = {}
-            not_read: Counter = Counter()
-            listed = []
-            for pid, record in excursions.unique_positions(records):
-                try:
-                    out = meic.trade(conn, pid, record, load, clock=args.clock)
-                except (ValueError, KeyError, TypeError) as odd:
-                    out = f"the record could not be read ({type(odd).__name__})"
-                if isinstance(out, str):
-                    not_read[out] += 1
-                    continue
-                row = _rounded(out, False)
-                arm = arms.setdefault(
-                    row["arm"] or "",
-                    {"trades": 0, "settlement_not_recorded": 0, **{k: 0.0 for k in MONEY}, "theta_vega": 0.0},
+def cmd_price(args) -> dict:
+    where = store.default_store(args.store)
+    budget = args.budget_seconds or None
+    started = time.monotonic()
+    done = []
+    for db in args.db:
+        if not Path(db).exists():
+            done.append({"db": db, "skipped": "no ledger at this path"})
+            continue
+        left = None if budget is None else max(0.0, budget - (time.monotonic() - started))
+        began = time.monotonic()
+        try:
+            with ledgers.open_window(db, args.schema) as (conn, records):
+                counts = store.price_ledger(
+                    conn, records, db=db, store=where, history_db=args.history_db, budget_seconds=left
                 )
-                arm["trades"] += 1
-                for k in (*MONEY, "theta_vega"):
-                    if row[k] is not None:
-                        arm[k] = round(arm[k] + row[k], 2)
-                arm["settlement_not_recorded"] += row["settlement"] is None
-                if row["over_bound"]:
-                    listed.append(
-                        {k: row[k] for k in ("position_id", "arm", "session", "residual", "marked")}
-                    )
-    except (ledgers.WindowRefused, sqlite3.Error) as refused:
-        return {"ok": False, "error": str(refused)}
+        except (ledgers.WindowRefused, sqlite3.Error) as refused:
+            done.append({"db": db, "error": str(refused)})
+            continue
+        done.append({"db": db, **counts, "seconds": round(time.monotonic() - began, 1)})
     return {
-        "ok": True,
-        **_clock_note(args.clock),
-        "residual_bound": {"fraction": A.RESIDUAL_BOUND_FRACTION, "floor": A.RESIDUAL_BOUND_FLOOR},
-        "arms": arms,
-        "not_read": dict(not_read),
-        "over_bound": listed,
+        "ok": not any("error" in d for d in done),
+        "schema": args.schema,
+        "store": str(where),
+        "budget_seconds": budget,
+        "ledgers": done,
     }
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m cherrypick.core.attribution", description=__doc__)
+    schemas = sorted(set(ledgers.READERS) | set(ledgers.SCHEMA_ALIASES))
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("trade", "summary"):
-        p = sub.add_parser(name)
-        p.add_argument("--db", required=True)
-        p.add_argument("--clock", choices=A.CLOCKS, default=A.TRADING)
-        p.add_argument("--history-db", help="the quote history, if not the default")
-        if name == "trade":
-            p.add_argument("--position-id", required=True)
-            p.add_argument("--steps", action="store_true", help="include every step")
-        else:
-            p.add_argument("--start")
-            p.add_argument("--end")
+    pr = sub.add_parser("price")
+    pr.add_argument("--db", required=True, action="append", help="a ledger to price; repeat for more")
+    pr.add_argument("--schema", choices=sorted(store.STORED_SCHEMAS), default="meic_ic")
+    pr.add_argument(
+        "--budget-seconds",
+        type=float,
+        default=DEFAULT_BUDGET_SECONDS,
+        help="stop after this long and leave the rest for the next run; 0 for no limit",
+    )
+    pr.add_argument("--store", help="the stored attribution, if not the default")
+    pr.add_argument("--history-db", help="the quote history, if not the default")
+    ls = sub.add_parser("list")
+    ls.add_argument("--db", required=True)
+    ls.add_argument("--schema", required=True, choices=schemas)
+    ls.add_argument("--start")
+    ls.add_argument("--end")
+    ls.add_argument("--era")
+    ls.add_argument("--arm", help="rows of this arm only; the totals still cover every arm")
+    ls.add_argument(
+        "--limit", type=int, default=store.ROWS_LIMIT, help="rows to return, newest session first"
+    )
+    ls.add_argument("--store", help="the stored attribution, if not the default")
+    rd = sub.add_parser("read")
+    rd.add_argument("--db", required=True)
+    rd.add_argument("--schema", required=True, choices=schemas)
+    rd.add_argument("--position-id", required=True)
+    rd.add_argument("--steps", action="store_true", help="include every step")
+    rd.add_argument("--store", help="the stored attribution, if not the default")
+    rd.add_argument("--history-db", help="the quote history, if not the default")
     args = ap.parse_args(argv)
-    result = {"trade": cmd_trade, "summary": cmd_summary}[args.cmd](args)
+    result = {"price": cmd_price, "list": cmd_list, "read": cmd_read}[args.cmd](args)
     print(json.dumps(result))
     return 0 if result.get("ok") else 1
 
