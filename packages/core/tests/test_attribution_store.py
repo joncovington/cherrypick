@@ -131,10 +131,10 @@ def test_the_budget_stops_the_run_and_the_next_one_takes_up_what_is_left(tmp_pat
             budget_seconds=1.5,
             clock=lambda: next(ticks),
         )
-    assert (first["priced"], first["remaining"], first["budget_spent"]) == (1, 2, True)
+    assert (first["priced"] + first["refused"], first["remaining"], first["budget_spent"]) == (1, 2, True)
     assert _list(tmp_path, db)["not_priced_yet"] == 2
     second = _price(tmp_path, db, history)
-    assert (second["priced"], second["remaining"], second["budget_spent"], second["kept"]) == (1, 0, False, 1)
+    assert (second["remaining"], second["budget_spent"]) == (0, False)
     assert _list(tmp_path, db)["not_priced_yet"] == 0
 
 
@@ -157,6 +157,50 @@ def test_never_priced_records_go_before_the_refusals_tried_again(tmp_path):
         )
     # One slot of budget: it went to the stale c1, not to retrying c3's refusal.
     assert (run["priced"], run["refused"], run["remaining"]) == (1, 0, 1)
+
+
+def _order_of_pricing(tmp_path, db, history, monkeypatch, *, later=None):
+    seen = []
+    real = store.meic.priced
+    monkeypatch.setattr(store.meic, "priced", lambda conn, pid, *a: seen.append(pid) or real(conn, pid, *a))
+    from cherrypick.core import ledgers
+
+    with ledgers.open_window(db, "meic_ic") as (conn, records):
+        for r in records:  # one condor closed a day later than the others
+            r["session"] = "2026-12-04" if r["position_id"] == later else r["session"]
+        store.price_ledger(conn, records, db=db, store=tmp_path / "store.db", history_db=history)
+    return seen
+
+
+def test_the_newest_session_is_priced_first(tmp_path, monkeypatch):
+    db, history = _files(tmp_path)
+    assert _order_of_pricing(tmp_path, db, history, monkeypatch, later="c2")[0] == "c2"
+
+
+def test_the_refusal_tried_again_longest_ago_goes_first(tmp_path, monkeypatch):
+    db, history = _files(tmp_path)
+    _edit(db, "UPDATE ic_trades SET call_strike = NULL WHERE ic_order_id = 'c1'")
+    _price(tmp_path, db, history)  # c1 and c3 are refused and stored
+    w = sqlite3.connect(tmp_path / "store.db")
+    with w:
+        w.execute("UPDATE attribution SET priced_at = '2000-01-01' WHERE position_id = 'c3'")
+    w.close()
+    assert _order_of_pricing(tmp_path, db, history, monkeypatch) == ["c3", "c1"]
+
+
+def test_a_run_stopped_by_an_error_keeps_what_it_priced(tmp_path, monkeypatch):
+    db, history = _files(tmp_path)
+    real = store.meic.priced
+
+    def dies_on_the_third(conn, pid, *a):
+        if pid == "c1":  # the last in the newest-first order
+            raise OSError("history locked")
+        return real(conn, pid, *a)
+
+    monkeypatch.setattr(store.meic, "priced", dies_on_the_third)
+    with pytest.raises(OSError):
+        _price(tmp_path, db, history)
+    assert _list(tmp_path, db)["not_priced_yet"] == 1
 
 
 def test_a_pricing_version_change_prices_it_again(tmp_path, monkeypatch):

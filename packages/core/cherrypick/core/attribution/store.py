@@ -201,26 +201,26 @@ def price_ledger(
             counts["kept"] += 1
         else:
             retry.append((pid, record, fp, row))
-    todo = new + retry
+    # The newest sessions first, the ones a page opens on; the refusals tried again the longest ago
+    # first, so a budget too short for all of them still rotates through every one.
+    todo = new[::-1] + sorted(retry, key=lambda t: t[3]["priced_at"])
     started, done = clock(), 0
+    batch: list[dict] = []
     try:
-        batch: list[dict] = []
-        for pid, record, fp, row in todo:
+        for pid, record, fp, _stored_row in todo:
             if budget_seconds is not None and clock() - started >= budget_seconds:
                 break
             done += 1
             got = meic.priced(conn, pid, record, load)
             counts["refused" if isinstance(got, str) else "priced"] += 1
-            if isinstance(got, str) and row is not None and row["reason"] == got and _current(row, fp):
-                continue  # the same refusal as stored: nothing to write
             batch.append(_values(ledger, pid, fp, got))
             if len(batch) >= BATCH:
                 with w:
                     w.executemany(_INSERT, batch)
                 batch = []
+    finally:  # a run cut short by an error keeps what it priced
         with w:
             w.executemany(_INSERT, batch)
-    finally:
         w.close()
     return {**counts, "remaining": len(todo) - done, "budget_spent": done < len(todo)}
 
