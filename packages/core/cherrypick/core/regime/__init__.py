@@ -71,8 +71,7 @@ def default_history_db() -> Path:
     return _home.data_dir("gex") / "gex_history.db"
 
 
-def _unmeasured(reason: str) -> dict:
-    return {"status": "unmeasured", "reason": reason}
+_unmeasured = measures._unmeasured  # one marker shape for the join and the measures
 
 
 def _market_block(conn, ts: float, max_staleness: float) -> dict:
