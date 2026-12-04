@@ -194,6 +194,29 @@ def test_the_fetch_verb_s_file_shows_the_sessions_step_while_it_runs_counting_wh
     assert sessions["by"] == {"SPX": {"done": 1, "total": 2}}
 
 
+def test_the_fetch_verb_s_file_ends_failed_when_the_vix_pass_leaves_a_session_without_a_series(
+    tmp_path, monkeypatch
+):
+    import json
+
+    from test_fetch import FakeClient, _settings
+
+    target = tmp_path / "q9.json"
+    monkeypatch.setenv("CHERRYPICK_PROGRESS_FILE", str(target))
+
+    class Refusing(FakeClient):
+        def expirations(self, root):
+            return ["2026-10-21"] if root == "VIX" else super().expirations(root)
+
+        def vix_minutes(self, day, expiration):
+            raise RuntimeError("vendor said no")
+
+    client = Refusing({DAY: _rows(DAY)})
+    report = fetch.fetch_with_vix(_settings(), client, "SPX", DAY, DAY, log=lambda _m: None)
+    assert vixfetch.shortfall(report["vix"])
+    assert json.loads(target.read_text(encoding="utf-8"))["state"] == "failed"
+
+
 def _vix_phase(rep):
     return next(p for p in rep.doc["phases"] if p["name"] == "vix")
 

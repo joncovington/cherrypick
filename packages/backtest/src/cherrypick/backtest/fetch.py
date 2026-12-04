@@ -449,4 +449,6 @@ def fetch_with_vix(
         )
         rep.close_phase("vix")
         rep.advance("steps")
+        if vixfetch.shortfall(report["vix"]):
+            rep.finish("failed")  # a session left without a series is not a success; `fetch-vix` retries it
     return report
