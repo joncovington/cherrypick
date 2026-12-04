@@ -19,6 +19,18 @@ import keyring.errors  # noqa: E402
 import pytest  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def managed_home(tmp_path, monkeypatch):
+    """Autouse: no core test reads or writes the real home (a script run through `main` writes a
+    progress file under `state/progress`)."""
+    home = tmp_path / "cherrypick-home"
+    monkeypatch.setenv("CHERRYPICK_HOME", str(home))
+    # A Reporter writes this variable straight into `os.environ`: set it first, so teardown clears it.
+    monkeypatch.setenv("CHERRYPICK_PROGRESS_FILE", "")
+    monkeypatch.delenv("CHERRYPICK_PROGRESS_FILE")
+    return home
+
+
 @pytest.fixture
 def mem_keyring(monkeypatch):
     """Patch keyring's password functions with an in-memory dict keyed by (service, entry)."""
