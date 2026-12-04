@@ -46,6 +46,9 @@ export function lineFrom(raw: unknown): AutomationsLine {
     mean: num(r["mean"]),
     worst: num(r["worst"]),
     drawdown: num(r["drawdown"]) ?? 0,
+    floorSettled: num(r["floor_settled"]) ?? 0,
+    // A line from a package before the split has no `net_priced`: nothing was marked, so it is the whole net.
+    netPriced: "net_priced" in r ? num(r["net_priced"]) : (num(r["net"]) ?? 0),
     curve: curve.map((p) => ({ x: String(p["x"] ?? ""), y: num(p["y"]) ?? 0 })),
   };
 }

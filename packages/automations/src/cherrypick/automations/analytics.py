@@ -8,6 +8,8 @@ arm as sized.
 
 from __future__ import annotations
 
+from cherrypick.core import floortotals
+
 
 def drawdown(nets: list[float]) -> float:
     """The largest peak-to-trough fall of the running sum, as a positive number (0 when it never falls)."""
@@ -23,9 +25,12 @@ def _line(rows: list[dict]) -> dict:
     ordered = sorted(rows, key=lambda r: (r["exit_session"] or "", r["entry_session"], r["arm"]))
     nets = [r["net_pnl"] for r in ordered]
     n = len(nets)
+    whole = floortotals.totals(ordered, lambda r: r["net_pnl"])
     return {
         "trades": n,
-        "net": round(sum(nets), 2),
+        "net": whole["net"],
+        "floor_settled": whole["floor_settled"],
+        "net_priced": whole["net_priced"],
         "gross": round(sum(r["gross_pnl"] for r in ordered), 2),
         "fees": round(sum(r["fees"] for r in ordered), 2),
         "settlement": round(sum(r["settlement"] for r in ordered), 2),

@@ -392,6 +392,8 @@ interface ClosedRow {
   slippage: number;
   netStress: number;
   netMid: number;
+  /** The ledger's `floor_settled` column: null or 0 on a measured close and on a ledger from before it. */
+  floorSettled: boolean;
 }
 
 const byExit = (a: ClosedRow, b: ClosedRow): number =>
@@ -416,6 +418,8 @@ export function lineOf(closed: readonly ClosedRow[]): AutomationsLine {
     mean: ordered.length === 0 ? null : round2(nets.reduce((t, n) => t + n, 0) / ordered.length),
     worst: nets.length === 0 ? null : Math.min(...nets),
     drawdown: drawdown(nets),
+    floorSettled: ordered.filter((r) => r.floorSettled).length,
+    netPriced: ordered.some((r) => !r.floorSettled) ? round2(ordered.filter((r) => !r.floorSettled).reduce((t, r) => t + r.net, 0)) : null,
     curve: ordered.map((r) => {
       run += r.net;
       return { x: r.exitSession, y: round2(run) };
@@ -438,6 +442,7 @@ export function readAutomationsPerformance(config: ConsoleConfig): AutomationsPe
       slippage: num(r["slippage"]) ?? 0,
       netStress: num(r["net_stress"]) ?? 0,
       netMid: num(r["net_mid"]) ?? 0,
+      floorSettled: (num(r["floor_settled"]) ?? 0) > 0,
     }));
     const byArm = new Map<string, ClosedRow[]>();
     for (const r of closed) byArm.set(r.arm, [...(byArm.get(r.arm) ?? []), r]);

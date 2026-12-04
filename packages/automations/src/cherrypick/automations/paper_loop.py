@@ -31,6 +31,7 @@ import time
 from datetime import date, datetime, timedelta
 
 from cherrypick.core import calendar as _cal
+from cherrypick.core import floortotals
 from cherrypick.core import paperloop as _paperloop
 from cherrypick.core.clock import minute_of_day, now_et, now_iso
 from cherrypick.core.clock import minutes_since as _minutes_since
@@ -114,6 +115,7 @@ def _close_fields(pos: dict, trade: dict, *, spot, when: datetime, source: str, 
         "slippage_stress": trade["slippage"]["stress"],
         "net_stress": trade["net"]["stress"],
         "net_mid": trade["net"]["mid"],
+        "floor_settled": 1 if floortotals.is_floor(trade) else None,
     }
 
 
