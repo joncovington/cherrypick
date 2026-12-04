@@ -192,9 +192,7 @@ type Outcome =
  *  New presses, so each starts afresh). */
 export type Mode = { kind: "saved"; name: string } | { kind: "copy"; from: string } | { kind: "new"; n: number };
 
-/** Whether a spec's own size switch is on as it stands, so turning it on would be no change. An unset
- *  switch counts as off even in a group that compounds: the group's setting is not known here, and a
- *  warning that is redundant costs less than one that is missing. */
+/** Whether a spec's own size switch is on as it stands, so turning it on would be no change. */
 function compoundsAsSaved(spec: Record<string, unknown>): boolean {
   return (spec["size"] as Record<string, unknown> | undefined)?.["compound"] === true;
 }
