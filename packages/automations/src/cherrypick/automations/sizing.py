@@ -16,10 +16,8 @@ A `size` rule is one of:
 
 **Compounding.** The allocation a percent size reads can move with results: the allocation plus the
 net P&L (verdict fill, the ledger's `net_pnl`) of the trades closed so far, floored at nothing. The
-rule's own `compound` decides: true is its own closed trades, false is a fixed allocation, and absent
-follows the group's `compound` switch (unless the size states its own `allocation`, which only its own
-`compound` moves), under which the allocation is the group's plus every member's closed trades, each
-member reading its share of that sum (`share`, 1 without `shares`). `max_dollars` still caps the
+rule's own `compound` decides: true is its own closed trades, false or absent is a fixed allocation.
+Compounding belongs to one automation: a group's allocation is fixed. `max_dollars` still caps the
 budget. `max_risk` and a count do not compound.
 
 with an optional `"progression": {"after": "loss"|"win", "step": n|"double", "floor": a, "ceiling": b}` on
@@ -49,7 +47,7 @@ SIZE_KEYS = {
 PROGRESSION_KEYS = frozenset({"after", "step", "floor", "ceiling"})
 #: The keys `config.apply_groups` sets on a member as its `budget`.
 BUDGET_KEYS = frozenset(
-    {"group", "allocation", "group_max_risk", "member_max_risk", "members", "share", "compound"}
+    {"group", "allocation", "group_max_risk", "member_max_risk", "members"}
 )
 
 
@@ -128,30 +126,19 @@ def risk_per_contract(loss_per_share: float) -> float:
     return loss_per_share * pricing.MULTIPLIER
 
 
-def compounding(rule: dict, budget: dict) -> str | None:
-    """How the allocation compounds: "arm" (the arm's own closed trades), "group" (every member's, by its
-    share) or None (fixed). The rule's own `compound` wins; absent, the group's."""
-    if "allocation_pct" not in rule:
-        return None
-    if "compound" in rule:
-        return "arm" if rule["compound"] else None
-    # The group's switch scales the group's allocation, so it does not reach a size with its own.
-    return "group" if budget.get("compound") and "allocation" not in rule else None
+def compounding(rule: dict) -> bool:
+    """Whether the allocation compounds: a percent size whose own `compound` is true. Absent is fixed."""
+    return "allocation_pct" in rule and rule.get("compound") is True
 
 
-def reads(name: str, rule: dict, budget: dict) -> list[str]:
-    """The arms whose closed results the arm's compounding allocation reads: none, itself, or its group."""
-    kind = compounding(rule, budget)
-    if kind == "group":
-        return list(budget.get("members", []))
-    return [name] if kind == "arm" else []
+def reads(name: str, rule: dict) -> list[str]:
+    """The arms whose closed results the arm's compounding allocation reads: none, or itself."""
+    return [name] if compounding(rule) else []
 
 
-def gain(name: str, rule: dict, budget: dict, by_arm: dict[str, list[float]]) -> float:
-    """The closed net the allocation has gained, whole-position dollars. A group's sum is the member's
-    `share` of it, the allocation having been scaled the same way."""
-    total = sum(sum(by_arm.get(n, [])) for n in reads(name, rule, budget))
-    return total * float(budget.get("share", 1.0)) if compounding(rule, budget) == "group" else total
+def gain(name: str, rule: dict, by_arm: dict[str, list[float]]) -> float:
+    """The closed net the allocation has gained, whole-position dollars: the arm's own."""
+    return sum(sum(by_arm.get(n, [])) for n in reads(name, rule))
 
 
 def base(rule: dict, loss_per_share: float, *, allocation: float | None = None, gained: float = 0.0) -> int:
@@ -240,14 +227,14 @@ def count(
     """The entry's contract count and how it was reached: {"base", "compounded"?, "progressed"?,
     "group"?}. 0 means no entry; `why` names the step that left none ("size" or "group_risk").
     `results_by_arm` is each arm's closed nets in close order: this arm's for a progression, its own or
-    its group's for compounding."""
+    for compounding."""
     rule = arm["size"]
     budget = arm.get("budget") or {}
     results_by_arm = results_by_arm or {}
-    gained = gain(arm["name"], rule, budget, results_by_arm)
+    gained = gain(arm["name"], rule, results_by_arm)
     n = base(rule, loss_per_share, allocation=budget.get("allocation"), gained=gained)
     how: dict = {"base": n}
-    if compounding(rule, budget):
+    if compounding(rule):
         how["compounded"] = round(gained, 2)
     if n < 1:
         how["why"] = "size"

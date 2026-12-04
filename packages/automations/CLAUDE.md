@@ -132,7 +132,7 @@ when one member has no bound. The groups view carries it, each member's `shape` 
 
 **Groups as a unit** (`groupread.py`, pure; `cli groups-read`). Each group's members' closed trades
 stacked (`analytics`' line with its running net), the net and drawdown as shares of the
-allocation each trade's session carried (`config.budget_at`, the configured figure: what a compounding group has gained is not added to it), added, never compounded, the most `capital` open at once against its `max_risk` and each member's against its
+allocation each trade's session carried (`config.budget_at`, the configured figure), added, never compounded, the most `capital` open at once against its `max_risk` and each member's against its
 share (a position counts from its entry session through its exit session, so the figure is an upper
 bound at a session's grain), the sessions missed with `group_risk` by which cap bound (the one with
 less room in the check's own reading), and `core.portfolio` over the members' net per session. The
@@ -157,17 +157,15 @@ in the arm's current run of closed trades, between a stated floor and ceiling. A
 `net_pnl` at the verdict fill. An `allocation_pct` size can **compound**: the allocation it reads is the
 allocation plus the net of the trades closed so far (floored at nothing, so a ruined allocation sizes no
 entry, `minimum` or not), `max_dollars` still capping the budget. Its own `compound` decides: true is its
-own closed trades, false a fixed allocation, and absent follows the group's `compound` (a size that
-states its own `allocation` is moved only by its own), under which every member's closed trades count
-and each member reads its share of the sum (`share`, the whole of it without `shares`). It is a budget
-key, so on a group that has run it changes by a dated `budget_changes` row like the allocation; it needs
-an allocation, and a count or a `max_risk` size never compounds. The Groups page does not edit it, and
-a save keeps the group's (`groupedit`). Two limits are stated, not hidden. It adds every trade closed
+own closed trades, false or absent a fixed allocation. **Compounding is per automation only**: a group
+has no `compound` (the config refuses one, and a dated `budget_changes` row), so a group's allocation
+is fixed and no member reads another's results. A count or a `max_risk` size never compounds. Two
+limits are stated, not hidden. It adds every trade closed
 so far, before the switch too, so the allocation is the capital the record began with, and turning it
 on mid-run (or raising the allocation to match) is a measurement change made at a boundary. And a
-backtest reads the closed trades of the arms in its own run: a group's `compound` there sums only the
-members run together, so a one-automation Builder run should compound on its own results. The decision's size check names what was gained (`compounded`), and the driver's book and the
-paper ledger give the engine each compounding arm's, and each compounding group member's, closed results
+backtest reads the closed trades of the arms in its own run, so a one-automation Builder run compounds
+on its own results. The decision's size check names what was gained (`compounded`), and the driver's book and the
+paper ledger give the engine each compounding arm's closed results
 (`driver.results_for`, `db.closed_results`). A group can set an `allocation` (what an `allocation_pct` size reads when
 it states none), a `max_risk` on its members' open risk at once, and `shares`, each member's percent of
 both. `config.apply_groups` puts each member's slice on it as `budget`; an arm never writes one. Risk is

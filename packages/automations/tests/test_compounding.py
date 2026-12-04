@@ -1,6 +1,6 @@
 """A percent-of-allocation size that compounds: the allocation plus the net of the trades closed so far,
-for one automation (its own `compound`) or for a whole group (the group's), through sizing, the engine,
-the group's budget and the driver's book."""
+for one automation (its own `compound`; a group never compounds), through sizing, the engine, the group's
+budget and the driver's book."""
 
 from __future__ import annotations
 
@@ -45,31 +45,27 @@ def test_the_allocation_grows_and_shrinks_by_what_has_closed():
 
 
 @pytest.mark.parametrize(
-    ("rule", "budget", "kind"),
+    ("rule", "kind"),
     [
-        ({"allocation_pct": 5}, {}, None),
-        ({"allocation_pct": 5}, {"compound": True}, "group"),
-        ({"allocation_pct": 5, "allocation": 9000}, {"compound": True}, None),  # its own allocation
-        ({"allocation_pct": 5, "compound": True}, {}, "arm"),
-        ({"allocation_pct": 5, "compound": True}, {"compound": True}, "arm"),  # its own results
-        ({"allocation_pct": 5, "compound": False}, {"compound": True}, None),  # opted out of the group
-        ({"contracts": 1}, {"compound": True}, None),  # only a percent size compounds
-        ({"max_risk": 500}, {"compound": True}, None),
+        ({"allocation_pct": 5}, False),  # absent is a fixed allocation
+        ({"allocation_pct": 5, "allocation": 9000}, False),
+        ({"allocation_pct": 5, "compound": True}, True),
+        ({"allocation_pct": 5, "compound": False}, False),
+        ({"contracts": 1}, False),  # only a percent size compounds
+        ({"max_risk": 500}, False),
     ],
 )
-def test_the_rules_own_compound_wins_and_absent_follows_the_group(rule, budget, kind):
-    assert sizing.compounding(rule, budget) == kind
+def test_only_the_rules_own_compound_switches_it_on(rule, kind):
+    assert sizing.compounding(rule) is kind
 
 
-def test_a_group_reads_every_members_closed_net_by_its_share():
-    budget = {"members": ["a", "b", "c"], "share": 0.25, "compound": True}
+def test_an_automation_reads_only_its_own_closed_net():
     by_arm = {"a": [100.0, -40.0], "b": [500.0], "outsider": [9999.0]}
-    group, own = {"allocation_pct": 5}, {"allocation_pct": 5, "compound": True}
+    own, absent = {"allocation_pct": 5, "compound": True}, {"allocation_pct": 5}
     fixed = {"allocation_pct": 5, "compound": False}
-    assert sizing.reads("a", group, budget) == ["a", "b", "c"]
-    assert sizing.gain("a", group, budget, by_arm) == pytest.approx(0.25 * 560.0)
-    assert sizing.reads("a", own, budget) == ["a"] and sizing.gain("a", own, budget, by_arm) == 60.0
-    assert sizing.reads("a", fixed, budget) == [] and sizing.gain("a", fixed, budget, by_arm) == 0.0
+    assert sizing.reads("a", own) == ["a"] and sizing.gain("a", own, by_arm) == 60.0
+    assert sizing.reads("a", absent) == [] and sizing.gain("a", absent, by_arm) == 0.0
+    assert sizing.reads("a", fixed) == [] and sizing.gain("a", fixed, by_arm) == 0.0
 
 
 @pytest.mark.parametrize("compound", ["yes", 1, None])
@@ -102,66 +98,42 @@ def test_the_engine_sizes_an_arm_on_its_own_results_when_it_compounds():
     assert engine.decide(fixed, snap).entry.quantity == 10  # without compound it never moves
 
 
-def test_a_group_that_compounds_sizes_every_member_on_the_groups_results():
+def test_a_member_of_a_group_does_not_compound_on_the_groups_results():
     per, alloc = ten_contracts()
-    loaded = groups({"allocation": alloc, "shares": {"iron-fly-1000": 50}, "compound": True})
+    loaded = groups({"allocation": alloc, "shares": {"iron-fly-1000": 50}})
     arm = {**loaded["iron-fly-1000"], "size": {"allocation_pct": 10}}
     snap = spx_snapshot()
     assert engine.decide(arm, snap).entry.quantity == 5  # half the allocation
-    # Every member's win is the group's: 20 contracts' risk made, this arm reads half of the sum, so
-    # 10% of half of (the allocation, 100 contracts' risk, plus 20) is six contracts.
-    snap.results = {"iron-condor-1345": [per * 10], "iron-fly-1000": [per * 10]}
-    assert engine.decide(arm, snap).entry.quantity == 6
-    snap.results = {"iron-condor-1345": [per * 40]}  # only another member's win still counts: 50 + 20
-    assert engine.decide(arm, snap).entry.quantity == 7
-    optout = {**arm, "size": {"allocation_pct": 10, "compound": False}}
-    assert engine.decide(optout, snap).entry.quantity == 5
+    snap.results = {"iron-condor-1345": [per * 40], "iron-fly-1000": [per * 10]}
+    assert engine.decide(arm, snap).entry.quantity == 5  # no member's win moves it
+    own = {**arm, "size": {"allocation_pct": 10, "compound": True}}
+    assert engine.decide(own, snap).entry.quantity > 5  # its own does
 
 
 # --- the group's budget -----------------------------------------------------------------------------
-def test_a_compounding_group_hands_its_members_the_share_and_the_switch():
-    loaded = groups({"allocation": 100000, "shares": {"iron-fly-1000": 25}, "compound": True})
-    assert loaded["iron-fly-1000"]["budget"]["share"] == 0.25
-    assert loaded["iron-fly-1000"]["budget"]["compound"] is True
-    assert loaded["iron-condor-1345"]["budget"]["share"] == 1.0  # no share: the whole group's figure
-    # A group that does not compound hands over what it always did.
-    plain = groups({"allocation": 100000, "compound": False})
-    assert (
-        "compound" not in plain["iron-fly-1000"]["budget"] and "share" not in plain["iron-fly-1000"]["budget"]
-    )
-
-
-@pytest.mark.parametrize(
-    ("spec", "match"),
-    [
-        ({"allocation": 1000, "compound": "yes"}, "compound: true or false"),
-        ({"max_risk": 1000, "compound": True}, "without an allocation"),
-        ({"compound": True}, "without an allocation"),
-    ],
-)
-def test_a_malformed_group_compound_is_refused(spec, match):
-    with pytest.raises(ValueError, match=match):
+@pytest.mark.parametrize("spec", [{"allocation": 1000, "compound": True}, {"allocation": 1000, "compound": False}])
+def test_a_group_compound_is_refused_and_says_where_it_belongs(spec):
+    with pytest.raises(ValueError, match="set on each automation's size, not on a group"):
         groups(spec)
 
 
-def test_a_compound_switch_is_dated_with_the_budget_it_belongs_to():
-    row = config_mod.groups(
-        {
-            "groups": {
-                "default": {
-                    "enabled": True,
-                    "allocation": 1000,
-                    "budget_changes": [{"from": "2026-12-01", "allocation": 1000, "compound": True}],
+def test_a_dated_budget_change_refuses_a_compound_switch():
+    with pytest.raises(ValueError, match="unknown key 'compound'"):
+        config_mod.groups(
+            {
+                "groups": {
+                    "default": {
+                        "enabled": True,
+                        "allocation": 1000,
+                        "budget_changes": [{"from": "2026-12-01", "allocation": 1000, "compound": True}],
+                    }
                 }
-            }
-        },
-    )["default"]
-    assert config_mod.budget_at(row, "2026-11-30") == {"allocation": 1000.0}
-    assert config_mod.budget_at(row, "2026-12-01") == {"allocation": 1000.0, "compound": True}
+            },
+        )
 
 
 # --- the driver's book ------------------------------------------------------------------------------
-def test_the_driver_builds_results_for_a_compounding_arm_and_a_compounding_groups_members():
+def test_the_driver_builds_results_only_for_an_arm_that_compounds_on_its_own():
     book = driver.Book(
         trades=[
             {"arm": "a", "net": {"verdict": 10.0}},
@@ -170,11 +142,10 @@ def test_the_driver_builds_results_for_a_compounding_arm_and_a_compounding_group
         ]
     )
     own = {"name": "a", "size": {"allocation_pct": 5, "compound": True}}
-    member = {"name": "b", "size": {"allocation_pct": 5}, "budget": {"compound": True, "members": ["b", "c"]}}
-    plain = {"name": "c", "size": {"allocation_pct": 5}}
+    member = {"name": "b", "size": {"allocation_pct": 5}, "budget": {"members": ["b", "c"]}}
     assert driver.results_for([own], book) == {"a": [10.0]}
-    assert driver.results_for([member], book) == {"b": [20.0], "c": [30.0]}  # the whole group's
-    assert driver.results_for([plain], book) == {}
+    assert driver.results_for([member], book) == {}  # a group's members do not read each other's
+    assert driver.results_for([own, member], book) == {"a": [10.0]}
 
 
 # --- paper and the backtest size alike --------------------------------------------------------------
@@ -226,24 +197,3 @@ def test_the_driver_compounds_on_its_books_closed_trades_as_paper_does(tmp_path)
 
     won = {"arm": "iron-fly-1000", "net": {"verdict": 5000.0, "stress": 4900.0, "mid": 5100.0}}
     assert run([won]) > run([])
-
-
-# --- the Groups page ----------------------------------------------------------------------------------
-def test_saving_the_groups_page_keeps_a_groups_compound():
-    from datetime import date
-
-    from cherrypick.automations import groupedit
-
-    today = date(2026, 11, 21)
-    page = {"groups": {"default": {"enabled": True, "start": "2026-11-16", "allocation": 10000}}}
-    for ran in (True, False):  # a group that has run changes by a dated row; one that has not, by rewrite
-        start = "2026-11-16" if ran else "2099-01-05"
-        cfg = {
-            "groups": {"default": {"enabled": True, "start": start, "allocation": 10000, "compound": True}}
-        }
-        r = groupedit.check(
-            cfg, {"groups": {"default": {**page["groups"]["default"], "start": start}}}, today
-        )
-        assert r["problems"] == []
-        assert r["block"]["default"]["compound"] is True
-        assert "budget_changes" not in r["block"]["default"], r["notes"]

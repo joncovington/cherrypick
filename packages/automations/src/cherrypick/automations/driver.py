@@ -73,14 +73,14 @@ def recent_entries(days: list[str], session: str) -> list[str]:
 
 def results_for(arms: list[dict], book: Book) -> dict[str, list[float]]:
     """Closed results for the arms that read them: a size with a `progression` (`sizing.progressed`) or a
-    compounding allocation (`sizing.compounding`, which for a group reads every member's). No other rule
+    compounding allocation (`sizing.compounding`, the arm's own). No other rule
     reads them, so no other arm's are built."""
     names: set[str] = set()
     for a in arms:
         size = a.get("size") or {}
         if size.get("progression"):
             names.add(a["name"])
-        names.update(sizing.reads(a["name"], size, a.get("budget") or {}))
+        names.update(sizing.reads(a["name"], size))
     if not names:
         return {}
     return {k: v for k, v in book.results().items() if k in names}
