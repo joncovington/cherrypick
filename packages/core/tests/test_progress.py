@@ -166,6 +166,39 @@ def test_the_eta_comes_from_the_overall_fraction(tmp_path, monkeypatch):
     assert view["eta_s"] == 1800 and "~00:30 remaining" in view["line"]
 
 
+def test_the_eta_does_not_count_a_phase_the_job_has_closed(tmp_path, monkeypatch):
+    """The time before the first counted phase opened is no part of the pace of what is left: a long
+    load the job has closed does not inflate the estimate for the sessions after it."""
+    monkeypatch.setattr(progress, "_pid_alive", lambda pid: True)
+    clock = Clock(1000.0)
+    path = tmp_path / "q12.json"
+    rep = progress.Reporter("run", path=path, clock=clock, throttle_s=0)
+    rep.phase("load", total=3, unit="steps")
+    clock.t = 4800.0  # an hour on the load
+    rep.close_phase("load")
+    rep.phase("sessions", total=100, unit="days")
+    clock.t = 4900.0
+    rep.advance("sessions", 10)  # 10 s each
+    view = progress.read_job("q12", tmp_path, now=clock.t)
+    assert view["rate"] == {"phase": "sessions", "seconds_each": 10.0}
+    assert view["eta_s"] == 900, "90 sessions left at 10 s each, not the job's hour over 10%"
+
+
+def test_the_eta_does_not_count_an_open_phase_that_counts_nothing(tmp_path, monkeypatch):
+    """The share leaves a phase with no total out, so the time it has been open is no pace either."""
+    monkeypatch.setattr(progress, "_pid_alive", lambda pid: True)
+    clock = Clock(1000.0)
+    path = tmp_path / "q13.json"
+    rep = progress.Reporter("run", path=path, clock=clock, throttle_s=0)
+    rep.at("load", "history")  # opens `load` with no total, and it stays open
+    clock.t = 4800.0
+    rep.phase("sessions", total=100, unit="days")
+    clock.t = 4900.0
+    rep.advance("sessions", 10)
+    view = progress.read_job("q13", tmp_path, now=clock.t)
+    assert view["eta_s"] == 900, "90 sessions left at 10 s each, not the hour `load` has been open"
+
+
 def test_a_job_counted_in_steps_estimates_only_the_step_under_way(tmp_path, monkeypatch):
     """2026-11-18: the full set's SPX fetch, 1296 of 1511 sessions in five hours, then a VIX pass,
     read 43% and six hours left: the overall share counted the light VIX step the same as the
