@@ -77,3 +77,10 @@ def test_a_ledger_without_snapshots_says_so(tmp_path):
     conn.execute("DROP TABLE ladder_snapshots")
     x = excursions.excursion(conn, "ladder_lot", "L")
     assert x == {"recorded": False, "reason": "this ledger keeps no snapshots"}
+
+
+def test_a_lot_whose_every_tick_was_refused_is_not_priced(tmp_path):
+    # Held through a quote outage: its path is the entry and the sale alone, never a 0 MAE.
+    conn = _ladder(tmp_path)
+    conn.execute("UPDATE ladder_snapshots SET status = 'no_fresh_quote'")
+    assert excursions.price_one(conn, "ladder_lot", "L", load=None) == excursions.NO_USABLE_MARK
