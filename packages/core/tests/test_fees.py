@@ -186,19 +186,23 @@ def test_a_zero_or_negative_fill_is_free_rather_than_an_error():
     assert fees.stock_trade_fee(100, 774.50, side="hold") == 0.0
 
 
-def test_an_assignment_round_trip_charges_the_event_once_and_the_sell_once():
-    """The $5 is the same per-EVENT charge cash settlement pays. Which share fill is the sell
-    depends on the direction: a delivered long sells at disposal, a delivered short sold at
-    assignment and buys back."""
+def test_an_assignment_round_trip_charges_the_event_once_and_each_share_fill_it_pays():
+    """The $5 is the same per-EVENT charge cash settlement pays. A delivered long sells at disposal;
+    a delivered short sold at assignment and buys back, and that buy-back is an ordinary stock buy
+    that carries the clearing fee."""
     long_side = fees.assignment_round_trip_fee(100, 770.0, 774.5, direction="long")
     short_side = fees.assignment_round_trip_fee(100, 770.0, 774.5, direction="short")
     assert long_side == round(
         fees.ASSIGNMENT_FEE_PER_SETTLEMENT + fees.stock_trade_fee(100, 774.5, side="sell", ndigits=4), 2
     )
-    assert short_side == round(
-        fees.ASSIGNMENT_FEE_PER_SETTLEMENT + fees.stock_trade_fee(100, 770.0, side="sell", ndigits=4), 2
+    sell = fees.stock_trade_fee(100, 770.0, side="sell", ndigits=4)
+    buy_back = fees.stock_trade_fee(100, 774.5, side="buy", ndigits=4)
+    assert buy_back == round(100 * fees.CLEARING_FEE_PER_SHARE, 4)  # the clearing fee, nothing else
+    assert short_side == round(fees.ASSIGNMENT_FEE_PER_SETTLEMENT + sell + buy_back, 2)
+    # unrounded, the buy-back is the whole difference a short pays over its sell alone
+    assert fees.assignment_round_trip_fee(100, 770.0, 774.5, direction="short", ndigits=4) == round(
+        fees.ASSIGNMENT_FEE_PER_SETTLEMENT + sell + buy_back, 4
     )
-    assert long_side > short_side  # the long sold into a higher price, so a larger SEC fee
 
 
 def test_an_etf_pays_no_index_exchange_fee():
