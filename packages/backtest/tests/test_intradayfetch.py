@@ -106,7 +106,7 @@ def test_progress_counts_the_whole_and_each_symbol_from_where_a_resume_starts(tm
     assert phase["skipped"] == 1  # the first run's request: done, but no part of the rate
 
 
-def test_the_progress_file_is_the_queues_and_ends_failed_on_a_fatal_refusal_and_a_stop(tmp_path):
+def test_the_progress_file_is_the_queues_and_ends_failed_on_a_fatal_refusal(tmp_path):
     import json
 
     from cherrypick.core import progress

@@ -1,73 +1,48 @@
-"""The progress every keyed vendor fetch shares: one phase over the whole request list, split by
-symbol, the requests already held counted as skipped, one count per request once it is handled, a
-note when the run stopped, and a file that ends `failed` when the run aborted or raised.
+"""The progress every vendor fetch shares: one phase over the whole list of things to fetch, split by
+symbol, the ones already held counted as skipped, one count per unit once it is handled, a note when
+the run stopped, and a file that ends `failed` when the run aborted or raised.
 
-    with fetchprogress.track(JOB, "requests", "windows", requests, done) as progress:
-        ...                            # per request, once handled:
-        progress.advance(key)
-        ...
-        progress.end(stopped=report["stopped"], aborted=bool(report.get("aborted")))
+    with fetchprogress.track(JOB, "requests", "windows", symbols, held, report) as progress:
+        ...                                   # per unit, once handled:
+        progress.advance(symbol, "AAPL 2026-11-02")
 
-A fetch keeps its own submit, handle, write and report; what it cannot do with this is forget the
-split, the resume count, the per-request count or the finish. `progress` is telemetry: what the fetch
-computes never depends on it."""
+`symbols` holds one symbol per unit (the whole list, held ones included) and `held` the symbols of the
+units already done. `report` is the fetch's own report dict, read when the block ends: `stopped` leaves
+a note, `aborted` ends the file `failed`. A fetch keeps its own submit, handle, write and report; what
+it cannot do with this is forget the split, the resume count, the per-unit count or the finish.
+`progress` is telemetry: what the fetch computes never depends on it."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from contextlib import contextmanager
-from typing import Any
 
 from cherrypick.core import progress as core_progress
 
 STOPPED = "stopped: resumes from here on the next run"
 
 
-def _symbol(key: tuple) -> str:
-    return key[0]
-
-
-def _current(key: tuple) -> str:
-    return f"{key[0]} {key[1]}"
-
-
 class FetchProgress:
-    def __init__(self, rep: core_progress.Reporter, phase: str, symbol_of, current_of) -> None:
-        self.rep, self.phase, self.symbol_of, self.current_of = rep, phase, symbol_of, current_of
-        self.failed = False
+    def __init__(self, rep: core_progress.Reporter, phase: str) -> None:
+        self.rep, self.phase = rep, phase
 
-    def advance(self, key: Any) -> None:
-        """Count one request handled, whatever the vendor answered."""
-        self.rep.advance(self.phase, current=self.current_of(key), key=self.symbol_of(key))
+    def advance(self, symbol: str, current: str) -> None:
+        """Count one unit handled, whatever the vendor answered."""
+        self.rep.advance(self.phase, current=current, key=symbol)
 
-    def end(self, *, stopped: bool = False, aborted: bool = False) -> None:
-        """How the run ended: a stop leaves a note, an abort ends the file `failed`."""
-        if stopped:
-            self.rep.note(STOPPED)
-        self.failed = aborted
+    def note(self, text: str) -> None:
+        self.rep.note(text)
 
 
 @contextmanager
-def track(
-    job: str,
-    phase: str,
-    unit: str,
-    requests: Iterable[Any],
-    done: Iterable[Any] = (),
-    *,
-    symbol_of: Callable[[Any], str] = _symbol,
-    current_of: Callable[[Any], str] = _current,
-):
-    """Open `job`'s file with `phase` over `requests` (`done` of them already held, counted as
-    skipped), yield the counter, and finish the file: `failed` on an abort or an exception, else
-    `done`. A request key is a tuple whose first item is the symbol, unless `symbol_of` says
-    otherwise."""
-    rep = core_progress.Reporter(job)
-    rep.split(phase, (symbol_of(k) for k in requests), unit=unit, done=(symbol_of(k) for k in done))
-    progress = FetchProgress(rep, phase, symbol_of, current_of)
-    try:
-        yield progress
-    except BaseException:
-        rep.finish("failed")
-        raise
-    rep.finish("failed" if progress.failed else "done")
+def track(job: str, phase: str, unit: str, symbols: Iterable[str], held: Iterable[str], report: dict):
+    """Open `job`'s file with `phase` over `symbols`, those of `held` already done (skipped), yield the
+    counter, and on the way out note a `stopped` report and finish the file: `failed` on an `aborted`
+    report or an exception, else `done`."""
+    with core_progress.Reporter(job) as rep:
+        rep.split(phase, symbols, unit=unit, done=held)
+        yield FetchProgress(rep, phase)
+        if report.get("stopped"):
+            rep.note(STOPPED)
+        if report.get("aborted"):
+            rep.finish("failed")  # a state the file already holds stands when the block exits

@@ -240,7 +240,12 @@ def fetch_windows(
         }
         started = time.monotonic()
         with fetchprogress.track(
-            JOB, "requests", "windows", requests, (k for k in requests if k in done)
+            JOB,
+            "requests",
+            "windows",
+            (k[0] for k in requests),
+            (k[0] for k in requests if k in done),
+            report,
         ) as progress:
 
             def submit(ex, key):
@@ -279,14 +284,13 @@ def fetch_windows(
                     n = write_window(conn, key, rows)
                     report["complete" if n else "empty"] += 1
                     report["rows"] += n
-                progress.advance(key)
+                progress.advance(key[0], f"{key[0]} {key[1]}")
                 return OK
 
             report["stopped"] = run_pool(
                 todo, submit, handle, workers=workers, stop=stop, after_batch=after_batch
             )
             report["seconds"] = round(time.monotonic() - started, 1)
-            progress.end(stopped=report["stopped"], aborted=bool(report.get("aborted")))
             return report
     finally:
         conn.close()
