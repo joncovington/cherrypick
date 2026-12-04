@@ -5,7 +5,7 @@ bar dated on it is already post-split. Every bar BEFORE the ex-date is restated 
 basis: prices times `for / to`, volumes times `to / for`. A forward split (`to` > `for`) lowers the old
 prices; a reverse split (`to` < `for`) raises them. The newest bars are never touched, so the series
 ends on the prices the market quotes today. Dividends are not adjusted here (`cherrypick.technicals`
-adjusts those); this is the split half only.
+adjusts those, and is the reference this layer is tested against); this is the split half only.
 
 **The calendar** is `splits.csv` beside this file: public facts only (ticker, ex-date, ratio) for the
 symbols the share studies read, ex-dates from 2010-01-01. A ticker the calendar does not hold has no
@@ -91,12 +91,13 @@ def split_factors(dates: Sequence[str], splits: Sequence[Split]) -> list[float]:
         return []
     # Newest to oldest, one running product: a split dated after the last bar is not in the path.
     pending = sorted((s for s in splits if s.ex_date <= dates[-1]), key=lambda s: s.ex_date, reverse=True)
+    k = 0
     factors = [1.0] * len(dates)
     running = 1.0
     for i in range(len(dates) - 1, -1, -1):
-        while pending and pending[0].ex_date > dates[i]:
-            s = pending.pop(0)
-            running *= s.for_ / s.to
+        while k < len(pending) and pending[k].ex_date > dates[i]:
+            running *= pending[k].for_ / pending[k].to
+            k += 1
         factors[i] = running
     return factors
 
