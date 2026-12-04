@@ -337,6 +337,9 @@ def summarise(book) -> dict:
     for name, why in sorted(book.why.items()):
         trades = [t for t in book.trades if t["arm"] == name]
         nets = [t["net"]["verdict"] for t in trades]
+        priced = [
+            t["net"]["verdict"] for t in trades if not t.get("floor_settled")
+        ]  # see `engine.settle_position`
         out[name] = {
             "sessions": sum(why.values()),
             "trades": len(trades),
@@ -344,6 +347,10 @@ def summarise(book) -> dict:
             "mean_net": round(sum(nets) / len(nets), 2) if nets else None,
             "reasons": dict(why),
         }
+        if len(priced) < len(nets):
+            out[name]["floor_settled"] = len(nets) - len(priced)
+            out[name]["net_priced"] = round(sum(priced), 2)
+            out[name]["mean_net_priced"] = round(sum(priced) / len(priced), 2) if priced else None
     return out
 
 

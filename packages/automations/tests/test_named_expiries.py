@@ -206,6 +206,18 @@ def test_unclosed_it_settles_at_near_with_the_far_leg_at_intrinsic_and_no_far_fe
     assert t["settlement"] == 5.0  # the near leg only
 
 
+def test_a_floor_settlement_is_marked_floor_settled_and_a_plain_one_is_not():
+    a, pos = held()
+    assert engine.settle_position(pos, 5900.0)["floor_settled"] is True
+    one = cal(far_expiry=None, exit={})
+    one.pop("far_expiry")
+    one["legs"][1].pop("expiry")
+    one["legs"][1]["strike"] = {"rule": "from_leg", "leg": "L1", "points": -10, "match": "nearest"}
+    a = loaded(one)
+    plain = engine.Position(engine.decide(a, snap()).entry, a)
+    assert "floor_settled" not in engine.settle_position(plain, 5900.0)
+
+
 def test_a_held_positions_rows_sit_on_their_own_expiries():
     pos = {"expiration": NEAR}
     legs = [{"expiration": None}, {"expiration": FAR}]
