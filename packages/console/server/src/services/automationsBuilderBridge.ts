@@ -1,4 +1,4 @@
-import type { BuilderAutomation, BuilderBlockState, BuilderResult } from "@console/shared";
+import type { BuilderAutomation, BuilderBlockState, BuilderResult, BuilderWindow } from "@console/shared";
 import { AsyncMemo } from "./asyncMemo.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
 
@@ -34,6 +34,22 @@ function str(v: unknown): string | null {
   return typeof v === "string" && v !== "" ? v : null;
 }
 
+function num(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
+/** The windows a run may take, each checked; one without a key, dates or store is left out. */
+function shapeWindows(v: unknown): BuilderWindow[] {
+  const rows = Array.isArray(v) ? (v as unknown[]) : [];
+  return rows.flatMap((raw) => {
+    const w = obj(raw);
+    const [key, start, end, source] = [str(w["key"]), str(w["start"]), str(w["end"]), str(w["source"])];
+    if (key === null || start === null || end === null || source === null) return [];
+    // Fail closed: a window not plainly our own is read as licensed.
+    return [{ key, start, end, source, licensed: w["licensed"] !== false, density: num(w["density"]), thin: w["thin"] === true, holds: String(w["holds"] ?? "") }];
+  });
+}
+
 /** The CLI's rows, each field checked; a block with an unknown label reads as not backtested. */
 export function shapeBuilder(json: Record<string, unknown> | null): BuilderAutomation[] {
   const rows = Array.isArray(json?.["automations"]) ? (json!["automations"] as unknown[]) : [];
@@ -65,6 +81,7 @@ export function shapeBuilder(json: Record<string, unknown> | null): BuilderAutom
             needs: (Array.isArray(sug["needs"]) ? (sug["needs"] as unknown[]) : []).map((n) => {
               const y = obj(n);
               const near = y["nearest"] ? obj(y["nearest"]) : null;
+              const monthly = y["monthly"] ? obj(y["monthly"]) : null;
               return {
                 field: String(y["field"] ?? ""),
                 ...(str(y["expiry"]) ? { expiry: String(y["expiry"]) } : {}),
@@ -76,12 +93,16 @@ export function shapeBuilder(json: Record<string, unknown> | null): BuilderAutom
                 ...(near
                   ? { nearest: { source: String(near["source"] ?? ""), first: str(near["first"]), last: str(near["last"]), why: str(near["why"]) } }
                   : {}),
+                ...(str(y["through"]) ? { through: String(y["through"]) } : {}),
+                ...(str(y["why"]) ? { why: String(y["why"]) } : {}),
+                ...(monthly ? { monthly: { source: String(monthly["source"] ?? ""), first: str(monthly["first"]), through: str(monthly["through"]) } } : {}),
               };
             }),
             possible: sug["possible"] === true,
             licensed: sug["licensed"] !== false,
             // Fail closed: an addition is offered only for an underlying plainly outside the set.
             full_set: sug["full_set"] !== false,
+            windows: shapeWindows(sug["windows"]),
           }
         : null,
     };

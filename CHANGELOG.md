@@ -56,6 +56,11 @@ beyond the latest release.
 
 ### Fixes
 
+- **The Builder's Explore run offers the windows our stores hold.** The page had a window picker,
+  and said why a need was not covered and when monthlies would cover it, but the console never passed
+  those through from the automations package, so the picker stayed empty and the reasons blank. It now
+  shows them, so an automation whose default year no store covers can still run over a window one does.
+
 - **A delivered short's buy-back pays the stock clearing fee.** Shares delivered against a short call
   are sold at assignment and bought back at disposal, and the buy-back is an ordinary stock buy that
   carries the clearing fee ($0.0008 a share, $0.08 a contract). The assignment fee charged the sale
