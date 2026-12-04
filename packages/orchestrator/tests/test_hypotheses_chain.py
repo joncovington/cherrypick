@@ -38,6 +38,16 @@ def test_legacy_and_retired_rows_may_leave_the_chain_out():
     assert hy.check({"hypotheses": [{**bare, "id": hy.CHAIN_FROM - 1, "study": "item17"}]}) == []
 
 
+def test_a_paper_arm_read_forward_names_no_script_but_still_its_tests():
+    forward = {**NEW, "forward": {}, "scripts": []}
+    assert not any("scripts" in p for p in hy.check({"hypotheses": [forward]}))
+    assert any("tests must be a list" in p for p in hy.check({"hypotheses": [{**forward, "tests": []}]}))
+    assert any(
+        "names its scripts" in p
+        for p in hy.check({"hypotheses": [{k: v for k, v in forward.items() if k != "scripts"}]})
+    )
+
+
 def test_two_rows_never_own_one_result_file():
     a = {**NEW, "status": "failed", "results": [RESULT]}
     b = {**NEW, "id": 19, "study": "item19", "status": "failed", "results": [RESULT]}
