@@ -16,6 +16,7 @@ const OK: ExcursionsResult = {
     maeDistribution: { median: -12.5, n: 2 },
     mfeDistribution: { median: 25.0, n: 2 },
     notPriced: {},
+    notPricedByTag: {},
   },
 };
 
@@ -39,6 +40,19 @@ describe("ExcursionsCard", () => {
     const data = { ...OK.data!, notPriced: { "no usable mark between entry and close": 12, "no position 'x'": 1 } };
     const html = text(<ExcursionsCard excursions={{ ...OK, data }} />);
     expect(html).toContain("not priced, so left out: 12 — no usable mark between entry and close; 1 — no position &#x27;x&#x27;");
+  });
+
+  it("on an arm's page counts that arm's positions left out, not the module's", () => {
+    const data = { ...OK.data!, notPriced: { "no position 'x'": 76 }, notPricedByTag: { control: { "no position 'x'": 20 } } };
+    expect(text(<ExcursionsCard excursions={{ ...OK, data }} arm="control" />)).toContain("not priced, so left out: 20 — no position");
+    expect(text(<ExcursionsCard excursions={{ ...OK, data }} arm="noflip" />)).not.toContain("not priced");
+  });
+
+  it("does not break on a reading from a server that sends no per-arm counts", () => {
+    const { notPricedByTag: _n, ...old } = { ...OK.data!, notPriced: { "no position 'x'": 3 } };
+    const html = text(<ExcursionsCard excursions={{ ...OK, data: old as typeof OK.data }} arm="control" />);
+    expect(html).toContain("control · VXX");
+    expect(html).not.toContain("not priced");
   });
 
   it("on an arm's page draws that arm's positions over the others, which are one faint layer", () => {
@@ -69,7 +83,7 @@ describe("ExcursionsCard", () => {
     const empty: ExcursionsResult = {
       ok: true,
       error: null,
-      data: { positions: [], maeDistribution: { median: null, n: 0 }, mfeDistribution: { median: null, n: 0 }, notPriced: {} },
+      data: { positions: [], maeDistribution: { median: null, n: 0 }, mfeDistribution: { median: null, n: 0 }, notPriced: {}, notPricedByTag: {} },
     };
     const html = text(<ExcursionsCard excursions={empty} />);
     expect(html).toContain("no closed position has a usable mark path");

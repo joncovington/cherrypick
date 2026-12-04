@@ -24,6 +24,10 @@ function num(reading: Record<string, unknown>, key: string): number | null {
  *  as the PSR tile's second line: picking the best of several and reading its Sharpe at face value is
  *  the selection-bias case, so the count sits beside the probability. Null for a reading from before
  *  the field. */
+function sessionsWord(n: number): string {
+  return `${String(n)} ${n === 1 ? "session" : "sessions"}`;
+}
+
 export function trialsNote(reading: Record<string, unknown>): string[] | undefined {
   const t = reading["trials"];
   if (t === null || typeof t !== "object") return undefined;
@@ -36,6 +40,9 @@ export function trialsNote(reading: Record<string, unknown>): string[] | undefin
   const trials = typeof scored === "number" ? scored : arms;
   const short = arms - trials;
   const over = `over ${String(sessions)} sessions${short > 0 ? `, ${String(short)} more too short to count` : ""}`;
+  // No arm has a Sharpe yet: none was picked by one, so none is "the only arm with a Sharpe".
+  if (trials === 0)
+    return [arms <= 1 ? `no Sharpe yet, over ${sessionsWord(sessions)}` : `none of the ${String(arms)} arms has a Sharpe yet, over ${sessionsWord(sessions)} across them`];
   if (trials <= 1) return [`${arms <= 1 ? "the only arm read" : "the only arm with a Sharpe"}, ${over}`];
   return [`picked from ${String(trials)} arms ${over}`, `deflated for them ${dsr === null ? "—" : fmtPct(pctFraction(dsr), 1)}`];
 }
@@ -126,7 +133,7 @@ export function MetricTiles({ reading, peakRisk }: { reading: Record<string, unk
       <Tile label="expectancy" value={fmtMoney(expectancy)} tone={tone(expectancy)} afterFees n={sample} />
       <Tile
         label="profit factor"
-        value={fmtNum(profitFactor)}
+        value={profitFactor === null && avgLoss === null && avgWin !== null ? "no losses" : fmtNum(profitFactor)}
         n={sample}
         note={avgWin !== null || avgLoss !== null ? [`avg win ${fmtMoney(avgWin)}`, `avg loss ${fmtMoney(avgLoss)}`] : undefined}
         title="gross wins over gross losses; under it, the average winning and losing trade after fees"
@@ -163,9 +170,9 @@ export function MetricTiles({ reading, peakRisk }: { reading: Record<string, unk
         value={fmtMoney(worst?.net ?? null)}
         tone={tone(worst?.net ?? null)}
         n={sessions}
-        nUnit="sessions"
+        nUnit="sessions with a close"
         afterFees
-        title={worst !== null ? `the single worst day's net, ${worst.session}` : undefined}
+        title={`the single worst day's net${worst !== null ? `, ${worst.session}` : ""}, over the sessions in which a trade closed: a session that closed nothing is not counted`}
       />
       <Tile
         label="sharpe / trade"
@@ -180,7 +187,7 @@ export function MetricTiles({ reading, peakRisk }: { reading: Record<string, unk
         tone={tone(sessionSharpe)}
         n={sessions}
         nUnit="sessions"
-        title="mean over stdev of per-session net, not annualised (×√252 for a daily book, ×√52 for a weekly one). Refused below the suite's minimum effective sample of sessions"
+        title="mean over stdev of per-session net, over the sessions in which a trade closed, not annualised (×√252 for a daily book, ×√52 for a weekly one). Refused below the suite's minimum effective sample of sessions"
       />
       <Tile
         label="P(sharpe > 0)"

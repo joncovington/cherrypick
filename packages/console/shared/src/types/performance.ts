@@ -196,6 +196,8 @@ export interface ExcursionsData {
   mfeDistribution: ExcursionsDistribution;
   /** Positions core could not price, counted under its reason: never shown as a 0. */
   notPriced: Record<string, number>;
+  /** The same counts by arm, so an arm's page states its own and not the module's. */
+  notPricedByTag: Record<string, Record<string, number>>;
 }
 
 export interface ExcursionsResult {

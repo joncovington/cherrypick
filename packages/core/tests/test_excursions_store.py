@@ -137,6 +137,7 @@ def test_a_session_before_the_quote_history_is_kept_not_tried_again(tmp_path, mo
 #: `store.PRICER_VERSION` (the store then prices every position again) and add the new digest under it.
 PRICER_DIGEST = {
     2: "06390ecd2ca3dc6dbe61639c0a0363584435e7303decd6b446d458a8163a35bf",
+    3: "f4828432063b30959ac9aec5b7c2209238a1975e574371c4149cf1491271a04c",
 }
 
 

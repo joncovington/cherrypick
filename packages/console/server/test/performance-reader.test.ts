@@ -298,6 +298,7 @@ describe("readModulePerformance", () => {
         maeDistribution: { median: -20.0, n: 1 },
         mfeDistribution: { median: 40.0, n: 1 },
         notPriced: {},
+    notPricedByTag: {},
       },
     }));
     setMetricsCaller(() => ({ ok: false, metrics: null, error: "unavailable" }));

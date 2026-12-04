@@ -14,6 +14,32 @@ const PAL = canvasPalette();
  * high to a new one. Every figure is core's (`core.analysis.underwater`); the page only draws them.
  */
 export function UnderwaterCard({ u }: { u: Underwater }) {
+  const loss = (v: number) => (v === 0 ? "dim" : "neg");
+  // Never below its high: a chart of a flat zero drew a red band that read as a loss.
+  const fell = u.series.some(([, depth]) => depth < 0);
+  return (
+    <div className="uw">
+      <p className="uw-head">drawdown · below the highest net so far, by session</p>
+      <TileGrid count={4}>
+        <Tile label="current drawdown" value={fmtMoney(u.current)} tone={loss(u.current)} afterFees />
+        <Tile label="max drawdown (session)" value={fmtMoney(u.max)} tone={loss(u.max)} n={u.series.length} nUnit="sessions" />
+        <Tile label="typical drawdown" value={fmtMoney(u.typical)} tone={loss(u.typical)} title="the median depth of every fall below a high, the open one included" n={u.episodes} nUnit={u.episodes === 1 ? "fall" : "falls"} />
+        <Tile
+          label="days to a new high"
+          value={u.recovery_days === null ? "—" : String(Math.round(u.recovery_days))}
+          tone="dim"
+          title="mean calendar days from a high to the session that regained it, over the falls that recovered; one still open is left out"
+          n={u.closed}
+          nUnit="recovered"
+        />
+      </TileGrid>
+      {fell ? <UnderwaterChart u={u} /> : <p className="muted uw-none">Never below its high at a session's close in this window.</p>}
+    </div>
+  );
+}
+
+/** The fall below the high after each session, filled from the line up to zero. */
+function UnderwaterChart({ u }: { u: Underwater }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const areaRef = useRef<ISeriesApi<"Area"> | null>(null);
@@ -54,24 +80,5 @@ export function UnderwaterCard({ u }: { u: Underwater }) {
     if (fresh) chartRef.current?.timeScale().fitContent();
   }, [u]);
 
-  const loss = (v: number) => (v === 0 ? "dim" : "neg");
-  return (
-    <div className="uw">
-      <p className="uw-head">drawdown · below the highest net so far, by session</p>
-      <TileGrid count={4}>
-        <Tile label="current drawdown" value={fmtMoney(u.current)} tone={loss(u.current)} afterFees />
-        <Tile label="max drawdown (session)" value={fmtMoney(u.max)} tone={loss(u.max)} n={u.series.length} nUnit="sessions" />
-        <Tile label="typical drawdown" value={fmtMoney(u.typical)} tone={loss(u.typical)} title="the median depth of every fall below a high, the open one included" n={u.episodes} nUnit={u.episodes === 1 ? "fall" : "falls"} />
-        <Tile
-          label="days to a new high"
-          value={u.recovery_days === null ? "—" : String(Math.round(u.recovery_days))}
-          tone="dim"
-          title="mean calendar days from a high to the session that regained it, over the falls that recovered; one still open is left out"
-          n={u.closed}
-          nUnit="recovered"
-        />
-      </TileGrid>
-      <div ref={hostRef} style={{ height: "9rem" }} />
-    </div>
-  );
+  return <div ref={hostRef} style={{ height: "9rem" }} />;
 }

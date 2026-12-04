@@ -57,15 +57,15 @@ export interface PnlTrade {
  * One position's excursion (`python -m cherrypick.core.excursions read`): its mark path from entry
  * to exit and the best and worst point on it, in the `basis` its module records:
  * `gross_at_mid` (built from legs; `reconciles` says whether the endpoint equals the recorded
- * gross), `gross_as_recorded` (earnings) or `net_of_fees_as_recorded` (flies live, marks before
- * settlement). `recorded: false` carries the reason a module keeps no path; never a guess.
+ * gross), `gross_as_recorded` (earnings), `net_of_fees_as_recorded` (flies live, marks before
+ * settlement) or `gross_at_bid` (ladder: the lot's shares at the fund's bid on each snapshot tick). `recorded: false` carries the reason a module keeps no path; never a guess.
  */
 export interface PnlExcursion {
   ok: boolean;
   error?: string | null;
   recorded?: boolean;
   reason?: string;
-  basis?: "gross_at_mid" | "gross_as_recorded" | "net_of_fees_as_recorded" | "gross_at_mid_from_quote_history";
+  basis?: "gross_at_mid" | "gross_as_recorded" | "net_of_fees_as_recorded" | "gross_at_mid_from_quote_history" | "gross_at_bid";
   ticks?: number;
   refused_ticks?: number;
   best?: { pnl: number; at: string } | null;

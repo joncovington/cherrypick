@@ -29,6 +29,15 @@ function distribution(raw: unknown): ExcursionsDistribution {
   return { median, n };
 }
 
+/** `{reason: n}`, keeping only the numeric counts. */
+function counts(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (typeof raw === "object" && raw !== null) {
+    for (const [reason, n] of Object.entries(raw as Record<string, unknown>)) if (typeof n === "number") out[reason] = n;
+  }
+  return out;
+}
+
 /** `core.excursions list`'s JSON as the page reads it. Exported for its tests. */
 export function normalize(json: Record<string, unknown>): ExcursionsData {
   const rows = Array.isArray(json["positions"]) ? (json["positions"] as Record<string, unknown>[]) : [];
@@ -43,16 +52,17 @@ export function normalize(json: Record<string, unknown>): ExcursionsData {
       n: typeof r["n"] === "number" ? r["n"] : 0,
       basis: typeof r["basis"] === "string" ? r["basis"] : "",
     }));
-  const raw = json["not_priced"];
-  const notPriced: Record<string, number> = {};
-  if (typeof raw === "object" && raw !== null) {
-    for (const [reason, n] of Object.entries(raw as Record<string, unknown>)) if (typeof n === "number") notPriced[reason] = n;
+  const notPricedByTag: Record<string, Record<string, number>> = {};
+  const byTag = json["not_priced_by_tag"];
+  if (typeof byTag === "object" && byTag !== null) {
+    for (const [tag, raw] of Object.entries(byTag as Record<string, unknown>)) notPricedByTag[tag] = counts(raw);
   }
   return {
     positions,
     maeDistribution: distribution(json["mae_distribution"]),
     mfeDistribution: distribution(json["mfe_distribution"]),
-    notPriced,
+    notPriced: counts(json["not_priced"]),
+    notPricedByTag,
   };
 }
 
