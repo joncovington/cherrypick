@@ -212,9 +212,10 @@ class Reporter:
         it stopped, overall and per key."""
         keys = list(keys)
         self.phase(name, total=len(keys), unit=unit, by=counts_by(keys))
-        for k, n in counts_by(done).items():
+        held = counts_by(done)  # `done` may be a one-shot iterable: read it once
+        for k, n in held.items():
             self.advance(name, n, skipped=True, key=k)
-        if done:
+        if held:
             self.flush()  # a resumed job's file shows what it holds now, not after its first item
 
     def at(self, name: str, current: Any) -> None:
