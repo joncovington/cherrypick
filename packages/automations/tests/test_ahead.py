@@ -55,6 +55,9 @@ def test_a_signed_gate_bounded_at_zero_reads_as_a_direction():
     assert ahead.value_gates({"gates": [up]})[0]["effect"] == "Enters only when today's move is flat or up."
     assert set(ahead.ZERO_BOUND) <= set(words.GATES)
     # A bound off zero, or both bounds, still reads as a range.
-    assert ahead._fill("VIX's change today is {range}%", {"gate": "vix_change_pct", "max": 2}) == "VIX's change today is at most 2%"
+    assert (
+        ahead._fill("VIX's change today is {range}%", {"gate": "vix_change_pct", "max": 2})
+        == "VIX's change today is at most 2%"
+    )
     both = {"gate": "change_pct", "min": 0, "max": 0.7}
     assert ahead._fill("today's move is {range}%", both) == "today's move is between 0 and 0.7%"
