@@ -162,3 +162,28 @@ def test_a_stale_request_does_not_excuse_a_later_crash(spawned):  # noqa: F811
 
 # (restart-console's own behaviour -- it now asks the supervisor and kills nothing -- is covered in
 # test_restart_console.py and test_holds_and_restarts.py.)
+
+
+def test_stdout_is_discarded_unless_the_job_keeps_it(spawned):  # noqa: F811
+    """report-income-chains exited 1 on 2026-12-03 with its reason on stdout, which went to the null
+    device. A job that keeps stdout sends it to its stderr file, so the reason reaches `last_error`."""
+    import subprocess
+
+    from cherrypick.orchestrator import jobspec
+
+    sup = supervisor.Supervisor(base_cfg())
+    sup.pass_once(now=MONDAY_NOON)
+    assert _watchdog(spawned).kw["stdout"] is subprocess.DEVNULL
+
+    spec = jobspec.JobSpec(
+        id="talker", argv=("python", "talker.py"), kind=jobspec.KIND_DAILY, at_et="12:00", keep_stdout=True
+    )
+    st: dict = {}
+    assert sup._spawn(spec, st)
+    child = next(p for p in spawned if "talker.py" in p.argv)
+    assert child.kw["stdout"] is child.kw["stderr"]
+    assert child.kw["stdout"].name == str(supervisor.stderr_log_path("talker"))
+    _say("talker", '{"ok": false, "reason": "HTTPError: 502"}\n')
+    assert (
+        supervisor.stderr_tail("talker", st["stderr_offset"]) == '{"ok": false, "reason": "HTTPError: 502"}'
+    )

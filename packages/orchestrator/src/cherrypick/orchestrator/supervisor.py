@@ -1002,7 +1002,7 @@ class Supervisor:
                 list(spec.argv),
                 cwd=spec.cwd or None,
                 env=_child_env(spec),
-                stdout=subprocess.DEVNULL,
+                stdout=err if spec.keep_stdout else subprocess.DEVNULL,
                 stderr=err,
                 creationflags=CREATE_NO_WINDOW,
                 # POSIX: its own process group, so a tree kill of this child is a kill of this child.
