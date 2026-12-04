@@ -224,8 +224,8 @@ def count(
 ) -> tuple[int, dict]:
     """The entry's contract count and how it was reached: {"base", "compounded"?, "progressed"?,
     "group"?}. 0 means no entry; `why` names the step that left none ("size" or "group_risk").
-    `results_by_arm` is each arm's closed nets in close order: this arm's for a progression, its own or
-    for compounding."""
+    `results_by_arm` is each arm's closed nets in close order: this arm's own, for a progression or for
+    compounding."""
     rule = arm["size"]
     budget = arm.get("budget") or {}
     results_by_arm = results_by_arm or {}
