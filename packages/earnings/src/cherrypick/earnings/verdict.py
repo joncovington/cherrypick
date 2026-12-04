@@ -172,10 +172,15 @@ def arm_verdict(arm: str, trades: list[dict], retired: str | None = None, starte
     gross = sum(float(t.get("pnl") or 0.0) for t in trades)
     costs = sum(float(t.get("entry_cost") or 0.0) + float(t.get("exit_cost") or 0.0) for t in trades)
     capital = sum(float(t.get("capital_at_risk") or 0.0) for t in trades)
-    # Cost drag reads the trades that record a premium, on both sides (docs/conventions/money-layout.md).
-    priced = [t for t in trades if t.get("entry_credit") is not None]
+    # Cost drag reads the trades that record a premium and every cost, on both sides: core's rows
+    # (`metrics.money`), so the costs tab and this page divide the same trades.
+    priced = [
+        t
+        for t in trades
+        if all(t.get(k) is not None for k in ("entry_credit", "pnl", "entry_cost", "exit_cost"))
+    ]
     premium = sum(abs(float(t["entry_credit"])) * 100 for t in priced)
-    priced_costs = sum(float(t.get("entry_cost") or 0.0) + float(t.get("exit_cost") or 0.0) for t in priced)
+    priced_costs = sum(float(t["entry_cost"]) + float(t["exit_cost"]) for t in priced)
     net = sum(nets)
 
     by_reason: dict = {}

@@ -144,6 +144,10 @@ def test_the_verdicts_cost_drag_is_cores_over_the_same_trades():
         _trade("strat_test:iron_fly", "AAPL", "2026-10-14", 120.0, cost=8.0, entry_credit=-2.35),
         _trade("strat_test:iron_fly", "MSFT", "2026-10-15", -60.0, cost=6.5, entry_credit=-1.4),
         _trade("strat_test:iron_fly", "NVDA", "2026-10-16", 30.0, cost=5.0, entry_credit=1.1),
+        # a premium but no close cost recorded: neither side of either drag reads it
+        _trade("strat_test:iron_fly", "AMD", "2026-10-16", 15.0, cost=4.0, entry_credit=-3.0, exit_cost=None),
+        # costs but no premium recorded
+        _trade("strat_test:iron_fly", "META", "2026-10-16", 15.0, cost=9.0, entry_credit=None),
     ]
     conn = sqlite3.connect(":memory:")
     conn.row_factory = sqlite3.Row
