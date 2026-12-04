@@ -30,6 +30,7 @@ import argparse
 import json
 import sqlite3
 import sys
+from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 
@@ -157,20 +158,26 @@ def choose_intraday_source(
     raise Refused(f"no intraday chain store covers {symbol} {start}..{end} ({why})")
 
 
-def intraday_history(symbol: str, settings_doc: dict, daily: list[dict]):
+def intraday_history(symbol: str, settings_doc: dict, daily: list[dict], step: _LoadSteps | None = None):
     """The symbol's intraday chain history: its near (1-minute) and middle (5-minute) stores, and its
-    same-day store for the day's own expiry and spot where it holds the session."""
+    same-day store for the day's own expiry and spot where it holds the session. With `step`, each
+    store read is counted in a `stores` phase of the load step under way."""
     vendor = paths.vendor_dir(settings_doc)
     sym = symbol.upper()
     spec = fullset.SPEC.get(sym, {})
     same = vendor / fullset.zero_store(sym)
-    return history.IntradayChainHistory(
-        sym,
-        [(vendor / fullset.near_store(sym), 1), (vendor / fullset.mid_store(sym), 5)],
-        same_day=same if same.exists() else None,
-        root=spec.get("root", sym),
-        daily=daily,
-    )
+    chains = [(vendor / fullset.near_store(sym), 1), (vendor / fullset.mid_store(sym), 5)]
+    same_day = same if same.exists() else None
+    stores = len(chains) + (same_day is not None)
+    with (step or _LoadSteps(None)).phase("stores", [sym] * stores, "stores", by=False) as tick:
+        return history.IntradayChainHistory(
+            sym,
+            chains,
+            same_day=same_day,
+            root=spec.get("root", sym),
+            daily=daily,
+            on_store=lambda _path: tick(sym),
+        )
 
 
 def volume_symbols(arms: dict) -> set[str]:
@@ -384,16 +391,17 @@ def prepare(
             min_density=min_density,
         )
     step("volumes")
-    check_volume(volume_symbols(chosen), start, end, inv=inv, min_density=min_density)
+    vols = volume_symbols(chosen)
+    check_volume(vols, start, end, inv=inv, min_density=min_density)
     vix_daily = volindex.closes("VIX")
-    volumes = {s: profile_volumes(s) for s in volume_symbols(chosen)}
+    volumes = {s: profile_volumes(s) for s in step.items("volume-symbols", sorted(vols), "symbols")}
     step("history")
     if same_day(chosen):
         store = store_path(source, s)
         h = history.StoreHistory(store, symbol, daily=index_daily(symbol))
     elif intraday(chosen):
         store = store_path(source, s)
-        h = intraday_history(symbol, s, stock_daily(symbol) or index_daily(symbol))
+        h = intraday_history(symbol, s, stock_daily(symbol) or index_daily(symbol), step)
     else:
         store = (
             store_path(source, s) if source.name == "vendor-eod-chains" else Path("dolt/options.option_chain")
@@ -427,6 +435,35 @@ class _LoadSteps:
             self.started = True
         self.rep.at("load", name)
         self.rep.flush()
+
+    @contextmanager
+    def phase(self, name: str, keys: list[str], unit: str, *, by: bool = True):
+        """A counted phase inside the step under way, one item per key (its symbol), so the step has
+        its own count, rate and time left beside the load's. Yields `tick(key)`, to call as each item
+        is done; closed on the way out. `by` counts each key's own items too (the card's per-symbol
+        bar), only right when each key is a thing of its own. No reporter or no items, nothing is
+        counted."""
+        rep = self.rep if keys else None
+        if rep is not None and by:
+            rep.split(name, keys, unit=unit)
+        elif rep is not None:
+            rep.phase(name, total=len(keys), unit=unit)
+        try:
+            yield (
+                (lambda key: rep.advance(name, key=key if by else None))
+                if rep is not None
+                else (lambda key: None)
+            )
+        finally:
+            if rep is not None:
+                rep.close_phase(name)
+
+    def items(self, name: str, keys: list[str], unit: str):
+        """Yield `keys`, counting each once its work is done, in a phase of its own."""
+        with self.phase(name, keys, unit) as tick:
+            for key in keys:
+                yield key
+                tick(key)
 
     def close(self) -> None:
         if self.rep is not None:

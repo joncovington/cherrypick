@@ -18,6 +18,8 @@ script carries everything the process now asks of a study, empty where the decla
 - a progress file: `study` opens a `cherrypick.core.progress.Reporter` and hands it to `trades`,
   which counts its sessions overall and per symbol, so the queue shows how far a long run has got,
   its rate and ETA.
+- a stall test, skipped until the declaration: `trades` runs on a small invented store under the stall
+  guard (`packages/backtest/tests/stall_guard.py`), so a step that scans between two reports fails.
 
 It writes code only, then prints the plan section's `register-row` block with the study's script and
 test filled in (`register_block`). The declaration fills the block's fields and the plan section, by
@@ -217,6 +219,14 @@ def test_the_chain_samples_smokes_then_fetches_and_studies():
 
 @pytest.mark.skip(reason="item {n}: write the replay's tests on invented trades")
 def test_the_replay():
+    raise AssertionError
+
+
+@pytest.mark.skip(reason="item {n}: run `trades` on a small invented store under the stall guard")
+def test_the_study_does_not_go_quiet():
+    # Many rows under few sessions, so a scan of the store costs far more than a seek. Fill the
+    # store, then run `m.trades(inputs, conn, rep)` under `StallGuard(limit=5 * STEP)` and call
+    # `guard.assert_quiet()` (`from stall_guard import STEP, StallGuard`; see `test_stall_guard.py`).
     raise AssertionError
 '''
 

@@ -272,6 +272,8 @@ class IntradayChainHistory:
 
     `chains` lists the intraday stores as (path, bar minutes), finest first: an expiry held by two is
     read from the first. `root` is the option root the stores hold the symbol under (SPXW for SPX).
+    `on_store`, if given, is called with each store's path once its sessions are read (the same-day
+    store first), so a caller can count a read that takes minutes.
     """
 
     close_only = False
@@ -284,6 +286,7 @@ class IntradayChainHistory:
         same_day: str | Path | None = None,
         root: str | None = None,
         daily: list[dict] | None = None,
+        on_store=None,
     ):
         self.symbol = symbol.upper()
         self.root = (root or symbol).upper()
@@ -292,8 +295,12 @@ class IntradayChainHistory:
         self.daily = sorted(daily or [], key=lambda r: r["session"])
         self.closes = {r["session"]: float(r["close"]) for r in self.daily if r.get("close") is not None}
         held: set[str] = set(self.zero.sessions) if self.zero else set()
+        if self.zero and on_store:
+            on_store(Path(same_day))
         for path, _ in self.stores:
             held |= set(self._sessions(path, self.root))
+            if on_store:
+                on_store(path)
         self.sessions = sorted(held)
         self._session: str | None = None
         self._expiries: dict[str, tuple[Path, int]] = {}

@@ -131,3 +131,22 @@ def test_an_entry_inside_the_session_on_a_later_expiry_is_taken_at_its_minute(tm
     assert "needs_intraday" not in why and why.get("entered") == 1
     (trade,) = book.trades
     assert trade["session"] == days[0] and trade["entry_minute"] == 750 and trade["expiry"] == EXPIRY
+
+
+def test_each_store_read_is_reported_the_same_day_store_first(tmp_path):
+    days = sessions(1)
+    near = store(tmp_path / "near.db", days, EXPIRY, step=1, bars=[600])
+    mid = store(tmp_path / "mid.db", days, EXPIRY, step=5, bars=[600])
+    zero = tmp_path / "zero.db"
+    conn = sqlite3.connect(zero)
+    conn.executescript(
+        "CREATE TABLE daily_closes (symbol TEXT, trade_date TEXT, close REAL);"
+        "CREATE TABLE gex_quote_samples (symbol TEXT, trade_date TEXT);"
+    )
+    conn.close()
+    for same_day, expected in ((zero, [zero, near, mid]), (None, [near, mid])):
+        seen = []
+        history.IntradayChainHistory(
+            "GLD", [(near, 1), (mid, 5)], same_day=same_day, daily=daily(days), on_store=seen.append
+        )
+        assert seen == expected
