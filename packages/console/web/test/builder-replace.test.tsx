@@ -66,20 +66,20 @@ describe("the Compound choice has three states", () => {
     html(<BuilderForm schema={SCHEMA} spec={{ ...SAVED, size }} labels={{}} onChange={() => {}} open={CLOSED} onOpen={() => {}} strategy={null} setStrategy={() => {}} preset={null} setPreset={() => {}} payoff={{ name: "x", symbol: "SPX", state: "not_placed", entry_kind: null } as never} />);
   const select = (out: string) => out.match(/<select[^>]*id="s-compound"[\s\S]*?<\/select>/)?.[0] ?? "";
 
-  it("offers follow-the-group, own results and fixed, and writes false as false", () => {
+  it("offers own results and fixed, nothing about a group", () => {
     const sel = select(form({ allocation_pct: 10, allocation: 1000 }));
-    expect(sel).toContain("not set: its group&#x27;s setting");
     expect(sel).toContain("its own results");
     expect(sel).toContain("a fixed allocation");
+    expect(sel).not.toContain("group");
   });
-  it("shows an explicit false as chosen, not as unset", () => {
+  it("shows the chosen state, and an unstated one as fixed", () => {
     expect(select(form({ allocation_pct: 10, allocation: 1000, compound: false }))).toMatch(/<option value="false" selected/);
-    expect(select(form({ allocation_pct: 10, allocation: 1000 }))).toMatch(/<option value="" selected/);
+    expect(select(form({ allocation_pct: 10, allocation: 1000 }))).toMatch(/<option value="false" selected/);
     expect(select(form({ allocation_pct: 10, allocation: 1000, compound: true }))).toMatch(/<option value="true" selected/);
   });
-  it("maps the choice to a boolean, false staying false and unset staying unset", () => {
-    expect(["", "true", "false"].map(compoundValue)).toEqual([undefined, true, false]);
-    expect([undefined, true, false].map(compoundText)).toEqual(["", "true", "false"]);
+  it("maps the choice to a boolean", () => {
+    expect(["true", "false"].map(compoundValue)).toEqual([true, false]);
+    expect([undefined, true, false].map(compoundText)).toEqual(["false", "true", "false"]);
   });
   it("is not offered for a size that cannot compound", () => {
     expect(select(form({ contracts: 1 }))).toBe("");
