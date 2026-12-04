@@ -8,6 +8,7 @@ import os
 import random
 import sqlite3
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -219,8 +220,26 @@ def test_the_replay_gives_the_lots_paper_recorded():
                 (stamps[x.i], x.price, x.shares, stamps[x.exit_i] if x.exit_i is not None else None, x.sell)
                 for x in lots(tape, arm)
             ]
-            assert got == want, (symbol, arm)
+            assert [_untimed(x) for x in got] == [_untimed(x) for x in want], (symbol, arm)
+            for g, w in zip(got, want, strict=True):
+                assert _near(g[0], w[0]) and _near(g[3], w[3]), (symbol, arm, g, w)
     conn.close()
+
+
+#: Before 2026-12-04 the paper loop stamped a tick's snapshot from its own clock read, after the
+#: quote, while the tick's lots carried the tick's start: a sale can sit a second or two before its
+#: tick. Ticks are a minute apart, so a few seconds still names one tick.
+_STAMP_SLACK_S = 5
+
+
+def _untimed(lot):
+    return lot[1], lot[2], lot[4]
+
+
+def _near(a, b):
+    if a is None or b is None:
+        return a is b
+    return abs((datetime.fromisoformat(a) - datetime.fromisoformat(b)).total_seconds()) <= _STAMP_SLACK_S
 
 
 def test_the_window_ends_at_the_last_whole_month():
