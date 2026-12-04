@@ -485,7 +485,9 @@ kind (`net_by_kind`), the closes by exit kind with how each was read (`closes`:
 `automationcards.fill_model`) and the `exit_rules` it ran with. **A run cut short resumes** (`replayresume`): the replay's book is saved about once a
 minute under `results/replays/pending/`, keyed on what it reads (arms, sessions, source and store, the
 config, the VIX closes and volumes up to its last session) and the committed trees of its code, and a
-retry with the same key carries on from it; uncommitted code never saves. The Builder's runs (`builder-<name>-<stamp>.json`) are read back by `read automation-runs`
+retry with the same key carries on from it; uncommitted code never saves. The settings grid and the
+advisor variants resume the same way (`exit_grid.replay`), each under its own job with its own script in
+the code key; their placebo draws run again. The Builder's runs (`builder-<name>-<stamp>.json`) are read back by `read automation-runs`
 and `read automation-run` (`automationcards.py`, pure): the net is the verdict kind's, every year row is
 gross - fees - settlement - slippage = P&L, with the run's own `net["mid"]` beside it as net at mid
 (P&L before slippage, context only), trades fall in their exit year, the drawdown is the closed

@@ -26,6 +26,9 @@ The rules are `cherrypick.backtest.variantgrid`; this script reads and writes.
   when the run was, never into the repo. It keeps each variant's name, change and hypothesis, so a
   later brief is built without reading the advisor's files, and every replay's trades over the span.
 
+A replay cut short resumes as the settings grid's does (`exit_grid.replay`), under this script's own
+job and code.
+
 Progress is reported overall and per symbol (`core.progress`): the load of the run's store by step,
 the replay by session, then the placebo's draws.
 """
@@ -52,6 +55,8 @@ from cherrypick.backtest import exitgrid, ideafiles, ideasearch, paths, settings
 from cherrypick.backtest import variantgrid as vg  # noqa: E402
 
 JOB = "variant_replay-run"
+#: The code a batch's replay rests on, for resuming it (`exit_grid.replay`): the grid's, and this script.
+REPLAY_CODE = (*eg.REPLAY_CODE, "packages/backtest/scripts/variant_replay.py")
 PREFIX = "variants-"
 OUT = re.compile(r"^variants-[a-z0-9][a-z0-9-]*-\d{10}$")
 
@@ -202,11 +207,18 @@ def cmd_run(args) -> int:
     ran = bool(got["variants"])
     with progress.Reporter(JOB) as rep:
         try:
-            source, h, sessions, vix_daily, volumes = eg.the_store(args.name, base, doc, s, rep)
+            source, store, h, sessions, vix_daily, volumes = eg.the_store(args.name, base, doc, s, rep)
         except eg.Stop as exc:
             rep.finish("failed")
             return eg.fail(exc)
-        by_arm = eg.replay(got["chosen"], h, sessions, vix_daily, volumes, symbol, rep) if ran else {}
+        by_arm, rs = (
+            eg.replay(
+                got["chosen"], h, sessions, vix_daily, volumes, symbol, rep,
+                source=source.name, store=store, job=JOB, code=REPLAY_CODE,
+            )
+            if ran
+            else ({}, None)
+        )  # fmt: skip
         base_trades = by_arm.get(args.name, [])
         trades = {key: by_arm.get(arm, []) for key, arm in got["names"].items()}
         rep.split("draws", [symbol] * args.draws, unit="draws")
@@ -246,6 +258,8 @@ def cmd_run(args) -> int:
     }
     out = paths.automations_dir(licensed) / f"{args.out}.json"
     jsonio.write_json_atomic(out, result)
+    if rs is not None:
+        rs.finish()
     _say({"ok": True, "path": str(out), "tried": searched["tried"], "family": searched["family"],
           "survivors": searched["survivors"], "refused": len(got["refused"])})  # fmt: skip
     return 0
