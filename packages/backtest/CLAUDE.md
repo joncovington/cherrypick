@@ -261,6 +261,9 @@ rows, and fails a verb that reads one by scan between reports; each case also ha
 its guard live. A new fetch verb or long read of a vendor store gets a case there (a fixture with many rows
 and few items), and the same guard. The guard runs in tests only; a job's stretch of quiet in production
 is not detected, so a step that reads a store of unbounded size still needs its own count.
+A keyed fetch opens its progress through `fetchprogress.track`: the whole list split by symbol, the
+requests it holds skipped, one count per handled request, a stop note, and `failed` on an abort or an
+exception. `intradayfetch` is on it; the others still open their own Reporter.
 
 ## The runner
 
