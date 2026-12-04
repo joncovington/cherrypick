@@ -43,7 +43,7 @@ from cherrypick.core import calendar as cal
 from cherrypick.core import progress as core_progress
 from cherrypick.core.db import connect_ro
 
-from . import paths
+from . import fetchprogress, paths
 from .fetchpool import ABORT, OK, run_pool
 from .storeopen import WAL_SWITCH_WAIT_MS, open_store, prefer_wal  # noqa: F401  (re-exported)
 from .vendor import FATAL, VendorRefusal, is_corrupt
@@ -456,116 +456,117 @@ def fetch_paths(
         if limit is not None:
             todo = todo[:limit]
         started = time.monotonic()
-        rep = core_progress.Reporter("backtest-fetch-chain-paths")
-        rep.split(
-            "paths", (k[0] for k in requests), unit="expiries", done=(k[0] for k in requests if k in done)
-        )
-        chains, listed = ({}, {}) if refetch else _held(conn, {k[0] for k in todo})
+        with fetchprogress.track(
+            "backtest-fetch-chain-paths",
+            "paths",
+            "expiries",
+            (k[0] for k in requests),
+            (k[0] for k in requests if k in done),
+            report,
+        ) as counter:
+            chains, listed = ({}, {}) if refetch else _held(conn, {k[0] for k in todo})
 
-        # Each open path's sessions, what each already holds, and the days still to ask.
-        outcome: dict[tuple, dict[str, tuple[str, Any]]] = {}
-        waiting: dict[tuple, int] = {}
-        wanted: dict[tuple[str, str], set[str]] = {}
-        paths_on: dict[tuple[str, str], list[tuple]] = {}
-        order: dict[tuple[str, str], None] = {}
-        for key in todo:
-            sym, exp = key[0], key[1]
-            outcome[key] = {}
-            for day in path_days(key):
-                held = chains.get((sym, day, exp))
-                if held is not None:
-                    outcome[key][day] = (ANSWERED, held[1]) if held[0] == COMPLETE else (ABSENT, 0)
-                elif (sym, day) in listed and exp not in listed[(sym, day)]:
-                    outcome[key][day] = (ABSENT, 0)
+            # Each open path's sessions, what each already holds, and the days still to ask.
+            outcome: dict[tuple, dict[str, tuple[str, Any]]] = {}
+            waiting: dict[tuple, int] = {}
+            wanted: dict[tuple[str, str], set[str]] = {}
+            paths_on: dict[tuple[str, str], list[tuple]] = {}
+            order: dict[tuple[str, str], None] = {}
+            for key in todo:
+                sym, exp = key[0], key[1]
+                outcome[key] = {}
+                for day in path_days(key):
+                    held = chains.get((sym, day, exp))
+                    if held is not None:
+                        outcome[key][day] = (ANSWERED, held[1]) if held[0] == COMPLETE else (ABSENT, 0)
+                    elif (sym, day) in listed and exp not in listed[(sym, day)]:
+                        outcome[key][day] = (ABSENT, 0)
+                    else:
+                        wanted.setdefault((sym, day), set()).add(exp)
+                        paths_on.setdefault((sym, day), []).append(key)
+                        order.setdefault((sym, day), None)
+                        waiting[key] = waiting.get(key, 0) + 1
+
+            def settle(key) -> None:
+                """Record a path whose every session is answered."""
+                days = outcome.pop(key)
+                status, sessions, rows, detail = judge_path([days[d] for d in sorted(days)])
+                with conn:
+                    _record_path(conn, key, status, sessions, rows, detail)
+                if status == REFUSED:
+                    report["refused"] += 1
+                    reason = _reason(detail)
+                    report["settled"] += settled(VendorRefusal(reason or "", ""), key, prior)
                 else:
-                    wanted.setdefault((sym, day), set()).add(exp)
-                    paths_on.setdefault((sym, day), []).append(key)
-                    order.setdefault((sym, day), None)
-                    waiting[key] = waiting.get(key, 0) + 1
+                    report[status] += 1
+                    report["sessions"] += sessions
+                    report["rows"] += rows
+                counter.advance(key[0], f"{key[0]} {key[1]}")
 
-        def settle(key) -> None:
-            """Record a path whose every session is answered."""
-            days = outcome.pop(key)
-            status, sessions, rows, detail = judge_path([days[d] for d in sorted(days)])
-            with conn:
-                _record_path(conn, key, status, sessions, rows, detail)
-            if status == REFUSED:
-                report["refused"] += 1
-                reason = _reason(detail)
-                report["settled"] += settled(VendorRefusal(reason or "", ""), key, prior)
-            else:
-                report[status] += 1
-                report["sessions"] += sessions
-                report["rows"] += rows
-            rep.advance("paths", current=f"{key[0]} {key[1]}", key=key[0])
+            for key in todo:
+                if not waiting.get(key):
+                    settle(key)
 
-        for key in todo:
-            if not waiting.get(key):
-                settle(key)
+            logged = 0
 
-        logged = 0
+            def submit(ex, day_key):
+                sym, day = day_key
+                fut = ex.submit(client.eod_chain_day, vendor_root(sym), day)
+                report["days"]["asked"] += 1
+                return fut
 
-        def submit(ex, day_key):
-            sym, day = day_key
-            fut = ex.submit(client.eod_chain_day, vendor_root(sym), day)
-            report["days"]["asked"] += 1
-            return fut
+            def after_batch() -> None:
+                nonlocal logged
+                n = report["days"]["asked"]
+                if n and n % 100 == 0 and n != logged:
+                    logged = n
+                    rate = n / max(1e-9, time.monotonic() - started)
+                    log(f"days {n}/{len(order)} ({rate:.2f}/s); paths {report['complete'] + report['empty']}"
+                        f" stored, {report['refused']} refused")  # fmt: skip
 
-        def after_batch() -> None:
-            nonlocal logged
-            n = report["days"]["asked"]
-            if n and n % 100 == 0 and n != logged:
-                logged = n
-                rate = n / max(1e-9, time.monotonic() - started)
-                log(f"days {n}/{len(order)} ({rate:.2f}/s); paths {report['complete'] + report['empty']}"
-                    f" stored, {report['refused']} refused")  # fmt: skip
-
-        def handle(key, fut):
-            sym, day = day_key = key
-            try:
-                answer = fut.result()
-            except VendorRefusal as refusal:
-                if refusal.reason == NO_DATA:
-                    with conn:
-                        _record_day(conn, day_key, EMPTY, [], 0, None)
-                    report["days"]["no_data"] += 1
-                    result = {k: (NODATA, 0) for k in paths_on[day_key]}
-                else:
-                    detail = f"{refusal.reason}: {refusal.detail}"[:300]
+            def handle(key, fut):
+                sym, day = day_key = key
+                try:
+                    answer = fut.result()
+                except VendorRefusal as refusal:
+                    if refusal.reason == NO_DATA:
+                        with conn:
+                            _record_day(conn, day_key, EMPTY, [], 0, None)
+                        report["days"]["no_data"] += 1
+                        result = {k: (NODATA, 0) for k in paths_on[day_key]}
+                    else:
+                        detail = f"{refusal.reason}: {refusal.detail}"[:300]
+                        with conn:
+                            _record_day(conn, day_key, REFUSED, [], 0, detail)
+                        report["days"]["refused"] += 1
+                        result = {k: (REFUSED, detail) for k in paths_on[day_key]}
+                    if refusal.reason in FATAL:
+                        report["aborted"] = f"{refusal.reason}: {refusal.detail}"[:300]
+                        return ABORT
+                except Exception as exc:  # noqa: BLE001 -- one day's failure is that day's
+                    detail = f"{type(exc).__name__}: {exc}"[:300]
                     with conn:
                         _record_day(conn, day_key, REFUSED, [], 0, detail)
                     report["days"]["refused"] += 1
                     result = {k: (REFUSED, detail) for k in paths_on[day_key]}
-                if refusal.reason in FATAL:
-                    report["aborted"] = f"{refusal.reason}: {refusal.detail}"[:300]
-                    return ABORT
-            except Exception as exc:  # noqa: BLE001 -- one day's failure is that day's
-                detail = f"{type(exc).__name__}: {exc}"[:300]
-                with conn:
-                    _record_day(conn, day_key, REFUSED, [], 0, detail)
-                report["days"]["refused"] += 1
-                result = {k: (REFUSED, detail) for k in paths_on[day_key]}
-            else:
-                kept = write_day(conn, sym, day, answer, wanted[day_key])
-                report["days"]["answered"] += 1
-                result = {
-                    k: (ANSWERED, kept[k[1]]) if k[1] in kept else (ABSENT, 0) for k in paths_on[day_key]
-                }
-            for key, got in result.items():
-                outcome[key][day] = got
-                waiting[key] -= 1
-                if not waiting[key]:
-                    settle(key)
-            return OK
+                else:
+                    kept = write_day(conn, sym, day, answer, wanted[day_key])
+                    report["days"]["answered"] += 1
+                    result = {
+                        k: (ANSWERED, kept[k[1]]) if k[1] in kept else (ABSENT, 0) for k in paths_on[day_key]
+                    }
+                for key, got in result.items():
+                    outcome[key][day] = got
+                    waiting[key] -= 1
+                    if not waiting[key]:
+                        settle(key)
+                return OK
 
-        report["stopped"] = run_pool(
-            order, submit, handle, workers=workers, stop=stop, after_batch=after_batch
-        )
-        report["seconds"] = round(time.monotonic() - started, 1)
-        if report.get("stopped"):
-            rep.note("stopped: resumes from here on the next run")
-        rep.finish("failed" if report.get("aborted") else "done")
-        return report
+            report["stopped"] = run_pool(
+                order, submit, handle, workers=workers, stop=stop, after_batch=after_batch
+            )
+            report["seconds"] = round(time.monotonic() - started, 1)
+            return report
     finally:
         conn.close()
 
