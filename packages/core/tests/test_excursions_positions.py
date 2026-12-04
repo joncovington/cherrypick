@@ -64,7 +64,11 @@ def test_a_record_with_no_id_is_counted_not_dropped(tmp_path):
 
 def test_positions_left_out_are_counted_by_arm_too(tmp_path):
     # An arm's page reads its own count: five arms' 76 lots once read as one arm's 76.
-    recs = [{"position_id": "nope", "arm": "a"}, {"position_id": "gone", "arm": "b"}, {"position_id": None, "arm": "b"}]
+    recs = [
+        {"position_id": "nope", "arm": "a"},
+        {"position_id": "gone", "arm": "b"},
+        {"position_id": None, "arm": "b"},
+    ]
     out = excursions.positions(_earnings(tmp_path), "earnings", [TSM, *recs])
     assert out["not_priced_by_tag"] == {
         "a": {"no position 'nope'": 1},

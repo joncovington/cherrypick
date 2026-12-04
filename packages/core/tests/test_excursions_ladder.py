@@ -47,7 +47,9 @@ def _ladder(tmp_path) -> sqlite3.Connection:
         (_iso(25, 10, 30), "2026-11-25", "SOXL", "ok", 52.5),
         (_iso(25, 11, 1), "2026-11-25", "SOXL", "ok", 30.0),  # after the sale
     ]
-    conn.executemany("INSERT INTO ladder_snapshots (ts, trade_date, symbol, status, bid) VALUES (?,?,?,?,?)", ticks)
+    conn.executemany(
+        "INSERT INTO ladder_snapshots (ts, trade_date, symbol, status, bid) VALUES (?,?,?,?,?)", ticks
+    )
     conn.commit()
     conn.row_factory = sqlite3.Row
     return conn
@@ -68,7 +70,10 @@ def test_a_lot_prices_to_its_mae_and_mfe(tmp_path):
 
 def test_a_lot_not_sold_or_not_on_file_says_so(tmp_path):
     conn = _ladder(tmp_path)
-    assert excursions.excursion(conn, "ladder_lot", "open") == {"recorded": False, "reason": "the lot is not sold"}
+    assert excursions.excursion(conn, "ladder_lot", "open") == {
+        "recorded": False,
+        "reason": "the lot is not sold",
+    }
     assert excursions.excursion(conn, "ladder_lot", "nope")["recorded"] is False
 
 
