@@ -130,7 +130,7 @@ export function FiltersSection({ schema, W, spec, onChange }: { schema: BuilderS
  *  whose rule does not say (or a page with no answer yet) takes either. */
 export function exitFits(k: string, kind: "credit" | "debit" | null | undefined): boolean {
   if (k === "stop_credit_multiple") return kind !== "debit";
-  if (k === "stop_debit_pct") return kind !== "credit";
+  if (k === "stop_debit_pct" || k === "profit_debit_pct") return kind !== "credit";
   return true;
 }
 

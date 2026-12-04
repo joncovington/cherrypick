@@ -85,9 +85,9 @@ def load_arms(config: dict, *, library: dict | None = None) -> dict[str, dict]:
 
 
 #: The keys a group may carry in the file. `budget_changes` is written by the Groups page's save alone.
-GROUP_KEYS = {"enabled", "allocation", "max_risk", "shares", "start", "budget_changes"}
+GROUP_KEYS = {"enabled", "allocation", "max_risk", "shares", "compound", "start", "budget_changes"}
 #: A group's budget: what `budget` hands `sizing`, and what a dated change replaces whole.
-BUDGET_KEYS = ("allocation", "max_risk", "shares")
+BUDGET_KEYS = ("allocation", "max_risk", "shares", "compound")
 
 
 def _dollars(v) -> bool:
@@ -106,6 +106,12 @@ def _budget(where: str, spec: dict) -> dict:
             if not _dollars(spec[k]):
                 raise ValueError(f"{where}.{k}: dollars, more than 0")
             row[k] = float(spec[k])
+    if "compound" in spec:
+        if not isinstance(spec["compound"], bool):
+            raise ValueError(f"{where}.compound: true or false")
+        if spec["compound"] and "allocation" not in spec:
+            raise ValueError(f"{where}.compound: nothing to compound without an allocation")
+        row["compound"] = spec["compound"]
     if "shares" in spec:
         raw_shares = spec["shares"]
         shares = (
@@ -173,6 +179,7 @@ def groups(config: dict, today: date | None = None) -> dict[str, dict]:
              "max_risk": dollars,        a cap on the group's open risk at once
              "shares": {member: pct},    each member's slice of both (at most 100 in all); a member
                                          not listed has no slice of its own, only the group's cap
+             "compound": bool,           the allocation grows by the members' closed net (`sizing`)
              "budget_history": [...]}}   the budget from each date (`history`), when it has changed
 
     A budget changes on a date (`budget_changes`, each `{"from": session, **budget}`, the budget whole), so
@@ -221,7 +228,11 @@ def budget(group: str, spec: dict, member: str, members: list[str]) -> dict | No
     share = spec.get("shares", {}).get(member)
     out = {"group": group, "members": sorted(members)}
     if "allocation" in spec:
-        out["allocation"] = round(spec["allocation"] * (share / 100.0 if share is not None else 1.0), 2)
+        frac = share / 100.0 if share is not None else 1.0
+        out["allocation"] = round(spec["allocation"] * frac, 2)
+        if spec.get("compound"):
+            out["compound"] = True
+            out["share"] = frac
     if "max_risk" in spec:
         out["group_max_risk"] = spec["max_risk"]
         if share is not None:

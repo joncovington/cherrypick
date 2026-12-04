@@ -54,6 +54,7 @@ that defaulted silently would change what is measured):
                   trigger's shape, read on the position's underlying; `engine.manage`),
                   "stop_credit_multiple": m (a credit entry's loss at m times its credit),
                   "stop_debit_pct": p (a debit entry's loss at p% of its debit),
+                  "profit_debit_pct": p (a debit entry's gain at p% of its debit),
                   "stop_dollars": x, "profit_dollars": x (open P&L, whole-position dollars),
                   "trailing_stop": {"dollars": d, "activate_dollars": a}
                   or {"pct": p, "activate_pct": a} (% of the trade's max profit),
@@ -144,6 +145,7 @@ LIMIT_KEYS = {"max_open", "per_day", "every_days", "one_per_expiry"}
 EXIT_KEYS = {
     "close_before_expiry_min",
     "profit_target_pct",
+    "profit_debit_pct",
     "touch",
     "signal",
     "stop_credit_multiple",
@@ -786,6 +788,7 @@ def validate(arm: dict) -> list[str]:
     for key, ok in (
         ("stop_credit_multiple", lambda v: _num(v) and v > 0),
         ("stop_debit_pct", lambda v: _num(v) and 0 < v <= 100),
+        ("profit_debit_pct", lambda v: _num(v) and v > 0),
         ("stop_dollars", lambda v: _num(v) and v > 0),
         ("profit_dollars", lambda v: _num(v) and v > 0),
         ("max_spread", lambda v: _num(v) and v > 0),
