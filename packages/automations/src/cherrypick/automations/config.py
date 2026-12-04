@@ -190,7 +190,7 @@ def groups(config: dict, today: date | None = None) -> dict[str, dict]:
             raise ValueError(f"groups.{name}: an object with enabled")
         keys = {k for k in spec if not k.startswith("_")}
         if "compound" in keys:
-            raise ValueError(f"groups.{name}.compound: compounding is set on each automation's size, not on a group")
+            raise ValueError(f"groups.{name}.compound: set on each automation's size, not on a group")
         if keys - GROUP_KEYS:
             raise ValueError(f"groups.{name}: unknown key {sorted(keys - GROUP_KEYS)[0]!r}")
         if not isinstance(spec.get("enabled"), bool):

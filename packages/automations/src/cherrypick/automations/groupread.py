@@ -8,7 +8,8 @@ closely its members' results move together. Pure over the ledger's rows and the 
   history with it.
 - **Against its allocation**: the net and the drawdown as a share of the allocation, each trade's net
   read against the allocation the group carried on the session it closed (`config.budget_at`) and the
-  shares added, never compounded (the configured figure, a group's allocation being fixed). With one allocation throughout
+  shares added, never compounded (the configured figure, a group's allocation being fixed). With one
+  allocation throughout
   this is the net over it; a dated change (`budget_changes`) moves the denominator from its session on
   and never restates the sessions before it. A trade closed on a session with no allocation is not
   counted, and `since` says where the counted ones begin. None when no session carried one.

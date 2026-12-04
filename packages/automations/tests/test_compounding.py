@@ -111,7 +111,9 @@ def test_a_member_of_a_group_does_not_compound_on_the_groups_results():
 
 
 # --- the group's budget -----------------------------------------------------------------------------
-@pytest.mark.parametrize("spec", [{"allocation": 1000, "compound": True}, {"allocation": 1000, "compound": False}])
+@pytest.mark.parametrize(
+    "spec", [{"allocation": 1000, "compound": True}, {"allocation": 1000, "compound": False}]
+)
 def test_a_group_compound_is_refused_and_says_where_it_belongs(spec):
     with pytest.raises(ValueError, match="set on each automation's size, not on a group"):
         groups(spec)

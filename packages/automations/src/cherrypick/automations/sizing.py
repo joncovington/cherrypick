@@ -46,9 +46,7 @@ SIZE_KEYS = {
 }
 PROGRESSION_KEYS = frozenset({"after", "step", "floor", "ceiling"})
 #: The keys `config.apply_groups` sets on a member as its `budget`.
-BUDGET_KEYS = frozenset(
-    {"group", "allocation", "group_max_risk", "member_max_risk", "members"}
-)
+BUDGET_KEYS = frozenset({"group", "allocation", "group_max_risk", "member_max_risk", "members"})
 
 
 def _whole(v, least: int = 1) -> bool:
