@@ -43,11 +43,12 @@ import random
 import sqlite3
 import statistics
 import sys
+from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
 
+from cherrypick.core import bs, fees, legbars
 from cherrypick.core import calendar as cal
-from cherrypick.core import fees, legbars
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
 
@@ -112,7 +113,7 @@ PUT_FRAC = 0.92
 CALL_FRAC = 1.09
 BOOK_SHARES = 100
 ARMS = ("N", "P", "C", "K")
-TESTS = tuple((x, ref) for x, ref in JUDGED["tests"])
+TESTS = tuple(map(tuple, JUDGED["tests"]))
 SEED = ITEM
 #: The backtest config's own windows (declared once, never tuned), by entry date.
 DESIGN = (date(2022, 5, 16), date(2025, 6, 30))
@@ -194,34 +195,25 @@ def pick_call(calls: dict[float, dict], spot: float) -> float | None:
     return min(ks) if ks else None
 
 
-def intrinsic(right: str, strike: float, spot: float) -> float:
-    return max(spot - strike, 0.0) if right == "C" else max(strike - spot, 0.0)
-
-
 def exit_quote(q, entry_q, right: str, strike: float, qty: int, spot: float) -> dict:
     """The exit quote of a leg: its own when it prices, else adverse (a short at intrinsic plus its
     entry spread, a long at intrinsic less it, never below zero), as a zero-width quote."""
     if exit_two_sided(q):
         return {"bid": q[0], "ask": q[1], "filled": False}
     spread = entry_q[1] - entry_q[0]
-    px = (
-        intrinsic(right, strike, spot) + spread
-        if qty < 0
-        else max(0.0, intrinsic(right, strike, spot) - spread)
-    )
+    value = bs.intrinsic(spot, strike, right)
+    px = value + spread if qty < 0 else max(0.0, value - spread)
     return {"bid": px, "ask": px, "filled": True}
+
+
+def book_bp(value: float, spot: float) -> dict:
+    """A cycle's net in dollars and in basis points of the shares' notional (100 x the entry close)."""
+    return {"net": value, "bp": 1e4 * value / (BOOK_SHARES * spot)}
 
 
 def option_net(legs: list[tuple], entry_q: list[Quote], exit_q: list[dict], spot: float) -> dict:
     """The options' net in dollars and in basis points of 100 x `spot`, at the working costs and the
     stress. Entry and exit at mid; slippage and fees on both sides. `legs` are (qty, right, strike)."""
-    if not legs:
-        return {
-            "gross": 0.0,
-            "fees": 0.0,
-            "working": {"net": 0.0, "bp": 0.0},
-            "stress": {"net": 0.0, "bp": 0.0},
-        }
     n = len(legs)
     sells = sum(1 for q, _, _ in legs if q < 0)
     gross = 100.0 * sum(
@@ -231,13 +223,12 @@ def option_net(legs: list[tuple], entry_q: list[Quote], exit_q: list[dict], spot
     fee = fees.ic_open_fee(SYMBOL, 1, legs=n, sell_legs=sells, ndigits=4) + fees.ic_close_fee(
         SYMBOL, 1, legs=n, sell_legs=n - sells, ndigits=4
     )
-    two = [{"bid": x["bid"], "ask": x["ask"]} for x in exit_q if not x.get("filled")]
+    two = [{"bid": x["bid"], "ask": x["ask"]} for x in exit_q if not x["filled"]]
     out = {"gross": gross, "fees": fee}
     for label, cfg, f in (("working", {}, 1.0), ("stress", STRESS_COSTS, JUDGED["stress_fees"])):
         slip = fees.slippage_dollars([{"bid": e[0], "ask": e[1]} for e in entry_q], 1, cfg)
         slip += fees.slippage_dollars(two, 1, cfg) if two else 0.0
-        value = gross - slip - f * fee
-        out[label] = {"net": value, "bp": 1e4 * value / (BOOK_SHARES * spot)}
+        out[label] = book_bp(gross - slip - f * fee, spot)
     return out
 
 
@@ -249,8 +240,7 @@ def share_net(spot: float, x_spot: float) -> dict:
     )
     out = {"gross": gross, "fees": fee}
     for label, f in (("working", 1.0), ("stress", JUDGED["stress_fees"])):
-        value = gross - f * fee
-        out[label] = {"net": value, "bp": 1e4 * value / (BOOK_SHARES * spot)}
+        out[label] = book_bp(gross - f * fee, spot)
     return out
 
 
@@ -258,7 +248,7 @@ def tail(values: list[float], share: float = JUDGED["tail_share"]) -> float | No
     """The mean of the worst `share` of the values (at least one)."""
     if not values:
         return None
-    k = max(1, int(math.floor(share * len(values))))
+    k = max(1, int(share * len(values)))
     return statistics.fmean(sorted(values)[:k])
 
 
@@ -315,7 +305,7 @@ def compare(
         "ratio_x": r1,
         "ratio_ref": r0,
         "ratio_diff": None if r1 is None else r1 - r0,
-        "p": ratio_diff_p(xs, rs, resamples, seed) if len(cycles) >= 2 else 1.0,
+        "p": ratio_diff_p(xs, rs, resamples, seed),
         "stress_ratio_diff": None if not cycles else ratio(sx) - ratio(sr),
         "ratio_diff_without_best_five": None if not kept else ratio(kx) - ratio(kr),
         "tail_x": tail(xs),
@@ -332,15 +322,12 @@ def design_decision(cmp: dict, holm_reject: bool, cycles: int) -> dict:
     floor = JUDGED["min_cycles"]["design"]
     if cycles < floor:
         return {"decision": "no verdict", "why": f"{cycles} design cycles < {floor}"}
-    d = cmp["ratio_diff"]
+    # Past the floor every cycle count is positive, so none of these readings is None.
     checks = {
-        "ratio_holm": d is not None and d > 0 and holm_reject,
-        "stress_ratio_positive": cmp["stress_ratio_diff"] is not None and cmp["stress_ratio_diff"] > 0,
-        "best_five_removed_positive": cmp["ratio_diff_without_best_five"] is not None
-        and cmp["ratio_diff_without_best_five"] > 0,
-        "tail_no_worse": cmp["tail_x"] is not None
-        and cmp["tail_ref"] is not None
-        and cmp["tail_x"] >= cmp["tail_ref"],
+        "ratio_holm": cmp["ratio_diff"] > 0 and holm_reject,
+        "stress_ratio_positive": cmp["stress_ratio_diff"] > 0,
+        "best_five_removed_positive": cmp["ratio_diff_without_best_five"] > 0,
+        "tail_no_worse": cmp["tail_x"] >= cmp["tail_ref"],
     }
     return {"decision": "pass" if all(checks.values()) else "fail", "checks": checks}
 
@@ -384,6 +371,12 @@ def window_of(day: date) -> str | None:
 # The replay.
 
 
+def quote_of(chain, right: str, strike: float) -> Quote | None:
+    """One leg's (bid, ask) in a chain, or None when the chain does not list it."""
+    row = chain.by[right].get(strike)
+    return None if row is None else (row["bid"], row["ask"])
+
+
 def cycle(
     expiry: date, sessions: list[date], chain_of, closes: dict[date, float]
 ) -> tuple[dict | None, str | None]:
@@ -392,7 +385,8 @@ def cycle(
     start = entry_session(expiry, sessions)
     if start is None:
         return None, "no_entry_session"
-    if window_of(start) is None:
+    window = window_of(start)
+    if window is None:
         return None, "outside_windows"
     spot = closes.get(start)
     if not spot:
@@ -415,10 +409,6 @@ def cycle(
     if out_chain is None:
         return None, "no_exit_chain"
 
-    def q(c, right, k) -> Quote | None:
-        row = c.by[right].get(k)
-        return None if row is None else (row["bid"], row["ask"])
-
     put = (1, "P", put_k)
     call = (-1, "C", call_k)
     shares = share_net(spot, x_spot)
@@ -430,8 +420,8 @@ def cycle(
         "spot": spot,
         "put_pct": put_k / spot,
         "call_pct": call_k / spot,
-        "collar_credit": mid(q(entry, "C", call_k)) - mid(q(entry, "P", put_k)),
-        "window": window_of(start),
+        "collar_credit": mid(quote_of(entry, "C", call_k)) - mid(quote_of(entry, "P", put_k)),
+        "window": window,
         "arms": {
             "N": {
                 "bp": shares["working"]["bp"],
@@ -442,8 +432,11 @@ def cycle(
         },
     }
     for arm, legs in (("P", [put]), ("C", [call]), ("K", [put, call])):
-        entry_q = [q(entry, r, k) for _, r, k in legs]
-        exit_q = [exit_quote(q(out_chain, r, k), q(entry, r, k), r, k, qty, x_spot) for qty, r, k in legs]
+        entry_q = [quote_of(entry, r, k) for _, r, k in legs]
+        exit_q = [
+            exit_quote(quote_of(out_chain, r, k), eq, r, k, qty, x_spot)
+            for (qty, r, k), eq in zip(legs, entry_q, strict=True)
+        ]
         n = option_net(legs, entry_q, exit_q, spot)
         out["arms"][arm] = {
             "bp": shares["working"]["bp"] + n["working"]["bp"],
@@ -451,7 +444,7 @@ def cycle(
             "net": shares["working"]["net"] + n["working"]["net"],
             "option_bp": n["working"]["bp"],
             "fees": shares["fees"] + n["fees"],
-            "forced_legs": sum(1 for x in exit_q if x.get("filled")),
+            "forced_legs": sum(1 for x in exit_q if x["filled"]),
         }
     return out, None
 
@@ -477,9 +470,7 @@ def arm_summary(cycles: list[dict], arm: str) -> dict:
 
 def entry_summary(cycles: list[dict]) -> dict:
     """What the entries looked like: how many fell at each days-to-expiry, and the collar's own net."""
-    dte: dict[int, int] = {}
-    for c in cycles:
-        dte[c["entry_dte"]] = dte.get(c["entry_dte"], 0) + 1
+    dte = Counter(c["entry_dte"] for c in cycles)
     return {
         "by_entry_dte": {str(k): dte[k] for k in sorted(dte)},
         "collar_credit_mean": _mean(c["collar_credit"] for c in cycles),
@@ -513,7 +504,12 @@ def analyze_holdout(cycles: list[dict], design_tests: dict) -> dict:
             continue
         cmp = compare(rows, x, ref, seed=SEED + i)
         tests[key] = {**cmp, **holdout_decision(design_tests[key], cmp, len(rows))}
-    return {"cycles": len(rows), "tests": tests, "arms": {a: arm_summary(rows, a) for a in ARMS}}
+    judged = {a for key, t in tests.items() if t["decision"] != "not judged" for a in key.split("|")}
+    return {
+        "cycles": len(rows),
+        "tests": tests,
+        "arms": {a: arm_summary(rows, a) for a in ARMS if a in judged},
+    }
 
 
 # ------------------------------------------------------------------------------------------------
@@ -594,7 +590,7 @@ def results_doc(cycles: list[dict], drops: dict, read: dict, closes_read: dict, 
             "smoke": True,
             "verdict": "smoke",
             "arms": {a: {"n": len(cycles)} for a in ARMS},
-            "entries": entry_summary(cycles) if cycles else {},
+            "entries": entry_summary(cycles),
         })  # fmt: skip
         return doc
     doc["design"] = analyze(cycles)
@@ -633,8 +629,9 @@ def finite(obj):
 
 def cmd_plan(args) -> int:
     path = Path(args.out) if args.out else out_dir() / "path_requests.json"
-    path.write_text(json.dumps({"requests": requests()}, indent=1), encoding="utf-8")
-    print(json.dumps({"written": str(path), "paths": len(requests())}))
+    reqs = requests()
+    path.write_text(json.dumps({"requests": reqs}, indent=1), encoding="utf-8")
+    print(json.dumps({"written": str(path), "paths": len(reqs)}))
     return 0
 
 

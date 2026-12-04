@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sqlite3
 from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
+from cherrypick.core import progress as core_progress
 
+from cherrypick.backtest import settings
 from cherrypick.backtest.study import rule as kit_rule
 from cherrypick.backtest.study.chains import Chain
+from cherrypick.backtest.study.inputs import Inputs
 
 _spec = importlib.util.spec_from_file_location(
     "slv_collar_item115", Path(__file__).resolve().parents[1] / "scripts" / "slv_collar_item115.py"
@@ -42,7 +46,6 @@ def test_the_declared_rule_is_complete():
 def test_the_rule_is_a_literal_the_register_can_parse():
     script = Path(m.__file__)
     assert kit_rule.read_rule(script) == m.RULE  # parsed, never imported
-    assert m.RULE["tail"]["seed"] == m.ITEM == m.SEED
 
 
 def test_the_chain_samples_smokes_then_fetches_and_studies():
@@ -50,9 +53,19 @@ def test_the_chain_samples_smokes_then_fetches_and_studies():
 
 
 def test_the_windows_are_the_backtest_configs():
-    assert m.DESIGN == (date(2022, 5, 16), date(2025, 6, 30))
-    assert m.HOLDOUT == (date(2025, 7, 1), date(2026, 10, 12))
+    cfg = settings.DEFAULTS["windows"]
+    assert [d.isoformat() for d in m.DESIGN] == cfg["design"]
+    assert [d.isoformat() for d in m.HOLDOUT] == cfg["holdout"]
     assert m.RULE["splits"] == [m.HOLDOUT[0].isoformat()]
+
+
+def test_the_values_declared_twice_agree():
+    floor = m.JUDGED["min_cycles"]
+    assert m.RULE["min_n"] == floor["design"] and m.RULE["holdout_min_n"] == floor["holdout"]
+    assert m.RULE["tail"]["resamples"] == m.JUDGED["resamples"]
+    assert m.RULE["tail"]["seed"] == m.SEED == m.ITEM
+    assert m.TESTS == (("K", "N"), ("K", "P"), ("K", "C"))
+    assert m.LAST_EXPIRY >= m.HOLDOUT[1]
 
 
 # ------------------------------------------------------------------------------------------------
@@ -139,17 +152,12 @@ def test_the_shares_net_is_the_move_less_the_stock_fees():
     assert n["working"]["bp"] == pytest.approx(1e4 * n["working"]["net"] / 4000.0)
 
 
-def test_no_option_legs_cost_nothing():
-    n = m.option_net([], [], [], 40.0)
-    assert n["working"]["net"] == 0.0 and n["stress"]["bp"] == 0.0
-
-
 def test_a_long_put_gains_when_it_gains_and_a_short_call_gains_when_it_decays():
     put = [(1, "P", 36.0)]
     call = [(-1, "C", 44.0)]
-    g = m.option_net(put, [(0.5, 0.54)], [{"bid": 1.0, "ask": 1.04}], 40.0)
+    g = m.option_net(put, [(0.5, 0.54)], [{"bid": 1.0, "ask": 1.04, "filled": False}], 40.0)
     assert g["gross"] == pytest.approx(100 * (1.02 - 0.52))
-    d = m.option_net(call, [(0.4, 0.44)], [{"bid": 0.0, "ask": 0.01}], 40.0)
+    d = m.option_net(call, [(0.4, 0.44)], [{"bid": 0.0, "ask": 0.01, "filled": False}], 40.0)
     assert d["gross"] == pytest.approx(-100 * (0.005 - 0.42))
     assert d["gross"] > 0
     assert (
@@ -256,7 +264,7 @@ def fake_cycles(n: int, window: str = "design", edge: float = 0.0) -> list[dict]
 def test_ratio_is_the_mean_over_the_worst_fifth_with_a_floor():
     assert m.tail([1.0, 2.0, 3.0, 4.0, 5.0]) == 1.0  # the worst fifth of five is one value
     v = [10.0, 10.0, 10.0, 10.0, -20.0]
-    assert m.ratio(v) == pytest.approx(m.tail(v) and (sum(v) / 5) / 20.0)
+    assert m.ratio(v) == pytest.approx((sum(v) / 5) / 20.0)  # the worst fifth is the one -20
     assert m.ratio([0.2, 0.3]) == pytest.approx(0.25 / 1.0)  # the denominator never under one bp
     assert m.ratio([]) is None and m.tail([]) is None
 
@@ -346,15 +354,9 @@ def test_a_design_that_passes_nothing_leaves_the_holdout_unread():
 
 def test_a_design_pass_reads_the_holdout_for_that_test_only():
     cs = fake_cycles(60, "design", edge=8.0) + fake_cycles(60, "holdout", edge=8.0)
-    cs_all = cs
-    doc = m.results_doc(cs_all, {}, {}, {}, smoke=False)
-    assert doc["verdict"]["K"] in ("pass", "fail", "no verdict")
+    doc = m.results_doc(cs, {}, {}, {}, smoke=False)
     assert set(doc["holdout"]["tests"]) == {"K|N", "K|P", "K|C"}
     assert doc["arms"]["K"]["n"] == 120
-    # A test the design did not pass is not read in the holdout.
-    cs2 = fake_cycles(60, "design", edge=0.0) + fake_cycles(60, "holdout", edge=8.0)
-    doc2 = m.results_doc(cs2, {}, {}, {}, smoke=False)
-    assert doc2["holdout"]["verdict"] == kit_rule.NOT_READ
 
 
 def test_the_holdout_numbers_of_a_test_the_design_did_not_pass_are_never_written():
@@ -363,6 +365,8 @@ def test_the_holdout_numbers_of_a_test_the_design_did_not_pass_are_never_written
     assert out["tests"]["K|N"]["decision"] in ("pass", "fail") and "ratio_x" in out["tests"]["K|N"]
     for key in ("K|P", "K|C"):
         assert out["tests"][key] == {"decision": "not judged", "why": "no design pass"}
+    # Only the arms of a judged test are summarised: P and C belong to tests the design failed.
+    assert set(out["arms"]) == {"K", "N"}
 
 
 def test_the_smoke_is_never_a_verdict_and_counts_its_cycles():
@@ -385,8 +389,6 @@ def test_the_closes_fingerprint_is_a_count_and_a_hash_never_a_price():
 
 
 def test_closes_load_from_a_history_store(tmp_path):
-    import sqlite3
-
     db = tmp_path / "history.db"
     c = sqlite3.connect(db)
     c.execute(
@@ -403,12 +405,6 @@ def test_closes_load_from_a_history_store(tmp_path):
 
 def test_run_all_reads_only_the_declared_paths(tmp_path):
     """One expiry end to end over an invented store: the kit's Inputs, a real chain table."""
-    import sqlite3
-
-    from cherrypick.core import progress as core_progress
-
-    from cherrypick.backtest.study.inputs import Inputs
-
     req = tmp_path / "path_requests.json"
     req.write_text(
         json.dumps(
