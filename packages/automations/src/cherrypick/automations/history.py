@@ -243,8 +243,8 @@ class DailyChainHistory:
 
 
 #: The next session after one: an index seek on the table's key (symbol, session, ...). A `SELECT
-#: DISTINCT session` walks every row of the symbol instead, which took 25 minutes over the 85 GiB
-#: near store; this is one seek per session (under a second a store).
+#: DISTINCT session` walks every row of the symbol instead, which over the full set's stores of tens
+#: of GiB runs for many minutes; this is one seek per session (under a second a store).
 NEXT_SESSION_SQL = "SELECT MIN(session) FROM intraday_chain_quotes WHERE symbol = ? AND session > ?"
 EXPIRIES_SQL = "SELECT DISTINCT expiration FROM intraday_chain_quotes WHERE symbol = ? AND session = ?"
 
