@@ -327,8 +327,8 @@ def run_once(
 
     funds = stream_request.names(config)
     armset = arms(config)
-    # One instant for the whole tick, the tick's own: every lot it buys or sells carries it, so the
-    # chain anchor's event order is the order ticks happened in.
+    # One instant for the whole tick, the tick's own: its snapshot and every lot it buys or sells carry
+    # it, so the chain anchor's event order is the order ticks happened in and a lot names its tick.
     stamp = when.astimezone(ET).isoformat(timespec="seconds")
     out: dict[str, dict] = {}
     marks = actions = 0
@@ -339,6 +339,7 @@ def run_once(
             q = {**q, **_previous_quote(conn, symbol, today)}
         db.record_snapshot(
             conn,
+            ts=stamp,
             trade_date=today.isoformat(),
             symbol=symbol,
             kind="tick",
