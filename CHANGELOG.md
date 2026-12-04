@@ -39,6 +39,14 @@ beyond the latest release.
 
 ### Fixes
 
+- **A delivered short's buy-back pays the stock clearing fee.** Shares delivered against a short call
+  are sold at assignment and bought back at disposal, and the buy-back is an ordinary stock buy that
+  carries the clearing fee ($0.0008 a share, $0.08 a contract). The assignment fee charged the sale
+  and nothing for the buy-back. It now charges both, in `core.fees.assignment_round_trip_fee`, so the
+  paper books and the backtest studies that price a delivery read the same. A delivered long was
+  already right and is unchanged. The five delivered shorts the retired calendars module recorded
+  keep the fee they were booked with.
+
 - **A Builder backtest survives a reboot.** `automation_backtest.py run` saves its replay's book about
   once a minute, and a retry over the same inputs on the same committed code carries on from the
   session it stopped at, with the same result an uninterrupted run writes. The saved state sits under
