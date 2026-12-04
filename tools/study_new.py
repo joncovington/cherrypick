@@ -18,8 +18,9 @@ script carries everything the process now asks of a study, empty where the decla
 - a progress file: `study` opens a `cherrypick.core.progress.Reporter` and hands it to `trades`,
   which counts its sessions overall and per symbol, so the queue shows how far a long run has got,
   its rate and ETA.
-- a stall test, skipped until the declaration: `trades` runs on a small invented store under the stall
-  guard (`packages/backtest/tests/stall_guard.py`), so a step that scans between two reports fails.
+- a stall test that fails until the declaration fills `_small_store`: `trades` runs on a small invented
+  store under the stall guard (`packages/backtest/tests/stall_guard.py`), so a step that scans between
+  two reports fails.
 
 It writes code only, then prints the plan section's `register-row` block with the study's script and
 test filled in (`register_block`). The declaration fills the block's fields and the plan section, by
@@ -195,11 +196,14 @@ TEST = '''"""Item {n}'s script ({stem}.py): invented trades only, the store neve
 from __future__ import annotations
 
 import importlib.util
+import sqlite3
 from pathlib import Path
 
 import pytest
+from stall_guard import STEP, StallGuard
 
 from cherrypick.backtest.study import rule as kit_rule
+from cherrypick.core import progress
 
 _spec = importlib.util.spec_from_file_location(
     "{stem}", Path(__file__).resolve().parents[1] / "scripts" / "{stem}.py"
@@ -222,12 +226,24 @@ def test_the_replay():
     raise AssertionError
 
 
-@pytest.mark.skip(reason="item {n}: run `trades` on a small invented store under the stall guard")
-def test_the_study_does_not_go_quiet():
-    # Many rows under few sessions, so a scan of the store costs far more than a seek. Fill the
-    # store, then run `m.trades(inputs, conn, rep)` under `StallGuard(limit=5 * STEP)` and call
-    # `guard.assert_quiet()` (`from stall_guard import STEP, StallGuard`; see `test_stall_guard.py`).
-    raise AssertionError
+def _small_store(tmp_path):
+    """Many rows under few sessions, so a scan of the store costs far more than a seek: write them to a
+    SQLite file under `tmp_path` and return `(inputs, path_to_the_file)`. Do not open the file here: the
+    test opens it under the guard, and a connection opened before the guard counts nothing."""
+    raise NotImplementedError("item {n}: build the small invented store the stall test runs `trades` on")
+
+
+def test_the_study_does_not_go_quiet(tmp_path):
+    # Fails until `_small_store` is written: a study that cannot show it reports as it goes is not done.
+    inputs, db = _small_store(tmp_path)
+    with StallGuard(limit=5 * STEP) as guard:
+        conn = sqlite3.connect(db)
+        try:
+            with progress.Reporter("item{n}-stall") as rep:
+                m.trades(inputs, conn, rep)
+        finally:
+            conn.close()
+    guard.assert_quiet()
 '''
 
 
