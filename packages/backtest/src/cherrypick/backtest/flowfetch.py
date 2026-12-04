@@ -214,7 +214,6 @@ def fetch_plan(
     conn = connect(settings)
     counts = {"complete": 0, "awaiting_oi": 0, "refused": 0, "skipped": 0}
     seconds: list[float] = []
-    stopped = False
     try:
         todo, skipped = [], []
         for session, sym in plan:
@@ -223,9 +222,8 @@ def fetch_plan(
                 skipped.append(sym)
             else:
                 todo.append((session, sym))
-        run: dict = {}
         with fetchprogress.track(
-            "backtest-fetch-flow", "days", "symbol-days", (sym for _, sym in plan), skipped, run
+            "backtest-fetch-flow", "days", "symbol-days", (sym for _, sym in plan), skipped, counts
         ) as counter:
             fatal = None
 
@@ -254,18 +252,16 @@ def fetch_plan(
                 counter.advance(sym, f"{sym} {session}")
                 return OK
 
-            stopped = run_pool(todo, submit, handle, workers=workers, stop=stop)
+            counts["stopped"] = run_pool(todo, submit, handle, workers=workers, stop=stop)
             if fatal is not None:
                 log(f"stopping: {fatal}")
                 counter.note(f"stopping: {fatal}")
                 raise fatal
-            run["stopped"] = stopped
     finally:
         conn.close()
     return {
         **counts,
         "planned": len(plan),
-        "stopped": stopped,
         "vendor_seconds_median": sorted(seconds)[len(seconds) // 2] if seconds else None,
         "vendor_seconds_total": round(sum(seconds), 1),
     }

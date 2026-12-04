@@ -7,6 +7,8 @@ import json
 import sqlite3
 import threading
 
+from cherrypick.core import progress
+
 from cherrypick.backtest import chainfetch, paths, settings
 from cherrypick.backtest.vendor import VendorRefusal
 
@@ -443,33 +445,25 @@ def test_a_fixed_refusal_repeated_is_settled_and_a_first_or_passing_one_is_not(t
     assert (out["refused"], out["settled"]) == (1, 1)
 
 
+def _path_progress_docs() -> list[dict]:
+    return [v for v in progress.read_all() if v["job"] == "backtest-fetch-chain-paths"]
+
+
 def test_the_path_progress_counts_expiries_by_symbol_and_ends_failed_on_a_fatal_refusal(tmp_path):
-    import json
-
-    from cherrypick.core import progress
-
     s = _settings(tmp_path)
     many = [(f"N{k:03d}", "2024-02-16", "2024-02-12", "2024-02-16") for k in range(4)]
     out = chainfetch.fetch_paths(s, FakeDays(fatal_at=7), many, workers=1, log=lambda m: None)
     assert out["aborted"]
-    [path] = list(progress.progress_dir().glob("backtest-fetch-chain-paths-*.json"))
-    doc = json.loads(path.read_text(encoding="utf-8"))
+    [doc] = _path_progress_docs()
     assert doc["state"] == "failed"
     (phase,) = doc["phases"]
     assert (phase["name"], phase["unit"], phase["total"], phase["done"]) == ("paths", "expiries", 4, 1)
 
 
 def test_the_path_progress_skips_the_paths_a_resume_already_holds(tmp_path):
-    import json
-
-    from cherrypick.core import progress
-
     s = _settings(tmp_path)
     chainfetch.fetch_paths(s, FakeDays(), PATHS[:1], log=lambda m: None)
     chainfetch.fetch_paths(s, FakeDays(), PATHS, log=lambda m: None)
-    docs = [
-        json.loads(p.read_text(encoding="utf-8"))
-        for p in progress.progress_dir().glob("backtest-fetch-chain-paths-*.json")
-    ]
-    (phase,) = max(docs, key=lambda d: d["phases"][0]["total"])["phases"]
+    doc = max(_path_progress_docs(), key=lambda d: d["phases"][0]["total"])
+    (phase,) = doc["phases"]
     assert (phase["total"], phase["done"], phase["skipped"]) == (2, 2, 1)
