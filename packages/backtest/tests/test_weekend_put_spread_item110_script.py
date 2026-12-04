@@ -132,6 +132,16 @@ def test_kit_row_finances_the_entry_delta_to_the_arms_exit():
     assert row["financed"] > 0
 
 
+def test_an_entry_is_unpriced_for_an_arm_when_it_or_that_arms_exit_was_skipped():
+    weekends = [("2024-10-18", None), ("2024-10-25", None), ("2024-11-01", None)]
+    skips = {"2024-10-18": "no chain", "2024-10-25:buyback_0935": "no quote"}
+    got = m.unpriced(weekends, skips)
+    assert set(got) == set(m.ARMS)
+    assert got["settle"]["skipped"] == ["2024-10-18"]
+    assert got["buyback_0935"]["skipped"] == ["2024-10-18", "2024-10-25"]
+    assert all(c["eligible"] == ["2024-10-18", "2024-10-25", "2024-11-01"] for c in got.values())
+
+
 def test_holm_and_the_coverage_floor_are_declared_in_the_rule():
     # The values the script's own gates held before they moved into the kit (#1565).
     assert m.RULE["holm"] == {"alpha": 0.05, "bars": ["capital", "delta"]}

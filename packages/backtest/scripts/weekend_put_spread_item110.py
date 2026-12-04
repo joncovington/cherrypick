@@ -281,6 +281,16 @@ def kit_row(day: str, expiration: str, t: dict, arm: str, rate: float) -> dict |
     }
 
 
+def unpriced(weekends: list[tuple], skips: dict) -> dict[str, dict[str, list[str]]]:
+    """Each arm's weekend entries and the ones it could not price, as the kit's coverage floor reads
+    them: an entry is unpriced for an arm when the whole entry was skipped or only that arm's exit was."""
+    eligible = [d for d, _ in weekends]
+    return {
+        a: {"eligible": eligible, "skipped": [d for d in eligible if d in skips or f"{d}:{a}" in skips]}
+        for a in ARMS
+    }
+
+
 # --------------------------------------------------------------------------- reporting
 def mean_or_none(xs: list[float]) -> float | None:
     return round(statistics.fmean(xs), 2) if xs else None
@@ -481,12 +491,7 @@ def cmd_study(args) -> int:
 
     splits = RULE["splits"]
     # An entry is unpriced for an arm when the whole entry was skipped or only that arm's exit was.
-    eligible = [d for d, _ in weekends]
-    coverage = {
-        a: {"eligible": eligible, "skipped": [d for d in eligible if d in skips or f"{d}:{a}" in skips]}
-        for a in ARMS
-    }
-    block = kit_rule.evaluate(RULE, {a: rows[a] for a in ARMS}, coverage=coverage)
+    block = kit_rule.evaluate(RULE, {a: rows[a] for a in ARMS}, coverage=unpriced(weekends, skips))
     parts = read_parts(block)
 
     def seen(arm_rows: dict[str, list[dict]]) -> dict[str, list[dict]]:

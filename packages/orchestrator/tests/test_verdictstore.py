@@ -3,6 +3,7 @@ recorded once with its Result paragraph, and the register's home. Synthetic regi
 
 from __future__ import annotations
 
+import ast
 import os
 import sys
 from datetime import datetime
@@ -47,6 +48,25 @@ def test_the_outcome_is_words_only():
 def test_a_result_without_the_kits_block_is_refused(bad, why):
     with pytest.raises(vs.Refused, match=why):
         vs.kit_verdicts(bad)
+
+
+def test_a_rule_declaring_holm_and_a_coverage_floor_is_the_kits():
+    d = {**doc(a="fail"), "rule": {**RULE, "holm": {"alpha": 0.05, "bars": ["capital"]}, "coverage": {}}}
+    assert vs.kit_verdicts(d) == {"a": "fail"}
+
+
+def test_the_kit_keys_are_the_kits_own():
+    """The orchestrator cannot import packages/backtest, so this reads the kit's KEYS and OPTIONAL."""
+    src = Path(__file__).resolve().parents[2] / "backtest" / "src" / "cherrypick" / "backtest" / "study"
+    tree = ast.parse((src / "rule.py").read_text(encoding="utf-8"))
+    sets = {
+        t.id: ast.literal_eval(n.value)
+        for n in tree.body
+        if isinstance(n, ast.Assign)
+        for t in n.targets
+        if isinstance(t, ast.Name) and t.id in ("KEYS", "OPTIONAL")
+    }
+    assert vs.KIT_KEYS == sets["KEYS"] | sets["OPTIONAL"]
 
 
 ROWS = [
