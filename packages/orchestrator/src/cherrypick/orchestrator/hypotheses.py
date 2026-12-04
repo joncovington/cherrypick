@@ -387,7 +387,7 @@ def _chain_problems(row: dict, tag: str, root: Path) -> list[str]:
             continue
         if (
             not isinstance(paths, list)
-            or (needed and not paths and not (key == "scripts" and "forward" in row))
+            or (needed and not paths and not (key == "scripts" and row.get("forward")))
             or not all(isinstance(p, str) for p in paths)
         ):
             out.append(f"{tag}: {key} must be a list of repo paths")

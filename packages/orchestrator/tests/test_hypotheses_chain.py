@@ -46,6 +46,8 @@ def test_a_paper_arm_read_forward_names_no_script_but_still_its_tests():
     }  # fmt: skip
     forward = {**NEW, "forward": block, "scripts": []}  # item 112's own block
     assert hy.check({"hypotheses": [forward]}) == []
+    empty = {**forward, "forward": {}}  # a blank block exempts nothing
+    assert any("scripts must be a list" in p for p in hy.check({"hypotheses": [empty]}))
     assert any("tests must be a list" in p for p in hy.check({"hypotheses": [{**forward, "tests": []}]}))
     assert any(
         "names its scripts" in p
