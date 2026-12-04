@@ -59,10 +59,11 @@ import json
 import sys
 from pathlib import Path
 
+from cherrypick.core import progress as core_progress
+
 from cherrypick.backtest.study import reported as kit_reported
 from cherrypick.backtest.study import rule as kit_rule
 from cherrypick.backtest.study.inputs import Inputs
-from cherrypick.core import progress as core_progress
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
 REPLAY_CORRECTIONS = ()
@@ -200,10 +201,10 @@ import sqlite3
 from pathlib import Path
 
 import pytest
+from cherrypick.core import progress
 from stall_guard import STEP, StallGuard
 
 from cherrypick.backtest.study import rule as kit_rule
-from cherrypick.core import progress
 
 _spec = importlib.util.spec_from_file_location(
     "{stem}", Path(__file__).resolve().parents[1] / "scripts" / "{stem}.py"
