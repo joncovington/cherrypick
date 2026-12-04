@@ -13,6 +13,14 @@ beyond the latest release.
 
 ### What's new
 
+- **The Builder can backtest an SPX calendar whose far leg lands 29 to 36 days out.** The full set's
+  SPX middle store holds every expiry that far out from 2025-12-02, so the Builder offers a window
+  from then to where the store ends for such an automation (a 7/33 double calendar, for one), where it
+  used to refuse it. Before that date the store holds only the standard weeklies and monthlies past 28
+  days, and no window reaches back past it. The sources list shows the claim as
+  `vendor-mid-spx-to36`; the daily inventory reads it from the next morning, or at once with
+  `python -m cherrypick.core.sources inventory --only vendor-mid-spx-to36`.
+
 - **An automation backtest says what it could not read, and can run at one contract.** Before it
   replays, the Builder's run reads a few sessions for whether the store can price the automation (its
   expiries, strikes, prices, one contract's size and the close before expiry), and stops a run that

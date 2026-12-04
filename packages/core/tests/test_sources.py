@@ -22,7 +22,9 @@ def test_every_source_is_declared_in_the_registry_words():
         assert s.cadence in src.CADENCE_SECONDS, s.name
         assert set(s.expiries) <= set(src.EXPIRIES), s.name
         assert s.holds and s.writer, s.name
-        assert (s.kind == "chain") == bool(s.expiries), f"{s.name}: a chain says which expiries it holds"
+        # A chain says which expiries it holds; a dated claim, which days out it holds every one.
+        held = bool(s.expiries) or bool(s.every_expiry and s.since)
+        assert (s.kind == "chain") == held, f"{s.name}: a chain says which expiries it holds"
         assert s.probe.backend in ("sqlite", "dolt", "csv", "store_cache"), s.name
         if s.probe.backend == "sqlite":
             assert s.probe.table and s.probe.date_col and s.probe.symbol_col, s.name
@@ -86,6 +88,22 @@ def test_coverage_names_the_source_that_covers_and_why_the_others_do_not():
     assert "holds about 5% of the trading days" in why["index-sessions"], "a sparse span never covers"
     assert why["cboe-vol"] == "not inventoried yet"
     assert out["sources"][0]["source"] == "stock-history", "a covering source sorts first"
+
+
+def test_a_dated_claim_reads_its_store_from_the_session_it_names():
+    ((claim, since),) = src.MID_EVERY_SINCE.values()
+    name = f"vendor-mid-spx-to{claim[1]}"
+    assert src.by_name(name).since == since and src.by_name(name).every_expiry == claim
+    whole = {"first": "2020-01-02", "last": "2026-11-13", "sessions": None}
+    doc = {"sources": {name: {"symbols": {"SPX": whole}}}}
+    ask = {"licensed": True, "days": _days, "only": lambda s: s.name == name}
+    row = src.coverage(doc, "chain", "SPX", "2024-01-02", "2026-11-13", **ask)["sources"][0]
+    assert row["first"] == since and row["covers"] is False and f"starts {since}" in row["why"]
+    assert src.coverage(doc, "chain", "SPX", since, "2026-11-13", **ask)["covered"]
+    # A store that stopped before the claim's session holds nothing under it.
+    doc["sources"][name]["symbols"]["SPX"] = {**whole, "last": "2025-06-30"}
+    early = src.coverage(doc, "chain", "SPX", "2024-01-02", "2025-06-30", **ask)["sources"][0]
+    assert early["why"] == f"holds nothing for SPX from {since}"
 
 
 def test_a_licensed_store_counts_only_when_asked_and_a_store_span_stands_for_its_symbol():

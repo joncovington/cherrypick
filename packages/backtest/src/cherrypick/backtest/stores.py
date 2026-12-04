@@ -18,9 +18,20 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from cherrypick.core import sources as src
 from cherrypick.core.db import connect_ro
 
 from . import fullset, fullsetadd, paths
+
+
+def _dated(sym: str) -> str:
+    """A middle store's dated claim, in its words (`core.sources.MID_EVERY_SINCE`); empty where none."""
+    claim = src.MID_EVERY_SINCE.get(sym)
+    if claim is None:
+        return ""
+    (first, last), since = claim
+    return f" (and every expiry {first}-{last} days out from {since})"
+
 
 #: One entry per store file in the vendor directory. `built_by`: the command or committed script that
 #: builds it (a script path is checked to exist by a test). `used_by`: who reads it.
@@ -153,6 +164,7 @@ STORES: list[dict[str, str]] = [
                 "holds": f"{sym} monthlies {fullset.MID_DAYS[0]}-{fullset.MID_DAYS[1]} days out and "
                 f"weeklies to {fullset.MID_WEEKLY_DAYS}"
                 + (f", every expiry to {fullset.mid_daily_days(sym)}" if fullset.mid_daily_days(sym) else "")
+                + _dated(sym)
                 + f", each session at five minutes, from {fullset.START}",
                 "built_by": "packages/backtest/scripts/fetch_full_set.py (its CHAIN, research queue)",
                 "used_by": "any study of the set (monthly premium, calendars)",
