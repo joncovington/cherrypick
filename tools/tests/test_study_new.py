@@ -120,10 +120,19 @@ def test_a_bad_item_or_name_is_refused(repo, item, name):
         sn.write(item, name, repo=repo)
 
 
-def test_the_generated_test_carries_a_stall_test(repo):
-    # A new study's test file holds the stall test, skipped until the declaration fills it in.
+def test_the_generated_test_carries_a_stall_test_that_fails_until_the_store_is_written(repo):
+    # Not skipped: a study that supplies no store fails its generated test rather than shipping green.
     _, test = sn.write("item78", "dividend_spread", repo=repo)
     text = (repo / test).read_text(encoding="utf-8")
-    fn = _function(ast.parse(text), "test_the_study_does_not_go_quiet")
-    assert any(ast.unparse(d).startswith("pytest.mark.skip") for d in fn.decorator_list)
-    assert "StallGuard" in text and "assert_quiet" in text
+    tree = ast.parse(text)
+    fn = _function(tree, "test_the_study_does_not_go_quiet")
+    assert not fn.decorator_list
+    store = _function(tree, "_small_store")
+    assert any(isinstance(n, ast.Raise) for n in ast.walk(store)), "the store stub raises until filled"
+    assert "_small_store(tmp_path)" in ast.unparse(fn)
+    # The connection opens inside the guard: one opened before it counts nothing.
+    guard = next(
+        w for w in ast.walk(fn) if isinstance(w, ast.With) and "StallGuard" in ast.unparse(w.items[0])
+    )
+    assert "sqlite3.connect(" in ast.unparse(guard) and "m.trades(inputs, conn, rep)" in ast.unparse(guard)
+    assert "guard.assert_quiet()" in ast.unparse(fn)

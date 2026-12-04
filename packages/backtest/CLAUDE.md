@@ -259,8 +259,8 @@ key=symbol)`, so the queue and the console show the whole and each symbol. A res
 already holds as skipped, overall and per symbol. A new fetch or study is not done until it does both.
 A study from the scaffold has it wired: its `study` (smoke included) opens the `Reporter` and hands it
 to `trades`, whose docstring says what to count (`tools/tests/test_study_new.py` holds the wiring).
-Its test file also carries a stall test, skipped until the declaration: `trades` on a small invented store
-under the guard below. The Builder run's `load` counts each step's own items (the volume symbols, each
+Its test file also carries a stall test that fails until the declaration writes its small invented store:
+`trades` runs on it under the guard below. The Builder run's `load` counts each step's own items (the volume symbols, each
 intraday store) in a phase of its own, so its card shows a rate and an ETA for the step under way.
 Reporting is also held by a test: `tests/stall_guard.py` counts the SQLite instructions a job runs
 between two of its reports, so a step that scans a large store in one call (a `SELECT DISTINCT` over
