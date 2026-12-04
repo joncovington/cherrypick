@@ -188,3 +188,27 @@ def test_measures_at_refuses_stale_trail_and_missing_db(history_db, tmp_path):
     assert out["spot"] == {"status": "unmeasured", "reason": "stale_sample"}
     missing = regime.measures_at(T0, "SPY", history_db=tmp_path / "nope.db")
     assert missing["spot"]["reason"] == "no_history_db" and missing["calendar"]["tradeable"]
+
+
+def test_fomc_never_borrows_a_neighbouring_year():
+    from cherrypick.core.calendar import _FOMC_DATES
+
+    last = max(_FOMC_DATES)
+    unknown = date(last + 1, 3, 1)  # its own year not bundled, the previous one is
+    ctx = m.calendar_context(unknown)
+    assert ctx["days_since_fomc"] is None and ctx["days_to_fomc"] is None
+
+
+def test_measures_at_without_a_measured_spot_has_no_distance(history_db):
+    out = regime.measures_at(T0 - 3600, "SPY", history_db=history_db, ma_windows=(5,))
+    assert out["spot"]["status"] == "unmeasured"
+    assert out["daily"]["distance_from_ma"] == {"5": None}  # never the prior close against its own average
+
+
+def test_measures_at_daily_unmeasured_when_nothing_reads(history_db):
+    out = regime.measures_at(T0 + 8 * 300, "SPY", history_db=history_db, ma_windows=(50,))
+    assert out["daily"]["distance_from_ma"] == {"50": None}
+    assert out["daily"]["gaps"]["count"] == 1  # the gap still reads; status follows any measure
+    assert out["daily"]["status"] == "measured"
+    other = regime.measures_at(T0 + 8 * 300, "QQQ", history_db=history_db)
+    assert other["daily"] == {"status": "unmeasured", "reason": "no_close_before_session"}

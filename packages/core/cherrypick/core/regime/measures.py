@@ -102,7 +102,7 @@ def spot_measures(
     """The three trail measures as of ``asof``, from one session's trail (the caller passes one
     session: a trail spanning days would read the overnight jump as a move). Unmeasured when no
     sample is at or before ``asof``, or the last one is older than the staleness bound."""
-    seen = [t for t, _ in trail if t <= asof]
+    seen = [t for t, s in trail if t <= asof and s > 0]
     if not seen:
         return _unmeasured("no_sample_at_or_before")
     if asof - max(seen) > max_staleness_seconds:
@@ -208,6 +208,8 @@ def _days_to_quarterly(day: date) -> int:
 def _fomc_distance(day: date, *, ahead: bool) -> int | None:
     years = (day.year, day.year + 1) if ahead else (day.year, day.year - 1)
     for y in years:
+        if not _cal.fomc_year_known(y):
+            return None
         hits = [d for d in _cal.fomc_dates(y) if (d >= day if ahead else d <= day)]
         if hits:
             return ((min(hits) if ahead else max(hits)) - day).days * (1 if ahead else -1)
