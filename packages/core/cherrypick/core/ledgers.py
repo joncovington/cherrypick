@@ -108,6 +108,10 @@ closed record carries the parts:
                     its own cost: earnings, calendars, pmcc, curve, bwb, contango)
     entry_credit    the credit received at entry, whole-position dollars, for a single-credit
                     structure (meic, curve, bwb); None elsewhere
+    entry_premium   the premium at entry, received or paid, as a positive whole-position dollar
+                    figure: what a cost drag (costs / premium) divides by. Earnings fills it (its
+                    structures mix credits and debits, so it has no `entry_credit`); a schema that
+                    does not fill it has no such key, and a row that never recorded it reads None
 
 so `gross_pnl - fees - (settlement or 0) - (slippage if basis is "cost" else 0) == net_pnl` on
 every row. The rules are the console's (`readers/*TradeCash`), which drew the layout first.
@@ -494,8 +498,8 @@ def _earnings_closed(conn, start: str | None = None, end: str | None = None) -> 
     arm = core_db.arm_column(conn, "trades")  # `profile` until earnings' column moves
     rows = conn.execute(
         f"SELECT symbol, {arm} AS arm, strategy, pnl, entry_cost, exit_cost, closed_at"
-        f"{slip_cols}{cap_col}{exp_col}{open_col}{_opt(cols, 'settlement_fees')}{_opt(cols, 'order_id')} "
-        "FROM trades WHERE closed_at IS NOT NULL"
+        f"{slip_cols}{cap_col}{exp_col}{open_col}{_opt(cols, 'settlement_fees')}{_opt(cols, 'order_id')}"
+        f"{_opt(cols, 'entry_credit')} FROM trades WHERE closed_at IS NOT NULL"
     ).fetchall()
 
     def _slip(r):
@@ -524,6 +528,9 @@ def _earnings_closed(conn, start: str | None = None, end: str | None = None) -> 
                 _slip(r),
             ),
             "entry_credit": None,  # credit and debit structures mixed; no one credit to name
+            # Stored signed (negative a credit received, positive a debit paid), per share and already
+            # times quantity: the premium either way is its size x 100.
+            "entry_premium": _premium(_get(r, "entry_credit")),
             # sizing.compute_position_size's defined max loss, stored at entry.
             "capital": (r["capital_at_risk"] if has_capital else None),
             # Earnings mixes credit and debit-shaped defined-risk strategies (module CLAUDE.md) --
@@ -543,6 +550,11 @@ def _earnings_closed(conn, start: str | None = None, end: str | None = None) -> 
         for r in rows
         if _in_bounds(session_from_epoch(r["closed_at"]), start, end)
     ]
+
+
+def _premium(entry_credit) -> float | None:
+    """Earnings' stored `entry_credit` as the premium at entry in whole-position dollars, or None."""
+    return None if entry_credit is None else round(abs(float(entry_credit)) * 100, 2)
 
 
 def _iso_from_epoch(value) -> str | None:

@@ -25,6 +25,9 @@ the same way, so modules can be compared. Flies is the reference implementation;
   history carries the exit, how it ended (`closed` / `settled` / `expired` / `assigned`), gross, costs
   and net. Cancelled and voided rows are in neither.
 - **Fee drag** is fees ÷ premium collected, named that way.
+- **Cost drag** is every cost (fees, settlement and slippage) ÷ the premium at entry, received or paid,
+  over the trades that record both. Where a module mixes credits and debits (earnings) it is the only
+  drag shown, and it says which rows it read.
 
 This is a presentation rule. Recording a missing cost component in a ledger is not
 measurement-affecting — it changes what a row *says*, not what the module did — so it lands

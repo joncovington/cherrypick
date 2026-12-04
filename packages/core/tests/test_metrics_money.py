@@ -45,3 +45,19 @@ def test_a_trade_whose_cost_was_never_recorded_is_counted_and_left_out_of_the_su
 
 def test_an_open_record_is_no_trade():
     assert money([{"gross_pnl": None, "fees": None, "net_pnl": None}])["trades"] == 0
+
+
+def test_cost_drag_divides_the_cost_of_the_trades_that_record_a_premium_by_their_premium():
+    priced = [{**_r(100.0, 3.0, 1.0, 2.0), "cost": 6.0, "entry_premium": 150.0}, {**_r(-40.0, 2.0, 0.0, 2.0), "cost": 4.0, "entry_premium": 50.0}]
+    unpriced = {**_r(10.0, 9.0, 0.0, 1.0), "cost": 10.0, "entry_premium": None}
+    m = money([*priced, unpriced])
+    assert (m["premium"], m["premium_trades"]) == (200.0, 2)
+    # the unpriced trade's 10.00 of cost stays out of the drag: (6 + 4) / 200
+    assert m["cost_drag_pct"] == 5.0
+
+
+def test_no_premium_is_no_drag_never_a_zero():
+    m = money([_r(100.0, 3.0, 0.0, 2.0)])
+    assert (m["premium"], m["premium_trades"], m["cost_drag_pct"]) == (None, 0, None)
+    zero = money([{**_r(100.0, 3.0, 0.0, 2.0), "cost": 5.0, "entry_premium": 0.0}])
+    assert zero["premium"] == 0.0 and zero["cost_drag_pct"] is None

@@ -129,3 +129,32 @@ def test_terciles_split_on_the_covariate():
     t = verdict.terciles(rows, "term_structure")
     assert [b["n"] for b in t["buckets"]] == [3, 3, 3]
     assert t["buckets"][0]["ror_pct"] < 0 < t["buckets"][2]["ror_pct"]
+
+
+def test_the_verdicts_cost_drag_is_cores_over_the_same_trades():
+    # The console's costs tab reads core (`ledgers` -> `metrics.money`), the strategy page this verdict:
+    # over the same closed rows the two cost drags are one number, for a credit and a debit alike.
+    import sqlite3
+
+    from cherrypick.core import ledgers
+    from cherrypick.core.metrics import money
+    from cherrypick.earnings import db_paper
+
+    trades = [
+        _trade("strat_test:iron_fly", "AAPL", "2026-10-14", 120.0, cost=8.0, entry_credit=-2.35),
+        _trade("strat_test:iron_fly", "MSFT", "2026-10-15", -60.0, cost=6.5, entry_credit=-1.4),
+        _trade("strat_test:iron_fly", "NVDA", "2026-10-16", 30.0, cost=5.0, entry_credit=1.1),
+    ]
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.executescript(db_paper._DDL)
+    cols = ("order_id", "arm", "strategy", "symbol", "opened_at", "closed_at", "pnl", "entry_cost",
+            "exit_cost", "capital_at_risk", "entry_credit", "exit_reason")
+    for t in trades:
+        conn.execute(
+            f"INSERT INTO trades (expiration, {', '.join(cols)}) VALUES ('2026-10-17', {', '.join('?' * len(cols))})",
+            [t[c] for c in cols],
+        )
+    rows = ledgers.READERS["earnings"](conn)
+    drag = money(rows)["cost_drag_pct"]
+    assert drag is not None and drag == verdict.arm_verdict("strat_test:iron_fly", trades)["cost_drag_pct"]

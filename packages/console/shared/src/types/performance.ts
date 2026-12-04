@@ -36,6 +36,12 @@ export interface GroupMoney {
   slippage: number | null;
   net: number;
   slippage_inside_fill: boolean;
+  /** The premium at entry over the trades that record one (earnings so far); null where none does.
+   *  Absent from an older core. */
+  premium?: number | null;
+  premium_trades?: number;
+  /** Those trades' total cost ÷ that premium × 100; null without a premium. */
+  cost_drag_pct?: number | null;
 }
 
 export interface ModulePerformanceGroup {
