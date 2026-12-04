@@ -334,10 +334,11 @@ def _step_eta(phases: list[dict], now: float) -> float | None:
     return None
 
 
-def _eta(phases: list[dict], share: float, started: float, now: float) -> float | None:
+def _eta(phases: list[dict], share: float, now: float) -> float | None:
     """Seconds left. In a job counted in `steps`, only the step under way (`_step_eta`); across
-    other nested phases, the time since the first of them opened scaled by the share left (a phase the
-    job has closed, a long load, is no part of the pace of what remains); where a phase skipped
+    other nested phases, the time since the first counted one opened scaled by the share left (a phase
+    the job has closed, a long load, or one that counts nothing is no part of the pace of what
+    remains, as the share leaves it out too); where a phase skipped
     items, that phase's own pace over the items it worked, so a resume does not read as nearly
     finished."""
     if _steps_after(phases) is not None:
@@ -349,7 +350,10 @@ def _eta(phases: list[dict], share: float, started: float, now: float) -> float 
             if worked <= 0 or begun is None or now <= begun:
                 return None
             return (now - begun) / worked * max(0, int(total) - int(p.get("done") or 0))
-    return (now - started) * (1 - share) / share
+    opened = min(
+        (p["started_at"] for p in phases if p.get("total") and p.get("started_at") is not None), default=None
+    )
+    return None if opened is None else (now - opened) * (1 - share) / share
 
 
 def counts_by(keys: Iterable[Any]) -> dict[str, int]:
@@ -449,8 +453,7 @@ def _view(doc: dict, children: list[dict], now: float) -> dict:
     started = doc.get("started_at") or now
     eta = None
     if share and 0 < share < 1 and state == "running":
-        opened = min((p["started_at"] for p in phases if p.get("started_at") is not None), default=started)
-        eta = _eta(phases, share, opened, now)
+        eta = _eta(phases, share, now)
     view = {
         "job": doc.get("job"),
         "pid": doc.get("pid"),
