@@ -119,7 +119,7 @@ describe("a closed era's latest session", () => {
 });
 
 describe("summaries fallback when daily_summary is empty", () => {
-  it("synthesizes summaries from settled ic_trades and prefers daily_summary when present", () => {
+  it("builds sessions from ic_trades, and a daily_summary row wins only when it holds a roll-up", () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "console-meic-summaries-"));
     fs.mkdirSync(path.join(tmp, "meic"));
     const db = new Database(path.join(tmp, "meic", "meic_trades.db"));
@@ -133,6 +133,21 @@ describe("summaries fallback when daily_summary is empty", () => {
     ins.run("2026-12-01", "ic-1", 190, 6.8866, at("2026-12-01"), at("2026-12-01"), at("2026-12-01"));
     ins.run("2026-12-02", "ic-2", 155, 6.8866, at("2026-12-02"), at("2026-12-02"), at("2026-12-02"));
     ins.run("2026-12-03", "ic-3", 160, 6.8866, at("2026-12-03"), at("2026-12-03"), at("2026-12-03"));
+    // A cancelled entry is an entry: it counts in `entries` and nowhere else, as in daily_rollup.
+    db.prepare(
+      `INSERT INTO ic_trades (trade_date, symbol, ic_order_id, status, arm, era, put_strike, call_strike,
+         wing_width, net_credit, quantity, entry_time, created_at, updated_at)
+       VALUES ('2026-12-03', 'SPX', 'ic-4', 'cancelled', 'bt-1400-2x', 'advisor', 7300, 7400, 10, 1.6, 1, ?, ?, ?)`,
+    ).run(at("2026-12-03"), at("2026-12-03"), at("2026-12-03"));
+    // /eod-report's rows hold no roll-up: a narrative alone (12-01) or the live ledger's $0 shape
+    // (12-03). Neither may hide the session's trades.
+    db.prepare(
+      `INSERT INTO daily_summary (summary_date, ai_day_summary, created_at, updated_at) VALUES ('2026-12-01', 'quiet day', ?, ?)`,
+    ).run(at("2026-12-01"), at("2026-12-01"));
+    db.prepare(
+      `INSERT INTO daily_summary (summary_date, total_entries, entries_filled, net_pnl, created_at, updated_at)
+       VALUES ('2026-12-03', 0, 0, 0, ?, ?)`,
+    ).run(at("2026-12-03"), at("2026-12-03"));
     // Existing daily_summary row for 2026-12-02 must take precedence over the fallback.
     db.prepare(
       `INSERT INTO daily_summary (summary_date, symbol, total_entries, entries_filled, entries_stopped, net_pnl, win_rate_pct, created_at, updated_at)
@@ -146,6 +161,7 @@ describe("summaries fallback when daily_summary is empty", () => {
     expect(p.summaries[0]).toMatchObject({
       summaryDate: "2026-12-03",
       symbol: "SPX",
+      totalEntries: 2,
       entriesFilled: 1,
       netPnl: 153.11,
       winRatePct: 100,
@@ -156,5 +172,6 @@ describe("summaries fallback when daily_summary is empty", () => {
       entriesFilled: 1,
       netPnl: 148.11,
     });
+    expect(p.summaries[2]).toMatchObject({ summaryDate: "2026-12-01", totalEntries: 1, netPnl: 183.11 });
   });
 });

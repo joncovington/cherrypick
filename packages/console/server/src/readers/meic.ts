@@ -513,8 +513,10 @@ export function readMeic(config: ConsoleConfig, mode: TradingMode, query: MeicTr
   // Bounded to the same era as the trade log above it — daily_summary has no era column, so the
   // bound is the era's DATE span; pre-cutover rows aggregate the retired arms and answering with
   // them beside an era-scoped log was the mismatch the 2026-08-21 report caught.
-  // Live ledgers do not run rollup_daily_summary, so synthesize fallback rows from settled
-  // ic_trades for any session missing from daily_summary (preferring daily_summary when present).
+  // Only the paper loop runs rollup_daily_summary, so live sessions are built from ic_trades
+  // instead. A daily_summary row wins only when it holds a roll-up: /eod-report writes rows with
+  // the narrative alone (the live ledger's eight $0 rows, 2026-06-30..07-08), and one of those must
+  // not hide a session that traded.
   const eraSql = eraDateSql(query.era, "summary_date");
   const summaries = withReadOnlyDb<MeicSummaryRow[]>(dbPath, [], (db) => {
     const byDate = new Map<string, MeicSummaryRow>();
@@ -543,35 +545,32 @@ export function readMeic(config: ConsoleConfig, mode: TradingMode, query: MeicTr
       }
     }
     if (hasTable(db, "ic_trades")) {
-      const era = query.era ?? CURRENT_ERA;
-      const eraClauses: string[] = [];
-      const eraParams: string[] = [];
-      if (era !== "ALL" && hasColumn(db, "ic_trades", "era")) {
-        eraClauses.push("era = ?");
-        eraParams.push(era);
-      }
-      const tradeWhere = [`status NOT IN ('cancelled','pending','partial_entry')`, "pnl IS NOT NULL", ...eraClauses].join(" AND ");
+      // Same arithmetic as meic's daily_rollup: `entries` counts every row the session wrote,
+      // cancelled included; the rest count the settled ones.
+      const sc = scopeSql(db, { ...NO_SCOPE, era: query.era });
+      const SETTLED = `(${RESOLVED} AND pnl IS NOT NULL)`;
       const fromTrades = db
         .prepare<string[], Record<string, unknown>>(
           `SELECT trade_date,
                   CASE WHEN COUNT(DISTINCT symbol) = 1 THEN MAX(symbol) ELSE NULL END AS symbol,
                   COUNT(*) AS total_entries,
-                  COUNT(*) AS entries_filled,
-                  SUM(CASE WHEN status = 'stopped' THEN 1 ELSE 0 END) AS entries_stopped,
-                  ROUND(COALESCE(SUM(pnl - COALESCE(fees, 0)), 0), 2) AS net_pnl,
-                  CASE WHEN COUNT(*) > 0
-                    THEN ROUND(100.0 * SUM(CASE WHEN pnl - COALESCE(fees, 0) > 0 THEN 1 ELSE 0 END) / COUNT(*), 1)
-                    ELSE NULL END AS win_rate_pct
+                  SUM(CASE WHEN ${SETTLED} THEN 1 ELSE 0 END) AS entries_filled,
+                  SUM(CASE WHEN ${SETTLED} AND status = 'stopped' THEN 1 ELSE 0 END) AS entries_stopped,
+                  ROUND(COALESCE(SUM(CASE WHEN ${SETTLED} THEN pnl - COALESCE(fees, 0) END), 0), 2) AS net_pnl,
+                  ROUND(100.0 * SUM(CASE WHEN ${SETTLED} AND pnl - COALESCE(fees, 0) > 0 THEN 1 ELSE 0 END)
+                        / SUM(CASE WHEN ${SETTLED} THEN 1 ELSE 0 END), 1) AS win_rate_pct
              FROM ic_trades
-            WHERE ${tradeWhere}
+            WHERE 1 = 1${sc.and}
             GROUP BY trade_date
+           HAVING SUM(CASE WHEN ${SETTLED} THEN 1 ELSE 0 END) > 0
             ORDER BY trade_date DESC
             LIMIT 20`,
         )
-        .all(...eraParams);
+        .all(...sc.params);
       for (const r of fromTrades) {
         const summaryDate = str(r["trade_date"]) ?? "";
-        if (summaryDate === "" || byDate.has(summaryDate)) continue;
+        const rolled = byDate.get(summaryDate);
+        if (summaryDate === "" || (rolled !== undefined && (rolled.totalEntries ?? 0) > 0)) continue;
         byDate.set(summaryDate, {
           mode,
           summaryDate,
