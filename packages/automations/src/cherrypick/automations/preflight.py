@@ -29,11 +29,12 @@ Read-only and deterministic: the same history gives the same answer, and nothing
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import date
 
 from cherrypick.core import calendar as cal
 
-from . import driver, engine, entries, feed, pricing, sizing
+from . import driver, engine, entries, feed, paper_loop, pricing, sizing
 from .model import Entry
 
 #: Sessions read on each weekday the automation trades, spread evenly through the window.
@@ -76,7 +77,7 @@ def _entry_minute(arm: dict, history, session: str) -> int | None:
 def _close_minute(arm: dict, history, session: str) -> int | None:
     """The first stored minute of `session` at which the close before expiry is due, or None."""
     before = (arm.get("exit") or {}).get("close_before_expiry_min")
-    close = driver._close_minute(date.fromisoformat(session))
+    close = paper_loop.close_minute(date.fromisoformat(session))
     return next((m for m in history.minutes(session) if m >= close - before), None)
 
 
@@ -167,12 +168,14 @@ def read_session(
     return out
 
 
-def check(arm: dict, history, sessions: list[str], *, tick=None, **reads) -> dict:
+def check(
+    arm: dict, history, sessions: list[str], *, days: list[str] | None = None, tick=None, **reads
+) -> dict:
     """The pre-flight of `arm` over `sessions` (the window the replay will run): the sessions read,
     each check's passes, fails and unread sessions with the reasons it failed on, the failing share of
     those it read, and whether any check fails on most of them (`refuse`). `tick(session)` is called as
-    each session is read, for a caller's progress."""
-    days = sample(sessions, arm["weekdays"])
+    each session is read, for a caller's progress; `days`, the sample when the caller has drawn it."""
+    days = sample(sessions, arm["weekdays"]) if days is None else days
     rows = []
     for d in days:
         rows.append({"session": d, **read_session(arm, history, d, last=sessions[-1], **reads)})
@@ -185,12 +188,11 @@ def check(arm: dict, history, sessions: list[str], *, tick=None, **reads) -> dic
         failed = [r for r in rows if r[c] is False]
         read = passed + len(failed)
         share = round(len(failed) / read, 4) if read else None
-        reasons: dict[str, int] = {}
-        for r in failed:
-            reasons[r["why"][c]] = reasons.get(r["why"][c], 0) + 1
+        reasons = Counter(r["why"][c] for r in failed)
         out["checks"][c] = {
             "passed": passed,
             "failed": len(failed),
+            "read": read,
             "unread": len(rows) - read,
             "fail_share": share,
             "reasons": dict(sorted(reasons.items(), key=lambda kv: (-kv[1], kv[0]))),
@@ -207,8 +209,8 @@ def words(report: dict) -> list[str]:
     for c, r in report["checks"].items():
         if r["failed"]:
             why = ", ".join(f"{k} {v}" for k, v in r["reasons"].items())
-            read = r["passed"] + r["failed"]
-            lines.append(f"{report['arm']}: {c} failed on {r['failed']} of {read} sampled sessions ({why})")
+            failed = f"{c} failed on {r['failed']} of {r['read']} sampled sessions"
+            lines.append(f"{report['arm']}: {failed} ({why})")
     if not report["sessions"]:
         lines.append(f"{report['arm']}: no session of the window falls on a weekday it trades")
     return lines

@@ -26,9 +26,10 @@ writes the result:
 - **`--one-contract`** replays every automation at one contract, its group's caps set aside, without
   saving a copy: the read of whether the trade works, before the sized run's read of how the sizing
   behaves. The result records `sizing` (`one_contract` or `as_saved`) and keeps the saved automation,
-  with its size rule in `saved_size`.
-- **The summary** carries, per automation, sessions entered against the sessions open to it and a
-  warning under the floor (`automations.entries.entry_share`), the net at each fill kind, the closes by
+  size rule and all.
+- **The summary** carries, per automation, sessions entered against the sessions open to it (`entered`,
+  `available`), and in `entries` how the rest were lost and a warning under the floor
+  (`automations.entries.entry_share`), the net at each fill kind, the closes by
   exit kind with how each was read, and the exit rules it ran with (`automationcards.fill_model`).
 
 Same-session arms read the recorder-schema stores through the day. Others read end-of-day chains (Dolt,
@@ -362,17 +363,8 @@ def summarise(book, arms: dict[str, dict] | None = None) -> dict:
             "reasons": dict(why),
         }
         share = entries.entry_share(why)
-        out[name].update(
-            {
-                "entered": share["entered"],
-                "available": share["available"],
-                "passed_over": share["passed_over"],
-                "entry_share": share["share"],
-                "entry_floor": share["floor"],
-                "lost": share["lost"],
-                "entry_warning": share["warning"],
-            }
-        )
+        out[name]["entered"], out[name]["available"] = share["entered"], share["available"]
+        out[name]["entries"] = {k: share[k] for k in ("passed_over", "share", "floor", "lost", "warning")}
         model = automationcards.fill_model(trades)
         out[name]["net_by_kind"] = model["net"]
         out[name]["closes"] = model["closes"]
@@ -523,7 +515,9 @@ def run_preflight(chosen: dict[str, dict], h, sessions: list[str], rep, **reads)
     rep.split("preflight", [n for n, days in plans.items() for _ in days], unit="sessions")
     try:
         return [
-            preflight.check(a, h, sessions, tick=lambda _d, n=n: rep.advance("preflight", key=n), **reads)
+            preflight.check(
+                a, h, sessions, days=plans[n], tick=lambda _d, n=n: rep.advance("preflight", key=n), **reads
+            )
             for n, a in chosen.items()
         ]
     finally:
@@ -600,7 +594,6 @@ def cmd_run(args) -> int:
         "symbol": symbol,
         "arms": chosen,
         "sizing": automationcards.ONE_CONTRACT if args.one_contract else "as_saved",
-        **({"saved_size": {n: a["size"] for n, a in chosen.items()}} if args.one_contract else {}),
         "preflight": {"reports": checked, "refused": refused, "went_on": bool(refused)},
         "signal_versions": ens_config.signal_versions(cfg, names),
         "source": source.name,
@@ -626,7 +619,7 @@ def cmd_run(args) -> int:
     jsonio.write_json_atomic(out, result)
     rs.finish()
     summary = result["summary"]
-    warnings = [f"{n}: {v['entry_warning']}" for n, v in summary.items() if v.get("entry_warning")]
+    warnings = [f"{n}: {w}" for n, v in summary.items() if (w := v["entries"]["warning"])]
     print(json.dumps({"ok": True, "path": str(out), "source": source.name, "trades": len(book.trades),
                       "warnings": warnings}))  # fmt: skip
     return 0

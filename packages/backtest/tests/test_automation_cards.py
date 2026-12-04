@@ -218,12 +218,12 @@ def test_the_card_carries_the_entries_the_fill_model_the_exit_rules_and_the_sizi
     assert old["entries"] is None and old["sizing"] == "as_saved"  # written before either existed
     assert old["exit_rules"] == {"stop": 1.5} and old["fill_model"]["net"]["verdict"] == pytest.approx(10.0)
     summary = {"mine": {"sessions": 40, "reasons": {"entered": 4, "no_far_expiry": 36}, "entered": 4,
-               "available": 40, "passed_over": 0, "entry_share": 0.1, "entry_floor": 0.5, "lost": [],
-               "entry_warning": "entered 4 of the 40 sessions open to it"}}  # fmt: skip
-    _write(own, "builder-mine-2611161730", "2026-11-16T17:30", {"exit": {"stop": 2.0}}, summary=summary,
-           sizing="one_contract", saved_size={"mine": {"allocation_pct": 5}})  # fmt: skip
+               "available": 40, "entries": {"passed_over": 0, "share": 0.1, "floor": 0.5, "lost": [],
+               "warning": "entered 4 of the 40 sessions open to it"}}}  # fmt: skip
+    arm = {"exit": {"stop": 2.0}, "size": {"allocation_pct": 5}}
+    _write(own, "builder-mine-2611161730", "2026-11-16T17:30", arm, summary=summary, sizing="one_contract")
     card = readout.automation_run("mine", "builder-mine-2611161730")
-    assert card["sizing"] == "one_contract" and card["saved_size"] == {"mine": {"allocation_pct": 5}}
+    assert card["sizing"] == "one_contract" and card["saved_size"] == {"allocation_pct": 5}
     assert card["entries"]["available"] == 40 and card["entries"]["warning"].startswith("entered 4")
     (newest, _older) = readout.automation_runs("mine")["runs"]
     assert newest["sizing"] == "one_contract" and newest["entry_warning"].startswith("entered 4")

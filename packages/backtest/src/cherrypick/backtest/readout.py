@@ -497,7 +497,7 @@ def group_budget(pairs: str) -> dict:
         if found is None:
             return {"ok": False, "error": f"no Builder run {run!r} for {name}"}
         doc, licensed = found
-        if doc.get("sizing") == automationcards.ONE_CONTRACT:
+        if automationcards.sizing_of(doc) == automationcards.ONE_CONTRACT:
             return {
                 "ok": False,
                 "error": f"{run} was made at one contract: a budget reads a run at the saved size",

@@ -243,7 +243,7 @@ describe("what a run read and how it was sized (#1702-#1705)", () => {
   const full: BuilderRunCard = {
     ...base,
     sizing: "one_contract",
-    saved_size: { mine: { allocation_pct: 5 } },
+    saved_size: { allocation_pct: 5 },
     preflight: { reports: [], refused: ["mine: expiry"], went_on: true },
     entries: {
       entered: 5,

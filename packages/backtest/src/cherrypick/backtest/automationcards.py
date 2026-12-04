@@ -307,17 +307,10 @@ def fill_model(trades: list[dict]) -> dict:
 
 def entries_of(summary: dict) -> dict | None:
     """The run summary's entries, as the driver wrote them, or None for a run written before."""
-    if "available" not in summary:
+    more = summary.get("entries")
+    if not isinstance(more, dict):
         return None
-    return {
-        "entered": summary.get("entered"),
-        "available": summary.get("available"),
-        "passed_over": summary.get("passed_over"),
-        "share": summary.get("entry_share"),
-        "floor": summary.get("entry_floor"),
-        "lost": summary.get("lost") or [],
-        "warning": summary.get("entry_warning"),
-    }
+    return {"entered": summary.get("entered"), "available": summary.get("available"), **more}
 
 
 def skips(reasons: dict | None) -> list[dict]:
@@ -393,6 +386,7 @@ def card(doc: dict, name: str, previous: dict | None = None) -> dict:
     """The whole run card for automation `name` in result `doc` (`previous`: the run before it)."""
     trades = [t for t in doc.get("trades") or [] if t.get("arm", name) == name]
     summary = (doc.get("summary") or {}).get(name) or {}
+    one_contract = sizing_of(doc) == ONE_CONTRACT
     return {
         "run": doc.get("name"),
         "automation": name,
@@ -405,8 +399,8 @@ def card(doc: dict, name: str, previous: dict | None = None) -> dict:
         "still_open": doc.get("still_open"),
         "generated_at": doc.get("generated_at"),
         "signal_versions": doc.get("signal_versions"),
-        "sizing": sizing_of(doc),
-        "saved_size": doc.get("saved_size"),
+        "sizing": ONE_CONTRACT if one_contract else "as_saved",
+        "saved_size": (automation_of(doc, name) or {}).get("size") if one_contract else None,
         "preflight": doc.get("preflight"),
         "entries": entries_of(summary),
         "fill_model": fill_model(trades),
@@ -430,7 +424,7 @@ def brief(doc: dict, name: str, previous: dict | None = None) -> dict:
     summary = (doc.get("summary") or {}).get(name) or {}
     return {
         "sizing": sizing_of(doc),
-        "entry_warning": summary.get("entry_warning"),
+        "entry_warning": (entries_of(summary) or {}).get("warning"),
         "spark": [p["net"] for p in curve(trades, SPARK_POINTS)],
         "net": whole["net"],
         "floor_settled": whole["floor_settled"],

@@ -435,7 +435,7 @@ export function RunCardView({ card }: { card: BuilderRunCard }) {
         </h3>
         <span className="chip chip-warn">explore · descriptive, not a verdict</span>
         {card.sizing === "one_contract" && (
-          <span className="chip" title={card.saved_size ? `saved size: ${JSON.stringify(Object.values(card.saved_size)[0])}` : undefined}>
+          <span className="chip" title={card.saved_size ? `saved size: ${JSON.stringify(card.saved_size)}` : undefined}>
             one contract · the group&apos;s caps set aside
           </span>
         )}

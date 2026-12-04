@@ -30,6 +30,7 @@ from cherrypick.core import home, jsonio
 from cherrypick.core.clock import ET
 
 from . import heldout, ideasearch, licensing, paths
+from .automationcards import ONE_CONTRACT, sizing_of
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{1,47}$")
 PREFIX = "ideas-"
@@ -74,13 +75,11 @@ def plan(name: str) -> dict[str, Any]:
     """The run a search of automation `name` would read, and the split fixed for it: the newest run at
     the saved size with enough entry sessions. A one-contract run is never chosen, so the grid and the
     variants, which replay the automation that run stored, replay what it traded."""
-    from .automationcards import ONE_CONTRACT
-
     if not NAME.match(name or ""):
         return _err("name must be an automation's name")
     docs, _ = _builder_docs(name)
     for doc, licensed in reversed(docs):
-        if doc.get("sizing") == ONE_CONTRACT:
+        if sizing_of(doc) == ONE_CONTRACT:
             continue
         sessions = _entry_sessions(doc)
         if len(sessions) >= MIN_SESSIONS:

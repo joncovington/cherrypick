@@ -661,7 +661,7 @@ export interface BuilderRunCard {
   licensed: boolean;
   /** Absent on a card read by an older backtest package. */
   sizing?: BuilderRunSizing;
-  /** The saved size rule of each automation, on a one-contract run. */
+  /** The automation's saved size rule, on a one-contract run. */
   saved_size?: Record<string, unknown> | null;
   /** What the pre-flight found; null on a run made before it. */
   preflight?: { reports: BuilderPreflightReport[]; refused: string[]; went_on: boolean } | null;

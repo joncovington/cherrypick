@@ -464,8 +464,7 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     }
     const ask: Extract<BridgeRequest, { op: "automation_backtest" }> = { op: "automation_backtest", name: parsed.name };
     if (typeof key === "string") ask.window = key;
-    if (body["one_contract"] === true) ask.one_contract = true;
-    if (body["go_on"] === true) ask.go_on = true;
+    for (const f of flags) if (body[f] === true) ask[f] = true;
     const result = sendBridgeFailure(reply, await callConfigCli(ask));
     if (result === null) return reply;
     app.log.info(`automation backtest queued from the builder: ${parsed.name} (task ${String(result["task"] ?? "?")})`);
@@ -477,8 +476,7 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
       window: result["window"] ?? null,
       source: result["source"] ?? null,
       key: result["key"] ?? null,
-      one_contract: result["one_contract"] === true,
-      go_on: result["go_on"] === true,
+      ...Object.fromEntries(flags.map((f) => [f, result[f] === true])),
     };
   });
 

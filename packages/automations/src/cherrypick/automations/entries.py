@@ -69,8 +69,9 @@ SIZE = frozenset({"size", "group_risk"})
 #: A replay that entered under this share of the sessions open to it is flagged (`entry_share`), and
 #: the pre-flight refuses a check that fails on more than the rest of the sampled sessions.
 ENTRY_FLOOR = 0.5
-#: Limits that pass a session over because of what the automation already holds or the calendar.
-HELD = frozenset({"half_day_no_entries", "entered_today", "max_open", "every_days", "one_per_expiry"})
+#: Limits that pass a session over because of what the automation already holds or the calendar: every
+#: limit but a missing expiry, which is the store's, not the rule's.
+HELD = LIMITS - {"no_expiry", "no_far_expiry"}
 
 
 def step(reason: str) -> str:

@@ -344,8 +344,8 @@ def test_the_summary_sets_entries_against_the_sessions_open_and_the_fill_and_clo
     t = {"arm": "a", "exit_kind": "time", "net": {"verdict": -5.0, "mid": 1.0, "stress": -9.0}}
     book = SimpleNamespace(why={"a": {"entered": 1, "entry_not_due": 4, "no_far_expiry": 5}}, trades=[t])
     got = ab.summarise(book, {"a": {"exit": {"close_before_expiry_min": 60}}})["a"]
-    assert (got["entered"], got["available"], got["passed_over"]) == (1, 6, 4)
-    assert got["entry_share"] == round(1 / 6, 4) and "no_far_expiry" in got["entry_warning"]
+    assert (got["entered"], got["available"], got["entries"]["passed_over"]) == (1, 6, 4)
+    assert got["entries"]["share"] == round(1 / 6, 4) and "no_far_expiry" in got["entries"]["warning"]
     assert got["net_by_kind"] == {"mid": 1.0, "verdict": -5.0, "stress": -9.0}
     assert got["closes"][0]["kind"] == "time" and got["closes"][0]["quoted"] == 1
     assert got["exit_rules"] == {"close_before_expiry_min": 60}
@@ -425,6 +425,6 @@ def test_one_contract_replays_at_one_contract_and_keeps_the_saved_automation(stu
     )
     assert stub_run["checked"][0]["size"] == {"contracts": 1}
     doc = _result(tmp_path)
-    assert doc["sizing"] == "one_contract" and doc["saved_size"] == {"a": {"allocation_pct": 5}}
+    assert doc["sizing"] == "one_contract"
     assert doc["arms"]["a"]["size"] == {"allocation_pct": 5}, "the result keeps the automation as saved"
     assert doc["preflight"]["went_on"] is False
