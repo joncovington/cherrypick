@@ -129,3 +129,57 @@ def test_terciles_split_on_the_covariate():
     t = verdict.terciles(rows, "term_structure")
     assert [b["n"] for b in t["buckets"]] == [3, 3, 3]
     assert t["buckets"][0]["ror_pct"] < 0 < t["buckets"][2]["ror_pct"]
+
+
+def test_the_verdicts_cost_drag_is_cores_over_the_same_trades():
+    # The console's costs tab reads core (`ledgers` -> `metrics.money`), the strategy page this verdict:
+    # over the same closed rows the two cost drags are one number, for a credit and a debit alike.
+    import sqlite3
+
+    from cherrypick.core import ledgers
+    from cherrypick.core.metrics import money
+
+    from cherrypick.earnings import db_paper
+
+    trades = [
+        _trade("strat_test:iron_fly", "AAPL", "2026-10-14", 120.0, cost=8.0, entry_credit=-2.35),
+        _trade("strat_test:iron_fly", "MSFT", "2026-10-15", -60.0, cost=6.5, entry_credit=-1.4),
+        _trade("strat_test:iron_fly", "NVDA", "2026-10-16", 30.0, cost=5.0, entry_credit=1.1),
+        # a premium but no close cost recorded: neither side of either drag reads it
+        _trade("strat_test:iron_fly", "AMD", "2026-10-16", 15.0, cost=4.0, entry_credit=-3.0, exit_cost=None),
+        # costs but no premium recorded
+        _trade("strat_test:iron_fly", "META", "2026-10-16", 15.0, cost=9.0, entry_credit=None),
+    ]
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.executescript(db_paper._DDL)
+    cols = (
+        "order_id",
+        "arm",
+        "strategy",
+        "symbol",
+        "opened_at",
+        "closed_at",
+        "pnl",
+        "entry_cost",
+        "exit_cost",
+        "capital_at_risk",
+        "entry_credit",
+        "exit_reason",
+    )
+    for t in trades:
+        conn.execute(
+            f"INSERT INTO trades (expiration, {', '.join(cols)}) VALUES ('2026-10-17', {', '.join('?' * len(cols))})",
+            [t[c] for c in cols],
+        )
+    rows = ledgers.READERS["earnings"](conn)
+    drag = money(rows)["cost_drag_pct"]
+    assert drag is not None and drag == verdict.arm_verdict("strat_test:iron_fly", trades)["cost_drag_pct"]
+
+
+def test_cost_drag_leaves_a_trade_without_a_premium_out_of_both_sides():
+    priced = _trade("strat_test:iron_fly", "AAPL", "2026-10-14", 50.0, cost=10.0, entry_credit=-2.0)
+    bare = _trade("strat_test:iron_fly", "MSFT", "2026-10-15", 50.0, cost=40.0, entry_credit=None)
+    # 10.00 of cost over 200.00 of premium; the bare trade's 40.00 is in costs, not in the drag
+    out = verdict.arm_verdict("strat_test:iron_fly", [priced, bare])
+    assert out["cost_drag_pct"] == 5.0 and out["costs"] == 50.0
