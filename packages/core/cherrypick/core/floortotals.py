@@ -39,16 +39,24 @@ def totals(rows: Iterable[Mapping[str, Any]], net_of: Callable[[Any], float]) ->
     or there are none), so `net` is `net_priced + net_floor` when any row was measured. The mean of each is
     over its own rows; a mean with no rows is None.
     """
-    rows = list(rows)
-    whole = [net_of(r) for r in rows]
-    floor = [n for r, n in zip(rows, whole, strict=True) if is_floor(r)]
-    rest = [n for r, n in zip(rows, whole, strict=True) if not is_floor(r)]
+    n = n_floor = 0
+    net = net_floor = net_priced = 0.0
+    for r in rows:
+        v = net_of(r)
+        n += 1
+        net += v
+        if is_floor(r):
+            n_floor += 1
+            net_floor += v
+        else:
+            net_priced += v
+    n_priced = n - n_floor
     return {
-        "trades": len(whole),
-        "net": round(sum(whole), 2),
-        "mean_net": round(sum(whole) / len(whole), 2) if whole else None,
-        "floor_settled": len(floor),
-        "net_floor": round(sum(floor), 2),
-        "net_priced": round(sum(rest), 2) if rest else None,
-        "mean_net_priced": round(sum(rest) / len(rest), 2) if rest else None,
+        "trades": n,
+        "net": round(net, 2),
+        "mean_net": round(net / n, 2) if n else None,
+        "floor_settled": n_floor,
+        "net_floor": round(net_floor, 2),
+        "net_priced": round(net_priced, 2) if n_priced else None,
+        "mean_net_priced": round(net_priced / n_priced, 2) if n_priced else None,
     }

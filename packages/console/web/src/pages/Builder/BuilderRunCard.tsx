@@ -356,7 +356,7 @@ export function RunCardView({ card }: { card: BuilderRunCard }) {
           <Tile
             label="Settled at a floor"
             value={String(t.floor_settled)}
-            foot={`held to expiry with a far leg at its intrinsic value; P&L without them ${t.net_priced == null ? "—" : fmtMoney(t.net_priced)}`}
+            foot={`held to expiry with a far leg at its intrinsic value; P&L without them ${fmtMoney(t.net_priced ?? null)}`}
           />
         )}
         <Tile label="Trades" value={String(t.trades)} foot={t.sessions !== null ? `of ${t.sessions} sessions` : undefined} />
@@ -441,7 +441,7 @@ export function RunCardView({ card }: { card: BuilderRunCard }) {
               Settled at a floor (held to expiry with a far leg at its intrinsic value), and the P&amp;L without them:{" "}
               {card.years
                 .filter((y) => y.floor_settled)
-                .map((y) => `${y.period} ${String(y.floor_settled)}, ${y.net_priced == null ? "—" : fmtMoney(y.net_priced)}`)
+                .map((y) => `${y.period} ${String(y.floor_settled)}, ${fmtMoney(y.net_priced ?? null)}`)
                 .join("; ")}
               .
             </p>

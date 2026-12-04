@@ -404,6 +404,7 @@ export function lineOf(closed: readonly ClosedRow[]): AutomationsLine {
   const ordered = [...closed].sort(byExit);
   const nets = ordered.map((r) => r.net);
   const sum = (pick: (r: ClosedRow) => number): number => round2(ordered.reduce((t, r) => t + pick(r), 0));
+  const measured = ordered.filter((r) => !r.floorSettled);
   let run = 0;
   return {
     trades: ordered.length,
@@ -418,8 +419,8 @@ export function lineOf(closed: readonly ClosedRow[]): AutomationsLine {
     mean: ordered.length === 0 ? null : round2(nets.reduce((t, n) => t + n, 0) / ordered.length),
     worst: nets.length === 0 ? null : Math.min(...nets),
     drawdown: drawdown(nets),
-    floorSettled: ordered.filter((r) => r.floorSettled).length,
-    netPriced: ordered.some((r) => !r.floorSettled) ? round2(ordered.filter((r) => !r.floorSettled).reduce((t, r) => t + r.net, 0)) : null,
+    floorSettled: ordered.length - measured.length,
+    netPriced: measured.length === 0 ? null : round2(measured.reduce((t, r) => t + r.net, 0)),
     curve: ordered.map((r) => {
       run += r.net;
       return { x: r.exitSession, y: round2(run) };
