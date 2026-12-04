@@ -6,7 +6,6 @@ from __future__ import annotations
 import json
 
 import pytest
-from cherrypick.core import progress
 
 from cherrypick.backtest import flowfetch, settings
 from cherrypick.backtest.vendor import VendorRefusal
@@ -157,27 +156,23 @@ def test_the_store_sits_in_the_marked_licensed_directory():
     assert (paths.vendor_dir(s) / paths.LICENSED_MARKER).exists()
 
 
-def _flow_progress_docs() -> list[dict]:
-    return [v for v in progress.read_all() if v["job"] == "backtest-fetch-flow"]
-
-
-def test_the_flow_progress_counts_symbol_days_and_ends_failed_on_a_lost_session():
+def test_the_flow_progress_counts_symbol_days_and_ends_failed_on_a_lost_session(progress_docs):
     with pytest.raises(VendorRefusal):
         flowfetch.fetch_plan(
             _settings(), FakeClient(fatal=True), [(DAY, "AAPL"), (DAY, "MSFT")], log=lambda m: None
         )
-    [doc] = _flow_progress_docs()
+    [doc] = progress_docs("backtest-fetch-flow")
     assert doc["state"] == "failed"
     (phase,) = doc["phases"]
     assert (phase["name"], phase["unit"], phase["total"]) == ("days", "symbol-days", 2)
 
 
-def test_the_flow_progress_counts_a_refused_day_and_the_held_ones_as_skipped():
+def test_the_flow_progress_counts_a_refused_day_and_the_held_ones_as_skipped(progress_docs):
     s = _settings()
     flowfetch.fetch_plan(s, FakeClient(), [(DAY, "AAPL")], log=lambda m: None)
     flowfetch.fetch_plan(
         s, FakeClient(refuse={("MSFT", DAY)}), [(DAY, "AAPL"), (DAY, "MSFT")], log=lambda m: None
     )
-    doc = max(_flow_progress_docs(), key=lambda d: d["phases"][0]["total"])
+    doc = max(progress_docs("backtest-fetch-flow"), key=lambda d: d["phases"][0]["total"])
     (phase,) = doc["phases"]
     assert doc["state"] == "done" and (phase["total"], phase["done"], phase["skipped"]) == (2, 2, 1)

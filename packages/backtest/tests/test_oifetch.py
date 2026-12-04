@@ -4,7 +4,6 @@ expiries are kept, and that refusals, re-runs and a lost session are recorded ra
 from __future__ import annotations
 
 import pytest
-from cherrypick.core import progress
 
 from cherrypick.backtest import oifetch, paths, settings
 from cherrypick.backtest.vendor import VendorRefusal
@@ -136,12 +135,12 @@ def test_the_day_before_expiry_alias_asks_the_index_root_and_keeps_two_expiries(
     )
 
 
-def test_the_oi_progress_ends_failed_on_a_lost_session_and_skips_the_held_days():
+def test_the_oi_progress_ends_failed_on_a_lost_session_and_skips_the_held_days(progress_docs):
     s = _settings()
     oifetch.fetch_plan(s, FakeClient(), [(DAY, "AAPL")], log=lambda m: None)
     with pytest.raises(VendorRefusal):
         oifetch.fetch_plan(s, FakeClient(fatal=True), [(DAY, "AAPL"), (DAY, "SPY")], log=lambda m: None)
-    docs = [v for v in progress.read_all() if v["job"] == "backtest-fetch-oi"]
+    docs = progress_docs("backtest-fetch-oi")
     doc = max(docs, key=lambda d: d["phases"][0]["total"])
     (phase,) = doc["phases"]
     assert doc["state"] == "failed"
