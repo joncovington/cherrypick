@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import type { BuilderBlock, BuilderChoiceWords, BuilderFieldType, BuilderPayoff, BuilderSchema, BuilderWords } from "@console/shared";
+import type { BuilderBlock, BuilderFieldType, BuilderPayoff, BuilderSchema, BuilderWords } from "@console/shared";
 import { builderEntry, builderStrategy } from "../../lib/api";
 import { FarExpiry, LegFields, eventName, withFilterGates, withKey, withStrategy, type Spec } from "./BuilderFields";
 import { ExitsSection, FiltersSection } from "./FiltersExits";
@@ -706,6 +706,12 @@ function EntrySection({
 }
 
 // --------------------------------------------------------------------------- 5 size and limits
+/** The select's text for a size's `compound` (not stated, true or false) and back: unstated is its own state. */
+export const compoundText = (v: unknown): string => (v === undefined ? "" : String(v));
+export const compoundValue = (t: string): boolean | undefined => (t === "" ? undefined : t === "true");
+/** The third state of a size's `compound`: not stated, so its group decides (when the size states no allocation of its own). */
+const COMPOUND_UNSET = "not set: its group's setting, when this size states no allocation of its own";
+
 function SizeSection({ schema, W, spec, onChange, tips }: { schema: BuilderSchema; W: BuilderWords; spec: Spec; onChange: (s: Spec) => void; tips: ReturnType<typeof useTips> }) {
   const size = obj(spec["size"]);
   const limits = obj(spec["limits"]);
@@ -715,12 +721,9 @@ function SizeSection({ schema, W, spec, onChange, tips }: { schema: BuilderSchem
   const st = schema.types?.size;
   const setSize = (next: Obj) => onChange(withKey(spec, "size", next));
   const setLimit = (k: string, v: unknown) => onChange(withKey(spec, "limits", withKey(limits, k, v)));
-  const sizeSlot = (slot: string, width: number, w?: BuilderChoiceWords) => (
-    <Slot id={`s-${slot}`} label={slot.replaceAll("_", " ")} {...(w ? { wordKey: slot, w } : {})} t={st?.[slot]} value={size[slot]} width={width} onChange={(v) => setSize(withKey(size, slot, v))} />
-  );
   const prog = size["progression"] === undefined ? null : obj(size["progression"]);
   // Compounding changes what the size means, so it sits on the Size line, not inside "More options".
-  const compoundPhrase = sw?.more?.["compound"];
+  const hasCompound = sw?.more?.["compound"] !== undefined;
   const items: MoreItem[] = Object.entries(sw?.more ?? {}).filter(([k]) => k !== "compound").map(([k, phrase]) => ({ key: k, phrase, t: st?.[k], w: sw, value: size[k], set: (v) => setSize(withKey(size, k, v)) }));
   for (const k of ["every_days", "one_per_expiry"].filter((x) => schema.limits.includes(x))) {
     const lw = W.limits[k];
@@ -753,15 +756,27 @@ function SizeSection({ schema, W, spec, onChange, tips }: { schema: BuilderSchem
         {sw && (
           <Line
             template={without(sw.sentence, "Trade")}
-            control={(slot) => sizeSlot(slot, 72)}
+            control={(slot) => <Slot id={`s-${slot}`} label={slot.replaceAll("_", " ")} t={st?.[slot]} value={size[slot]} width={72} onChange={(v) => setSize(withKey(size, slot, v))} />}
           />
         )}
         <Tip id="size" open={tips.open} onToggle={tips.toggle} label="How big should it be?" />
       </Row>
       <TipText id="size" open={tips.open} />
-      {compoundPhrase !== undefined && (
+      {hasCompound && (
         <Row lead="Compound">
-          <Line template={compoundPhrase} control={(slot) => sizeSlot(slot, 60, sw)} />
+          <select
+            id="s-compound"
+            className="ctl"
+            aria-label="compound"
+            value={compoundText(size["compound"])}
+            onChange={(e) => setSize(withKey(size, "compound", compoundValue(e.currentTarget.value)))}
+          >
+            {(["", "true", "false"] as const).map((v) => (
+              <option key={v} value={v}>
+                {v === "" ? COMPOUND_UNSET : (sw?.values?.["compound"]?.[v] ?? v)}
+              </option>
+            ))}
+          </select>
         </Row>
       )}
       <Row lead="Limits">

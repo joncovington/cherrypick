@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import type { BuilderAutomation, BuilderBlock, BuilderSchema, BuilderSuggestion, BuilderToday, BuilderWindow } from "@console/shared";
+import type { BuilderAutomation, BuilderBlock, BuilderDraftResult, BuilderSchema, BuilderSuggestion, BuilderToday, BuilderWindow } from "@console/shared";
+import { changedParts, replaceKey } from "./replaceDiff";
 import { builderBacktest, builderDraft, builderReference, builderSave, builderToday, fullSetAdd, fullSetPlan, useAutomationsBuilder, useBuilderRuns, useBuilderSchema, type FullSetAdded, type FullSetPlan } from "../../lib/api";
 import { BuilderForm, type OpenSections, type Preset, type Spec, type Strategy } from "./BuilderForm";
 import { Coverage } from "./builderTips";
@@ -173,16 +174,43 @@ function viewBlocks(view: Record<string, unknown> | null | undefined): Record<st
   return Object.fromEntries(blocks.map((b) => [String(b["block"] ?? ""), (b["state"] as BuilderBlock["state"]) ?? "not_backtested"]));
 }
 
+/** A save under a name that is already saved: what it would change, and whether it was switched on. */
+interface Replaces {
+  changes: string[];
+  wasOn: boolean;
+}
+
 type Outcome =
   | { kind: "idle" }
   | { kind: "error"; text: string; problems?: string[] }
-  | { kind: "checked"; isNew: boolean }
+  | { kind: "checked"; isNew: boolean; replaces?: Replaces | null }
+  | { kind: "replace"; replaces: Replaces; key: string }
   | { kind: "saved"; added: boolean; backup: string | null }
   | { kind: "queued"; text: string };
 
 /** What the workspace holds: a saved automation (read-only), a copy of one, or a new one (`n` counts
  *  New presses, so each starts afresh). */
 export type Mode = { kind: "saved"; name: string } | { kind: "copy"; from: string } | { kind: "new"; n: number };
+
+/** What a save over a saved name does: it replaces that entry, switches it off, and changes these parts. */
+function ReplaceNote({ name, replaces }: { name: string; replaces: Replaces }) {
+  return (
+    <div className="b-replace">
+      <p>
+        {name} is already saved. Saving replaces it{replaces.wasOn ? ", and it is switched on now: it will be off afterwards" : ""}. Its trades and runs stay with the name.
+      </p>
+      {replaces.changes.length > 0 ? (
+        <ul>
+          {replaces.changes.map((c) => (
+            <li key={c}>{c}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">Nothing in it differs from what is saved.</p>
+      )}
+    </div>
+  );
+}
 
 /** The automation's explore runs, and one run's card when opened. */
 function RunsPanel({ name }: { name: string }) {
@@ -413,35 +441,68 @@ export function Workspace({
     return null;
   };
 
+  /** The module's check of the spec as it stands, and, when the name is already saved, what a save over it
+   *  would change. It fails closed: a check that cannot say whether the name exists is an error, never a
+   *  new name. */
+  const inspect = async (s: Spec): Promise<{ fail: Outcome } | { r: BuilderDraftResult; replaces: Replaces | null }> => {
+    const r = await builderDraft(name, s);
+    if (!r.ok) return { fail: { kind: "error", text: r.error ?? "the check failed" } };
+    if (r.problems && r.problems.length > 0) return { fail: { kind: "error", text: "Not saved as it stands:", problems: r.problems } };
+    if (r.new === true) return { r, replaces: null };
+    const saved = r.new === false ? await builderDraft(name) : null;
+    if (!saved?.ok || !saved.automation) return { fail: { kind: "error", text: `Could not read the saved ${name} to compare, so nothing was changed.` } };
+    return { r, replaces: { changes: changedParts(editableSpec(saved.automation), editableSpec(s)), wasOn: saved.automation["enabled"] === true } };
+  };
+
   const check = async () => {
     const s = current();
     if (!s) return;
     setBusy(true);
-    const r = await builderDraft(name, s);
-    setBusy(false);
-    if (!r.ok) setOutcome({ kind: "error", text: r.error ?? "the check failed" });
-    else if (r.problems && r.problems.length > 0) setOutcome({ kind: "error", text: "Not saved as it stands:", problems: r.problems });
-    else {
-      setLabels(viewBlocks(r.view));
-      setCoverage((r.view as { suggestion?: BuilderSuggestion | null } | undefined)?.suggestion ?? null);
-      setOutcome({ kind: "checked", isNew: r.new === true });
+    try {
+      const got = await inspect(s);
+      if ("fail" in got) {
+        setOutcome(got.fail);
+        return;
+      }
+      setLabels(viewBlocks(got.r.view));
+      setCoverage((got.r.view as { suggestion?: BuilderSuggestion | null } | undefined)?.suggestion ?? null);
+      setOutcome({ kind: "checked", isNew: got.replaces === null, replaces: got.replaces });
+    } finally {
+      setBusy(false);
     }
   };
 
-  const save = async () => {
+  /** A save over an existing name asks first, with what it would change; `confirmed` is the key of what
+   *  the person was shown, so an edit made while the question was open asks again. */
+  const save = async (confirmed?: string) => {
     const s = current();
     if (!s) return;
     setBusy(true);
-    const r = await builderSave(name, s);
-    setBusy(false);
-    if (!r.ok) {
-      setOutcome({ kind: "error", text: r.problems?.length ? "Not saved:" : (r.error ?? "the save failed"), problems: r.problems });
-      return;
+    try {
+      const got = await inspect(s);
+      if ("fail" in got) {
+        setOutcome(got.fail);
+        return;
+      }
+      if (got.replaces) {
+        const key = replaceKey(name, editableSpec(s));
+        if (key !== confirmed) {
+          setOutcome({ kind: "replace", replaces: got.replaces, key });
+          return;
+        }
+      }
+      const r = await builderSave(name, s);
+      if (!r.ok) {
+        setOutcome({ kind: "error", text: r.problems?.length ? "Not saved:" : (r.error ?? "the save failed"), problems: r.problems });
+        return;
+      }
+      setOutcome({ kind: "saved", added: r.added === true, backup: r.backup ?? null });
+      setDirty(false);
+      void qc.invalidateQueries({ queryKey: ["automations-builder"] });
+      onSaved(name);
+    } finally {
+      setBusy(false);
     }
-    setOutcome({ kind: "saved", added: r.added === true, backup: r.backup ?? null });
-    setDirty(false);
-    void qc.invalidateQueries({ queryKey: ["automations-builder"] });
-    onSaved(name);
   };
 
   const run = async () => {
@@ -531,9 +592,23 @@ export function Workspace({
               )}
             </div>
           )}
+          {outcome.kind === "replace" && (
+            <div className="builder-check" role="alert">
+              <ReplaceNote name={name} replaces={outcome.replaces} />
+              <div className="b-actions">
+                <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void save(outcome.key)}>
+                  Replace {name} (off)
+                </button>
+                <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => setOutcome({ kind: "idle" })}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
           {outcome.kind === "checked" && (
             <div className="builder-check" role="status">
               No problems. {outcome.isNew ? "A new automation" : "This edit"} would save off, with the labels shown on each section.
+              {outcome.replaces && <ReplaceNote name={name} replaces={outcome.replaces} />}
               {coverage && (
                 <div className="b-coverage">
                   <Coverage s={coverage} />
