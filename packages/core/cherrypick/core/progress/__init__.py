@@ -214,6 +214,8 @@ class Reporter:
         self.phase(name, total=len(keys), unit=unit, by=counts_by(keys))
         for k, n in counts_by(done).items():
             self.advance(name, n, skipped=True, key=k)
+        if done:
+            self.flush()  # a resumed job's file shows what it holds now, not after its first item
 
     def at(self, name: str, current: Any) -> None:
         """Name what a phase is working on without counting it done."""
