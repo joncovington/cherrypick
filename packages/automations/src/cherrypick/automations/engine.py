@@ -416,8 +416,9 @@ def held_chain(entry: Entry, snap: Snapshot, *, closing: bool = False) -> Chain 
     its expiry.
 
     A position with far legs is never read past the band of strikes held (`_beyond_band`): a missing
-    leg is no reading, and the close waits. Only a close (`closing`) reads a near leg outside the band
-    at its intrinsic value on its expiry's own session (`_with_deep_itm_near`), never an exit rule.
+    leg is no reading, and the close waits. Only the close before expiry (`closing`) reads a near leg
+    outside the band at its intrinsic value on its expiry's own session (`_with_deep_itm_near`), never
+    another exit.
     Held to its near expiry unclosed, it settles there with each far leg at its intrinsic value
     (`settle_position`), the least a bought far leg is worth."""
     chain = snap.chains.get(entry.expiry)
@@ -434,8 +435,8 @@ def _with_deep_itm_near(chain: Chain, entry: Entry, snap: Snapshot) -> Chain:
     of strikes around the spot, and on a day the market runs a short leg can end far outside it, deep in
     the money or far out; with no reading the close before expiry never fires and the position settles
     with its far legs at their floor. Hours from expiry an option that far from the money has next to no
-    time value, so intrinsic is the reading; earlier it is not, and the leg stays unread. Only a close
-    reads it, so no exit rule fires on a made-up mark. The row is `bounded` (never a real quote, so it
+    time value, so intrinsic is the reading; earlier it is not, and the leg stays unread. Only the close
+    before expiry reads it, so no other exit fires or closes on a made-up mark. The row is `bounded` (never a real quote, so it
     does not count toward the structure's own prices) and `synthetic` (the close notes it). It has no
     spread, so the leg's exit slippage is nil."""
     if snap.session != entry.expiry:
@@ -681,7 +682,7 @@ def close_position(pos: Position, kind: str, snap: Snapshot, *, costs: dict | No
     carries its own slippage and net. A leg beyond the chain's band (`_beyond_band`) closes at the end
     of its range that costs most: a sold far leg bought back at its cap, a bought one sold for 0."""
     e = pos.entry
-    chain = held_chain(e, snap, closing=True)
+    chain = held_chain(e, snap, closing=kind == "time")
     far = _beyond_band(e.legs, chain) if chain is not None and not far_legs(e.legs) else None
     if far:
         chain = _Bounded(chain, e.legs, far, low=True)

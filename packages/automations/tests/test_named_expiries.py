@@ -242,6 +242,8 @@ def test_only_a_close_reads_the_intrinsic_never_an_exit_rule():
     early = _near_band(pos, NEAR, lambda x, k: x < k, -50.0)[0]
     early.minute = 575  # 09:35: manage reads no credit, so no profit target fires on the made-up mark
     assert engine.manage(pos, early) is None
+    assert engine.close_position(pos, "touch", early) is None  # nor does an early close of another kind
+    assert engine.close_position(pos, "time", early) is not None
 
 
 def test_a_call_beyond_the_band_is_read_at_its_intrinsic_either_way():
