@@ -211,14 +211,12 @@ def cmd_run(args) -> int:
         except eg.Stop as exc:
             rep.finish("failed")
             return eg.fail(exc)
-        by_arm, rs = (
-            eg.replay(
+        by_arm, rs = {}, None
+        if ran:
+            by_arm, rs = eg.replay(
                 got["chosen"], h, sessions, vix_daily, volumes, symbol, rep,
-                source=source.name, store=store, job=JOB, code=REPLAY_CODE,
-            )
-            if ran
-            else ({}, None)
-        )  # fmt: skip
+                source=source, store=store, job=JOB, code=REPLAY_CODE,
+            )  # fmt: skip
         base_trades = by_arm.get(args.name, [])
         trades = {key: by_arm.get(arm, []) for key, arm in got["names"].items()}
         rep.split("draws", [symbol] * args.draws, unit="draws")

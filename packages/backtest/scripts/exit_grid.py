@@ -42,11 +42,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import automation_backtest as ab  # noqa: E402  (the Builder backtest's own store choice)
 from cherrypick.automations import arms as ens_arms  # noqa: E402
 from cherrypick.automations import config as ens_config  # noqa: E402
-from cherrypick.automations import driver, events  # noqa: E402
+from cherrypick.automations import events  # noqa: E402
 from cherrypick.core import jsonio, progress  # noqa: E402
 from cherrypick.core.clock import ET  # noqa: E402
 
-from cherrypick.backtest import exitgrid, ideafiles, licensing, paths, replayresume, settings  # noqa: E402
+from cherrypick.backtest import exitgrid, ideafiles, licensing, paths, settings  # noqa: E402
 
 JOB = "exit_grid-run"
 #: The code a grid's replay rests on, for resuming it: the Builder backtest's, and this script.
@@ -128,38 +128,20 @@ def replay(
     symbol: str,
     rep,
     *,
-    source: str,
+    source,
     store,
     job: str = JOB,
     code: tuple[str, ...] = REPLAY_CODE,
 ):
     """Every automation of `chosen` in one pass of the driver over `sessions`: its trades by name, and
     the resume to `finish` once the result is written. A stopped replay of the same inputs under the same
-    `job` and `code` carries on from where it stopped (`replayresume`)."""
+    `job` and `code` carries on from where it stopped (`automation_backtest.replay_resumed`)."""
     cfg = ens_config.load_config()
     calendar = events.load_calendar((cfg.get("events") or {}).get("path"))
-    rs = replayresume.open_resume(
-        job, ab.resume_parts(chosen, symbol, sessions, source, store, h, cfg, vix_daily, volumes), code
-    )
-    book, done = rs.start(driver.Book, sessions)
-    rep.split("sessions", [symbol] * len(sessions), unit="days", done=[symbol] * len(done))
-    finished = set(done)
-    for session in sessions:
-        if session in finished:
-            continue
-        rep.at("sessions", session)
-        book = driver.run(
-            chosen,
-            h,
-            [session],
-            events=calendar,
-            costs=cfg,
-            vix_daily=vix_daily,
-            volumes=volumes,
-            book=book,
-        )
-        rs.saved(book, session)
-        rep.advance("sessions", key=symbol, current=session)
+    book, rs = ab.replay_resumed(
+        job, code, chosen, h, sessions, symbol=symbol, source=source.name, store=store, cfg=cfg,
+        calendar=calendar, vix_daily=vix_daily, volumes=volumes, rep=rep,
+    )  # fmt: skip
     by_arm: dict[str, list[dict]] = {n: [] for n in chosen}
     for t in book.trades:
         by_arm.setdefault(t["arm"], []).append(t)
@@ -193,9 +175,7 @@ def cmd_run(args) -> int:
         except Stop as exc:
             rep.finish("failed")
             return fail(exc)
-        by_arm, rs = replay(
-            chosen, h, sessions, vix_daily, volumes, symbol, rep, source=source.name, store=store
-        )
+        by_arm, rs = replay(chosen, h, sessions, vix_daily, volumes, symbol, rep, source=source, store=store)
         base_trades = by_arm.pop(args.name, [])
         settings_trades = {vid: by_arm.get(row["arm"]["name"], []) for vid, row in grid.items()}
         rep.split("draws", [symbol] * args.draws, unit="draws")

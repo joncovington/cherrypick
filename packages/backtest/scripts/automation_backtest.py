@@ -346,6 +346,50 @@ def resume_parts(chosen, symbol, sessions, source, store, h, cfg, vix_daily, vol
     }
 
 
+def replay_resumed(
+    job: str,
+    code: tuple[str, ...],
+    chosen: dict[str, dict],
+    h,
+    sessions: list[str],
+    *,
+    symbol: str,
+    source: str,
+    store,
+    cfg: dict,
+    calendar,
+    vix_daily,
+    volumes,
+    rep,
+):
+    """`chosen` replayed session by session on one book, carrying on from a stopped replay of the same
+    inputs under the same `job` and `code` (`replayresume`): the book, and the resume to `finish` once
+    the result is written. The Builder backtest, the settings grid and the advisor variants replay here."""
+    rs = replayresume.open_resume(
+        job, resume_parts(chosen, symbol, sessions, source, store, h, cfg, vix_daily, volumes), code
+    )
+    book, done = rs.start(driver.Book, sessions)
+    rep.split("sessions", [symbol] * len(sessions), unit="days", done=[symbol] * len(done))
+    finished = set(done)
+    for session in sessions:
+        if session in finished:
+            continue
+        rep.at("sessions", session)
+        book = driver.run(
+            chosen,
+            h,
+            [session],
+            events=calendar,
+            costs=cfg,
+            vix_daily=vix_daily,
+            volumes=volumes,
+            book=book,
+        )
+        rs.saved(book, session)
+        rep.advance("sessions", key=symbol, current=session)
+    return book, rs
+
+
 def summarise(book, arms: dict[str, dict] | None = None) -> dict:
     """Per automation: its sessions and why each did not enter, the sessions entered against those open
     to it (`entries.entry_share`, with a warning under the floor), its trades and net (the verdict
@@ -562,30 +606,11 @@ def cmd_run(args) -> int:
             )
             print(json.dumps({"ok": False, "error": error, "preflight": checked}))
             return 2
-        rs = replayresume.open_resume(
-            "automation_backtest-run",
-            resume_parts(replayed, symbol, sessions, source.name, store, h, cfg, vix_daily, volumes),
-            REPLAY_CODE,
-        )
-        book, done = rs.start(driver.Book, sessions)
-        rep.split("sessions", [symbol] * len(sessions), unit="days", done=[symbol] * len(done))
-        finished = set(done)
-        for session in sessions:
-            if session in finished:
-                continue
-            rep.at("sessions", session)
-            book = driver.run(
-                replayed,
-                h,
-                [session],
-                events=calendar,
-                costs=cfg,
-                vix_daily=vix_daily,
-                volumes=volumes,
-                book=book,
-            )
-            rs.saved(book, session)
-            rep.advance("sessions", key=symbol, current=session)
+        book, rs = replay_resumed(
+            "automation_backtest-run", REPLAY_CODE, replayed, h, sessions, symbol=symbol,
+            source=source.name, store=store, cfg=cfg, calendar=calendar, vix_daily=vix_daily,
+            volumes=volumes, rep=rep,
+        )  # fmt: skip
     result = {
         "name": args.name,
         "kind": "explore",

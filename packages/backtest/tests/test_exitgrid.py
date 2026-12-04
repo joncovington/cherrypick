@@ -315,7 +315,7 @@ def test_the_driver_replays_the_run_and_every_setting_under_their_own_names(tmp_
         return book
 
     monkeypatch.setattr(drv.ab, "prepare", prepare)
-    monkeypatch.setattr(drv.driver, "run", run)
+    monkeypatch.setattr(drv.ab.driver, "run", run)
     monkeypatch.setattr(drv.settings, "load", lambda _p: {})
     monkeypatch.setattr(drv.licensing, "status", lambda _s: {"active": True})
     monkeypatch.setattr(drv.ens_config, "load_config", lambda: {})
@@ -368,7 +368,7 @@ def test_a_grid_cut_short_carries_on_and_ends_with_the_uncut_result(tmp_path, mo
         return book
 
     monkeypatch.setattr(drv.ab, "prepare", prepare)
-    monkeypatch.setattr(drv.driver, "run", run)
+    monkeypatch.setattr(drv.ab.driver, "run", run)
     monkeypatch.setattr(drv.settings, "load", lambda _p: {})
     monkeypatch.setattr(drv.licensing, "status", lambda _s: {"active": True})
     monkeypatch.setattr(drv.ens_config, "load_config", lambda: {})

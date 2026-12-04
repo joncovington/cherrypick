@@ -311,7 +311,7 @@ def world(tmp_path, monkeypatch):
         return book
 
     monkeypatch.setattr(eg.ab, "prepare", prepare)
-    monkeypatch.setattr(eg.driver, "run", run)
+    monkeypatch.setattr(eg.ab.driver, "run", run)
     monkeypatch.setattr(vr.settings, "load", lambda _p: {})
     monkeypatch.setattr(eg.licensing, "status", lambda _s: {"active": True})
     monkeypatch.setattr(eg.ens_config, "load_config", lambda: {})
