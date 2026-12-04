@@ -26,6 +26,7 @@ market-data, fee, risk, calendar, GEX, ledger and reporting concerns are impleme
 cherrypick/core/
   advice/          bounded, expiring, deterministically validated paper advice
   analysis/        per-arm strategy analysis (streaks, drawdowns, stress, capital)
+  attribution/     Greek P&L attribution along a recorded quote path, on a trading-time clock
   auth/            keyring credentials (CredentialStore) + lazy OAuth session (SessionManager)
   broker/          account resolution, option-chain helpers, order build/submit
   calendar/        trading-day / expiration calendar
