@@ -27,7 +27,8 @@ no row is copied by hand. The repo never holds the register itself (`tools/check
   `tests` (under `packages/*/tests/`), each a repo file that exists. With its `pointer` (the
   declaration), its research-queue rows (fetch, design, holdout, keyed by `study`) and its `results`,
   that is the whole study in one place. Scripts may be shared (items 60-62 run one); a result file
-  may not: two rows listing one file is a problem.
+  may not: two rows listing one file is a problem. A paper arm judged by its `forward` check (item
+  112) replays nothing, so its `scripts` may be empty; its `tests` may not.
 - `next_id`: the next free item number across the register and the plan's own `### N.` headings (this
   checkout's and `origin/main`'s), so two sessions do not declare one number.
   `taken` names the ids and studies a proposal would reuse.
@@ -368,7 +369,8 @@ def awaiting_verdict(reg: dict, tasks: list[dict], *, home: Path | None = None) 
 
 def _chain_problems(row: dict, tag: str, root: Path) -> list[str]:
     """A chain row's `scripts` and `tests`: non-empty lists of repo files that exist, each under its
-    own folder. A legacy or retired row (closed without a run) may leave them out."""
+    own folder. A legacy or retired row (closed without a run) may leave them out, and a paper arm read
+    by its `forward` check replays nothing, so its `scripts` may be empty."""
     out = []
     rid = row.get("id")
     needed = (
@@ -385,7 +387,7 @@ def _chain_problems(row: dict, tag: str, root: Path) -> list[str]:
             continue
         if (
             not isinstance(paths, list)
-            or (needed and not paths)
+            or (needed and not paths and not (key == "scripts" and row.get("forward")))
             or not all(isinstance(p, str) for p in paths)
         ):
             out.append(f"{tag}: {key} must be a list of repo paths")
