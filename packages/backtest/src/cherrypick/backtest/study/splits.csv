@@ -1,0 +1,37 @@
+# Public split facts: ticker, ex-date, `to` new shares for `for` old. Sorted by ticker, then date.
+# Source: Yahoo Finance split history (yfinance), fetched 2026-12-04; ex-dates from 2010-01-01.
+# GOOGL 2014-04-03 is 2-for-1 (Yahoo's 1.998 carries the class C dividend). Adding a row means a split the
+# studies' symbols made: check it against a second public source first.
+ticker,ex_date,to,for
+AAPL,2014-06-09,7,1
+AAPL,2020-08-31,4,1
+AMZN,2022-06-06,20,1
+GOOGL,2014-04-03,2,1
+GOOGL,2022-07-18,20,1
+KO,2012-08-13,2,1
+NVDA,2021-07-20,4,1
+NVDA,2024-06-10,10,1
+SMH,2023-05-05,2,1
+SOXL,2015-05-20,4,1
+SOXL,2021-03-02,15,1
+SVXY,2012-10-05,2,1
+SVXY,2014-01-24,2,1
+SVXY,2017-07-17,2,1
+SVXY,2018-09-18,1,4
+SVXY,2024-04-11,2,1
+TQQQ,2011-02-25,2,1
+TQQQ,2012-05-11,2,1
+TQQQ,2014-01-24,2,1
+TQQQ,2017-01-12,2,1
+TQQQ,2018-05-24,3,1
+TQQQ,2021-01-21,2,1
+TQQQ,2022-01-13,2,1
+TQQQ,2025-11-20,2,1
+V,2015-03-19,4,1
+VXX,2021-04-23,1,4
+VXX,2023-03-07,1,4
+VXX,2024-07-24,1,4
+WMT,2024-02-26,3,1
+XLE,2025-12-05,2,1
+XLF,2016-09-19,16,13
+XLU,2025-12-05,2,1
