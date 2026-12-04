@@ -29,7 +29,7 @@ technicals history store (SLV pays no dividend and has not split).
 The measure is the cycle's net in basis points of the shares' notional (100 x the entry close). An arm
 is scored by its return per unit of tail risk, the mean over the absolute mean of its worst 20% of
 cycles (the denominator never under one basis point). The collar beats another arm when that ratio is
-higher, judged by a seeded stationary bootstrap of the paired cycles (neighbouring weekly cycles
+higher, judged by a seeded stationary bootstrap of the paired cycles (neighboring weekly cycles
 overlap, so the mean block is seven). Three tests, K against N, P and C, Holm at 0.05.
 """
 
@@ -120,7 +120,14 @@ DESIGN = (date(2022, 5, 16), date(2025, 6, 30))
 HOLDOUT = (date(2025, 7, 1), date(2026, 10, 12))
 #: The last expiry the plan asks for: the store's newest session is later than this by the exit gap.
 LAST_EXPIRY = date(2026, 11, 20)
-STRESS_COSTS = {"tastytrade_costs": {"slippage_frac_of_spread": JUDGED["stress_slippage_frac_of_spread"]}}
+#: The stress charges the declared share of the spread with no cap, so a wide, low-priced leg is not
+#: held to the suite's working cap of a share of its mid.
+STRESS_COSTS = {
+    "tastytrade_costs": {
+        "slippage_frac_of_spread": JUDGED["stress_slippage_frac_of_spread"],
+        "slippage_cap_frac_of_mid": None,
+    }
+}
 
 Quote = tuple  # (bid, ask)
 
@@ -355,9 +362,10 @@ def verdict_word(design_tests: dict, holdout_tests: dict | None) -> str:
     decisions = [t.get("decision") for t in holdout_tests.values()]
     if decisions and all(d == "pass" for d in decisions):
         return "pass"
-    if any(d == "no verdict" for d in decisions) and not any(d == "fail" for d in decisions):
-        return "no verdict"
-    return "fail"
+    # A test the design did not pass is `not judged`: K has already failed it, whatever the rest read.
+    if any(d in ("fail", "not judged") for d in decisions):
+        return "fail"
+    return "no verdict" if any(d == "no verdict" for d in decisions) else "fail"
 
 
 def window_of(day: date) -> str | None:
@@ -545,6 +553,21 @@ def load_closes(db: Path | None = None) -> dict[date, float]:
         conn.close()
 
 
+def require_closes(closes: dict[date, float], share: float = 0.95) -> None:
+    """Refuse to run on a close history that covers too few of the windows' trading days: a thin store
+    would drop every cycle as `no_entry_close` and read as too little data, not a broken input."""
+    days, d = [], DESIGN[0]
+    while d <= LAST_EXPIRY:
+        if cal.is_trading_day(d):
+            days.append(d)
+        d += timedelta(days=1)
+    held = sum(1 for d in days if d in closes)
+    if held < share * len(days):
+        raise SystemExit(
+            f"{SYMBOL} closes cover {held} of {len(days)} trading days: the history store is thin"
+        )
+
+
 def closes_fingerprint(closes: dict[date, float]) -> dict:
     """The closes the study can read, as a count and a hash (never a price)."""
     lo, hi = DESIGN[0] - timedelta(days=5), LAST_EXPIRY
@@ -559,16 +582,22 @@ def run_all(
     """Every expiry the requests file names, replayed."""
     expiries = sorted({date.fromisoformat(e) for _, e, _, _ in inputs.keys})
     rep.split("expiries", [SYMBOL] * len(expiries), unit="expiries")
-    cycles, drops = [], {}
+    cycles: list[dict] = []
+    drops: dict[str, dict[str, int]] = {"design": {}, "holdout": {}, "outside": {}}
     for exp in expiries:
         sessions = [date.fromisoformat(s) for s in inputs.sessions(conn, SYMBOL, exp.isoformat())]
         iso = exp.isoformat()
-        t, why = cycle(
-            exp, sessions, lambda s, iso=iso: inputs.chain(conn, SYMBOL, s.isoformat(), iso), closes
-        )
+        if sessions:
+            t, why = cycle(
+                exp, sessions, lambda s, iso=iso: inputs.chain(conn, SYMBOL, s.isoformat(), iso), closes
+            )
+        else:
+            t, why = None, "no_path_sessions"  # nothing stored for the path: not fetched, or fetch failed
         rep.advance("expiries", key=SYMBOL, current=iso)
         if t is None:
-            drops[why] = drops.get(why, 0) + 1
+            # Counted in the window its nominal entry falls in, so a design-only report shows no holdout.
+            bucket = drops[window_of(exp - timedelta(days=ENTRY_DTE)) or "outside"]
+            bucket[why] = bucket.get(why, 0) + 1
             continue
         cycles.append(t)
     return cycles, drops
@@ -581,7 +610,7 @@ def results_doc(cycles: list[dict], drops: dict, read: dict, closes_read: dict, 
         "licence": "derived from licensed vendor data: never commit or publish",
         "item": ITEM,
         "rule": JUDGED,
-        "drops": drops,
+        "drops": {"design": drops["design"]},
         "inputs": {**read, "closes": closes_read},
     }
     design_rows = in_window(cycles, "design")
@@ -589,8 +618,8 @@ def results_doc(cycles: list[dict], drops: dict, read: dict, closes_read: dict, 
         doc.update({
             "smoke": True,
             "verdict": "smoke",
-            "arms": {a: {"n": len(cycles)} for a in ARMS},
-            "entries": entry_summary(cycles),
+            "arms": {a: {"n": len(design_rows)} for a in ARMS},
+            "entries": entry_summary(design_rows),
         })  # fmt: skip
         return doc
     doc["design"] = analyze(cycles)
@@ -598,6 +627,7 @@ def results_doc(cycles: list[dict], drops: dict, read: dict, closes_read: dict, 
     any_pass = any(t.get("decision") == "pass" for t in tests.values())
     if any_pass:
         doc["holdout"] = analyze_holdout(cycles, tests)
+        doc["drops"]["holdout"] = drops["holdout"]
         word = verdict_word(tests, doc["holdout"]["tests"])
         read_rows = cycles
     else:
@@ -638,6 +668,7 @@ def cmd_plan(args) -> int:
 def cmd_study(args) -> int:
     inputs = Inputs(out_dir() / "path_requests.json")
     closes = load_closes()
+    require_closes(closes)
     conn = chain_store()
     job = "item115-smoke" if args.smoke else "item115-study"
     try:

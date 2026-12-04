@@ -11113,7 +11113,7 @@ price, and the plan step counts the cycles.
   worth the funding), or below the covered call's (the floor is not worth the cost), or a worse tail than
   the comparison arm's, in either window.
 - **Look-alikes, said out loud:** item 55 (the index collar, failed on every test); the manage package's
-  collar, labelled "no tested edge" for that reason; the flies hedge overlay and the curve and contango
+  collar, labeled "no tested edge" for that reason; the flies hedge overlay and the curve and contango
   studies, where a hedge's cost ate its edge.
 - **Cycles:** one per Friday weekly expiry (the Thursday where the Friday is a holiday). Each is entered
   at the stored session whose days to expiry are nearest 45 and within 40 to 50 (the further out on a
@@ -11121,7 +11121,7 @@ price, and the plan step counts the cycles.
   expiry. An expiry with no such session, or where a leg has no two-sided quote at entry, is dropped from
   every arm and counted by reason.
 - **The book:** 100 SLV shares at the entry session's raw close, a delta-one stand-in for a long
-  position; no dividend is modelled because SLV pays none.
+  position; no dividend is modeled because SLV pays none.
 - **Arms**, on the same cycles:
   - **N:** shares alone (the control);
   - **P:** shares and a long put at the listed strike nearest at or below 0.92 of the entry close;
@@ -11151,10 +11151,13 @@ price, and the plan step counts the cycles.
   `pass` only when K is confirmed against all three arms. Each arm's own numbers are reported, not judged.
 - **Declared limits (B11):** weekly entries overlap, so the independent cycles are about one per 45 days,
   far fewer than the count, and the tests are coarser than their size suggests; once-a-session marks and
-  no managing before the close; early assignment is not modelled; strikes by percent, not delta, because
+  no managing before the close; early assignment is not modeled; strikes by percent, not delta, because
   the end-of-day store carries quotes only; one underlying, one metal, so a pass says nothing about
   other funds; a weekly listed fewer than 45 days out is not enterable at 45, so the nearest within 40
-  to 50 is used and the entry count by days-to-expiry is reported.
+  to 50 is used and the entry count by days-to-expiry is reported; the windows are cut by entry date and a
+  cycle is held up to about 45 days, so the last design cycles exit after the split and the holdout's
+  prices touch both windows, which makes a design pass and its confirmation slightly more correlated
+  than two disjoint spans would be.
 - **Data:** the licensed `eod_chains.db` paths for SLV (`fetch-chain-paths`, by this script's `plan`)
   and SLV's raw daily closes from the technicals history store; no other fetch. Results stay under
   `~/.cherrypick/data/backtest/results/research/item115/`; the register records the verdict only.

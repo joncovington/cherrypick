@@ -22,6 +22,7 @@ _spec = importlib.util.spec_from_file_location(
 m = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(m)
 
+NO_DROPS = {"design": {}, "holdout": {}, "outside": {}}
 EXPIRY = date(2025, 3, 21)  # a Friday
 ENTRY = date(2025, 2, 5)  # 44 days out
 EXIT = date(2025, 3, 19)  # 2 days out
@@ -335,6 +336,19 @@ def test_the_collars_word_is_pass_only_when_every_test_is_confirmed():
     assert m.verdict_word(design, {**hold, "K|P": {"decision": "fail"}}) == "fail"
     assert m.verdict_word(design, {**hold, "K|P": {"decision": "no verdict"}}) == "no verdict"
     assert m.verdict_word(design, {**hold, "K|P": {"decision": "not judged"}}) == "fail"
+    # K already failed two tests in the design: a holdout too short to judge the third does not
+    # turn that into `no verdict`.
+    short = {
+        "K|N": {"decision": "no verdict"},
+        "K|P": {"decision": "not judged"},
+        "K|C": {"decision": "not judged"},
+    }
+    assert (
+        m.verdict_word(
+            {"K|N": {"decision": "pass"}, "K|P": {"decision": "fail"}, "K|C": {"decision": "fail"}}, short
+        )
+        == "fail"
+    )
     assert m.verdict_word({"K|N": {"decision": "fail"}}, None) == "fail"
 
 
@@ -344,7 +358,7 @@ def test_the_collars_word_is_pass_only_when_every_test_is_confirmed():
 
 def test_a_design_that_passes_nothing_leaves_the_holdout_unread():
     cs = fake_cycles(60, "design", edge=0.0) + fake_cycles(60, "holdout", edge=50.0)
-    doc = m.results_doc(cs, {}, {"paths": 1}, {"rows": 1}, smoke=False)
+    doc = m.results_doc(cs, NO_DROPS, {"paths": 1}, {"rows": 1}, smoke=False)
     assert doc["verdict"] == {"K": "fail"}
     assert doc["holdout"] == {"verdict": kit_rule.NOT_READ, "why": "no design pass"}
     assert doc["arms"]["K"]["n"] == 60  # the design's cycles only
@@ -354,7 +368,7 @@ def test_a_design_that_passes_nothing_leaves_the_holdout_unread():
 
 def test_a_design_pass_reads_the_holdout_for_that_test_only():
     cs = fake_cycles(60, "design", edge=8.0) + fake_cycles(60, "holdout", edge=8.0)
-    doc = m.results_doc(cs, {}, {}, {}, smoke=False)
+    doc = m.results_doc(cs, NO_DROPS, {}, {}, smoke=False)
     assert set(doc["holdout"]["tests"]) == {"K|N", "K|P", "K|C"}
     assert doc["arms"]["K"]["n"] == 120
 
@@ -370,10 +384,12 @@ def test_the_holdout_numbers_of_a_test_the_design_did_not_pass_are_never_written
 
 
 def test_the_smoke_is_never_a_verdict_and_counts_its_cycles():
-    doc = m.results_doc(fake_cycles(3), {"no_entry_session": 17}, {}, {}, smoke=True)
+    drops = {"design": {"no_entry_session": 17}, "holdout": {"no_put": 4}, "outside": {}}
+    doc = m.results_doc(fake_cycles(3) + fake_cycles(5, "holdout"), drops, {}, {}, smoke=True)
     assert doc["verdict"] == "smoke" and doc["smoke"] is True
     assert all(doc["arms"][a]["n"] == 3 for a in m.ARMS)
-    assert doc["drops"] == {"no_entry_session": 17}
+    assert doc["drops"] == {"design": {"no_entry_session": 17}}  # nothing of the holdout
+    assert doc["entries"]["by_entry_dte"] == {"44": 3}
     assert "design" not in doc and "holdout" not in doc
 
 
@@ -403,8 +419,9 @@ def test_closes_load_from_a_history_store(tmp_path):
     assert m.load_closes(db) == {date(2025, 2, 5): 40.0}
 
 
-def test_run_all_reads_only_the_declared_paths(tmp_path):
-    """One expiry end to end over an invented store: the kit's Inputs, a real chain table."""
+def one_expiry_store(tmp_path, *, stored: bool = True):
+    """An invented chain store and the kit's Inputs for one declared expiry; `stored=False` leaves the
+    declared path with no rows at all (never fetched, or the fetch failed)."""
     req = tmp_path / "path_requests.json"
     req.write_text(
         json.dumps(
@@ -429,21 +446,66 @@ def test_run_all_reads_only_the_declared_paths(tmp_path):
         "CREATE TABLE eod_chain_paths (symbol TEXT, expiration TEXT, start TEXT, through TEXT, status TEXT, "
         "sessions INT, rows INT, detail TEXT, fetched_at TEXT)"
     )
-    for day, rows in ((ENTRY, entry_rows()), (EXIT, [(36.0, "PUT", 0.0, 0.01), (44.0, "CALL", 0.0, 0.01)])):
-        for k, r, b, a in rows:
-            conn.execute(
-                "INSERT INTO eod_chain_quotes VALUES ('SLV', ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL)",
-                (day.isoformat(), EXPIRY.isoformat(), k, r, b, a),
-            )
+    if stored:
+        for day, rows in (
+            (ENTRY, entry_rows()),
+            (EXIT, [(36.0, "PUT", 0.0, 0.01), (44.0, "CALL", 0.0, 0.01)]),
+        ):
+            for k, r, b, a in rows:
+                conn.execute(
+                    "INSERT INTO eod_chain_quotes VALUES ('SLV', ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL)",
+                    (day.isoformat(), EXPIRY.isoformat(), k, r, b, a),
+                )
     # A second expiry the study never asked for must not be read.
     conn.execute(
         "INSERT INTO eod_chain_quotes VALUES "
         "('SLV', ?, '2025-03-28', 40, 'CALL', 1, 1.1, NULL, NULL, NULL, NULL)",
         (ENTRY.isoformat(),),
     )
-    inputs = Inputs(req)
+    return conn, Inputs(req)
+
+
+def test_run_all_reads_only_the_declared_paths(tmp_path):
+    """One expiry end to end over an invented store: the kit's Inputs, a real chain table."""
+    conn, inputs = one_expiry_store(tmp_path)
     with core_progress.Reporter("item115-test") as rep:
         cycles, drops = m.run_all(inputs, conn, closes(), rep)
-    assert drops == {} and len(cycles) == 1
+    assert not any(drops.values()) and len(cycles) == 1
     assert cycles[0]["expiry"] == EXPIRY.isoformat() and cycles[0]["window"] == "design"
     assert set(cycles[0]["arms"]) == set(m.ARMS)
+
+
+def test_a_path_with_nothing_stored_is_counted_apart_from_a_window_with_no_entry(tmp_path):
+    conn, inputs = one_expiry_store(tmp_path, stored=False)
+    with core_progress.Reporter("item115-test") as rep:
+        cycles, drops = m.run_all(inputs, conn, closes(), rep)
+    assert cycles == [] and drops["design"] == {"no_path_sessions": 1}
+
+
+def test_the_holdout_drops_are_written_only_when_the_holdout_is_read():
+    drops = {"design": {"no_put": 1}, "holdout": {"no_call": 2}, "outside": {}}
+    unread = m.results_doc(fake_cycles(60), drops, {}, {}, smoke=False)
+    assert unread["drops"] == {"design": {"no_put": 1}}
+    read = m.results_doc(
+        fake_cycles(60, edge=8.0) + fake_cycles(60, "holdout", edge=8.0), drops, {}, {}, smoke=False
+    )
+    assert read["drops"]["holdout"] == {"no_call": 2}
+
+
+def test_the_stress_has_no_slippage_cap_so_a_wide_cheap_leg_costs_more():
+    wide = [{"bid": 0.05, "ask": 0.15}]  # mid 0.10, spread 0.10: a quarter of it is above 15% of the mid
+    capped = {"tastytrade_costs": {**m.STRESS_COSTS["tastytrade_costs"], "slippage_cap_frac_of_mid": 0.15}}
+    assert m.STRESS_COSTS["tastytrade_costs"]["slippage_cap_frac_of_mid"] is None
+    assert m.fees.slippage_dollars(wide, 1, m.STRESS_COSTS) > m.fees.slippage_dollars(wide, 1, capped)
+
+
+def test_a_thin_close_history_is_refused():
+    thin = {date(2024, 1, 2): 23.0}
+    with pytest.raises(SystemExit, match="thin"):
+        m.require_closes(thin)
+    full = {}
+    d = m.DESIGN[0]
+    while d <= m.LAST_EXPIRY:
+        full[d] = 30.0
+        d += timedelta(days=1)
+    m.require_closes(full)
