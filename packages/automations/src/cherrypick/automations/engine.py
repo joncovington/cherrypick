@@ -416,10 +416,9 @@ def held_chain(entry: Entry, snap: Snapshot) -> Chain | None:
     its expiry.
 
     A position with far legs is never read past the band of strikes held (`_beyond_band`): a missing
-    leg is no reading, and the close waits; but a near leg deep in the money beyond the band on its
-    expiry's own session is read at its intrinsic value (`_with_deep_itm_near`). Held to its near expiry
-    unclosed, it settles there with each far leg at its intrinsic value (`settle_position`), the least a
-    bought far leg is worth."""
+    leg is no reading, and the close waits, except a near leg outside the band on its expiry's own
+    session (`_with_deep_itm_near`). Held to its near expiry unclosed, it settles there with each far
+    leg at its intrinsic value (`settle_position`), the least a bought far leg is worth."""
     chain = snap.chains.get(entry.expiry)
     if chain is None or not far_legs(entry.legs):
         return chain
@@ -441,11 +440,8 @@ def _with_deep_itm_near(chain: Chain, entry: Entry, snap: Snapshot) -> Chain:
     for leg in entry.legs:
         if leg.expiry is not None or chain.get(leg.strike, leg.right) is not None:
             continue
-        held = [float(r["strike"]) for r in chain.rows if r["right"] == leg.right]
-        if not held:
-            continue
         k = float(leg.strike)
-        if k < min(held) or k > max(held):
+        if chain.strikes and (k < chain.strikes[0] or k > chain.strikes[-1]):
             v = max(snap.spot - k, 0.0) if leg.right == "C" else max(k - snap.spot, 0.0)
             rows.append(
                 {"strike": k, "right": leg.right, "bid": v, "ask": v, "bounded": True, "synthetic": True}
