@@ -93,7 +93,10 @@ def cmd_summary(args) -> dict:
             not_read: Counter = Counter()
             listed = []
             for pid, record in excursions.unique_positions(records):
-                out = meic.trade(conn, pid, record, load, clock=args.clock)
+                try:
+                    out = meic.trade(conn, pid, record, load, clock=args.clock)
+                except (ValueError, KeyError, TypeError) as odd:
+                    out = f"the record could not be read ({type(odd).__name__})"
                 if isinstance(out, str):
                     not_read[out] += 1
                     continue

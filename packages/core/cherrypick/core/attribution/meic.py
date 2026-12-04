@@ -52,6 +52,8 @@ def trade(conn, position_id: str, record: dict, load, *, clock: str = A.TRADING)
     gross = record.get("gross_pnl")
     if gross is None or record.get("fees") is None or record.get("net_pnl") is None:
         return "the ledger records no gross, fees or net for the trade"
+    if any(t.get(k) is None for k in ("wing_width", "put_strike", "call_strike")):
+        return "the condor's strikes or wing width are not recorded"
     if t["symbol"] not in SYMBOLS:
         return f"{t['symbol']} has no recorded quote history"
     if str(t["trade_date"]) < excursions.QUOTE_HISTORY_FROM:

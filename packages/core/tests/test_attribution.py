@@ -234,7 +234,9 @@ def test_meic_names_the_reason_it_cannot_read_a_trade():
     rec = {"gross_pnl": 1.0, "fees": 0.5, "net_pnl": 0.5}
     conn.execute("UPDATE ic_trades SET symbol = 'QQQ'")
     assert "no recorded quote history" in meic.trade(conn, "c1", rec, lambda s, d: [])
-    conn.execute("UPDATE ic_trades SET symbol = 'SPX'")
+    conn.execute("UPDATE ic_trades SET symbol = 'SPX', call_strike = NULL")
+    assert "strikes or wing width" in meic.trade(conn, "c1", rec, lambda s, d: [])
+    conn.execute("UPDATE ic_trades SET call_strike = 105")
     assert "fewer than two" in meic.trade(conn, "c1", rec, lambda s, d: [])
     assert "no position" in meic.trade(conn, "nope", rec, lambda s, d: [])
 
