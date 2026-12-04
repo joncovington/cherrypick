@@ -70,6 +70,21 @@ from cherrypick.core import calendar as cal
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
 
+#: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
+REPLAY_CORRECTIONS = (
+    {"on": "2026-11-19", "what": "core's stock fee schedule is re-rated to tastytrade's 2026 one (the "
+     "clearing fee on buys and sells, the SEC rate and the FINRA TAF), which an ETF leg's delivered "
+     "shares carry through assignment_round_trip_fee (#1574 read the cause)", "why": "a reproduce run "
+     "read only the cost, net and settlement columns moved, and what is computed from them (cost "
+     "stress, drawdown, the means by name, regime and neighbourhood); every cell's verdict is unchanged",
+     "decided": "suite rule: a number recorded wrong is fixed at once", "before_read": False},
+    {"on": "2026-12-04", "what": "the buy-back of a short call's delivered shares is charged the "
+     "stock clearing fee (core.fees.assignment_round_trip_fee, #1574)", "why": "the buy-back is an "
+     "ordinary stock buy; it moves the same cost and net columns, and every cell's verdict is "
+     "unchanged", "decided": "user, "
+     "2026-12-04: land it now as a fix to a number recorded wrong", "before_read": False},
+)  # fmt: skip
+
 GROUPS = {
     "equity_index": ("SPXW", "SPY", "QQQ", "IWM"),
     "non_equity": ("GLD", "SLV", "TLT"),
