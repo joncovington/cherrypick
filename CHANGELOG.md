@@ -13,6 +13,16 @@ beyond the latest release.
 
 ### What's new
 
+- **Greek P&L attribution is stored per MEIC condor.** A new nightly job, `attribution-meic` (18:45 ET,
+  after `excursions-meic`), splits each closed SPX and XSP condor's marked P&L into theta, vega, delta,
+  gamma, vanna + charm and a residual along its recorded quote path, into
+  `~/.cherrypick/data/attribution/store.db`, for a console view to read. It works in 15-minute chunks, so
+  the first backfill (about 19,500 condors) takes several nights; a condor closed since the last run
+  is counted as not priced yet, never shown as zero. The delta is now the model's analytic delta, and
+  every trade says where its marked path starts and ends and how much of the trade that covers
+  (`python -m cherrypick.core.attribution list` and `read`). After upgrading, run
+  `python run.py supervise --restart` to load the job.
+
 - **Automations can compound, and a calendar can take profit.** An `allocation_pct` size can grow and
   shrink with results: its own closed trades (`size.compound`) or its whole group's (the group's
   `compound`, each member reading its share). Off unless set, so no existing automation or group

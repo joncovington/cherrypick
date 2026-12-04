@@ -177,7 +177,10 @@ what it may write. The package's own CLAUDE.md holds the detail.
 `cherrypick.core` is **`packages/core`**, an editable dependency of every package. A user installs with
 the root `install.cmd`/`install.ps1`/`install.sh` (a `.venv`, every package, the console, the
 supervisor); a developer runs `scripts/dev-install.ps1`/`.sh` (editable, with `[dev]` extras), or
-`pip install -e packages/core` first by hand. Core is a library; the one runtime store it writes is
+`pip install -e packages/core` first by hand. Core is a library; the runtime stores it writes are
 `data/excursions/store.db` (MEIC's priced excursions), written only by `python -m
-cherrypick.core.excursions price`, which the orchestrator's `excursions-meic` job runs nightly. It
-reads the ledgers read-only and places nothing.
+cherrypick.core.excursions price`, which the orchestrator's `excursions-meic` job runs nightly, and
+`data/attribution/store.db` (MEIC's Greek P&L attribution per condor), written only by `python -m
+cherrypick.core.attribution price`, which the `attribution-meic` job runs nightly in a time budget
+(a first backfill takes several nights; each run resumes). Both read the ledgers and the quote
+history read-only and place nothing; a store is the only thing either writes.
