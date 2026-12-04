@@ -231,7 +231,7 @@ def test_meic_condor_holds_a_side_until_it_exits_and_lays_the_money_out_to_add_u
 
 def test_meic_names_the_reason_it_cannot_read_a_trade():
     conn = _condor_ledger()
-    rec = {"gross_pnl": 1.0}
+    rec = {"gross_pnl": 1.0, "fees": 0.5, "net_pnl": 0.5}
     conn.execute("UPDATE ic_trades SET symbol = 'QQQ'")
     assert "no recorded quote history" in meic.trade(conn, "c1", rec, lambda s, d: [])
     conn.execute("UPDATE ic_trades SET symbol = 'SPX'")

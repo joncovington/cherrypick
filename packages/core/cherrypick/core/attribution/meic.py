@@ -49,6 +49,9 @@ def trade(conn, position_id: str, record: dict, load, *, clock: str = A.TRADING)
     if row is None:
         return f"no position {position_id!r}"
     t = dict(row)
+    gross = record.get("gross_pnl")
+    if gross is None or record.get("fees") is None or record.get("net_pnl") is None:
+        return "the ledger records no gross, fees or net for the trade"
     if t["symbol"] not in SYMBOLS:
         return f"{t['symbol']} has no recorded quote history"
     if str(t["trade_date"]) < excursions.QUOTE_HISTORY_FROM:
@@ -73,9 +76,6 @@ def trade(conn, position_id: str, record: dict, load, *, clock: str = A.TRADING)
         return "fewer than two recorded quote samples between entry and exit"
     result = A.attribute(legs, _marks(samples, legs), clock=clock)
     totals = result["totals"]
-    gross = record.get("gross_pnl")
-    if gross is None or record.get("fees") is None or record.get("net_pnl") is None:
-        return "the ledger records no gross, fees or net for the trade"
     return {
         "position_id": position_id,
         "arm": record.get("arm"),
