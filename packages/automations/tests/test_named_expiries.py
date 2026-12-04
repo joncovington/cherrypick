@@ -206,6 +206,53 @@ def test_unclosed_it_settles_at_near_with_the_far_leg_at_intrinsic_and_no_far_fe
     assert t["settlement"] == 5.0  # the near leg only
 
 
+def _near_band_below(pos, on, minute=945):
+    """A snapshot on `on` whose near chain holds only strikes below the held put's, and the spot 50 below
+    it: the put is in the money beyond the band."""
+    k = pos.entry.legs[0].strike
+    sn = snap(session=on, minute=minute, expiries={NEAR: 0.25 / 24, FAR: 28})
+    sn.chains[NEAR] = engine.Chain(NEAR, [r for r in sn.chains[NEAR].rows if r["strike"] < k])
+    sn.spot = k - 50.0
+    return sn, k
+
+
+def test_a_near_leg_deep_in_the_money_beyond_the_band_closes_at_intrinsic_on_its_expiry_day():
+    a, pos = held()
+    sn, k = _near_band_below(pos, NEAR)
+    trade = engine.close_position(pos, "time", sn)
+    far = sn.chains[FAR].get(k, "P")
+    assert trade is not None and trade["estimated"] is True
+    assert trade["exit_mid"] == pytest.approx(round(-50.0 + (far["bid"] + far["ask"]) / 2, 4))
+
+
+def test_a_near_leg_far_out_of_the_money_beyond_the_band_is_worth_nothing_on_its_expiry_day():
+    a, pos = held()
+    sn, k = _near_band_below(pos, NEAR)
+    sn.chains[NEAR] = engine.Chain(NEAR, [r for r in snap(session=NEAR).chains[NEAR].rows if r["strike"] > k])
+    sn.spot = k + 50.0  # the put's strike sits below every strike held, out of the money
+    trade = engine.close_position(pos, "time", sn)
+    far = sn.chains[FAR].get(k, "P")
+    assert trade is not None and trade["estimated"] is True
+    assert trade["exit_mid"] == pytest.approx(round((far["bid"] + far["ask"]) / 2, 4))
+
+
+def test_the_same_leg_is_no_reading_before_its_expiry_day_and_inside_the_band():
+    a, pos = held()
+    sn, k = _near_band_below(pos, "2026-12-17")
+    assert engine.close_position(pos, "time", sn) is None
+    sn, k = _near_band_below(pos, NEAR)
+    inside = engine.Chain(
+        NEAR,
+        [
+            r
+            for r in snap(session=NEAR, expiries={NEAR: 0.25 / 24, FAR: 28}).chains[NEAR].rows
+            if r["strike"] != k
+        ],
+    )
+    sn.chains[NEAR], sn.spot = inside, k + 50.0
+    assert engine.close_position(pos, "time", sn) is None
+
+
 def test_a_floor_settlement_is_marked_floor_settled_and_a_plain_one_is_not():
     a, pos = held()
     assert engine.settle_position(pos, 5900.0)["floor_settled"] is True
