@@ -12,6 +12,7 @@ import { Tip, TipText, holdsCloseSnapshot, useTips } from "./builderTips";
 import { isLegId, legPlain, writtenLeg } from "./legWords";
 import { CardHelpButton } from "../../components/CardHelp";
 import { SECTION_HELP } from "./BuilderHelp";
+import { allocationHint, compoundNote } from "./sizeNotes";
 
 export { parseValue, showValue, withKey } from "./BuilderFields";
 export type { Spec } from "./BuilderFields";
@@ -712,7 +713,7 @@ export const compoundValue = (t: string): boolean | undefined => (t === "" ? und
 /** The third state of a size's `compound`: not stated, so its group decides (when the size states no allocation of its own). */
 const COMPOUND_UNSET = "not set: its group's setting, when this size states no allocation of its own";
 
-function SizeSection({ schema, W, spec, onChange, tips }: { schema: BuilderSchema; W: BuilderWords; spec: Spec; onChange: (s: Spec) => void; tips: ReturnType<typeof useTips> }) {
+function SizeSection({ schema, W, spec, onChange, tips, payoff, closedTrades }: { schema: BuilderSchema; W: BuilderWords; spec: Spec; onChange: (s: Spec) => void; tips: ReturnType<typeof useTips>; payoff: Payoff; closedTrades?: number | null }) {
   const size = obj(spec["size"]);
   const limits = obj(spec["limits"]);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -721,6 +722,8 @@ function SizeSection({ schema, W, spec, onChange, tips }: { schema: BuilderSchem
   const st = schema.types?.size;
   const setSize = (next: Obj) => onChange(withKey(spec, "size", next));
   const setLimit = (k: string, v: unknown) => onChange(withKey(spec, "limits", withKey(limits, k, v)));
+  const hint = kind === "allocation_pct" ? allocationHint(size, payoff.stale ? null : payoff.data?.max_loss) : null;
+  const compound = compoundNote(size, closedTrades);
   const prog = size["progression"] === undefined ? null : obj(size["progression"]);
   // Compounding changes what the size means, so it sits on the Size line, not inside "More options".
   const hasCompound = sw?.more?.["compound"] !== undefined;
@@ -762,6 +765,7 @@ function SizeSection({ schema, W, spec, onChange, tips }: { schema: BuilderSchem
         <Tip id="size" open={tips.open} onToggle={tips.toggle} label="How big should it be?" />
       </Row>
       <TipText id="size" open={tips.open} />
+      {hint && <p className="muted b-note">{hint}</p>}
       {hasCompound && (
         <Row lead="Compound">
           <select
@@ -779,6 +783,7 @@ function SizeSection({ schema, W, spec, onChange, tips }: { schema: BuilderSchem
           </select>
         </Row>
       )}
+      {compound && <p className="muted b-note">{compound}</p>}
       <Row lead="Limits">
         {limitLine("max_open")}
         <span className="word">·</span>
@@ -828,6 +833,7 @@ export function BuilderForm({
   preset,
   setPreset,
   payoff,
+  closedTrades,
 }: {
   schema: BuilderSchema;
   spec: Spec;
@@ -842,6 +848,8 @@ export function BuilderForm({
   preset: Preset | null;
   setPreset: (p: Preset | null) => void;
   payoff: Payoff;
+  /** Closed paper trades under this name, for the note on turning compounding on. */
+  closedTrades?: number | null;
 }) {
   const tips = useTips();
   const W = schema.words;
@@ -878,7 +886,7 @@ export function BuilderForm({
         <ExitsSection schema={schema} W={W} spec={spec} onChange={onChange} kind={(payoff.data ?? payoff.last)?.entry_kind} />
       </Sec>
       <Sec {...sec(4)} line={[...said.size, ...(said.limits.length ? [{ t: " · " }, ...joined(said.limits, " · ")] : [])]}>
-        <SizeSection schema={schema} W={W} spec={spec} onChange={onChange} tips={tips} />
+        <SizeSection schema={schema} W={W} spec={spec} onChange={onChange} tips={tips} payoff={payoff} closedTrades={closedTrades} />
         <p className="muted">Fills are paper's (mid with the suite's slippage model) and fees are core's: neither is set here. P&amp;L is net.</p>
       </Sec>
     </section>

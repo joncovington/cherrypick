@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import type { BuilderAutomation, BuilderBlock, BuilderDraftResult, BuilderSchema, BuilderSuggestion, BuilderToday, BuilderWindow } from "@console/shared";
 import { changedParts, replaceKey } from "./replaceDiff";
-import { builderBacktest, builderDraft, builderReference, builderSave, builderToday, fullSetAdd, fullSetPlan, useAutomationsBuilder, useBuilderRuns, useBuilderSchema, type FullSetAdded, type FullSetPlan } from "../../lib/api";
+import { builderBacktest, builderDraft, builderReference, builderSave, builderToday, fullSetAdd, fullSetPlan, useAutomationsBuilder, useAutomationsPerformance, useBuilderRuns, useBuilderSchema, type FullSetAdded, type FullSetPlan } from "../../lib/api";
 import { BuilderForm, type OpenSections, type Preset, type Spec, type Strategy } from "./BuilderForm";
 import { Coverage } from "./builderTips";
 import { Marked } from "./sentence";
@@ -191,6 +191,13 @@ type Outcome =
 /** What the workspace holds: a saved automation (read-only), a copy of one, or a new one (`n` counts
  *  New presses, so each starts afresh). */
 export type Mode = { kind: "saved"; name: string } | { kind: "copy"; from: string } | { kind: "new"; n: number };
+
+/** Whether a spec's own size switch is on as it stands, so turning it on would be no change. An unset
+ *  switch counts as off even in a group that compounds: the group's setting is not known here, and a
+ *  warning that is redundant costs less than one that is missing. */
+function compoundsAsSaved(spec: Record<string, unknown>): boolean {
+  return (spec["size"] as Record<string, unknown> | undefined)?.["compound"] === true;
+}
 
 /** What a save over a saved name does: it replaces that entry, switches it off, and changes these parts. */
 function ReplaceNote({ name, replaces }: { name: string; replaces: Replaces }) {
@@ -407,15 +414,24 @@ export function Workspace({
   const windows = mode.kind === "saved" ? (a?.suggestion?.windows ?? []) : [];
   const [windowKey, setWindowKey] = useState<string | null>(null);
   const chosen = windows.some((w) => w.key === windowKey) ? windowKey : (windows[0]?.key ?? null);
+  // The note on turning compounding on counts the trades this name has closed. It is for the saved
+  // automation being edited (not another name typed over a copy) and not once it compounds as saved.
+  // null until the saved automation of this name has been read: unknown is not "not compounding".
+  const [wasCompounding, setWasCompounding] = useState<boolean | null>(null);
+  const traded = useAutomationsPerformance().data?.arms?.[name]?.trades ?? null;
+  const closedTrades = name === source && wasCompounding === false ? traded : null;
   const payoff = usePayoff(name, dirty && spec ? spec : undefined);
 
   useEffect(() => {
     if (source === null) return;
     let live = true;
+    setWasCompounding(null);
     void builderDraft(source).then((r) => {
       if (!live) return;
-      if (r.ok && r.automation) setSpec(editableSpec(r.automation));
-      else setOutcome({ kind: "error", text: r.error ?? `${source} could not be read` });
+      if (r.ok && r.automation) {
+        setSpec(editableSpec(r.automation));
+        setWasCompounding(compoundsAsSaved(r.automation));
+      } else setOutcome({ kind: "error", text: r.error ?? `${source} could not be read` });
     });
     return () => {
       live = false;
@@ -497,6 +513,7 @@ export function Workspace({
         return;
       }
       setOutcome({ kind: "saved", added: r.added === true, backup: r.backup ?? null });
+      if (name === source) setWasCompounding(compoundsAsSaved(s));
       setDirty(false);
       void qc.invalidateQueries({ queryKey: ["automations-builder"] });
       onSaved(name);
@@ -679,6 +696,7 @@ export function Workspace({
           preset={preset}
           setPreset={setPreset}
           payoff={payoff}
+          closedTrades={closedTrades}
         />
       )}
 
