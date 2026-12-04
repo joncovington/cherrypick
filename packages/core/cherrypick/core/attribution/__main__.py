@@ -82,10 +82,10 @@ def cmd_read(args) -> dict:
                 lambda symbol, day: quotehistory.session(symbol, day, history_db=args.history_db)
             )
             stored = got is not None
-            if got is None:  # not in the store yet: one condor is quick to price now
-                got = meic.priced(conn, args.position_id, record, load)
-            if not isinstance(got, str) and args.steps:
-                got = meic.row(meic.trade(conn, args.position_id, record, load), steps=True)
+            if got is None or (args.steps and not isinstance(got, str)):
+                # Not in the store yet (one condor is quick to price now), or the steps are wanted:
+                # the store keeps none.
+                got = meic.priced(conn, args.position_id, record, load, steps=args.steps)
     except (ledgers.WindowRefused, sqlite3.Error) as refused:
         return {"ok": False, "error": str(refused)}
     base = {"ok": True, "schema": args.schema, "position_id": args.position_id, "stored": stored}

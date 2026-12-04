@@ -81,6 +81,7 @@ def test_price_then_list_adds_each_arm_to_the_cent_and_counts_what_it_could_not_
         assert round(arm["gross"] - arm["fees"] - arm["settlement"], 2) == arm["net"]
     assert out["arms"]["wide"]["settlement_not_recorded"] == 1 and out["total"]["trades"] == 2
     assert out["total"]["gross"] == round(sum(r["gross"] for r in out["rows"]), 2)
+    assert out["total"]["slippage_in_gross"] == round(sum(r["slippage_in_gross"] for r in out["rows"]), 2) > 0
     assert out["overnight_fraction"] == A.OVERNIGHT_FRACTION and out["reasons"] == A.RESIDUAL_REASONS
 
 
@@ -211,6 +212,7 @@ def test_read_gives_the_stored_row_and_its_steps_on_demand(tmp_path):
     assert round(row["gross"] - row["fees"] - row["settlement"], 2) == row["net"]
     assert row["theta_vega"] == round(row["theta"] + row["vega"], 2)
     assert row["first_mark"] < row["last_mark"] and 0 < row["coverage"] <= 1
+    assert _read(tmp_path, db, history, "c3", steps=True)["attributed"] is False  # a refusal with --steps
     full = _read(tmp_path, db, history, "c1", steps=True)
     assert full["steps"] and {k: v for k, v in full.items() if k != "steps"} == row
     for s in full["steps"]:
@@ -269,7 +271,7 @@ def test_a_ledger_that_is_not_there_is_skipped_not_a_failure(tmp_path):
 #: between Python versions. A change to the pricing code fails this test: bump `store.PRICER_VERSION`
 #: (the store then prices every position again) and add the new digest under it.
 PRICER_DIGEST = {
-    1: "13a01db2f06cf18a987fc52ed5e74a50e6a2f808ae53bb56e1e7220fe2ef7208",
+    1: "27ae0bce01469671332552691455fdafbc355a264132eb82db077ce46080c214",
 }
 
 

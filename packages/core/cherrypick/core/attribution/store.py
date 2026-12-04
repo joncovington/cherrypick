@@ -1,6 +1,6 @@
 """The stored attribution of a ledger too large to price on a page read.
 
-MEIC's condors are attributed along the quote history, about 0.15 s each, and its paper ledger holds
+MEIC's condors are attributed along the quote history, about 0.15 to 0.3 s each, and its paper ledger holds
 tens of thousands: the first full read is most of an hour. So the nightly `attribution-meic` job
 prices each closed condor once (`price_ledger`) into a store under the cherrypick home, in
 time-budgeted chunks a later run resumes, and the page reads the stored rows (`listing`, `lookup`)
@@ -252,13 +252,17 @@ def lookup(conn, record: dict, *, db, store=None) -> dict | str | None:
     return row["reason"] if row["reason"] is not None else _as_row(row)
 
 
+#: The figures a group's totals add up, row by row. Slippage is the measure inside gross, never a cost.
+_SUMMED = (*MONEY, "theta_vega", "crossing_theta_vega", "slippage_in_gross")
+
+
 def new_totals() -> dict:
     return {
         "trades": 0,
         "not_priced_yet": 0,
         "over_bound": 0,
         "settlement_not_recorded": 0,
-        **{k: 0.0 for k in (*MONEY, "theta_vega", "crossing_theta_vega")},
+        **{k: 0.0 for k in _SUMMED},
     }
 
 
@@ -268,7 +272,7 @@ def add_to(totals: dict, row: dict) -> None:
     totals["trades"] += 1
     totals["over_bound"] += bool(row["over_bound"])
     totals["settlement_not_recorded"] += row["settlement"] is None
-    for k in (*MONEY, "theta_vega", "crossing_theta_vega"):
+    for k in _SUMMED:
         if row[k] is not None:
             totals[k] = round(totals[k] + row[k], 2)
 

@@ -113,14 +113,14 @@ def trade(conn, position_id: str, record: dict, load, *, clock: str = A.TRADING)
     }
 
 
-def priced(conn, position_id: str, record: dict, load) -> dict | str:
-    """One condor's stored row (`row`, no steps), or the reason it cannot be read: what the store
-    keeps. A record the reader cannot make sense of is a reason, not a crash."""
+def priced(conn, position_id: str, record: dict, load, *, steps: bool = False) -> dict | str:
+    """One condor's `row` (what the store keeps; with `steps`, every step too), or the reason it
+    cannot be read. A record the reader cannot make sense of is a reason, not a crash."""
     try:
         out = trade(conn, position_id, record, load)
     except (ValueError, KeyError, TypeError) as odd:
         return f"the record could not be read ({type(odd).__name__})"
-    return out if isinstance(out, str) else row(out)
+    return out if isinstance(out, str) else row(out, steps=steps)
 
 
 def _money(value) -> float | None:

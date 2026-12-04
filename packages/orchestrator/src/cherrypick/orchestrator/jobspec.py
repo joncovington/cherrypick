@@ -1267,7 +1267,7 @@ def _excursions_meic_job(cfg: dict[str, Any], pythonw: str) -> JobSpec | None:
 
 
 #: The seconds one `attribution-meic` run may spend pricing: a first backfill of tens of thousands of
-#: condors (about 0.15 s each) then takes several nights instead of one long run, and a later night
+#: condors (about 0.15 to 0.3 s each) then takes several nights instead of one long run, and a later night
 #: prices only the condors closed since.
 ATTRIBUTION_BUDGET_SECONDS = 900
 
