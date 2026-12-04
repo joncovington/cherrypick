@@ -71,11 +71,17 @@ def run_split(doc: dict) -> str | None:
 
 
 def plan(name: str) -> dict[str, Any]:
-    """The run a search of automation `name` would read, and the split fixed for it."""
+    """The run a search of automation `name` would read, and the split fixed for it: the newest run at
+    the saved size with enough entry sessions. A one-contract run is never chosen, so the grid and the
+    variants, which replay the automation that run stored, replay what it traded."""
+    from .automationcards import ONE_CONTRACT
+
     if not NAME.match(name or ""):
         return _err("name must be an automation's name")
     docs, _ = _builder_docs(name)
     for doc, licensed in reversed(docs):
+        if doc.get("sizing") == ONE_CONTRACT:
+            continue
         sessions = _entry_sessions(doc)
         if len(sessions) >= MIN_SESSIONS:
             return {
@@ -88,7 +94,7 @@ def plan(name: str) -> dict[str, Any]:
                 "split": run_split(doc),
             }
     return _err(
-        f"no Builder run of {name} has {MIN_SESSIONS} sessions with an entry yet; "
+        f"no Builder run of {name} at its saved size has {MIN_SESSIONS} sessions with an entry yet; "
         "run a longer window first (everything held)"
     )
 

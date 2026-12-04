@@ -445,7 +445,9 @@ filename; override with `paper.sla_state_prefix`.
   refused), then one
   `researchqueue.add` of a `script` row, study `builder`, step `<name>-<YYMMDDHHMM>`, running
   `automation_backtest.py run` into the result `builder-<name>-<stamp>.json`; one live row per
-  automation. The explore-runs list reads those rows and `backtest read automation-runs`;
+  automation. Two switches, each true or false and off unless sent: `one_contract` adds
+  `--one-contract` and `go_on` adds `--go-on` (past the driver's pre-flight). `automation_reference`
+  refuses to pin a run the backtest lists as `one_contract`. The explore-runs list reads those rows and `backtest read automation-runs`;
   `automation_run` reads one run's card (`backtest read automation-run`, the run named exactly
   `builder-<name>-<10 digits>`). `automation_ideas`, `automation_idea_searches`, `automation_idea_search`,
   `automation_idea_declare` and `automation_idea_holdout` (`ideaqueue.py`) are the Builder's idea

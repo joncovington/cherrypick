@@ -13,6 +13,16 @@ beyond the latest release.
 
 ### What's new
 
+- **An automation backtest says what it could not read, and can run at one contract.** Before it
+  replays, the Builder's run reads a few sessions for whether the store can price the automation (its
+  expiries, strikes, prices, one contract's size and the close before expiry), and stops a run that
+  would lose most entries to the data; **Run anyway** queues it past that. The run card and its summary
+  set the sessions entered against those open to the automation, with a warning under half that names
+  where the rest were lost, and show the P&L at mid, the suite's slippage and stress side by side, each
+  kind of close with how it was read (from quotes, at the print, estimated, at a floor) and the exit
+  rules it ran with. **one contract** beside Explore run replays any automation at one contract without
+  saving a copy; such a run is never pinned as the reference or read for a budget.
+
 - **Greek P&L attribution is stored per MEIC condor.** A new nightly job, `attribution-meic` (18:45 ET,
   after `excursions-meic`), splits each closed SPX and XSP condor's marked P&L into theta, vega, delta,
   gamma, vanna + charm and a residual along its recorded quote path, into

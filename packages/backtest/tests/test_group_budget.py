@@ -98,3 +98,16 @@ def test_the_read_takes_each_automations_own_run_and_only_its_trades(tmp_path, m
     assert out["ok"] is True and out["max_risk"] == 500 and out["licensed"] is True
     assert readout.group_budget("alpha=builder-beta-2611201000")["ok"] is False
     assert readout.group_budget("alpha=builder-alpha-2611209999")["ok"] is False
+
+
+def test_a_one_contract_run_is_refused(tmp_path, monkeypatch):
+    own = tmp_path / "own"
+    monkeypatch.setattr(paths, "automations_dir", lambda licensed: tmp_path / "lic" if licensed else own)
+    _write(
+        own,
+        "builder-alpha-2611201000",
+        [_t("alpha", "2026-11-02", "2026-11-02", 300, 0)],
+        sizing="one_contract",
+    )
+    out = readout.group_budget("alpha=builder-alpha-2611201000")
+    assert out["ok"] is False and "one contract" in out["error"]

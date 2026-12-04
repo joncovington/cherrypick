@@ -1620,9 +1620,14 @@ export function builderEntry(
 }
 
 /** Queue one explore backtest of a saved automation over one of its suggestion's windows (by key), or
- *  the last year when none is named; the dates and the store are the module's own. */
-export function builderBacktest(name: string, window?: string): Promise<BuilderBacktestResult> {
-  return builderPost<BuilderBacktestResult>("/api/automations/builder/backtest", window === undefined ? { name } : { name, window });
+ *  the last year when none is named; the dates and the store are the module's own. `oneContract` replays
+ *  at one contract; `goOn` replays past a pre-flight that finds the store cannot price most entries. */
+export function builderBacktest(name: string, window?: string, opts: { oneContract?: boolean; goOn?: boolean } = {}): Promise<BuilderBacktestResult> {
+  const body: Record<string, unknown> = { name };
+  if (window !== undefined) body["window"] = window;
+  if (opts.oneContract) body["one_contract"] = true;
+  if (opts.goOn) body["go_on"] = true;
+  return builderPost<BuilderBacktestResult>("/api/automations/builder/backtest", body);
 }
 
 /** What adding an underlying to the full set would fetch: the backtest planner's counts. */

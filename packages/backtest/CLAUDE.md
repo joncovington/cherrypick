@@ -471,7 +471,18 @@ work. An arm that declares a volume symbol reads it
 from the recorded one-minute bars (`profile-bars`, regular hours), and the run is refused where those
 do not cover the dates. The result is an explore run (no trial, no
 verdict; `signal_versions` names each library signal an arm read, by version) under `paths.automations_dir`: `results/automations/` when it read the vendor's store, beside
-it otherwise. **A run cut short resumes** (`replayresume`): the replay's book is saved about once a
+it otherwise. **A pre-flight runs before the sessions** (`cherrypick.automations.preflight`, its own
+progress phase): sampled sessions read for whether the store can price each automation; a check failing
+on most of them refuses the run (exit 2, the error the queue row's note) unless `--go-on`, and the
+result keeps what it found (`preflight`: the reports, what refused, `went_on`). **`--one-contract`**
+replays at one contract with the group's caps set aside, without saving a copy; the result records
+`sizing` (`one_contract`, else `as_saved`) and keeps the saved automation, its size in `saved_size`.
+A one-contract run is never chosen by `ideas plan` (so the grid and the variants never base on one),
+never read by `read group-budget`, and never pinned as a reference (the orchestrator refuses it). **The
+summary** carries, per automation, `entered` of `available` (the sessions open to it), `entry_share`,
+`entry_floor`, `lost` and `entry_warning` (`automations.entries.entry_share`), the net at each fill
+kind (`net_by_kind`), the closes by exit kind with how each was read (`closes`:
+`automationcards.fill_model`) and the `exit_rules` it ran with. **A run cut short resumes** (`replayresume`): the replay's book is saved about once a
 minute under `results/replays/pending/`, keyed on what it reads (arms, sessions, source and store, the
 config, the VIX closes and volumes up to its last session) and the committed trees of its code, and a
 retry with the same key carries on from it; uncommitted code never saves. The Builder's runs (`builder-<name>-<stamp>.json`) are read back by `read automation-runs`
@@ -479,7 +490,11 @@ and `read automation-run` (`automationcards.py`, pure): the net is the verdict k
 gross - fees - settlement - slippage = P&L, with the run's own `net["mid"]` beside it as net at mid
 (P&L before slippage, context only), trades fall in their exit year, the drawdown is the closed
 trades', skips are the driver's own reasons without `entered`, and a change is a key of the automation
-each run stored (its switch and notes ignored). `robustness` holds the study kit's reads of the same
+each run stored (its switch and notes ignored). The card also carries the run's `sizing`, its
+`preflight`, its `entries` as the summary states them (none on an older run, never recomputed), the
+`fill_model` (the net at mid, verdict and stress, and the closes by exit kind: read from quotes,
+settled at the print, `estimated`, `floor_settled`; computed from the trades, so an older run has it)
+and the `exit_rules` of the automation it stored. The list's rows carry `sizing` and `entry_warning`. `robustness` holds the study kit's reads of the same
 trades, in-sample and never a verdict: the 5 best exit sessions (`core.robustness.best_sessions`),
 per-trade net with fees and slippage at 1.5x and 2x (settlement never scaled), the block bootstrap
 drawdown over the run's own length (resamples cut as runs grow, floor 400, the count shown), and exit

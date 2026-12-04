@@ -445,9 +445,10 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
    * The Builder's backtest (#1180): one explore run of one saved automation, queued on the research
    * queue by the orchestrator (`automationrun.queue`, a `script` row of the automation backtest driver).
    * Descriptive, no trial and no verdict; it writes no config and turns nothing on. The orchestrator
-   * refuses unless the automation's own suggestion says our data covers it. The name is sent, and at
-   * most one of the suggestion's own window keys: the dates and the store are the module's, never the
-   * page's, and the orchestrator refuses a key the module does not offer.
+   * refuses unless the automation's own suggestion says our data covers it. The name is sent, at most
+   * one of the suggestion's own window keys (the dates and the store are the module's, never the page's,
+   * and the orchestrator refuses a key the module does not offer), and two switches, each sent only when
+   * true: `one_contract` (the replay at one contract, #1704) and `go_on` (past the pre-flight, #1703).
    */
   app.post("/api/automations/builder/backtest", async (req, reply) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -457,8 +458,14 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     if (key !== undefined && (typeof key !== "string" || !WINDOW_KEY.test(key))) {
       return reply.code(400).send({ error: "window is one of the suggestion's window keys" });
     }
-    const ask: BridgeRequest =
-      typeof key === "string" ? { op: "automation_backtest", name: parsed.name, window: key } : { op: "automation_backtest", name: parsed.name };
+    const flags: Array<"one_contract" | "go_on"> = ["one_contract", "go_on"];
+    for (const f of flags) {
+      if (body[f] !== undefined && typeof body[f] !== "boolean") return reply.code(400).send({ error: `${f} is true or false` });
+    }
+    const ask: Extract<BridgeRequest, { op: "automation_backtest" }> = { op: "automation_backtest", name: parsed.name };
+    if (typeof key === "string") ask.window = key;
+    if (body["one_contract"] === true) ask.one_contract = true;
+    if (body["go_on"] === true) ask.go_on = true;
     const result = sendBridgeFailure(reply, await callConfigCli(ask));
     if (result === null) return reply;
     app.log.info(`automation backtest queued from the builder: ${parsed.name} (task ${String(result["task"] ?? "?")})`);
@@ -470,6 +477,8 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
       window: result["window"] ?? null,
       source: result["source"] ?? null,
       key: result["key"] ?? null,
+      one_contract: result["one_contract"] === true,
+      go_on: result["go_on"] === true,
     };
   });
 

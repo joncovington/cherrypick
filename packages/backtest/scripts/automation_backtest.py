@@ -1,7 +1,8 @@
 """Backtest automations through the engine paper runs, over a stored history.
 
     python packages/backtest/scripts/automation_backtest.py run --arms iron-fly-1000,long-put-1030 \\
-        --symbol SPX --name my-run --from 2026-10-13 --to 2026-11-13 [--source recorded-0dte]
+        --symbol SPX --name my-run --from 2026-10-13 --to 2026-11-13 [--source recorded-0dte] \\
+        [--one-contract] [--go-on]
 
 The replay is `cherrypick.automations.driver` (the engine, the snapshot builder and paper's own arm
 stacking), so a backtest's entries, exits, gates and fills are paper's. This script chooses the data and
@@ -17,6 +18,18 @@ writes the result:
   otherwise (`paths.automations_dir`). Never into the repo.
 - **A run cut short resumes** (`cherrypick.backtest.replayresume`): its book is saved as it goes, and a
   retry over the same inputs on the same committed code carries on from where it stopped.
+- **A pre-flight runs first** (`cherrypick.automations.preflight`): a few sessions of the window, on each
+  weekday an automation trades, read for whether its expiries resolve, its strikes are listed, its legs
+  price, one contract fits its size rule and its close before expiry prices. A check that fails on most
+  of them refuses the run (exit 2, the reason printed as the error the Builder shows) unless `--go-on`;
+  what it found is printed, and kept in the result either way.
+- **`--one-contract`** replays every automation at one contract, its group's caps set aside, without
+  saving a copy: the read of whether the trade works, before the sized run's read of how the sizing
+  behaves. The result records `sizing` (`one_contract` or `as_saved`) and keeps the saved automation,
+  with its size rule in `saved_size`.
+- **The summary** carries, per automation, sessions entered against the sessions open to it and a
+  warning under the floor (`automations.entries.entry_share`), the net at each fill kind, the closes by
+  exit kind with how each was read, and the exit rules it ran with (`automationcards.fill_model`).
 
 Same-session arms read the recorder-schema stores through the day. Others read end-of-day chains (Dolt,
 or the vendor's store while licensed) at one tick a session, 15:59: an arm whose entry is not at the
@@ -36,13 +49,13 @@ from pathlib import Path
 
 from cherrypick.automations import arms as ens_arms
 from cherrypick.automations import config as ens_config
-from cherrypick.automations import driver, engine, enrollment, events, history
+from cherrypick.automations import driver, engine, enrollment, entries, events, history, preflight
 from cherrypick.core import chaindelta, floortotals, home, jsonio, progress, volindex
 from cherrypick.core import sources as src
 from cherrypick.core.clock import ET
 from cherrypick.core.sources import inventory as src_inventory
 
-from cherrypick.backtest import fullset, licensing, paths, replayresume, settings
+from cherrypick.backtest import automationcards, fullset, licensing, paths, replayresume, settings
 
 
 class Refused(Exception):
@@ -332,7 +345,11 @@ def resume_parts(chosen, symbol, sessions, source, store, h, cfg, vix_daily, vol
     }
 
 
-def summarise(book) -> dict:
+def summarise(book, arms: dict[str, dict] | None = None) -> dict:
+    """Per automation: its sessions and why each did not enter, the sessions entered against those open
+    to it (`entries.entry_share`, with a warning under the floor), its trades and net (the verdict
+    kind's) with the floor-settled and estimated counts, the net at each fill kind and its closes by
+    exit kind (`automationcards.fill_model`), and the exit rules it ran with."""
     out = {}
     for name, why in sorted(book.why.items()):
         trades = [t for t in book.trades if t["arm"] == name]
@@ -344,6 +361,22 @@ def summarise(book) -> dict:
             "mean_net": whole["mean_net"],
             "reasons": dict(why),
         }
+        share = entries.entry_share(why)
+        out[name].update(
+            {
+                "entered": share["entered"],
+                "available": share["available"],
+                "passed_over": share["passed_over"],
+                "entry_share": share["share"],
+                "entry_floor": share["floor"],
+                "lost": share["lost"],
+                "entry_warning": share["warning"],
+            }
+        )
+        model = automationcards.fill_model(trades)
+        out[name]["net_by_kind"] = model["net"]
+        out[name]["closes"] = model["closes"]
+        out[name]["exit_rules"] = ((arms or {}).get(name) or {}).get("exit")
         if whole["floor_settled"]:
             for k in ("floor_settled", "net_priced", "mean_net_priced"):
                 out[name][k] = whole[k]
@@ -475,6 +508,28 @@ class _LoadSteps:
             self.rep.close_phase("load")
 
 
+def one_contract(arm: dict) -> dict:
+    """`arm` at one contract, its group's caps set aside: what `--one-contract` replays. The saved arm is
+    untouched."""
+    out = {k: v for k, v in arm.items() if k != "budget"}
+    out["size"] = {"contracts": 1}
+    return out
+
+
+def run_preflight(chosen: dict[str, dict], h, sessions: list[str], rep, **reads) -> list[dict]:
+    """Each automation's pre-flight over the window, counted in a `preflight` phase on `rep`, one item a
+    sampled session per automation."""
+    plans = {n: preflight.sample(sessions, a["weekdays"]) for n, a in chosen.items()}
+    rep.split("preflight", [n for n, days in plans.items() for _ in days], unit="sessions")
+    try:
+        return [
+            preflight.check(a, h, sessions, tick=lambda _d, n=n: rep.advance("preflight", key=n), **reads)
+            for n, a in chosen.items()
+        ]
+    finally:
+        rep.close_phase("preflight")
+
+
 def cmd_run(args) -> int:
     s = settings.load(None)
     cfg = ens_config.load_config()
@@ -485,12 +540,13 @@ def cmd_run(args) -> int:
         print(json.dumps({"ok": False, "error": f"no arm {missing[0]!r}"}))
         return 1
     chosen = {n: {**every[n], "enabled": True} for n in names}
+    replayed = {n: one_contract(a) for n, a in chosen.items()} if args.one_contract else chosen
     symbol = args.symbol.upper()
     start, end = args.start, args.end
     with progress.Reporter("automation_backtest-run") as rep:
         try:
             source, store, h, vix_daily, volumes = prepare(
-                chosen, symbol, start, end, args.source, s, min_density=args.min_density, rep=rep
+                replayed, symbol, start, end, args.source, s, min_density=args.min_density, rep=rep
             )
         except Refused as exc:
             rep.finish("failed")
@@ -498,9 +554,25 @@ def cmd_run(args) -> int:
             return 2
         sessions = [d for d in h.sessions if start <= d <= end]
         calendar = events.load_calendar((cfg.get("events") or {}).get("path"))
+        checked = run_preflight(
+            replayed, h, sessions, rep, events=calendar, vix_daily=vix_daily, volumes=volumes, costs=cfg
+        )
+        found = [line for r in checked for line in preflight.words(r)]
+        print(json.dumps({"preflight": checked}))
+        for line in found:
+            print(f"pre-flight: {line}", file=sys.stderr)
+        refused = [f"{r['arm']}: {', '.join(r['refuse'])}" for r in checked if r["refuse"]]
+        if refused and not args.go_on:
+            rep.finish("failed")
+            why = "; ".join(refused)
+            error = (
+                f"pre-flight: most sampled sessions fail {why}; nothing was replayed (--go-on replays anyway)"
+            )
+            print(json.dumps({"ok": False, "error": error, "preflight": checked}))
+            return 2
         rs = replayresume.open_resume(
             "automation_backtest-run",
-            resume_parts(chosen, symbol, sessions, source.name, store, h, cfg, vix_daily, volumes),
+            resume_parts(replayed, symbol, sessions, source.name, store, h, cfg, vix_daily, volumes),
             REPLAY_CODE,
         )
         book, done = rs.start(driver.Book, sessions)
@@ -511,7 +583,7 @@ def cmd_run(args) -> int:
                 continue
             rep.at("sessions", session)
             book = driver.run(
-                chosen,
+                replayed,
                 h,
                 [session],
                 events=calendar,
@@ -527,6 +599,9 @@ def cmd_run(args) -> int:
         "kind": "explore",
         "symbol": symbol,
         "arms": chosen,
+        "sizing": automationcards.ONE_CONTRACT if args.one_contract else "as_saved",
+        **({"saved_size": {n: a["size"] for n, a in chosen.items()}} if args.one_contract else {}),
+        "preflight": {"reports": checked, "refused": refused, "went_on": bool(refused)},
         "signal_versions": ens_config.signal_versions(cfg, names),
         "source": source.name,
         "store": store.relative_to(home.data_dir()).as_posix()
@@ -542,7 +617,7 @@ def cmd_run(args) -> int:
         "licensed": source.licensed,
         "sessions": [sessions[0], sessions[-1]] if sessions else None,
         "session_count": len(sessions),
-        "summary": summarise(book),
+        "summary": summarise(book, replayed),
         "trades": book.trades,
         "still_open": len(book.open),
         "generated_at": datetime.now(ET).isoformat(timespec="seconds"),
@@ -550,7 +625,10 @@ def cmd_run(args) -> int:
     out = paths.automations_dir(source.licensed) / f"{args.name}.json"
     jsonio.write_json_atomic(out, result)
     rs.finish()
-    print(json.dumps({"ok": True, "path": str(out), "source": source.name, "trades": len(book.trades)}))
+    summary = result["summary"]
+    warnings = [f"{n}: {v['entry_warning']}" for n, v in summary.items() if v.get("entry_warning")]
+    print(json.dumps({"ok": True, "path": str(out), "source": source.name, "trades": len(book.trades),
+                      "warnings": warnings}))  # fmt: skip
     return 0
 
 
@@ -569,6 +647,16 @@ def main(argv: list[str] | None = None) -> int:
         type=float,
         default=0.95,
         help="end-of-day: accept a thinner source (Dolt before 2025)",
+    )
+    rn.add_argument(
+        "--one-contract",
+        action="store_true",
+        help="replay at one contract, the group's caps set aside, without saving a copy",
+    )
+    rn.add_argument(
+        "--go-on",
+        action="store_true",
+        help="replay even when the pre-flight finds the store cannot price most entries",
     )
     rn.set_defaults(fn=cmd_run)
     args = ap.parse_args(argv)
