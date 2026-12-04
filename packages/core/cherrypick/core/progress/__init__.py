@@ -336,7 +336,8 @@ def _step_eta(phases: list[dict], now: float) -> float | None:
 
 def _eta(phases: list[dict], share: float, started: float, now: float) -> float | None:
     """Seconds left. In a job counted in `steps`, only the step under way (`_step_eta`); across
-    other nested phases, the job's elapsed time scaled by its share left; where a phase skipped
+    other nested phases, the time since the first of them opened scaled by the share left (a phase the
+    job has closed, a long load, is no part of the pace of what remains); where a phase skipped
     items, that phase's own pace over the items it worked, so a resume does not read as nearly
     finished."""
     if _steps_after(phases) is not None:
@@ -448,7 +449,8 @@ def _view(doc: dict, children: list[dict], now: float) -> dict:
     started = doc.get("started_at") or now
     eta = None
     if share and 0 < share < 1 and state == "running":
-        eta = _eta(phases, share, started, now)
+        opened = min((p["started_at"] for p in phases if p.get("started_at") is not None), default=started)
+        eta = _eta(phases, share, opened, now)
     view = {
         "job": doc.get("job"),
         "pid": doc.get("pid"),

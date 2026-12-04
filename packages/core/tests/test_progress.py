@@ -166,6 +166,25 @@ def test_the_eta_comes_from_the_overall_fraction(tmp_path, monkeypatch):
     assert view["eta_s"] == 1800 and "~00:30 remaining" in view["line"]
 
 
+def test_the_eta_does_not_count_a_phase_the_job_has_closed(tmp_path, monkeypatch):
+    """A Builder run spent an hour in its `load` phase, closed it, then ran 241 sessions at 9 s each:
+    the job's own elapsed time over the share done read 21 hours left, not 36 minutes. The time before
+    the first phase still open is no part of the pace of what is left."""
+    monkeypatch.setattr(progress, "_pid_alive", lambda pid: True)
+    clock = Clock(1000.0)
+    path = tmp_path / "q12.json"
+    rep = progress.Reporter("run", path=path, clock=clock, throttle_s=0)
+    rep.phase("load", total=3, unit="steps")
+    clock.t = 4800.0  # an hour on the load
+    rep.close_phase("load")
+    rep.phase("sessions", total=100, unit="days")
+    clock.t = 4900.0
+    rep.advance("sessions", 10)  # 10 s each
+    view = progress.read_job("q12", tmp_path, now=clock.t)
+    assert view["rate"] == {"phase": "sessions", "seconds_each": 10.0}
+    assert view["eta_s"] == 900, "90 sessions left at 10 s each, not the job's hour over 10%"
+
+
 def test_a_job_counted_in_steps_estimates_only_the_step_under_way(tmp_path, monkeypatch):
     """2026-11-18: the full set's SPX fetch, 1296 of 1511 sessions in five hours, then a VIX pass,
     read 43% and six hours left: the overall share counted the light VIX step the same as the
