@@ -234,6 +234,30 @@ def test_a_near_leg_far_out_of_the_money_beyond_the_band_is_worth_nothing_on_its
     assert trade["exit_mid"] == pytest.approx(round((far["bid"] + far["ask"]) / 2, 4))
 
 
+def test_only_a_close_reads_the_intrinsic_never_an_exit_rule():
+    _, pos = held()
+    sn, k = _near_band(pos, NEAR, lambda x, k: x < k, -50.0)
+    assert engine.held_chain(pos.entry, sn).get(k, "P") is None
+    assert engine.held_chain(pos.entry, sn, closing=True).get(k, "P")["synthetic"] is True
+    early = _near_band(pos, NEAR, lambda x, k: x < k, -50.0)[0]
+    early.minute = 575  # 09:35: manage reads no credit, so no profit target fires on the made-up mark
+    assert engine.manage(pos, early) is None
+
+
+def test_a_call_beyond_the_band_is_read_at_its_intrinsic_either_way():
+    from types import SimpleNamespace
+
+    def entry(k, right="C"):
+        return SimpleNamespace(legs=[Leg("L1", right, -1, k)], expiry=NEAR)
+
+    sn = snap(session=NEAR, minute=945, expiries={NEAR: 0.25 / 24, FAR: 28})
+    sn.spot = 6000.0
+    chain = engine.Chain(NEAR, [r for r in sn.chains[NEAR].rows if 5900 <= r["strike"] <= 6100])
+    itm = engine._with_deep_itm_near(chain, entry(5800.0), sn).get(5800.0, "C")
+    otm = engine._with_deep_itm_near(chain, entry(6300.0), sn).get(6300.0, "C")
+    assert (itm["ask"], otm["ask"]) == (200.0, 0.0)
+
+
 def test_the_same_leg_is_no_reading_before_its_expiry_day_and_inside_the_band():
     _, pos = held()
     sn, _ = _near_band(pos, "2026-12-17", lambda x, k: x < k, -50.0)
