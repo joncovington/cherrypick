@@ -126,7 +126,8 @@ def intrinsic_value(legs, settle: float) -> float:
 
 
 def slippage(kind: str, quotes, quantity: int, symbol: str, config: dict | None = None) -> float:
-    """Dollars conceded on one fill of the whole position."""
+    """Dollars conceded on one fill of the whole position. `quotes` are signed as the order placed:
+    a close passes each leg with its entry sign negated, so a short bought back needs no bid."""
     if kind == "mid":
         return 0.0
     if kind == "verdict":

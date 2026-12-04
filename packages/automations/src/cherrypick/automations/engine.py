@@ -709,14 +709,13 @@ def close_position(pos: Position, kind: str, snap: Snapshot, *, costs: dict | No
     if far:
         chain = _Bounded(chain, e.legs, far, low=True)
     q = pricing.quotes_for(e.legs, chain) if chain is not None else None
+    # The closing order's legs (a held short is bought back), bounded rows out: one price, no spread.
     real = None if q is None else [(x, -n) for x, n in q if not x.get("bounded")]
     if real is None or (real and pricing.structure_prices(real) is None):
         return None
     exit_credit = sum(n * (x["bid"] + x["ask"]) / 2 for x, n in q)
     if not pricing.within_bounds(e.legs, exit_credit):
         return None
-    # The closing order's own quotes: a held short is bought back, so a bid of zero still prices it.
-    # A bounded row is one price, bid and ask alike, and concedes nothing.
     slip = {k: pricing.slippage(k, real, e.quantity, pos.symbol, costs) for k in pricing.KINDS}
     fee = pricing.close_fee(pos.symbol, e.quantity, e.legs)
     trade = _trade(pos, kind, snap.session, snap.minute, exit_credit, slip, fee, 0.0)
