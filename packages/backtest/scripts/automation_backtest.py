@@ -169,7 +169,7 @@ def intraday_history(symbol: str, settings_doc: dict, daily: list[dict], step: _
     chains = [(vendor / fullset.near_store(sym), 1), (vendor / fullset.mid_store(sym), 5)]
     same_day = same if same.exists() else None
     stores = len(chains) + (same_day is not None)
-    with (step or _LoadSteps(None)).phase("stores", [sym] * stores, "stores") as tick:
+    with (step or _LoadSteps(None)).phase("stores", [sym] * stores, "stores", by=False) as tick:
         return history.IntradayChainHistory(
             sym,
             chains,
@@ -437,15 +437,23 @@ class _LoadSteps:
         self.rep.flush()
 
     @contextmanager
-    def phase(self, name: str, keys: list[str], unit: str):
+    def phase(self, name: str, keys: list[str], unit: str, *, by: bool = True):
         """A counted phase inside the step under way, one item per key (its symbol), so the step has
         its own count, rate and time left beside the load's. Yields `tick(key)`, to call as each item
-        is done; closed on the way out. No reporter or no items, nothing is counted."""
+        is done; closed on the way out. `by` counts each key's own items too (the card's per-symbol
+        bar), only right when each key is a thing of its own. No reporter or no items, nothing is
+        counted."""
         rep = self.rep if keys else None
-        if rep is not None:
+        if rep is not None and by:
             rep.split(name, keys, unit=unit)
+        elif rep is not None:
+            rep.phase(name, total=len(keys), unit=unit)
         try:
-            yield (lambda key: rep.advance(name, key=key)) if rep is not None else (lambda key: None)
+            yield (
+                (lambda key: rep.advance(name, key=key if by else None))
+                if rep is not None
+                else (lambda key: None)
+            )
         finally:
             if rep is not None:
                 rep.close_phase(name)

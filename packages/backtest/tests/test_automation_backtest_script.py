@@ -302,11 +302,12 @@ def test_the_intraday_history_counts_each_store_it_reads(tmp_path, monkeypatch):
         conn.close()
     monkeypatch.setenv(progress.ENV, str(tmp_path / "q2.json"))
     rep = progress.Reporter("automation_backtest-run")
-    seen = []
+    seen, by = [], []
     real = ab.history.IntradayChainHistory._sessions
 
     def read(path, root):
         seen.append(_phases(rep))
+        by.extend(p.get("by") for p in rep.doc["phases"] if p["name"] == "stores")
         return real(path, root)
 
     monkeypatch.setattr(ab.history.IntradayChainHistory, "_sessions", staticmethod(read))
@@ -315,3 +316,4 @@ def test_the_intraday_history_counts_each_store_it_reads(tmp_path, monkeypatch):
     ab.intraday_history("spx", {}, [], step)
     assert seen == [[("stores", 0, 2, None)], [("stores", 1, 2, None)]]
     assert _phases(rep) == [], "the stores phase closes when the history is built"
+    assert by == [None, None], "stores are not a symbol's own progress, so no per-symbol split"
