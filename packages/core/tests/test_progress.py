@@ -254,6 +254,16 @@ def test_the_rate_is_the_innermost_counted_phase_per_item(tmp_path, monkeypatch)
     assert "(TSLA 2018-12-28) · 8.2 s/path · ~" in view["line"]
 
 
+def test_a_resumed_split_shows_what_it_holds_at_once_not_after_its_first_item(tmp_path, monkeypatch):
+    # A fetch whose first request takes a minute must not read 0 of N for that minute.
+    monkeypatch.setattr(progress, "_pid_alive", lambda pid: True)
+    clock, path = Clock(), tmp_path / "q7.json"
+    rep = progress.Reporter("fetch", path=path, clock=clock, throttle_s=60)
+    rep.split("sessions", ["SPX"] * 5, unit="sessions", done=["SPX"] * 3)
+    (phase,) = _doc(path)["phases"]
+    assert (phase["done"], phase["total"], phase["by"]["SPX"]["done"]) == (3, 5, 3)
+
+
 def test_skipped_items_count_as_done_but_not_toward_the_rate_or_the_eta(tmp_path, monkeypatch):
     """2026-11-06: item 44 resumed with 493 of 783 sessions finished; counted as worked, they read
     4.3 s a session and 18 minutes left where it took 57 s and about four hours."""
@@ -373,3 +383,14 @@ def test_a_failed_write_never_raises_into_the_job(tmp_path, monkeypatch):
     with progress.Reporter("run", path=tmp_path / "q9.json", clock=Clock()) as rep:
         rep.phase("sessions", total=2)
         rep.advance("sessions")
+
+
+def test_a_split_with_nothing_held_does_not_write_a_second_time(tmp_path, monkeypatch):
+    monkeypatch.setattr(progress, "_pid_alive", lambda pid: True)
+    clock, path = Clock(), tmp_path / "q7.json"
+    rep = progress.Reporter("fetch", path=path, clock=clock, throttle_s=60)
+    writes = []
+    real = rep._write
+    rep._write = lambda **kw: (writes.append(kw), real(**kw))[1]
+    rep.split("sessions", ["SPX"] * 5, unit="sessions", done=(k for k in ()))  # a generator, empty
+    assert [w for w in writes if w.get("force")] == [{"force": True}]  # the phase's own, no flush after

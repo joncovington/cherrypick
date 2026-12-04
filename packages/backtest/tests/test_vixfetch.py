@@ -163,6 +163,37 @@ def test_the_fetch_verb_s_bar_stays_open_until_the_vix_pass_is_done(tmp_path, mo
     assert [(p["name"], p["done"], p["total"]) for p in after["phases"]] == [("steps", 2, 2)]
 
 
+def test_the_fetch_verb_s_file_shows_the_sessions_step_while_it_runs_counting_what_is_held(
+    tmp_path, monkeypatch
+):
+    """The nightly fetch's file, read while the sessions are being pulled: the outer step still at the
+    first of two, and the `sessions` phase over the whole span with the held ones counted done."""
+    import json
+
+    from test_fetch import FakeClient, _settings
+
+    held = "2026-10-15"
+    s = _settings()
+    fetch.fetch(s, FakeClient({held: _rows(held)}), "SPX", held, held, log=lambda _m: None)
+    target = tmp_path / "q8.json"
+    monkeypatch.setenv("CHERRYPICK_PROGRESS_FILE", str(target))
+    seen = []
+
+    class Watching(FakeClient):
+        def greeks(self, root, day, **kw):
+            seen.append(json.loads(target.read_text(encoding="utf-8")))
+            return super().greeks(root, day, **kw)
+
+    client = Watching({held: _rows(held), DAY: _rows(DAY)})
+    fetch.fetch_with_vix(s, client, "SPX", held, DAY, log=lambda _m: None)
+    (during,) = seen
+    assert during["state"] == "running"
+    steps, sessions = during["phases"]
+    assert (steps["name"], steps["done"], steps["total"], steps["current"]) == ("steps", 0, 2, "sessions")
+    assert (sessions["name"], sessions["done"], sessions["total"]) == ("sessions", 1, 2)
+    assert sessions["by"] == {"SPX": {"done": 1, "total": 2}}
+
+
 def _vix_phase(rep):
     return next(p for p in rep.doc["phases"] if p["name"] == "vix")
 
