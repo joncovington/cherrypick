@@ -37,6 +37,7 @@ from pathlib import Path
 from cherrypick.core import clock as _clock
 from cherrypick.core import db as _db
 from cherrypick.core import home as _home
+from cherrypick.core.regime import measures as measures
 
 DEFAULT_MAX_STALENESS_SECONDS = 900.0
 
@@ -281,5 +282,77 @@ def regime_at(
         except Exception:  # noqa: BLE001
             gex = {} if symbol is None else {symbol.upper(): _unmeasured("no_gex_regime_table")}
         return {"ts": ts, "market": market, "gex": gex}
+    finally:
+        conn.close()
+
+
+def measures_at(
+    ts: float,
+    symbol: str,
+    *,
+    history_db: Path | str | None = None,
+    max_staleness_seconds: float = DEFAULT_MAX_STALENESS_SECONDS,
+    ma_windows: tuple[int, ...] = (20, 50),
+) -> dict:
+    """The derived measures (``regime.measures``) for ``symbol`` as of ``ts``, read from the recorded
+    history: the session's spot trail up to ``ts``, the closes and opens strictly BEFORE that
+    session (a retroactive join runs after the day's close has landed, so "latest" would be
+    look-ahead), and the calendar context of the date. ``spot`` is unmeasured under the same
+    staleness bound as ``regime_at``; ``daily`` carries the distance of the trail's last spot from
+    each ``ma_windows`` average, and the opening-gap summary over the last 20 sessions."""
+    sym = symbol.strip().upper()
+    day = measures.session_date(ts)
+    out: dict = {"ts": ts, "symbol": sym, "calendar": measures.calendar_context(day)}
+    path = Path(history_db) if history_db is not None else default_history_db()
+    if not path.exists():
+        out["spot"] = out["daily"] = _unmeasured("no_history_db")
+        return out
+    conn = _db.connect_ro(path)
+    try:
+        try:
+            trail = [
+                (float(r["ts"]), float(r["spot"]))
+                for r in conn.execute(
+                    "SELECT ts, spot FROM gex_spot_history WHERE symbol = ? AND trade_date = ? "
+                    "AND ts <= ? AND spot IS NOT NULL ORDER BY ts",
+                    (sym, day.isoformat(), float(ts)),
+                )
+            ]
+            out["spot"] = measures.spot_measures(
+                trail, float(ts), max_staleness_seconds=float(max_staleness_seconds)
+            )
+        except Exception:  # noqa: BLE001 — an older DB without the table is unmeasured, not an error
+            trail = []
+            out["spot"] = _unmeasured("no_spot_history_table")
+        try:
+            need = max((*ma_windows, 20))
+            closes = [
+                (r["trade_date"], float(r["close"]))
+                for r in conn.execute(
+                    "SELECT trade_date, close FROM daily_closes WHERE symbol = ? AND trade_date < ? "
+                    "AND close > 0 ORDER BY trade_date DESC LIMIT ?",
+                    (sym, day.isoformat(), need),
+                )
+            ][::-1]
+            first_day = closes[0][0] if closes else day.isoformat()
+            opens = [
+                (r["trade_date"], float(r["day_open"]))
+                for r in conn.execute(
+                    "SELECT trade_date, day_open FROM daily_sessions WHERE symbol = ? "
+                    "AND trade_date >= ? AND trade_date < ? AND day_open > 0 ORDER BY trade_date",
+                    (sym, first_day, day.isoformat()),
+                )
+            ]
+            last = trail[-1][1] if trail else None
+            out["daily"] = {
+                "status": "measured" if closes else "unmeasured",
+                "distance_from_ma": {str(w): measures.distance_from_ma(closes, w, last) for w in ma_windows},
+                "gaps": measures.gap_stats(closes, opens),
+            }
+            if not closes:
+                out["daily"]["reason"] = "no_close_before_session"
+        except Exception:  # noqa: BLE001
+            out["daily"] = _unmeasured("no_daily_tables")
+        return out
     finally:
         conn.close()
