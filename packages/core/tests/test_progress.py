@@ -260,8 +260,7 @@ def test_a_resumed_split_shows_what_it_holds_at_once_not_after_its_first_item(tm
     clock, path = Clock(), tmp_path / "q7.json"
     rep = progress.Reporter("fetch", path=path, clock=clock, throttle_s=60)
     rep.split("sessions", ["SPX"] * 5, unit="sessions", done=["SPX"] * 3)
-    doc = json.loads(path.read_text(encoding="utf-8"))
-    (phase,) = doc["phases"]
+    (phase,) = _doc(path)["phases"]
     assert (phase["done"], phase["total"], phase["by"]["SPX"]["done"]) == (3, 5, 3)
 
 

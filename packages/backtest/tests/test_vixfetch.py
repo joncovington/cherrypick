@@ -172,7 +172,7 @@ def test_the_fetch_verb_s_file_shows_the_sessions_step_while_it_runs_counting_wh
 
     from test_fetch import FakeClient, _settings
 
-    held, day = "2026-10-15", DAY
+    held = "2026-10-15"
     s = _settings()
     fetch.fetch(s, FakeClient({held: _rows(held)}), "SPX", held, held, log=lambda _m: None)
     target = tmp_path / "q8.json"
@@ -184,14 +184,8 @@ def test_the_fetch_verb_s_file_shows_the_sessions_step_while_it_runs_counting_wh
             seen.append(json.loads(target.read_text(encoding="utf-8")))
             return super().greeks(root, day, **kw)
 
-        def expirations(self, root):
-            return ["2026-10-21"] if root == "VIX" else super().expirations(root)
-
-        def vix_minutes(self, day, expiration):
-            return [(_ts("09:30"), 16.0)]
-
-    client = Watching({held: _rows(held), day: _rows(day)})
-    fetch.fetch_with_vix(s, client, "SPX", held, day, log=lambda _m: None)
+    client = Watching({held: _rows(held), DAY: _rows(DAY)})
+    fetch.fetch_with_vix(s, client, "SPX", held, DAY, log=lambda _m: None)
     (during,) = seen
     assert during["state"] == "running"
     steps, sessions = during["phases"]
