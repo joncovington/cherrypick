@@ -477,3 +477,17 @@ def test_the_chain_progress_ends_failed_on_a_fatal_refusal_and_skips_the_held_on
     (phase,) = doc["phases"]
     assert doc["state"] == "failed"
     assert (phase["name"], phase["unit"], phase["total"], phase["skipped"]) == ("requests", "chains", 5, 2)
+
+
+def test_a_limited_path_run_counts_only_what_it_was_asked_to_do(tmp_path, progress_docs):
+    chainfetch.fetch_paths(_settings(tmp_path), FakeDays(), PATHS, limit=1, workers=1, log=lambda m: None)
+    [doc] = progress_docs("backtest-fetch-chain-paths")
+    (phase,) = doc["phases"]
+    assert (phase["done"], phase["total"]) == (1, 1) and doc["state"] == "done"
+
+
+def test_a_limited_chain_run_counts_only_what_it_was_asked_to_do(tmp_path, progress_docs):
+    chainfetch.fetch_chains(_settings(tmp_path), FakeChains(), REQS, limit=1, workers=1, log=lambda m: None)
+    [doc] = progress_docs("backtest-fetch-chains")
+    (phase,) = doc["phases"]
+    assert (phase["done"], phase["total"]) == (1, 1)

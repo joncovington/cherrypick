@@ -378,3 +378,24 @@ def test_a_window_the_vendor_serves_corrupt_every_time_is_settled_even_from_an_o
     plain = RefusingWith({"XSP": "vendor_error"}, "Timeout")
     ix.fetch_windows(s, plain, [_key("XSP")], log=lambda m: None)
     assert ix.fetch_windows(s, now, [_key("XSP")], log=lambda m: None)["settled"] == 0
+
+
+def test_a_limited_run_counts_only_what_it_was_asked_to_do(tmp_path, progress_docs):
+    reqs = [_key("AAPL"), _key("DAL"), _key("MSFT")]
+    ix.fetch_windows(_settings(tmp_path), FakeWindows(), reqs, limit=2, log=lambda m: None)
+    [doc] = progress_docs(ix.JOB)
+    (phase,) = doc["phases"]
+    assert (phase["done"], phase["total"]) == (2, 2)
+
+
+def test_a_limited_resume_counts_what_is_held_and_what_it_takes_up(tmp_path, progress_docs, monkeypatch):
+    from cherrypick.core import progress
+
+    s = _settings(tmp_path)
+    reqs = [_key("AAPL"), _key("DAL"), _key("MSFT"), _key("NKE")]
+    ix.fetch_windows(s, FakeWindows(), reqs[:1], log=lambda m: None)
+    monkeypatch.delenv(progress.ENV, raising=False)
+    ix.fetch_windows(s, FakeWindows(), reqs, limit=2, log=lambda m: None)
+    doc = max(progress_docs(ix.JOB), key=lambda d: d["phases"][0]["total"])
+    (phase,) = doc["phases"]
+    assert (phase["done"], phase["total"], phase["skipped"]) == (3, 3, 1)

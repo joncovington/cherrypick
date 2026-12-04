@@ -243,7 +243,7 @@ def fetch_windows(
             JOB,
             "requests",
             "windows",
-            (k[0] for k in requests),
+            [k[0] for k in requests if k in done] + [k[0] for k in todo],  # what this run covers
             (k[0] for k in requests if k in done),
             report,
         ) as progress:
