@@ -149,7 +149,8 @@ def cmd_plan(args) -> int:
 
 
 def cmd_study(args) -> int:
-    inputs = Inputs(out_dir() / "path_requests.json")
+    results = out_dir()
+    inputs = Inputs(results / "path_requests.json")
     conn = chain_store()
     try:
         with study_run.reporter({n}, args.smoke) as rep:
@@ -162,7 +163,7 @@ def cmd_study(args) -> int:
     # Everything reported beside the verdict covers only the parts each arm's verdict read.
     doc["reported"] = study_run.reported_beside(block, arms, RULE["splits"], report)
     doc["inputs"] = read
-    return study_run.write_result(doc, smoke=args.smoke, results=out_dir(), out=args.out)
+    return study_run.write_result(doc, smoke=args.smoke, results=results, out=args.out)
 
 
 def main(argv: list[str] | None = None) -> int:
