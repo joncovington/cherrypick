@@ -16,7 +16,7 @@ const PAL = canvasPalette();
 export function UnderwaterCard({ u }: { u: Underwater }) {
   const loss = (v: number) => (v === 0 ? "dim" : "neg");
   // Never below its high: a chart of a flat zero drew a red band that read as a loss.
-  const fell = u.series.some(([, depth]) => depth < 0);
+  const fell = u.max < 0;
   return (
     <div className="uw">
       <p className="uw-head">drawdown · below the highest net so far, by session</p>

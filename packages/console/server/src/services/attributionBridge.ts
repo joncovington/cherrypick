@@ -1,3 +1,4 @@
+import { counts, obj } from "../readers/db.js";
 import { AsyncMemo } from "./asyncMemo.js";
 import { spawnModuleCliAsync } from "./moduleCli.js";
 import type {
@@ -30,9 +31,6 @@ import type {
 
 const UNAVAILABLE = "attribution unavailable — core.attribution could not be read";
 
-function obj(raw: unknown): Record<string, unknown> {
-  return typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-}
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const numOrNull = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
@@ -55,12 +53,6 @@ function money(o: Record<string, unknown>): AttributionMoney {
     crossingThetaVega: num(o["crossing_theta_vega"]),
     slippageInGross: numOrNull(o["slippage_in_gross"]),
   };
-}
-
-function counts(raw: unknown): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const [reason, n] of Object.entries(obj(raw))) if (typeof n === "number") out[reason] = n;
-  return out;
 }
 
 const REASONS: readonly string[] = ["quote_gap", "at_intrinsic", "model_miss"];

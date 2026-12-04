@@ -385,9 +385,9 @@ def _ladder_path(conn, position_id: str) -> dict:
         points.append((iso_et(at), qty * (float(bid) - cost)))
     if ticks == 0:
         return {"recorded": False, "reason": "no snapshot was written while the lot was held"}
-    endpoint = round(float(row["gross_pnl"]), 2)
-    points.append((iso_et(t1), float(row["gross_pnl"])))
-    return _summary(points, "gross_at_bid", ticks, refused, endpoint=endpoint)
+    gross = float(row["gross_pnl"])
+    points.append((iso_et(t1), gross))
+    return _summary(points, "gross_at_bid", ticks, refused, endpoint=round(gross, 2))
 
 
 def _flies_path(conn, position_id: str) -> dict:

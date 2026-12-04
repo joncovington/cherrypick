@@ -1,5 +1,5 @@
 import { fmtMoney } from "../../lib/format";
-import type { ExcursionsData, ExcursionsResult } from "../../lib/api";
+import type { ExcursionsResult } from "../../lib/api";
 import { Card } from "../DataTable";
 import { HelpSection, type CardHelpContent } from "../CardHelp";
 import { Tile } from "./Tile";
@@ -45,8 +45,7 @@ export function ExcursionsCard({ excursions, arm = null }: { excursions: Excursi
   const { positions, maeDistribution, mfeDistribution, notPriced, notPricedByTag } = excursions.data;
   // An arm's page counts its own positions left out, never the whole module's. A reading from a server
   // older than the split has no per-arm counts: it says none rather than the module's as the arm's.
-  const byArm = (notPricedByTag as ExcursionsData["notPricedByTag"] | undefined) ?? {};
-  const unpriced = Object.entries(arm === null ? notPriced : (byArm[arm] ?? {})).sort((a, b) => b[1] - a[1]);
+  const unpriced = Object.entries(arm === null ? notPriced : (notPricedByTag?.[arm] ?? {})).sort((a, b) => b[1] - a[1]);
   const tags = [...new Set(positions.map((p) => p.tag))].sort();
   const colorOf = (tag: string) => ARM_COLORS[tags.indexOf(tag) % ARM_COLORS.length]!;
   // An arm's page: its positions drawn (with their hover) over the rest of the tab, which is one faint

@@ -95,6 +95,8 @@ CREATE TABLE IF NOT EXISTS ladder_snapshots (
     ref_close     REAL
 );
 CREATE INDEX IF NOT EXISTS idx_ladder_snapshots_date ON ladder_snapshots(trade_date);
+-- A lot's mark path (core.excursions) reads one fund's ticks over the days it was held.
+CREATE INDEX IF NOT EXISTS idx_ladder_snapshots_symbol ON ladder_snapshots(symbol, trade_date, ts);
 
 -- One row per in-session tick: the loop's own vital signs.
 CREATE TABLE IF NOT EXISTS ladder_loop_iterations (

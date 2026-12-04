@@ -52,7 +52,7 @@ describe("the excursions bridge", () => {
     const asked: string[] = [];
     setExcursionsCaller((module) => {
       asked.push(module);
-      return { ok: true, data: { positions: [], maeDistribution: { median: null, n: 0 }, mfeDistribution: { median: null, n: 0 }, notPriced: {}, notPricedByTag: {} }, error: null };
+      return { ok: true, data: EMPTY, error: null };
     });
     const out = await readExcursions("meic", "/db/meic.db", null, null, 1_000);
     expect(out.ok).toBe(true);

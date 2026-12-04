@@ -50,7 +50,7 @@ describe("ExcursionsCard", () => {
 
   it("does not break on a reading from a server that sends no per-arm counts", () => {
     const { notPricedByTag: _n, ...old } = { ...OK.data!, notPriced: { "no position 'x'": 3 } };
-    const html = text(<ExcursionsCard excursions={{ ...OK, data: old as typeof OK.data }} arm="control" />);
+    const html = text(<ExcursionsCard excursions={{ ...OK, data: old }} arm="control" />);
     expect(html).toContain("control · VXX");
     expect(html).not.toContain("not priced");
   });

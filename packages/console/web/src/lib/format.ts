@@ -124,3 +124,8 @@ export function ageLabel(seconds: number | null, compact = false): string {
   if (m > 0) return `${String(m)}m ${String(s)}s`;
   return `${String(s)}s`;
 }
+
+/** "1 session", "3 sessions": a count with its word, plural by adding an s. */
+export function plural(n: number, word: string): string {
+  return `${String(n)} ${word}${n === 1 ? "" : "s"}`;
+}

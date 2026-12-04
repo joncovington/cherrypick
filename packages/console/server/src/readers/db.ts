@@ -318,6 +318,13 @@ export function obj(v: unknown): Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 }
 
+/** `{key: n}` from a JSON object, keeping only the numeric values (a reason's count, say). */
+export function counts(v: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, n] of Object.entries(obj(v))) if (typeof n === "number") out[k] = n;
+  return out;
+}
+
 /** A JSON file as an object: `{}` when the file holds anything but an object, null when it is missing or
  *  unreadable. `readJson` returns the parse as it came; most readers want it narrowed the way `obj` does. */
 export function readJsonObject(p: string): Record<string, unknown> | null {
