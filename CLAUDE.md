@@ -15,45 +15,20 @@ Packages: `packages/orchestrator`, `packages/meic`, `packages/earnings`, `packag
 ## Limits most tasks run into
 
 - **Live orders** exist only in meic, flies and bwb (flies and bwb are retired, ship off and refuse
-  to arm while off), each behind its own gate and a per-day arm. Every other package is paper-only or read-only.
-  ladder has a live gate, a per-day arm and an order path that ships in dry-run and off (#1337): with
-  `live.dry_run` true (the shipped value) it reads the broker and journals the orders it would send, and
-  places nothing.
+  to arm while off), each behind its own gate and a per-day arm. Every other package is paper-only
+  or read-only. ladder's live path ships in dry-run and off (#1337): with `live.dry_run` true it
+  journals the orders it would send and places nothing.
 - **orchestrator** drives modules by subprocess, never by import. It places no order and never flips
-  a live gate. It runs a module's live loop only while that day's human-written arm record is valid
-  (MEIC's also runs unarmed, to manage what its book holds; only entries need the arm), settles
-  overdue live sessions through the module's own command, and its live-config actions are two: onboarding/account selection and choosing which arm MEIC's live loop runs (`livearm.py`, only when flat and settled, with a typed phrase).
-  Neither arms anything or changes a gate.
+  a live gate. It runs a live loop only while that day's human-written arm record is valid (MEIC's
+  also runs unarmed, to manage its book; only entries need the arm). Its live-config actions are
+  onboarding/account selection and choosing which arm MEIC's live loop runs; neither arms anything.
 - **streamer** is the only writer of the stream cache. Modules declare symbols in
   `state/stream_requests/`.
-- **console** holds no path that touches an order. Its writes are the Config page (its halt toggle, its settings, and the arm each live loop runs through its own orchestrator operation) and the Builder's
-  save of one automation (always off), both through the orchestrator's config editor, and the
-  Builder's backtest: one explore run of one saved automation, queued on the research queue by
-  the orchestrator, only where our data covers it (our own stores first, the vendor's only while
-  the licence allows new work, its result then licensed), and the Builder's addition of an
-  underlying to the full set: its vendor fetches queued by the orchestrator, up to 300 sessions a
-  click and only while the licence allows new work, with that automation's run after them, and the
-  Builder's idea search: one search of one saved automation's newest long run, queued on the research
-  queue by the orchestrator, its Declare (one surviving idea's register row drafted into the search's
-  result) and one held-out test per declared idea, logged there, and its settings grid the same way
-  (one replay of that run's automation and each exit and width setting beside it, its Declare and one
-  held-out test per declared setting), and its advisor variants the same way (one batch of a model's
-  proposed changes and its replay, queued together, needing the `claude` capability, its Declare and
-  one held-out test per declared variant), and the Builder's pin of one of an automation's own Builder
-  runs as its backtest reference (the config's `references` block alone, through the same editor
-  after the automations module's check). The
-  Automations › Groups tab writes the automation groups (each group's switch, start, allocation, cap
-  and shares, which group each automation is in, and each automation's own switch and start, switched
-  on from the next session it can still trade; once a group has run, a budget change is dated from the
-  next session), through
-  the same editor after the automations module's own check. An automation's page retires or
-  reinstates it (its `retired` and `enabled` false, nothing else) the same way. Those writes are paper only.
-  **The Live page is no longer read-only for one switch:** with `live_arming` true in console.json
-  (it ships false), each live loop's card on Live › today has an arm-for-today switch for MEIC's main
-  account and the ladder. It writes or deletes today's arm record by running the module's own
-  `live_loop --arm --confirm YES` or `--disarm`, behind the module's readiness, the disclaimer read from
-  `DISCLAIMER.md` and a typed `YES` the server checks again. The console holds no arming logic, never
-  clears the halt flag (while it is up, arming is refused), and still places no order.
+- **console** holds no path that touches an order. Its writes are paper-only config edits through
+  the orchestrator's editor, plus one off-by-default live switch (`live_arming`, ships false) that
+  runs the module's own `live_loop --arm --confirm YES` or `--disarm` behind a typed `YES`. It
+  never clears the halt flag. The full list of writes is in
+  [packages.md](docs/conventions/packages.md); read it before changing the console.
 - **backtest**: the licence outranks everything. Vendor data and anything derived from it stay under
   `~/.cherrypick`, never in this repo, a PR, an issue or a published artifact.
 

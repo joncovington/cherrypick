@@ -138,7 +138,15 @@ what it may write. The package's own CLAUDE.md holds the detail.
   saving one automation (always off), queueing its explore backtest, adding an underlying to the
   full set (its vendor fetches queued, capped per click, only while the licence allows new work),
   and pinning one of an automation's Builder runs as its backtest reference (the `references` block
-  alone, which nothing the automation trades reads).
+  alone, which nothing the automation trades reads). Its backtest runs only where our data covers it
+  (our own stores first, the vendor's only while the licence allows new work, its result then
+  licensed), and adding an underlying is up to 300 sessions a click, with that automation's run after
+  the fetches. The Builder also queues, on the research queue through the orchestrator, one idea
+  search of one saved automation's newest long run, its settings grid (one replay of that run's
+  automation and each exit and width setting beside it) and its advisor variants (one batch of a
+  model's proposed changes and its replay, queued together, needing the `claude` capability); each
+  has a Declare (one surviving row drafted into its result) and one held-out test per declared item,
+  logged there.
   The Automations › Groups tab adds one more: the automation groups (switch, start, allocation, cap,
   shares, membership) and each automation's own switch and start, written after the automations
   module's check; a switch turned on starts today while its entry is still more than the stream lead
