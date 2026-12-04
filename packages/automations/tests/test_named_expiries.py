@@ -206,6 +206,87 @@ def test_unclosed_it_settles_at_near_with_the_far_leg_at_intrinsic_and_no_far_fe
     assert t["settlement"] == 5.0  # the near leg only
 
 
+def _near_band(pos, on, keep, spot_from_strike):
+    """A snapshot on `on` whose near chain holds only the rows `keep(strike, held strike)` accepts, with
+    the spot `spot_from_strike` points above the held put's strike."""
+    k = pos.entry.legs[0].strike
+    sn = snap(session=on, minute=945, expiries={NEAR: 0.25 / 24, FAR: 28})
+    sn.chains[NEAR] = engine.Chain(NEAR, [r for r in sn.chains[NEAR].rows if keep(r["strike"], k)])
+    sn.spot = k + spot_from_strike
+    for right in "CP":  # the band's edge strikes carry no time value, as hours from expiry they would not
+        edge = [r for r in sn.chains[NEAR].rows if r["right"] == right]
+        for r in (min(edge, key=lambda r: r["strike"]), max(edge, key=lambda r: r["strike"])):
+            v = max(sn.spot - r["strike"], 0.0) if right == "C" else max(r["strike"] - sn.spot, 0.0)
+            r["bid"], r["ask"] = v, v + 0.05
+    return sn, k
+
+
+def test_a_near_leg_deep_in_the_money_beyond_the_band_closes_at_intrinsic_on_its_expiry_day():
+    _, pos = held()
+    sn, k = _near_band(pos, NEAR, lambda x, k: x < k, -50.0)  # the put is in the money, beyond the band
+    trade = engine.close_position(pos, "time", sn)
+    far = sn.chains[FAR].get(k, "P")
+    assert trade is not None and trade["estimated"] is True
+    assert trade["exit_mid"] == pytest.approx(round(-50.0 + (far["bid"] + far["ask"]) / 2, 4))
+
+
+def test_a_near_leg_far_out_of_the_money_beyond_the_band_is_worth_nothing_on_its_expiry_day():
+    _, pos = held()
+    sn, k = _near_band(pos, NEAR, lambda x, k: x > k, 50.0)  # the put sits below every strike held
+    trade = engine.close_position(pos, "time", sn)
+    far = sn.chains[FAR].get(k, "P")
+    assert trade is not None and trade["estimated"] is True
+    assert trade["exit_mid"] == pytest.approx(round((far["bid"] + far["ask"]) / 2, 4))
+
+
+def test_only_a_close_reads_the_intrinsic_never_an_exit_rule():
+    _, pos = held()
+    sn, k = _near_band(pos, NEAR, lambda x, k: x < k, -50.0)
+    assert engine.held_chain(pos.entry, sn).get(k, "P") is None
+    assert engine.held_chain(pos.entry, sn, closing=True).get(k, "P")["synthetic"] is True
+    early = _near_band(pos, NEAR, lambda x, k: x < k, -50.0)[0]
+    early.minute = 575  # 09:35: manage reads no credit, so no profit target fires on the made-up mark
+    assert engine.manage(pos, early) is None
+    assert engine.close_position(pos, "touch", early) is None  # nor does an early close of another kind
+    assert engine.close_position(pos, "time", early) is not None
+
+
+def test_a_thin_band_whose_edge_still_has_time_value_is_not_read_past():
+    from types import SimpleNamespace
+
+    sn = snap(session=NEAR, minute=945, expiries={NEAR: 0.25 / 24, FAR: 28})
+    sn.spot = 6000.0
+    rows = [r for r in sn.chains[NEAR].rows if 5900 <= r["strike"] <= 6100]
+    for r in rows:
+        if r["strike"] == 5900 and r["right"] == "C":
+            r["bid"], r["ask"] = 117.0, 119.0  # 100 in the money plus 18 of time value at the edge
+    chain = engine.Chain(NEAR, rows)
+    entry = SimpleNamespace(legs=[Leg("L1", "C", -1, 5800.0)], expiry=NEAR)
+    assert engine._with_deep_itm_near(chain, entry, sn).get(5800.0, "C") is None
+
+
+def test_a_call_beyond_the_band_is_read_at_its_intrinsic_either_way():
+    from types import SimpleNamespace
+
+    def entry(k, right="C"):
+        return SimpleNamespace(legs=[Leg("L1", right, -1, k)], expiry=NEAR)
+
+    sn = snap(session=NEAR, minute=945, expiries={NEAR: 0.25 / 24, FAR: 28})
+    sn.spot = 6000.0
+    chain = engine.Chain(NEAR, [r for r in sn.chains[NEAR].rows if 5900 <= r["strike"] <= 6100])
+    itm = engine._with_deep_itm_near(chain, entry(5800.0), sn).get(5800.0, "C")
+    otm = engine._with_deep_itm_near(chain, entry(6300.0), sn).get(6300.0, "C")
+    assert (itm["ask"], otm["ask"]) == (200.0, 0.0)
+
+
+def test_the_same_leg_is_no_reading_before_its_expiry_day_and_inside_the_band():
+    _, pos = held()
+    sn, _ = _near_band(pos, "2026-12-17", lambda x, k: x < k, -50.0)
+    assert engine.close_position(pos, "time", sn) is None
+    sn, _ = _near_band(pos, NEAR, lambda x, k: x != k, 50.0)  # missing, but inside the band
+    assert engine.close_position(pos, "time", sn) is None
+
+
 def test_a_floor_settlement_is_marked_floor_settled_and_a_plain_one_is_not():
     a, pos = held()
     assert engine.settle_position(pos, 5900.0)["floor_settled"] is True
