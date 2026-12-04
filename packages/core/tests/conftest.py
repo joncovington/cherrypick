@@ -21,8 +21,8 @@ import pytest  # noqa: E402
 
 @pytest.fixture(autouse=True)
 def managed_home(tmp_path, monkeypatch):
-    """Autouse, as in the other packages with a conftest: a test must never read or write the real home (a script
-    run through `main` writes its progress file under `state/progress`)."""
+    """Autouse, as in the other packages with a conftest: a test never touches the real home (a
+    script run through `main` writes its progress file under `state/progress`)."""
     home = tmp_path / "cherrypick-home"
     monkeypatch.setenv("CHERRYPICK_HOME", str(home))
     monkeypatch.delenv("CHERRYPICK_PROGRESS_FILE", raising=False)
