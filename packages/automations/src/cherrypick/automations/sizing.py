@@ -8,10 +8,19 @@ A `size` rule is one of:
 
     {"contracts": N}
     {"max_risk": dollars, "minimum": n}       the most contracts whose risk fits, never fewer than `minimum`
-    {"allocation_pct": p, "allocation": dollars, "max_dollars": x, "max_contracts": n, "minimum": n}
+    {"allocation_pct": p, "allocation": dollars, "max_dollars": x, "max_contracts": n, "minimum": n,
+     "compound": bool}
         the most contracts whose risk fits p% of the allocation, that budget capped at `max_dollars`
         and the count at `max_contracts`; `allocation` may be left to the group (`config.groups`),
         which gives each member its share of the group's allocation
+
+**Compounding.** The allocation a percent size reads can move with results: the allocation plus the
+net P&L (verdict fill, the ledger's `net_pnl`) of the trades closed so far, floored at nothing. The
+rule's own `compound` decides: true is its own closed trades, false is a fixed allocation, and absent
+follows the group's `compound` switch (unless the size states its own `allocation`, which only its own
+`compound` moves), under which the allocation is the group's plus every member's closed trades, each
+member reading its share of that sum (`share`, 1 without `shares`). `max_dollars` still caps the
+budget. `max_risk` and a count do not compound.
 
 with an optional `"progression": {"after": "loss"|"win", "step": n|"double", "floor": a, "ceiling": b}` on
 any of them: after each consecutive loss (or win) among the arm's closed trades, latest first, the count
@@ -34,12 +43,14 @@ SIZE_KEYS = {
     "contracts": frozenset({"contracts", "progression"}),
     "max_risk": frozenset({"max_risk", "minimum", "progression"}),
     "allocation_pct": frozenset(
-        {"allocation_pct", "allocation", "max_dollars", "max_contracts", "minimum", "progression"}
+        {"allocation_pct", "allocation", "max_dollars", "max_contracts", "minimum", "progression", "compound"}
     ),
 }
 PROGRESSION_KEYS = frozenset({"after", "step", "floor", "ceiling"})
 #: The keys `config.apply_groups` sets on a member as its `budget`.
-BUDGET_KEYS = frozenset({"group", "allocation", "group_max_risk", "member_max_risk", "members"})
+BUDGET_KEYS = frozenset(
+    {"group", "allocation", "group_max_risk", "member_max_risk", "members", "share", "compound"}
+)
 
 
 def _whole(v, least: int = 1) -> bool:
@@ -80,6 +91,8 @@ def problems(where: str, rule) -> list[str]:
                 p.append(f"{where}.{k}: dollars, more than 0")
         if "max_contracts" in rule and not _whole(rule["max_contracts"]):
             p.append(f"{where}.max_contracts: a whole number of at least 1")
+        if "compound" in rule and not isinstance(rule["compound"], bool):
+            p.append(f"{where}.compound: true or false")
     if "minimum" in rule and not _whole(rule["minimum"], 0):
         p.append(f"{where}.minimum: a whole number, 0 or more")
     if "progression" in rule:
@@ -115,9 +128,36 @@ def risk_per_contract(loss_per_share: float) -> float:
     return loss_per_share * pricing.MULTIPLIER
 
 
-def base(rule: dict, loss_per_share: float, *, allocation: float | None = None) -> int:
+def compounding(rule: dict, budget: dict) -> str | None:
+    """How the allocation compounds: "arm" (the arm's own closed trades), "group" (every member's, by its
+    share) or None (fixed). The rule's own `compound` wins; absent, the group's."""
+    if "allocation_pct" not in rule:
+        return None
+    if "compound" in rule:
+        return "arm" if rule["compound"] else None
+    # The group's switch scales the group's allocation, so it does not reach a size with its own.
+    return "group" if budget.get("compound") and "allocation" not in rule else None
+
+
+def reads(name: str, rule: dict, budget: dict) -> list[str]:
+    """The arms whose closed results the arm's compounding allocation reads: none, itself, or its group."""
+    kind = compounding(rule, budget)
+    if kind == "group":
+        return list(budget.get("members", []))
+    return [name] if kind == "arm" else []
+
+
+def gain(name: str, rule: dict, budget: dict, by_arm: dict[str, list[float]]) -> float:
+    """The closed net the allocation has gained, whole-position dollars. A group's sum is the member's
+    `share` of it, the allocation having been scaled the same way."""
+    total = sum(sum(by_arm.get(n, [])) for n in reads(name, rule, budget))
+    return total * float(budget.get("share", 1.0)) if compounding(rule, budget) == "group" else total
+
+
+def base(rule: dict, loss_per_share: float, *, allocation: float | None = None, gained: float = 0.0) -> int:
     """The rule's own count, before any progression or group cap. `allocation` is the member's share of
-    its group's allocation, read when the rule states none."""
+    its group's allocation, read when the rule states none; `gained` is what compounding adds to it
+    (`gain`); an allocation compounded to nothing or less sizes no entry."""
     if "contracts" in rule:
         return int(rule["contracts"])
     per = risk_per_contract(loss_per_share)
@@ -128,7 +168,10 @@ def base(rule: dict, loss_per_share: float, *, allocation: float | None = None) 
         alloc = rule.get("allocation", allocation)
         if alloc is None:
             return 0
-        budget = float(alloc) * float(rule["allocation_pct"]) / 100.0
+        alloc = float(alloc) + gained
+        if alloc <= 0:
+            return 0
+        budget = alloc * float(rule["allocation_pct"]) / 100.0
         if "max_dollars" in rule:
             budget = min(budget, float(rule["max_dollars"]))
         cap = rule.get("max_contracts")
@@ -188,19 +231,29 @@ def group_room(budget: dict, arm_name: str, open_positions) -> tuple[float | Non
 
 
 def count(
-    arm: dict, loss_per_share: float, *, results: list[float] | None = None, open_positions=()
+    arm: dict,
+    loss_per_share: float,
+    *,
+    results_by_arm: dict[str, list[float]] | None = None,
+    open_positions=(),
 ) -> tuple[int, dict]:
-    """The entry's contract count and how it was reached: {"base", "progressed"?, "group"?}. 0 means no
-    entry; `why` names the step that left none ("size" or "group_risk")."""
+    """The entry's contract count and how it was reached: {"base", "compounded"?, "progressed"?,
+    "group"?}. 0 means no entry; `why` names the step that left none ("size" or "group_risk").
+    `results_by_arm` is each arm's closed nets in close order: this arm's for a progression, its own or
+    its group's for compounding."""
     rule = arm["size"]
     budget = arm.get("budget") or {}
-    n = base(rule, loss_per_share, allocation=budget.get("allocation"))
+    results_by_arm = results_by_arm or {}
+    gained = gain(arm["name"], rule, budget, results_by_arm)
+    n = base(rule, loss_per_share, allocation=budget.get("allocation"), gained=gained)
     how: dict = {"base": n}
+    if compounding(rule, budget):
+        how["compounded"] = round(gained, 2)
     if n < 1:
         how["why"] = "size"
         return 0, how
     if "progression" in rule:
-        n = progressed(n, rule["progression"], list(results or []))
+        n = progressed(n, rule["progression"], results_by_arm.get(arm["name"], []))
         how["progressed"] = n
     if budget:
         room, read = group_room(budget, arm["name"], open_positions)

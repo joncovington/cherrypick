@@ -500,6 +500,12 @@ EXITS: dict[str, Words] = {
         "about": "Close once the trade has made this share of the most it can make.",
         "sentence": "Take profit at {profit_target_pct}% of the most it can make",
     },
+    "profit_debit_pct": {
+        "label": "Take profit, debit trades",
+        "group": "Profit",
+        "about": "Close a debit trade once it has made this share of the debit paid.",
+        "sentence": "Take profit at a gain of {profit_debit_pct}% of the debit",
+    },
     "profit_dollars": {
         "label": "Take profit in dollars",
         "group": "Profit",
@@ -787,6 +793,13 @@ SIZES: dict[str, Words] = {
             "minimum": "never fewer than {minimum}",
             "max_dollars": "at most ${max_dollars} of risk",
             "max_contracts": "at most {max_contracts} contracts",
+            "compound": "{compound}",
+        },
+        "values": {
+            "compound": {
+                "true": "the allocation grows and shrinks with this automation's own results",
+                "false": "a fixed allocation, whatever its group does",
+            }
         },
     },
 }

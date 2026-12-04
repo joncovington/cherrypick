@@ -57,6 +57,19 @@ def test_a_debit_stop_is_a_share_of_the_debit_and_never_fires_on_a_credit():
     assert engine.manage(long_cm, at(long_cm, hours=0.5)) is None
 
 
+def test_a_debit_profit_target_is_a_share_of_the_debit_and_never_fires_on_a_credit():
+    long_fly = held({"profit_debit_pct": 5}, debit=True)  # 5% of 8.74 = a 0.44 gain
+    assert engine.manage(long_fly, at(long_fly)) is None  # flat at 6000
+    kind, gained = engine.manage(long_fly, at(long_fly, spot=5960.0))  # the short fly's -70 is +0.70
+    assert kind == "profit_target" and gained >= 0.05 * 8.74 - 1e-9
+    wide = held({"profit_debit_pct": 10}, debit=True)  # 0.87 wanted, 0.70 made
+    assert engine.manage(wide, at(wide, spot=5960.0)) is None
+    # Over 100% of the debit is a fair target for a structure that can make more than it cost.
+    assert not arms.validate({**copy.deepcopy(A["iron-fly-1000"]), "exit": {"profit_debit_pct": 150}})
+    short_fly = held({"profit_debit_pct": 1})
+    assert engine.manage(short_fly, at(short_fly, hours=1)) is None  # +171 on a credit: not its rule
+
+
 def test_a_trailing_stop_follows_the_best_pnl_once_it_has_reached_its_trigger():
     pos = held({"trailing_stop": {"dollars": 50, "activate_dollars": 100}})
     assert engine.manage(pos, at(pos, hours=1)) is None and pos.peak_pnl == 171.0
@@ -130,6 +143,8 @@ def test_avoid_events_closes_the_session_before_the_event_at_its_time():
     [
         ({"stop_debit_pct": 0}, "exit.stop_debit_pct"),
         ({"stop_debit_pct": 150}, "exit.stop_debit_pct"),
+        ({"profit_debit_pct": 0}, "exit.profit_debit_pct"),
+        ({"profit_debit_pct": True}, "exit.profit_debit_pct"),
         ({"stop_dollars": -5}, "exit.stop_dollars"),
         ({"profit_dollars": True}, "exit.profit_dollars"),
         ({"max_spread": 0}, "exit.max_spread"),

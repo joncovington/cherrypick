@@ -297,9 +297,7 @@ def decide(arm: dict, snap: Snapshot, *, costs: dict | None = None) -> Decision:
             return fail(f"gate:{g['gate']}", v)
         ok(f"gate:{g['gate']}", v)
 
-    qty, how = sizing.count(
-        arm, loss_mid, results=snap.results.get(arm["name"], []), open_positions=snap.open_positions
-    )
+    qty, how = sizing.count(arm, loss_mid, results_by_arm=snap.results, open_positions=snap.open_positions)
     if qty < 1:
         return fail(how["why"], how)
     ok("size", qty if set(how) == {"base"} else {**how, "count": qty})
@@ -542,8 +540,8 @@ def _trail_dollars(trail: dict | None, e) -> tuple[float, float] | None:
 def manage(pos: Position, snap: Snapshot) -> tuple[str, object] | None:
     """The exit due now, as (kind, detail), or None, checked in this order: a touch, avoid events, the
     stops (credit multiple, % of debit, dollars), a trailing stop, the profit targets (% of max profit,
-    dollars), a delta limit, a signal, a DTE, then minutes before expiry; held to settlement when the
-    arm has none. Dollar rules read the open P&L at the mid, whole-position dollars.
+    % of debit, dollars), a delta limit, a signal, a DTE, then minutes before expiry; held to settlement
+    when the arm has none. Dollar rules read the open P&L at the mid, whole-position dollars.
 
     - `max_spread: x`: while the structure's bid/ask is wider than $x a share, no exit is due and the
       trailing stop's peak is not moved: the close waits for a quote it can fill at, and settles at
@@ -554,6 +552,8 @@ def manage(pos: Position, snap: Snapshot) -> tuple[str, object] | None:
       received (a debit entry has no credit to measure, and this rule never fires on one).
     - `stop_debit_pct: p`: a debit entry closes when its loss reaches p% of the debit paid (never fires
       on a credit).
+    - `profit_debit_pct: p`: a debit entry closes when its gain reaches p% of the debit paid (never fires
+      on a credit), the profit target of a structure with no maximum profit, a calendar's.
     - `stop_dollars: x` / `profit_dollars: x`: the open P&L reaches -x / +x.
     - `trailing_stop: {"dollars": d, "activate_dollars": a}`: once the open P&L has reached a (default
       0), closes when it falls d below its best. In percent, `{"pct": p, "activate_pct": a}`: the same
@@ -619,6 +619,10 @@ def _manage(pos: Position, snap: Snapshot, chain, *, peak: bool) -> tuple[str, o
     if r.get("profit_target_pct") and now is not None and e.max_profit:
         gained = credit + now
         if gained >= r["profit_target_pct"] / 100.0 * e.max_profit - 1e-9:
+            return "profit_target", gained
+    if r.get("profit_debit_pct") and now is not None and credit < 0:
+        gained = credit + now
+        if gained >= r["profit_debit_pct"] / 100.0 * -credit - 1e-9:
             return "profit_target", gained
     if r.get("profit_dollars") and pnl is not None and pnl >= r["profit_dollars"] - 1e-9:
         return "profit_target", pnl

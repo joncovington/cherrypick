@@ -333,6 +333,8 @@ describe("the exits", () => {
 
   it("offers only the stop the trade can fire", () => {
     expect(exitFits("stop_debit_pct", "credit")).toBe(false);
+    expect(exitFits("profit_debit_pct", "credit")).toBe(false);
+    expect(exitFits("profit_debit_pct", "debit")).toBe(true);
     expect(exitFits("stop_credit_multiple", "debit")).toBe(false);
     expect(exitFits("stop_credit_multiple", null) && exitFits("stop_debit_pct", undefined)).toBe(true);
     const credit = form({ open: { exits: true }, spec: { ...IC, exit: {} }, kind: "credit" });

@@ -106,6 +106,7 @@ GATE_PARAMS = {
 EXIT = {
     "close_before_expiry_min": INT0,
     "profit_target_pct": POS,
+    "profit_debit_pct": POS,
     "touch": JSON,
     "signal": JSON,
     "stop_credit_multiple": POS,
@@ -126,6 +127,7 @@ SIZE = {
     "allocation": POS,
     "max_dollars": POS,
     "max_contracts": INT1,
+    "compound": BOOL,
     "progression": JSON,
 }
 LIMITS = {

@@ -13,6 +13,12 @@ beyond the latest release.
 
 ### What's new
 
+- **Automations can compound, and a calendar can take profit.** An `allocation_pct` size can grow and
+  shrink with results: its own closed trades (`size.compound`) or its whole group's (the group's
+  `compound`, each member reading its share). Off unless set, so no existing automation or group
+  changes. A new exit, `profit_debit_pct`, closes a debit trade once it has gained a share of the debit
+  paid, which a calendar or diagonal, with no maximum profit, had no percent exit for.
+
 - **Compare's portfolio tab reads over a window you choose** (#997 item 6). The filter panel offers
   the suite window (still the default), the stretch while every chosen arm trades, the last 20
   sessions, or any from and to, kept in the page address. A chosen window wins over a backtest arm's

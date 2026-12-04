@@ -132,7 +132,7 @@ when one member has no bound. The groups view carries it, each member's `shape` 
 
 **Groups as a unit** (`groupread.py`, pure; `cli groups-read`). Each group's members' closed trades
 stacked (`analytics`' line with its running net), the net and drawdown as shares of the
-allocation each trade's session carried (`config.budget_at`), added, never compounded, the most `capital` open at once against its `max_risk` and each member's against its
+allocation each trade's session carried (`config.budget_at`, the configured figure: what a compounding group has gained is not added to it), added, never compounded, the most `capital` open at once against its `max_risk` and each member's against its
 share (a position counts from its entry session through its exit session, so the figure is an upper
 bound at a session's grain), the sessions missed with `group_risk` by which cap bound (the one with
 less room in the check's own reading), and `core.portfolio` over the members' net per session. The
@@ -154,7 +154,21 @@ anything is written (`tests/test_configcheck.py`, each guard shown to fail).
 (`allocation_pct`, capped by `max_dollars` and `max_contracts`), and any of them can carry a
 `progression`: the count steps by a set number of contracts, or doubles, after each loss (or each win)
 in the arm's current run of closed trades, between a stated floor and ceiling. A trade's outcome is its
-`net_pnl` at the verdict fill. A group can set an `allocation` (what an `allocation_pct` size reads when
+`net_pnl` at the verdict fill. An `allocation_pct` size can **compound**: the allocation it reads is the
+allocation plus the net of the trades closed so far (floored at nothing, so a ruined allocation sizes no
+entry, `minimum` or not), `max_dollars` still capping the budget. Its own `compound` decides: true is its
+own closed trades, false a fixed allocation, and absent follows the group's `compound` (a size that
+states its own `allocation` is moved only by its own), under which every member's closed trades count
+and each member reads its share of the sum (`share`, the whole of it without `shares`). It is a budget
+key, so on a group that has run it changes by a dated `budget_changes` row like the allocation; it needs
+an allocation, and a count or a `max_risk` size never compounds. The Groups page does not edit it, and
+a save keeps the group's (`groupedit`). Two limits are stated, not hidden. It adds every trade closed
+so far, before the switch too, so the allocation is the capital the record began with, and turning it
+on mid-run (or raising the allocation to match) is a measurement change made at a boundary. And a
+backtest reads the closed trades of the arms in its own run: a group's `compound` there sums only the
+members run together, so a one-automation Builder run should compound on its own results. The decision's size check names what was gained (`compounded`), and the driver's book and the
+paper ledger give the engine each compounding arm's, and each compounding group member's, closed results
+(`driver.results_for`, `db.closed_results`). A group can set an `allocation` (what an `allocation_pct` size reads when
 it states none), a `max_risk` on its members' open risk at once, and `shares`, each member's percent of
 both. `config.apply_groups` puts each member's slice on it as `budget`; an arm never writes one. Risk is
 the maximum loss at the mid, whole-position dollars, the paper ledger's `capital`. A group cap cuts the
@@ -230,7 +244,7 @@ calendar cannot answer holds), the stops (`stop_credit_multiple`, a credit entry
 credit, never on a debit; `stop_debit_pct`, a debit entry's loss at p% of its debit, never on a credit;
 `stop_dollars`), `trailing_stop` (`{"dollars": d, "activate_dollars": a}`: once the open P&L has reached
 a, a fall of d from its best; or `{"pct": p, "activate_pct": a}`, the same with each a percent of the
-trade's max profit, which never fires on a structure without one), the profit targets (`profit_target_pct` of max profit, `profit_dollars`),
+trade's max profit, which never fires on a structure without one), the profit targets (`profit_target_pct` of max profit, `profit_debit_pct` a debit entry's gain at p% of the debit paid, never on a credit and the one a calendar can use, `profit_dollars`),
 `delta_limit` (the structure's delta per unit either way; a leg without a delta is no reading, never
 zero), the signal, `close_at_dte` (calendar days to expiry, from the first tick of that session, never
 on the entry day), then minutes before expiry. Dollar rules read the open P&L at the mid, whole-position
