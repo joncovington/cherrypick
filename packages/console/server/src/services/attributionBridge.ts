@@ -218,13 +218,15 @@ async function spawnJson(argv: string[]): Promise<Record<string, unknown> | stri
   return res.json;
 }
 
-let armCaller: ArmCaller = (dbPath, schema, from, to) => spawnJson(argvList(dbPath, schema, from, to));
-let tradeCaller: TradeCaller = (dbPath, schema, positionId, steps) => spawnJson(argvRead(dbPath, schema, positionId, steps));
+const defaultArm: ArmCaller = (dbPath, schema, from, to) => spawnJson(argvList(dbPath, schema, from, to));
+const defaultTrade: TradeCaller = (dbPath, schema, positionId, steps) => spawnJson(argvRead(dbPath, schema, positionId, steps));
+let armCaller = defaultArm;
+let tradeCaller = defaultTrade;
 
 /** Swap the subprocess out in tests. Pass nothing to restore the real one. */
 export function setAttributionCallers(arm?: ArmCaller, trade?: TradeCaller): void {
-  armCaller = arm ?? ((dbPath, schema, from, to) => spawnJson(argvList(dbPath, schema, from, to)));
-  tradeCaller = trade ?? ((dbPath, schema, positionId, steps) => spawnJson(argvRead(dbPath, schema, positionId, steps)));
+  armCaller = arm ?? defaultArm;
+  tradeCaller = trade ?? defaultTrade;
 }
 
 // `list` reads the ledger's closed records and the store (1.5 s for 43,000 condors) and gives every

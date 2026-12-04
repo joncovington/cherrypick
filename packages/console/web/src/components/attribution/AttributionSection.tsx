@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { AttributionArm, AttributionArmResult, AttributionOverBound, TradingMode } from "@console/shared";
 import { useArmAttribution } from "../../lib/api";
-import { causeWords, fmtCashGrouped, hhmm, perTrade, pct, toneOf } from "../../lib/attribution";
+import { causeWords, fmtCashGrouped, hhmm, perTrade, pct, toneOf, tileTone } from "../../lib/attribution";
 import { Card } from "../DataTable";
 import { Section } from "../Section";
 import { Tile } from "../performance/Tile";
@@ -119,8 +119,8 @@ function ArmCards({ a, arm, era }: { a: AttributionArm; arm: string; era: string
           <p className="ga-line muted">{windowWords(a, arm, era)}</p>
           {t.trades > 0 ? (
             <TileGrid count={5}>
-              <Tile label="theta + vega" value={fmtCashGrouped(t.thetaVega)} tone={tone(t.thetaVega)} note="one figure: the part the clock does not move" />
-              <Tile label="net, after fees" value={fmtCashGrouped(t.net)} tone={tone(t.net)} note={`${fmtCashGrouped(perTrade(t.net, t.trades))} per trade`} />
+              <Tile label="theta + vega" value={fmtCashGrouped(t.thetaVega)} tone={tileTone(t.thetaVega)} note="one figure: the part the clock does not move" />
+              <Tile label="net, after fees" value={fmtCashGrouped(t.net)} tone={tileTone(t.net)} note={`${fmtCashGrouped(perTrade(t.net, t.trades))} per trade`} />
               <Tile
                 label="condors read"
                 value={t.trades.toLocaleString()}
@@ -188,8 +188,6 @@ function ArmCards({ a, arm, era }: { a: AttributionArm; arm: string; era: string
     </>
   );
 }
-
-const tone = (v: number | null): "pos" | "neg" | undefined => (v === null || v === 0 ? undefined : v > 0 ? "pos" : "neg");
 
 const SHOWN = 25;
 

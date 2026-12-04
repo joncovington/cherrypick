@@ -13,7 +13,7 @@ import {
   pct,
   quarterRows,
   rowAddsUp,
-  toneOf,
+  toneOf, tileTone,
 } from "../../lib/attribution";
 import { Card } from "../DataTable";
 import { Tile } from "../performance/Tile";
@@ -128,10 +128,10 @@ function TradeCard({ trade }: { trade: AttributionTrade }) {
         </p>
         <Boxes trade={trade} />
         <TileGrid count={4}>
-          <Tile label="theta + vega" value={fmtCashGrouped(trade.thetaVega)} tone={tone(trade.thetaVega)} note="one figure: the part the clock does not move" />
-          <Tile label="marked path" value={fmtCashGrouped(trade.marked)} tone={tone(trade.marked)} note={`${String(Math.max(0, trade.samples - 1))} steps, quote to quote`} />
-          <Tile label="off the path" value={fmtCashGrouped(trade.unmarked)} tone={tone(trade.unmarked)} note="not on any recorded quote" />
-          <Tile label="net, after fees" value={fmtCashGrouped(trade.net)} tone={tone(trade.net)} note={`gross ${fmtCashGrouped(trade.gross)}`} />
+          <Tile label="theta + vega" value={fmtCashGrouped(trade.thetaVega)} tone={tileTone(trade.thetaVega)} note="one figure: the part the clock does not move" />
+          <Tile label="marked path" value={fmtCashGrouped(trade.marked)} tone={tileTone(trade.marked)} note={`${String(Math.max(0, trade.samples - 1))} steps, quote to quote`} />
+          <Tile label="off the path" value={fmtCashGrouped(trade.unmarked)} tone={tileTone(trade.unmarked)} note="not on any recorded quote" />
+          <Tile label="net, after fees" value={fmtCashGrouped(trade.net)} tone={tileTone(trade.net)} note={`gross ${fmtCashGrouped(trade.gross)}`} />
         </TileGrid>
         <Ladder money={trade} />
         {!reconciles && (
@@ -203,8 +203,6 @@ function TradeCard({ trade }: { trade: AttributionTrade }) {
     </Card>
   );
 }
-
-const tone = (v: number | null): "pos" | "neg" | undefined => (v === null || v === 0 ? undefined : v > 0 ? "pos" : "neg");
 
 function StepsTable({ steps }: { steps: NonNullable<AttributionTrade["steps"]> }) {
   return (

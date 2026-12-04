@@ -48,6 +48,9 @@ export function pct(n: number, of: number): string {
 }
 
 /** The marked path's six rows added in cents: factors plus residual. */
+/** Tile tone for a signed figure: none for null or zero. */
+export const tileTone = (v: number | null): "pos" | "neg" | undefined => (v === null || v === 0 ? undefined : v > 0 ? "pos" : "neg");
+
 export function factorsSum(m: Pick<AttributionMoney, FactorKey>): number {
   return FACTORS.reduce((a, f) => a + cents(m[f.key]), 0) / 100;
 }
@@ -59,7 +62,7 @@ export function ladderAddsUp(m: AttributionMoney): { marked: boolean; gross: boo
   const net =
     m.fees === null || m.net === null ? null : cents(m.gross) - cents(m.fees) - cents(m.settlement ?? 0) === cents(m.net);
   return {
-    marked: Math.round(factorsSum(m) * 100) === cents(m.marked),
+    marked: cents(factorsSum(m)) === cents(m.marked),
     gross: cents(m.marked) + cents(m.unmarked) === cents(m.gross),
     net,
   };
