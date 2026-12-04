@@ -118,3 +118,12 @@ def test_nothing_is_overwritten(repo):
 def test_a_bad_item_or_name_is_refused(repo, item, name):
     with pytest.raises(SystemExit):
         sn.write(item, name, repo=repo)
+
+
+def test_the_generated_test_carries_a_stall_test(repo):
+    # A new study's test file holds the stall test, skipped until the declaration fills it in.
+    _, test = sn.write("item78", "dividend_spread", repo=repo)
+    tree = ast.parse((repo / test).read_text(encoding="utf-8"))
+    fn = _function(tree, "test_the_study_does_not_go_quiet")
+    assert "StallGuard" in ast.unparse(fn) and "assert_quiet" in ast.unparse(fn)
+    assert any("skip" in ast.unparse(d) for d in fn.decorator_list)

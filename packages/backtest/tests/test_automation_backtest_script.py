@@ -250,3 +250,68 @@ def test_the_intraday_history_reads_the_symbols_three_stores(tmp_path, monkeypat
     h = ab.intraday_history("spx", {}, [])
     assert [p.name for p, _ in h.stores] == ["SPX-near-1m.db", "SPX-mid-5m.db"]
     assert [step for _, step in h.stores] == [1, 5] and h.root == "SPXW" and h.zero is None
+
+
+def _phases(rep):
+    return [
+        (p["name"], p["done"], p["total"], p.get("current")) for p in rep.doc["phases"] if p["name"] != "load"
+    ]
+
+
+def test_the_volumes_step_counts_each_symbol_it_reads_in_a_phase_of_its_own(tmp_path, monkeypatch):
+    from cherrypick.core import progress
+
+    monkeypatch.setenv(progress.ENV, str(tmp_path / "q1.json"))
+    rep = progress.Reporter("automation_backtest-run")
+    seen = []
+
+    def volumes(symbol):
+        seen.append((symbol, _phases(rep)))
+        return {}
+
+    monkeypatch.setattr(ab.licensing, "status", lambda *_a, **_kw: {"active": True})
+    monkeypatch.setattr(ab.src_inventory, "load", lambda: {})
+    monkeypatch.setattr(ab, "choose_source", lambda *_a, **_kw: src.by_name("recorded-0dte"))
+    monkeypatch.setattr(ab, "check_volume", lambda *_a, **_kw: None)
+    monkeypatch.setattr(ab, "volume_symbols", lambda _arms: {"QQQ", "SPY"})
+    monkeypatch.setattr(ab, "profile_volumes", volumes)
+    monkeypatch.setattr(ab.volindex, "closes", lambda _s: {})
+    monkeypatch.setattr(ab, "store_path", lambda *_a: tmp_path / "store.db")
+    monkeypatch.setattr(ab, "index_daily", lambda _s: [])
+    monkeypatch.setattr(ab.history, "StoreHistory", lambda *_a, **_kw: None)
+    arms = {"a": _arm({"kind": "dte", "days": 0}, {"kind": "time", "at": "10:00", "window": 5})}
+    ab.prepare(arms, "SPX", "2026-11-02", "2026-11-13", None, {}, min_density=0.95, rep=rep)
+    assert seen == [
+        ("QQQ", [("volume-bars", 0, 2, None)]),
+        ("SPY", [("volume-bars", 1, 2, None)]),
+    ], "each symbol is counted done once its bars are read"
+    assert _phases(rep) == [], "closed with the step: nothing is left nested under the load"
+
+
+def test_the_intraday_history_counts_each_store_it_reads(tmp_path, monkeypatch):
+    import sqlite3
+
+    from cherrypick.core import progress
+
+    from cherrypick.backtest import intradayfetch
+
+    monkeypatch.setattr(paths, "vendor_dir", lambda s: tmp_path)
+    for name in ("SPX-near-1m.db", "SPX-mid-5m.db"):
+        conn = sqlite3.connect(tmp_path / name)
+        conn.executescript(intradayfetch.SCHEMA)
+        conn.close()
+    monkeypatch.setenv(progress.ENV, str(tmp_path / "q2.json"))
+    rep = progress.Reporter("automation_backtest-run")
+    seen = []
+    real = ab.history.IntradayChainHistory._sessions
+
+    def read(path, root):
+        seen.append(_phases(rep))
+        return real(path, root)
+
+    monkeypatch.setattr(ab.history.IntradayChainHistory, "_sessions", staticmethod(read))
+    step = ab._LoadSteps(rep)
+    step("history")
+    ab.intraday_history("spx", {}, [], step)
+    assert seen == [[("stores", 0, 2, None)], [("stores", 1, 2, None)]]
+    assert _phases(rep) == [], "the stores phase closes when the history is built"
