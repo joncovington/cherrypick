@@ -12,6 +12,11 @@ each session did or did not enter. This reads those back; its money figures are 
   context, never as the P&L.
 - **Trades are ordered by their exit** (session, then minute), and each falls in its exit session's
   year. The drawdown is the closed trades' cumulative net below its running peak.
+- **Floor-settled trades are counted, never left out of the headline.** A trade held to its near
+  expiry with a far leg settles at a floor, not a measured close (`engine.settle_position`). The
+  tiles, each year, the curve and the trade log carry that count and the net of the other trades
+  beside the whole net, which stays the headline. `core.floortotals` decides which trade is one and
+  how the two figures split; nothing here does.
 - **Why sessions were skipped** is the driver's own count of each session's last reason, `entered`
   left out.
 - **Robustness reads** (`robustness_reads`) are the study kit's reads of the same trades: best
@@ -26,7 +31,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from cherrypick.core import robustness
+from cherrypick.core import floortotals, robustness
 
 KIND = "verdict"
 #: The curve's most points: a long run is thinned evenly, keeping its last trade.
@@ -81,15 +86,24 @@ def _thin(rows: list, most: int) -> list:
 
 
 def curve(trades: list[dict], most: int = CURVE_POINTS) -> list[dict]:
-    """Cumulative net and gross by closed trade, with the drawdown below the net's running peak."""
-    out, net, gross, peak = [], 0.0, 0.0, 0.0
+    """Cumulative net and gross by closed trade, with the drawdown below the net's running peak, and
+    `net_priced`: the running net of the trades that were not floor-settled."""
+    out, net, gross, peak, priced = [], 0.0, 0.0, 0.0, 0.0
     for i, t in enumerate(ordered(trades)):
         net += _net(t)
         gross += _num(t.get("gross"))
+        if not floortotals.is_floor(t):
+            priced += _net(t)
         peak = max(peak, net)
         out.append({"i": i + 1, "session": t.get("exit_session") or t.get("session"),
-                    "net": round(net, 2), "gross": round(gross, 2), "dd": round(net - peak, 2)})  # fmt: skip
+                    "net": round(net, 2), "net_priced": round(priced, 2), "gross": round(gross, 2),
+                    "dd": round(net - peak, 2)})  # fmt: skip
     return _thin(out, most)
+
+
+def _totals(trades: list[dict]) -> dict:
+    """The trades' net whole and without the floor-settled ones (`core.floortotals`)."""
+    return floortotals.totals(trades, _net)
 
 
 def max_drawdown(trades: list[dict]) -> float:
@@ -102,6 +116,7 @@ def max_drawdown(trades: list[dict]) -> float:
 
 
 def _row(label: str, trades: list[dict]) -> dict:
+    whole = _totals(trades)
     return {
         "period": label,
         "trades": len(trades),
@@ -109,7 +124,9 @@ def _row(label: str, trades: list[dict]) -> dict:
         "fees": round(sum(_num(t.get("fees")) for t in trades), 2),
         "settlement": round(sum(_num(t.get("settlement")) for t in trades), 2),
         "slippage": round(sum(_slip(t) for t in trades), 2),
-        "net": round(sum(_net(t) for t in trades), 2),
+        "net": whole["net"],
+        "floor_settled": whole["floor_settled"],
+        "net_priced": whole["net_priced"],
         "net_mid": round(sum(_net_mid(t) for t in trades), 2),
         "max_dd": max_drawdown(trades),
     }
@@ -125,10 +142,14 @@ def years(trades: list[dict]) -> list[dict]:
 
 def tiles(trades: list[dict], sessions: int | None) -> dict:
     n = len(trades)
-    net = round(sum(_net(t) for t in trades), 2)
+    whole = _totals(trades)
+    net = whole["net"]
     dd = max_drawdown(trades)
     return {
         "net": net,
+        "floor_settled": whole["floor_settled"],
+        "net_priced": whole["net_priced"],
+        "max_dd_priced": max_drawdown(floortotals.measured(trades)),
         "net_mid": round(sum(_net_mid(t) for t in trades), 2),
         "gross": round(sum(_num(t.get("gross")) for t in trades), 2),
         "trades": n,
@@ -289,6 +310,7 @@ def trade_log(trades: list[dict]) -> list[dict]:
                 "settlement": _num(t.get("settlement")),
                 "slippage": _slip(t),
                 "net": _net(t),
+                "floor_settled": floortotals.is_floor(t),
             }
         )
     return out
@@ -325,8 +347,11 @@ def brief(doc: dict, name: str, previous: dict | None = None) -> dict:
     """A run as the explore-runs list shows it: its net curve thinned for a sparkline, and what it
     changed from the run before."""
     trades = [t for t in doc.get("trades") or [] if t.get("arm", name) == name]
+    whole = _totals(trades)
     return {
         "spark": [p["net"] for p in curve(trades, SPARK_POINTS)],
-        "net": round(sum(_net(t) for t in trades), 2),
+        "net": whole["net"],
+        "floor_settled": whole["floor_settled"],
+        "net_priced": whole["net_priced"],
         "changes": changes(automation_of(previous, name) if previous else None, automation_of(doc, name)),
     }

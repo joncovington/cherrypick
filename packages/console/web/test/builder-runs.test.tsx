@@ -137,6 +137,22 @@ describe("one run's card", () => {
     expect(before).toContain("<td>—</td>");
   });
 
+  it("sets the floor-settled count and the P&L without them beside the whole P&L, and draws nothing for an older run", () => {
+    const floor = {
+      ...card,
+      tiles: { ...card.tiles, net: -300, floor_settled: 2, net_priced: 150 },
+      years: card.years.map((y) => ({ ...y, floor_settled: 2, net_priced: 150 })),
+      trades: [{ session: "2026-01-02", entry_minute: 600, exit_session: "2026-01-16", exit_minute: 945, exit_kind: "settlement", expiry: null, legs: [], quantity: 1, entry_mid: null, exit_mid: null, gross: -90, fees: 1, settlement: 0, slippage: 1, net: -92, floor_settled: true }],
+    };
+    const out = html(<RunCardView card={floor} />);
+    expect(out).toContain("Settled at a floor");
+    expect(out).toContain("P&amp;L without them $150.00");
+    expect(out).toContain("-$300.00");
+    expect(out).toContain("2025 2, $150.00");
+    expect(html(<RunCardView card={card} />)).not.toContain("Settled at a floor");
+    expect(html(<RunCardView card={{ ...card, tiles: { ...card.tiles, floor_settled: 0, net_priced: 10 } }} />)).not.toContain("Settled at a floor");
+  });
+
   it("puts the worst drawdown lowest and the zero line between the net's high and low", () => {
     const p = chartPaths(card.curve);
     const ys = [...p.dd.matchAll(/L[\d.]+ ([\d.]+)/g)].map((m) => Number(m[1]));

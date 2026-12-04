@@ -381,3 +381,41 @@ def test_the_far_rule_is_in_the_structure_block_and_one_expiry_hashes_are_unchan
 def test_a_held_calendar_is_replayed_off_the_far_chain_it_entered():
     _a, pos = held()
     assert driver.held_expiries(pos.entry) == [NEAR, FAR]
+
+
+# --- the ledger and the day view carry the marker -----------------------------------------------------
+def _row(pos, **more):
+    return {
+        "position_id": "p1",
+        "arm": pos.arm,
+        "symbol": "SPX",
+        "entry_json": json.dumps(pos.entry.to_dict()),
+        "exit_json": "{}",
+        "entry_value": 0.0,
+        "expiration": NEAR,
+        "peak_pnl": None,
+        **more,
+    }
+
+
+def test_a_floor_settlement_reaches_the_ledger_columns_and_the_estimate_but_a_measured_close_does_not(
+    monkeypatch,
+):
+    from cherrypick.automations import day, paper_loop
+
+    a, pos = held()
+    row = _row(pos)
+    when = datetime(2026, 1, 2, 16, 5)
+    trade = engine.settle_position(paper_loop._position(row), 5900.0, NEAR)
+    fields = paper_loop._close_fields(
+        row, trade, spot=5900.0, when=when, source="official", settle_price=5900.0
+    )
+    assert fields["floor_settled"] == 1
+    measured = dict(trade)
+    measured.pop("floor_settled")
+    assert (
+        paper_loop._close_fields(row, measured, spot=5900.0, when=when, source="quotes")["floor_settled"]
+        is None
+    )
+    monkeypatch.setattr(day, "last_spot", lambda *args, **kw: (945, 5900.0))
+    assert day.settling_estimate(None, row)["floor_settled"] is True

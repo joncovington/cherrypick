@@ -37,7 +37,7 @@ from pathlib import Path
 from cherrypick.automations import arms as ens_arms
 from cherrypick.automations import config as ens_config
 from cherrypick.automations import driver, engine, enrollment, events, history
-from cherrypick.core import chaindelta, home, jsonio, progress, volindex
+from cherrypick.core import chaindelta, floortotals, home, jsonio, progress, volindex
 from cherrypick.core import sources as src
 from cherrypick.core.clock import ET
 from cherrypick.core.sources import inventory as src_inventory
@@ -336,21 +336,17 @@ def summarise(book) -> dict:
     out = {}
     for name, why in sorted(book.why.items()):
         trades = [t for t in book.trades if t["arm"] == name]
-        nets = [t["net"]["verdict"] for t in trades]
-        priced = [
-            t["net"]["verdict"] for t in trades if not t.get("floor_settled")
-        ]  # see `engine.settle_position`
+        whole = floortotals.totals(trades, lambda t: t["net"]["verdict"])  # see `engine.settle_position`
         out[name] = {
             "sessions": sum(why.values()),
-            "trades": len(trades),
-            "net": round(sum(nets), 2),
-            "mean_net": round(sum(nets) / len(nets), 2) if nets else None,
+            "trades": whole["trades"],
+            "net": whole["net"],
+            "mean_net": whole["mean_net"],
             "reasons": dict(why),
         }
-        if len(priced) < len(nets):
-            out[name]["floor_settled"] = len(nets) - len(priced)
-            out[name]["net_priced"] = round(sum(priced), 2) if priced else None
-            out[name]["mean_net_priced"] = round(sum(priced) / len(priced), 2) if priced else None
+        if whole["floor_settled"]:
+            for k in ("floor_settled", "net_priced", "mean_net_priced"):
+                out[name][k] = whole[k]
     return out
 
 
