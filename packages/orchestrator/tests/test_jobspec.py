@@ -1890,3 +1890,8 @@ def test_symbol_events_run_daily_before_the_inventory_and_read_dolt_only_where_i
     cfg["capabilities"]["dolt"] = False
     no_dolt = {j.id: j for j in derive(cfg)[0]}["symbol-events"]
     assert no_dolt.enabled and no_dolt.argv[-1] == "--no-dolt"
+
+
+def test_income_chains_keeps_its_stdout():
+    by_id = {j.id: j for j in derive(suite_cfg())[0]}
+    assert by_id["report-income-chains"].keep_stdout

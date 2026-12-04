@@ -598,6 +598,11 @@ class JobSpec:
     # config exposes the port it will bind.
     port: int | None = None
     reclaim_stuck_port: bool = True
+    # Send the child's stdout to its stderr file too (`logs/jobs/<id>.stderr.log`), for a script that
+    # reports a failure as a JSON line on stdout and exits 1 with nothing on stderr: without it the
+    # run's reason is lost and the registry's `last_error` is empty. Off by default, since most jobs
+    # print a summary on every healthy run.
+    keep_stdout: bool = False
     # A slower cadence for an interval job's quiet hours: a non-trading day, or a trading day outside
     # `active_start`-`active_end` ET (the whole trading day when no active window is given). None
     # keeps one cadence around the clock. Unlike a window this never stops a job, it only spaces it
@@ -2861,6 +2866,7 @@ def derive_jobs(
             trading_days_only=True,
             enabled=mr["income"],
             enabled_reason="" if mr["income"] else "disabled in config (market_report.income)",
+            keep_stdout=True,  # it reports a failure on stdout
         ),
     )
     skate_q_on = mr["screener_greeks"] and skate_on
