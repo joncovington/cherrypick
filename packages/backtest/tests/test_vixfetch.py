@@ -161,3 +161,39 @@ def test_the_fetch_verb_s_bar_stays_open_until_the_vix_pass_is_done(tmp_path, mo
     after = json.loads(target.read_text(encoding="utf-8"))
     assert after["state"] == "done"
     assert [(p["name"], p["done"], p["total"]) for p in after["phases"]] == [("steps", 2, 2)]
+
+
+def _vix_phase(rep):
+    return next(p for p in rep.doc["phases"] if p["name"] == "vix")
+
+
+def test_a_session_counts_once_it_is_done_not_when_it_starts(tmp_path):
+    from cherrypick.core import progress
+
+    s = _store(tmp_path)
+    rep = progress.Reporter("a-vix-run")
+    seen = []
+
+    class Watching(FakeVix):
+        def vix_minutes(self, day, expiration):
+            seen.append(_vix_phase(rep)["done"])
+            return super().vix_minutes(day, expiration)
+
+    vixfetch.fetch_vix(s, Watching(), "SPX", DAY, DAY, log=lambda _m: None, progress=rep)
+    assert seen == [0], "the session is not counted while its request is out"
+    assert _vix_phase(rep)["done"] == _vix_phase(rep)["total"] == 1
+
+
+def test_a_refused_session_is_counted_and_a_run_of_its_own_writes_a_finished_file(tmp_path):
+    import json
+
+    from cherrypick.core import progress
+
+    s = _store(tmp_path)
+    out = vixfetch.fetch_vix(s, FakeVix(fail=True), "SPX", DAY, DAY, log=lambda _m: None)
+    assert list(out["refused"]) == [DAY]
+    [file] = list(progress.progress_dir().glob(f"{vixfetch.JOB}-*.json"))
+    doc = json.loads(file.read_text(encoding="utf-8"))
+    assert doc["state"] == "done"
+    vix = next(p for p in doc["phases"] if p["name"] == "vix")
+    assert (vix["done"], vix["total"]) == (1, 1) and list(vix["by"]) == ["SPX"]
