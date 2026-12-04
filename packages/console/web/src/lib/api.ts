@@ -1122,6 +1122,8 @@ export type {
 import type { ModulePerformanceResult, PerformanceModuleId } from "@console/shared";
 import type {
   ArmsRiskResult,
+  AttributionArmResult,
+  AttributionTradeResult,
   ModuleAnalysisResult,
   PnlCalendarResult,
   PnlExcursion,
@@ -1160,6 +1162,31 @@ export function usePnlExcursion(module: string, position: string, mode: TradingM
   return useQuery<PnlExcursion>({
     queryKey: ["pnl-excursion", module, position, mode],
     queryFn: () => getJson<PnlExcursion>(`/api/calendar/excursion?${q.toString()}`),
+    staleTime: Infinity,
+  });
+}
+
+/** One arm's Greek P&L attribution over the header's era (`GET /api/attribution`). The nightly job
+ *  moves it, so it is read again every few minutes, not every poll. */
+export function useArmAttribution(module: string, arm: string, era: string | null, mode: TradingMode) {
+  const q = new URLSearchParams({ module, arm, mode });
+  if (era !== null) q.set("era", era);
+  return useQuery<AttributionArmResult>({
+    queryKey: ["attribution", module, arm, era, mode],
+    queryFn: () => getJson<AttributionArmResult>(`/api/attribution?${q.toString()}`),
+    staleTime: 120_000,
+    refetchInterval: 300_000,
+    placeholderData: (prev) => prev,
+  });
+}
+
+/** One closed position's attribution with its steps (`GET /api/attribution/trade`), read when its
+ *  card opens and never refetched: a closed trade does not change. */
+export function useTradeAttribution(module: string, position: string, mode: TradingMode) {
+  const q = new URLSearchParams({ module, position, mode });
+  return useQuery<AttributionTradeResult>({
+    queryKey: ["attribution-trade", module, position, mode],
+    queryFn: () => getJson<AttributionTradeResult>(`/api/attribution/trade?${q.toString()}`),
     staleTime: Infinity,
   });
 }

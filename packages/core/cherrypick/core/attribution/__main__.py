@@ -22,7 +22,8 @@ and the reason: that is an answer, not a failure.
 its money laid out to add up (marked P&L split into theta, vega, delta, gamma, vanna + charm and the
 residual; `unmarked`, the part of the ledger's gross off the marked path; gross; fees; settlement, None
 where the ledger records none; net), where its marked path starts and ends and how much of the trade
-that covers, and with `--steps` every step. Money is whole-position dollars, to the cent.
+that covers, when each side left the book (`exits`), and with `--steps` every step. Money is
+whole-position dollars, to the cent.
 
 The ledgers are opened read-only; the store is the only thing written.
 """
@@ -76,12 +77,21 @@ def cmd_read(args) -> dict:
             stored = got is not None
             if got is None:  # not in the store yet, or the steps are wanted (it keeps none)
                 got = meic.priced(conn, args.position_id, record, load, steps=args.steps)
+            exits = store.leg_exits(conn, args.position_id)
     except (ledgers.WindowRefused, sqlite3.Error) as refused:
         return {"ok": False, "error": str(refused)}
     base = {"ok": True, "schema": args.schema, "position_id": args.position_id, "stored": stored}
     if isinstance(got, str):
         return {**base, "attributed": False, "reason": got}
-    return {**base, "attributed": True, **A.clock_note(), **got}
+    return {
+        **base,
+        "attributed": True,
+        **A.clock_note(),
+        **got,
+        "exits": exits,
+        "coverage_floor": store.LOW_COVERAGE,
+        "reasons": A.RESIDUAL_REASONS,
+    }
 
 
 def cmd_price(args) -> dict:

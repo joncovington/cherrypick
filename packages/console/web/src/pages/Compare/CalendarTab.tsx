@@ -10,6 +10,7 @@ import { fmtMoney } from "../../lib/format";
 import { usePnlCalendar, usePnlExcursion, usePnlTrades } from "../../lib/api";
 import { Spark } from "../../components/chart/Spark";
 import { TradeTrace } from "./TradeTrace";
+import { TradeAttribution } from "../../components/attribution/TradeAttribution";
 import { useMode } from "../../lib/useMode";
 import { useFeatures } from "../../lib/useFeatures";
 import { isModuleVisible } from "../../lib/visibility";
@@ -234,6 +235,21 @@ function TradeExcursion({ module, position, mode }: { module: string; position: 
 }
 
 /**
+ * What a closed position opens to, wherever its row is: how far it went for and against, where its
+ * money came from by Greek (MEIC's condors; any other module says it is not read), and how it got in
+ * and what was decided while it was held.
+ */
+export function TradeDrill({ module, position, mode }: { module: string; position: string; mode: TradingMode }) {
+  return (
+    <div className="trade-drill">
+      <TradeExcursion module={module} position={position} mode={mode} />
+      <TradeAttribution module={module} position={position} mode={mode} />
+      <TradeTrace module={module} position={position} mode={mode} />
+    </div>
+  );
+}
+
+/**
  * One arm's trades on one session, in the suite's money layout: gross, then each cost in its own
  * column, then net. Slippage names its model: `in gross` is already conceded in the fill and is shown
  * as a measure; `cost` is charged and is subtracted once. An unrecorded field reads n/r, never $0.00.
@@ -312,8 +328,7 @@ export function TradesTable({
                 {open === i && module !== undefined && t.position_id !== null && (
                   <tr>
                     <td colSpan={9}>
-                      <TradeExcursion module={module} position={t.position_id} mode={mode} />
-                      <TradeTrace module={module} position={t.position_id} mode={mode} />
+                      <TradeDrill module={module} position={t.position_id} mode={mode} />
                     </td>
                   </tr>
                 )}

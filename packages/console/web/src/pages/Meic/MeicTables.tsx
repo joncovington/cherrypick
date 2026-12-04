@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import type { MeicTradeRow, TradingMode } from "@console/shared";
 import { useMeic } from "../../lib/api";
 import { DataCard, PnlCell, fmtMoney, fmtNum, type SortHeader, type SortState } from "../../components/DataTable";
@@ -7,6 +8,7 @@ import { fmtCash, fmtIvr, fmtPrice } from "../../lib/format";
 import { HistoryTable } from "../../components/table/HistoryTable";
 import { useUrlDateRange } from "../../components/table/DateRange";
 import type { ColumnDef } from "../../components/table/columns";
+import { TradeDrill } from "../Compare/CalendarTab";
 
 /**
  * MEIC's two trade tables in the suite's standard layout (docs/conventions/money-layout.md, "Trade histories and
@@ -266,6 +268,20 @@ export function MeicHistoryTable({
   });
   const total = data?.trades.total ?? 0;
   const t = data?.totals;
+  // A row opens to what the trade did and where its money came from; the attribution's over-bound list
+  // links here with `?trade=<id>` already open, scrolled to.
+  const [params] = useSearchParams();
+  const asked = params.get("trade");
+  const [open, setOpen] = useState<string | null>(asked);
+  useEffect(() => {
+    if (asked !== null) setOpen(asked);
+  }, [asked]);
+  const rows = data?.trades.rows ?? [];
+  const arrived = asked !== null && rows.some((r) => r.icOrderId === asked);
+  useEffect(() => {
+    if (arrived) document.getElementById(`meic-trade-${asked}`)?.scrollIntoView({ block: "center" });
+  }, [arrived, asked]);
+  const toggle = (id: string) => setOpen((now) => (now === id ? null : id));
   const where = ranged ? ` from ${from ?? "the start"} to ${to ?? "today"}` : sessionLabel(scope.day);
   return (
     <HistoryTable
@@ -275,8 +291,29 @@ export function MeicHistoryTable({
       sort={page}
       onSort={toggleSort}
       serverSorts={MEIC_TRADE_SORTS}
-      rows={data?.trades.rows ?? []}
+      rows={rows}
       rowKey={(r) => `${r.mode}-${r.id}`}
+      rowProps={(r) => {
+        const id = r.icOrderId;
+        if (id === null || id === undefined) return {};
+        const key = (e: KeyboardEvent<HTMLTableRowElement>) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            toggle(id);
+          }
+        };
+        return {
+          id: `meic-trade-${id}`,
+          className: `row-open ${open === id ? "row-open-on" : ""}`,
+          tabIndex: 0,
+          "aria-expanded": open === id,
+          onClick: () => toggle(id),
+          onKeyDown: key,
+          title: "open this trade: how far it went, where its money came from, how it got in",
+        };
+      }}
+      expanded={(r) => (r.icOrderId != null && open === r.icOrderId ? <TradeDrill module="meic" position={r.icOrderId} mode={mode} /> : null)}
+      detailClassName="trade-detail"
       loading={isLoading}
       isError={isError}
       busy={isPlaceholderData}
