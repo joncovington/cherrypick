@@ -11,21 +11,34 @@ derived from licensed data and stay under the backtest results directory, never 
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import random
 import sys
 from datetime import date, timedelta
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cherrypick.core import bs
+from cherrypick.core import progress as core_progress
+from cherrypick.core import stats as core_stats
 
-import slv_collar_item115 as s115  # noqa: E402
-from cherrypick.core import bs  # noqa: E402
-from cherrypick.core import progress as core_progress  # noqa: E402
-from cherrypick.core import stats as core_stats  # noqa: E402
+from cherrypick.backtest.study import rule as kit_rule
+from cherrypick.backtest.study.inputs import Inputs
 
-from cherrypick.backtest.study import rule as kit_rule  # noqa: E402
-from cherrypick.backtest.study.inputs import Inputs  # noqa: E402
+_HERE = Path(__file__).resolve().parent
+
+
+def _load(name: str):
+    """A sibling script by name. A name loaded this way is one `orchestrator/studyversion.py` follows,
+    so a fix to item 115's replay marks this study's result stale too (a plain import is not seen)."""
+    spec = importlib.util.spec_from_file_location(name, _HERE / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules.setdefault(name, module)
+    spec.loader.exec_module(module)
+    return module
+
+
+s115 = _load("slv_collar_item115")
 
 ITEM = 116
 SEED = ITEM
@@ -92,6 +105,8 @@ def cycle(
 ) -> tuple[dict | None, str | None]:
     """Item 115's cycle with its skew and group, or (None, why). A cycle whose skew cannot be read at
     the judged rate is dropped as `no_skew`."""
+    # Item 115's cycle is left as merged (a change would move its replay stamp), so the entry chain
+    # is caught as it reads it and the two strikes are picked again, by the same functions.
     seen: dict[date, object] = {}
 
     def read(session: date):
