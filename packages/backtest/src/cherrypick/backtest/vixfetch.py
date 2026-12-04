@@ -77,20 +77,16 @@ def fetch_vix(
     `progress`, a caller's `core.progress.Reporter`, gets a `vix` phase counting the sessions asked
     for, refused and empty ones included, each once it is done; the caller finishes it. Without one
     the fetch writes and finishes a progress file of its own."""
-    if progress is not None:
-        return _fetch_vix(settings, client, symbol, start, end, cadence, refetch, log, progress)
-    with core_progress.Reporter(JOB) as rep:
-        report = _fetch_vix(settings, client, symbol, start, end, cadence, refetch, log, rep)
-        rep.finish("failed" if report.get("aborted") else "done")
-    return report
-
-
-def _fetch_vix(settings, client, symbol, start, end, cadence, refetch, log, progress) -> dict:
-    """`fetch_vix` on a Reporter that is always there."""
+    if progress is None:
+        with core_progress.Reporter(JOB) as rep:
+            report = fetch_vix(
+                settings, client, symbol, start, end, cadence=cadence, refetch=refetch, log=log, progress=rep
+            )
+            rep.finish("failed" if report.get("aborted") else "done")
+        return report
     conn = store.connect(settings, symbol, cadence)
     try:
         days = [d for d in _sessions(conn, symbol, start, end) if refetch or not _has_vix(conn, d)]
-        progress.split("vix", [symbol] * len(days), unit="sessions")
         written, empty, refused = {}, [], {}
         try:
             expirations = sorted(client.expirations(SYMBOL)) if days else []
@@ -103,34 +99,35 @@ def _fetch_vix(settings, client, symbol, start, end, cadence, refetch, log, prog
                 "refused": dict.fromkeys(days, reason),
                 "aborted": reason,
             }
-        for day in days:
-            try:
-                # The nearest expiry is sometimes a thin weekly the vendor holds nothing for (2022-12-01,
-                # 2022-12-28, 2022-12-30, 2026-05-20); every expiry reports the same spot index, so the
-                # next one is as good. Up to EXPIRIES_TRIED, nearest first.
-                later = [e for e in expirations if e > day][:EXPIRIES_TRIED]
-                if not later:
-                    refused[day] = "no_vix_expiry_after_session"
+        # Each session counts once it is done (`track` advances after the body, `continue` included).
+        for day in core_progress.track(
+            days, job=JOB, phase="vix", unit="sessions", key=lambda _d: symbol, current=lambda d: d,
+            reporter=progress,
+        ):  # fmt: skip
+            # The nearest expiry is sometimes a thin weekly the vendor holds nothing for (2022-12-01,
+            # 2022-12-28, 2022-12-30, 2026-05-20); every expiry reports the same spot index, so the
+            # next one is as good. Up to EXPIRIES_TRIED, nearest first.
+            later = [e for e in expirations if e > day][:EXPIRIES_TRIED]
+            if not later:
+                refused[day] = "no_vix_expiry_after_session"
+                continue
+            minutes, last_error = [], None
+            for expiry in later:
+                try:
+                    minutes = client.vix_minutes(day, expiry)
+                except Exception as exc:  # noqa: BLE001 -- one session's refusal, never the run's
+                    last_error = f"{type(exc).__name__}: {exc}"[:200]
                     continue
-                minutes, last_error = [], None
-                for expiry in later:
-                    try:
-                        minutes = client.vix_minutes(day, expiry)
-                    except Exception as exc:  # noqa: BLE001 -- one session's refusal, never the run's
-                        last_error = f"{type(exc).__name__}: {exc}"[:200]
-                        continue
-                    if minutes:
-                        break
-                if not minutes and last_error is not None:
-                    refused[day] = last_error
-                    continue
-                if not minutes:
-                    empty.append(day)  # never an empty series: the replay falls back to the declared open
-                    continue
-                written[day] = write_series(conn, day, minutes)
-                log(f"{day} vix {written[day]} minutes")
-            finally:
-                progress.advance("vix", current=day, key=symbol)
+                if minutes:
+                    break
+            if not minutes and last_error is not None:
+                refused[day] = last_error
+                continue
+            if not minutes:
+                empty.append(day)  # never an empty series: the replay falls back to the declared open
+                continue
+            written[day] = write_series(conn, day, minutes)
+            log(f"{day} vix {written[day]} minutes")
         return {"sessions": len(days), "written": written, "empty": empty, "refused": refused}
     finally:
         conn.close()

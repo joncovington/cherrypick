@@ -184,7 +184,7 @@ def test_a_session_counts_once_it_is_done_not_when_it_starts(tmp_path):
     assert _vix_phase(rep)["done"] == _vix_phase(rep)["total"] == 1
 
 
-def test_a_refused_session_is_counted_and_a_run_of_its_own_writes_a_finished_file(tmp_path):
+def test_a_refused_session_is_counted_and_a_run_without_a_reporter_finishes_its_own_file(tmp_path):
     import json
 
     from cherrypick.core import progress
