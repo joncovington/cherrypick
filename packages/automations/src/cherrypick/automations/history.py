@@ -242,7 +242,10 @@ class DailyChainHistory:
         return [r for d, r in self.bars.items() if d < session]
 
 
-SESSIONS_SQL = "SELECT DISTINCT session FROM intraday_chain_quotes WHERE symbol = ?"
+#: The next session after one: an index seek on the table's key (symbol, session, ...). A `SELECT
+#: DISTINCT session` walks every row of the symbol instead, which over the full set's stores of tens
+#: of GiB runs for many minutes; this is one seek per session (under a second a store).
+NEXT_SESSION_SQL = "SELECT MIN(session) FROM intraday_chain_quotes WHERE symbol = ? AND session > ?"
 EXPIRIES_SQL = "SELECT DISTINCT expiration FROM intraday_chain_quotes WHERE symbol = ? AND session = ?"
 
 
@@ -269,6 +272,8 @@ class IntradayChainHistory:
 
     `chains` lists the intraday stores as (path, bar minutes), finest first: an expiry held by two is
     read from the first. `root` is the option root the stores hold the symbol under (SPXW for SPX).
+    `on_store`, if given, is called with each store's path once its sessions are read (the same-day
+    store first), so a caller can count a read that takes minutes.
     """
 
     close_only = False
@@ -281,6 +286,7 @@ class IntradayChainHistory:
         same_day: str | Path | None = None,
         root: str | None = None,
         daily: list[dict] | None = None,
+        on_store=None,
     ):
         self.symbol = symbol.upper()
         self.root = (root or symbol).upper()
@@ -289,14 +295,35 @@ class IntradayChainHistory:
         self.daily = sorted(daily or [], key=lambda r: r["session"])
         self.closes = {r["session"]: float(r["close"]) for r in self.daily if r.get("close") is not None}
         held: set[str] = set(self.zero.sessions) if self.zero else set()
+        if self.zero and on_store:
+            on_store(Path(same_day))
         for path, _ in self.stores:
-            held |= set(self._query(path, SESSIONS_SQL, (self.root,)))
+            held |= set(self._sessions(path, self.root))
+            if on_store:
+                on_store(path)
         self.sessions = sorted(held)
         self._session: str | None = None
         self._expiries: dict[str, tuple[Path, int]] = {}
         self._bars: dict[str, dict[int, list[dict]]] = {}
         self._spot: dict[int, float] = {}
         self._trails: dict[str, list[tuple[int, float]]] = {}
+
+    @staticmethod
+    def _sessions(path: Path, root: str) -> list[str]:
+        """Every session the store holds quotes for under `root`, by one key seek each."""
+        if not path.exists():
+            return []
+        conn = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+        found: list[str] = []
+        try:
+            nxt = ""
+            while (nxt := conn.execute(NEXT_SESSION_SQL, (root, nxt)).fetchone()[0]) is not None:
+                found.append(nxt)
+        except sqlite3.Error:
+            return []
+        finally:
+            conn.close()
+        return found
 
     @staticmethod
     def _query(path: Path, sql: str, args: tuple) -> list:

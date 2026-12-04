@@ -5,7 +5,7 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import type { ConsoleConfig } from "../src/config.js";
 import { closePooledDbs } from "../src/readers/db.js";
-import { drawdown, readAutomations, readAutomationsHistory, readAutomationsPerformance } from "../src/readers/automations.js";
+import { drawdown, lineOf, readAutomations, readAutomationsHistory, readAutomationsPerformance } from "../src/readers/automations.js";
 import { readDecisions } from "../src/readers/decisions.js";
 import { readAutomationsSummary } from "../src/readers/summary/automations.js";
 import { SUMMARY_READERS } from "../src/readers/summary/index.js";
@@ -212,6 +212,23 @@ describe("automations' net and drawdown", () => {
     const a = readAutomationsPerformance(config).arms["alpha"]!;
     expect([a.net, a.netStress, a.netMid]).toEqual([76, 86.5, 106.6]);
     expect(a.gross - a.fees - a.settlement - a.slippage).toBeCloseTo(a.net, 2);
+  });
+
+  it("reads a ledger from before the floor_settled column as all measured", () => {
+    const c = readAutomationsPerformance(config).combined;
+    expect(c.floorSettled).toBe(0);
+    expect(c.netPriced).toBe(c.net);
+  });
+
+  it("sets floor-settled trades beside the whole net, each counted once, and leaves the whole net as it was", () => {
+    const row = (net: number, floorSettled: boolean) => ({
+      arm: "a", entrySession: "2026-11-01", exitSession: "2026-11-02", net, gross: net, fees: 0, settlement: 0, slippage: 0, netStress: net, netMid: net, floorSettled,
+    });
+    const l = lineOf([row(100, false), row(-400, true), row(-20, false)]);
+    expect([l.net, l.floorSettled, l.netPriced]).toEqual([-320, 1, 80]);
+    expect(l.net).toBeCloseTo(l.netPriced! + -400, 2);
+    expect(lineOf([row(-400, true)]).netPriced).toBeNull();
+    expect(lineOf([]).netPriced).toBeNull();
   });
 
   it("derives its arms from the ledger, including one the module does not ship, and an arm with no trade yet", () => {

@@ -17,6 +17,7 @@ import {
 } from "../../lib/api";
 import { fmtMoney } from "../../lib/format";
 import { blockWords } from "../Builder/specWords";
+import { floorFoot } from "./automationsModels";
 import { TradeShape } from "../Builder/TradeShape";
 import { ClosedStructures, OpenTable } from "./AutomationsPages";
 import { WorkingSection } from "./AutomationWorking";
@@ -229,7 +230,7 @@ export function AutomationRecordPage({ name }: { name: string }) {
       </Section>
       <WorkingSection name={name} />
       <Section id="automation-record" concept="hist" tag="what it did" question="What has it done on paper?">
-        <FliesTile title="net P&L" value={line === undefined ? (perf.data === undefined ? null : "—") : fmtMoney(line.net)} tone={line === undefined ? "dim" : line.net > 0 ? "pos" : line.net < 0 ? "neg" : "dim"} foot="net at the suite's slippage model, closed structures" />
+        <FliesTile title="net P&L" value={line === undefined ? (perf.data === undefined ? null : "—") : fmtMoney(line.net)} tone={line === undefined ? "dim" : line.net > 0 ? "pos" : line.net < 0 ? "neg" : "dim"} foot={floorFoot(line, "net at the suite's slippage model, closed structures")} />
         <FliesTile title="drawdown" value={line === undefined || line.trades === 0 ? "—" : fmtMoney(-line.drawdown)} tone={line !== undefined && line.drawdown > 0 ? "neg" : "dim"} foot="largest peak-to-trough fall of the running net" />
         <FliesTile title="closed trades" value={String(line?.trades ?? 0)} tone="dim" foot={line === undefined || line.trades === 0 ? "none closed yet" : `${String(line.wins)} with a net above zero`} />
         <FliesTile title="open now" value={String(open)} tone="dim" foot="held to the posted close or to its exit" />

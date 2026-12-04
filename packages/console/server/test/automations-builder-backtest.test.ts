@@ -78,6 +78,23 @@ describe("the Builder's backtest button", () => {
     expect(seen).toEqual([]);
   });
 
+  it("sends one contract and go on only when true, and refuses either shaped otherwise (#1703, #1704)", async () => {
+    fakeBridge({ automation_backtest: { ok: true, run: "builder-mine-2611161730", task: 403, window: ["2025-11-14", "2026-11-13"], one_contract: true, go_on: true } });
+    const res = await post("/api/automations/builder/backtest", { name: "mine", one_contract: true, go_on: true });
+    expect(res.statusCode).toBe(200);
+    expect(seen).toEqual([{ op: "automation_backtest", name: "mine", one_contract: true, go_on: true }]);
+    expect(res.json()).toMatchObject({ one_contract: true, go_on: true });
+    seen = [];
+    await post("/api/automations/builder/backtest", { name: "mine", one_contract: false, go_on: false });
+    expect(seen).toEqual([{ op: "automation_backtest", name: "mine" }]);
+    seen = [];
+    for (const bad of ["true", 1, null]) {
+      expect((await post("/api/automations/builder/backtest", { name: "mine", go_on: bad })).statusCode).toBe(400);
+      expect((await post("/api/automations/builder/backtest", { name: "mine", one_contract: bad })).statusCode).toBe(400);
+    }
+    expect(seen).toEqual([]);
+  });
+
   it("passes the orchestrator's refusal through", async () => {
     fakeBridge({ automation_backtest: { ok: false, code: "invalid", error: "our data does not cover a backtest of it (chain)" } });
     const res = await post("/api/automations/builder/backtest", { name: "mine" });

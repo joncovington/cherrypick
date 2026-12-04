@@ -2,6 +2,7 @@ import { useState } from "react";
 import type {
   BuilderRunCard,
   BuilderRunChange,
+  BuilderRunCloses,
   BuilderRunResult,
   BuilderRunRobustness,
   BuilderRuns,
@@ -110,12 +111,17 @@ export function ExploreRunsList({
   reference = null,
   onPin,
   pinning = false,
+  onRunAnyway,
+  busy = false,
 }: {
   data: BuilderRuns;
   onOpen: (run: string) => void;
   reference?: string | null;
   onPin?: (run: string | null) => void;
   pinning?: boolean;
+  /** Queue the run again past the pre-flight; offered on a run the pre-flight stopped. */
+  onRunAnyway?: () => void;
+  busy?: boolean;
 }) {
   const live = data.tasks.filter((t) => t.status === "queued" || t.status === "running");
   const failed = data.tasks.filter((t) => t.status === "failed");
@@ -136,6 +142,15 @@ export function ExploreRunsList({
       {failed.slice(0, 3).map((t) => (
         <p key={t.id ?? t.run} className="error">
           {runLabel(t.run)} failed{t.note ? `: ${t.note}` : ""}
+          {onRunAnyway && stoppedByPreflight(t.note) && (
+            <>
+              {" "}
+              <button type="button" className="link-button" disabled={busy} onClick={onRunAnyway}>
+                Run anyway
+              </button>{" "}
+              <span className="muted">over the window and sizing chosen above</span>
+            </>
+          )}
         </p>
       ))}
       {data.runs.length > 0 && (
@@ -159,7 +174,13 @@ export function ExploreRunsList({
                       <button type="button" className="link-button" onClick={() => onOpen(r.run)}>
                         {runLabel(r.run)}
                       </button>
-                      {onPin && (
+                      {r.sizing === "one_contract" && <span className="chip">one contract</span>}
+                      {r.entry_warning && (
+                        <span className="chip chip-warn" title={r.entry_warning}>
+                          few entries
+                        </span>
+                      )}
+                      {onPin && r.sizing !== "one_contract" && (
                         <span className="builder-run-ref">
                           {r.run === reference ? (
                             <>
@@ -200,6 +221,78 @@ export function ExploreRunsList({
       {data.withheld > 0 && <p className="muted">{data.withheld} licensed result(s) not shown.</p>}
       {data.results_unavailable && <p className="error">The results could not be read.</p>}
     </div>
+  );
+}
+
+/** Whether a failed run's note is the pre-flight's refusal (the driver's error, after the queue's exit code). */
+export function stoppedByPreflight(note: string | null): boolean {
+  return note !== null && /(^|: )pre-flight:/.test(note);
+}
+
+/** "12 of 40 (30%)". */
+export function entriesLine(e: { entered: number; available: number; share: number | null }): string {
+  return `${e.entered} of ${e.available}${e.share === null ? "" : ` (${Math.round(e.share * 100)}%)`}`;
+}
+
+/** An exit rule as it reads: its key's words and its value. */
+export function ruleLine(key: string, v: unknown): string {
+  return `${key.replaceAll("_", " ")}: ${typeof v === "object" && v !== null ? JSON.stringify(v) : String(v)}`;
+}
+
+/** How one kind's closes were read, the modeled ones named. */
+export function closesHow(c: BuilderRunCloses): string {
+  const bits = [
+    c.quoted ? `${c.quoted} from quotes` : null,
+    c.settled ? `${c.settled} at the print` : null,
+    c.estimated ? `${c.estimated} estimated` : null,
+    c.floor_settled ? `${c.floor_settled} at a floor` : null,
+  ];
+  return bits.filter(Boolean).join(" · ");
+}
+
+/** The fills and closes the run's money rests on (#1705): what to compare first with an outside backtest. */
+export function FillModelView({ card }: { card: BuilderRunCard }) {
+  const m = card.fill_model;
+  if (!m) return null;
+  const rules = Object.entries(card.exit_rules ?? {}).filter(([k]) => !k.startsWith("_"));
+  return (
+    <section className="builder-run-section builder-fill-model">
+      <div className="builder-run-section-head">
+        <h4>Fills and closes</h4>
+        <span className="muted">what to compare first with another backtest</span>
+      </div>
+      <div className="builder-tiles">
+        <Tile label="P&L filled at mid" value={fmtMoney(m.net.mid)} foot="no slippage" />
+        <Tile label="P&L" value={fmtMoney(m.net.verdict)} foot="the suite's slippage model" />
+        <Tile label="P&L at stress slippage" value={fmtMoney(m.net.stress)} foot="wider fills" />
+      </div>
+      <div className="table-scroll">
+        <table className="builder-run-table builder-closes-table">
+          <thead>
+            <tr>
+              <th scope="col">Exit</th>
+              <th scope="col">Trades</th>
+              <th scope="col">P&amp;L</th>
+              <th scope="col">How the close was read</th>
+            </tr>
+          </thead>
+          <tbody>
+            {m.closes.map((c) => (
+              <tr key={c.kind}>
+                <td>{c.kind.replaceAll("_", " ")}</td>
+                <td>{c.trades}</td>
+                <td>{fmtMoney(c.net)}</td>
+                <td>{closesHow(c)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted">
+        Exit rules it ran with: {rules.length === 0 ? "none set (held to expiry)" : rules.map(([k, v]) => ruleLine(k, v)).join(" · ")}.
+        Estimated closes read a near leg at its intrinsic value; a floor is a far leg valued at its intrinsic when held to the near expiry.
+      </p>
+    </section>
   );
 }
 
@@ -341,8 +434,17 @@ export function RunCardView({ card }: { card: BuilderRunCard }) {
           {card.automation} · {runLabel(card.run)}
         </h3>
         <span className="chip chip-warn">explore · descriptive, not a verdict</span>
+        {card.sizing === "one_contract" && (
+          <span className="chip" title={card.saved_size ? `saved size: ${JSON.stringify(card.saved_size)}` : undefined}>
+            one contract · the group&apos;s caps set aside
+          </span>
+        )}
         {card.licensed && <span className="chip">licensed · shown while results may be</span>}
       </div>
+      {card.entries?.warning && <p className="builder-run-warning">Few entries: {card.entries.warning}.</p>}
+      {card.preflight?.went_on && (
+        <p className="builder-run-warning">Replayed past the pre-flight, which found the store cannot price most entries: {card.preflight.refused.join("; ")}.</p>
+      )}
       <p className="muted">
         {card.run} · source <span className="num">{card.source}</span>
         {card.sessions ? `, ${card.sessions[0]} → ${card.sessions[1]}` : ""} · {card.session_count ?? 0} sessions,{" "}
@@ -352,7 +454,21 @@ export function RunCardView({ card }: { card: BuilderRunCard }) {
       <div className="builder-tiles">
         <Tile label="P&L" value={fmtMoney(t.net)} foot="net of fees, settlement, slippage" />
         {t.net_mid !== undefined && <Tile label="Net at mid" value={fmtMoney(t.net_mid)} foot="filled at mid: P&L before slippage" />}
+        {t.floor_settled !== undefined && t.floor_settled > 0 && (
+          <Tile
+            label="Settled at a floor"
+            value={String(t.floor_settled)}
+            foot={`held to expiry with a far leg at its intrinsic value; P&L without them ${fmtMoney(t.net_priced ?? null)}`}
+          />
+        )}
         <Tile label="Trades" value={String(t.trades)} foot={t.sessions !== null ? `of ${t.sessions} sessions` : undefined} />
+        {card.entries && (
+          <Tile
+            label="Entered"
+            value={entriesLine(card.entries)}
+            foot={`sessions open to it; ${card.entries.passed_over} passed over by its own rules`}
+          />
+        )}
         <Tile label="Per trade" value={fmtMoney(t.per_trade)} foot="net" />
         <Tile label="Win rate" value={t.win_rate === null ? "—" : `${Math.round(t.win_rate * 100)}%`} />
         <Tile label="Max drawdown" value={fmtMoney(t.max_dd)} foot="closed trades" />
@@ -429,6 +545,16 @@ export function RunCardView({ card }: { card: BuilderRunCard }) {
             </table>
           </div>
           <p className="muted">Gross − fees − settlement − slippage = P&amp;L on every row; the years add to All.</p>
+          {card.years.some((y) => y.floor_settled) && (
+            <p className="muted">
+              Settled at a floor (held to expiry with a far leg at its intrinsic value), and the P&amp;L without them:{" "}
+              {card.years
+                .filter((y) => y.floor_settled)
+                .map((y) => `${y.period} ${String(y.floor_settled)}, ${fmtMoney(y.net_priced ?? null)}`)
+                .join("; ")}
+              .
+            </p>
+          )}
         </section>
 
         <section className="builder-run-section">
@@ -453,6 +579,8 @@ export function RunCardView({ card }: { card: BuilderRunCard }) {
           )}
         </section>
       </div>
+
+      <FillModelView card={card} />
 
       {card.robustness && <RobustnessView r={card.robustness} />}
 
@@ -511,7 +639,10 @@ export function RunCardView({ card }: { card: BuilderRunCard }) {
                     <td>
                       {x.exit_session} {clock(x.exit_minute)}
                     </td>
-                    <td>{x.exit_kind ?? "—"}</td>
+                    <td>
+                      {x.exit_kind ?? "—"}
+                      {x.floor_settled ? <span className="chip chip-warn"> floor</span> : null}
+                    </td>
                     <td className="builder-legs">{legChain(x)}</td>
                     <td>{fmtMoney(x.gross)}</td>
                     <td>{fmtMoney(x.fees)}</td>

@@ -127,6 +127,9 @@ CATCHUP_MINUTES = {
     "symbol-events": 12 * 60,
     # Prices whatever the store lacks, so a late run is the same run; the next night covers a missed one.
     "excursions-meic": 12 * 60,
+    # Prices what the store lacks, in time-budgeted chunks: a late run is the same run, and the next
+    # night takes up what a chunk left.
+    "attribution-meic": 12 * 60,
     # A replay of a recorded day reads files only; the same day replays the same way later.
     "automations-replay": 12 * 60,
     "technicals-liquidity": 120,
@@ -1263,6 +1266,45 @@ def _excursions_meic_job(cfg: dict[str, Any], pythonw: str) -> JobSpec | None:
     )
 
 
+#: The seconds one `attribution-meic` run may spend pricing: a first backfill of tens of thousands of
+#: condors (about 0.15 to 0.3 s each) then takes several nights instead of one long run, and a later night
+#: prices only the condors closed since.
+ATTRIBUTION_BUDGET_SECONDS = 900
+
+
+def _attribution_meic_job(cfg: dict[str, Any], pythonw: str) -> JobSpec | None:
+    """MEIC's Greek P&L attribution, priced each night into core's attribution store
+    (`cherrypick.core.attribution price`), which the console reads: a time budget per run, resumed
+    the next night. Its live ledger first (small), then its paper ledger. Read-only on both; the
+    store is core's own, under the cherrypick home. None (no job) where MEIC is not enabled."""
+    mcfg = cfgmod.enabled_modules(cfg).get("meic")
+    if mcfg is None:
+        return None
+    ledgers = [cfgmod.live_db_path(mcfg, "meic"), cfgmod.paper_db_path(mcfg, "meic")]
+    dbs = tuple(arg for p in ledgers if p is not None for arg in ("--db", str(p)))
+    return JobSpec(
+        id="attribution-meic",
+        argv=(
+            pythonw,
+            "-m",
+            "cherrypick.core.attribution",
+            "price",
+            "--schema",
+            "meic_ic",
+            "--budget-seconds",
+            str(ATTRIBUTION_BUDGET_SECONDS),
+            *dbs,
+        ),
+        kind=KIND_DAILY,
+        # After the excursions job (18:30), which reads the same quote history, and MEIC's sessions.
+        at_et="18:45",
+        catchup_minutes=CATCHUP_MINUTES["attribution-meic"],
+        trading_days_only=True,
+        enabled=True,
+        enabled_reason="",
+    )
+
+
 def derive_jobs(
     cfg: dict[str, Any],
     *,
@@ -2034,6 +2076,7 @@ def derive_jobs(
         ),
     )
     add("excursions-meic", lambda: _excursions_meic_job(cfg, pythonw))
+    add("attribution-meic", lambda: _attribution_meic_job(cfg, pythonw))
     yahoo_adj_on = tc["enabled"] and tc["adjust_check"]
     add(
         "technicals-yahoo-adjusted",

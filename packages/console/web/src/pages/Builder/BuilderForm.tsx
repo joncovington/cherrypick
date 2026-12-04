@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import type { BuilderBlock, BuilderChoiceWords, BuilderFieldType, BuilderPayoff, BuilderSchema, BuilderWords } from "@console/shared";
+import type { BuilderBlock, BuilderFieldType, BuilderPayoff, BuilderSchema, BuilderWords } from "@console/shared";
 import { builderEntry, builderStrategy } from "../../lib/api";
 import { FarExpiry, LegFields, eventName, withFilterGates, withKey, withStrategy, type Spec } from "./BuilderFields";
 import { ExitsSection, FiltersSection } from "./FiltersExits";
@@ -12,6 +12,7 @@ import { Tip, TipText, holdsCloseSnapshot, useTips } from "./builderTips";
 import { isLegId, legPlain, writtenLeg } from "./legWords";
 import { CardHelpButton } from "../../components/CardHelp";
 import { SECTION_HELP } from "./BuilderHelp";
+import { allocationHint, compoundNote } from "./sizeNotes";
 
 export { parseValue, showValue, withKey } from "./BuilderFields";
 export type { Spec } from "./BuilderFields";
@@ -706,7 +707,11 @@ function EntrySection({
 }
 
 // --------------------------------------------------------------------------- 5 size and limits
-function SizeSection({ schema, W, spec, onChange, tips }: { schema: BuilderSchema; W: BuilderWords; spec: Spec; onChange: (s: Spec) => void; tips: ReturnType<typeof useTips> }) {
+/** The select's text for a size's `compound` and back. Compounding is the automation's own switch: a size that does not state it is a fixed allocation, so it reads as off. */
+export const compoundText = (v: unknown): string => String(v === true);
+export const compoundValue = (t: string): boolean => t === "true";
+
+function SizeSection({ schema, W, spec, onChange, tips, payoff, closedTrades }: { schema: BuilderSchema; W: BuilderWords; spec: Spec; onChange: (s: Spec) => void; tips: ReturnType<typeof useTips>; payoff: Payoff; closedTrades?: number | null }) {
   const size = obj(spec["size"]);
   const limits = obj(spec["limits"]);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -715,8 +720,12 @@ function SizeSection({ schema, W, spec, onChange, tips }: { schema: BuilderSchem
   const st = schema.types?.size;
   const setSize = (next: Obj) => onChange(withKey(spec, "size", next));
   const setLimit = (k: string, v: unknown) => onChange(withKey(spec, "limits", withKey(limits, k, v)));
+  const hint = kind === "allocation_pct" ? allocationHint(size, payoff.stale ? null : payoff.data?.max_loss) : null;
+  const compound = compoundNote(size, closedTrades);
   const prog = size["progression"] === undefined ? null : obj(size["progression"]);
-  const items: MoreItem[] = Object.entries(sw?.more ?? {}).map(([k, phrase]) => ({ key: k, phrase, t: st?.[k], w: sw, value: size[k], set: (v) => setSize(withKey(size, k, v)) }));
+  // Compounding changes what the size means, so it sits on the Size line, not inside "More options".
+  const hasCompound = sw?.more?.["compound"] !== undefined;
+  const items: MoreItem[] = Object.entries(sw?.more ?? {}).filter(([k]) => k !== "compound").map(([k, phrase]) => ({ key: k, phrase, t: st?.[k], w: sw, value: size[k], set: (v) => setSize(withKey(size, k, v)) }));
   for (const k of ["every_days", "one_per_expiry"].filter((x) => schema.limits.includes(x))) {
     const lw = W.limits[k];
     if (lw) items.push({ key: k, phrase: lw.sentence, t: schema.types?.limits[k], w: lw, value: limits[k], set: (v) => setLimit(k, v) });
@@ -754,6 +763,25 @@ function SizeSection({ schema, W, spec, onChange, tips }: { schema: BuilderSchem
         <Tip id="size" open={tips.open} onToggle={tips.toggle} label="How big should it be?" />
       </Row>
       <TipText id="size" open={tips.open} />
+      {hint && <p className="muted b-note">{hint}</p>}
+      {hasCompound && (
+        <Row lead="Compound">
+          <select
+            id="s-compound"
+            className="ctl"
+            aria-label="compound"
+            value={compoundText(size["compound"])}
+            onChange={(e) => setSize(withKey(size, "compound", compoundValue(e.currentTarget.value)))}
+          >
+            {(["true", "false"] as const).map((v) => (
+              <option key={v} value={v}>
+                {sw?.values?.["compound"]?.[v] ?? v}
+              </option>
+            ))}
+          </select>
+        </Row>
+      )}
+      {compound && <p className="muted b-note">{compound}</p>}
       <Row lead="Limits">
         {limitLine("max_open")}
         <span className="word">·</span>
@@ -803,6 +831,7 @@ export function BuilderForm({
   preset,
   setPreset,
   payoff,
+  closedTrades,
 }: {
   schema: BuilderSchema;
   spec: Spec;
@@ -817,6 +846,8 @@ export function BuilderForm({
   preset: Preset | null;
   setPreset: (p: Preset | null) => void;
   payoff: Payoff;
+  /** Closed paper trades under this name, for the note on turning compounding on. */
+  closedTrades?: number | null;
 }) {
   const tips = useTips();
   const W = schema.words;
@@ -853,7 +884,7 @@ export function BuilderForm({
         <ExitsSection schema={schema} W={W} spec={spec} onChange={onChange} kind={(payoff.data ?? payoff.last)?.entry_kind} />
       </Sec>
       <Sec {...sec(4)} line={[...said.size, ...(said.limits.length ? [{ t: " · " }, ...joined(said.limits, " · ")] : [])]}>
-        <SizeSection schema={schema} W={W} spec={spec} onChange={onChange} tips={tips} />
+        <SizeSection schema={schema} W={W} spec={spec} onChange={onChange} tips={tips} payoff={payoff} closedTrades={closedTrades} />
         <p className="muted">Fills are paper's (mid with the suite's slippage model) and fees are core's: neither is set here. P&amp;L is net.</p>
       </Sec>
     </section>

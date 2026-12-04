@@ -11092,6 +11092,224 @@ less on the call side.
 }
 ```
 
+### 115. Does a defined-risk collar on SLV shares improve a long position after costs, against shares alone, a put alone and a covered call?
+
+*Source: the user, 2026-12-03, pricing an SLV collar fresh and asking whether it can be backtested on
+data we already hold. Item 55 tested an index collar on SPY shares and confirmed none of its five
+tests; this is the same question on a different underlying, where silver's call skew may change what a
+call pays for. Declared here before any replay reads it.*
+
+**What was seen first, said out loud.** One live quote on 2026-12-03 priced a collar at a small net
+credit, its call further from the money than its put. No history has been read for this question. The
+store's SLV coverage was looked at only for presence (expiries listed and strikes a chain), never a
+price, and the plan step counts the cycles.
+
+- **Question:** for 100 SLV shares, does a collar do better than holding the shares, than the shares
+  with the put alone, and than the shares with the call alone, once return is set against tail risk and
+  costs are paid?
+- **Where the edge would live:** **a skew-funded floor**. SLV's calls priced richer than its equidistant
+  puts on the day it was raised, so the call may pay for the put and more. **What would falsify it:** the
+  collar's return-per-tail-risk ratio at or below shares alone, or below the put alone's (the cap is not
+  worth the funding), or below the covered call's (the floor is not worth the cost), or a worse tail than
+  the comparison arm's, in either window.
+- **Look-alikes, said out loud:** item 55 (the index collar, failed on every test); the manage package's
+  collar, labeled "no tested edge" for that reason; the flies hedge overlay and the curve and contango
+  studies, where a hedge's cost ate its edge.
+- **Cycles:** one per Friday weekly expiry (the Thursday where the Friday is a holiday). Each is entered
+  at the stored session whose days to expiry are nearest 45 and within 40 to 50 (the further out on a
+  tie), at that session's end-of-day quotes, and closed at the first session three or fewer days from
+  expiry. An expiry with no such session, or where a leg has no two-sided quote at entry, is dropped from
+  every arm and counted by reason.
+- **The book:** 100 SLV shares at the entry session's raw close, a delta-one stand-in for a long
+  position; no dividend is modeled because SLV pays none.
+- **Arms**, on the same cycles:
+  - **N:** shares alone (the control);
+  - **P:** shares and a long put at the listed strike nearest at or below 0.92 of the entry close;
+  - **C:** shares and a short call at the listed strike nearest at or above 1.09 of the entry close;
+  - **K:** shares, that put and that call. The strikes are chosen by percent of the entry close, never
+    by the credit they bring, so the arm's net is whatever the chain gives.
+- **Marks and fills:** the store's end-of-day quote mids. Each option leg at mid with the suite's
+  slippage (`fees.slippage_dollars`) and per-leg fees each way; shares at the raw close, no slippage on
+  the share leg beyond the suite's stock fee. A leg without a two-sided quote at the close is priced
+  adversely (a short at intrinsic plus its entry spread, a long at intrinsic less it, never below
+  zero), and the count is reported. Stress: 1.5x fees and a quarter of the spread.
+- **Measured:** each cycle's net in basis points of 100 x the entry close (the share move plus the
+  options' net of costs), each arm's mean, win share, worst cycle and worst-20% mean, and beside them
+  what the options gave up on average and in the cycles where the shares lost. The score is the
+  **ratio**: the mean over the absolute mean of the worst 20% of cycles, the denominator never under
+  one basis point.
+- **Windows:** the backtest config's own, declared once and never tuned: design 2022-05-16 to
+  2025-06-30; holdout 2025-07-01 to 2026-10-12 (by entry date), read once and only for a test the design
+  passed: a test whose design did not pass is not judged on it, and nothing of the holdout is reported
+  for it. Fewer than 40 cycles in a window is no verdict.
+- **Pass-or-fail rule:** 3 tests (K against N, K against P, K against C), Holm at 0.05 on the one-sided
+  p that K's ratio is not above the other arm's, from a seeded stationary bootstrap of the paired cycles
+  (10,000 resamples, mean block of 7 cycles, since a 45-day hold spans about seven weekly entries). In
+  the design: the ratio difference above zero under Holm; above zero at the stress; above zero with the
+  five cycles on which K gained most removed; and K's worst-20% mean no worse than the other arm's. Then
+  in the holdout: the difference above zero at p < 0.05 with the tail no worse. The collar's one word is
+  `pass` only when K is confirmed against all three arms. Each arm's own numbers are reported, not judged.
+- **Declared limits (B11):** weekly entries overlap, so the independent cycles are about one per 45 days,
+  far fewer than the count, and the tests are coarser than their size suggests; once-a-session marks and
+  no managing before the close; early assignment is not modeled; strikes by percent, not delta, because
+  the end-of-day store carries quotes only; one underlying, one metal, so a pass says nothing about
+  other funds; a weekly listed fewer than 45 days out is not enterable at 45, so the nearest within 40
+  to 50 is used and the entry count by days-to-expiry is reported; the windows are cut by entry date and a
+  cycle is held up to about 45 days, so the last design cycles exit after the split and the holdout's
+  prices touch both windows, which makes a design pass and its confirmation slightly more correlated
+  than two disjoint spans would be.
+- **Data:** the licensed `eod_chains.db` paths for SLV (`fetch-chain-paths`, by this script's `plan`)
+  and SLV's raw daily closes from the technicals history store; no other fetch. Results stay under
+  `~/.cherrypick/data/backtest/results/research/item115/`; the register records the verdict only.
+- **Decides:**
+  - **K confirmed against N, P and C:** a proposal, not an arm: it names the edge and the boundary it
+    would land on, and a forward check is declared by a new item.
+  - **K confirmed against N only:** a vertical or the put alone may be the better hedge; nothing is built.
+  - **Nothing confirmed:** the SLV collar stays an untested hedge, and the rule sheet's numbers rest on
+    convention alone.
+
+```register-row
+{
+  "title": "Does a defined-risk collar on SLV shares improve a long position after costs, against shares alone, a put alone and a covered call?",
+  "legacy": false,
+  "setup": "portfolio-hedge",
+  "side": "long",
+  "structure": "collar",
+  "window": "monthly",
+  "measure": "per cycle (one per Friday weekly expiry, entered at 40 to 50 days to expiry, closed three or fewer days before it), the ratio of the mean net to the absolute mean of the worst 20% of cycles, for 100 shares with a put about 8% below and a call about 9% above, against the same shares with no options, with the put alone and with the call alone",
+  "expected": "the collar's ratio is above shares alone, above the put alone and above the covered call, because SLV's calls pay for a floor",
+  "sample": "design 2022-05-16..2025-06-30 over SLV's end-of-day chain paths, unseen for this question; holdout 2025-07-01..2026-10-12, read once and only for a test the design passed; fewer than 40 cycles in a window is no verdict",
+  "rule": "3 tests (K against N, P and C), Holm at 0.05 on the one-sided p that K's ratio is not above the other arm's, from a seeded stationary bootstrap of the paired cycles (mean block 7, 10,000 resamples): a design pass also needs the ratio difference above zero at 1.5x fees and a quarter of the spread, above zero with K's five best cycles removed, and K's worst-20% mean no worse than the other arm's; confirmed only by the holdout's same sign at p < 0.05 with the tail no worse",
+  "mechanism": "silver's calls are priced richer than its equidistant puts, so the short call may fund the put with a credit left over, and the cap costs little where the call is rarely reached",
+  "rivals": [
+    {
+      "explanation": "the period's silver trend, not the structure",
+      "check": "shares alone and the covered call run on the same cycles; K must beat both"
+    },
+    {
+      "explanation": "a few large moves carry the mean",
+      "check": "must hold with K's five best cycles removed"
+    },
+    {
+      "explanation": "overlapping weekly entries inflate the sample",
+      "check": "block bootstrap of mean block 7, and the limit is stated"
+    },
+    {
+      "explanation": "costs",
+      "check": "must hold at 1.5x fees and a quarter of the spread"
+    }
+  ],
+  "scripts": [
+    "packages/backtest/scripts/slv_collar_item115.py"
+  ],
+  "tests": [
+    "packages/backtest/tests/test_slv_collar_item115_script.py"
+  ],
+  "retest": null,
+  "retest_note": "A pass declares no forward check: it leads to a new item declaring an entry rule, which carries its own."
+}
+```
+
+### 116. Does an SLV collar entered only when the call's implied vol is above the put's do better than shares, a put alone, a covered call and the collar entered otherwise?
+
+*Source: the user, 2026-12-03, after item 115's verdict, asking whether the collar would do better if it
+were entered only when calls are priced above puts. Declared here before any filtered replay is read.*
+
+**What was seen first, said out loud.** Item 115 failed on every test, and its design window was read:
+each arm's numbers over all its cycles. Its holdout was never read. This filter was thought of after
+that reading, so the design window is not unseen for this question, and a design pass here is weaker
+evidence than a first one. The holdout is untouched and is the confirmation. No cycle's implied vol or
+skew has been computed.
+
+- **Question:** on the cycles where the 109% call's implied vol is above the 92% put's, does the SLV
+  collar beat shares alone, the put alone and the covered call, and beat the collar on the cycles where
+  it is not?
+- **Where the edge would live:** **a skew-funded floor**, in the cycles where the skew is on the call
+  side. **What would falsify it:** the call-rich collar's ratio at or below any of the three arms' on the
+  same cycles, or at or below the collar's own ratio on the other cycles, or a worse tail than the
+  comparison arm's, in either window.
+- **Look-alikes, said out loud:** item 115 (the same arms and cycles without the filter, failed); item
+  55 (the index collar, failed); the gex sign gate, a filter that hurt where it was tried.
+- **Cycles and arms:** exactly item 115's: one per Friday weekly expiry, entered at the stored session
+  nearest 45 days to expiry within 40 to 50, closed at the first session three or fewer days out, arms
+  N, P, C and K with the put at the strike nearest at or below 0.92 of the entry close and the call at
+  the strike nearest at or above 1.09, the same marks, fills, fees and stress. The script reuses item
+  115's cycle replay and adds only the filter and the fourth test.
+- **The filter:** the **skew** of a cycle is the implied vol of its call minus the implied vol of its
+  put, each inverted by `bs.implied_vol` from the entry session's quote mid, at that session's close, a
+  flat 4% rate, no dividend, years as days to expiry over 365. A cycle is **call-rich** when its skew
+  is above zero and **other** when it is zero or below. A cycle where either leg's vol cannot be
+  inverted (a mid under intrinsic or at the bound) is dropped from both groups and counted as
+  `no_skew`. The 4% rate is declared once, never tuned.
+- **Windows:** item 115's, by entry date: design 2022-05-16 to 2025-06-30; holdout 2025-07-01 to
+  2026-10-12, opened once and only for a test the design passed. Fewer than 40 call-rich cycles, or
+  fewer than 40 other cycles, in a window is **no verdict**, and the 40-cycle floor stays whatever the
+  filter keeps.
+- **Pass-or-fail rule:** 4 tests, Holm at 0.05: K against N, P and C on the call-rich cycles (the
+  paired bootstrap of item 115) and K's ratio on the call-rich cycles against K's ratio on the other
+  cycles (the same stationary bootstrap, each group resampled apart, mean block 7, 10,000
+  resamples), each test seeded 116 plus its place in the list (116 to 119). In the design each difference above zero under Holm, above zero at the stress, above zero
+  with the call-rich K's five best cycles removed, and the call-rich K's worst-20% mean no worse than
+  the comparison's. In the holdout, the same without Holm, at p < 0.05. The one word is `pass` only when
+  all four are confirmed.
+- **Reported, never judged:** the share of cycles that are call-rich, K's net credit on each group, each
+  arm's own numbers on the call-rich cycles, and the filter recomputed at a flat 0% and 5% rate.
+- **Declared limits (B11):** item 115's, with fewer cycles: weekly entries overlap, so the independent
+  call-rich cycles are far fewer than the count, and the holdout is likely to keep fewer than 40 of them,
+  which ends in no verdict by the declared floor; implied vol from an end-of-day quote mid is noisy for a
+  wide spread; the rate is a stand-in; and the filter keeps the cycles of one regime, so a pass says
+  nothing outside the call-rich ones.
+- **Data:** item 115's paths and SLV closes, the licensed `eod_chains.db` and the technicals history
+  store; no new fetch. Results stay under `~/.cherrypick/data/backtest/results/research/item116/`; the
+  register records the verdict only.
+- **Decides:**
+  - **Confirmed on all four:** a proposal, not an arm: a call-skew gate on an SLV collar, with a forward
+    check declared by a new item.
+  - **No verdict on the holdout:** the filter is neither shown nor refuted; the design's reading stays a
+    hypothesis, and the SLV collar stays an untested hedge.
+  - **Failed:** a skew filter does not rescue the collar on this history.
+
+```register-row
+{
+  "title": "Does an SLV collar entered only when the call's implied vol is above the put's do better than shares, a put alone, a covered call and the collar entered otherwise?",
+  "legacy": false,
+  "setup": "portfolio-hedge",
+  "side": "long",
+  "structure": "collar",
+  "window": "monthly",
+  "measure": "per weekly cycle entered at 40 to 50 days to expiry and closed three or fewer days before it, on the cycles where the 109% call's implied vol (Black-Scholes from the entry mid, a flat 4% rate, no dividend) is above the 92% put's, the ratio of the mean net to the absolute mean of the worst 20% of cycles, for the collar against shares alone, the put alone and the call alone, and against the collar on the cycles where the call's implied vol is not above the put's",
+  "expected": "the collar's ratio on call-rich cycles is above shares, the put alone and the covered call, and above the collar's own ratio on the other cycles, because a richer call funds the floor and more",
+  "sample": "design 2022-05-16..2025-06-30 over SLV's end-of-day chain paths, read once before for item 115's unfiltered arms; holdout 2025-07-01..2026-10-12, never read, opened once and only for a test the design passed; fewer than 40 filtered cycles, or fewer than 40 unfiltered ones, in a window is no verdict",
+  "rule": "4 tests, Holm at 0.05: the collar against shares, the put and the call on the call-rich cycles (the one-sided p from item 115's seeded paired stationary bootstrap, mean block 7, 10,000 resamples) and the collar's ratio on call-rich cycles against its ratio on the other cycles (the same bootstrap with each group resampled apart). A design pass needs each difference above zero under Holm, above zero at 1.5x fees and a quarter of the spread, above zero with the call-rich collar's five best cycles removed, and the call-rich collar's worst-20% mean no worse than the other arm's. Holdout: the same checks without Holm, at p < 0.05. `pass` only when all four are confirmed. Reported, never judged: the share of cycles that are call-rich, the collar's net credit on each group, and the filter at a flat 0% and 5% rate",
+  "mechanism": "when calls are priced richer than puts the short call pays for the floor with room to spare, so the collar costs less of its upside for the protection it buys",
+  "rivals": [
+    {
+      "explanation": "call-rich cycles are the up-trending ones, so the arms differ by trend, not skew",
+      "check": "shares, the put and the call run on the same call-rich cycles and the collar must beat each; the collar's own comparison across groups isolates the filter"
+    },
+    {
+      "explanation": "a few large moves carry the mean",
+      "check": "must hold with the call-rich collar's five best cycles removed"
+    },
+    {
+      "explanation": "a model rate sets the sign of the skew",
+      "check": "the filter at a flat 0% and 5% rate is reported beside the judged 4%, never used to choose"
+    },
+    {
+      "explanation": "costs",
+      "check": "must hold at 1.5x fees and a quarter of the spread"
+    }
+  ],
+  "scripts": [
+    "packages/backtest/scripts/slv_collar_skew_item116.py"
+  ],
+  "tests": [
+    "packages/backtest/tests/test_slv_collar_skew_item116_script.py"
+  ],
+  "results": []
+}
+```
+
 ## Not worth revisiting
 
 Each of these came up again in the review and is already answered:

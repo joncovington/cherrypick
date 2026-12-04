@@ -119,6 +119,17 @@ REPLAY_CORRECTIONS = (
      "feed (the store's spot within $1.00); strikes and debits are reported (#787)", "why": "two "
      "Friday strikes flipped by a spot 20-34 cents off, and one paper debit no bar came near",
      "decided": "user", "before_read": True},
+    {"on": "2026-11-19", "what": "core's stock fee schedule is re-rated to tastytrade's 2026 one (the "
+     "clearing fee on buys and sells, the SEC rate and the FINRA TAF), which a delivered leg's "
+     "settlement column carries (#1574 read the cause)", "why": "a reproduce run read about 2,400 "
+     "fields moved, every one in the settlement, cost and net columns; the old schedule put back "
+     "reproduces all of them, leaving one count of the store's own sessions, which grew",
+     "decided": "suite rule: a number recorded wrong is fixed at once", "before_read": False},
+    {"on": "2026-12-04", "what": "a delivered short's buy-back is charged the stock clearing fee "
+     "(core.fees.assignment_round_trip_fee, #1574)", "why": "the buy-back is an ordinary stock buy; "
+     "it moves about 1,465 fields by about $0.02 a trade on the path arms' net, and every arm's "
+     "verdict stays fail", "decided": "user, 2026-12-04: land it now as a fix to a number recorded "
+     "wrong", "before_read": False},
 )  # fmt: skip
 
 #: The calendars config the declaration read (config.example.json `defaults`); the study refuses a

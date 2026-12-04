@@ -32,7 +32,7 @@ from typing import Any
 from cherrypick.core import killcriteria, stats
 from cherrypick.core.db import connect_ro
 
-from .automationcards import _net, ordered
+from .automationcards import _net, _totals, ordered
 
 #: Fewer trades than this and a percentile or a band would say more than the run does.
 MIN_TRADES = 30
@@ -118,6 +118,7 @@ def reference(
     if len(trades) < MIN_TRADES:
         return {**head, "insufficient": True, "min_trades": MIN_TRADES}
     nets = [_net(t) for t in trades]
+    whole = _totals(trades)
     ranked = sorted(nets)
     mean = sum(nets) / len(nets)
     sd = math.sqrt(sum((x - mean) ** 2 for x in nets) / (len(nets) - 1))
@@ -130,6 +131,8 @@ def reference(
         **head,
         "insufficient": False,
         "mean": round(mean, 2),
+        "floor_settled": whole["floor_settled"],
+        "mean_priced": whole["mean_net_priced"],
         "sd": round(sd, 2),
         "percentiles": {f"p{round(q * 100)}": round(quantile(ranked, q), 2) for q in PERCENTILES},
         "entry_rate": round(entered / sessions, 4) if sessions else None,

@@ -36,12 +36,24 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   (the paths its own requests file names) and writes `Inputs.fingerprint` into its result as
   `inputs`, so another study's fetch cannot move its result and the reproduce step can tell a data
   change (`inputs_changed`) from a code change.
+- **A new study adjusts a share path across a split through `cherrypick.backtest.study.splits`**,
+  from the committed calendar `study/splits.csv` (ticker, ex-date, ratio: public facts for the
+  symbols the share studies read, ex-dates from 2010-01-01 where the source's history for the ticker reaches), never with its own split arithmetic. The
+  ex-date bar is already post-split; bars before it take prices times `for / to` and volumes the
+  other way, so a reverse split raises the old prices. An unknown ticker, and a split outside the
+  path, change nothing; a ratio that is not positive is refused. It restates splits only
+  (`cherrypick.technicals.adjust` also does dividends). A split the studies' symbols made and the
+  calendar lacks is added as a row after a second public source agrees; the calendar's test checks
+  its shape and the known splits. Finished studies keep their own handling until a logged
+  correction moves them.
 - **A new study declares its queue chain** as a module-level `CHAIN` literal (plan, fetches,
   study), and is queued with `run.py queue-chain --script <path>`, never row by row
   (`orchestrator/studychain.py`; item 76's script is the example).
 - **A new study starts from the scaffold:** `python tools/study_new.py itemNN <name>` writes its
   script (the correction log, an unfilled `RULE`, the `CHAIN`, `plan` and `study` writing the kit's
-  verdict block) and its test file, whose rule test fails until the declaration fills `RULE`. Its
+  verdict block, its progress file, the cut of what it reports and its result file through
+  `study/run.py`, so a smoke is always marked for the queue) and its test file, whose rule test fails
+  until the declaration fills `RULE`. Its
   chain fetches a sample of 20 paths and runs `study --smoke` on it (`smoke.json`, never a verdict)
   before the full fetch, so a crash or an arm judging no trades shows in minutes (#1072). An arm
   whose gate reads more history than the sample holds is named in the smoke's `warmup_arms` with
@@ -219,7 +231,9 @@ It is written into `market_regime_history`, the recorder's table, in the recorde
 (`reading = 'vix'`, `symbol = 'VIX'`), so `core.regime` reads a vendor session as it reads a recorded
 one; the mirror tests hold that table equal to gex's too. `fetch` fills it for the sessions it
 writes; `fetch-vix --from --to` backfills stored sessions (resumable, `--refetch` replaces, never an
-empty series), and exits 1 when any session was refused or came back empty. A session without VIX
+empty series), and exits 1 when any session was refused or came back empty. It reports a `vix` phase under the
+job `backtest-fetch-vix`, counting each session once it is done and the ones it already holds as skipped;
+the file ends `failed` on the same shortfall. A session without VIX
 rows replays on the Cboe daily open, so a MEIC run records each session's VIX source and states
 `vix_fallback_sessions`, and MEIC's data fingerprint covers the VIX rows and the Cboe files
 (`runner._meic_inputs`): adding VIX to a session is new evidence under a new stamp.
@@ -247,6 +261,22 @@ key=symbol)`, so the queue and the console show the whole and each symbol. A res
 already holds as skipped, overall and per symbol. A new fetch or study is not done until it does both.
 A study from the scaffold has it wired: its `study` (smoke included) opens the `Reporter` and hands it
 to `trades`, whose docstring says what to count (`tools/tests/test_study_new.py` holds the wiring).
+Its test file also carries a stall test that fails until the declaration writes its small invented store:
+`trades` runs on it under the guard below. The Builder run's `load` counts each step's own items (the volume symbols, each
+intraday store) in a phase of its own, so its card shows a rate and an ETA for the step under way.
+Reporting is also held by a test: `tests/stall_guard.py` counts the SQLite instructions a job runs
+between two of its reports, so a step that scans a large store in one call (a `SELECT DISTINCT` over
+the whole symbol) fails by work done, not by seconds. `tests/test_stall_guard.py` runs it over the
+Builder run's `load` and shows it failing on a scan of the store. `tests/test_fetch_stall_guard.py`
+runs every fetch verb (fresh, then resumed, over a fake vendor) on a store whose big tables hold decoy
+rows, and fails a verb that reads one by scan between reports; each case also has a scan injected to show
+its guard live. A new fetch verb or long read of a vendor store gets a case there (a fixture with many rows
+and few items), and the same guard. The guard runs in tests only; a job's stretch of quiet in production
+is not detected, so a step that reads a store of unbounded size still needs its own count.
+A keyed fetch opens its progress through `fetchprogress.track`: the whole list split by symbol, the
+requests it holds skipped, one count per handled request, a stop note, and `failed` on an abort or an
+exception. Every pooled fetch is on it (`intradayfetch`, `chainfetch`, `addonfetch`, `flowfetch`, `oifetch`);
+`fetch` (sessions) and `vixfetch` are plain loops and open their own Reporter.
 
 ## The runner
 
@@ -433,7 +463,7 @@ named); a vendor store only while `licensing.status` is active, so new work neve
 data after its subscription ends. An arm that does not expire the session it enters reads end-of-day
 chains instead (`dolt-chains`, or `vendor-eod-chains` while licensed, its delta computed from mids by
 `core.chaindelta`) at one tick a session, 15:59, with daily bars from the stock history (raw);
-`--min-density` accepts Dolt's thinner years knowingly. An arm that enters inside the session on a
+A trade that settled with a far leg at its floor carries `floor_settled`, and `core.floortotals` is the one place that splits a total into the whole net (the headline, always) and the net without those trades, which sits beside it and never replaces it (leaving them out is not neutral: the ones held to expiry day skew toward losers). A run's summary counts them and gives `net_priced` and `mean_net_priced`; the run card's tiles, each year's row, the curve (`net_priced`), the drawdown (`max_dd_priced`) and the trade log carry the count and the priced figure; the reference's `floor_settled` and `mean_priced` sit beside its `mean`, whose percentiles, band and sample read the whole list. The grid blocks read the MEIC study documents, whose positions have no far leg, so none is floor-settled there; the Builder's settings grid and the advisor variants score on the whole net and do not show the count. `--min-density` accepts Dolt's thinner years knowingly. An arm that enters inside the session on a
 later expiry, or holds a leg on one (`intraday`, `enrollment.run_chain`), reads the symbol's full-set intraday chain stores instead
 (`history.IntradayChainHistory`: near at one minute, middle at five, the same-day store for spot where
 it holds the session, else the nearest expiry's parity forward), only while the licence allows new
@@ -441,15 +471,32 @@ work. An arm that declares a volume symbol reads it
 from the recorded one-minute bars (`profile-bars`, regular hours), and the run is refused where those
 do not cover the dates. The result is an explore run (no trial, no
 verdict; `signal_versions` names each library signal an arm read, by version) under `paths.automations_dir`: `results/automations/` when it read the vendor's store, beside
-it otherwise. **A run cut short resumes** (`replayresume`): the replay's book is saved about once a
+it otherwise. **A pre-flight runs before the sessions** (`cherrypick.automations.preflight`, its own
+progress phase): sampled sessions read for whether the store can price each automation; a check failing
+on most of them refuses the run (exit 2, the error the queue row's note) unless `--go-on`, and the
+result keeps what it found (`preflight`: the reports, what refused, `went_on`). **`--one-contract`**
+replays at one contract with the group's caps set aside, without saving a copy; the result records
+`sizing` (`one_contract`, else `as_saved`) and keeps the saved automation, its size rule included.
+A one-contract run is never chosen by `ideas plan` (so the grid and the variants never base on one),
+never read by `read group-budget`, and never pinned as a reference (the orchestrator refuses it). **The
+summary** carries, per automation, `entered` of `available` (the sessions open to it) and `entries`
+(`passed_over`, `share`, `floor`, `lost`, `warning`: `automations.entries.entry_share`), the net at each fill
+kind (`net_by_kind`), the closes by exit kind with how each was read (`closes`:
+`automationcards.fill_model`) and the `exit_rules` it ran with. **A run cut short resumes** (`replayresume`): the replay's book is saved about once a
 minute under `results/replays/pending/`, keyed on what it reads (arms, sessions, source and store, the
 config, the VIX closes and volumes up to its last session) and the committed trees of its code, and a
-retry with the same key carries on from it; uncommitted code never saves. The Builder's runs (`builder-<name>-<stamp>.json`) are read back by `read automation-runs`
+retry with the same key carries on from it; uncommitted code never saves. The settings grid and the
+advisor variants resume the same way (`exit_grid.replay`), each under its own job with its own script in
+the code key; their placebo draws run again. The Builder's runs (`builder-<name>-<stamp>.json`) are read back by `read automation-runs`
 and `read automation-run` (`automationcards.py`, pure): the net is the verdict kind's, every year row is
 gross - fees - settlement - slippage = P&L, with the run's own `net["mid"]` beside it as net at mid
 (P&L before slippage, context only), trades fall in their exit year, the drawdown is the closed
 trades', skips are the driver's own reasons without `entered`, and a change is a key of the automation
-each run stored (its switch and notes ignored). `robustness` holds the study kit's reads of the same
+each run stored (its switch and notes ignored). The card also carries the run's `sizing`, its
+`preflight`, the `saved_size` of a one-contract run (read from the automation it stored), its `entries` as the summary states them (none on an older run, never recomputed), the
+`fill_model` (the net at mid, verdict and stress, and the closes by exit kind: read from quotes,
+settled at the print, `estimated`, `floor_settled`; computed from the trades, so an older run has it)
+and the `exit_rules` of the automation it stored. The list's rows carry `sizing` and `entry_warning`. `robustness` holds the study kit's reads of the same
 trades, in-sample and never a verdict: the 5 best exit sessions (`core.robustness.best_sessions`),
 per-trade net with fees and slippage at 1.5x and 2x (settlement never scaled), the block bootstrap
 drawdown over the run's own length (resamples cut as runs grow, floor 400, the count shown), and exit

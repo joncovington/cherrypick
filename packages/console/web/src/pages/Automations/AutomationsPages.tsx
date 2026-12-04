@@ -19,7 +19,7 @@ import { GuideLink } from "../../components/GuideLink";
 import { useAutomationsHistory, useGroupUnits } from "../../lib/api";
 import { fmtCash, fmtMoney, fmtNum } from "../../lib/format";
 import { TradeCard, TradeCards } from "../Live/TradeCard";
-import { automationHref, closedModel, dailyCurve, openModel, shapeWords } from "./automationsModels";
+import { automationHref, closedModel, floorFoot, dailyCurve, openModel, shapeWords } from "./automationsModels";
 import { AutomationsDayView } from "./AutomationsDay";
 import { ByToggle, groupHref, groupRows, useBy, type By } from "./GroupUnit";
 
@@ -273,7 +273,7 @@ export function AutomationsPerformancePage({ perf }: { perf: AutomationsPerforma
     <div className="pf-layout">
       <ByToggle by={by} onChange={setBy} />
       <Section concept="stand" tag="all arms" question="What have the arms earned together, and how far did that fall?">
-        <FliesTile title="net P&L" value={combined === undefined ? null : fmtMoney(combined.net)} tone={combined === undefined ? "dim" : tone(combined.net)} foot="net at the suite's slippage model, every arm stacked as sized" />
+        <FliesTile title="net P&L" value={combined === undefined ? null : fmtMoney(combined.net)} tone={combined === undefined ? "dim" : tone(combined.net)} foot={floorFoot(combined, "net at the suite's slippage model, every arm stacked as sized")} />
         <FliesTile title="drawdown" value={combined === undefined ? null : combined.trades === 0 ? "—" : fmtMoney(-combined.drawdown)} tone={combined !== undefined && combined.drawdown > 0 ? "neg" : "dim"} foot="largest peak-to-trough fall of the running net, trades in exit order" />
         <FliesTile title="closed trades" value={combined === undefined ? null : String(combined.trades)} tone="dim" foot={combined === undefined || combined.trades === 0 ? undefined : `${String(combined.wins)} with a net above zero`} />
         <FliesTile title="net at stress fills" value={combined === undefined ? null : fmtMoney(combined.netStress)} tone="dim" foot="context: fills halfway from the mid to the natural fill" />

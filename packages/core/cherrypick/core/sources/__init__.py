@@ -25,7 +25,7 @@ from __future__ import annotations
 import bisect
 import functools
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
 from cherrypick.core import calendar as cal
@@ -111,6 +111,9 @@ class Source:
     #: bound. `every_expiry` is the other half: the days a store holds every listed expiry, whatever
     #: its class. Read by the automations' backtest suggestion (`enrollment`).
     reach: tuple[tuple[str, int], ...] = ()
+    #: The first session the declaration holds from: `coverage` reads the store's span from here. Set
+    #: on a dated claim over part of a store's span (`MID_EVERY_SINCE`); None, the whole span.
+    since: str | None = None
     note: str = ""
 
 
@@ -124,6 +127,12 @@ NEAR_EVERY = (1, 7)
 #: The full set's middle stores that also hold every listed expiry from 8 days out to the plan's
 #: `mid_daily_days` (backtest `fullset`, pinned by a backtest test). Checked on the stored sessions.
 MID_EVERY = {"SPX": (8, 28)}
+#: A middle store that holds every listed expiry further out, but only from a session on: ((first,
+#: last), since). SPX's every trading-day expiry 29 to 36 days out was fetched for the year up to the
+#: store's end, and is held on every stored session from the first. Each is declared as a source of
+#: its own on the same store (`vendor-mid-<sym>-to<last>`), holding no expiry class, so it answers
+#: only a need held `within` its days.
+MID_EVERY_SINCE = {"SPX": ((29, 36), "2025-12-02")}
 #: How far out the full set's middle stores hold each class (backtest `fullset.MID_DAYS` and
 #: `MID_WEEKLY_DAYS`, pinned by an automations test).
 MID_REACH = (("weekly", 45), ("monthly", 90))
@@ -468,6 +477,23 @@ SOURCES: tuple[Source, ...] = (
         ongoing=False,
     ),
 )
+# Dated claims on the full set's middle stores (`MID_EVERY_SINCE`): each its middle store, holding no
+# expiry class, every expiry over its days, from its session.
+SOURCES += tuple(
+    replace(
+        mid,
+        name=f"{mid.name}-to{every[1]}",
+        holds=f"{sym} every expiry {every[0]}-{every[1]} days out ({mid.probe.where}), from {since}, "
+        "at five minutes",
+        expiries=(),
+        every_expiry=every,
+        reach=(),
+        since=since,
+    )
+    for sym, (every, since) in MID_EVERY_SINCE.items()
+    for mid in SOURCES
+    if mid.name == f"vendor-mid-{sym.lower()}"
+)
 
 _OWN = "a module's own ledgers, caches and records"
 
@@ -707,7 +733,10 @@ def coverage(
         if not span or not span.get("first"):
             found.append({**base, "covers": False, "why": f"holds nothing for {symbol}"})
             continue
-        first, last, sessions = span["first"], span["last"], span.get("sessions")
+        first, last, sessions = max(span["first"], s.since or ""), span["last"], span.get("sessions")
+        if first > last:
+            found.append({**base, "covers": False, "why": f"holds nothing for {symbol} from {s.since}"})
+            continue
         # Density inside the window the request reaches, not over the whole span: a source sparse in
         # its early years can still cover a recent window.
         lo, hi = max(start, first), min(end, last)

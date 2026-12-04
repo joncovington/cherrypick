@@ -439,11 +439,6 @@ def check(config: dict, proposal: dict, today: date | datetime | None = None) ->
             notes.append(f"{n}'s share of {g} goes with it: a share is a member's")
         kept, row = _leaving(g, kept, current.get(g), leavers)
         spec = {**{k: v for k, v in kept.items() if k.startswith("_")}, **_without_shares(specs[g], leavers)}
-        if row is not None and "compound" not in spec and "allocation" in spec:
-            # The page does not edit `compound`, so a save keeps the group's: it never turns it off.
-            carried = config_mod.budget_at(row, first)
-            if "compound" in carried:
-                spec["compound"] = carried["compound"]
         if row is not None and has_run(row, today):
             spec = _dated(g, spec, kept, row, first, notes)
         was_on = current.get(g, {"enabled": g in {a.get("group") for a in own.values()}})["enabled"]

@@ -36,6 +36,13 @@ const ERA_DATES: Record<string, { from: string | null; to: string | null }> = {
   advisor: { from: "2026-08-21", to: null },
 };
 
+/** The dates an era spans, `null` where it is unbounded ("ALL", or a key not listed): `from` and `to`
+ *  are inclusive. For a reader that takes dates rather than a WHERE fragment (core's windows). */
+export function eraWindow(era: string | null): { from: string | null; to: string | null } {
+  const span = ERA_DATES[era ?? CURRENT_ERA];
+  return span === undefined ? { from: null, to: null } : { ...span };
+}
+
 /** WHERE fragment bounding a date column to the scope's era, `null` when unbounded ("ALL"). */
 function eraDateSql(era: string | null, column: string): { sql: string | null; params: string[] } {
   const key = era ?? CURRENT_ERA;
@@ -419,7 +426,8 @@ export function readMeic(config: ConsoleConfig, mode: TradingMode, query: MeicTr
                   ${meicCol(db, "put_settle_value")} AS put_settle_value,
                   ${meicCol(db, "call_settle_value")} AS call_settle_value,
                   ${meicCol(db, "put_stop_cost")} AS put_stop_cost,
-                  ${meicCol(db, "call_stop_cost")} AS call_stop_cost`,
+                  ${meicCol(db, "call_stop_cost")} AS call_stop_cost,
+                  ${meicCol(db, "ic_order_id")} AS ic_order_id`,
         from: "ic_trades",
         where: f.where,
         params: f.params,
@@ -429,6 +437,7 @@ export function readMeic(config: ConsoleConfig, mode: TradingMode, query: MeicTr
       (r) => ({
         mode,
         id: num(r["id"]) ?? 0,
+        icOrderId: str(r["ic_order_id"]),
         tradeDate: str(r["trade_date"]) ?? "",
         entryTime: str(r["entry_time"]),
         symbol: str(r["symbol"]) ?? "",

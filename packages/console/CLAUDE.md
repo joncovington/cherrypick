@@ -305,9 +305,12 @@ alone):
     second fill swaps out only the gates the last one added that still stand as added
     (`withFilterGates`). The lists and settings are the schema's (`entry_presets`). It writes no config.
   - **The Builder's backtest queues; it writes no config** (`/api/automations/builder/backtest`,
-    configcli `automation_backtest`). The route sends the name and at most one window key, the
-    module's own token for one of the suggestion's `windows` (checked by shape here, `WINDOW_KEY`);
-    dates and a store from the page are never sent. The orchestrator takes the window and the source
+    configcli `automation_backtest`). The route sends the name, at most one window key, the
+    module's own token for one of the suggestion's `windows` (checked by shape here, `WINDOW_KEY`),
+    and `one_contract` and `go_on` each only when true (any value but a boolean is refused); dates and
+    a store from the page are never sent. "one contract" beside Explore run is the first switch;
+    "Run anyway" on a run the driver's pre-flight stopped is the second. The card shows the run's
+    entries and warnings, its fills and closes and its sizing as the backtest read them. The orchestrator takes the window and the source
     from the automation's own backtest suggestion (our own stores first, the vendor's only while the
     licence allows new work, marked `licensed`), refuses a key the suggestion does not offer, where
     a run is not possible or one is already live, and adds one
@@ -406,6 +409,7 @@ alone):
   same way, and earnings' history takes its `flagged` column from it. A histogram built here off `scan_log` once named gates that never blocked a candidate alone:
   `scan_log` pools four reason vocabularies and has no sole-blocker column, which `screen_metrics`
   already solves.
+- **Attribution is bridged read-only.** `services/attributionBridge.ts` runs core's `attribution list` and `read`, never `price`, so the console cannot write the store or touch an order. MEIC and paper only; the page text is in [docs/pages.md](docs/pages.md).
 - **Mirror a query, bridge a derivation.** A query can be checked against its source by reading both;
   a derivation with its own validation can only be checked by being the one that was validated. Where a
   module states read semantics but no callable surface for them, mirror them in TypeScript, name the

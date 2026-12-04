@@ -483,8 +483,9 @@ def automation_readings(pairs: str) -> dict:
 
 def group_budget(pairs: str) -> dict:
     """A group's budget from its members' pinned Builder runs (`groupbudget.read`). `pairs` is
-    `automation=run,automation=run`: each run must be one of that automation's own Builder results."""
-    from . import groupbudget
+    `automation=run,automation=run`: each run must be one of that automation's own Builder results, made
+    at its saved size."""
+    from . import automationcards, groupbudget
 
     members = []
     for pair in [p for p in (pairs or "").split(",") if p]:
@@ -496,6 +497,11 @@ def group_budget(pairs: str) -> dict:
         if found is None:
             return {"ok": False, "error": f"no Builder run {run!r} for {name}"}
         doc, licensed = found
+        if automationcards.sizing_of(doc) == automationcards.ONE_CONTRACT:
+            return {
+                "ok": False,
+                "error": f"{run} was made at one contract: a budget reads a run at the saved size",
+            }
         trades = [t for t in doc.get("trades") or [] if isinstance(t, dict) and t.get("arm") == name]
         members.append(
             {"name": name, "run": run, "trades": trades, "span": doc.get("sessions"), "licensed": licensed}

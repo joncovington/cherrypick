@@ -13,10 +13,37 @@ beyond the latest release.
 
 ### What's new
 
+- **The Builder can backtest an SPX calendar whose far leg lands 29 to 36 days out.** The full set's
+  SPX middle store holds every expiry that far out from 2025-12-02, so the Builder offers a window
+  from then to where the store ends for such an automation (a 7/33 double calendar, for one), where it
+  used to refuse it. Before that date the store holds only the standard weeklies and monthlies past 28
+  days, and no window reaches back past it. The sources list shows the claim as
+  `vendor-mid-spx-to36`; the daily inventory reads it from the next morning, or at once with
+  `python -m cherrypick.core.sources inventory --only vendor-mid-spx-to36`.
+
+- **An automation backtest says what it could not read, and can run at one contract.** Before it
+  replays, the Builder's run reads a few sessions for whether the store can price the automation (its
+  expiries, strikes, prices, one contract's size and the close before expiry), and stops a run that
+  would lose most entries to the data; **Run anyway** queues it past that. The run card and its summary
+  set the sessions entered against those open to the automation, with a warning under half that names
+  where the rest were lost, and show the P&L at mid, the suite's slippage and stress side by side, each
+  kind of close with how it was read (from quotes, at the print, estimated, at a floor) and the exit
+  rules it ran with. **one contract** beside Explore run replays any automation at one contract without
+  saving a copy; such a run is never pinned as the reference or read for a budget.
+
+- **Greek P&L attribution is stored per MEIC condor.** A new nightly job, `attribution-meic` (18:45 ET,
+  after `excursions-meic`), splits each closed SPX and XSP condor's marked P&L into theta, vega, delta,
+  gamma, vanna + charm and a residual along its recorded quote path, into
+  `~/.cherrypick/data/attribution/store.db`, for a console view to read. It works in 15-minute chunks, so
+  the first backfill (about 19,500 condors) takes several nights; a condor closed since the last run
+  is counted as not priced yet, never shown as zero. The delta is now the model's analytic delta, and
+  every trade says where its marked path starts and ends and how much of the trade that covers
+  (`python -m cherrypick.core.attribution list` and `read`). After upgrading, run
+  `python run.py supervise --restart` to load the job.
+
 - **Automations can compound, and a calendar can take profit.** An `allocation_pct` size can grow and
-  shrink with results: its own closed trades (`size.compound`) or its whole group's (the group's
-  `compound`, each member reading its share). Off unless set, so no existing automation or group
-  changes. A new exit, `profit_debit_pct`, closes a debit trade once it has gained a share of the debit
+  shrink with its own closed trades (`size.compound`). Off unless set, so no existing automation
+  changes; compounding belongs to one automation, never a group. A new exit, `profit_debit_pct`, closes a debit trade once it has gained a share of the debit
   paid, which a calendar or diagonal, with no maximum profit, had no percent exit for.
 
 - **Compare's portfolio tab reads over a window you choose** (#997 item 6). The filter panel offers
@@ -28,6 +55,19 @@ beyond the latest release.
   `core.portfolio read` takes `--from`, `--last` and `--compare`. Nothing to do.
 
 ### Fixes
+
+- **The Builder's Explore run offers the windows our stores hold.** The page had a window picker,
+  and said why a need was not covered and when monthlies would cover it, but the console never passed
+  those through from the automations package, so the picker stayed empty and the reasons blank. It now
+  shows them, so an automation whose default year no store covers can still run over a window one does.
+
+- **A delivered short's buy-back pays the stock clearing fee.** Shares delivered against a short call
+  are sold at assignment and bought back at disposal, and the buy-back is an ordinary stock buy that
+  carries the clearing fee ($0.0008 a share, $0.08 a contract). The assignment fee charged the sale
+  and nothing for the buy-back. It now charges both, in `core.fees.assignment_round_trip_fee`, so the
+  paper books and the backtest studies that price a delivery read the same. A delivered long was
+  already right and is unchanged. The five delivered shorts the retired calendars module recorded
+  keep the fee they were booked with.
 
 - **A Builder backtest survives a reboot.** `automation_backtest.py run` saves its replay's book about
   once a minute, and a retry over the same inputs on the same committed code carries on from the

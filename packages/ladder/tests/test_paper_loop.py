@@ -43,6 +43,15 @@ def test_once_buys_one_lot_a_session_at_the_level(config, ledger, cache):
     assert lot["entry_value"] == -930.0 and lot["target_price"] == 96.72
 
 
+def test_a_lot_carries_the_time_of_the_tick_that_bought_it(config, ledger, cache):
+    """The tick's snapshot and its lot share one time, so a replay of the snapshots names the lot's tick."""
+    cfg = _only(config, "once")
+    cache.summary("TQQQ", DAY, prev_day_close=100.0).quote("TQQQ", 92.98, 93.00)
+    _tick(cfg, ledger, cache)
+    (snap,) = ledger.execute("SELECT ts FROM ladder_snapshots WHERE kind = 'tick'").fetchall()
+    assert snap[0] == db.open_lots(ledger)[0]["buy_time"]
+
+
 def test_a_gap_under_the_level_buys_at_the_ask_sized_at_the_level(config, ledger, cache):
     cfg = _only(config, "once")
     cache.summary("TQQQ", DAY, prev_day_close=100.0).quote("TQQQ", 80.00, 80.02)

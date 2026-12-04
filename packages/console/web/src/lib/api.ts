@@ -1122,6 +1122,8 @@ export type {
 import type { ModulePerformanceResult, PerformanceModuleId } from "@console/shared";
 import type {
   ArmsRiskResult,
+  AttributionArmResult,
+  AttributionTradeResult,
   ModuleAnalysisResult,
   PnlCalendarResult,
   PnlExcursion,
@@ -1160,6 +1162,31 @@ export function usePnlExcursion(module: string, position: string, mode: TradingM
   return useQuery<PnlExcursion>({
     queryKey: ["pnl-excursion", module, position, mode],
     queryFn: () => getJson<PnlExcursion>(`/api/calendar/excursion?${q.toString()}`),
+    staleTime: Infinity,
+  });
+}
+
+/** One arm's Greek P&L attribution over the header's era (`GET /api/attribution`). The nightly job
+ *  moves it, so it is read again every few minutes, not every poll. */
+export function useArmAttribution(module: string, arm: string, era: string | null, mode: TradingMode) {
+  const q = new URLSearchParams({ module, arm, mode });
+  if (era !== null) q.set("era", era);
+  return useQuery<AttributionArmResult>({
+    queryKey: ["attribution", module, arm, era, mode],
+    queryFn: () => getJson<AttributionArmResult>(`/api/attribution?${q.toString()}`),
+    staleTime: 120_000,
+    refetchInterval: 300_000,
+    placeholderData: (prev) => prev,
+  });
+}
+
+/** One closed position's attribution with its steps (`GET /api/attribution/trade`), read when its
+ *  card opens and never refetched: a closed trade does not change. */
+export function useTradeAttribution(module: string, position: string, mode: TradingMode) {
+  const q = new URLSearchParams({ module, position, mode });
+  return useQuery<AttributionTradeResult>({
+    queryKey: ["attribution-trade", module, position, mode],
+    queryFn: () => getJson<AttributionTradeResult>(`/api/attribution/trade?${q.toString()}`),
     staleTime: Infinity,
   });
 }
@@ -1593,9 +1620,14 @@ export function builderEntry(
 }
 
 /** Queue one explore backtest of a saved automation over one of its suggestion's windows (by key), or
- *  the last year when none is named; the dates and the store are the module's own. */
-export function builderBacktest(name: string, window?: string): Promise<BuilderBacktestResult> {
-  return builderPost<BuilderBacktestResult>("/api/automations/builder/backtest", window === undefined ? { name } : { name, window });
+ *  the last year when none is named; the dates and the store are the module's own. `oneContract` replays
+ *  at one contract; `goOn` replays past a pre-flight that finds the store cannot price most entries. */
+export function builderBacktest(name: string, window?: string, opts: { oneContract?: boolean; goOn?: boolean } = {}): Promise<BuilderBacktestResult> {
+  const body: Record<string, unknown> = { name };
+  if (window !== undefined) body["window"] = window;
+  if (opts.oneContract) body["one_contract"] = true;
+  if (opts.goOn) body["go_on"] = true;
+  return builderPost<BuilderBacktestResult>("/api/automations/builder/backtest", body);
 }
 
 /** What adding an underlying to the full set would fetch: the backtest planner's counts. */

@@ -138,7 +138,15 @@ what it may write. The package's own CLAUDE.md holds the detail.
   saving one automation (always off), queueing its explore backtest, adding an underlying to the
   full set (its vendor fetches queued, capped per click, only while the licence allows new work),
   and pinning one of an automation's Builder runs as its backtest reference (the `references` block
-  alone, which nothing the automation trades reads).
+  alone, which nothing the automation trades reads). Its backtest runs only where our data covers it
+  (our own stores first, the vendor's only while the licence allows new work, its result then
+  licensed), and adding an underlying is up to 300 sessions a click, with that automation's run after
+  the fetches. The Builder also queues, on the research queue through the orchestrator, one idea
+  search of one saved automation's newest long run, its settings grid (one replay of that run's
+  automation and each exit and width setting beside it) and its advisor variants (one batch of a
+  model's proposed changes and its replay, queued together, needing the `claude` capability); each
+  has a Declare (one surviving row drafted into its result) and one held-out test per declared item,
+  logged there.
   The Automations › Groups tab adds one more: the automation groups (switch, start, allocation, cap,
   shares, membership) and each automation's own switch and start, written after the automations
   module's check; a switch turned on starts today while its entry is still more than the stream lead
@@ -177,7 +185,10 @@ what it may write. The package's own CLAUDE.md holds the detail.
 `cherrypick.core` is **`packages/core`**, an editable dependency of every package. A user installs with
 the root `install.cmd`/`install.ps1`/`install.sh` (a `.venv`, every package, the console, the
 supervisor); a developer runs `scripts/dev-install.ps1`/`.sh` (editable, with `[dev]` extras), or
-`pip install -e packages/core` first by hand. Core is a library; the one runtime store it writes is
+`pip install -e packages/core` first by hand. Core is a library; the runtime stores it writes are
 `data/excursions/store.db` (MEIC's priced excursions), written only by `python -m
-cherrypick.core.excursions price`, which the orchestrator's `excursions-meic` job runs nightly. It
-reads the ledgers read-only and places nothing.
+cherrypick.core.excursions price`, which the orchestrator's `excursions-meic` job runs nightly, and
+`data/attribution/store.db` (MEIC's Greek P&L attribution per condor), written only by `python -m
+cherrypick.core.attribution price`, which the `attribution-meic` job runs nightly in a time budget
+(a first backfill takes several nights; each run resumes). Both read the ledgers and the quote
+history read-only and place nothing; a store is the only thing either writes.

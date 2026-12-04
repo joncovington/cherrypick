@@ -161,3 +161,127 @@ def test_the_fetch_verb_s_bar_stays_open_until_the_vix_pass_is_done(tmp_path, mo
     after = json.loads(target.read_text(encoding="utf-8"))
     assert after["state"] == "done"
     assert [(p["name"], p["done"], p["total"]) for p in after["phases"]] == [("steps", 2, 2)]
+
+
+def test_the_fetch_verb_s_file_shows_the_sessions_step_while_it_runs_counting_what_is_held(
+    tmp_path, monkeypatch
+):
+    """The nightly fetch's file, read while the sessions are being pulled: the outer step still at the
+    first of two, and the `sessions` phase over the whole span with the held ones counted done."""
+    import json
+
+    from test_fetch import FakeClient, _settings
+
+    held = "2026-10-15"
+    s = _settings()
+    fetch.fetch(s, FakeClient({held: _rows(held)}), "SPX", held, held, log=lambda _m: None)
+    target = tmp_path / "q8.json"
+    monkeypatch.setenv("CHERRYPICK_PROGRESS_FILE", str(target))
+    seen = []
+
+    class Watching(FakeClient):
+        def greeks(self, root, day, **kw):
+            seen.append(json.loads(target.read_text(encoding="utf-8")))
+            return super().greeks(root, day, **kw)
+
+    client = Watching({held: _rows(held), DAY: _rows(DAY)})
+    fetch.fetch_with_vix(s, client, "SPX", held, DAY, log=lambda _m: None)
+    (during,) = seen
+    assert during["state"] == "running"
+    steps, sessions = during["phases"]
+    assert (steps["name"], steps["done"], steps["total"], steps["current"]) == ("steps", 0, 2, "sessions")
+    assert (sessions["name"], sessions["done"], sessions["total"]) == ("sessions", 1, 2)
+    assert sessions["by"] == {"SPX": {"done": 1, "total": 2}}
+
+
+def test_the_fetch_verb_s_file_ends_failed_when_the_vix_pass_leaves_a_session_without_a_series(
+    tmp_path, monkeypatch
+):
+    import json
+
+    from test_fetch import FakeClient, _settings
+
+    target = tmp_path / "q9.json"
+    monkeypatch.setenv("CHERRYPICK_PROGRESS_FILE", str(target))
+
+    class Refusing(FakeClient):
+        def expirations(self, root):
+            return ["2026-10-21"] if root == "VIX" else super().expirations(root)
+
+        def vix_minutes(self, day, expiration):
+            raise RuntimeError("vendor said no")
+
+    client = Refusing({DAY: _rows(DAY)})
+    report = fetch.fetch_with_vix(_settings(), client, "SPX", DAY, DAY, log=lambda _m: None)
+    assert vixfetch.shortfall(report["vix"])
+    assert json.loads(target.read_text(encoding="utf-8"))["state"] == "failed"
+
+
+def _vix_phase(rep):
+    return next(p for p in rep.doc["phases"] if p["name"] == "vix")
+
+
+def test_a_session_counts_once_it_is_done_not_when_it_starts(tmp_path):
+    from cherrypick.core import progress
+
+    s = _store(tmp_path)
+    rep = progress.Reporter("a-vix-run")
+    seen = []
+
+    class Watching(FakeVix):
+        def vix_minutes(self, day, expiration):
+            seen.append(_vix_phase(rep)["done"])
+            return super().vix_minutes(day, expiration)
+
+    vixfetch.fetch_vix(s, Watching(), "SPX", DAY, DAY, log=lambda _m: None, progress=rep)
+    assert seen == [0], "the session is not counted while its request is out"
+    assert _vix_phase(rep)["done"] == _vix_phase(rep)["total"] == 1
+
+
+def test_a_refused_session_is_counted_and_a_run_without_a_reporter_finishes_its_own_file(tmp_path):
+    import json
+
+    from cherrypick.core import progress
+
+    s = _store(tmp_path)
+    out = vixfetch.fetch_vix(s, FakeVix(fail=True), "SPX", DAY, DAY, log=lambda _m: None)
+    assert list(out["refused"]) == [DAY]
+    [file] = list(progress.progress_dir().glob(f"{vixfetch.JOB}-*.json"))
+    doc = json.loads(file.read_text(encoding="utf-8"))
+    assert doc["state"] == "failed", "a refused session leaves a shortfall, as the verb's exit code says"
+    vix = next(p for p in doc["phases"] if p["name"] == "vix")
+    assert (vix["done"], vix["total"]) == (1, 1) and list(vix["by"]) == ["SPX"]
+
+
+def _own_file(progress):
+    import json
+
+    [file] = list(progress.progress_dir().glob(f"{vixfetch.JOB}-*.json"))
+    return json.loads(file.read_text(encoding="utf-8"))
+
+
+def test_a_resumed_run_counts_the_sessions_it_already_holds_as_skipped(tmp_path):
+    from cherrypick.core import progress
+
+    s = _store(tmp_path)
+    vixfetch.fetch_vix(
+        s, FakeVix(), "SPX", DAY, DAY, log=lambda _m: None, progress=progress.Reporter("first")
+    )
+    rep = progress.Reporter("again")
+    again = FakeVix()
+    vixfetch.fetch_vix(s, again, "SPX", DAY, DAY, log=lambda _m: None, progress=rep)
+    vix = _vix_phase(rep)
+    assert again.calls == [] and (vix["done"], vix["total"]) == (1, 1), "held sessions are done, not absent"
+
+
+def test_a_standalone_run_that_leaves_a_session_without_a_series_is_not_done(tmp_path):
+    from cherrypick.core import progress
+
+    class NoListing(FakeVix):
+        def expirations(self, root):
+            raise RuntimeError("permission denied")
+
+    vixfetch.fetch_vix(_store(tmp_path), NoListing(), "spx", DAY, DAY, log=lambda _m: None)
+    doc = _own_file(progress)
+    assert doc["state"] == "failed"
+    assert [p["name"] for p in doc["phases"]] == ["vix"] and list(doc["phases"][0]["by"]) == ["SPX"]

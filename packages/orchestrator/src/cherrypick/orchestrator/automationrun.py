@@ -15,6 +15,11 @@ for every need (the last year, everything held, a licensed store only where it r
 than our own). A request may name one by its `key`; the run then takes that window and that store. A
 key the suggestion does not offer is refused. Without one, the run takes the last year, as before.
 
+**Two options, both off unless asked.** `one_contract` replays the automation at one contract, its
+group's caps set aside, without saving a copy (`--one-contract`): the read of whether the trade works,
+before the sized run. `go_on` replays even where the driver's pre-flight finds the store cannot price most
+entries (`--go-on`); without it such a run fails at once, its reason the queue row's note.
+
 **What it is not.** The run is descriptive: an explore run, no trial and no verdict, so no split is
 declared and nothing moves a register label, a gate or a config. It reads stores and writes one result
 file (`builder-<automation>-<YYMMDDHHMM>.json`, where the driver puts results). It never turns an
@@ -129,6 +134,9 @@ def queue(
         return _err("every block of this automation is backtested already; nothing to suggest", "invalid")
     key = req.get("window")
     after = req.get("after")
+    flags = {k: req.get(k, False) for k in ("one_contract", "go_on")}
+    if any(not isinstance(v, bool) for v in flags.values()):
+        return _err("one_contract and go_on are true or false")
     if after is not None and (not isinstance(after, str) or not after.startswith(AFTER_PREFIX)):
         return _err(f"a run waits only on an addition to the full set ({AFTER_PREFIX}...)", "invalid")
     chosen = None
@@ -165,6 +173,7 @@ def queue(
     source = None if after else chosen["source"] if chosen else _chain_source(sug.get("needs") or [])
     if source:
         args += ["--source", source]
+    args += [f"--{k.replace('_', '-')}" for k, on in flags.items() if on]
     try:
         row = add(STUDY, "script", {"path": DRIVER, "args": args}, step=run.removeprefix(f"{STUDY}-"),
                   **({"after": after} if after else {}))  # fmt: skip
@@ -178,6 +187,7 @@ def queue(
         "window": [start, end],
         "source": source,
         "key": key,
+        **flags,
         **({"after": after} if after else {}),
     }
 

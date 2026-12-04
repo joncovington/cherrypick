@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { BuilderRunCard, BuilderRunRobustness, BuilderRuns } from "@console/shared";
-import { changeLine, chartPaths, clock, ExploreRunsList, legChain, RunCardView, runLabel } from "../src/pages/Builder/BuilderRunCard";
+import { changeLine, chartPaths, closesHow, clock, entriesLine, ExploreRunsList, legChain, RunCardView, runLabel, stoppedByPreflight } from "../src/pages/Builder/BuilderRunCard";
 
 const html = (el: React.ReactElement) =>
   renderToString(<QueryClientProvider client={new QueryClient()}>{el}</QueryClientProvider>).replace(/<!--\s*-->/g, "");
@@ -137,6 +137,22 @@ describe("one run's card", () => {
     expect(before).toContain("<td>—</td>");
   });
 
+  it("sets the floor-settled count and the P&L without them beside the whole P&L, and draws nothing for an older run", () => {
+    const floor = {
+      ...card,
+      tiles: { ...card.tiles, net: -300, floor_settled: 2, net_priced: 150 },
+      years: card.years.map((y) => ({ ...y, floor_settled: 2, net_priced: 150 })),
+      trades: [{ session: "2026-01-02", entry_minute: 600, exit_session: "2026-01-16", exit_minute: 945, exit_kind: "settlement", expiry: null, legs: [], quantity: 1, entry_mid: null, exit_mid: null, gross: -90, fees: 1, settlement: 0, slippage: 1, net: -92, floor_settled: true }],
+    };
+    const out = html(<RunCardView card={floor} />);
+    expect(out).toContain("Settled at a floor");
+    expect(out).toContain("P&amp;L without them $150.00");
+    expect(out).toContain("-$300.00");
+    expect(out).toContain("2025 2, $150.00");
+    expect(html(<RunCardView card={card} />)).not.toContain("Settled at a floor");
+    expect(html(<RunCardView card={{ ...card, tiles: { ...card.tiles, floor_settled: 0, net_priced: 10 } }} />)).not.toContain("Settled at a floor");
+  });
+
   it("puts the worst drawdown lowest and the zero line between the net's high and low", () => {
     const p = chartPaths(card.curve);
     const ys = [...p.dd.matchAll(/L[\d.]+ ([\d.]+)/g)].map((m) => Number(m[1]));
@@ -200,5 +216,111 @@ describe("one run's card", () => {
     expect(out).toContain("Too few sessions (3)");
     expect(out).toContain("Too few trades to reshuffle (4 of 100)");
     expect(html(<RunCardView card={card} />)).not.toContain("How it holds up");
+  });
+});
+
+describe("what a run read and how it was sized (#1702-#1705)", () => {
+  const base = {
+    run: "builder-mine-2611161730",
+    automation: "mine",
+    symbol: "SPX",
+    source: "recorded-0dte",
+    store: null,
+    cadence: null,
+    sessions: null,
+    session_count: 40,
+    still_open: 0,
+    generated_at: null,
+    licensed: false,
+    tiles: { net: -28, gross: 0, trades: 5, sessions: 40, per_trade: -5.6, win_rate: 0.4, max_dd: -30, net_over_dd: null },
+    curve: [],
+    years: [],
+    skips: [],
+    previous: null,
+    changes: [],
+    trades: [],
+  } satisfies BuilderRunCard;
+  const full: BuilderRunCard = {
+    ...base,
+    sizing: "one_contract",
+    saved_size: { allocation_pct: 5 },
+    preflight: { reports: [], refused: ["mine: expiry"], went_on: true },
+    entries: {
+      entered: 5,
+      available: 25,
+      passed_over: 15,
+      share: 0.2,
+      floor: 0.5,
+      lost: [{ step: "limits", sessions: 12, causes: [{ reason: "no_far_expiry", sessions: 12 }] }],
+      warning: "entered 5 of the 25 sessions open to it (20%), under the 50% floor; most were lost at limits (12), chiefly no_far_expiry (12)",
+    },
+    fill_model: {
+      net: { mid: -25.5, verdict: -28, stress: -30.5 },
+      closes: [
+        { kind: "settlement", trades: 2, net: -23, quoted: 0, estimated: 0, floor_settled: 1, settled: 1 },
+        { kind: "time", trades: 2, net: -10, quoted: 1, estimated: 1, floor_settled: 0, settled: 0 },
+      ],
+    },
+    exit_rules: { close_before_expiry_min: 60, _note: "hidden" },
+  };
+
+  it("warns of few entries and a run past the pre-flight, and says it ran at one contract", () => {
+    const out = html(<RunCardView card={full} />);
+    expect(out).toContain("Few entries: entered 5 of the 25 sessions open to it");
+    expect(out).toContain("chiefly no_far_expiry (12)");
+    expect(out).toContain("Replayed past the pre-flight");
+    expect(out).toContain("mine: expiry");
+    expect(out).toContain("one contract · the group&#x27;s caps set aside");
+    expect(out).toContain("5 of 25 (20%)");
+  });
+
+  it("sets the three slippage cases side by side and says how each kind of close was read", () => {
+    const out = html(<RunCardView card={full} />);
+    expect(out).toContain("P&amp;L filled at mid");
+    expect(out).toContain("P&amp;L at stress slippage");
+    expect(out).toContain("1 at the print · 1 at a floor");
+    expect(out).toContain("1 from quotes · 1 estimated");
+    expect(out).toContain("close before expiry min: 60");
+    expect(out).not.toContain("hidden");
+  });
+
+  it("draws none of it for a run written before, and no warning above the floor", () => {
+    const out = html(<RunCardView card={base} />);
+    expect(out).not.toContain("Few entries");
+    expect(out).not.toContain("Fills and closes");
+    expect(out).not.toContain("one contract");
+    expect(out).not.toContain("Replayed past the pre-flight");
+    const fine = html(<RunCardView card={{ ...full, entries: { ...full.entries!, warning: null }, preflight: null }} />);
+    expect(fine).not.toContain("Few entries");
+  });
+
+  it("words the pieces the page's way", () => {
+    expect(entriesLine({ entered: 0, available: 0, share: null })).toBe("0 of 0");
+    expect(closesHow({ kind: "stop", trades: 3, net: 1, quoted: 3, estimated: 0, floor_settled: 0, settled: 0 })).toBe("3 from quotes");
+    expect(stoppedByPreflight("exit 2: pre-flight: most sampled sessions fail a: expiry")).toBe(true);
+    expect(stoppedByPreflight("exit 2: no store covers SPX")).toBe(false);
+    expect(stoppedByPreflight(null)).toBe(false);
+  });
+
+  it("marks a one-contract run in the list, never offers it as the reference, and flags few entries", () => {
+    const data: BuilderRuns = {
+      name: "mine",
+      tasks: [
+        { id: 9, run: "builder-mine-2611161900", status: "failed", queued_at: null, started_at: null, finished_at: null, exit_code: 2, note: "exit 2: pre-flight: most sampled sessions fail mine: expiry" },
+      ],
+      runs: [
+        { ...RUN, run: "builder-mine-2611161730", changes: [], sizing: "one_contract", entry_warning: "entered 5 of the 25" },
+        { ...RUN, run: "builder-mine-2611151730", changes: [], sizing: "as_saved", entry_warning: null },
+      ],
+      withheld: 0,
+      results_unavailable: false,
+    };
+    const out = html(<ExploreRunsList data={data} onOpen={() => {}} onPin={() => {}} onRunAnyway={() => {}} />);
+    expect(out).toContain('<span class="chip">one contract</span>');
+    expect(out).toContain("few entries");
+    expect(out.match(/>Use as reference<\/button>/g)?.length).toBe(1);
+    expect(out).toContain(">Run anyway</button>");
+    const without = html(<ExploreRunsList data={data} onOpen={() => {}} />);
+    expect(without).not.toContain("Run anyway");
   });
 });

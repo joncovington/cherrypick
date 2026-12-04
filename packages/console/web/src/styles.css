@@ -12224,6 +12224,26 @@ svg.vol-curve text {
 .builder-run-head h3 {
   margin: 0;
 }
+/* A run that entered few of the sessions open to it, or replayed past the pre-flight. */
+.builder-run-warning {
+  margin: 0.4rem 0;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+  border-radius: 6px;
+  color: var(--warn);
+}
+/* A close's kind and how it was read stay on one line; a narrow card scrolls the table, as the years do. */
+.builder-closes-table th,
+.builder-closes-table td {
+  white-space: nowrap;
+}
+.builder-one-contract {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.75rem;
+  white-space: nowrap;
+}
 .builder-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
@@ -15743,4 +15763,350 @@ span.b-start {
   margin: 0 0 0.5rem;
   font-size: 0.8rem;
   color: var(--text-muted);
+}
+
+/* Greek P&L attribution (components/attribution/): the arm page's two cards and a trade's card.
+   Each card body is its own container, so the ladder folds by the card's width, not the window's:
+   the same markup sits in a full-width arm page and in the trade drill of a narrow table. */
+.ga {
+  container: ga / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  min-width: 0;
+}
+.ga-line {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+.ga-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.ga-kv {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.2rem;
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+.ga-kv b {
+  color: var(--text);
+  font-weight: 600;
+}
+.ga-warn,
+.ga-info {
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+.ga-warn {
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+  background: color-mix(in srgb, var(--warn) 9%, transparent);
+  color: var(--warn);
+}
+.ga-warn b {
+  color: var(--text);
+}
+.ga-info {
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--text);
+}
+.ga-caveat {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+.ga-sub-title {
+  margin: 0.2rem 0 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+.ga-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.78rem;
+}
+.ga-ladder {
+  display: flex;
+  flex-direction: column;
+}
+.ga-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 2fr) 7.5rem 6.5rem;
+  align-items: center;
+  column-gap: 0.9rem;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.88rem;
+  min-height: 2.3rem;
+}
+.ga-single .ga-row {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 2fr) 7.5rem;
+}
+.ga-head {
+  background: var(--surface-sunken);
+  min-height: 0;
+  padding-block: 0.35rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.ga-row.ga-head span:nth-child(n + 3) {
+  text-align: right;
+}
+.ga-lbl {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.ga-lbl small {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+.ga-sub {
+  background: var(--surface-raised);
+  font-weight: 700;
+  border-top: 1px solid var(--border-strong);
+}
+.ga-measure .ga-lbl,
+.ga-measure .ga-v {
+  color: var(--text-muted);
+  font-style: italic;
+}
+.ga-v {
+  text-align: right;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+.ga-bar {
+  position: relative;
+  height: 14px;
+}
+.ga-bar::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--chart-grid-strong);
+}
+.ga-bar i {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  border-radius: 2px;
+}
+.ga-bar i.ga-pos {
+  left: 50%;
+}
+.ga-bar i.ga-neg {
+  right: 50%;
+}
+.ga-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.ga-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+.ga-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.ga-legend i {
+  display: inline-block;
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+}
+.ga-plot {
+  display: flex;
+  gap: 0.4rem;
+}
+.ga-plot svg {
+  flex: 1;
+  min-width: 0;
+  height: 220px;
+  display: block;
+}
+.ga-yax {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 4.6rem;
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  text-align: right;
+}
+.ga-xax {
+  display: flex;
+  justify-content: space-between;
+  margin-left: 5rem;
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+.ga-nodata {
+  fill: var(--surface-hover);
+  opacity: 0.45;
+}
+.ga-grid {
+  stroke: var(--chart-grid-mid);
+}
+.ga-zero {
+  stroke: var(--chart-grid-strong);
+  stroke-dasharray: 3 3;
+}
+.ga-stop {
+  stroke: var(--neg);
+  stroke-dasharray: 2 3;
+}
+.ga-table th,
+.ga-table td {
+  white-space: nowrap;
+}
+.ga-total td {
+  font-weight: 700;
+  background: var(--surface-raised);
+  border-top: 1px solid var(--border-strong);
+}
+.ga-steps {
+  max-height: 22rem;
+  overflow: auto;
+}
+.ga-over {
+  display: flex;
+  flex-direction: column;
+}
+.ga-over-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) 7rem 7rem 1.2rem;
+  align-items: center;
+  column-gap: 0.75rem;
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.88rem;
+  min-height: 2.6rem;
+  color: var(--text);
+  text-decoration: none;
+}
+a.ga-over-row:hover,
+a.ga-over-row:focus-visible {
+  background: var(--surface-hover);
+}
+.ga-over-row.ga-head {
+  min-height: 0;
+  padding-block: 0.35rem;
+  background: var(--surface-sunken);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.ga-over-row > :nth-child(2),
+.ga-over-row > :nth-child(3) {
+  text-align: right;
+}
+.ga-go {
+  color: var(--text-muted);
+}
+.row-open {
+  cursor: pointer;
+}
+.row-open:hover,
+.row-open:focus-visible,
+.row-open-on {
+  background: var(--surface-hover);
+}
+.trade-detail > td {
+  padding: 0.6rem 0.6rem 0.9rem;
+}
+/* A table cell is nowrap by house rule and the history table scrolls sideways, so a row's detail would take
+   the width of every column. The drill is prose, charts and tables of its own: it stays as wide as the
+   visible part of the table (the scroller's own width) and sticks to its left edge as the table scrolls. */
+.table-scroll:has(.trade-drill) {
+  container-type: inline-size;
+}
+.trade-drill {
+  position: sticky;
+  left: 0;
+  width: 100cqw;
+  box-sizing: border-box;
+  white-space: normal;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.ga-card {
+  margin-block: 0.4rem;
+}
+@container ga (max-width: 900px) {
+  .ga-row {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.4fr) 7rem 6rem;
+  }
+  .ga-single .ga-row {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.4fr) 7rem;
+  }
+}
+@container ga (max-width: 560px) {
+  .ga-row {
+    grid-template-columns: minmax(0, 1fr) 5.6rem 4.6rem;
+    column-gap: 0.4rem;
+    padding: 0.5rem 0.4rem;
+    min-height: 2.75rem;
+  }
+  .ga-row .ga-v {
+    font-size: 0.76rem;
+  }
+  .ga-single .ga-row {
+    grid-template-columns: minmax(0, 1fr) 6.2rem;
+  }
+  .ga-row .ga-bar,
+  .ga-row.ga-head span:nth-child(2),
+  .ga-lbl small {
+    display: none;
+  }
+  .ga-plot svg {
+    height: 170px;
+  }
+  .ga-yax {
+    width: 3.6rem;
+  }
+  .ga-xax {
+    margin-left: 4rem;
+  }
+  .ga-xax span:nth-child(even) {
+    display: none;
+  }
+  .ga-over-row {
+    grid-template-columns: minmax(0, 1fr) 6.5rem 1.2rem;
+    min-height: 3rem;
+  }
+  .ga-hide-p {
+    display: none;
+  }
+  .ga-more .btn {
+    min-height: 2.75rem;
+  }
 }

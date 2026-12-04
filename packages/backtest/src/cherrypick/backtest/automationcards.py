@@ -12,8 +12,21 @@ each session did or did not enter. This reads those back; its money figures are 
   context, never as the P&L.
 - **Trades are ordered by their exit** (session, then minute), and each falls in its exit session's
   year. The drawdown is the closed trades' cumulative net below its running peak.
+- **Floor-settled trades are counted, never left out of the headline.** A trade held to its near
+  expiry with a far leg settles at a floor, not a measured close (`engine.settle_position`). The
+  tiles, each year, the curve and the trade log carry that count and the net of the other trades
+  beside the whole net, which stays the headline. `core.floortotals` decides which trade is one and
+  how the two figures split; nothing here does.
 - **Why sessions were skipped** is the driver's own count of each session's last reason, `entered`
-  left out.
+  left out. **The entries** are the run summary's own (`entered` of `available`, the share, the floor
+  and a warning naming the largest cause; the automations funnel decides which sessions were open to
+  it); a run written before the summary carried them has none, never one computed here.
+- **The fill and close model** (`fill_model`): net at each fill kind side by side (mid, verdict,
+  stress), and the closes by exit kind, each with its count and net and how many were read from
+  quotes, `estimated` (a near leg read at its intrinsic value), `floor_settled`, or settled at the
+  expiry's print. The exit rules are the stored automation's `exit`.
+- **The sizing** (`sizing_of`): `one_contract` for a run made at one contract whatever the saved size
+  rule (`--one-contract`), `as_saved` otherwise; the stored automation is the saved one either way.
 - **Robustness reads** (`robustness_reads`) are the study kit's reads of the same trades: best
   sessions, cost stress, the bootstrap drawdown range and profitable quarters. In-sample, one run.
 - **What a run changed** is the difference between this run's stored automation and the previous
@@ -26,9 +39,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from cherrypick.core import robustness
+from cherrypick.core import floortotals, robustness
 
 KIND = "verdict"
+#: Every fill kind a trade's `net` carries, cheapest first (the automations engine's `pricing.KINDS`).
+KINDS = ("mid", "verdict", "stress")
+#: A run's `sizing` when it was made at one contract.
+ONE_CONTRACT = "one_contract"
 #: The curve's most points: a long run is thinned evenly, keeping its last trade.
 CURVE_POINTS = 400
 SPARK_POINTS = 48
@@ -47,9 +64,14 @@ def _net(t: dict) -> float:
     return _num(net.get(KIND) if isinstance(net, dict) else net)
 
 
-def _net_mid(t: dict) -> float:
+def _net_at(t: dict, kind: str) -> float:
+    """A trade's net at fill kind `kind`; an older trade with one net has it at every kind."""
     net = t.get("net")
-    return _num(net.get("mid")) if isinstance(net, dict) else _net(t)
+    return _num(net.get(kind)) if isinstance(net, dict) else _num(net)
+
+
+def _net_mid(t: dict) -> float:
+    return _net_at(t, "mid")
 
 
 def _slip(t: dict) -> float:
@@ -81,15 +103,24 @@ def _thin(rows: list, most: int) -> list:
 
 
 def curve(trades: list[dict], most: int = CURVE_POINTS) -> list[dict]:
-    """Cumulative net and gross by closed trade, with the drawdown below the net's running peak."""
-    out, net, gross, peak = [], 0.0, 0.0, 0.0
+    """Cumulative net and gross by closed trade, with the drawdown below the net's running peak, and
+    `net_priced`: the running net of the trades that were not floor-settled."""
+    out, net, gross, peak, priced = [], 0.0, 0.0, 0.0, 0.0
     for i, t in enumerate(ordered(trades)):
         net += _net(t)
         gross += _num(t.get("gross"))
+        if not floortotals.is_floor(t):
+            priced += _net(t)
         peak = max(peak, net)
         out.append({"i": i + 1, "session": t.get("exit_session") or t.get("session"),
-                    "net": round(net, 2), "gross": round(gross, 2), "dd": round(net - peak, 2)})  # fmt: skip
+                    "net": round(net, 2), "net_priced": round(priced, 2), "gross": round(gross, 2),
+                    "dd": round(net - peak, 2)})  # fmt: skip
     return _thin(out, most)
+
+
+def _totals(trades: list[dict]) -> dict:
+    """The trades' net whole and without the floor-settled ones (`core.floortotals`)."""
+    return floortotals.totals(trades, _net)
 
 
 def max_drawdown(trades: list[dict]) -> float:
@@ -102,6 +133,7 @@ def max_drawdown(trades: list[dict]) -> float:
 
 
 def _row(label: str, trades: list[dict]) -> dict:
+    whole = _totals(trades)
     return {
         "period": label,
         "trades": len(trades),
@@ -109,7 +141,9 @@ def _row(label: str, trades: list[dict]) -> dict:
         "fees": round(sum(_num(t.get("fees")) for t in trades), 2),
         "settlement": round(sum(_num(t.get("settlement")) for t in trades), 2),
         "slippage": round(sum(_slip(t) for t in trades), 2),
-        "net": round(sum(_net(t) for t in trades), 2),
+        "net": whole["net"],
+        "floor_settled": whole["floor_settled"],
+        "net_priced": whole["net_priced"],
         "net_mid": round(sum(_net_mid(t) for t in trades), 2),
         "max_dd": max_drawdown(trades),
     }
@@ -125,10 +159,14 @@ def years(trades: list[dict]) -> list[dict]:
 
 def tiles(trades: list[dict], sessions: int | None) -> dict:
     n = len(trades)
-    net = round(sum(_net(t) for t in trades), 2)
+    whole = _totals(trades)
+    net = whole["net"]
     dd = max_drawdown(trades)
     return {
         "net": net,
+        "floor_settled": whole["floor_settled"],
+        "net_priced": whole["net_priced"],
+        "max_dd_priced": max_drawdown(floortotals.measured(trades)),
         "net_mid": round(sum(_net_mid(t) for t in trades), 2),
         "gross": round(sum(_num(t.get("gross")) for t in trades), 2),
         "trades": n,
@@ -226,6 +264,55 @@ def robustness_reads(trades: list[dict]) -> dict:
     }
 
 
+def sizing_of(doc: dict) -> str:
+    """How a run was sized: `one_contract`, or `as_saved` (every run before the choice existed)."""
+    return ONE_CONTRACT if doc.get("sizing") == ONE_CONTRACT else "as_saved"
+
+
+def fill_model(trades: list[dict]) -> dict:
+    """The run's net at each fill kind, and its closes by exit kind: {kind, trades, net, quoted,
+    estimated, floor_settled, settled}, most trades first. `quoted` closes were read from the store's
+    quotes; `settled` held to expiry and took its print; the other two are modeled."""
+    net = {k: round(sum(_net_at(t, k) for t in trades), 2) for k in KINDS}
+    by: dict[str, dict] = {}
+    for t in trades:
+        kind = str(t.get("exit_kind") or "?")
+        row = by.setdefault(
+            kind,
+            {
+                "kind": kind,
+                "trades": 0,
+                "net": 0.0,
+                "quoted": 0,
+                "estimated": 0,
+                "floor_settled": 0,
+                "settled": 0,
+            },
+        )
+        row["trades"] += 1
+        row["net"] += _net(t)
+        if floortotals.is_floor(t):
+            row["floor_settled"] += 1
+        elif t.get("estimated"):
+            row["estimated"] += 1
+        elif kind == "settlement":
+            row["settled"] += 1
+        else:
+            row["quoted"] += 1
+    closes = sorted(by.values(), key=lambda r: (-r["trades"], r["kind"]))
+    for r in closes:
+        r["net"] = round(r["net"], 2)
+    return {"net": net, "closes": closes}
+
+
+def entries_of(summary: dict) -> dict | None:
+    """The run summary's entries, as the driver wrote them, or None for a run written before."""
+    more = summary.get("entries")
+    if not isinstance(more, dict):
+        return None
+    return {"entered": summary.get("entered"), "available": summary.get("available"), **more}
+
+
 def skips(reasons: dict | None) -> list[dict]:
     """Why sessions did not enter, most first; `entered` is not a skip."""
     rows = [
@@ -289,6 +376,7 @@ def trade_log(trades: list[dict]) -> list[dict]:
                 "settlement": _num(t.get("settlement")),
                 "slippage": _slip(t),
                 "net": _net(t),
+                "floor_settled": floortotals.is_floor(t),
             }
         )
     return out
@@ -298,6 +386,7 @@ def card(doc: dict, name: str, previous: dict | None = None) -> dict:
     """The whole run card for automation `name` in result `doc` (`previous`: the run before it)."""
     trades = [t for t in doc.get("trades") or [] if t.get("arm", name) == name]
     summary = (doc.get("summary") or {}).get(name) or {}
+    one_contract = sizing_of(doc) == ONE_CONTRACT
     return {
         "run": doc.get("name"),
         "automation": name,
@@ -310,6 +399,12 @@ def card(doc: dict, name: str, previous: dict | None = None) -> dict:
         "still_open": doc.get("still_open"),
         "generated_at": doc.get("generated_at"),
         "signal_versions": doc.get("signal_versions"),
+        "sizing": ONE_CONTRACT if one_contract else "as_saved",
+        "saved_size": (automation_of(doc, name) or {}).get("size") if one_contract else None,
+        "preflight": doc.get("preflight"),
+        "entries": entries_of(summary),
+        "fill_model": fill_model(trades),
+        "exit_rules": (automation_of(doc, name) or {}).get("exit"),
         "tiles": tiles(trades, summary.get("sessions", doc.get("session_count"))),
         "curve": curve(trades),
         "years": years(trades),
@@ -325,8 +420,14 @@ def brief(doc: dict, name: str, previous: dict | None = None) -> dict:
     """A run as the explore-runs list shows it: its net curve thinned for a sparkline, and what it
     changed from the run before."""
     trades = [t for t in doc.get("trades") or [] if t.get("arm", name) == name]
+    whole = _totals(trades)
+    summary = (doc.get("summary") or {}).get(name) or {}
     return {
+        "sizing": sizing_of(doc),
+        "entry_warning": (entries_of(summary) or {}).get("warning"),
         "spark": [p["net"] for p in curve(trades, SPARK_POINTS)],
-        "net": round(sum(_net(t) for t in trades), 2),
+        "net": whole["net"],
+        "floor_settled": whole["floor_settled"],
+        "net_priced": whole["net_priced"],
         "changes": changes(automation_of(previous, name) if previous else None, automation_of(doc, name)),
     }

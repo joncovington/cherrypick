@@ -7,7 +7,9 @@ add-up test; a clock that ignores half days fails the half-day test; making `cen
 as computed (not net less the rounded factors) fails the rounded-row test; skipping the gap branch (a
 returning quote booked as a normal step) fails the unquoted-leg test; pricing the calendar clock
 with the trading one fails the overnight test; and the CLI's rows fail the add-up checks if `unmarked`
-is not gross less the marked path or the net is shifted by a cent.
+is not gross less the marked path or the net is shifted by a cent. The analytic delta fails the
+delta test if it is swapped for a bump of the wrong size; the cause test fails if the worst step is not
+the largest residual or the reason ignores a quote gap.
 """
 
 from __future__ import annotations
@@ -299,42 +301,87 @@ def _files(tmp_path):
     return str(ledger), str(history)
 
 
-def _args(db, history, **kw):
-    import argparse
-
-    return argparse.Namespace(
-        db=db, history_db=history, clock=A.TRADING, start=None, end=None, steps=True, **kw
-    )
+# ------------------------------------------------------------------- delta, cause, coverage
 
 
-def test_the_emitted_rows_add_up_to_the_cent(tmp_path):
-    from cherrypick.core.attribution import __main__ as cli
+def test_delta_is_the_analytic_one_so_a_step_across_a_kink_does_not_depend_on_a_bump():
+    # A minute from the close the model's delta changes within a few cents of spot, so a bump of 1e-4
+    # of spot is not small against it: the step's delta term must be the analytic one exactly.
+    leg = A.Leg("a", 100.05, "C", 1, 100.0, date(2026, 12, 3))
+    strikes = (("a", 100.05, "C"),)
+    t0, t1 = at(3, 15, 59), at(3, 15, 59) + (at(3, 16) - at(3, 15, 59)) / 2
+    marks = [
+        mark(t0, 100.0, 0.15, strikes=strikes, expiry=leg.expiry),
+        mark(t1, 100.4, 0.15, strikes=strikes, expiry=leg.expiry),
+    ]
+    step = A.attribute([leg], marks)["steps"][0]
+    years = A.years_to_expiry(A.TRADING, t0, leg.expiry)
+    vol = bs.implied_vol(100.0, 100.05, years, marks[0].mids["a"], "C", 0.0, 0.0)
+    analytic = bs.delta(100.0, 100.05, years, vol, "C", 0.0, 0.0)
+    bump = 1e-4 * 100.0
+    central = (
+        bs.price(100.0 + bump, 100.05, years, vol, "C", 0.0, 0.0)
+        - bs.price(100.0 - bump, 100.05, years, vol, "C", 0.0, 0.0)
+    ) / (2 * bump)
+    assert abs(analytic - central) * 0.4 * 100.0 > 0.01  # the bump would move the step by over a cent
+    assert step["delta"] == pytest.approx(analytic * 0.4 * 100.0, abs=1e-9)
+    assert_adds_up({"steps": [step], "totals": {k: step[k] for k in (*KEYS, "net")}})
 
-    db, history = _files(tmp_path)
-    row = cli.cmd_trade(_args(db, history, position_id="c1"))
-    assert row["attributed"], row
-    assert round(sum(row[k] for k in (*A.FACTORS, "residual")), 2) == row["marked"]
+
+def _quiet_path(minutes=(0, 1, 2, 3)):
+    return [
+        mark(at(3, 10, m), 100.0 + 0.1 * m, 0.2, strikes=(("a", 100.0, "C"), ("b", 105.0, "C")))
+        for m in minutes
+    ]
+
+
+def test_worst_residual_names_the_largest_step_and_why():
+    legs = [CALL, A.Leg("b", 105.0, "C", -1, 100.0, EXPIRY)]
+    marks = _quiet_path()
+    marks[1].mids["b"] = None  # dark on the second mark, back on the third
+    steps = A.attribute(legs, marks)
+    rounded = A.cents(steps)
+    worst = A.worst_residual(rounded)
+    assert worst["reason"] == A.QUOTE_GAP and worst["reason"] in A.RESIDUAL_REASONS
+    assert worst["t1"] == steps["steps"][1]["t1"]  # the step the quote came back on carries the gap
+    assert abs(worst["residual"]) == max(abs(s["residual"]) for s in rounded["steps"])
+    # A mid under intrinsic cannot be reached by any vol: that is the cause, not a model miss.
+    deep = [mark(at(3, 10, m), 100.0, 0.2) for m in (0, 1)]
+    deep[1].mids["a"] = 0.0
+    assert A.worst_residual(A.attribute([CALL], deep))["reason"] == A.AT_INTRINSIC
+    # Nothing special on the step: the model missed.
+    miss = A.attribute([CALL], _quiet_path((0, 1)))
+    miss["steps"][0]["residual"] = 1.0
+    assert A.worst_residual(miss)["reason"] == A.MODEL_MISS
+    assert A.worst_residual({"steps": []}) is None
+
+
+def test_a_trade_whose_quotes_end_early_shows_its_marked_path_against_the_whole_trade():
+    samples = [s for s in _samples() if s["ts"] <= datetime(2026, 12, 3, 10, 30, tzinfo=ET).timestamp()]
+    rec = {
+        "arm": "control",
+        "session": DAY,
+        "gross_pnl": 266.0,
+        "fees": 3.0,
+        "settlement": 0.0,
+        "net_pnl": 263.0,
+    }
+    out = meic.trade(_condor_ledger(), "c1", rec, lambda symbol, day: samples)
+    assert out["first_mark"].startswith(f"{DAY}T10:00") and out["last_mark"].startswith(f"{DAY}T10:30")
+    assert out["entry_time"].startswith(f"{DAY}T10:00") and out["exit_time"].startswith(f"{DAY}T12:00")
+    assert out["coverage"] == pytest.approx(30 / 120)
+    row = meic.row(out)
+    # The marked path is a small part of a +266 trade: the rest is off the path, and says so.
+    assert row["unmarked"] == pytest.approx(266.0 - row["marked"], abs=0.005)
+    assert abs(row["unmarked"]) > abs(row["marked"])
     assert round(row["marked"] + row["unmarked"], 2) == row["gross"]
     assert round(row["gross"] - row["fees"] - row["settlement"], 2) == row["net"]
-    assert row["theta_vega"] == round(row["theta"] + row["vega"], 2)
-    for s in row["steps"]:
-        assert round(sum(s[k] for k in (*A.FACTORS, "residual")), 2) == s["net"]
-    assert sum(s["net"] for s in row["steps"]) == pytest.approx(row["marked"], abs=0.005 * len(row["steps"]))
 
 
-def test_the_summary_adds_each_arm_and_counts_what_it_could_not_read(tmp_path):
-    from cherrypick.core.attribution import __main__ as cli
-
-    db, history = _files(tmp_path)
-    out = cli.cmd_summary(_args(db, history))
-    assert out["ok"]
-    assert set(out["arms"]) == {"control", "wide"}
-    # c3 records no fees: counted under its reason, in no arm, so no arm row is a partial sum.
-    assert out["not_read"] == {"the ledger records no gross, fees or net for the trade": 1}
-    assert out["arms"]["control"]["trades"] == 1
-    for arm in out["arms"].values():
-        parts = sum(arm[k] for k in (*A.FACTORS, "residual"))
-        assert round(parts, 1) == pytest.approx(arm["marked"], abs=0.05 * arm["trades"] + 0.02)
-        assert round(arm["marked"] + arm["unmarked"], 2) == arm["gross"]
-        assert round(arm["gross"] - arm["fees"] - arm["settlement"], 2) == arm["net"]
-    assert out["arms"]["wide"]["settlement_not_recorded"] == 1
+def test_row_carries_the_cause_only_when_over_the_bound():
+    rec = {"arm": "a", "session": DAY, "gross_pnl": 12.5, "fees": 3.0, "settlement": None, "net_pnl": 9.5}
+    out = meic.trade(_condor_ledger(), "c1", rec, lambda symbol, day: _samples())
+    assert meic.row(out)["over_bound_cause"] is None and meic.row(out)["settlement"] is None
+    loud = {**out, "over_bound": True}
+    cause = meic.row(loud)["over_bound_cause"]
+    assert cause["reason"] in A.RESIDUAL_REASONS and {"t0", "t1", "residual"} <= set(cause)

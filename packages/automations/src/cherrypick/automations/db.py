@@ -77,6 +77,7 @@ CREATE TABLE IF NOT EXISTS automations_positions (
     best_mark_value     REAL,
     best_mark_time      TEXT,
     peak_pnl            REAL,
+    floor_settled       INTEGER,
     created_at          TEXT,
     updated_at          TEXT
 );
@@ -206,7 +207,12 @@ CREATE TABLE IF NOT EXISTS measurement_breaks (
 
 # Columns added after the first release, per table. Empty at birth.
 _ADDED_COLUMNS: dict[str, dict[str, str]] = {
-    "automations_positions": {"peak_pnl": "REAL"},
+    "automations_positions": {
+        "peak_pnl": "REAL",
+        # 1 when the position settled with a far leg at its floor (`engine.settle_position`); null on a
+        # measured close and on every row recorded before the column existed.
+        "floor_settled": "INTEGER",
+    },
     # A leg's own expiry when it is not the position's (a calendar's far leg); null on every other leg.
     "automations_legs": {"expiration": "TEXT"},
     "automations_trail": {"day_volume": "REAL"},
