@@ -941,8 +941,9 @@ class Supervisor:
         pipe dies with the supervisor -- a child that outlives a supervisor restart (the adopt path)
         would then fail on its next write. A file it simply keeps writing. Until 2026-10-01 this was
         the null device, so nine console restarts and a collector's exit 1 that morning left nothing
-        behind: a traceback had nowhere to land. Healthy jobs write nothing, so the files grow only
-        when something is wrong; `rotate_if_large` bounds them like the supervisor's own log.
+        behind: a traceback had nowhere to land. A job that sets `keep_stdout` writes its stdout here
+        too, summary lines of healthy runs included; other healthy jobs write nothing.
+        `rotate_if_large` bounds the files like the supervisor's own log.
         Any failure to open falls back to the null device -- losing the evidence must never stop a
         job from starting."""
         try:
