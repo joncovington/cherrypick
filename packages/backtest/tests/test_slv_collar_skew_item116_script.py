@@ -299,3 +299,10 @@ def test_a_skew_of_exactly_zero_is_other(monkeypatch):
     monkeypatch.setattr(m, "skew_at", lambda *a, **k: 0.0)
     t, _ = run_cycle()
     assert t["group"] == "other"
+
+
+def test_a_leg_priced_at_intrinsic_has_no_skew_not_a_floor_vol():
+    entry = Chain(
+        [(36.0, "PUT", 0.0, 0.0), priced(44.0, "CALL", 0.35)], ENTRY.isoformat(), EXPIRY.isoformat()
+    )  # the put's mid is zero: under the inverter's floor it would read 0.0001 and the call-rich side
+    assert m.skew_at(entry, 40.0, 36.0, 44.0, 44, RATE) is None

@@ -95,8 +95,16 @@ def skew_at(entry, spot: float, put_k: float, call_k: float, days: int, rate: fl
     """The call's implied vol less the put's at `rate`, each from its entry mid; None when either cannot
     be inverted."""
     years = days / 365.0
-    call = bs.implied_vol(spot, call_k, years, s115.mid(s115.quote_of(entry, "C", call_k)), "C", rate)
-    put = bs.implied_vol(spot, put_k, years, s115.mid(s115.quote_of(entry, "P", put_k)), "P", rate)
+    vols = []
+    for strike, right in ((call_k, "C"), (put_k, "P")):
+        mid = s115.mid(s115.quote_of(entry, right, strike))
+        # A mid at or under intrinsic prices no vol: the inverter answers its floor, which is no reading.
+        vols.append(
+            None
+            if mid <= bs.intrinsic(spot, strike, right) + 1e-9
+            else bs.implied_vol(spot, strike, years, mid, right, rate)
+        )
+    call, put = vols
     return None if call is None or put is None else call - put
 
 

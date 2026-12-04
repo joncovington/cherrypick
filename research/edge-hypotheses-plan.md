@@ -11247,8 +11247,8 @@ skew has been computed.
   filter keeps.
 - **Pass-or-fail rule:** 4 tests, Holm at 0.05: K against N, P and C on the call-rich cycles (the
   paired bootstrap of item 115) and K's ratio on the call-rich cycles against K's ratio on the other
-  cycles (the same stationary bootstrap, each group resampled apart, seed 116, mean block 7, 10,000
-  resamples). In the design each difference above zero under Holm, above zero at the stress, above zero
+  cycles (the same stationary bootstrap, each group resampled apart, mean block 7, 10,000
+  resamples), each test seeded 116 plus its place in the list (116 to 119). In the design each difference above zero under Holm, above zero at the stress, above zero
   with the call-rich K's five best cycles removed, and the call-rich K's worst-20% mean no worse than
   the comparison's. In the holdout, the same without Holm, at p < 0.05. The one word is `pass` only when
   all four are confirmed.
