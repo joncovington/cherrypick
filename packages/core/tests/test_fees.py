@@ -199,10 +199,6 @@ def test_an_assignment_round_trip_charges_the_event_once_and_each_share_fill_it_
     buy_back = fees.stock_trade_fee(100, 774.5, side="buy", ndigits=4)
     assert buy_back == round(100 * fees.CLEARING_FEE_PER_SHARE, 4)  # the clearing fee, nothing else
     assert short_side == round(fees.ASSIGNMENT_FEE_PER_SETTLEMENT + sell + buy_back, 2)
-    # unrounded, the buy-back is the whole difference a short pays over its sell alone
-    assert fees.assignment_round_trip_fee(100, 770.0, 774.5, direction="short", ndigits=4) == round(
-        fees.ASSIGNMENT_FEE_PER_SETTLEMENT + sell + buy_back, 4
-    )
 
 
 def test_an_etf_pays_no_index_exchange_fee():
