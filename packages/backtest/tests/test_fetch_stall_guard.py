@@ -12,6 +12,7 @@ not merely quiet."""
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -46,12 +47,12 @@ from cherrypick.backtest import (
 
 #: Decoy rows in each large table. A scan of one costs several VM instructions a row, so far more
 #: than `LIMIT`; a key seek or a read of a small table costs a few hundred.
-DECOYS = 20_000
-LIMIT = 30 * STEP
+DECOYS = 5_000
+LIMIT = 5 * STEP
 #: A verb that writes a whole session in one call (`fetch`) does real work per item: its limit is that
 #: item's, with decoys far past it.
-WIDE_DECOYS = 60_000
-WIDE_LIMIT = 600 * STEP
+WIDE_DECOYS = 30_000
+WIDE_LIMIT = 350 * STEP
 
 #: Columns that name which session or symbol a row is under: held to a few values for every decoy.
 SESSIONS = ("session", "trade_date", "day")
@@ -107,6 +108,7 @@ class Case:
     tables: tuple[str, ...]  # the large tables a scan must not touch
     run: Callable[[], None]  # the verb, fresh then resumed
     limit: int = LIMIT
+    rows: int = DECOYS  # decoy rows per big table: far past `limit` when scanned
 
 
 def _intraday(tmp_path: Path) -> Case:
@@ -192,6 +194,7 @@ def _sessions(tmp_path: Path) -> Case:
         ("gex_spot_history", "gex_profile_history", "market_regime_history", "gex_quote_samples"),
         run,
         limit=WIDE_LIMIT,
+        rows=WIDE_DECOYS,
     )
 
 
@@ -204,12 +207,33 @@ CASES = {
     "addon weeklies": _addon,
     "sessions and vix": _sessions,
 }
+#: The CLI verbs each case runs (the session case runs `fetch` and then the VIX pass `fetch-vix` is).
+VERBS = {
+    "intraday chains": ("fetch-intraday-chains",),
+    "chains": ("fetch-chains",),
+    "chain paths": ("fetch-chain-paths",),
+    "open interest": ("fetch-oi",),
+    "flow": ("fetch-flow",),
+    "addon weeklies": ("fetch-addon-weeklies",),
+    "sessions and vix": ("fetch", "fetch-vix"),
+}
+MAIN = Path(__file__).resolve().parents[1] / "src" / "cherrypick" / "backtest" / "__main__.py"
 
 
 def _case(name: str, tmp_path: Path) -> Case:
     case = CASES[name](tmp_path)
-    fill(case.db, *case.tables, rows=WIDE_DECOYS if case.limit == WIDE_LIMIT else DECOYS)
+    fill(case.db, *case.tables, rows=case.rows)
     return case
+
+
+def test_every_fetch_verb_of_the_cli_has_a_case():
+    """A new `fetch*` verb is not done until it has a case here (packages/backtest/CLAUDE.md)."""
+    declared = set(re.findall(r'add_parser\(\s*"(fetch[\w-]*)"', MAIN.read_text(encoding="utf-8")))
+    covered = {v for verbs in VERBS.values() for v in verbs}
+    assert declared == covered, (
+        f"fetch verbs without a case: {sorted(declared - covered)}; stale: {sorted(covered - declared)}"
+    )
+    assert set(VERBS) == set(CASES)
 
 
 @pytest.mark.parametrize("name", CASES)
@@ -225,14 +249,17 @@ def test_the_guard_names_a_scan_of_the_stores_big_tables_in_each_verb(name, tmp_
     """A scan of every decoy, run as the verb counts an item: the guard must fail (shown to fail)."""
     case = _case(name, tmp_path)
     advance = progress.Reporter.advance
+    scanned = []
 
     def scanning(rep, *args, **kwargs):
-        conn = sqlite3.connect(case.db)
-        try:
-            for table in case.tables:
-                conn.execute(f"SELECT SUM(LENGTH(CAST(rowid AS TEXT))) FROM {table}").fetchone()
-        finally:
-            conn.close()
+        if not scanned:  # once is enough: it only has to land between two reports
+            scanned.append(True)
+            conn = sqlite3.connect(case.db)
+            try:
+                for table in case.tables:
+                    conn.execute(f"SELECT SUM(LENGTH(CAST(rowid AS TEXT))) FROM {table}").fetchone()
+            finally:
+                conn.close()
         return advance(rep, *args, **kwargs)
 
     monkeypatch.setattr(progress.Reporter, "advance", scanning)

@@ -247,14 +247,15 @@ key=symbol)`, so the queue and the console show the whole and each symbol. A res
 already holds as skipped, overall and per symbol. A new fetch or study is not done until it does both.
 A study from the scaffold has it wired: its `study` (smoke included) opens the `Reporter` and hands it
 to `trades`, whose docstring says what to count (`tools/tests/test_study_new.py` holds the wiring).
-Reporting is also held at run time: `tests/stall_guard.py` counts the SQLite instructions a job runs
+Reporting is also held by a test: `tests/stall_guard.py` counts the SQLite instructions a job runs
 between two of its reports, so a step that scans a large store in one call (a `SELECT DISTINCT` over
 the whole symbol) fails by work done, not by seconds. `tests/test_stall_guard.py` runs it over the
-Builder run's `load` and shows it failing on the scan that once stalled it. `tests/test_fetch_stall_guard.py`
+Builder run's `load` and shows it failing on a scan of the store. `tests/test_fetch_stall_guard.py`
 runs every fetch verb (fresh, then resumed, over a fake vendor) on a store whose big tables hold decoy
 rows, and fails a verb that reads one by scan between reports; each case also has a scan injected to show
 its guard live. A new fetch verb or long read of a vendor store gets a case there (a fixture with many rows
-and few items), and the same guard.
+and few items), and the same guard. The guard runs in tests only; a job's stretch of quiet in production
+is not detected, so a step that reads a store of unbounded size still needs its own count.
 
 ## The runner
 

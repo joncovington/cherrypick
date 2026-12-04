@@ -1,13 +1,12 @@
 """A guard for a long job that goes quiet: SQLite work done between two of its progress reports.
 
-A fetch or study reports through `core.progress` (the rule in packages/backtest/CLAUDE.md), but a report
-the source can see is not one the job makes in time: on 2026-12-03 a Builder run reported its steps
-and then sat 25 minutes in one `SELECT DISTINCT` over an 85 GiB store, counting nothing. Time cannot be
-tested, so the guard counts what time is spent on. While it is open, every SQLite connection opened
-counts its virtual-machine instructions (`set_progress_handler`), and each `Reporter` call (a phase
-opened, an item counted, a step named, a flush) closes a gap. A step that scans a table whose rows grow
-with the data runs far more instructions between two reports than one that seeks by key, whatever the
-machine.
+A fetch or study reports through `core.progress` (the rule in packages/backtest/CLAUDE.md), but a
+report the source can see is not one the job makes in time: a step can sit in one `SELECT DISTINCT` over
+a store of tens of GiB, counting nothing. Time cannot be tested, so the guard counts what time is spent
+on. While it is open, every SQLite connection opened counts its virtual-machine instructions
+(`set_progress_handler`), and each `Reporter` call (a phase opened, an item counted, a step named, a
+flush) closes a gap. A step that scans a table whose rows grow with the data runs far more instructions
+between two reports than one that seeks by key, whatever the machine.
 
     with StallGuard(limit=...) as guard:
         run_the_job_on_a_fixture_with_many_rows_and_few_items()
@@ -27,7 +26,7 @@ from cherrypick.core import progress
 #: How often SQLite calls the handler, in VM instructions: the guard's resolution.
 STEP = 1000
 #: The `Reporter` calls that say the job is alive and where.
-REPORTS = ("phase", "advance", "at", "split", "flush", "note", "close_phase")
+REPORTS = ("phase", "advance", "at", "split", "flush", "note", "close_phase", "finish")
 
 
 class StallGuard:
@@ -35,6 +34,7 @@ class StallGuard:
         """`limit` is the most SQLite instructions the job may run between two reports (rounded up
         to `STEP`)."""
         self.limit = limit
+        self.connections = 0  # opened while the guard is open: none means it counted nothing
         self.ops = 0  # since the last report
         self.worst = (0, "start")  # (instructions, the report that began that quiet stretch)
         self._since = "start"
@@ -58,6 +58,7 @@ class StallGuard:
         def connect(*args, **kwargs):
             conn = real_connect(*args, **kwargs)
             conn.set_progress_handler(self._tick, STEP)
+            self.connections += 1
             return conn
 
         sqlite3.connect = connect
@@ -82,6 +83,7 @@ class StallGuard:
 
     # -- asking
     def assert_quiet(self) -> None:
+        assert self.connections, "no SQLite connection was opened under the guard: it counted nothing"
         ops, after = self.worst
         assert ops <= self.limit, (
             f"{ops} SQLite instructions ran with no progress report after {after} (limit {self.limit}): "

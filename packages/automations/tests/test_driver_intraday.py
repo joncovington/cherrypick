@@ -90,6 +90,16 @@ def test_the_sessions_a_store_holds_are_its_own_symbols_and_equal_the_distinct_r
     assert history.IntradayChainHistory._sessions(tmp_path / "absent.db", "GLD") == []
 
 
+def test_the_next_session_is_found_by_the_key_not_by_a_scan(tmp_path):
+    path = store(tmp_path / "near.db", sessions(2), EXPIRY, step=60)
+    conn = sqlite3.connect(path)
+    plan = " ".join(r[3] for r in conn.execute("EXPLAIN QUERY PLAN " + history.NEXT_SESSION_SQL, ("GLD", "")))
+    conn.close()
+    assert "SEARCH" in plan and "(symbol=? AND session>?)" in plan, (
+        plan
+    )  # a seek on the key's first two columns
+
+
 def test_a_bar_is_read_until_its_interval_ends_and_never_after(tmp_path):
     days = sessions(1)
     h = history.IntradayChainHistory(
