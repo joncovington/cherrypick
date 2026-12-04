@@ -1,7 +1,8 @@
 """An automations replay that a reboot cuts short carries on from the session it stopped at (#1636).
 
 A caller of `cherrypick.automations.driver.run` that replays session by session on one `Book` (the
-Builder's backtest, `scripts/automation_backtest.py`) opens a `Resume` with what its replay reads,
+Builder's backtest, `scripts/automation_backtest.py`, and the settings grid and advisor variants through
+`scripts/exit_grid.py`'s `replay`) opens a `Resume` with what its replay reads,
 skips the sessions it says are done, and hands it the book after each session:
 
     rs = replayresume.open_resume("automation_backtest-run", parts, CODE)
