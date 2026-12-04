@@ -224,14 +224,10 @@ def test_the_replay():
 
 @pytest.mark.skip(reason="item {n}: run `trades` on a small invented store under the stall guard")
 def test_the_study_does_not_go_quiet():
-    # Many rows under few sessions, so a scan of the store costs far more than a seek. The guard
-    # (`stall_guard.py`) counts SQLite work between two progress reports; fill the store and the
-    # limit (a few seeks, `5 * STEP`), run `m.trades(inputs, conn, rep)` inside it.
-    from stall_guard import STEP, StallGuard
-
-    with StallGuard(limit=5 * STEP) as guard:
-        raise AssertionError
-    guard.assert_quiet()
+    # Many rows under few sessions, so a scan of the store costs far more than a seek. Fill the
+    # store, then run `m.trades(inputs, conn, rep)` under `StallGuard(limit=5 * STEP)` and call
+    # `guard.assert_quiet()` (`from stall_guard import STEP, StallGuard`; see `test_stall_guard.py`).
+    raise AssertionError
 '''
 
 
