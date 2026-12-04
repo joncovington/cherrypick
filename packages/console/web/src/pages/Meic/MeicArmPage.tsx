@@ -10,15 +10,17 @@ import { SessionsAheadSection } from "../../components/armpage/SessionsAhead";
 import { ModuleCosts } from "../../components/costs/ModuleCosts";
 import { PerformanceSlide } from "../../components/performance/PerformanceSlide";
 import { RegimeCutsTab } from "../../components/RegimeCutsTab";
-import { MeicHistoryTable } from "./MeicTables";
+import { Section } from "../../components/Section";
+import { MeicForestCard } from "./MeicForestCard";
+import { MeicHistoryTable, MeicPositionsTable } from "./MeicTables";
 import { MeicBreakdowns } from "./MeicDeepCards";
 
 /**
  * One MEIC arm's page (`/meic/arm/<name>`, framed as the arms tab): the arm's whole record in the
  * order every arm page uses. Against control first (its rows from the changes reader, read per trade
  * over MEIC's current measurement era), then what it did (its performance card and running net with
- * control beside it, its exit reasons and breaks), today (its attempts; the `?arm=` view on the arms
- * tab keeps the payoff at expiry), the sessions ahead (`core.ahead`), its costs, its regime cuts, its analysis and its history. Every
+ * control beside it, its exit reasons and breaks), today (its book's payoff at expiry, its positions and
+ * its attempts), the sessions ahead (`core.ahead`), its costs, its regime cuts, its analysis and its history. Every
  * section is the tab it comes from with the arm fixed, so a figure here is the tab's figure; the header's
  * mode and era still apply, the arm picker does not.
  */
@@ -67,8 +69,6 @@ export function MeicArmPage({
         <Link to="/meic/arms">arms</Link>
         {" / "}
         <b>{name}</b>
-        {" · "}
-        <Link to={`/meic/arms?arm=${encodeURIComponent(name)}`}>today&apos;s payoff at expiry ›</Link>
       </nav>
       {standing !== undefined && <StandingLine s={standing} />}
       <nav className="ar-jump" aria-label="On this page">
@@ -94,7 +94,13 @@ export function MeicArmPage({
       <div id="meic-arm-breakdowns" className="pf-layout">
         <MeicBreakdowns mode={mode} symbol={symbol} profile={name} era={resolvedEra} />
       </div>
-      <div id="meic-arm-today">
+      <div id="meic-arm-today" className="pf-layout">
+        <Section concept="dir" tag="forest" question="What does its book pay at expiry?">
+          <MeicForestCard mode={mode} scope={scope} />
+        </Section>
+        <Section concept="stand" tag="positions" question="What did it enter on this session?">
+          <MeicPositionsTable mode={mode} scope={scope} />
+        </Section>
         <AttemptsTab module="meic" mode={mode} date={day} scope={{ arm: name, symbol, era: resolvedEra }} />
       </div>
       <div id="meic-arm-ahead">

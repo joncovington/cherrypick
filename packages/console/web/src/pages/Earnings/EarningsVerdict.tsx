@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import type { Verdict, VerdictArm, VerdictResult } from "@console/shared";
-import { armHref } from "../../components/armpage/ModuleArmPage";
+import { armHref, armParamTarget } from "../../components/armpage/ModuleArmPage";
 import { AXIS_FONT, CHART_GRID, CHART_GRID_STRONG } from "../../components/Charts";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
 import { Card } from "../../components/DataTable";
@@ -260,13 +260,8 @@ export function EarningsEdgeSection({ era }: { era: string | null }) {
  */
 export function EarningsPerformance({ era }: { era: string | null }) {
   const [params] = useSearchParams();
-  const armParam = params.get("arm");
-  if (armParam !== null && armParam !== "") {
-    const rest = new URLSearchParams(params);
-    rest.delete("arm");
-    const search = rest.toString();
-    return <Navigate to={`${armHref("earnings", armParam)}${search === "" ? "" : `?${search}`}`} replace />;
-  }
+  const target = armParamTarget(params, (name) => armHref("earnings", name));
+  if (target !== null) return <Navigate to={target} replace />;
   return (
     <>
       <div className="pf-layout">

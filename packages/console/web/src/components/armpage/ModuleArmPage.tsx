@@ -31,6 +31,17 @@ export function armHref(module: string, name: string): string {
   return `/${module}/arm/${encodeURIComponent(name)}`;
 }
 
+/** Where an old drill-down link (`?arm=<name>` on a tab that once opened the arm in place) goes now:
+ *  the arm's page, with the rest of its query. Null when the link names no arm. */
+export function armParamTarget(params: URLSearchParams, hrefFor: (name: string) => string): string | null {
+  const arm = params.get("arm");
+  if (arm === null || arm === "") return null;
+  const rest = new URLSearchParams(params);
+  rest.delete("arm");
+  const search = rest.toString();
+  return `${hrefFor(arm)}${search === "" ? "" : `?${search}`}`;
+}
+
 /** Whether `name` is a control: other arms are read against it and it has no row of its own (calendars
  *  keeps one per weekday, `friday:control`). Before the changes read lands, the name says. */
 export function isControl(name: string, rows: ChangeRow[] | undefined): boolean {
