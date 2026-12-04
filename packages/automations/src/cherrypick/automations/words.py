@@ -797,7 +797,7 @@ SIZES: dict[str, Words] = {
         },
         "values": {
             "compound": {
-                "true": "the allocation grows and shrinks with this automation's own results",
+                "true": "the allocation grows and shrinks with this automation's own closed results",
                 "false": "a fixed allocation, whatever its group does",
             }
         },
