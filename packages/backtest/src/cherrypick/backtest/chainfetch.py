@@ -227,13 +227,13 @@ def fetch_chains(
             "not_trading": len(off),
         }
         started = time.monotonic()
-        # Answered of the whole request list, as `progress` below counts it: a resumed fetch starts
-        # where the last one stopped rather than at zero.
+        # What this run covers, as `progress` below counts it: the requests already held, then those it
+        # takes up (a `limit` trims them), so a resumed fetch starts where the last one stopped.
         with fetchprogress.track(
             "backtest-fetch-chains",
             "requests",
             "chains",
-            (k[0] for k in requests),
+            [k[0] for k in requests if k in done] + [k[0] for k in todo],  # what this run covers
             (k[0] for k in requests if k in done),
             report,
         ) as counter:
@@ -460,7 +460,7 @@ def fetch_paths(
             "backtest-fetch-chain-paths",
             "paths",
             "expiries",
-            (k[0] for k in requests),
+            [k[0] for k in requests if k in done] + [k[0] for k in todo],  # what this run covers
             (k[0] for k in requests if k in done),
             report,
         ) as counter:

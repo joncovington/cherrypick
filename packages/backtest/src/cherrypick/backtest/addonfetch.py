@@ -181,7 +181,7 @@ def fetch_spans(
             "backtest-fetch-addon-weeklies",
             "requests",
             "spans",
-            ["SPXW"] * len(spans),
+            ["SPXW"] * (report["already"] + len(todo)),  # what this run covers
             ["SPXW"] * report["already"],
             report,
         ) as counter:
