@@ -167,9 +167,8 @@ def test_the_eta_comes_from_the_overall_fraction(tmp_path, monkeypatch):
 
 
 def test_the_eta_does_not_count_a_phase_the_job_has_closed(tmp_path, monkeypatch):
-    """A Builder run spent an hour in its `load` phase, closed it, then ran 241 sessions at 9 s each:
-    the job's own elapsed time over the share done read 21 hours left, not 36 minutes. The time before
-    the first phase still open is no part of the pace of what is left."""
+    """The time before the first counted phase opened is no part of the pace of what is left: a long
+    load the job has closed does not inflate the estimate for the sessions after it."""
     monkeypatch.setattr(progress, "_pid_alive", lambda pid: True)
     clock = Clock(1000.0)
     path = tmp_path / "q12.json"

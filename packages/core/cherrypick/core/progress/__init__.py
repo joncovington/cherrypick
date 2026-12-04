@@ -338,7 +338,8 @@ def _eta(phases: list[dict], share: float, now: float) -> float | None:
     """Seconds left. In a job counted in `steps`, only the step under way (`_step_eta`); across
     other nested phases, the time since the first counted one opened scaled by the share left (a phase
     the job has closed, a long load, or one that counts nothing is no part of the pace of what
-    remains, as the share leaves it out too); where a phase skipped
+    remains, as the share leaves it out too; a counted phase that idles before its first item is
+    part of it, so a job counts its setup in a phase of its own); where a phase skipped
     items, that phase's own pace over the items it worked, so a resume does not read as nearly
     finished."""
     if _steps_after(phases) is not None:
