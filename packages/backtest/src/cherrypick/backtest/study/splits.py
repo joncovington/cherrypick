@@ -30,6 +30,12 @@ from pathlib import Path
 CALENDAR = Path(__file__).with_name("splits.csv")
 
 
+def _check_iso(d: str) -> None:
+    """Dates compare as strings, so only the zero-padded YYYY-MM-DD form is accepted."""
+    if date.fromisoformat(d).isoformat() != d:
+        raise ValueError(f"{d!r} is not a YYYY-MM-DD date")
+
+
 @dataclass(frozen=True)
 class Split:
     ticker: str
@@ -38,7 +44,7 @@ class Split:
     for_: int  # ... for this many old ones
 
     def __post_init__(self) -> None:
-        date.fromisoformat(self.ex_date)
+        _check_iso(self.ex_date)
         if self.to <= 0 or self.for_ <= 0:
             raise ValueError(
                 f"{self.ticker} {self.ex_date}: split ratio {self.to}:{self.for_} is not positive"
@@ -86,7 +92,7 @@ def split_factors(dates: Sequence[str], splits: Sequence[Split]) -> list[float]:
         if not a < b:
             raise ValueError(f"path dates are not strictly increasing at {a}, {b}")
     for d in dates:
-        date.fromisoformat(d)
+        _check_iso(d)
     if not dates:
         return []
     # Newest to oldest, one running product: a split dated after the last bar is not in the path.

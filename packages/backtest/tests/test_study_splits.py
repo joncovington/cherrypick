@@ -70,6 +70,10 @@ def test_a_ratio_that_is_not_positive_is_refused(to, for_):
 def test_a_bad_date_and_a_path_out_of_order_are_refused():
     with pytest.raises(ValueError):
         Split("AAA", "2020-13-01", 2, 1)
+    with pytest.raises(ValueError, match="YYYY-MM-DD"):
+        Split("AAA", "20200831", 2, 1)
+    with pytest.raises(ValueError, match="YYYY-MM-DD"):
+        sp.split_factors(["20200828", "20200831"], CAL["AAA"])
     with pytest.raises(ValueError, match="strictly increasing"):
         sp.split_factors(["2020-08-31", "2020-08-28"], CAL["AAA"])
     with pytest.raises(ValueError, match="strictly increasing"):
