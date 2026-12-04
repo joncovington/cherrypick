@@ -436,9 +436,9 @@ def _with_deep_itm_near(chain: Chain, entry: Entry, snap: Snapshot) -> Chain:
     the money or far out; with no reading the close before expiry never fires and the position settles
     with its far legs at their floor. Hours from expiry an option that far from the money has next to no
     time value, so intrinsic is the reading; earlier it is not, and the leg stays unread. Only the close
-    before expiry reads it, so no other exit fires or closes on a made-up mark. The row is `bounded` (never a real quote, so it
-    does not count toward the structure's own prices) and `synthetic` (the close notes it). It has no
-    spread, so the leg's exit slippage is nil."""
+    before expiry reads it, so no other exit fires or closes on a made-up mark. The row is `bounded`
+    (never a real quote, so it does not count toward the structure's own prices) and `synthetic` (the
+    close notes it). It has no spread, so the leg's exit slippage is nil."""
     if snap.session != entry.expiry:
         return chain
     rows = []
