@@ -735,3 +735,20 @@ def test_a_result_whose_plan_cannot_be_read_is_never_declared(world, monkeypatch
     got = library.results()["results"][0]
     assert got["signal"] is None and "plan" in got["automations_refused"]
     assert all(r["automation"] is None for r in got["rows"]), "nothing to save from an unread plan"
+
+
+def test_a_retried_screen_says_why_it_queues_no_placebo_for_a_changed_plan(world, monkeypatch):
+    """Shown to fail: reading a changed plan as a fixed-time entry, which skips the placebo quietly."""
+    name, _path = _signal_result(world, monkeypatch)
+    batch, seen = world
+    queued = len(seen["queued"])
+    plan = library.plan_file(name)
+    doc = json.loads(plan.read_text(encoding="utf-8"))
+    doc["arm"]["entry"] = {"kind": "time", "at": "13:00", "window": 1}
+    plan.write_text(json.dumps(doc), encoding="utf-8")
+    code, retry = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and retry["placebo"] == {
+        "queued": False,
+        "error": "its plan was changed after it was written",
+    }
+    assert len(seen["queued"]) == queued

@@ -706,8 +706,10 @@ drafts a passing point's register row into its result once (`declaration`: `side
 sources and mechanism, the split, the library's trial count as the rival's check). **A signal entry is
 declared only once its placebo answers yes** (`why_not_declared`, mutant `library-declare-ungated`):
 "no", "too few" and "not run" refuse, and so does a result whose sealed plan cannot be read, since
-nobody can then tell what its entry waits for (mutant `library-plan-unread`). Each row's `why_not`
-says the same to a reader, and is empty where the point can be declared. The held-out test of a declared point is a later replay of the sessions from the split.
+nobody can then tell what its entry waits for (mutant `library-plan-unread`); a retried `screen` of
+such a result queues no placebo and says why. Each row's `why_not` says the same to a reader, and is
+empty where the point can be declared.
+The held-out test of a declared point is a later replay of the sessions from the split.
 
 **The flow fetch** (`fetch-flow`, `flowfetch.py`; `research/flow-signal-plan.md` step 1): each stock's
 day of option prints with the quote at each, grouped into orders by `flow.py` (pure, and the same

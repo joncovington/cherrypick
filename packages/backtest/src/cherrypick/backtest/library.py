@@ -317,17 +317,11 @@ def sealed_plan(name: str) -> dict[str, Any]:
     """Result `name`'s plan as it was written, refused where it is missing or was changed."""
     try:
         plan = json.loads(plan_file(name).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise Refused(f"its plan cannot be read: {exc}") from exc
+    except (OSError, ValueError) as exc:  # the reason names no path: a reader shows it
+        raise Refused("its plan cannot be read") from exc
     if not isinstance(plan, dict) or plan.get("kind") != KIND_PLAN or plan.get("sha256") != sealed(plan):
         raise Refused("its plan was changed after it was written")
     return plan
-
-
-def signal_entry(name: str) -> bool:
-    """Whether result `name`'s candidate enters on a signal, read from its sealed plan; False without
-    one, for a caller that only asks whether a placebo is owed. Declare asks `plan_read` instead."""
-    return bool(plan_read(name)[1])
 
 
 def plan_read(name: str) -> tuple[dict[str, Any] | None, bool | None, str | None]:
@@ -353,7 +347,7 @@ def automations(plan: Mapping[str, Any], batches: dict[str, Any] | None = None) 
         try:
             batches[where] = json.loads(ideafiles.from_home(where).read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
-            raise Refused(f"its scout batch cannot be read: {exc}") from exc
+            raise Refused("its scout batch cannot be read") from exc
     batch = batches[where]
     if not isinstance(batch, dict) or batch.get("sha256") != plan.get("batch_sha256"):
         raise Refused("its scout batch is not the one it was planned from")
