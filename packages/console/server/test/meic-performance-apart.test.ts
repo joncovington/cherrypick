@@ -48,7 +48,7 @@ function seed(db: Database.Database): void {
 afterEach(() => closePooledDbs());
 
 describe("the MEIC performance tab with no arm picked", () => {
-  it("draws the curve and the periods over the arms alone", () => {
+  it("draws the curve, the periods and the breakdowns over the arms alone", () => {
     const { db, config } = ledger();
     seed(db);
     const p = readMeicPerformance(config, "paper", "daily", null, null, "ALL");
@@ -57,6 +57,10 @@ describe("the MEIC performance tab with no arm picked", () => {
       ["2026-12-03", 2, 15],
       ["2026-12-04", 2, 15],
     ]);
+    // The breakdowns read the same scope: four of the eight trades are the arms'.
+    expect(p.regimeCoverage.map((r) => r.tagged + r.untagged)).toEqual(p.regimeCoverage.map(() => 4));
+    expect(p.regimeCoverage.length).toBeGreaterThan(0);
+    expect(p.bySession.reduce((sum, r) => sum + r.trades, 0)).toBe(4);
     db.close();
   });
 

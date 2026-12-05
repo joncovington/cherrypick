@@ -178,10 +178,19 @@ describe("MEIC's arms in one table", () => {
       regimeCoverage: [],
     });
     const out = html(<MeicPerformanceTab mode="paper" symbol={null} profile={null} />, c);
-    const at = (text: string) => out.indexOf(text);
-    expect(at("set apart, on an axis of their own")).toBeGreaterThan(at(">bp-10k<"));
-    expect(at(">bp-25k<")).toBeLessThan(at("set apart, on an axis of their own"));
-    expect(at("Control and 1 advised arm: each trades hundreds")).toBeGreaterThan(at("set apart, on an axis of their own"));
+    // Each axis's legend holds its own lines: the arms before the second axis's heading, the set-apart arms after it.
+    const [first, second] = out.split("set apart, on an axis of their own");
+    expect(second).toBeDefined();
+    const studyFirst = first!.slice(first!.lastIndexOf("ignores the header"));
+    for (const arm of ["bp-25k", "bp-10k"]) {
+      expect(studyFirst).toContain(`> ${arm}<`);
+      expect(second).not.toContain(`> ${arm}<`);
+    }
+    for (const arm of ["control", "advised:late"]) {
+      expect(studyFirst).not.toContain(`> ${arm}<`);
+      expect(second).toContain(`> ${arm}<`);
+    }
+    expect(second).toContain("Control and 1 advised arm: each trades hundreds");
     // With nothing set apart the card is the arms' one axis, and says nothing of a second.
     c.setQueryData(["meic-performance", "paper", "daily", null, null, null], {
       ...c.getQueryData(["meic-performance", "paper", "daily", null, null, null])!,
