@@ -1113,6 +1113,13 @@ def test_a_script_that_found_a_store_locked_is_not_retried(queue, files, monkeyp
     rq.add("item17", "script", {}, step="study", path=queue)
     row, _ = _ran(queue, LOCKED, code=1)
     assert row["status"] == "failed" and row["lock_retries"] == 0
+    assert row["note"] == "exit 1: sqlite3.OperationalError: database is locked"  # never queued again
+
+
+def test_the_lock_is_known_however_it_is_cased(queue, files):
+    rq.add("fullset", "fetch-chains", {"requests": str(files["req"])}, step="near", path=queue)
+    row, _ = _ran(queue, '{"error": "OperationalError: Database Is Locked"}', code=1)
+    assert row["status"] == "queued" and row["lock_retries"] == 1
 
 
 def test_an_older_queue_gains_the_lock_retry_count(tmp_path):
