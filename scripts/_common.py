@@ -32,8 +32,7 @@ def tool_fence(allowed: list[str]) -> list[str]:
     as `claude_json_argv` uses, which is this with nothing allowed.
 
     `--allowedTools` grants the same tools: `--tools` only makes a tool available, and a headless run
-    refuses any tool that asks permission, so WebFetch was refused unless the user's own settings
-    happened to allow it."""
+    refuses one that asks permission (WebFetch) unless it is granted here or in the user's settings."""
     grant = ["--allowedTools", ",".join(allowed)] if allowed else []
     return [
         "--strict-mcp-config",
