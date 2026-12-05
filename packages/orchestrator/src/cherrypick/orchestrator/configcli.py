@@ -32,6 +32,7 @@ from . import (
     gridqueue,
     groupedit,
     ideaqueue,
+    libraryqueue,
     livearm,
     liveops,
     variantqueue,
@@ -223,6 +224,10 @@ def handle(req: dict[str, Any]) -> dict[str, Any]:
         # The Builder's settings grid: one replay of the automation and every exit and width setting
         # beside it, queued on the research queue with the split fixed. Writes no config.
         return gridqueue.queue(cfg, req)
+    if op == "library_queue":
+        # The library screen of one scout batch (#1729): each candidate planned (split fixed, points
+        # counted) and its design-only replay queued. Saves no automation and writes no config.
+        return libraryqueue.queue(cfg, req)
     if op == "automation_grids":
         # That automation's settings grids: queue rows and results in brief. Reads only.
         return gridqueue.grids(cfg, req)

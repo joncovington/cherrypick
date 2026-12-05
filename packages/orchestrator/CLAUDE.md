@@ -468,7 +468,14 @@ filename; override with `paper.sla_state_prefix`.
   own names). The two are queued whole or not at all (`studychain.queue_rows`), and a failed call holds the
   replay, which the next request cancels rather than counting it live. One live batch per automation
   (and one stamp a minute); Declare and the held-out test are `backtest variants
-  declare|holdout` by name, batch and variant. A run may also wait `after` an addition to the full set
+  declare|holdout` by name, batch and variant. `library_queue` (`libraryqueue.py`, #1729) is the
+  library screen of one scout batch, by its stamp: for each candidate the automations module's `cli
+  draft` (as `scout-<name>`, which writes nothing) gives the suggestion's window and the chain's store,
+  the backtest's `library_screen.py plan` fixes the split and counts the points in the library's ledger,
+  and one `script` row, study `library`, step `<stamp>-<candidate id>`, runs `library_screen.py run
+  --plan`. A candidate our data does not cover, or that the check or the plan refuses (a plan is
+  write-once), is skipped with why and queues nothing. It saves no automation and writes no config;
+  results and Declare are `backtest library results|declare`. A run may also wait `after` an addition to the full set
   (`fullset/add-...` only); it then queues without `possible` and without a source, the driver
   choosing by coverage once the data is in. `fullset_plan` and `fullset_add` (`fullsetadd.py`) add an
   underlying to the full set: the backtest script's `add SYM --dry-run` sizes it, `add` refuses
