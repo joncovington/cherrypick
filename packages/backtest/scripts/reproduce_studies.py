@@ -102,7 +102,7 @@ SCRIPT_HOMES = ("packages/backtest/scripts", "scripts")
 SAMPLE = ("item57", "item59", "item63", "item64", "item70", "item74", "item76", "item77")
 #: Fields a run writes from its clock or its own path, never from its data.
 VOLATILE = frozenset({"at", "written", "generated", "generated_at", "created_at", "ran_at", "run_at",
-                      "started_at", "finished_at", "elapsed_s", "seconds", "code_note"})  # fmt: skip
+                      "written_at", "started_at", "finished_at", "elapsed_s", "seconds", "code_note"})  # fmt: skip
 MAX_PATHS = 20
 
 
