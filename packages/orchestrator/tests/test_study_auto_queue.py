@@ -12,6 +12,7 @@ import pytest
 from cherrypick.orchestrator import hypotheses as hy
 from cherrypick.orchestrator import researchqueue as rq
 from cherrypick.orchestrator import studyautoqueue as aq
+from cherrypick.orchestrator import studychain
 
 CARD = {"purpose": "p", "hypothesis": "h", "hope": "o", "if_pass": "a", "if_fail": "Nothing."}
 N = hy.CARD_FROM
@@ -116,6 +117,8 @@ def test_what_keeps_a_study_from_queuing_itself_is_said(repo, tmp_path, change, 
     out = _run(repo, tmp_path, {"hypotheses": [row]}, on_main=lambda root, rel: on_main)
     assert out["queued"] == [] and len(out["held"]) == 1
     assert out["held"][0]["study"] == f"item{N}" and why in out["held"][0]["why"]
+    # A chain the script does not declare is the script's to fix, not a refusal by the queue.
+    assert ("refused" in out["held"][0]["why"]) is (why == "refused")
     assert rq.rows(tmp_path / "q.db") == []
 
 
@@ -141,6 +144,10 @@ def test_a_pass_records_what_it_held_for_the_watchdog(repo, tmp_path, monkeypatc
     assert aq.held() == out["held"]
     (tmp_path / "auto.json").write_text("{oops", encoding="utf-8")
     assert aq.held() == []
+    good = {"study": "item9", "why": "w"}
+    rows = [good, {"study": "item8"}, {"why": "w"}, "x"]
+    (tmp_path / "auto.json").write_text(json.dumps({"held": rows}), encoding="utf-8")
+    assert aq.held() == [good]
 
 
 def test_on_main_wants_the_main_branch_and_the_file_as_committed(tmp_path):
@@ -164,6 +171,8 @@ def test_on_main_wants_the_main_branch_and_the_file_as_committed(tmp_path):
     assert "changed in this checkout" in aq.on_main(root, "s.py")
     git("checkout", "-q", "-b", "side")
     assert aq.on_main(root, "s.py") == "the checkout is on branch side, not main"
+    git("checkout", "-q", "--detach")
+    assert aq.on_main(root, "s.py") == "the checkout is not on a branch"
 
 
 # --------------------------------------------------------------------------- wiring
@@ -201,7 +210,16 @@ def test_the_verb_queues_saves_what_it_held_and_tells(repo, tmp_path, monkeypatc
     cli.cmd_queue_auto({}, SimpleNamespace())
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] and out["queued"] == [] and out["held"][0]["study"] == f"item{N}"
-    assert aq.held() == out["held"]
+    assert aq.held() == out["held"] and sent == []
+    # Its script arrives on main: the next pass queues it and says so.
+    _write(repo, row)
+    monkeypatch.setattr(aq, "on_main", lambda root, rel: None)
+    monkeypatch.setattr(rq, "git_tracked", lambda root, p: True)
+    monkeypatch.setattr(studychain, "results_for", lambda study: tmp_path / "res" / study)
+    cli.cmd_queue_auto({}, SimpleNamespace())
+    out = json.loads(capsys.readouterr().out)
+    assert out["queued"][0]["study"] == f"item{N}" and aq.held() == []
+    assert [t for _, t, _ in sent] == [f"Research study queued: Study {N} (item{N})"]
 
 
 def test_the_standing_list_names_a_study_that_could_not_queue_itself(tmp_path, monkeypatch):
@@ -227,3 +245,9 @@ def test_the_waiting_on_line_says_why_it_was_not_queued():
     # Once it has rows, the queue is what it waits on.
     task = {"id": 1, "study": f"item{N}", "step": "plan", "status": "queued", "dismissed_at": None}
     assert studycard.waiting_on(row, [task], unqueued="x", today=date(2027, 3, 5))["on"] == "queue"
+
+
+def test_the_board_says_why_a_study_was_not_queued(tmp_path, monkeypatch):
+    row = {"id": N, "study": f"item{N}", "title": "t", "status": "declared", "scripts": ["s.py"]}
+    out = hy.board({"hypotheses": [row]}, [], lambda path: (None, None), unqueued={f"item{N}": "why"})
+    assert out["rows"][0]["waiting_on"]["line"] == "Not queued by itself: why."

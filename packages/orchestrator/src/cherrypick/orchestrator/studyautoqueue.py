@@ -50,8 +50,8 @@ def on_main(root: Path, rel: str) -> str | None:
     checkout is on `main`, the file is in its last commit, and it has no change against that commit."""
     try:
         branch = _git(root, "symbolic-ref", "--short", "HEAD")
-        if branch.returncode != 0:
-            return "git could not read the checkout"
+        if branch.returncode != 0:  # a detached HEAD has no branch to name
+            return "the checkout is not on a branch"
         if branch.stdout.strip() != "main":
             return f"the checkout is on branch {branch.stdout.strip()}, not main"
         if _git(root, "cat-file", "-e", f"HEAD:{rel}").returncode != 0:
@@ -102,7 +102,7 @@ def run(
     *,
     path: Path | None = None,
     root: Path | None = None,
-    check: Callable[[Path, str], str | None] = on_main,
+    check: Callable[[Path, str], str | None] | None = None,
     tracked=None,
     results: Callable[[str], Path] = studychain.results_for,
     notify: Callable[[str, str, str], object] = lambda *a: None,
@@ -110,6 +110,7 @@ def run(
     """Queue every due study's chain: `{queued: [{study, steps}], held: [{study, why}]}`. One study
     that cannot be queued never holds back the next."""
     root = root or rq.repo_root()
+    check = check or on_main
     seen = {r["study"] for r in rq.rows(path, limit=1_000_000) if r.get("status") != "cancelled"}
     queued, held = [], []
     for row in reg.get("hypotheses", []):
