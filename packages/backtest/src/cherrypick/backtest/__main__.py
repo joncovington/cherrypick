@@ -587,7 +587,7 @@ def cmd_read(args) -> int:
         _emit(out)
         return 0 if out.get("ok") else 1
     if args.what == "freshness":
-        _emit(readout.store_freshness(settings.load(args.config)))
+        _emit({"ok": True, **readout.store_freshness(settings.load(args.config))})
         return 0
     if args.what == "fullset":
         from . import fullsetprogress, paths

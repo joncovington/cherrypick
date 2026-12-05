@@ -27,7 +27,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -400,7 +400,9 @@ def inventory(
 
 #: The tables that say which sessions a store has been answered for, per symbol.
 ANSWERED = ("vendor_sessions", UNLISTED, "intraday_chain_requests", "eod_chain_days", "oi_days")
-#: Sessions behind the latest closed one that are still fresh: tonight's refresh has not run yet.
+#: Sessions behind the latest closed one that are still fresh: the full set's refresh plans through
+#: the day before the night it runs (`fetch_full_set.last_session`), never a session the vendor may not
+#: have published, so a store it keeps is one session behind until the next night.
 FRESH_BEHIND = 1
 
 
@@ -415,8 +417,7 @@ def latest_closed(now: datetime) -> str:
 
 def _behind(last: str, through: str) -> int:
     """Sessions after `last` up to and including `through`."""
-    start = (date.fromisoformat(last) + timedelta(days=1)).isoformat()
-    return len(fullset.sessions(start, through)) if start <= through else 0
+    return cal.trading_days_between(date.fromisoformat(last), date.fromisoformat(through))
 
 
 def watched(file: str, additions: dict) -> tuple[str, ...] | None:
@@ -441,37 +442,39 @@ def _answered(row: dict) -> dict[str, str]:
     return out
 
 
+def _judge(row: dict, through: str, additions: dict) -> dict:
+    judged: dict[str, Any] = {
+        "file": row["file"],
+        "state": "unknown",
+        "last": None,
+        "behind": None,
+        "symbols": {},
+    }
+    if not row.get("present") or row.get("error"):
+        return judged
+    answered = _answered(row)
+    names = watched(row["file"], additions)
+    for sym in sorted(answered) if names is None else names:
+        last = answered.get(sym)
+        judged["symbols"][sym] = {"last": last, "behind": _behind(last, through) if last else None}
+    symbols = judged["symbols"].values()
+    if not symbols or any(v["last"] is None for v in symbols):
+        return judged
+    judged["last"] = min(v["last"] for v in symbols)
+    judged["behind"] = max(v["behind"] for v in symbols)
+    if judged["behind"] <= FRESH_BEHIND:
+        judged["state"] = "fresh"
+    elif not row.get("pending"):  # a count overtaken by a write says only how far it had got
+        judged["state"] = "behind"
+    return judged
+
+
 def freshness(rows: list[dict], *, through: str, additions: dict) -> list[dict]:
     """Each refreshed store of an inventory's `rows`: its `state` (fresh, behind or unknown), the last
     session every symbol it is judged on has been answered through (`last`), how many sessions that
     is behind `through` (`behind`), and the same per symbol. An additions store while nothing is
     added is left out; so is every store not refreshed."""
-    out = []
-    for row in rows:
-        if not row.get("refreshed") or row.get("empty"):
-            continue
-        judged = {"file": row["file"], "state": "unknown", "last": None, "behind": None, "symbols": {}}
-        out.append(judged)
-        if not row.get("present") or row.get("error"):
-            continue
-        answered = _answered(row)
-        names = watched(row["file"], additions)
-        names = tuple(sorted(answered)) if names is None else names
-        if not names:
-            continue
-        for sym in names:
-            last = answered.get(sym)
-            judged["symbols"][sym] = {"last": last, "behind": _behind(last, through) if last else None}
-        lasts = [v["last"] for v in judged["symbols"].values()]
-        if None in lasts:
-            continue
-        judged["last"] = min(lasts)
-        judged["behind"] = _behind(judged["last"], through)
-        if judged["behind"] <= FRESH_BEHIND:
-            judged["state"] = "fresh"
-        elif not row.get("pending"):  # a count overtaken by a write says only how far it had got
-            judged["state"] = "behind"
-    return out
+    return [_judge(r, through, additions) for r in rows if r.get("refreshed") and not r.get("empty")]
 
 
 #: A store tag a new study may read (`store.tagged`): the full set's own.

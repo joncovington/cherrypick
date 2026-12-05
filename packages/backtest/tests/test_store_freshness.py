@@ -4,6 +4,7 @@ keeps a new study off the stores nothing refreshes (#1769). Invented stores only
 from __future__ import annotations
 
 import ast
+import json
 import re
 import sqlite3
 from datetime import datetime
@@ -11,8 +12,10 @@ from pathlib import Path
 
 import pytest
 from cherrypick.core.clock import ET
+from test_fetch import _settings
 
-from cherrypick.backtest import fullset, stores
+from cherrypick.backtest import __main__ as cli
+from cherrypick.backtest import fullset, paths, readout, stores
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -198,13 +201,6 @@ def test_the_guard_names_a_store_nothing_refreshes(source, reads):
 def test_the_overview_and_the_freshness_read_carry_each_refreshed_stores_state_without_counting(
     monkeypatch, capsys
 ):
-    import json
-
-    from test_fetch import _settings
-
-    from cherrypick.backtest import __main__ as cli
-    from cherrypick.backtest import paths, readout
-
     s = _settings()
     paths.vendor_dir(s).mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(stores, "_shape", lambda p: pytest.fail(f"the read counted {p.name}"))
