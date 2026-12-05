@@ -1,0 +1,295 @@
+"""The library screen (#1729): every candidate the advisor's scout admitted, replayed on the design part
+of its window only, every try counted once across the whole library.
+
+A candidate is an explore run, never a register item. Most are expected to fail; the screen fails them
+cheaply and drafts a register row only for a survivor, which then gets one held-out test.
+
+- **The candidate comes from its sealed batch** (`candidate`): the batch is the scout's kind and as it
+  was sealed, the candidate is in it, and its automation still hashes to the trade it was admitted as
+  (`core.automationkey.spec_sha`). A seal proves the batch was not edited, not that the module's check
+  ran, so the driver runs the check again before anything is replayed.
+- **The split is fixed when the candidate is planned** (`window`), two thirds of the way through its
+  window, as the idea search fixes one. The replay ends the day before it (`design_last`), so a
+  held-out session never reaches a library result: there is nothing past the split to read.
+- **The grid** is the settings grid's (`exitgrid.variants`): each setting the module's check accepts is
+  a trial of its own here, beside the candidate as written (`BASE`).
+- **The trial ledger is library-wide** (`record`, `count`): one row per distinct trade (its spec hash)
+  the library has planned, whatever batch or candidate it came in, written when the plan is fixed, so
+  a run that crashed or was abandoned still counts. It holds hashes and names, never a figure, and
+  sits beside the data rather than under `results/`, so `purge --derived` does not reset the count
+  while results over our own recording remain.
+- **A design pass is provisional** (`passes`): enough trades and sessions, and a positive net after
+  fees and slippage, still positive at 1.5x those costs. #1730's corrected rank and random-entry
+  placebo replace it; until then a pass means "worth a look", not "survives the library's luck".
+- **Declare** (`declaration`) drafts a passing point's register row, its sources and mechanism the
+  scout's, its split already fixed. The row is added to the register by hand.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import re
+import sqlite3
+import time
+from collections.abc import Iterable, Mapping
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any
+
+from cherrypick.core import automationkey, jsonio
+
+from . import exitgrid, ideasearch, paths
+
+#: The scout's batch kind (`advisor.scout.KIND_BATCH`), held to its source by `tests/test_library.py`.
+KIND_BATCH = "advisor-scout-batch"
+KIND_PLAN = "library-plan"
+KIND_RESULT = "library"
+PREFIX = "library-"
+#: The candidate as written, beside the grid's settings.
+BASE = "base"
+STAMP = re.compile(r"^\d{10}$")
+CANDIDATE_ID = re.compile(r"^c[1-9][0-9]*$")
+#: The provisional design pass (#1730 replaces it): fewest trades, fewest sessions entered, cost stress.
+MIN_TRADES = 30
+MIN_SESSIONS = 20
+STRESS = 1.5
+
+
+class Refused(ValueError):
+    """A candidate, plan or result the screen will not use, with why."""
+
+
+def sealed(doc: Mapping[str, Any]) -> str:
+    """A batch's hash over everything but its own `sha256`, as the advisor seals one."""
+    return jsonio.canonical_sha256({k: v for k, v in doc.items() if k != "sha256"})
+
+
+def candidate(batch: Mapping[str, Any], cid: str) -> dict[str, Any]:
+    """One admitted candidate of a scout batch, refused where the batch or the candidate was changed."""
+    if batch.get("kind") != KIND_BATCH:
+        raise Refused("not a scout batch")
+    if batch.get("sha256") != sealed(batch):
+        raise Refused("the batch was changed after it was sealed")
+    found = next(
+        (c for c in batch.get("candidates") or [] if isinstance(c, Mapping) and c.get("id") == cid), None
+    )
+    if found is None:
+        raise Refused(f"no candidate {cid!r} in the batch")
+    automation = found.get("automation")
+    if not isinstance(automation, Mapping) or found.get("trade_sha256") != automationkey.spec_sha(automation):
+        raise Refused(f"candidate {cid} no longer hashes to the trade it was admitted as")
+    return copy.deepcopy(dict(found))
+
+
+def result_name(stamp: str, cid: str) -> str:
+    """`library-<batch stamp>-<candidate id>`: never a Builder run's, idea search's, grid's or variant
+    batch's name, so none of their readers takes a design-only run for a whole one."""
+    if not (isinstance(stamp, str) and STAMP.match(stamp)) or not (
+        isinstance(cid, str) and CANDIDATE_ID.match(cid)
+    ):
+        raise Refused("a batch stamp is YYMMDDHHMM and a candidate id c1, c2, ..")
+    return f"{PREFIX}{stamp}-{cid}"
+
+
+def window(first: str, last: str) -> dict[str, str]:
+    """The candidate's window and its split: the design part is `first`..`design_last`, the held-out
+    part from `split` to `last`, never replayed here."""
+    split = ideasearch.split_date(first, last)
+    if not first < split <= last:
+        raise Refused(f"the window {first}..{last} is too short to split")
+    design_last = (date.fromisoformat(split) - timedelta(days=1)).isoformat()
+    return {"first": first, "design_last": design_last, "split": split, "last": last}
+
+
+def design_only(sessions: Iterable[str], split: str) -> list[str]:
+    """The sessions before the split: the only ones a library replay may read."""
+    return [d for d in sessions if d < split]
+
+
+def trials(base: Mapping[str, Any], grid: Mapping[str, Mapping[str, Any]]) -> dict[str, str]:
+    """Each point the plan replays, by id, with its trade's hash: the candidate as written and every
+    setting of its grid."""
+    return {
+        BASE: automationkey.spec_sha(base),
+        **{vid: automationkey.spec_sha(row["arm"]) for vid, row in grid.items()},
+    }
+
+
+# --------------------------------------------------------------------------- the ledger
+DDL = (
+    "CREATE TABLE IF NOT EXISTS trials (trade_sha TEXT PRIMARY KEY, batch TEXT NOT NULL, "
+    "candidate TEXT NOT NULL, point TEXT NOT NULL, planned_at REAL NOT NULL)"
+)
+
+
+def ledger_path() -> Path:
+    return paths.library_dir(False) / "trials.db"
+
+
+def _connect() -> sqlite3.Connection:
+    path = ledger_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path)
+    conn.execute(DDL)
+    return conn
+
+
+def record(batch: str, cid: str, points: Mapping[str, str]) -> int:
+    """Count each point's trade once in the library: the rows added (a trade already tried adds none)."""
+    with _connect() as conn:
+        before = conn.total_changes
+        conn.executemany(
+            "INSERT OR IGNORE INTO trials (trade_sha, batch, candidate, point, planned_at) "
+            "VALUES (?,?,?,?,?)",
+            [(sha, batch, cid, point, time.time()) for point, sha in points.items()],
+        )
+        added = conn.total_changes - before
+    conn.close()
+    return added
+
+
+def count() -> int:
+    """Every distinct trade the library has planned: the trial count a ranking corrects for."""
+    if not ledger_path().exists():
+        return 0
+    conn = _connect()
+    try:
+        return conn.execute("SELECT COUNT(*) FROM trials").fetchone()[0]
+    finally:
+        conn.close()
+
+
+# --------------------------------------------------------------------------- the read
+def read(trades: list[Mapping[str, Any]], split: str) -> dict[str, Any]:
+    """One point's design read: trades and sessions entered before the split, the net after fees and
+    slippage, the net at `STRESS` times those costs, and the provisional pass."""
+    design = [t for t in trades if str(t.get("session") or "")[:10] < split]
+    nets = exitgrid.session_nets(design)
+    stressed = exitgrid.session_nets(design, stress=STRESS)
+    row = {
+        "trades": len(design),
+        "sessions": len(nets),
+        "net": round(sum(nets.values()), 2),
+        "net_stressed": round(sum(stressed.values()), 2),
+    }
+    row["passes"] = passes(row)
+    return row
+
+
+def passes(row: Mapping[str, Any]) -> bool:
+    """The provisional design pass (#1730 replaces it with a rank corrected for the library's count)."""
+    return (
+        row["trades"] >= MIN_TRADES
+        and row["sessions"] >= MIN_SESSIONS
+        and row["net"] > 0
+        and row["net_stressed"] > 0
+    )
+
+
+def declaration(result: Mapping[str, Any], point: str, *, result_path: str) -> dict[str, Any]:
+    """A register row drafted from one passing point, its split already fixed. No figures: the id and
+    the study are the declarer's to write. The sources and the mechanism are the scout's."""
+    row = next((r for r in result.get("rows") or [] if r.get("id") == point), None)
+    if row is None:
+        raise ValueError(f"no point {point!r} in this result")
+    c = result.get("candidate") or {}
+    w = result.get("window") or {}
+    setting = "" if point == BASE else f", {row.get('words') or point}"
+    return {
+        "id": None,
+        "study": None,
+        "title": f"{c.get('title')}{setting}",
+        "status": "declared",
+        "legacy": False,
+        "setup": c.get("name"),
+        "side": "entry",
+        "structure": "a strategy found on the web, as published",
+        "window": "held-out sessions of the candidate's window, from the split",
+        "measure": "net per session after fees and slippage, every held-out session replayed",
+        "expected": "positive: the strategy pays after costs",
+        "sample": (
+            f"design {w.get('first')}..{w.get('design_last')}, split fixed at {w.get('split')} when the "
+            f"candidate was planned; the held-out part {w.get('split')}..{w.get('last')} was never replayed"
+        ),
+        "rule": (
+            "one replay of the held-out sessions: the net after fees and slippage is positive, and still "
+            f"positive at {STRESS}x those costs. Tested once."
+        ),
+        "mechanism": c.get("mechanism"),
+        "sources": copy.deepcopy(c.get("sources") or []),
+        "rivals": [
+            {
+                "explanation": "chance: the best of every candidate and setting the library tried",
+                "check": f"{result.get('library_trials')} trials in the library when the result was written",
+            },
+        ],
+        "library": {
+            "result": result_path,
+            "point": point,
+            "batch": result.get("batch"),
+            "candidate": c.get("id"),
+            "trade_sha256": row.get("trade_sha256"),
+            "split": w.get("split"),
+        },
+    }
+
+
+# --------------------------------------------------------------------------- results and Declare
+def _docs() -> list[tuple[Path, dict[str, Any], bool]]:
+    """Every library result on this machine, once: (path, document, licensed). An unreadable one is
+    skipped."""
+    out, seen = [], set()
+    for licensed in (True, False):
+        folder = paths.library_dir(licensed)
+        for path in sorted(folder.glob(f"{PREFIX}*.json")) if folder.exists() else []:
+            if path.resolve() in seen:
+                continue
+            seen.add(path.resolve())
+            try:
+                doc = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if doc.get("kind") == KIND_RESULT:
+                out.append((path, doc, licensed))
+    return out
+
+
+def results() -> dict[str, Any]:
+    """Every library result as a person reads it: the candidate, its window and each point's design
+    read, never the trades; and the library's trial count now."""
+    rows = [
+        {
+            **{k: doc.get(k) for k in ("name", "batch", "symbol", "source", "window", "replayed",
+                                       "library_trials", "generated_at")},
+            "licensed": licensed,
+            "candidate": {k: (doc.get("candidate") or {}).get(k) for k in ("id", "name", "title")},
+            "rows": doc.get("rows") or [],
+            "declared": [d.get("point") for d in doc.get("declared") or []],
+        }
+        for _path, doc, licensed in _docs()
+    ]  # fmt: skip
+    return {"ok": True, "results": rows, "library_trials": count()}
+
+
+def declare(rid: str, point: str, *, now: str) -> dict[str, Any]:
+    """Draft one passing point's register row into its result, once. The row goes into the register by
+    hand; its held-out test is a later replay of the sessions from the split."""
+    found = next(((p, d) for p, d, _lic in _docs() if d.get("name") == rid), None)
+    if found is None:
+        return {"ok": False, "error": f"no library result {rid!r}"}
+    path, doc = found
+    row = next((r for r in doc.get("rows") or [] if r.get("id") == point), None)
+    if row is None:
+        return {"ok": False, "error": f"no point {point!r} in {rid}"}
+    if not row.get("passes"):
+        return {"ok": False, "error": "only a point that passed the design read can be declared"}
+    declared = doc.setdefault("declared", [])
+    if any(d.get("point") == point for d in declared):
+        return {"ok": False, "error": "this point is declared already"}
+    from . import ideafiles
+
+    draft = declaration(doc, point, result_path=ideafiles.home_path(path))
+    declared.append({"point": point, "at": now, "row": draft})
+    jsonio.write_json_atomic(path, doc)
+    return {"ok": True, "id": rid, "point": point, "declared_at": now, "row": draft}

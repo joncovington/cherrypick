@@ -1,0 +1,262 @@
+"""The library screen (#1729): the candidate from its sealed batch, the design-only window, the
+library-wide trial ledger, the provisional pass, Declare, and the driver on synthetic data only."""
+
+from __future__ import annotations
+
+import ast
+import copy
+import importlib.util
+import io
+import json
+import sys
+import types
+from contextlib import redirect_stdout
+from datetime import date, timedelta
+from pathlib import Path
+
+import pytest
+from cherrypick.core import automationkey
+
+from cherrypick.backtest import ideafiles, library, paths
+
+ROOT = Path(__file__).resolve().parents[3]
+ADVISOR_SCOUT = ROOT / "packages" / "advisor" / "src" / "cherrypick" / "advisor" / "scout.py"
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+STAMP = "2612041800"
+FIRST, LAST = "2025-01-02", "2025-12-31"
+SPLIT = "2025-09-01"
+
+
+def _load(name):
+    sys.path.insert(0, str(SCRIPTS))
+    spec = importlib.util.spec_from_file_location(name, SCRIPTS / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+ls = _load("library_screen")
+eg = ls.exit_grid
+TRADE = automationkey.spec(ls.ens_config.load_arms({})["put-spread-1300"])
+
+
+def _batch(**over):
+    cand = {
+        "id": "c1", "name": "put-spread", "title": "Afternoon put spread", "mechanism": "puts are dear",
+        "sources": [{"url": "https://example.org/p", "title": "P", "passage": "sell at 13:00"}],
+        "automation": {**TRADE, "enabled": False}, "trade_sha256": automationkey.spec_sha(TRADE),
+    }  # fmt: skip
+    doc = {"kind": library.KIND_BATCH, "candidates": [cand], "refused": [], **over}
+    doc["sha256"] = library.sealed(doc)
+    return doc
+
+
+def _days(first=FIRST, last=LAST):
+    d, out = date.fromisoformat(first), []
+    while d.isoformat() <= last:
+        if d.weekday() < 5:
+            out.append(d.isoformat())
+        d += timedelta(days=1)
+    return out
+
+
+# --------------------------------------------------------------------------- the pure rules
+def test_the_batch_kind_is_the_advisors_own():
+    tree = ast.parse(ADVISOR_SCOUT.read_text(encoding="utf-8"))
+    value = next(
+        n.value.value
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Assign) and any(getattr(t, "id", None) == "KIND_BATCH" for t in n.targets)
+    )
+    assert library.KIND_BATCH == value
+
+
+def test_a_candidate_comes_only_from_its_sealed_batch_as_admitted():
+    assert library.candidate(_batch(), "c1")["name"] == "put-spread"
+    with pytest.raises(library.Refused, match="not a scout batch"):
+        library.candidate({**_batch(), "kind": "advisor-variants-batch"}, "c1")
+    edited = _batch()
+    edited["candidates"][0]["mechanism"] = "something else"
+    with pytest.raises(library.Refused, match="changed after it was sealed"):
+        library.candidate(edited, "c1")
+    with pytest.raises(library.Refused, match="no candidate 'c2'"):
+        library.candidate(_batch(), "c2")
+    swapped = _batch()
+    swapped["candidates"][0]["automation"]["symbol"] = "XSP"
+    swapped["sha256"] = library.sealed(swapped)
+    with pytest.raises(library.Refused, match="no longer hashes"):
+        library.candidate(swapped, "c1")
+
+
+def test_the_design_part_ends_the_day_before_the_split():
+    w = library.window(FIRST, LAST)
+    assert w["split"] > w["design_last"] and date.fromisoformat(w["split"]) - date.fromisoformat(
+        w["design_last"]
+    ) == timedelta(days=1)
+    assert library.design_only(["2025-08-29", w["split"], "2025-12-01"], w["split"]) == ["2025-08-29"]
+    with pytest.raises(library.Refused, match="too short"):
+        library.window(FIRST, FIRST)
+
+
+def test_a_library_name_is_no_other_tools_and_its_folder_is_its_own():
+    name = library.result_name(STAMP, "c1")
+    assert name == f"library-{STAMP}-c1"
+    assert not name.startswith(("builder-", "ideas-", "grid-", "variants-"))
+    assert paths.library_dir(False) != paths.automations_dir(False)
+    assert paths.library_dir(True) != paths.automations_dir(True)
+    with pytest.raises(library.Refused):
+        library.result_name("26120418", "c1")
+    with pytest.raises(library.Refused):
+        library.result_name(STAMP, "../x")
+
+
+def test_the_ledger_counts_each_distinct_trade_once_across_the_library():
+    assert library.count() == 0
+    assert library.record(STAMP, "c1", {"base": "a", "x=1": "b"}) == 2
+    assert library.record(STAMP, "c1", {"base": "a", "x=1": "b"}) == 0, "the same plan again adds nothing"
+    assert library.record("2612051800", "c3", {"base": "b", "x=1": "c"}) == 1, "a trade tried already"
+    assert library.count() == 3
+
+
+def test_the_ledger_survives_a_purge_of_derived_results():
+    assert not library.ledger_path().is_relative_to(paths.results_dir())
+    assert not paths.library_plans_dir().is_relative_to(paths.results_dir())
+
+
+def _trades(n, net, session0="2025-01-02", fees=1.0):
+    days = _days(session0)[:n]
+    return [{"session": d, "net": {"verdict": net}, "fees": fees, "slippage": {"verdict": 0.0}} for d in days]
+
+
+def test_the_provisional_pass_needs_trades_sessions_and_a_net_that_survives_stress():
+    assert library.read(_trades(40, 5.0), SPLIT)["passes"]
+    assert not library.read(_trades(10, 5.0), SPLIT)["passes"], "too few trades"
+    assert not library.read(_trades(40, -1.0), SPLIT)["passes"]
+    assert not library.read(_trades(40, 0.4, fees=1.0), SPLIT)["passes"], "gone at 1.5x costs"
+    late = _trades(40, 5.0, session0=SPLIT)
+    assert library.read(late, SPLIT)["trades"] == 0, "a held-out trade is never read"
+
+
+# --------------------------------------------------------------------------- the driver
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    seen = {"days": []}
+    h = types.SimpleNamespace(sessions=_days())
+
+    def prepare(chosen, symbol, start, end, named, s, *, min_density, rep=None):
+        seen["load"] = (start, end)
+        return type("Src", (), {"name": "x", "licensed": False})(), Path("x"), h, {}, {}
+
+    def run(chosen, history, days, *, book, **_kw):
+        seen["days"] += list(days)
+        for name in chosen:
+            book.trades.append({"arm": name, "session": days[0], "net": {"verdict": 3.0}, "fees": 1.0,
+                                "slippage": {"verdict": 0.0}})  # fmt: skip
+        return book
+
+    monkeypatch.setattr(eg.ab, "prepare", prepare)
+    monkeypatch.setattr(eg.ab.driver, "run", run)
+    monkeypatch.setattr(ls.settings, "load", lambda _p: {})
+    monkeypatch.setattr(eg.ens_config, "load_config", lambda: {})
+    monkeypatch.setattr(eg.events, "load_calendar", lambda path=None: None)
+    batch = tmp_path / f"scout-{STAMP}.json"
+    batch.write_text(json.dumps(_batch()), encoding="utf-8")
+    return batch, seen
+
+
+def _main(*argv):
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        code = ls.main(list(argv))
+    return code, json.loads(buf.getvalue().strip().splitlines()[-1])
+
+
+def _plan(batch):
+    return _main("plan", "--batch", str(batch), "--candidate", "c1", "--from", FIRST, "--to", LAST)
+
+
+def test_a_plan_counts_the_candidate_and_every_setting_of_its_grid(world):
+    """Shown to fail: dropping a grid setting from `library.trials` leaves the count one short."""
+    batch, _ = world
+    code, out = _plan(batch)
+    assert code == 0, out
+    plan = json.loads(Path(out["plan"]).read_text(encoding="utf-8"))
+    assert set(plan["points"]) == {library.BASE, *plan["grid"]} and len(plan["grid"]) >= 10
+    assert out["added"] == len(plan["points"]) == library.count()
+    assert plan["candidate"]["sources"] and plan["candidate"]["mechanism"] == "puts are dear"
+    assert plan["window"]["split"] == library.window(FIRST, LAST)["split"]
+    code, again = _plan(batch)
+    assert code == 1 and "write-once" in again["error"] and library.count() == len(plan["points"])
+
+
+def test_an_edited_batch_plans_nothing_and_counts_nothing(world):
+    batch, _ = world
+    doc = json.loads(batch.read_text(encoding="utf-8"))
+    doc["candidates"][0]["title"] = "renamed"
+    batch.write_text(json.dumps(doc), encoding="utf-8")
+    code, out = _plan(batch)
+    assert code == 1 and "sealed" in out["error"] and library.count() == 0
+
+
+def test_a_held_out_session_never_reaches_a_library_result(world):
+    """Shown to fail: loading or replaying to the window's last day instead of `design_last`."""
+    batch, seen = world
+    _, planned = _plan(batch)
+    code, out = _main("run", "--plan", planned["plan"])
+    assert code == 0, out
+    split = library.window(FIRST, LAST)["split"]
+    assert seen["load"][1] < split and seen["days"] and max(seen["days"]) < split
+    result = json.loads(Path(out["path"]).read_text(encoding="utf-8"))
+    assert result["kind"] == library.KIND_RESULT and result["replayed"]["last"] < split
+    assert all(t["session"] < split for trades in result["trades"].values() for t in trades)
+    assert {r["id"] for r in result["rows"]} == set(json.loads(Path(planned["plan"]).read_text())["points"])
+    assert result["library_trials"] == library.count()
+    code, again = _main("run", "--plan", planned["plan"])
+    assert code == 1 and "write-once" in again["error"]
+
+
+def test_an_edited_plan_replays_nothing(world):
+    batch, seen = world
+    _, planned = _plan(batch)
+    plan = json.loads(Path(planned["plan"]).read_text(encoding="utf-8"))
+    plan["points"].pop(next(k for k in plan["points"] if k != library.BASE))
+    Path(planned["plan"]).write_text(json.dumps(plan), encoding="utf-8")
+    code, out = _main("run", "--plan", planned["plan"])
+    assert code == 1 and "plan the candidate again" in out["error"] and not seen["days"]
+
+
+def _result(passes=True):
+    w = library.window(FIRST, LAST)
+    row = {"id": library.BASE, "words": "as published", "trade_sha256": "abc", "passes": passes}
+    cand = _batch()["candidates"][0]
+    return {
+        "name": library.result_name(STAMP, "c1"), "kind": library.KIND_RESULT, "batch": "{home}/b.json",
+        "candidate": {k: cand[k] for k in ls.CANDIDATE_KEYS}, "window": w, "rows": [row],
+        "library_trials": 14, "declared": [],
+    }  # fmt: skip
+
+
+def test_declare_drafts_a_passing_points_row_with_its_sources_mechanism_and_split_once():
+    path = paths.library_dir(False) / f"{library.result_name(STAMP, 'c1')}.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(_result()), encoding="utf-8")
+    out = library.declare(library.result_name(STAMP, "c1"), library.BASE, now="2026-12-05T10:00:00-05:00")
+    assert out["ok"], out
+    row = out["row"]
+    assert row["sources"][0]["url"] == "https://example.org/p" and row["mechanism"] == "puts are dear"
+    assert row["library"]["split"] == library.window(FIRST, LAST)["split"] and row["status"] == "declared"
+    assert row["library"]["result"] == ideafiles.home_path(path)
+    again = library.declare(library.result_name(STAMP, "c1"), library.BASE, now="x")
+    assert not again["ok"] and "declared already" in again["error"]
+    listed = library.results()
+    assert listed["results"][0]["declared"] == [library.BASE] and "trades" not in listed["results"][0]
+
+
+def test_a_point_that_did_not_pass_is_not_declared():
+    path = paths.library_dir(False) / f"{library.result_name(STAMP, 'c1')}.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(_result(passes=False)), encoding="utf-8")
+    out = library.declare(library.result_name(STAMP, "c1"), library.BASE, now="x")
+    assert not out["ok"] and "passed" in out["error"]
+    assert copy.deepcopy(json.loads(path.read_text(encoding="utf-8")))["declared"] == []
