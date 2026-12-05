@@ -1,21 +1,25 @@
 import { useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import type { BuilderSchema, LibraryBoard, LibraryResult, LibraryRow } from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { toneOf } from "../../lib/attribution";
 import { fmtCash } from "../../lib/format";
-import { getJson, libraryDeclare, librarySave, useBuilderSchema } from "../../lib/api";
+import { libraryDeclare, librarySave, useBuilderSchema, useLibraryBoard } from "../../lib/api";
 import { entrySegs, obj } from "../Builder/specWords";
+import { MAX_RUNS } from "../Compare/compareSettings";
 import {
   NO_FILTERS,
   RANDOM_ANSWERS,
   SIGNAL_KINDS,
   filtersSet,
   firstSentence,
+  pickKey,
   places,
   randomOf,
   safeUrl,
   saveName,
+  selectionOf,
   settingLabel,
   shapeWords,
   shownIdeas,
@@ -61,14 +65,6 @@ const RANDOM_WORDS: Record<RandomAnswer, string> = {
 
 /** Settings shown before "+ N more settings". */
 const FIRST_SETTINGS = 4;
-
-function useLibrary() {
-  return useQuery<LibraryBoard>({
-    queryKey: ["backtest-library"],
-    queryFn: () => getJson<LibraryBoard>("/api/backtest/library"),
-    refetchInterval: 120_000,
-  });
-}
 
 function entryWords(schema: BuilderSchema | null, a: Record<string, unknown> | null): string {
   if (a === null) return "—";
@@ -212,7 +208,56 @@ function Sources({ result }: { result: LibraryResult }) {
   );
 }
 
+/** The settings ticked to set side by side in Compare › settings, by result and point. */
+interface Selection {
+  picked: Set<string>;
+  toggle: (result: LibraryResult, row: LibraryRow) => void;
+}
+
+function PickBox({ sel, result, row }: { sel: Selection; result: LibraryResult; row: LibraryRow }) {
+  const on = sel.picked.has(pickKey(result, row));
+  const why =
+    row.automation === null
+      ? "its settings could not be read"
+      : !on && sel.picked.size >= MAX_RUNS
+        ? `at most ${MAX_RUNS} side by side`
+        : null;
+  return (
+    <label className="lib-pick" title={why ?? undefined}>
+      <input
+        type="checkbox"
+        checked={on}
+        disabled={why !== null}
+        aria-label={`Select ${settingLabel(row)} to compare`}
+        onChange={() => sel.toggle(result, row)}
+      />
+    </label>
+  );
+}
+
+/** The ticked settings, named by idea, and the link that sets them side by side. */
+function SelectionBar({ board, picked, clear }: { board: LibraryBoard; picked: Set<string>; clear: () => void }) {
+  const s = selectionOf(board, picked);
+  if (s.count === 0) return null;
+  return (
+    <div className="lib-selbar" role="status">
+      <b>
+        {s.count} {s.count === 1 ? "setting" : "settings"} selected
+      </b>
+      <span className="muted">{s.named}</span>
+      <span className="lib-grow" />
+      <Link className="btn btn-primary" to={s.href}>
+        Compare settings
+      </Link>
+      <button type="button" className="btn btn-quiet" onClick={clear}>
+        Clear
+      </button>
+    </div>
+  );
+}
+
 interface IdeaProps {
+  sel: Selection;
   place: Map<string, string>;
   idea: ShownIdea;
   schema: BuilderSchema | null;
@@ -256,12 +301,13 @@ function MoreButton({ s }: { s: IdeaState }) {
   );
 }
 
-function IdeaRows({ place, idea, schema }: IdeaProps) {
+function IdeaRows({ sel, place, idea, schema }: IdeaProps) {
   const s = useIdea(idea, FIRST_SETTINGS);
   const { result } = idea;
   return (
     <>
       <tr className="lib-idea">
+        <td />
         <td className="lib-title">
           <IdeaToggle result={result} s={s} />
           <div className="muted lib-sm lib-under">
@@ -276,6 +322,9 @@ function IdeaRows({ place, idea, schema }: IdeaProps) {
       {s.open
         ? s.rows.map((row) => (
             <tr key={row.id} className={row.id === "base" ? "lib-pt lib-base" : "lib-pt"}>
+              <td className="lib-pick-cell">
+                <PickBox sel={sel} result={result} row={row} />
+              </td>
               <td className="lib-setting">
                 <b>{settingLabel(row)}</b>
               </td>
@@ -302,6 +351,7 @@ function IdeaRows({ place, idea, schema }: IdeaProps) {
         : null}
       {s.open && s.hidden > 0 ? (
         <tr className="lib-pt">
+          <td />
           <td colSpan={11}>
             <MoreButton s={s} />
           </td>
@@ -309,7 +359,7 @@ function IdeaRows({ place, idea, schema }: IdeaProps) {
       ) : null}
       {s.sources ? (
         <tr className="lib-src">
-          <td colSpan={11}>
+          <td colSpan={12}>
             <Sources result={result} />
           </td>
         </tr>
@@ -319,7 +369,7 @@ function IdeaRows({ place, idea, schema }: IdeaProps) {
 }
 
 /** A phone's card shows one setting fewer before "more": each setting is a block of its own there. */
-function IdeaCard({ place, idea, schema }: IdeaProps) {
+function IdeaCard({ sel, place, idea, schema }: IdeaProps) {
   const s = useIdea(idea, FIRST_SETTINGS - 1);
   const { result } = idea;
   const first = idea.rows[0]?.automation ?? null;
@@ -343,7 +393,10 @@ function IdeaCard({ place, idea, schema }: IdeaProps) {
       {s.open
         ? s.rows.map((row) => (
             <div key={row.id} className="lib-card-pt">
-              <b>{settingLabel(row)}</b>
+              <div className="lib-card-set">
+                <PickBox sel={sel} result={result} row={row} />
+                <b>{settingLabel(row)}</b>
+              </div>
               <div className="lib-kv">
                 <span>trades</span>
                 <div>{row.trades}</div>
@@ -505,6 +558,17 @@ function LibraryBody({ board, schema }: { board: LibraryBoard; schema: BuilderSc
   const counts = useMemo(() => tabCounts(board.results), [board]);
   const ideas = useMemo(() => shownIdeas(board.results, tab, f, sort), [board, tab, f, sort]);
   const place = useMemo(() => places(board.ranking), [board]);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  const sel: Selection = {
+    picked,
+    toggle: (result, row) =>
+      setPicked((was) => {
+        const next = new Set(was);
+        const k = pickKey(result, row);
+        if (!next.delete(k)) next.add(k);
+        return next;
+      }),
+  };
   const n = board.results.length;
   const set = filtersSet(f);
   return (
@@ -554,6 +618,7 @@ function LibraryBody({ board, schema }: { board: LibraryBoard; schema: BuilderSc
             <table className="data-table lib-table">
               <thead>
                 <tr>
+                  <th className="lib-pick-cell" aria-label="compare" />
                   <th>Candidate and setting</th>
                   <th>From</th>
                   <th>Symbol</th>
@@ -569,18 +634,19 @@ function LibraryBody({ board, schema }: { board: LibraryBoard; schema: BuilderSc
               </thead>
               <tbody>
                 {ideas.map((idea) => (
-                  <IdeaRows key={idea.result.name} place={place} idea={idea} schema={schema} />
+                  <IdeaRows key={idea.result.name} sel={sel} place={place} idea={idea} schema={schema} />
                 ))}
               </tbody>
             </table>
           </div>
           <div className="lib-narrow">
             {ideas.map((idea) => (
-              <IdeaCard key={idea.result.name} place={place} idea={idea} schema={schema} />
+              <IdeaCard key={idea.result.name} sel={sel} place={place} idea={idea} schema={schema} />
             ))}
           </div>
         </>
       )}
+      <SelectionBar board={board} picked={picked} clear={() => setPicked(new Set())} />
       <p className="muted lib-sm lib-foot">
         Net is after fees and slippage, over the design sessions only: the held-out sessions are never shown here. A random-entry answer is
         run for the setting as published and each setting that passed. The rank is across every try in the library. Save as automation saves
@@ -592,7 +658,7 @@ function LibraryBody({ board, schema }: { board: LibraryBoard; schema: BuilderSc
 }
 
 export function BacktestLibraryTab() {
-  const q = useLibrary();
+  const q = useLibraryBoard();
   const schema = useBuilderSchema().data?.schema ?? null;
   return (
     <>

@@ -411,6 +411,8 @@ def card(doc: dict, name: str, previous: dict | None = None, placebo_doc: dict |
         "entries": entries_of(summary),
         "fill_model": fill_model(trades),
         "exit_rules": (automation_of(doc, name) or {}).get("exit"),
+        # The whole automation as the run ran it, for Compare › settings: the saved one may have changed.
+        "spec": automation_of(doc, name),
         "tiles": tiles(trades, summary.get("sessions", doc.get("session_count"))),
         "curve": curve(trades),
         "years": years(trades),

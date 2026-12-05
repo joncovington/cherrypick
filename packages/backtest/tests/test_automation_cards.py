@@ -243,3 +243,14 @@ def test_the_card_answers_beats_a_random_entry_from_the_placebo_file_beside_the_
     doc = {"kind": placebo.KIND, "arms": {"mine": {"answer": placebo.YES}}}
     (lic / f"{run}{placebo.SUFFIX}").write_text(json.dumps(doc), encoding="utf-8")
     assert readout.automation_run("mine", run)["placebo"] == {"answer": placebo.YES}
+
+
+def test_the_card_carries_the_automation_the_run_ran_with(tmp_path, monkeypatch):
+    """Compare › settings words a run as it ran, never as the automation is saved today (#1733)."""
+    own = tmp_path / "own"
+    monkeypatch.setattr(paths, "automations_dir", lambda licensed: tmp_path / "lic" if licensed else own)
+    arm = {"symbol": "SPX", "exit": {"stop": 1.5}, "legs": [{"name": "short_put", "action": "STO"}]}
+    _write(own, "builder-mine-2611151730", "2026-11-15T17:30", arm)
+    assert readout.automation_run("mine", "builder-mine-2611151730")["spec"] == arm
+    _write(own, "builder-mine-2611161730", "2026-11-16T17:30", arm, arms={})
+    assert readout.automation_run("mine", "builder-mine-2611161730")["spec"] is None

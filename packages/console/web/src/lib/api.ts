@@ -1122,6 +1122,7 @@ export type {
   ModulePerformanceResult,
 } from "@console/shared";
 import type { ModulePerformanceResult, PerformanceModuleId } from "@console/shared";
+import type { LibraryBoard } from "@console/shared";
 import type {
   ArmsRiskResult,
   AttributionArmResult,
@@ -1573,6 +1574,16 @@ export function automationRetire(name: string, retired: boolean): Promise<Automa
 /** The module's check of one automation; by name alone, the automation as the editor starts from it. */
 export function builderDraft(name: string, automation?: Record<string, unknown>): Promise<BuilderDraftResult> {
   return builderPost<BuilderDraftResult>("/api/automations/builder/draft", automation === undefined ? { name } : { name, automation });
+}
+
+/** The library (#1733): every candidate screened, a licensed one withheld by the server while licensed
+ *  results are. One read for the library tab and Compare › settings. */
+export function useLibraryBoard() {
+  return useQuery<LibraryBoard>({
+    queryKey: ["backtest-library"],
+    queryFn: () => getJson<LibraryBoard>("/api/backtest/library"),
+    refetchInterval: 120_000,
+  });
 }
 
 /** Declare one passing point of a library result (#1733): its register row drafted into the result. */

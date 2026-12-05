@@ -415,6 +415,9 @@ export const COMPARE_SLIDES = [
   // A signal studied on the underlying alone (packages/backtest signalstudy.py, #1179). Open to every
   // reader, so a study over public bars outlives a subscription; the server withholds a licensed one.
   { id: "signals", label: "signals" },
+  // #1733: any runs' settings side by side in the Builder's words, differences only. Settings, no
+  // figure; a library setting comes through the server's withholding read.
+  { id: "settings", label: "settings" },
 ] as const satisfies readonly NavSlide[];
 
 /**

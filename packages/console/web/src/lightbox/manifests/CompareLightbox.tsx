@@ -4,6 +4,7 @@ import { CalendarTab } from "../../pages/Compare/CalendarTab";
 import { PortfolioTab } from "../../pages/Compare/PortfolioTab";
 import { SlicesTab } from "../../pages/Compare/SlicesTab";
 import { SignalsTab } from "../../pages/Compare/SignalsTab";
+import { SettingsTab } from "../../pages/Compare/SettingsTab";
 import { ModuleFrame } from "../ModuleFrame";
 import { ModeToggle } from "../../components/ModeToggle";
 import { useMode } from "../../lib/useMode";
@@ -25,6 +26,8 @@ export const slides: SlideDef[] = [
   // #1179: a signal studied on the underlying alone (packages/backtest signalstudy.py). Open to every
   // reader; a licensed result is withheld on the server unless the backtest feature is on.
   { id: "signals", label: "signals", render: () => <SignalsTab /> },
+  // #1733: any runs' settings side by side, differences only (library settings, explore runs, automations).
+  { id: "settings", label: "settings", render: () => <SettingsTab /> },
 ];
 
 /** Each tab's bridge, for the header chip; the arms tab reads core.analysis alone in live. */
@@ -34,6 +37,7 @@ const SOURCE: Record<string, string> = {
   calendar: "core.metrics",
   portfolio: "core.portfolio",
   signals: "backtest signalstudy",
+  settings: "automations words",
 };
 
 export function CompareLightbox({ slide }: { slide: string }) {

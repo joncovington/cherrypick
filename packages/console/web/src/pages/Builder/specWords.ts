@@ -139,28 +139,36 @@ export function gateSegs(W: BuilderWords, g: Obj, schema?: BuilderSchema): Seg[]
 /** Each exit set, in the order the module words them (profit, loss, price, signal, time, events), then
  *  any it does not word. */
 export function exitSegs(W: BuilderWords, schema: BuilderSchema, exit: Obj): Seg[][] {
+  return exitEntries(W, schema, exit).map(([, segs]) => segs);
+}
+
+/** `exitSegs`, each line with the exit's key. */
+export function exitEntries(W: BuilderWords, schema: BuilderSchema, exit: Obj): Array<[string, Seg[]]> {
   const order = [...Object.keys(W.exits), ...schema.exits.filter((k) => !(k in W.exits))];
   return order
     .filter((k) => exit[k] !== undefined)
-    .map((k) => {
+    .map((k): [string, Seg[]] => {
       const w = W.exits[k];
-      if (!w) return [{ t: k, v: true }];
-      return say(w.sentence, exit, w, {
-        nested: (slot, v) => {
-          if (slot === "signal.trigger") return triggerSegs(W, schema, obj(v));
-          if (slot === "avoid_events.labels")
-            return [
-              {
-                t: list(v)
-                  .map((l) => schema.event_about?.[String(l)]?.name ?? String(l))
-                  .join(", "),
-                v: true,
-              },
-            ];
-          return null;
-        },
-        dflt: (slot) => (slot === "avoid_events.before_close_min" ? 60 : undefined),
-      });
+      if (!w) return [k, [{ t: k, v: true }]];
+      return [
+        k,
+        say(w.sentence, exit, w, {
+          nested: (slot, v) => {
+            if (slot === "signal.trigger") return triggerSegs(W, schema, obj(v));
+            if (slot === "avoid_events.labels")
+              return [
+                {
+                  t: list(v)
+                    .map((l) => schema.event_about?.[String(l)]?.name ?? String(l))
+                    .join(", "),
+                  v: true,
+                },
+              ];
+            return null;
+          },
+          dflt: (slot) => (slot === "avoid_events.before_close_min" ? 60 : undefined),
+        }),
+      ];
     });
 }
 
@@ -173,9 +181,14 @@ export function sizeSegs(W: BuilderWords, schema: BuilderSchema, size: Obj): Seg
 
 /** The limits set, most open first. */
 export function limitSegs(W: BuilderWords, limits: Obj): Seg[][] {
+  return limitEntries(W, limits).map(([, segs]) => segs);
+}
+
+/** `limitSegs`, each line with the limit's key. */
+export function limitEntries(W: BuilderWords, limits: Obj): Array<[string, Seg[]]> {
   return ["max_open", "per_day", "every_days", "one_per_expiry"]
     .filter((k) => limits[k] !== undefined && limits[k] !== false)
-    .map((k) => say(W.limits[k]!.sentence, limits, W.limits[k]));
+    .map((k): [string, Seg[]] => [k, say(W.limits[k]!.sentence, limits, W.limits[k])]);
 }
 
 /** The structure's line: the strategy filled in, or each leg's. */

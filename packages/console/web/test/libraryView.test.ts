@@ -10,6 +10,7 @@ import {
   firstSentence,
   saveName,
   safeUrl,
+  selectionOf,
   settingLabel,
   shapeWords,
   sourcesLabel,
@@ -250,6 +251,19 @@ describe("the tabs, the filters and the sort", () => {
     expect(a).not.toBe(b);
     expect(a.endsWith("-width-x1.5")).toBe(true);
     expect(a.length).toBeLessThanOrEqual(48);
+  });
+
+  it("names the ticked settings by idea and links them to Compare › settings", () => {
+    const a = result("library-2611010900-c1", [row("base"), row("width=x2", { words: "the width at 2x" })]);
+    const b = result("library-2611010900-c2", [row("base")]);
+    const board = { ok: true, results: [a, b], library_trials: 3, ranking: [], withheld: 0 };
+    const s = selectionOf(board, new Set([`${b.name} base`, `${a.name} width=x2`, `${a.name} base`]));
+    expect(s.count).toBe(3);
+    expect(s.named).toBe(`${a.name}: as published, the width at 2x; ${b.name}: as published`);
+    expect(s.href).toBe(
+      "/compare/settings?r=library%3Alibrary-2611010900-c1%3Abase&r=library%3Alibrary-2611010900-c1%3Awidth%3Dx2&r=library%3Alibrary-2611010900-c2%3Abase",
+    );
+    expect(selectionOf(board, new Set(["library-2611099900-c1 base"])).count).toBe(0);
   });
 
   it("links a source only at a web address", () => {

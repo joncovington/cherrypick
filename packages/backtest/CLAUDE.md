@@ -498,7 +498,7 @@ each run stored (its switch and notes ignored). The card also carries the run's 
 `preflight`, the `saved_size` of a one-contract run (read from the automation it stored), its `entries` as the summary states them (none on an older run, never recomputed), the
 `fill_model` (the net at mid, verdict and stress, and the closes by exit kind: read from quotes,
 settled at the print, `estimated`, `floor_settled`; computed from the trades, so an older run has it)
-and the `exit_rules` of the automation it stored. The list's rows carry `sizing` and `entry_warning`. `robustness` holds the study kit's reads of the same
+and the `exit_rules` of the automation it stored, and that whole automation as `spec` (Compare → settings). The list's rows carry `sizing` and `entry_warning`. `robustness` holds the study kit's reads of the same
 trades, in-sample and never a verdict: the 5 best exit sessions (`core.robustness.best_sessions`),
 per-trade net with fees and slippage at 1.5x and 2x (settlement never scaled), the block bootstrap
 drawdown over the run's own length (resamples cut as runs grow, floor 400, the count shown), and exit
