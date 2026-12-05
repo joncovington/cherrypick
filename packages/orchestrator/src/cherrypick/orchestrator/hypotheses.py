@@ -700,7 +700,7 @@ def false_passes(reg: dict, *, alpha: float, by: str = "structure") -> dict:
 
 
 #: What `rows_for_setup` serves of a row: what it tried and how it ended, never its outcome text, sample
-#: or figures. The advisor's brief whitelists the same five (`advisor.variants.REGISTER_KEYS`), held equal
+#: or figures. The advisor's brief whitelists the same five (`advisor.briefs.REGISTER_KEYS`), held equal
 #: by `tests/test_register_rows.py`.
 REGISTER_ROW_KEYS = ("title", "status", "side", "structure", "mechanism")
 

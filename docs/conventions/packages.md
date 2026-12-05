@@ -170,11 +170,13 @@ what it may write. The package's own CLAUDE.md holds the detail.
   income candidates sized to the account). **Advice only** — no order path, no credentials, no
   network; read on the console's Live → positions and Live → portfolio tabs. Off until
   `manage.enabled`.
-- **packages/advisor** — the deterministic half of the AI advisor's variants of one saved automation:
-  a brief built by whitelist, so no run figure reaches the model, and the admission of the model's
-  reply into a write-once batch of proposed changes. **It contains no AI**, opens no socket and holds
-  no key: the model is invoked by `scripts/advisor_variants.py`, outside every package. It imports only
-  core, writes only under `data/advisor/variants/`, reaches no broker, writes no config, has no
+- **packages/advisor** — the deterministic half of the AI advisor: variants of one saved automation,
+  and the scout's candidate automations found on the web. Each is a brief built by whitelist (no run
+  figure reaches the model, and the scout's brief holds no suite data at all) and the admission of the
+  model's reply into a write-once batch. **It contains no AI**, opens no socket and holds no key: the
+  model is invoked by `scripts/advisor_variants.py` (no tools) and `scripts/advisor_scout.py` (web
+  search and web fetch only), outside every package. It imports only core, writes only under
+  `data/advisor/variants/` and `data/advisor/scout/`, reaches no broker, writes no config, has no
   output toward any loop and tests nothing itself: the backtest replays and judges each batch.
 - **packages/backtest** — the suite's own rules replayed over **licensed vendor history** (ThetaData).
   **The licence outranks everything:** vendor data and every result derived from it stay under

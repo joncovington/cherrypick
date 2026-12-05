@@ -28,13 +28,11 @@ and what of its reply survives, is here.
 from __future__ import annotations
 
 import copy
-import hashlib
 import re
 from collections.abc import Mapping
 from typing import Any
 
-from cherrypick.core import jsonio as _jsonio
-
+from cherrypick.advisor import briefs as _b
 from cherrypick.advisor import reply as _reply
 
 KIND_BRIEF = "advisor-variants-brief"
@@ -47,10 +45,6 @@ VARIANT_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{1,39}$")
 STAMP = re.compile(r"^\d{10}$")
 SPLIT = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 HYPOTHESIS_MAX = 300
-IDEAS_MAX = 10
-IDEA_TITLE_MAX = 120
-IDEA_TEXT_MAX = 1000
-REGISTER_TEXT_MAX = 500
 MENU_TEXT_MAX = 200
 MENU_ITEMS_MAX = 20
 
@@ -87,9 +81,6 @@ PROTECTED = {
 #: The automation's keys the brief shows the model: its settings, never its note or bookkeeping.
 #: Deny by default: a key added to `PROTECTED` is hidden from the model until it is named here.
 ARM_KEYS = ("name", "symbol", "size", "limits", *PATCHABLE)
-#: The register fields the brief shows: no outcome, no expected figure, no sample.
-REGISTER_KEYS = ("title", "status", "side", "structure", "mechanism")
-REGISTER_STATUSES = ("declared", "passed", "failed", "no_verdict", "provisional")
 #: An earlier variant's fields, and the verdict words it may carry.
 EARLIER_KEYS = ("name", "diff", "hypothesis", "verdict")
 VERDICT_WORDS = ("survived", "failed", "passed", "no_verdict", "not_testable", "refused", "untested")
@@ -115,39 +106,14 @@ class InputsError(ValueError):
     pass
 
 
-canonical = _jsonio.canonical_json
-sha256 = _jsonio.canonical_sha256
-
-
-def _sealed(doc: Mapping[str, Any]) -> str:
-    """A document's hash over everything but its own `sha256`."""
-    return sha256({k: v for k, v in doc.items() if k != "sha256"})
-
-
-def _pick(row: Any, keys: tuple[str, ...]) -> dict[str, Any]:
-    if not isinstance(row, Mapping):
-        return {}
-    return {k: copy.deepcopy(row[k]) for k in keys if k in row}
-
-
-def _rows(items: Any, keys: tuple[str, ...], keep) -> list[dict[str, Any]]:
-    """Each item of a list cut to `keys`, then shaped by `keep`, which returns the row or None to drop it."""
-    out = []
-    for item in items if isinstance(items, list) else []:
-        row = keep(_pick(item, keys))
-        if row is not None:
-            out.append(row)
-    return out
-
-
-def _words(value: Any, limit: int) -> str | None:
-    return value[:limit] if isinstance(value, str) and value.strip() else None
+canonical = _b.canonical
+sha256 = _b.sha256
 
 
 def _arm(arm: Any) -> dict[str, Any]:
     if not isinstance(arm, Mapping) or not isinstance(arm.get("name"), str):
         raise InputsError("inputs.arm must be the automation's settings, with its name")
-    return _pick(arm, ARM_KEYS)
+    return _b.pick(arm, ARM_KEYS)
 
 
 def _schema(schema: Any) -> dict[str, str]:
@@ -162,11 +128,11 @@ def _menu(first: str, listed: str, item_ok):
     is a menu entry (`item_ok`) and the list is short; anything else under it is dropped whole."""
 
     def shape(row: dict[str, Any]) -> dict[str, Any] | None:
-        name = _words(row.get(first), MENU_TEXT_MAX)
+        name = _b.words(row.get(first), MENU_TEXT_MAX)
         if name is None:
             return None
         out = {first: name}
-        if (words := _words(row.get("words"), MENU_TEXT_MAX)) is not None:
+        if (words := _b.words(row.get("words"), MENU_TEXT_MAX)) is not None:
             out["words"] = words
         items = row.get(listed)
         if isinstance(items, list) and len(items) <= MENU_ITEMS_MAX and all(item_ok(x) for x in items):
@@ -188,21 +154,16 @@ def _bin_name(x: Any) -> bool:
 def _covered(covered: Any) -> dict[str, list[dict[str, Any]]]:
     covered = covered if isinstance(covered, Mapping) else {}
     return {
-        "grid": _rows(covered.get("grid"), COVERED_GRID_KEYS, _menu("axis", "values", _setting_value)),
-        "ideas": _rows(covered.get("ideas"), COVERED_IDEA_KEYS, _menu("dim", "bins", _bin_name)),
+        "grid": _b.rows(covered.get("grid"), COVERED_GRID_KEYS, _menu("axis", "values", _setting_value)),
+        "ideas": _b.rows(covered.get("ideas"), COVERED_IDEA_KEYS, _menu("dim", "bins", _bin_name)),
     }
-
-
-def _register_row(row: dict[str, Any]) -> dict[str, Any] | None:
-    row = {k: w for k, v in row.items() if (w := _words(v, REGISTER_TEXT_MAX)) is not None}
-    return row if row.get("status") in REGISTER_STATUSES and row.get("title") else None
 
 
 def _earlier_row(row: dict[str, Any]) -> dict[str, Any] | None:
     if not isinstance(row.get("name"), str) or not isinstance(row.get("diff"), Mapping):
         return None
     row["diff"] = {k: x for k, x in row["diff"].items() if k in PATCHABLE}
-    row["hypothesis"] = _words(row.get("hypothesis"), HYPOTHESIS_MAX)
+    row["hypothesis"] = _b.words(row.get("hypothesis"), HYPOTHESIS_MAX)
     row["verdict"] = row.get("verdict") if row.get("verdict") in VERDICT_WORDS else "untested"
     return row
 
@@ -210,7 +171,7 @@ def _earlier_row(row: dict[str, Any]) -> dict[str, Any] | None:
 def _earlier(batches: Any) -> list[dict[str, Any]]:
     out = []
     for b in batches if isinstance(batches, list) else []:
-        out += _rows(b.get("variants") if isinstance(b, Mapping) else None, EARLIER_KEYS, _earlier_row)
+        out += _b.rows(b.get("variants") if isinstance(b, Mapping) else None, EARLIER_KEYS, _earlier_row)
     return out
 
 
@@ -238,12 +199,12 @@ def brief(inputs: Mapping[str, Any]) -> dict[str, Any]:
         "schema": _schema(inputs.get("schema")),
         "covered": _covered(inputs.get("covered")),
         "tried": {
-            "register": _rows(inputs.get("register"), REGISTER_KEYS, _register_row),
+            "register": _b.register(inputs.get("register")),
             "earlier": _earlier(inputs.get("earlier")),
         },
         "reply": REPLY_CONTRACT,
     }
-    doc["sha256"] = _sealed(doc)
+    doc["sha256"] = _b.sealed(doc)
     return doc
 
 
@@ -330,17 +291,6 @@ def _checked(variant: Any, name: str | None, base: Mapping, base_key: str, seen_
     return None, patched, key
 
 
-def _ideas(items: Any) -> list[dict[str, str]]:
-    out = []
-    for idea in (items if isinstance(items, list) else [])[:IDEAS_MAX]:
-        if not isinstance(idea, Mapping):
-            continue
-        title, text = _words(idea.get("title"), IDEA_TITLE_MAX), _words(idea.get("text"), IDEA_TEXT_MAX)
-        if title and text:
-            out.append({"title": title, "text": text})
-    return out
-
-
 def admit(
     raw: str, brief_doc: Mapping[str, Any], *, model: str | None, model_id: str | None, at: str
 ) -> dict:
@@ -354,7 +304,7 @@ def admit(
         "split": brief_doc["split"],
         "brief_sha256": sha256(brief_doc),
         "base_sha256": sha256(base),
-        "raw_sha256": hashlib.sha256(raw.encode("utf-8")).hexdigest(),
+        "raw_sha256": _b.raw_sha256(raw),
         "model": model,
         "model_id": model_id,
         "created_at": at,
@@ -393,11 +343,9 @@ def admit(
                 "arm": patched,
             }
         )
-    out["ideas"] = _ideas(payload.get("ideas"))
-    out["sha256"] = _sealed(out)
+    out["ideas"] = _b.ideas(payload.get("ideas"))
+    out["sha256"] = _b.sealed(out)
     return out
 
 
-def intact(doc: Mapping[str, Any]) -> bool:
-    """Whether a brief or a batch is as it was built: its own hash still matches."""
-    return doc.get("sha256") == _sealed(doc)
+intact = _b.intact

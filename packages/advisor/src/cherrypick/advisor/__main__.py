@@ -1,12 +1,16 @@
-"""CLI for the advisor's variants (#1548), the deterministic half.
+"""CLI for the advisor's variants (#1548) and scout (#1728), the deterministic half.
 
     python -m cherrypick.advisor variant-brief --inputs <path> --stamp YYMMDDHHMM
     python -m cherrypick.advisor variant-admit --automation A --stamp YYMMDDHHMM --raw <path>
                                                [--model NAME] [--model-id ID]
+    python -m cherrypick.advisor scout-brief --inputs <path> --stamp YYMMDDHHMM
+    python -m cherrypick.advisor scout-candidates --raw <path>
+    python -m cherrypick.advisor scout-admit --stamp YYMMDDHHMM --raw <path> --checks <path>
+                                             --known <path> [--model NAME] [--model-id ID]
 
-Every verb prints one JSON object on stdout and nothing else: the caller is the variants script
-(`scripts/advisor_variants.py`), which parses it. Errors come back as ``{"ok": false, "error": ...}``
-with a non-zero exit code, so a caller can branch on either.
+Every verb prints one JSON object on stdout and nothing else: the callers are the variants and scout
+scripts (`scripts/advisor_variants.py`, `scripts/advisor_scout.py`), which parse it. Errors come back
+as ``{"ok": false, "error": ...}`` with a non-zero exit code, so a caller can branch on either.
 """
 
 from __future__ import annotations
@@ -21,7 +25,9 @@ from typing import Any
 from cherrypick.core.clock import now_et
 from cherrypick.core.jsonio import write_text_atomic
 
+from cherrypick.advisor import briefs as _briefs
 from cherrypick.advisor import paths as _paths
+from cherrypick.advisor import scout as _scout
 from cherrypick.advisor import variants as _variants
 
 
@@ -67,6 +73,19 @@ def cmd_variant_brief(args) -> dict[str, Any]:
     }
 
 
+def _brief_for_batch(brief_path: Path, batch_path: Path) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """The sealed brief a batch is about to be built from: (the brief, None), or ({}, the refusal) when
+    there is no brief, the batch is written already, or the brief was changed after it was built."""
+    if not brief_path.exists():
+        return {}, {"ok": False, "error": f"no brief {brief_path.name}: build it first"}
+    if batch_path.exists():
+        return {}, {"ok": False, "error": f"{batch_path.name} is written already: a batch is write-once"}
+    brief_doc = json.loads(brief_path.read_text(encoding="utf-8"))
+    if not _briefs.intact(brief_doc):
+        return {}, {"ok": False, "error": f"{brief_path.name} was changed after it was built"}
+    return brief_doc, None
+
+
 def cmd_variant_admit(args) -> dict[str, Any]:
     """Turn the model's reply to a brief into its batch, write-once. A reply with nothing readable is
     still written, with its error, so a failed call is on the record as one. The raw reply is kept
@@ -77,13 +96,9 @@ def cmd_variant_admit(args) -> dict[str, Any]:
         return {"ok": False, "error": "automation must be an automation's name"}
     brief_path = _paths.variant_path(args.automation, args.stamp, "brief")
     batch_path = _paths.variant_path(args.automation, args.stamp, "batch")
-    if not brief_path.exists():
-        return {"ok": False, "error": f"no brief {brief_path.name}: build it first"}
-    if batch_path.exists():
-        return {"ok": False, "error": f"{batch_path.name} is written already: a batch is write-once"}
-    brief_doc = json.loads(brief_path.read_text(encoding="utf-8"))
-    if not _variants.intact(brief_doc):
-        return {"ok": False, "error": f"{brief_path.name} was changed after it was built"}
+    brief_doc, refused = _brief_for_batch(brief_path, batch_path)
+    if refused:
+        return refused
     raw = Path(args.raw).read_text(encoding="utf-8", errors="replace")
     at = now_et().isoformat(timespec="seconds")
     batch = _variants.admit(raw, brief_doc, model=args.model, model_id=args.model_id, at=at)
@@ -97,6 +112,91 @@ def cmd_variant_admit(args) -> dict[str, Any]:
         "stamp": args.stamp,
         "batch": str(batch_path),
         "proposals": [{"id": p["id"], "name": p["name"]} for p in batch["proposals"]],
+        "refused": batch["refused"],
+        "ideas": len(batch["ideas"]),
+        "error": batch["error"],
+    }
+
+
+def _earlier_candidates() -> list[dict[str, Any]]:
+    """Every candidate an earlier scout batch admitted, by name and title: the brief lists them so a
+    model does not bring the same one back. A batch that is unreadable or was changed is skipped."""
+    out: list[dict[str, Any]] = []
+    directory = _paths.scout_dir()
+    for path in sorted(directory.glob("scout-*.json")) if directory.exists() else []:
+        if path.name.endswith(".brief.json"):
+            continue
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if doc.get("kind") == _scout.KIND_BATCH and _scout.intact(doc):
+            out += [{"name": c.get("name"), "title": c.get("title")} for c in doc.get("candidates") or []]
+    return out
+
+
+def cmd_scout_brief(args) -> dict[str, Any]:
+    """Build one scout batch's brief from an inputs document and keep it, write-once."""
+    if bad := _bad_stamp(args.stamp):
+        return bad
+    inputs = json.loads(Path(args.inputs).read_text(encoding="utf-8"))
+    try:
+        doc = _scout.brief({**inputs, "earlier": _earlier_candidates()})
+    except _scout.InputsError as exc:
+        return {"ok": False, "error": str(exc)}
+    path = _paths.scout_path(args.stamp, "brief")
+    if not _write_once(path, doc):
+        return {"ok": False, "error": f"{path.name} is written already: a brief is write-once"}
+    return {
+        "ok": True,
+        "stamp": args.stamp,
+        "brief": str(path),
+        "sha256": doc["sha256"],
+        "bytes": path.stat().st_size,
+    }
+
+
+def cmd_scout_candidates(args) -> dict[str, Any]:
+    """A reply's candidates that pass its own checks, for the script to ask the module's check about.
+    Writes nothing."""
+    raw = Path(args.raw).read_text(encoding="utf-8", errors="replace")
+    return {"ok": True, **_scout.candidates(raw)}
+
+
+def cmd_scout_admit(args) -> dict[str, Any]:
+    """Turn the model's reply to a scout brief into its batch, write-once, with the module's check of
+    each candidate (`--checks`) and the trade hashes saved on this machine (`--known`). The raw reply
+    is kept beside it."""
+    if bad := _bad_stamp(args.stamp):
+        return bad
+    brief_path = _paths.scout_path(args.stamp, "brief")
+    batch_path = _paths.scout_path(args.stamp, "batch")
+    brief_doc, refused = _brief_for_batch(brief_path, batch_path)
+    if refused:
+        return refused
+    checks = json.loads(Path(args.checks).read_text(encoding="utf-8"))
+    known = json.loads(Path(args.known).read_text(encoding="utf-8"))
+    if not isinstance(checks, dict) or not isinstance(known, dict) or not isinstance(known.get("shas"), list):
+        return {"ok": False, "error": "checks must be an object by name, known an object with shas"}
+    raw = Path(args.raw).read_text(encoding="utf-8", errors="replace")
+    at = now_et().isoformat(timespec="seconds")
+    batch = _scout.admit(
+        raw,
+        brief_doc,
+        checks=checks,
+        known=set(known["shas"]),
+        model=args.model,
+        model_id=args.model_id,
+        at=at,
+    )
+    if not _write_once(batch_path, batch):
+        return {"ok": False, "error": f"{batch_path.name} is written already: a batch is write-once"}
+    write_text_atomic(_paths.scout_path(args.stamp, "raw"), raw)
+    return {
+        "ok": batch["error"] is None,
+        "stamp": args.stamp,
+        "batch": str(batch_path),
+        "candidates": [{"id": c["id"], "name": c["name"]} for c in batch["candidates"]],
         "refused": batch["refused"],
         "ideas": len(batch["ideas"]),
         "error": batch["error"],
@@ -121,6 +221,26 @@ def build_parser() -> argparse.ArgumentParser:
         "--model-id", dest="model_id", default=None, help="the exact model id that answered"
     )
     p_vadmit.set_defaults(func=cmd_variant_admit)
+
+    p_sbrief = sub.add_parser("scout-brief", help="build one scout batch's brief, write-once (#1728)")
+    p_sbrief.add_argument("--inputs", required=True, help="the inputs document (JSON)")
+    p_sbrief.add_argument("--stamp", required=True, help="YYMMDDHHMM, naming the batch")
+    p_sbrief.set_defaults(func=cmd_scout_brief)
+
+    p_scand = sub.add_parser("scout-candidates", help="a reply's candidates that pass its own checks")
+    p_scand.add_argument("--raw", required=True, help="the model's raw reply")
+    p_scand.set_defaults(func=cmd_scout_candidates)
+
+    p_sadmit = sub.add_parser("scout-admit", help="turn a model's reply into its scout batch, write-once")
+    p_sadmit.add_argument("--stamp", required=True)
+    p_sadmit.add_argument("--raw", required=True, help="the model's raw reply")
+    p_sadmit.add_argument("--checks", required=True, help="the module's check of each candidate, by name")
+    p_sadmit.add_argument("--known", required=True, help="the trade hashes saved on this machine")
+    p_sadmit.add_argument("--model", default=None, help="the model name the script asked for")
+    p_sadmit.add_argument(
+        "--model-id", dest="model_id", default=None, help="the exact model id that answered"
+    )
+    p_sadmit.set_defaults(func=cmd_scout_admit)
 
     return parser
 

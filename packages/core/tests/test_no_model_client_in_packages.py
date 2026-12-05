@@ -1,5 +1,5 @@
 """No package in this monorepo may import an AI client. The model is invoked by scripts outside
-every package (`scripts/advisor_variants.py`, `scripts/flies_intraday_agent.py`,
+every package (`scripts/advisor_variants.py`, `scripts/advisor_scout.py`, `scripts/flies_intraday_agent.py`,
 `scripts/eod_narrative.py`, `scripts/morning_narrative.py`), so a failed call can never reach a loop,
 a ledger or a report.
 

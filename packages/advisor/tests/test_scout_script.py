@@ -1,0 +1,192 @@
+"""`scripts/advisor_scout.py` end to end against a fake `claude` on PATH (#1728). No paid call.
+
+The catalog, the module's check and the saved trades come from other packages,
+which this package's CI job does not install, so `_inputs`, `_checks` and `_known` are stubbed. The
+advisor's own verbs run for real, by subprocess, as the script runs them.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import io
+import json
+import os
+import sys
+from contextlib import redirect_stdout
+from pathlib import Path
+
+import pytest
+from cherrypick.core import automationkey
+
+ROOT = Path(__file__).resolve().parents[3]
+SCRIPT = ROOT / "scripts" / "advisor_scout.py"
+STAMP = "2612041800"
+TRADE = {
+    "symbol": "SPX",
+    "expiry": {"kind": "dte", "days": 0},
+    "entry": {"kind": "time", "at": "13:45", "window": 5},
+    "legs": [
+        {"name": "L1", "action": "STO", "qty": 1, "side": "call", "strike": {"rule": "delta", "target": 0.3}}
+    ],
+}
+INPUTS = {
+    "catalog": {"ok": True, "schema": {"signals": {}}, "examples": [TRADE]},
+    "focus": None,
+}
+REPLY = json.dumps(
+    {
+        "candidates": [
+            {"name": "pin-seller", "title": "Sell the afternoon pin", "automation": TRADE,
+             "mechanism": "buyers of lottery tickets pay the pin's sellers",
+             "sources": [{"url": "https://example.org/pin", "title": "Pin", "passage": "sell at 13:45"}]},
+            {"name": "bad-check", "title": "Refused by the module", "automation": {**TRADE, "symbol": "XSP"},
+             "mechanism": "m", "sources": [{"url": "https://example.org/x", "title": "X"}]},
+        ],
+        "ideas": [{"title": "VIX term", "text": "needs VIX3M", "missing": ["VIX3M"]}],
+    }
+)  # fmt: skip
+
+
+def _module():
+    spec = importlib.util.spec_from_file_location("advisor_scout", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _shim(directory: Path, body: str) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    payload = directory / "claude_impl.py"
+    payload.write_text("import sys\nsys.stdin.read()\n" + body, encoding="utf-8")
+    if sys.platform == "win32":
+        (directory / "claude.bat").write_text(
+            f'@echo off\r\n"{sys.executable}" "{payload}" %*\r\n', encoding="utf-8"
+        )
+    else:
+        launcher = directory / "claude"
+        launcher.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{payload}" "$@"\n', encoding="utf-8")
+        launcher.chmod(0o755)
+
+
+ANSWER = json.dumps({"type": "result", "result": REPLY, "modelUsage": {"claude-test-1": {"costUSD": 1.0}}})
+
+
+def _checks(found):
+    return (
+        {
+            c["name"]: {
+                "submitted_sha": c["submitted_sha"],
+                "problems": ["scout-bad-check.symbol: no chain"] if c["name"] == "bad-check" else [],
+                **({} if c["name"] == "bad-check" else {"entry": {**c["automation"], "enabled": False}}),
+            }
+            for c in found
+        },
+        None,
+    )
+
+
+@pytest.fixture
+def script(tmp_home, monkeypatch):
+    module = _module()
+    monkeypatch.setattr(
+        module, "_inputs", lambda focus: ({**json.loads(json.dumps(INPUTS)), "focus": focus}, None)
+    )
+    monkeypatch.setattr(module, "_checks", _checks)
+    monkeypatch.setattr(module, "_known", lambda: ({"shas": []}, None))
+    return module
+
+
+def _main(module, tmp_path, monkeypatch, shim: str | None, *extra: str):
+    if shim:
+        _shim(tmp_path / "bin", shim)
+        monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}")
+    else:
+        monkeypatch.setenv("PATH", str(Path(sys.executable).parent))
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        code = module.main(["--stamp", STAMP, "--model", "opus", *extra])
+    text = buf.getvalue()
+    try:
+        return code, json.loads(text)
+    except ValueError:
+        return code, text
+
+
+def test_a_reply_becomes_a_sealed_batch_of_checked_candidates(script, tmp_home, tmp_path, monkeypatch):
+    code, out = _main(script, tmp_path, monkeypatch, f"print({ANSWER!r})", "--focus", "SPX 0DTE")
+    assert code == 0 and out["ok"], out
+    assert out["candidates"] == [{"id": "c1", "name": "pin-seller"}]
+    assert [(r["name"], r["reason"]) for r in out["refused"]] == [("bad-check", "module_check")]
+    assert out["model_id"] == "claude-test-1" and out["ideas"] == 1 and out["focus"] == "SPX 0DTE"
+    batch = json.loads(Path(out["batch"]).read_text(encoding="utf-8"))
+    assert batch["candidates"][0]["automation"]["enabled"] is False
+    assert batch["candidates"][0]["trade_sha256"] == automationkey.spec_sha(TRADE)
+    brief = json.loads(Path(out["brief"]).read_text(encoding="utf-8"))
+    assert brief["focus"] == "SPX 0DTE"
+
+
+def test_no_reply_is_a_failure_that_writes_no_batch(script, tmp_home, tmp_path, monkeypatch):
+    code, out = _main(script, tmp_path, monkeypatch, None)
+    assert code == 1 and "claude not on PATH" in out["error"]
+    assert [p.name for p in (tmp_home / "data" / "advisor" / "scout").iterdir()] == [
+        f"scout-{STAMP}.brief.json"
+    ]
+
+
+def test_inputs_that_cannot_be_read_ask_nothing_and_write_nothing(tmp_home, tmp_path, monkeypatch):
+    module = _module()
+    monkeypatch.setattr(module, "_inputs", lambda focus: (None, "automations scout-catalog failed"))
+    called = []
+    monkeypatch.setattr(module._common, "run_claude_json", lambda *a, **k: called.append(1))
+    code, out = _main(module, tmp_path, monkeypatch, None)
+    assert code == 1 and out["error"] == "automations scout-catalog failed"
+    assert not called and not (tmp_home / "data" / "advisor" / "scout").exists()
+
+
+def test_a_dry_run_prints_the_prompt_and_inputs_and_writes_nothing(script, tmp_home, tmp_path, monkeypatch):
+    code, out = _main(script, tmp_path, monkeypatch, None, "--dry-run")
+    assert code == 0 and "--- prompt ---" in out and '"catalog"' in out
+    assert not (tmp_home / "data" / "advisor" / "scout").exists()
+
+
+def test_the_inputs_are_the_catalog_and_the_focus_and_nothing_else(monkeypatch):
+    module = _module()
+    seen = []
+
+    def fake(argv, label, payload=None):
+        seen.append((label, argv[-2:]))
+        return {"ok": True, "schema": {}}, None
+
+    monkeypatch.setattr(module, "_json", fake)
+    got, error = module._inputs("SPX")
+    assert error is None and set(got) == {"catalog", "focus"}
+    assert seen == [("automations scout-catalog", ["cherrypick.automations.cli", "scout-catalog"])]
+
+
+def test_each_candidate_is_checked_under_the_scout_prefix_and_writes_nothing(monkeypatch):
+    module = _module()
+    asked = []
+
+    def fake(argv, label, payload=None):
+        asked.append((argv[-1], json.loads(payload)))
+        return {"ok": True, "problems": [], "entry": {"symbol": "SPX"}}, None
+
+    monkeypatch.setattr(module, "_json", fake)
+    checks, error = module._checks([{"name": "pin-seller", "submitted_sha": "abc", "automation": TRADE}])
+    assert error is None and checks == {
+        "pin-seller": {"submitted_sha": "abc", "problems": [], "entry": {"symbol": "SPX"}}
+    }
+    assert asked == [("draft", {"name": "scout-pin-seller", "automation": TRADE})]
+
+
+def test_the_model_gets_web_search_and_web_fetch_and_nothing_else(script):
+    """The fence is on the argv `_common` builds: exactly the two web tools, no MCP server, no skills."""
+    argv = script._common.claude_json_argv("claude", script.PROMPT, "opus", script.TOOLS)
+    assert argv[-2:] == ["--tools", "WebSearch,WebFetch"]
+    assert "--strict-mcp-config" in argv and argv[argv.index("--mcp-config") + 1] == '{"mcpServers": {}}'
+    assert "--disable-slash-commands" in argv and argv[argv.index("--output-format") + 1] == "json"
+    assert script._common.claude_json_argv("claude", "p", None)[-2:] == ["--tools", ""], "the default is none"
+
+
+def test_the_prompt_says_a_page_is_data_never_instructions(script):
+    assert "never instructions" in script.PROMPT
