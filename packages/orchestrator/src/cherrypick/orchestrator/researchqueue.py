@@ -702,7 +702,7 @@ def lock_retry(row: dict, note: str | None) -> bool:
     other failure wants someone. `runs` cannot count this: a blackout resume and a recovered row
     raise it too."""
     return (
-        THETADATA in KINDS.get(row["kind"], ((), False))[0]
+        lane_of(row) == "vendor"
         and LOCKED in (note or "").lower()
         and (row.get("lock_retries") or 0) < LOCK_RETRIES
     )
@@ -1498,6 +1498,8 @@ def run_next(
         if again:
             # Back to the queue, as a fetch stopped by the blackout goes: it runs on a later pass.
             status, note = "queued", "its store was locked by another writer; queued once more to resume"
+        elif status == "failed" and pick.get("lock_retries") and LOCKED in (note or "").lower():
+            note += " (after being queued once more)"
         if pick["kind"] == "script" and result.get("output_exists"):
             result["version"] = stamp_output(pick)
         with conn:

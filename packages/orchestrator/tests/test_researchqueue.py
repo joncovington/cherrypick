@@ -1096,7 +1096,9 @@ def test_a_second_lock_fails_for_good(queue, files):
     _ran(queue, LOCKED, code=1)
     row, _ = _ran(queue, LOCKED, code=1)
     assert row["status"] == "failed" and row["lock_retries"] == 1
-    assert row["note"] == "exit 1: sqlite3.OperationalError: database is locked"
+    assert (
+        row["note"] == "exit 1: sqlite3.OperationalError: database is locked (after being queued once more)"
+    )
 
 
 def test_any_other_failure_of_a_fetch_is_not_retried(queue, files):
