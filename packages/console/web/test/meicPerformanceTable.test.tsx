@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ChangeRow, ModulePerformanceResult } from "@console/shared";
-import { MeicPerformanceTab, VsControl, vsControlByArm } from "../src/pages/Meic/MeicPerformanceTab";
+import { MeicPerformanceTab, VsControl, setApartWords, splitStudyArms, vsControlByArm } from "../src/pages/Meic/MeicPerformanceTab";
 import { MEIC_SLIDES, NAV_DECL } from "../src/lightbox/navGroups";
 import { PerformanceSlide } from "../src/components/performance/PerformanceSlide";
 
@@ -149,6 +149,56 @@ describe("MEIC's arms in one table", () => {
     const one = html(<MeicPerformanceTab mode="paper" symbol={null} profile="advised:late" />, c);
     expect(one).toContain('href="/meic/arm/advised%3Alate"');
     expect(one).not.toContain("history arm<");
+  });
+
+  it("draws the study lines of the set-apart arms on an axis of their own, beneath the arms' (#1763)", () => {
+    const line = (arm: string, cumulative: number) => ({ arm, points: [{ date: "2026-12-04", cumulative }] });
+    const lines = [line("bp-25k", 15_700), line("control", 983_000), line("advised:late", 400_000), line("bp-10k", 9_000)];
+    expect(splitStudyArms(lines)).toEqual({
+      arms: [lines[0], lines[3]],
+      setApart: [lines[1], lines[2]],
+    });
+    const c = new QueryClient();
+    c.setQueryData(["meic-performance", "paper", "daily", null, null, null], {
+      arms: [],
+      equity: [],
+      risk: {
+        sharpe: null,
+        sortino: null,
+        calmar: null,
+        recoveryFactor: null,
+        sampleSize: 0,
+        undersampledFlag: true,
+        sharpeOverfitFlag: false,
+      },
+      periods: [],
+      studyArms: lines,
+      bySession: [],
+      byIvRank: [],
+      regimeCoverage: [],
+    });
+    const out = html(<MeicPerformanceTab mode="paper" symbol={null} profile={null} />, c);
+    // Each axis's legend holds its own lines: the arms before the second axis's heading, the set-apart arms after it.
+    const [first, second] = out.split("set apart, on an axis of their own");
+    expect(second).toBeDefined();
+    const studyFirst = first!.slice(first!.lastIndexOf("ignores the header"));
+    for (const arm of ["bp-25k", "bp-10k"]) {
+      expect(studyFirst).toContain(`> ${arm}<`);
+      expect(second).not.toContain(`> ${arm}<`);
+    }
+    for (const arm of ["control", "advised:late"]) {
+      expect(studyFirst).not.toContain(`> ${arm}<`);
+      expect(second).toContain(`> ${arm}<`);
+    }
+    expect(second).toContain("Control and 1 advised arm: each trades hundreds");
+    // One set-apart line speaks of one arm.
+    expect(setApartWords([lines[1]!])).toBe("Control: trades hundreds of condors a session, so on the arms' axis it would flatten them.");
+    // With nothing set apart the card is the arms' one axis, and says nothing of a second.
+    c.setQueryData(["meic-performance", "paper", "daily", null, null, null], {
+      ...c.getQueryData(["meic-performance", "paper", "daily", null, null, null])!,
+      studyArms: [lines[0]],
+    });
+    expect(html(<MeicPerformanceTab mode="paper" symbol={null} profile={null} />, c)).not.toContain("set apart, on an axis");
   });
 
   it("has no analysis tab: each arm's page holds it, and the old address reaches performance", () => {

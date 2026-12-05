@@ -969,6 +969,15 @@ export function readMeicPerformance(
       clauses.push(`${armColumn} = ?`);
       params.push(profile);
     }
+    // With no arm picked, the curve, the periods, the ratios and the breakdowns add arms together, so
+    // they are the arms' own and leave out the set-apart arms (#1738), as pooledScopeSql's reads do.
+    // An unrecorded arm is none of them and stays. The per-arm table and the study lines keep every arm.
+    if (profile === null && hasProfile) {
+      for (const [clause, param] of pooledArmClauses(`COALESCE(${armColumn}, '')`)) {
+        clauses.push(clause);
+        params.push(param);
+      }
+    }
     const where = clauses.join(" AND ");
 
     // --- profile comparison: symbol-scoped, profile-unscoped (compare them all) ---
