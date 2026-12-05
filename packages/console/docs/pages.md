@@ -697,7 +697,16 @@ carries ½, and a day with no record of a run reads a dash. A session the loop m
 half an hour of the regular session (`core.analysis.loop_gap`, from the loop log's `ran_at`: the host
 down, the loop stopped) has a dashed edge, reads partial where it closed nothing and never $0, and
 says the gap in its title. A module that keeps no loop log (MEIC; `loopLog` false) cannot tell a quiet
-session from an unknown one, and the note under the calendar says so. It is display only: the metrics still count the sessions with a close. The analysis slide's first section on the page is "the run", so it does not repeat
+session from an unknown one, and the note under the calendar says so. It is display only: the metrics still count the sessions with a close.
+
+MEIC's sessions tab draws the same calendar for the page's scope (`scopedSessionDays` in
+`lib/sessionDays.ts`): each cell the scope's own closed net from the deep read, so the symbol and arm
+pickers and the era narrow it as they narrow the periods beside it, laid over the marks the arms'
+calendars share (holidays, early closes, and the sessions any arm closed on, which the loop ran). So
+with every arm, a session only the set-apart arms closed on reads $0, and one no arm closed on reads a
+dash. A cell with a record opens that session on the today tab, naming it in the header's session
+select (`onPick`). The calendar periods above it are one line, and YEAR is left out where it equals
+ALL. The analysis slide's first section on the page is "the run", so it does not repeat
 the reading's "the record".
 An automation's own page (`pages/Automations/AutomationRecord.tsx`) takes the same two pieces from
 the automations module's performance read: `StandingLine` under its path back, and the drawdown

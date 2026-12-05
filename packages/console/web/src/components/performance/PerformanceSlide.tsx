@@ -14,7 +14,7 @@ import { CumulativeCard } from "./CumulativeCard";
 import { TradeNetHistogram } from "./TradeNetHistogram";
 import { ArmListSection } from "./ArmListSection";
 import { ArmStrip } from "./ArmStrip";
-import { SessionCalendar } from "./SessionCalendar";
+import { SessionCalendar, calendarUntil } from "./SessionCalendar";
 import { UnderwaterCard } from "./UnderwaterCard";
 import { MaeNetCard, RegimeCard, RollingCard, TailCard } from "./PerformanceViews";
 import { GuideLink } from "../GuideLink";
@@ -205,12 +205,6 @@ const HERE = { exits: "exit reasons", breaks: "measurement breaks" } as const;
 /** The record's question: one arm's when the slide is narrowed to it (an arm's page, the picker). */
 export function recordQuestion(arm: string | null): string {
   return arm === null ? "How has each arm done?" : `How has ${arm} done?`;
-}
-
-/** Where an arm no longer trading ends its calendar: its retired date, else its last close. */
-function calendarUntil(g: ModulePerformanceGroup): string | null {
-  if (g.standing === undefined || g.standing.kind === "trading") return null;
-  return g.standing.since ?? g.sessionNets.at(-1)?.[0] ?? null;
 }
 
 export function PerformanceSlide({

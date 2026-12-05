@@ -13109,6 +13109,14 @@ svg.vol-curve text {
   gap: 0.15rem;
   white-space: nowrap;
 }
+/* MEIC's calendar periods on one line (pages/Meic/MeicPeriodLine.tsx). */
+.pf-periods { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0 0 8px; align-items: baseline; }
+.pf-period { white-space: nowrap; }
+.pf-period-label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.pf-period b { font-family: var(--num-face); font-size: 1.05rem; }
+.pf-period b.pos { color: var(--pos); }
+.pf-period b.neg { color: var(--neg); }
+.pf-period .muted { font-size: 12px; }
 /* Where the performance tab says each arm's card is on its own page. */
 .pf-pointer {
   margin: 0;
@@ -16136,9 +16144,12 @@ a.ga-over-row:focus-visible {
 
 /* An arm's sessions as a calendar (components/performance/SessionCalendar.tsx). */
 .sc-wrap { overflow-x: auto; padding-bottom: 4px; }
-.sc-grid { display: grid; grid-template-columns: 44px repeat(var(--sc-weeks), minmax(76px, 150px)); gap: 6px; align-items: stretch; width: max-content; max-width: 100%; }
+/* Columns shrink to fit down to a five-figure net, then the grid outgrows its box (min-content wins over
+   max-width) and scrolls, the newest week in view, under weekday labels that stay put. */
+.sc-grid { display: grid; grid-template-columns: 44px repeat(var(--sc-weeks), minmax(112px, 150px)); gap: 6px; align-items: stretch; width: max-content; max-width: 100%; min-width: min-content; }
 .sc-hd { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; padding: 0 2px; }
 .sc-wd { font-size: 11px; color: var(--text-muted); font-family: var(--num-face); align-self: center; }
+.sc-wd, .sc-grid > .sc-hd:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); align-self: stretch; display: flex; align-items: center; margin-right: -6px; }
 .sc-c { border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; min-width: 0; background: var(--surface-sunken); border: 1px solid var(--border); }
 .sc-d { font-size: 11px; color: var(--text); }
 .sc-v { font-family: var(--num-face); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -16148,12 +16159,17 @@ a.ga-over-row:focus-visible {
 .sc-none { background: transparent; border-color: transparent; }
 .sc-half { color: var(--warn); margin-left: 4px; }
 .sc-partial { border: 1px dashed var(--warn); }
-.sc-t { font-family: var(--num-face); font-size: 12px; padding: 2px 8px; }
+/* A session that opens on a click (`onPick`): a button that keeps the cell's look. */
+button.sc-c { font: inherit; color: inherit; text-align: left; cursor: pointer; }
+button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outline: none; }
+.sc-t { font-family: var(--num-face); font-size: 12px; padding: 2px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sc-t.pos { color: var(--pos); }
 .sc-t.neg { color: var(--neg); }
 .sc-note { margin: 0.4rem 0 0; font-size: 12px; }
 @media (max-width: 520px) {
-  .sc-grid { grid-template-columns: 32px repeat(var(--sc-weeks), minmax(62px, 1fr)); gap: 4px; }
+  .sc-grid { grid-template-columns: 32px repeat(var(--sc-weeks), 82px); gap: 4px; }
+  .sc-wd, .sc-grid > .sc-hd:first-child { margin-right: -4px; }
   .sc-v { font-size: 11px; }
+  .sc-t { font-size: 11px; padding: 2px 4px; }
   .sc-c { padding: 4px 5px; }
 }
