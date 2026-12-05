@@ -14,6 +14,7 @@ import {
   firstSentence,
   places,
   randomOf,
+  safeUrl,
   saveName,
   settingLabel,
   shapeWords,
@@ -45,7 +46,7 @@ const TABS: Array<{ id: LibraryTab; label: string }> = [
 
 const SORTS: Array<{ id: LibrarySort; label: string }> = [
   { id: "rank", label: "rank, best first" },
-  { id: "net", label: "net after fees" },
+  { id: "net", label: "net after fees and slippage" },
   { id: "trades", label: "trades" },
   { id: "newest", label: "newest" },
 ];
@@ -188,18 +189,21 @@ function Sources({ result }: { result: LibraryResult }) {
         <div>
           <span className="muted lib-sm">SOURCES</span>
           <ol>
-            {sources.map((s, i) => (
-              <li key={i}>
-                {s.url ? (
-                  <a href={s.url} target="_blank" rel="noreferrer noopener">
-                    {s.title ?? s.url}
-                  </a>
-                ) : (
-                  (s.title ?? "a source")
-                )}
-                {s.passage ? <q> {s.passage}</q> : null}
-              </li>
-            ))}
+            {sources.map((s, i) => {
+              const href = s.url ? safeUrl(s.url) : null;
+              return (
+                <li key={i}>
+                  {href !== null ? (
+                    <a href={href} target="_blank" rel="noreferrer noopener">
+                      {s.title ?? href}
+                    </a>
+                  ) : (
+                    (s.title ?? s.url ?? "a source")
+                  )}
+                  {s.passage ? <q> {s.passage}</q> : null}
+                </li>
+              );
+            })}
           </ol>
         </div>
       ) : null}
@@ -343,7 +347,7 @@ function IdeaCard({ place, idea, schema }: IdeaProps) {
               <div className="lib-kv">
                 <span>trades</span>
                 <div>{row.trades}</div>
-                <span>net after fees</span>
+                <span>net after fees and slippage</span>
                 <div className="num">
                   <span className={toneOf(row.net)}>{fmtCash(row.net)}</span>
                 </div>
@@ -556,7 +560,7 @@ function LibraryBody({ board, schema }: { board: LibraryBoard; schema: BuilderSc
                   <th>Structure</th>
                   <th>Entry</th>
                   <th className="num">Trades</th>
-                  <th className="num">Net after fees</th>
+                  <th className="num">Net after fees and slippage</th>
                   <th>Against random entry</th>
                   <th className="num">Rank</th>
                   <th>State</th>

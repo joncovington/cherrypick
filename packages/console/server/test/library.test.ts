@@ -243,6 +243,17 @@ describe("the kept read", () => {
     expect(seen.filter((r) => r.op === "library_results")).toHaveLength(2);
   });
 
+  it("never keeps a read that failed", async () => {
+    let answer: BridgeResult = { ok: false, code: "unavailable", error: "the backtest package could not be asked" };
+    setBridgeCaller((req) => {
+      seen.push(req);
+      return req.op === "library_results" ? answer : features(true);
+    });
+    expect((await get("/api/backtest/library")).statusCode).toBeGreaterThanOrEqual(500);
+    answer = BOARD;
+    expect((await get("/api/backtest/library")).statusCode).toBe(200);
+  });
+
   it("is read again once it is older than the time it is kept", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {

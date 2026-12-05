@@ -9,6 +9,7 @@ import {
   daysWords,
   firstSentence,
   saveName,
+  safeUrl,
   settingLabel,
   shapeWords,
   sourcesLabel,
@@ -238,6 +239,25 @@ describe("the tabs, the filters and the sort", () => {
     expect(saveName(named("x".repeat(60)), row("base"))).toHaveLength(48);
     expect(saveName(named("--orb fade"), row("base"))).toBe("orb-fade");
     expect(saveName(named("///"), row("base"))).toBe("library");
+  });
+
+  it("keeps a long name's setting, so two settings never share a name", () => {
+    const long = result("library-2611010900-c1", [row("base")], {
+      candidate: { id: "c1", name: "y".repeat(60), title: "t", mechanism: null, sources: null },
+    });
+    const a = saveName(long, row("width=x1.5"));
+    const b = saveName(long, row("width=x2"));
+    expect(a).not.toBe(b);
+    expect(a.endsWith("-width-x1.5")).toBe(true);
+    expect(a.length).toBeLessThanOrEqual(48);
+  });
+
+  it("links a source only at a web address", () => {
+    expect(safeUrl("https://example.org/a")).toBe("https://example.org/a");
+    expect(safeUrl("http://example.org/a")).toBe("http://example.org/a");
+    for (const bad of ["javascript:alert(1)", " JavaScript:alert(1)", "data:text/html,x", "vbscript:x", "/relative", "not a url"]) {
+      expect(safeUrl(bad), bad).toBeNull();
+    }
   });
 
   it("words the rest of a setting's line", () => {

@@ -245,8 +245,20 @@ export function sourcesLabel(r: LibraryResult): string {
   return n === 0 ? "no sources" : n === 1 ? "1 source" : `${n} sources`;
 }
 
-/** A save name the module accepts: the candidate's name, and the setting's id for a setting. */
+/** A save name the module accepts, at most 48 letters: the candidate's name, cut short where it must
+ *  be, and the setting's id whole for a setting, so two settings of one idea never share a name. */
 export function saveName(r: LibraryResult, row: LibraryRow): string {
+  const suffix = row.id === "base" ? "" : `-${row.id.replace(/=/g, "-")}`;
   const base = r.candidate.name.replace(/[^A-Za-z0-9_.:-]/g, "-").replace(/^[^A-Za-z0-9]+/, "") || "library";
-  return (row.id === "base" ? base : `${base}-${row.id.replace(/=/g, "-")}`).slice(0, 48);
+  return `${base.slice(0, Math.max(1, 48 - suffix.length))}${suffix}`.slice(0, 48);
+}
+
+/** A source's address, only where it is a web page: anything else is never made a link. */
+export function safeUrl(url: string): string | null {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" || u.protocol === "http:" ? url : null;
+  } catch {
+    return null;
+  }
 }

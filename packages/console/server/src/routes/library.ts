@@ -33,7 +33,15 @@ export function resetLibraryCache(): void {
 }
 
 function readLibrary(now = Date.now()): Promise<BridgeResult> {
-  if (cached === null || now - cached.at >= TTL_MS) cached = { at: now, value: callConfigCli({ op: "library_results" }) };
+  if (cached === null || now - cached.at >= TTL_MS) {
+    const entry = { at: now, value: callConfigCli({ op: "library_results" }) };
+    cached = entry;
+    // A read that failed is never kept: the next request asks again.
+    const drop = () => {
+      if (cached === entry) cached = null;
+    };
+    entry.value.then((r) => (r.ok ? undefined : drop()), drop);
+  }
   return cached.value;
 }
 
