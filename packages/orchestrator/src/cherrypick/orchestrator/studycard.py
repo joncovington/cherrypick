@@ -1,0 +1,157 @@
+"""What a study is waiting on, and which results await a decision (#1765).
+
+Every study answers one question in one line: who or what acts next. `waiting_on` reads it from what
+is already held (the register row, the study's queue rows, its forward checks) and stores nothing:
+
+- `you`: a failed step to retry or set aside, a verdict to record, a chain to queue, a result to
+  decide on;
+- `queue`: a step is running or queued;
+- `forward`: paper sessions are still being collected, with the count so far, the count needed and,
+  once the pace can be told, about when;
+- `code`: the study's script is not on main yet;
+- `nothing`: retired, an observation, or closed by a recorded action.
+
+A study judged only by its forward check has no script and no queue rows by design, so it reads
+`forward`, never as stalled.
+
+`awaiting_decision` lists the results with a consequence named and no action recorded: every pass,
+and a fail whose card says something changes (`if_fail` not starting with "Nothing").
+"""
+
+from __future__ import annotations
+
+import math
+from datetime import date, timedelta
+
+from . import researchqueue as rq
+from .hypotheses import VERDICTS
+
+ON = ("you", "queue", "forward", "code", "nothing")
+#: Paper sessions before a pace is read from them: fewer says nothing about when.
+PACE_FROM = 5
+COLLECTING = "collecting"
+WORD = {"passed": "It passed", "failed": "It failed", "no_verdict": "It reached no verdict"}
+
+
+def consequence(row: dict) -> str | None:
+    """What the row's result changes, from its card: `if_pass` for a pass, `if_fail` for a fail.
+    None when there is no card, no verdict either way, or the card says nothing changes."""
+    key = {"passed": "if_pass", "failed": "if_fail"}.get(row.get("status"))
+    text = str((row.get("card") or {}).get(key) or "").strip() if key else ""
+    return None if not text or text.lower().startswith("nothing") else text
+
+
+def needs_decision(row: dict) -> bool:
+    """A result nobody has acted on that asks for it: every pass, and a fail that names a consequence."""
+    if row.get("acted") or row.get("status") not in ("passed", "failed"):
+        return False
+    return row["status"] == "passed" or consequence(row) is not None
+
+
+def awaiting_decision(reg: dict) -> list[dict]:
+    """The rows whose result awaits a decision, passes first, then the newest item first."""
+    rows = [r for r in reg.get("hypotheses", []) if needs_decision(r)]
+    rows.sort(key=lambda r: (r["status"] != "passed", -(r.get("id") or 0)))
+    return [
+        {**{k: r.get(k) for k in ("id", "study", "title", "status")}, "consequence": consequence(r)}
+        for r in rows
+    ]
+
+
+def _about(check: dict, today: date) -> str:
+    """When a collecting check reaches its count at the pace so far (", about <date>"), or ""."""
+    n, need = check.get("n") or 0, check.get("min_obs") or 0
+    try:
+        days = (today - date.fromisoformat(str(check.get("since")))).days
+    except ValueError:
+        return ""
+    if n < PACE_FROM or days <= 0 or n >= need:
+        return ""
+    return f", about {today + timedelta(days=math.ceil((need - n) * days / n))}"
+
+
+def _furthest_behind(checks: list[dict]) -> dict | None:
+    """The collecting check with the smallest share of its count: the one the study waits for."""
+    collecting = [c for c in checks if c.get("state") == COLLECTING]
+    return min(collecting, key=lambda c: (c.get("n") or 0) / (c.get("min_obs") or 1), default=None)
+
+
+def _acted_line(acted: dict) -> tuple[str, str]:
+    where = acted.get("link") or acted.get("note") or ""
+    if acted.get("state") == "proposed":
+        return "you", f"Proposed, not yet done: {where}."
+    return "nothing", f"{str(acted.get('state')).capitalize()}: {where}."
+
+
+def waiting_on(
+    row: dict,
+    tasks: list[dict],
+    *,
+    forward: list[dict] = (),
+    written: bool = False,
+    has_script: bool = True,
+    today: date | None = None,
+) -> dict:
+    """`{on, line}` for one register row. `tasks` are the study's queue rows; `forward` its forward
+    checks (`forwardcheck.check`); `written` says a result file is there with no verdict recorded;
+    `has_script` that its first script exists in this checkout."""
+    on, line = _waiting(row, tasks, list(forward), written, has_script, today or date.today())
+    return {"on": on, "line": line}
+
+
+def _waiting(row, tasks, forward, written, has_script, today) -> tuple[str, str]:
+    status = row.get("status")
+    if status == "retired":
+        return "nothing", "Retired without a run."
+    if status == "observation":
+        return "nothing", "An observation: nothing runs."
+    if status in VERDICTS:
+        return _after_verdict(row, forward, today)
+    open_ = [t for t in tasks if (rq.failure_state(t, tasks) or {}).get("state") == "open"]
+    # A name that failed twice is one job: its newest failure is the row to act on.
+    newest = {rq.name(t): t for t in sorted(open_, key=lambda t: t["id"])}
+    if newest:
+        t = min(newest.values(), key=lambda t: t["id"])
+        return "you", f"Step {t.get('step')} failed (task {t['id']}): retry it or set it aside."
+    live = sorted((t for t in tasks if t.get("status") in rq.LIVE), key=lambda t: t["id"])
+    if live:
+        first = next((t for t in live if t["status"] == "running"), live[0])
+        more = f"; {len(live) - 1} more queued" if len(live) > 1 else ""
+        return "queue", f"{first['status'].capitalize()}: {first.get('step')}{more}."
+    if written:
+        return "you", "Its result is written: record the verdict."
+    if row.get("forward") and not row.get("scripts"):
+        return _forward_only(forward, today)
+    if not has_script:
+        return "code", "Its script is not on main yet."
+    if not [t for t in tasks if t.get("status") != "cancelled"]:
+        return "you", "Declared and not queued: queue its chain."
+    return "you", "Its steps finished and no result is written: look at the last step."
+
+
+def _forward_only(forward: list[dict], today: date) -> tuple[str, str]:
+    if not forward:
+        return "forward", "Paper sessions: none read yet."
+    behind = _furthest_behind(forward)
+    if behind is None:
+        states = ", ".join(sorted({str(c.get("state")) for c in forward}))
+        return "you", f"Its forward read is in ({states}): record the verdict."
+    if (behind.get("n") or 0) >= (behind.get("min_obs") or 0):
+        return "you", f"Its forward check cannot be read: {behind.get('why') or 'no reason given'}."
+    return "forward", f"Paper sessions: {behind['n']} of {behind['min_obs']}{_about(behind, today)}."
+
+
+def _after_verdict(row: dict, forward: list[dict], today: date) -> tuple[str, str]:
+    if row.get("acted"):
+        return _acted_line(row["acted"])
+    behind = _furthest_behind(forward)
+    if behind is not None and (behind.get("n") or 0) < (behind.get("min_obs") or 0):
+        return "forward", (
+            f"Confirming on paper: {behind['n']} of {behind['min_obs']} sessions{_about(behind, today)}."
+        )
+    against = sorted({str(c.get("state")) for c in forward} & {"kill", "drift"})
+    if against:
+        return "you", f"Paper reads {against[-1]} against the backtest: decide what to do and record it."
+    if needs_decision(row):
+        return "you", f"{WORD[row['status']]}: decide what to do and record it."
+    return "nothing", "Closed: no consequence is named."

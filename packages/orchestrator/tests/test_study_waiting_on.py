@@ -1,0 +1,209 @@
+"""What a study is waiting on, in one line (#1765): the queue, forward data, a code change, a person,
+or nothing. And the results that await a decision: a consequence named and nothing recorded."""
+
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from cherrypick.orchestrator import studycard as sc
+
+TODAY = date(2026, 12, 5)
+
+
+def _row(status="declared", **more) -> dict:
+    return {"id": 7, "study": "item7", "title": "A rule", "status": status, "scripts": ["s.py"], **more}
+
+
+def _task(tid, step, status, **more) -> dict:
+    return {"id": tid, "study": "item7", "step": step, "status": status, "dismissed_at": None, **more}
+
+
+def _fwd(n, state="collecting", **more) -> dict:
+    return {"arm": "a", "n": n, "min_obs": 30, "state": state, "since": "2026-11-05", **more}
+
+
+def _on(row, tasks=(), **kw):
+    out = sc.waiting_on(row, list(tasks), today=TODAY, **kw)
+    assert set(out) == {"on", "line"} and out["on"] in sc.ON and out["line"].endswith(".")
+    return out["on"], out["line"]
+
+
+def test_a_row_that_will_never_run_waits_on_nothing():
+    assert _on(_row("retired"))[0] == "nothing"
+    assert _on(_row("observation"))[0] == "nothing"
+
+
+def test_an_open_failure_comes_before_anything_else_and_names_its_task():
+    tasks = [_task(3, "fetch", "failed"), _task(4, "study", "queued")]
+    on, line = _on(_row(), tasks)
+    assert on == "you" and "fetch" in line and "task 3" in line
+    # Run again and finished, or set aside: the failure asks for no one, and the queue is what is left.
+    assert _on(_row(), [*tasks, _task(5, "fetch", "done")])[0] == "queue"
+    assert (
+        _on(_row(), [_task(3, "fetch", "failed", dismissed_at="2026-12-01"), _task(4, "study", "queued")])[0]
+        == "queue"
+    )
+
+
+def test_a_live_row_waits_on_the_queue_and_says_which_step():
+    tasks = [_task(1, "fetch", "done"), _task(2, "design", "running"), _task(3, "study", "queued")]
+    on, line = _on(_row(), tasks)
+    assert on == "queue" and line == "Running: design; 1 more queued."
+    on, line = _on(_row(), [_task(2, "design", "queued"), _task(3, "study", "queued")])
+    assert on == "queue" and line == "Queued: design; 1 more queued."
+    assert _on(_row(), [_task(3, "study", "queued")])[1] == "Queued: study."
+
+
+def test_a_declared_study_says_what_is_missing():
+    assert _on(_row(), written=True) == ("you", "Its result is written: record the verdict.")
+    assert _on(_row(), has_script=False) == ("code", "Its script is not on main yet.")
+    assert _on(_row()) == ("you", "Declared and not queued: queue its chain.")
+    # A cancelled row never ran: the study is as unqueued as before.
+    assert _on(_row(), [_task(1, "fetch", "cancelled")])[1] == "Declared and not queued: queue its chain."
+    on, line = _on(_row(), [_task(1, "study", "done")])
+    assert on == "you" and "no result" in line
+
+
+def test_a_forward_only_study_waits_for_paper_and_is_not_missing_a_script():
+    row = _row(scripts=[], forward={"min_obs": 30})
+    # No script and nothing queued is how such a study is meant to look.
+    on, line = _on(row, has_script=False, forward=[_fwd(12)])
+    assert on == "forward" and line == "Paper sessions: 12 of 30, about 2027-01-19."
+    # Too few to tell the pace: the count alone.
+    assert _on(row, forward=[_fwd(2)])[1] == "Paper sessions: 2 of 30."
+    assert _on(row, forward=[])[1] == "Paper sessions: none read yet."
+    # Several arms: the study waits for the one furthest behind.
+    assert "3 of 30" in _on(row, forward=[_fwd(20), _fwd(3)])[1]
+    on, line = _on(row, forward=[_fwd(31, "confirm")])
+    assert on == "you" and "confirm" in line and "record the verdict" in line
+    on, line = _on(row, forward=[_fwd(31, why="the backtest reference cannot be read here")])
+    assert on == "you" and "cannot be read" in line
+
+
+def test_a_verdict_waits_on_its_forward_check_then_on_a_decision():
+    row = _row("passed", outcome="it paid")
+    assert _on(row, forward=[_fwd(12)]) == (
+        "forward",
+        "Confirming on paper: 12 of 30 sessions, about 2027-01-19.",
+    )
+    on, line = _on(row, forward=[_fwd(40, "kill")])
+    assert on == "you" and "kill" in line
+    assert _on(row, forward=[_fwd(40, "confirm")]) == ("you", "It passed: decide what to do and record it.")
+    assert _on(row) == ("you", "It passed: decide what to do and record it.")
+
+
+def test_a_recorded_action_closes_the_line():
+    link = "https://example.test/pr/1"
+    assert _on(_row("passed", acted={"state": "done", "link": link})) == ("nothing", f"Done: {link}.")
+    assert _on(_row("passed", acted={"state": "declined", "note": "too thin"})) == (
+        "nothing",
+        "Declined: too thin.",
+    )
+    on, line = _on(_row("passed", acted={"state": "proposed", "link": link}))
+    assert on == "you" and line == f"Proposed, not yet done: {link}."
+    # A kill on paper after the action still closes on the action: the scorecard carries the kill.
+    assert (
+        _on(_row("passed", acted={"state": "done", "link": link}), forward=[_fwd(40, "kill")])[0] == "nothing"
+    )
+
+
+@pytest.mark.parametrize(
+    "status, card, awaits",
+    [
+        ("failed", None, False),
+        ("failed", {"if_fail": "The arm is switched off."}, True),
+        ("failed", {"if_fail": "Nothing changes."}, False),
+        ("failed", {"if_fail": " nothing: the idea is dropped"}, False),
+        ("no_verdict", {"if_fail": "The arm is switched off.", "if_pass": "It is offered."}, False),
+        ("passed", None, True),
+        ("passed", {"if_pass": "Nothing changes."}, True),
+    ],
+)
+def test_a_result_awaits_a_decision_when_it_names_a_consequence(status, card, awaits):
+    row = _row(status, **({"card": card} if card else {}))
+    assert (_on(row)[0] == "you") is awaits
+    assert bool(sc.awaiting_decision({"hypotheses": [row]})) is awaits
+
+
+def test_the_awaiting_list_puts_passes_first_and_drops_what_was_acted_on():
+    card = {"if_pass": "The arm is offered for paper.", "if_fail": "The arm is switched off."}
+    rows = [
+        {**_row("failed", card=card), "id": 9, "study": "item9"},
+        {**_row("passed", card=card), "id": 3, "study": "item3"},
+        {**_row("passed"), "id": 5, "study": "item5"},
+        {**_row("passed", acted={"state": "done", "link": "x"}), "id": 6, "study": "item6"},
+        {**_row("passed", acted={"state": "proposed", "link": "x"}), "id": 8, "study": "item8"},
+        {**_row("declared"), "id": 10, "study": "item10"},
+    ]
+    out = sc.awaiting_decision({"hypotheses": rows})
+    assert [(r["id"], r["status"]) for r in out] == [(5, "passed"), (3, "passed"), (9, "failed")]
+    assert out[0] == {"id": 5, "study": "item5", "title": "A rule", "status": "passed", "consequence": None}
+    assert (
+        out[1]["consequence"] == "The arm is offered for paper." and out[2]["consequence"] == card["if_fail"]
+    )
+
+
+# --------------------------------------------------------------------------- on the board
+def test_the_board_carries_each_rows_card_action_and_waiting_line():
+    from cherrypick.orchestrator import hypotheses as hy
+
+    card = {
+        "purpose": "p",
+        "hypothesis": "h",
+        "hope": "o",
+        "if_pass": "It is offered.",
+        "if_fail": "Nothing.",
+    }
+    reg = {
+        "hypotheses": [
+            {**_row("passed", card=card), "id": 3, "study": "item3"},
+            {**_row("declared", scripts=[], forward={"min_obs": 30}), "id": 4, "study": "item4"},
+            {**_row("declared"), "id": 5, "study": "item5"},
+            {**_row("declared"), "id": 6, "study": "item6"},
+            {
+                **_row("failed", card=card, acted={"state": "declined", "note": "n"}),
+                "id": 8,
+                "study": "item8",
+            },
+        ]
+    }
+    queue = [{**_task(11, "study", "running"), "study": "item5", "kind": "script"}]
+    forward = [{**_fwd(12), "study": "item4"}, {**_fwd(40, "confirm"), "study": "item3"}]
+    out = hy.board(
+        reg,
+        queue,
+        lambda path: (None, None),
+        forward=forward,
+        has_script=lambda row: row["id"] != 6,
+        today=TODAY,
+    )
+    by = {r["id"]: r for r in out["rows"]}
+    assert by[3]["card"] == card and by[3]["acted"] is None and by[8]["acted"]["state"] == "declined"
+    assert {i: by[i]["waiting_on"]["on"] for i in by} == {
+        3: "you",
+        4: "forward",
+        5: "queue",
+        6: "code",
+        8: "nothing",
+    }
+    assert by[4]["waiting_on"]["line"] == "Paper sessions: 12 of 30, about 2027-01-19."
+    assert [r["id"] for r in out["awaiting_decision"]] == [3]
+
+
+def test_the_board_reads_a_written_result_as_a_verdict_to_record():
+    from cherrypick.orchestrator import hypotheses as hy
+
+    reg = {"hypotheses": [{**_row("declared", results=["{home}/r.json"])}]}
+    out = hy.board(reg, [], lambda path: ({"verdict": "pass"}, "2026-12-01T10:00:00"), today=TODAY)
+    assert out["rows"][0]["waiting_on"] == {"on": "you", "line": "Its result is written: record the verdict."}
+
+
+def test_a_forward_check_says_since_when_it_counts():
+    from cherrypick.orchestrator import forwardcheck
+
+    spec = {"module": "m", "schema": "s", "arm": "a", "measure": "session_sum", "field": "net"}
+    spec |= {"since": "2026-11-05", "min_obs": 30, "reference": None, "kill_z": -2.0, "drift_z": -1.0}
+    out = forwardcheck.check({"id": 4, "study": "item4", "forward": spec}, [], lambda p: None)
+    assert out["since"] == "2026-11-05" and out["n"] == 0

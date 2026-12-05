@@ -169,6 +169,7 @@ from cherrypick.orchestrator import (
     servicecfg,
     settings_serve,
     status_digest,
+    studycard,
     tasks,
     timeutil,
     trade_notifier,
@@ -2453,6 +2454,8 @@ def cmd_hypotheses(cfg, args) -> None:
         "rule_missing": hypotheses.rule_missing(reg),
         # Rows declared before the card existed that have none yet (#1765); listed, never a failure.
         "card_missing": hypotheses.card_missing(reg),
+        # Results that name a consequence and have no action recorded (#1765); listed, never a failure.
+        "awaiting_decision": studycard.awaiting_decision(reg),
         # Forward retest results written but not yet recorded in the register (#1085).
         "forward_unread": hypotheses.forward_unread(reg),
         # How many passes chance alone would give at the usual per-item bar (#1079); reported only.
@@ -2585,9 +2588,10 @@ def cmd_draft_verdict(args) -> None:
         sys.exit(1)
 
 
-def _forward_check_rows(cfg) -> list[dict]:
+def _forward_check_rows(cfg, *, enrolled: bool = True) -> list[dict]:
     """Every forward check (`forwardcheck.run`): the module ledgers through core.ledgers and the local
-    result files. Writes nothing."""
+    result files. Writes nothing. `enrolled=False` reads the register's rows only and asks no module
+    for its status: what the studies board needs, at the cost of a few ledger reads."""
     import sqlite3
 
     from cherrypick.core import home as core_home
@@ -2617,7 +2621,9 @@ def _forward_check_rows(cfg) -> list[dict]:
 
     ended = vendorlicence.ended(vendorlicence.status())
     on = cfgmod.enabled_modules(cfg)
-    statuses = {m: reminders.module_status(cfg, m) for m in forwardcheck.ENROLLING if m in on}
+    statuses = (
+        {m: reminders.module_status(cfg, m) for m in forwardcheck.ENROLLING if m in on} if enrolled else {}
+    )
     out = forwardcheck.run(
         hypotheses.load(),
         trades_for,
@@ -2684,11 +2690,11 @@ def _licensed_while_closed():
     return is_licensed
 
 
-def cmd_hypotheses_board() -> None:
+def cmd_hypotheses_board(cfg) -> None:
     """The studies board: each register row with its result files' verdicts and its queue rows.
     The console shows it to every reader, so while the results gate is closed a licensed result's
     figures are taken out (`hypotheses.withhold_licensed`, `_licensed_while_closed`)."""
-    out, _read = _board()
+    out, _read = _board(cfg)
     is_licensed = _licensed_while_closed()
     if is_licensed is not None:
         out = hypotheses.withhold_licensed(out, is_licensed)
@@ -2744,8 +2750,10 @@ def cmd_study_report(args) -> None:
     _emit({"ok": True, "study": args.study, **studyreport.report(row, files)})
 
 
-def _board():
-    """The studies board and the reader it used (`read(path) -> (data, modified)`)."""
+def _board(cfg=None):
+    """The studies board and the reader it used (`read(path) -> (data, modified)`). With `cfg`, each
+    row's waiting-on line knows its forward checks; without, a forward-only study reads as having no
+    paper sessions read yet."""
     from datetime import datetime
 
     from cherrypick.core import home as core_home
@@ -2804,7 +2812,18 @@ def _board():
     from cherrypick.orchestrator import vendorlicence
 
     ended = vendorlicence.ended(vendorlicence.status())
-    out = hypotheses.board(reg, queue, read, notes, version, _key, licence_ended=ended)
+
+    def has_script(row: dict) -> bool:
+        first = next(iter(row.get("scripts") or []), None)
+        return not isinstance(first, str) or (root / first).is_file()
+
+    try:
+        forward = _forward_check_rows(cfg, enrolled=False) if cfg is not None else []
+    except Exception:  # a ledger that cannot be read costs the line its count, never the board
+        forward = []
+    out = hypotheses.board(
+        reg, queue, read, notes, version, _key, licence_ended=ended, forward=forward, has_script=has_script
+    )
     out["unregistered"] = hypotheses.unregistered(reg, set(out["unregistered"]) | _study_folders())
     return out, read
 
@@ -3589,7 +3608,7 @@ def main() -> None:
         "calibrate": lambda: cmd_calibrate(cfg),
         "execution": lambda: cmd_execution(cfg, args),
         "hypotheses": lambda: cmd_hypotheses(cfg, args),
-        "hypotheses-board": cmd_hypotheses_board,
+        "hypotheses-board": lambda: cmd_hypotheses_board(cfg),
         "study-times": cmd_study_times,
         "draft-verdict": lambda: cmd_draft_verdict(args),
         "register-rows": lambda: cmd_register_rows(args),

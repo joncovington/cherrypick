@@ -51,6 +51,13 @@ machine with `run.py study-card --study itemN --card '{...}'`; `run.py hypothese
 still without one. What was done about a result (proposed, done or declined, with a link) is
 recorded the same way with `--acted` once the study has a verdict, and never in the repo.
 
+Every study says what it is waiting on in one line: you, the queue, forward data, a code change, or
+nothing. A study judged only on paper shows how many sessions it has of how many it needs and, once
+the pace can be told, about when. A pass, or a fail whose card says something changes, stays on the
+awaiting-a-decision list until an action is recorded for it; a card whose `if_fail` starts with
+"Nothing" asks for none. `run.py hypotheses-board` carries the line on each row, and both it and
+`run.py hypotheses` carry the list.
+
 When a queued study's `study` row finishes with the study kit's verdict block (computed from the declared
 rule), the queue records it itself: the row's status (passed when an arm passed, no verdict when no arm was
 judged, else failed), an outcome line of words (each arm and its verdict), the result file, when and by
