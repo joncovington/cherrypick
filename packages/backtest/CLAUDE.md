@@ -697,10 +697,19 @@ suggestion (`drafts.draft` from shipped defaults only, as the plan loads it; a c
 not cover, or whose chains need different stores, is refused and never counted), then `plan`, then `run`,
 keeping an earlier attempt's plan on a retry; a candidate already screened answers with its result.
 `library results` lists every result's rows with their rank and placebo, the ranking and the ledger's
-count, never a trade; `library declare --id --point` drafts a passing point's register row into its
-result once (`declaration`: `side` `entry`, the scout's sources and mechanism, the split, the library's
-trial count as the rival's check). The held-out test of a declared point is a later replay of the
-sessions from the split.
+count, never a trade. Each row also carries **its automation as a person can save it**
+(`library.automations`): the candidate as the scout wrote it, read from its sealed batch, and each
+setting that automation with its one change (`exitgrid.setting`, the function the grid itself builds
+its settings with), so a setting loads to the trade the plan counted; a result whose plan or batch is
+gone or changed carries none and says why (`automations_refused`). `library declare --id --point`
+drafts a passing point's register row into its result once (`declaration`: `side` `entry`, the scout's
+sources and mechanism, the split, the library's trial count as the rival's check). **A signal entry is
+declared only once its placebo answers yes** (`why_not_declared`, mutant `library-declare-ungated`):
+"no", "too few" and "not run" refuse, and so does a result whose sealed plan cannot be read, since
+nobody can then tell what its entry waits for (mutant `library-plan-unread`); a retried `screen` of
+such a result queues no placebo and says why. Each row's `why_not` says the same to a reader, and is
+empty where the point can be declared.
+The held-out test of a declared point is a later replay of the sessions from the split.
 
 **The flow fetch** (`fetch-flow`, `flowfetch.py`; `research/flow-signal-plan.md` step 1): each stock's
 day of option prints with the quote at each, grouped into orders by `flow.py` (pure, and the same

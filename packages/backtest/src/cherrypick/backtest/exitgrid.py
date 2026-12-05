@@ -117,11 +117,11 @@ def _applies(axis: str, arm: Mapping) -> bool:
     if when == "later":
         return not _same_day(arm)
     if axis == "width":
-        return bool(_width_legs(arm))
+        return bool(width_legs(arm))
     return True
 
 
-def _width_legs(arm: Mapping) -> list[str]:
+def width_legs(arm: Mapping) -> list[str]:
     out = []
     for g in arm.get("legs") or []:
         rule = g.get("strike") or {}
@@ -159,34 +159,42 @@ def variants(arm: Mapping) -> dict[str, dict]:
     The automation's own value on an axis is the base, never a candidate."""
     base = arm["name"]
     exit_rules = arm.get("exit") or {}
+    legs = width_legs(arm)
     out: dict[str, dict] = {}
+
+    def add(vid: str, axis: str, value: float | None, words: str) -> None:
+        own = _own(setting(arm, axis, value, legs), variant_name(base, vid), base)
+        out[vid] = {"axis": axis, "value": value, "words": words, "arm": own}
+
     for axis, spec in AXES.items():
         if not _applies(axis, arm):
             continue
         if axis == "width":
             for m in spec["values"]:
-                vid = f"width=x{_fmt(m)}"
-                a = copy.deepcopy(dict(arm))
-                for g in a["legs"]:
-                    if g["name"] in _width_legs(arm):
-                        g["strike"]["points"] = g["strike"]["points"] * m
-                out[vid] = {"axis": axis, "value": m, "words": spec["words"].format(v=_fmt(m)), "arm": a}
+                add(f"width=x{_fmt(m)}", axis, m, spec["words"].format(v=_fmt(m)))
             continue
         own = exit_rules.get(axis)
         for v in spec["values"]:
-            if own is not None and float(own) == float(v):
-                continue
-            vid = f"{axis}={_fmt(v)}"
-            a = copy.deepcopy(dict(arm))
-            a["exit"] = {**exit_rules, axis: v}
-            out[vid] = {"axis": axis, "value": v, "words": spec["words"].format(v=_fmt(v)), "arm": a}
+            if own is None or float(own) != float(v):
+                add(f"{axis}={_fmt(v)}", axis, v, spec["words"].format(v=_fmt(v)))
         if own is not None:
-            a = copy.deepcopy(dict(arm))
-            a["exit"] = {k: v for k, v in exit_rules.items() if k != axis}
-            out[f"{axis}=off"] = {"axis": axis, "value": None, "words": OFF_WORDS[axis], "arm": a}
-    for vid, row in out.items():
-        row["arm"] = _own(row["arm"], variant_name(base, vid), base)
+            add(f"{axis}=off", axis, None, OFF_WORDS[axis])
     return out
+
+
+def setting(automation: Mapping, axis: str, value: float | None, legs: list[str]) -> dict:
+    """`automation` with one grid setting applied, in whichever spelling it is written: an exit axis
+    sets that exit key (None removes it), `width` scales the strike points of `legs`, which are read
+    from the loaded form (`width_legs`)."""
+    a = copy.deepcopy(dict(automation))
+    if axis == "width":
+        for g in a["legs"]:
+            if g["name"] in legs:
+                g["strike"]["points"] = g["strike"]["points"] * value
+        return a
+    rules = {k: v for k, v in (a.get("exit") or {}).items() if k != axis}
+    a["exit"] = rules if value is None else {**rules, axis: value}
+    return a
 
 
 def base_value(arm: Mapping, axis: str) -> float | None:

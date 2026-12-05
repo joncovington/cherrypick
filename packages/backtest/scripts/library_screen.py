@@ -283,7 +283,12 @@ def screen(batch_path: Path, cid: str) -> dict:
         out = {**run_plan(path), "planned": planned is not None}
     written = library.named(name)
     store = written is not None and written[1].get("store")  # a result from before stores were recorded: none
-    if store and library.signal_entry(name) and not placebo.file_for(written[0]).exists():
+    if not store or placebo.file_for(written[0]).exists():
+        return out
+    _plan, signal, refused = library.plan_read(name)
+    if signal is None:  # said, never skipped quietly: Declare refuses this result for the same reason
+        out["placebo"] = {"queued": False, "error": refused}
+    elif signal:
         out["placebo"] = ab.queue_step(STUDY, DRIVER, ["placebo", "--result", name], f"{stamp}-{cid}-placebo")
     return out
 

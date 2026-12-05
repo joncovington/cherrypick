@@ -31,8 +31,12 @@ cheaply and drafts a register row only for a survivor, which then gets one held-
 - **The placebo** (`placebo.py`): the candidate as published and each passing setting, replayed at
   random entry minutes on the design sessions, written once beside the result
   (`library-<stamp>-<id>.placebo.json`, by point). Each row reads "beats a random entry time?".
+- **Each point's automation** (`automations`): the candidate as the scout wrote it, from its sealed
+  batch, and each setting that automation with its one change, so a person can save any of them.
 - **Declare** (`declaration`) drafts a passing point's register row, its sources and mechanism the
-  scout's, its split already fixed. The row is added to the register by hand.
+  scout's, its split already fixed. The row is added to the register by hand. A candidate that enters
+  on a signal is declared only once its placebo answers yes (`why_not_declared`); a result whose plan
+  cannot be read is never declared.
 """
 
 from __future__ import annotations
@@ -295,7 +299,7 @@ def placebo_points(doc: Mapping[str, Any]) -> list[str]:
     return [r["id"] for r in doc.get("rows") or [] if r["id"] == BASE or r.get("passes")]
 
 
-def _placebo_of(path: Path, doc: Mapping[str, Any]) -> dict[str, Any]:
+def _placebo_of(path: Path, doc: Mapping[str, Any], signal: bool | None) -> dict[str, Any]:
     """Each point's "beats a random entry time?": its answer once the placebo file is written, "not
     run" before for each point it replays, none for a fixed-time entry or a point it does not."""
     try:
@@ -304,18 +308,81 @@ def _placebo_of(path: Path, doc: Mapping[str, Any]) -> dict[str, Any]:
         written = None
     if isinstance(written, dict) and written.get("kind") == placebo.KIND:
         return dict(written.get("arms") or {})
-    if not signal_entry(str(doc.get("name"))):
+    if not signal:
         return {}
     return {pid: {"question": placebo.QUESTION, "answer": placebo.NOT_RUN} for pid in placebo_points(doc)}
 
 
-def signal_entry(name: str) -> bool:
-    """Whether result `name`'s candidate enters on a signal, read from its plan; False without one."""
+def sealed_plan(name: str) -> dict[str, Any]:
+    """Result `name`'s plan as it was written, refused where it is missing or was changed."""
     try:
         plan = json.loads(plan_file(name).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    return placebo.is_signal(plan.get("arm") or {})
+    except (OSError, ValueError) as exc:  # the reason names no path: a reader shows it
+        raise Refused("its plan cannot be read") from exc
+    if not isinstance(plan, dict) or plan.get("kind") != KIND_PLAN or plan.get("sha256") != sealed(plan):
+        raise Refused("its plan was changed after it was written")
+    return plan
+
+
+def plan_read(name: str) -> tuple[dict[str, Any] | None, bool | None, str | None]:
+    """(result `name`'s sealed plan, whether its entry waits on a signal, why the plan was refused):
+    the plan and the signal read are None where it was."""
+    try:
+        plan = sealed_plan(name)
+    except Refused as exc:
+        return None, None, str(exc)
+    return plan, placebo.is_signal(plan.get("arm") or {}), None
+
+
+def automations(plan: Mapping[str, Any], batches: dict[str, Any] | None = None) -> dict[str, dict[str, Any]]:
+    """Each point of a plan as an automation a person can save, by id: the candidate as the scout wrote
+    it, read from its sealed batch, and each setting that automation with its one change
+    (`exitgrid.setting`). Refused where the batch is gone or no longer the one the plan was made from.
+    `batches` keeps each batch read, by its written path, for a caller reading many plans."""
+    from . import ideafiles
+
+    batches = {} if batches is None else batches
+    where = str(plan.get("batch"))
+    if where not in batches:
+        try:
+            batches[where] = json.loads(ideafiles.from_home(where).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise Refused("its scout batch cannot be read") from exc
+    batch = batches[where]
+    if not isinstance(batch, dict) or batch.get("sha256") != plan.get("batch_sha256"):
+        raise Refused("its scout batch is not the one it was planned from")
+    cand = candidate(batch, str((plan.get("candidate") or {}).get("id")))
+    base = cand["automation"]
+    legs = exitgrid.width_legs(plan.get("arm") or {})
+    grid = plan.get("grid") or {}
+    return {
+        BASE: base,
+        **{vid: exitgrid.setting(base, row["axis"], row["value"], legs) for vid, row in grid.items()},
+    }
+
+
+def why_not_declared(
+    doc: Mapping[str, Any],
+    row: Mapping[str, Any],
+    beats: Mapping[str, Any],
+    signal: bool | None,
+    refused: str | None,
+) -> str | None:
+    """Why a point cannot be declared, or None when it can: it must pass the design read, not be
+    declared already, and, where the candidate enters on a signal, beat a random entry time. `signal`
+    and `refused` are `plan_read`'s: a plan that cannot be read refuses, since nobody can then tell
+    what the entry waits for."""
+    point = row.get("id")
+    if not row.get("passes"):
+        return "only a point that passed the design read can be declared"
+    if any(d.get("point") == point for d in doc.get("declared") or []):
+        return "this point is declared already"
+    if signal is None:
+        return refused or "its plan cannot be read"
+    got = (beats.get(point) or {}).get("answer")
+    if not signal or got == placebo.YES:
+        return None
+    return f"a signal entry is declared only once it beats a random entry time (it reads {got or 'not run'})"
 
 
 # --------------------------------------------------------------------------- results and Declare
@@ -355,16 +422,28 @@ def results() -> dict[str, Any]:
         for r in doc.get("rows") or []
     }
     ranked = ranks(points, trials)
-    rows = []
+    rows, batches = [], {}
     for path, doc, licensed in docs:
-        beats = _placebo_of(path, doc)
+        plan, signal, refused = plan_read(str(doc.get("name")))
+        beats = _placebo_of(path, doc, signal)
+        saved, unsaved = {}, refused
+        if plan is not None:
+            try:
+                saved = automations(plan, batches)
+            except Refused as exc:
+                unsaved = str(exc)
         rows.append({
             **{k: doc.get(k) for k in ("name", "batch", "symbol", "source", "window", "replayed",
                                        "library_trials", "generated_at")},
             "licensed": licensed,
-            "candidate": {k: (doc.get("candidate") or {}).get(k) for k in ("id", "name", "title")},
+            "candidate": {k: (doc.get("candidate") or {}).get(k)
+                          for k in ("id", "name", "title", "mechanism", "sources")},
+            "signal": signal,
+            "automations_refused": unsaved,
             "rows": [
-                {**r, "rank": ranked[(doc.get("name"), r["id"])], "placebo": beats.get(r["id"])}
+                {**r, "rank": ranked[(doc.get("name"), r["id"])], "placebo": beats.get(r["id"]),
+                 "automation": saved.get(r["id"]),
+                 "why_not": why_not_declared(doc, r, beats, signal, refused)}
                 for r in doc.get("rows") or []
             ],
             "declared": [d.get("point") for d in doc.get("declared") or []],
@@ -405,14 +484,12 @@ def declare(rid: str, point: str, *, now: str) -> dict[str, Any]:
     row = next((r for r in doc.get("rows") or [] if r.get("id") == point), None)
     if row is None:
         return {"ok": False, "error": f"no point {point!r} in {rid}"}
-    if not row.get("passes"):
-        return {"ok": False, "error": "only a point that passed the design read can be declared"}
-    declared = doc.setdefault("declared", [])
-    if any(d.get("point") == point for d in declared):
-        return {"ok": False, "error": "this point is declared already"}
+    _plan, signal, refused = plan_read(rid)
+    if why := why_not_declared(doc, row, _placebo_of(path, doc, signal), signal, refused):
+        return {"ok": False, "error": why}
     from . import ideafiles
 
     draft = declaration(doc, row, result_path=ideafiles.home_path(path))
-    declared.append({"point": point, "at": now, "row": draft})
+    doc.setdefault("declared", []).append({"point": point, "at": now, "row": draft})
     jsonio.write_json_atomic(path, doc)
     return {"ok": True, "id": rid, "point": point, "declared_at": now, "row": draft}

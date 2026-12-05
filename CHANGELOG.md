@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### What's new
 
+- **A signal entry from the library is declared only once it beats a random entry time** (#1733).
+  `backtest library declare` refuses a point whose entry waits on a signal until its placebo answers
+  yes, and refuses any result whose plan can no longer be read. `backtest library results` now gives
+  each setting as an automation that can be saved, with the scout's mechanism and sources, and says
+  for each row whether it can be declared and why not.
 - **A condition can read bars of its own width** (#1731). An `only_when` filter takes its own
   `bar_minutes`, so a five-minute trigger can wait on fifteen-minute ADXR. The filter reads only the
   last of its bars completed when the trigger's bar closes, never one still forming. Its width is a

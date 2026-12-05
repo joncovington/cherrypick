@@ -110,6 +110,12 @@ def home_path(p: Path) -> str:
         return p.as_posix()
 
 
+def from_home(written: str) -> Path:
+    """The path `home_path` wrote: `{home}/...` under this machine's home, any other as it is."""
+    head = "{home}/"
+    return home.home() / written[len(head) :] if written.startswith(head) else Path(written)
+
+
 def named_results(prefix: str, name: str) -> list[tuple[Path, dict, bool]]:
     """Every result `<prefix><name>-<YYMMDDHHMM>.json` beside the Builder runs, licensed or not, oldest
     first: (path, document, licensed). The idea search's, the grid's and the variants' alike."""
