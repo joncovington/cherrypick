@@ -550,6 +550,15 @@ class _LoadSteps:
             self.rep.close_phase("load")
 
 
+def stored(store: Path) -> str:
+    """A store's path as a result records it: under the data folder when it is there."""
+    return (
+        store.relative_to(home.data_dir()).as_posix()
+        if store.is_relative_to(home.data_dir())
+        else store.as_posix()
+    )
+
+
 def one_contract(arm: dict) -> dict:
     """`arm` at one contract, its group's caps set aside: what `--one-contract` replays. The saved arm is
     untouched."""
@@ -626,9 +635,7 @@ def cmd_run(args) -> int:
         "preflight": {"reports": checked, "refused": refused, "went_on": bool(refused)},
         "signal_versions": ens_config.signal_versions(cfg, names),
         "source": source.name,
-        "store": store.relative_to(home.data_dir()).as_posix()
-        if store.is_relative_to(home.data_dir())
-        else store.as_posix(),
+        "store": stored(store),
         "cadence": "1d at 15:59"
         if getattr(h, "close_only", False)
         else (
@@ -650,6 +657,8 @@ def cmd_run(args) -> int:
     summary = result["summary"]
     warnings = [f"{n}: {w}" for n, v in summary.items() if (w := v["entries"]["warning"])]
     queued = queue_placebo(args.name, chosen) if args.queue_placebo else None
+    if queued and not queued["queued"]:
+        warnings.append(f"the random-entry placebo was not queued: {queued['why']}")
     print(json.dumps({"ok": True, "path": str(out), "source": source.name, "trades": len(book.trades),
                       "warnings": warnings, "placebo": queued}))  # fmt: skip
     return 0
@@ -718,7 +727,7 @@ def cmd_placebo(args) -> int:
     cfg = ens_config.load_config()
     with progress.Reporter("automation_backtest-placebo") as rep:
         try:
-            _source, _store, h, vix_daily, volumes = prepare(
+            _source, store, h, vix_daily, volumes = prepare(
                 replayed, doc["symbol"], first, last, doc["source"], s, min_density=0.0, rep=rep
             )
         except Refused as exc:
@@ -726,23 +735,31 @@ def cmd_placebo(args) -> int:
             print(json.dumps({"ok": False, "error": str(exc)}))
             return 2
         sessions = [d for d in h.sessions if first <= d <= last]
+        # The control replays what the run replayed: the same store, the same sessions.
+        moved = (doc.get("store") and stored(store) != doc["store"]) or len(sessions) != doc.get(
+            "session_count"
+        )
+        if moved:
+            rep.finish("failed")
+            why = (
+                f"the store or its sessions differ from the run's ({stored(store)}, {len(sessions)} sessions)"
+            )
+            print(json.dumps({"ok": False, "error": why}))
+            return 2
         calendar = events.load_calendar((cfg.get("events") or {}).get("path"))
         trades = {n: [t for t in doc.get("trades") or [] if t.get("arm") == n] for n in replayed}
         drawn = placebo.plan(trades, sessions)
-        book, weights, made = driver.Book(), {}, {}
+        book = driver.Book()
         rep.split("placebo", [doc["symbol"]] * len(sessions), unit="days")
         for session in sessions:
             rep.at("placebo", session)
-            todays, counts = placebo.arms_for(session, replayed, drawn)
-            weights.update({(session, n): c for n, c in counts.items()})
-            made.update(todays)
-            todays = placebo.held(todays, made, (p.arm for p in book.open))
+            todays = placebo.arms_for(session, replayed, drawn)
             if todays:
                 book = driver.run(todays, h, [session], events=calendar, costs=cfg, vix_daily=vix_daily,
                                   volumes=volumes, book=book)  # fmt: skip
             rep.advance("placebo", key=doc["symbol"], current=session)
     now = datetime.now(ET).isoformat(timespec="seconds")
-    result = placebo.document(args.name, sessions, trades, book.trades, weights, now=now)
+    result = placebo.document(args.name, sessions, trades, book.trades, now=now)
     if out.exists():  # again: another placebo of this run may have finished while this one replayed
         print(json.dumps({"ok": False, "error": f"{out.name} is written already: a placebo is write-once"}))
         return 1

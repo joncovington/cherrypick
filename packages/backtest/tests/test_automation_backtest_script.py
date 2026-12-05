@@ -469,7 +469,8 @@ def placebo_run(monkeypatch, tmp_path):
     out = tmp_path / "out"
     out.mkdir()
     doc = {"name": "builder-a-2612041000", "symbol": "SPY", "source": "recorded-0dte", "arms": {"a": arm},
-           "sizing": "as_saved", "sessions": [days[0], days[-1]], "trades": trades}  # fmt: skip
+           "sizing": "as_saved", "sessions": [days[0], days[-1]], "session_count": 40,
+           "trades": trades}  # fmt: skip
     (out / "builder-a-2612041000.json").write_text(json.dumps(doc), encoding="utf-8")
     h = SimpleNamespace(sessions=days, close_only=False, daily=[])
     monkeypatch.setattr(ab.settings, "load", lambda _p: {})
@@ -502,10 +503,10 @@ def test_the_placebo_replays_every_session_and_writes_its_answer_once(placebo_ru
     )
     assert written["kind"] == placebo.KIND and written["rule"] == placebo.RULE
     assert len(placebo_run["seen"]) == 40 and all(
-        1 <= len(a) <= placebo.RULE["draws"] for a in placebo_run["seen"]
+        len(a) == placebo.RULE["draws"] for a in placebo_run["seen"]
     )
     a = written["arms"]["a"]
-    assert a["answer"] == placebo.YES and a["placebo_draws_filled"] == 40 * placebo.RULE["draws"]
+    assert a["answer"] == placebo.YES and a["placebo_trades"] == 40 * placebo.RULE["draws"]
     capsys.readouterr()
     assert ab.main(["placebo", "--name", "builder-a-2612041000"]) == 1
     assert "write-once" in json.loads(capsys.readouterr().out)["error"]
@@ -538,4 +539,12 @@ def test_a_placebo_held_overnight_is_handed_to_the_next_session_to_manage(placeb
     monkeypatch.setattr(ab.driver, "run", run)
     assert ab.main(["placebo", "--name", "builder-a-2612041000"]) == 0
     kept = sorted(seen[0])[0]
-    assert all(a[kept]["weekdays"] == [] for a in seen[1:])
+    assert all(kept in a for a in seen[1:]) and len(seen) == 40
+
+
+def test_the_placebo_refuses_a_store_that_moved_since_the_run(placebo_run, capsys):
+    doc = {**placebo_run["doc"], "session_count": 39}
+    (placebo_run["out"] / "builder-a-2612041000.json").write_text(json.dumps(doc), encoding="utf-8")
+    assert ab.main(["placebo", "--name", "builder-a-2612041000"]) == 2
+    assert "differ from the run's" in json.loads(capsys.readouterr().out)["error"]
+    assert not (placebo_run["out"] / "builder-a-2612041000.placebo.json").exists()

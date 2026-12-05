@@ -109,61 +109,41 @@ def plan(
 
 def arms_for(
     session: str, arms: Mapping[str, Mapping[str, Any]], drawn: Mapping[str, Mapping[str, list[int]]]
-) -> tuple[dict[str, dict[str, Any]], dict[str, int]]:
-    """The placebo arms to replay on `session`, by name, and how many draws each stands for. A minute
-    drawn twice is replayed once: the replay is deterministic, so its trade counts for every draw. Each
-    is named for its session too (`<arm>~p03@<session>`), so a structure held overnight is never
-    confused with the next session's draw of the same number."""
-    todays: dict[str, dict[str, Any]] = {}
-    weights: dict[str, int] = {}
-    for name, arm in arms.items():
-        first: dict[int, str] = {}
-        for i, minute in enumerate((drawn.get(name) or {}).get(session) or []):
-            if minute not in first:
-                p = placebo_arm(arm, i + 1, minute)
-                p["name"] = f"{p['name']}@{session}"
-                todays[p["name"]] = p
-                first[minute] = p["name"]
-            weights[first[minute]] = weights.get(first[minute], 0) + 1
-    return todays, weights
-
-
-def held(
-    todays: Mapping[str, dict[str, Any]], made: Mapping[str, dict[str, Any]], open_arms: Iterable[str]
 ) -> dict[str, dict[str, Any]]:
-    """`todays` with the arm of every placebo position still open (`open_arms`, from `made`: every
-    placebo arm replayed so far) added, entering on no weekday: the driver manages a position only
-    through its arm, so a structure held overnight keeps it until it closes."""
-    out = dict(todays)
-    for name in open_arms:
-        if name not in out and name in made:
-            out[name] = {**made[name], "weekdays": []}
-    return out
+    """The placebo arms to replay on `session`, by name: each arm's draws for it. Draw N of an arm is
+    one stream, `<arm>~pNN` every session, so the arm's own limits (`max_open`, `every_days`) carry
+    from session to session as they do for the arm, and a structure held overnight keeps its arm."""
+    todays: dict[str, dict[str, Any]] = {}
+    for name, arm in arms.items():
+        for i, minute in enumerate((drawn.get(name) or {}).get(session) or []):
+            p = placebo_arm(arm, i + 1, minute)
+            todays[p["name"]] = p
+    return todays
 
 
-def rows(
-    trades: Iterable[Mapping[str, Any]], weights: Mapping[tuple[str, str], int] | None = None
-) -> list[dict[str, Any]]:
-    """Each trade as the answer reads it: its entry session, its net after fees and slippage, and how
-    many draws it stands for (`weights`, by session and arm name; one when not given)."""
-    out = []
-    for t in trades:
-        day = str(t["session"])[:10]
-        out.append(
-            {"date": day, "net": exitgrid._net(t), "weight": (weights or {}).get((day, t.get("arm")), 1)}
-        )
-    return out
+def rows(trades: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Each trade as the answer reads it: its entry session, its net after fees and slippage, and its
+    stream (the arm's name; a placebo draw's own)."""
+    return [{"date": str(t["session"])[:10], "net": exitgrid._net(t), "stream": t.get("arm")} for t in trades]
+
+
+def per_session(rows: list[dict]) -> list[dict]:
+    """The arm's rows pooled per session: one row a session, its trades' net added up."""
+    by: dict[str, float] = {}
+    for r in rows:
+        by[r["date"]] = by.get(r["date"], 0.0) + r["net"]
+    return [{"date": d, "net": v} for d, v in sorted(by.items())]
 
 
 def per_session_means(rows: list[dict]) -> list[dict]:
-    """Placebo rows pooled per session: one row a session, its draws' mean net."""
-    by: dict[str, list[float]] = {}
-    for r in rows:
-        w = r.get("weight", 1)
-        acc = by.setdefault(r["date"], [0.0, 0])
-        acc[0] += r["net"] * w
-        acc[1] += w
-    return [{"date": d, "net": total / n} for d, (total, n) in sorted(by.items())]
+    """Placebo rows pooled per session: each stream's net that session added up, then the mean over
+    the streams that traded. A row without a stream is one of its own, as item 90 reads its draws."""
+    by: dict[str, dict[Any, float]] = {}
+    for i, r in enumerate(rows):
+        streams = by.setdefault(r["date"], {})
+        key = r.get("stream", i)
+        streams[key] = streams.get(key, 0.0) + r["net"]
+    return [{"date": d, "net": statistics.fmean(v.values())} for d, v in sorted(by.items())]
 
 
 def welch(a: list[float], b: list[float]) -> dict:
@@ -178,8 +158,11 @@ def welch(a: list[float], b: list[float]) -> dict:
 
 
 def answer(arm_rows: list[dict], placebo_rows: list[dict], rule: Mapping[str, Any] = RULE) -> dict:
-    """The arm's trades (`rows`) against its placebo's trades: the whole run, each half of its
-    sessions, and the plain answer (`YES`, `NO` or `TOO_FEW`) with why."""
+    """The arm's trades (`rows`) against its placebo's trades, both pooled per session: the whole run,
+    each half of its sessions, and the plain answer (`YES`, `NO` or `TOO_FEW`) with why. The floor
+    counts the arm's trades and its sessions."""
+    trades = len(arm_rows)
+    arm_rows = per_session(arm_rows)
     means = per_session_means(placebo_rows)
     whole = welch([r["net"] for r in arm_rows], [r["net"] for r in means])
     days = sorted({r["date"] for r in arm_rows} | {r["date"] for r in means})
@@ -192,14 +175,10 @@ def answer(arm_rows: list[dict], placebo_rows: list[dict], rule: Mapping[str, An
         )
 
     out = {"question": QUESTION, "whole": whole, "halves": {"first": half(True), "second": half(False)}}
-    sessions = len({r["date"] for r in arm_rows})
+    sessions = len(arm_rows)
     floor = f"{rule['min_trades']} trades over {rule['min_sessions']} sessions"
-    if whole["n"] < rule["min_trades"] or sessions < rule["min_sessions"]:
-        return {
-            **out,
-            "answer": TOO_FEW,
-            "why": f"{whole['n']} trades over {sessions} sessions, under {floor}",
-        }
+    if trades < rule["min_trades"] or sessions < rule["min_sessions"]:
+        return {**out, "answer": TOO_FEW, "why": f"{trades} trades over {sessions} sessions, under {floor}"}
     if len(means) < rule["min_sessions"]:
         return {
             **out,
@@ -227,25 +206,22 @@ def document(
     sessions: list[str],
     trades: Mapping[str, list[Mapping[str, Any]]],
     placebo_trades: Iterable[Mapping[str, Any]],
-    weights: Mapping[tuple[str, str], int],
     *,
     now: str,
 ) -> dict[str, Any]:
-    """The placebo file of run `run`: each arm's trades (`trades`) against its placebo's replayed trades,
-    each counted for the draws it stands for (`weights`)."""
+    """The placebo file of run `run`: each arm's trades (`trades`) against its placebo's."""
     by_arm: dict[str, list[Mapping[str, Any]]] = {n: [] for n in trades}
     for t in placebo_trades:
         by_arm[base_arm(t["arm"])].append(t)
-    arms = {}
-    for n, ts in trades.items():
-        prow = rows(by_arm[n], weights)
-        arms[n] = {**answer(rows(ts), prow), "placebo_draws_filled": sum(r["weight"] for r in prow)}
     return {
         "kind": KIND,
         "run": run,
         "rule": RULE,
         "sessions": [sessions[0], sessions[-1]] if sessions else None,
-        "arms": arms,
+        "arms": {
+            n: {**answer(rows(ts), rows(by_arm[n])), "placebo_trades": len(by_arm[n])}
+            for n, ts in trades.items()
+        },
         "generated_at": now,
     }
 
