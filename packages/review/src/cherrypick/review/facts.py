@@ -1003,9 +1003,13 @@ def _by_arm(records: list[dict]) -> dict:
 GROUP_FIELDS = ("closed", "gross", "cost", "net", "wins", "losses", "return", "sample")
 
 
-def _set_apart(records: list[dict], rule) -> tuple[list[dict], dict]:
-    """(the records a pooled figure adds up, each set-apart group's line with the arms in it), for a
-    module with a set-apart rule. A group that traded nothing this session has no line."""
+def _line(records: list[dict]) -> dict:
+    return {k: v for k, v in _summarize(records).items() if k in GROUP_FIELDS}
+
+
+def _set_apart(records: list[dict], rule) -> dict:
+    """`pooled`, the line of the records a pooled figure adds up, and `set_apart`, each group's line
+    with the arms in it, for a module with a set-apart rule. A group that traded nothing has no line."""
     pooled, groups = [], {}
     for r in records:
         group = rule(r["arm"])
@@ -1013,11 +1017,13 @@ def _set_apart(records: list[dict], rule) -> tuple[list[dict], dict]:
             pooled.append(r)
         else:
             groups.setdefault(group, []).append(r)
-    lines = {}
-    for group, rows in sorted(groups.items()):
-        summary = _summarize(rows)
-        lines[group] = {"arms": sorted({r["arm"] for r in rows}), **{k: summary[k] for k in GROUP_FIELDS}}
-    return pooled, lines
+    return {
+        "pooled": _line(pooled),
+        "set_apart": {
+            group: {"arms": sorted({r["arm"] for r in rows}), **_line(rows)}
+            for group, rows in sorted(groups.items())
+        },
+    }
 
 
 def build_module_facts(module: str, session: str, db_path=None) -> dict:
@@ -1066,13 +1072,7 @@ def build_module_facts(module: str, session: str, db_path=None) -> dict:
     totals = _summarize(closed)
     # A module with a set-apart rule (MEIC) states its return over the arms alone, the rest each on a
     # line of its own; its `results` stay the whole ledger, which the money table and reconcile read.
-    rule = spec.get("set_apart")
-    grouping = {}
-    returned = closed
-    if rule is not None:
-        returned, lines = _set_apart(closed, rule)
-        pooled = _summarize(returned)
-        grouping = {"pooled": {k: pooled[k] for k in GROUP_FIELDS}, "set_apart": lines}
+    grouping = _set_apart(closed, spec["set_apart"]) if "set_apart" in spec else {}
     return {
         "ok": True,
         "book": "paper",
@@ -1103,7 +1103,7 @@ def build_module_facts(module: str, session: str, db_path=None) -> dict:
             ),
             "capital_unknown": sum(1 for r in carried if r.get("capital") is None),
         },
-        "return": _returns(returned),
+        "return": grouping["pooled"]["return"] if grouping else _returns(closed),
         **grouping,
         "expected_vs_observed": expected,
         "sample": {**_sample(closed), "breaks": breaks, "suspected_break": suspected},

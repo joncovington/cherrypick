@@ -156,15 +156,13 @@ def render(session: str, window: int = _trends.DEFAULT_WINDOW) -> str:
             continue
         # A module that sets arms apart (MEIC, fact_version 11) is a row of its pooled arms and one row
         # per group left out, each adding up on its own; the money table below keeps the whole ledger.
-        lines = [(name, m["results"], m["return"], m.get("sample") or {})]
+        lines = [(name, {**m["results"], "return": m["return"], "sample": m.get("sample") or {}})]
         if "pooled" in m:
-            g = m["pooled"]
-            lines = [(f"{name} (arms)", g, g["return"], g["sample"])]
-            lines += [
-                (f"{name} · {group}", g, g["return"], g["sample"]) for group, g in m["set_apart"].items()
-            ]
+            lines = [(f"{name} (arms)", m["pooled"])]
+            lines += [(f"{name} · {group}", line) for group, line in m["set_apart"].items()]
             set_apart.append(name)
-        for label, r, ret, sample in lines:
+        for label, r in lines:
+            ret, sample = r["return"], r["sample"]
             L.append(
                 f"| {label} | {_count(r['closed'])} | {_money(r['net'])} | "
                 f"{_money(ret.get('capital_at_risk'))} | {_pct(ret.get('on_max_risk'))} | "

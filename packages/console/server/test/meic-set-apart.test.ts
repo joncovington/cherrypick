@@ -196,8 +196,9 @@ describe("the set-apart rule", () => {
     db.close();
   });
 
-  const review = reviewRule();
-  it.skipIf(review === null)("names the same arms in the review fact set, whose MEIC return is the arms' own", () => {
+  it("names the same arms in the review fact set, whose MEIC return is the arms' own", (ctx) => {
+    const review = reviewRule();
+    if (review === null) ctx.skip();
     expect(RULE_ARMS.map((arm, i) => [arm, review?.[i]])).toEqual(RULE_ARMS.map((arm) => [arm, meicSetApartGroup(arm)]));
   });
 });
