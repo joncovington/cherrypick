@@ -151,7 +151,11 @@ function ModuleDetail({ m }: { m: ReviewModule }) {
       ))}
       <p className="rv-line">
         <span className="stat-label">Expected vs observed</span>
-        <span className="muted"> · {m.expectedBasis ?? "no model"} · </span>
+        <span className="muted">
+          {" "}
+          · {m.expectedBasis ?? "no model"}
+          {m.setApart.length > 0 ? " · every arm, the set-apart ones included" : ""} ·{" "}
+        </span>
         {m.expected === null && m.observed === null ? (
           <span className="muted">nothing to compare this session</span>
         ) : (

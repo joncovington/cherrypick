@@ -999,8 +999,8 @@ def _by_arm(records: list[dict]) -> dict:
     return _group_by_tag(records, tag_key="arm", summarize=_summarize)
 
 
-# A group's line: what the console's review row and the rendered table show for it.
-GROUP_FIELDS = ("closed", "gross", "cost", "net", "wins", "losses", "return", "sample")
+# A group's line: the results' money, its cost split included (money-layout.md), with its return and sample.
+GROUP_FIELDS = (*RESULT_FIELDS, "return", "sample")
 
 
 def _line(records: list[dict]) -> dict:
@@ -1009,20 +1009,19 @@ def _line(records: list[dict]) -> dict:
 
 def _set_apart(records: list[dict], rule) -> dict:
     """`pooled`, the line of the records a pooled figure adds up, and `set_apart`, each group's line
-    with the arms in it, for a module with a set-apart rule. A group that traded nothing has no line."""
-    pooled, groups = [], {}
-    for r in records:
-        group = rule(r["arm"])
-        if group is None:
-            pooled.append(r)
-        else:
-            groups.setdefault(group, []).append(r)
+    with the arms in it, for a module with a set-apart rule. A group that traded nothing has no line.
+    Grouped through `group_by_tag` on the group each record's arm falls in (none: the pooled arms)."""
+    pooled_key = "pooled"
+    grouped = _group_by_tag(
+        [{**r, "set_apart_group": rule(r["arm"])} for r in records],
+        tag_key="set_apart_group",
+        untagged=pooled_key,
+        summarize=lambda rows: {"arms": sorted({r["arm"] for r in rows}), **_line(rows)},
+    )
+    pooled = grouped.pop(pooled_key, None)
     return {
-        "pooled": _line(pooled),
-        "set_apart": {
-            group: {"arms": sorted({r["arm"] for r in rows}), **_line(rows)}
-            for group, rows in sorted(groups.items())
-        },
+        "pooled": {k: v for k, v in pooled.items() if k != "arms"} if pooled else _line([]),
+        "set_apart": dict(sorted(grouped.items())),
     }
 
 

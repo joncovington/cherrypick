@@ -67,9 +67,12 @@ def test_each_set_apart_group_is_a_line_of_its_own(meic):
 def test_the_lines_add_up_to_the_whole_ledger(meic):
     """`results` stays the whole ledger; the pooled arms and every set-apart line make it up."""
     lines = [meic["pooled"], *meic["set_apart"].values()]
-    for field in ("closed", "gross", "cost", "net", "wins", "losses"):
+    for field in ("closed", "gross", "cost", "fees", "net", "wins", "losses"):
         assert sum(g[field] for g in lines) == pytest.approx(meic["results"][field]), field
     assert meic["results"]["net"] == 520.0
+    # Each line carries the cost split the results do (money-layout.md), not a lump cost alone.
+    for line in lines:
+        assert {"fees", "settlement", "settlement_unrecorded", "slippage", "slippage_basis"} <= line.keys()
 
 
 def test_a_session_nothing_was_set_apart_in_has_no_set_apart_line(tmp_path):
