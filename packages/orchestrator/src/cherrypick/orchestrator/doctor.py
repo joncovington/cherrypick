@@ -501,12 +501,18 @@ def external_report_checks(cfg: dict[str, Any]) -> list[Check]:
 def _research_queue_checks() -> list[Check]:
     """The research tasks that need someone, and whether the queue could be read: the watchdog's own
     findings (`watchdog._check_research_queue`), so the two surfaces cannot disagree. Nothing when
-    there is no queue yet."""
+    there is no queue yet. Read once, without the watchdog's wait: doctor is asked for often. A
+    reading that raises costs this one line, never the report."""
     from . import watchdog  # local import avoids a cycle at module load
 
+    try:
+        findings = watchdog._check_research_queue(again=False)
+    except Exception as exc:
+        return [
+            Check("research.queue.read", WARN, f"the research queue check raised {type(exc).__name__}: {exc}")
+        ]
     return [
-        Check(f.key, OK if f.status == watchdog.OK else WARN, f"{f.title}: {f.message}")
-        for f in watchdog._check_research_queue()
+        Check(f.key, OK if f.status == watchdog.OK else WARN, f"{f.title}: {f.message}") for f in findings
     ]
 
 

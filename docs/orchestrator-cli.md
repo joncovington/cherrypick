@@ -46,7 +46,7 @@ All commands are **read-only or paper-only** except the narrow onboarding pair (
 
 | Command | What it does | Key flags |
 |---|---|---|
-| `doctor` | One green/red readiness check — Python, config, broker session, data feed, DBs, (earnings) Dolt. | `--fast` (skip the authenticated broker round-trip) |
+| `doctor` | One green/red readiness check — Python, config, broker session, data feed, DBs, (earnings) Dolt, the research tasks that need someone. | `--fast` (skip the authenticated broker round-trip) |
 | `watchdog` | Run one watchdog pass — the reliability check the scheduled task invokes (data-fresh, streamer alive, earnings SLA, dedup/re-notify/recovery). stdlib + OS shell only. | — |
 | `streamer-health` | Streamer liveness only — the supervisor's 60 s in-session job (09:00–16:00 ET, trading days), the whole-session successor to the retired `cherrypick-preopen` windowed task. Still exists so the full 10-minute tick never has to speed up to protect the streamer, whose 09:30–09:35 opening-range window is unrecoverable once missed. Reuses `_check_streamer_health` and the normal notify path; writes no heartbeat; no-ops on a non-trading day. | — |
 | `preopen-check` | Deprecated alias for `streamer-health`, kept so the legacy preopen flag and any external caller still resolve. Same pass, same notify path; prefer `streamer-health` in anything new. | — |
@@ -151,7 +151,7 @@ sends none of its own, so one arrives within a watchdog tick. (A row stopped at 
 gets the runner's note of what it had finished by then, as a row that ends done does.) The finding is posted again only when a
 new row joins the list, and says all-clear once when the list empties. It reads the queue's table
 read-only. A queue that is there and cannot be read is a finding of its own, `research.queue.read`.
-`run.py doctor` shows both findings as its own lines, read the same way.
+`run.py doctor` shows both findings as its own lines, from one read with no wait.
 
 **A failed or stopped row** carries `failure` in `queue-list`, read from the rows each time and never
 stored (`researchqueue.failure_state`). A later row of the same `study/step` is the same job run again (a cancelled one never ran, and counts for nothing),

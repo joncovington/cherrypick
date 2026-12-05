@@ -253,6 +253,32 @@ def test_doctor_says_nothing_of_a_queue_that_is_not_there(tmp_path, monkeypatch)
     assert doctor._research_queue_checks() == []
 
 
+def test_doctor_reads_once_and_says_so_when_the_queue_does_not_open(db, monkeypatch):
+    from cherrypick.orchestrator import doctor
+
+    monkeypatch.setattr(rq, "db_path", lambda: db)
+    rq.rows(db)
+    reads = []
+    monkeypatch.setattr(rq, "attention", lambda: reads.append(1))
+    monkeypatch.setattr(wd, "_pause", lambda s: pytest.fail("doctor is asked for often and never waits"))
+    (c,) = doctor._research_queue_checks()
+    assert (c.name, c.status) == ("research.queue.read", doctor.WARN)
+    assert c.detail.startswith("The research queue could not be read: ")
+    assert reads == [1]
+
+
+def test_a_reading_that_raises_costs_doctor_one_line_not_the_report(monkeypatch):
+    from cherrypick.orchestrator import doctor
+
+    def boom(**_):
+        raise KeyError("study")
+
+    monkeypatch.setattr(wd, "_check_research_queue", boom)
+    (c,) = doctor._research_queue_checks()
+    assert (c.name, c.status) == ("research.queue.read", doctor.WARN)
+    assert "KeyError" in c.detail
+
+
 def test_doctor_runs_the_queue_check(monkeypatch):
     from cherrypick.orchestrator import doctor
 
