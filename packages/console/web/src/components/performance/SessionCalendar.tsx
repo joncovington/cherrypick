@@ -3,11 +3,10 @@ import { weekOf } from "../CalendarHeatmap";
 import { fmtCash } from "../../lib/format";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** `16 Nov` from an ISO date. */
 function dayMonth(iso: string): string {
-  return `${String(Number(iso.slice(8, 10)))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`;
+  return new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 }
 
 /** The weeks of `days`, oldest first: each its Monday and its five weekdays (undefined where absent). */
@@ -31,7 +30,6 @@ export function calendarWeeks(days: SessionDay[]): Array<{ monday: string; cells
 function Cell({ d, maxAbs }: { d: SessionDay | undefined; maxAbs: number }) {
   if (d === undefined) return <div className="sc-c sc-none" />;
   const day = String(Number(d.date.slice(8, 10)));
-  const half = d.early_close === true ? <span className="sc-half" title="closed early">½</span> : null;
   if (d.holiday === true) {
     return (
       <div className="sc-c sc-off" title={`${d.date}: market closed`}>
@@ -40,26 +38,28 @@ function Cell({ d, maxAbs }: { d: SessionDay | undefined; maxAbs: number }) {
       </div>
     );
   }
-  if (d.net === undefined) {
-    return (
-      <div className="sc-c sc-unknown" title={`${d.date}: no record of this session`}>
-        <span className="sc-d">
-          {day}
-          {half}
-        </span>
-        <span className="sc-v">—</span>
-      </div>
-    );
-  }
-  const alpha = d.net === 0 ? 0 : Math.round((18 + 62 * (Math.abs(d.net) / maxAbs)) * 10) / 10;
-  const style = alpha > 0 ? { background: `color-mix(in srgb, var(${d.net > 0 ? "--pos" : "--neg"}) ${String(alpha)}%, transparent)` } : undefined;
+  const { net } = d;
+  const [cls, text, title] =
+    net === undefined
+      ? [" sc-unknown", "—", "no record of this session"]
+      : d.quiet === true
+        ? [" sc-quiet", "$0", "ran, closed nothing"]
+        : ["", fmtCash(net), fmtCash(net)];
+  const style =
+    net === undefined || net === 0
+      ? undefined
+      : { background: `color-mix(in srgb, var(${net > 0 ? "--pos" : "--neg"}) ${String(18 + 62 * (Math.abs(net) / maxAbs))}%, transparent)` };
   return (
-    <div className={`sc-c${d.quiet === true ? " sc-quiet" : ""}`} style={style} title={`${d.date}: ${d.quiet === true ? "ran, closed nothing" : fmtCash(d.net)}`}>
+    <div className={`sc-c${cls}`} style={style} title={`${d.date}: ${title}`}>
       <span className="sc-d">
         {day}
-        {half}
+        {d.early_close === true && (
+          <span className="sc-half" title="closed early">
+            ½
+          </span>
+        )}
       </span>
-      <span className="sc-v">{d.quiet === true ? "$0" : fmtCash(d.net)}</span>
+      <span className="sc-v">{text}</span>
     </div>
   );
 }

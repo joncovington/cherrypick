@@ -77,33 +77,6 @@ def _first_entry(group: list) -> str | None:
     return min(days) if days else None
 
 
-def _sessions_run(db: str) -> list[str] | None:
-    """The sessions the module's loop ran (its `*loop_iterations` table), or None where it keeps none."""
-    try:
-        conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-    except sqlite3.Error:
-        return None
-    try:
-        names = [
-            r[0]
-            for r in conn.execute(
-                "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%loop_iterations'"
-            )
-        ]
-        if len(names) != 1:
-            return None
-        return [
-            r[0]
-            for r in conn.execute(
-                f"SELECT DISTINCT session_date FROM {names[0]} WHERE session_date IS NOT NULL"
-            )
-        ]
-    except sqlite3.Error:
-        return None
-    finally:
-        conn.close()
-
-
 def _breaks(db: str) -> tuple[list[dict], str]:
     """The ledger's measurement breaks and their schema (`analysis.windows.read_breaks`)."""
     from cherrypick.core.analysis import windows
@@ -145,7 +118,7 @@ def cmd_read(args) -> dict:
     from cherrypick.core.analysis import session_calendar, underwater, windows
 
     breaks, break_schema = _breaks(args.db)
-    ran = _sessions_run(args.db)
+    ran = ledgers.sessions_run(args.db, args.schema)
     as_of = max((r.get("session") or "" for r in records), default=None) or None
     next_day = (date.fromisoformat(as_of) + timedelta(days=1)).isoformat() if as_of else None
     # The market's trend per session costs a stream-cache read, and only the performance tab draws it.

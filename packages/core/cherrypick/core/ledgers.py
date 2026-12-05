@@ -1372,6 +1372,37 @@ READERS = {
 }
 
 
+#: Each schema's loop log (`ledgerstore.LedgerStore.record_iteration`), one row a pass of its loop.
+#: MEIC and flies keep none.
+LOOP_TABLES = {
+    "earnings": "loop_iterations",
+    "dc_week": "dc_loop_iterations",
+    "pmcc": "pmcc_loop_iterations",
+    "curve_vx": "curve_loop_iterations",
+    "bwb_132": "bwb_loop_iterations",
+    "contango_etf": "contango_loop_iterations",
+    "weeklyput_put": "weeklyput_loop_iterations",
+    "automations_trade": "automations_loop_iterations",
+    "ladder_lot": "ladder_loop_iterations",
+}
+
+
+def sessions_run(db_path: str, schema: str) -> list[str] | None:
+    """The sessions the schema's loop ran, from its loop log; None where it keeps none or it can't be read."""
+    table = LOOP_TABLES.get(schema)
+    if table is None:
+        return None
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        try:
+            rows = conn.execute(f"SELECT DISTINCT session_date FROM {table} WHERE session_date IS NOT NULL")
+            return [r[0] for r in rows]
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return None
+
+
 # --------------------------------------------------------------------------- per-schema open readers
 # The closed readers above answer "what settled" (realized P&L). These answer "what is still on the
 # book, carried past the close" (capital at risk, no P&L yet). Only a multi-day strategy carries

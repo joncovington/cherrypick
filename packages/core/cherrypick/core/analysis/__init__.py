@@ -194,17 +194,20 @@ def session_calendar(
     out: list[dict] = []
     day = date.fromisoformat(first)
     stop = date.fromisoformat(end)
+    years = range(day.year, stop.year + 1)
+    holidays = set().union(*(_calendar.nyse_holidays(y) for y in years))
+    early = set().union(*(_calendar.nyse_early_closes(y) for y in years))
     while day <= stop:
         if day.weekday() < 5:
             iso = day.isoformat()
             cell: dict = {"date": iso}
-            if _calendar.is_holiday(day):
+            if day in holidays:
                 cell["holiday"] = True
             elif iso in nets:
                 cell["net"] = nets[iso]
             elif iso in runs:
                 cell.update(net=0.0, quiet=True)
-            if _calendar.is_early_close(day):
+            if day in early:
                 cell["early_close"] = True
             out.append(cell)
         day += timedelta(days=1)
