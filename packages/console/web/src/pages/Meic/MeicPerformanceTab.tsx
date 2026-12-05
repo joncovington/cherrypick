@@ -202,12 +202,14 @@ export function setApartWords(lines: StudyArm[]): string {
   const advised = lines.filter((a) => meicSetApartGroup(a.arm) === "advised").length;
   const parts = [control ? "control" : null, advised > 0 ? `${String(advised)} advised arm${advised === 1 ? "" : "s"}` : null];
   const who = parts.filter((x) => x !== null).join(" and ");
-  return `${who.charAt(0).toUpperCase()}${who.slice(1)}: each trades hundreds of condors a session, so on the arms' axis it would flatten them.`;
+  const [trades, flatten] = lines.length === 1 ? ["trades", "it would"] : ["each trades", "they would"];
+  return `${who.charAt(0).toUpperCase()}${who.slice(1)}: ${trades} hundreds of condors a session, so on the arms' axis ${flatten} flatten them.`;
 }
 
 /** One axis of study lines with its legend. */
-function StudyLines({ lines }: { lines: StudyArm[] }) {
-  const colour = (i: number) => SERIES_COLORS[i % SERIES_COLORS.length]!;
+/** `first` offsets the colours, so no colour names two arms across the card's two axes. */
+function StudyLines({ lines, first = 0 }: { lines: StudyArm[]; first?: number }) {
+  const colour = (i: number) => SERIES_COLORS[(first + i) % SERIES_COLORS.length]!;
   return (
     <>
       <TimeLineChart
@@ -560,7 +562,7 @@ export function MeicPerformanceTab({
                 <>
                   <h3 className="card-subhead">set apart, on an axis of their own</h3>
                   <p className="muted">{setApartWords(study.setApart)}</p>
-                  <StudyLines lines={study.setApart} />
+                  <StudyLines lines={study.setApart} first={study.arms.length} />
                 </>
               )}
             </>

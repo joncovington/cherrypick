@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ChangeRow, ModulePerformanceResult } from "@console/shared";
-import { MeicPerformanceTab, VsControl, splitStudyArms, vsControlByArm } from "../src/pages/Meic/MeicPerformanceTab";
+import { MeicPerformanceTab, VsControl, setApartWords, splitStudyArms, vsControlByArm } from "../src/pages/Meic/MeicPerformanceTab";
 import { MEIC_SLIDES, NAV_DECL } from "../src/lightbox/navGroups";
 import { PerformanceSlide } from "../src/components/performance/PerformanceSlide";
 
@@ -191,6 +191,8 @@ describe("MEIC's arms in one table", () => {
       expect(second).toContain(`> ${arm}<`);
     }
     expect(second).toContain("Control and 1 advised arm: each trades hundreds");
+    // One set-apart line speaks of one arm.
+    expect(setApartWords([lines[1]!])).toBe("Control: trades hundreds of condors a session, so on the arms' axis it would flatten them.");
     // With nothing set apart the card is the arms' one axis, and says nothing of a second.
     c.setQueryData(["meic-performance", "paper", "daily", null, null, null], {
       ...c.getQueryData(["meic-performance", "paper", "daily", null, null, null])!,
