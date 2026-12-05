@@ -245,8 +245,9 @@ alone):
     slide: its arms are compared in its own arm comparison table,
     whose `vs control` column is that module's changes rows by arm tag.
   - **A MEIC arm's page** (`/meic/arm/<name>`, framed as the arms tab, `pages/Meic/MeicArmPage.tsx`)
-    composes MEIC's own tabs with the arm fixed (changes slice, `PerformanceSlide`, attempts, costs,
-    regime cuts, analysis, history), so it reads nothing of its own. The header's arm picker moves
+    composes MEIC's own tabs with the arm fixed (its record from the performance, changes and backtest
+    reads in `pages/Meic/MeicArmRecord.tsx`, attempts, costs, regime cuts, analysis, history), so it
+    reads nothing of its own. The header's arm picker moves
     between arms' pages there. Calendars, contango, ladder and earnings (under its performance tab) use the shared
     `components/armpage/ModuleArmPage.tsx` (`/<module>/arm/<name>`): changes slice, the performance
     slide narrowed to the arm with `reference` the arm its changes row is read against (none for a

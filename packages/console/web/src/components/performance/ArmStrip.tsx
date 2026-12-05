@@ -7,6 +7,11 @@ import { TileGrid } from "./TileGrid";
 /** What one closed record is, per module, for the tiles' counts. */
 const UNIT: Partial<Record<PerformanceModuleId, string>> = { ladder: "lot", meic: "condor" };
 
+/** A module's word for one closed record: `condor`, `lot`, else `trade`. */
+export function recordUnit(module: PerformanceModuleId): string {
+  return UNIT[module] ?? "trade";
+}
+
 /** `25 Nov 11:44` from an ISO time with its offset, read in the offset's own clock (ET). */
 function when(iso: string): string {
   return `${dayMonth(iso.slice(0, 10))} ${iso.slice(11, 16)}`;
@@ -24,8 +29,19 @@ export function tone(v: number | null): "pos" | "neg" | "dim" {
  * arm draws is `g.strip` (`core.metrics read`): none for a module that holds positions and does not yet
  * mark its arms whole, since a fall by session alone reads $0 for an arm that sank between closes.
  */
-export function ArmStrip({ module, g, until = null }: { module: PerformanceModuleId; g: ModulePerformanceGroup; until?: string | null }) {
-  const unit = UNIT[module] ?? "trade";
+export function ArmStrip({
+  module,
+  g,
+  until = null,
+  ruled = true,
+}: {
+  module: PerformanceModuleId;
+  g: ModulePerformanceGroup;
+  until?: string | null;
+  /** False where the strip is a card of its own (MEIC's arm page), not the head of the arm's card. */
+  ruled?: boolean;
+}) {
+  const unit = recordUnit(module);
   const sample = typeof g.reading["sample"] === "number" ? g.reading["sample"] : null;
   const closedNet = typeof g.reading["net_pnl"] === "number" ? g.reading["net_pnl"] : null;
   const withClose = typeof g.reading["sessions"] === "number" ? g.reading["sessions"] : g.sessionNets.length;
@@ -53,7 +69,7 @@ export function ArmStrip({ module, g, until = null }: { module: PerformanceModul
         ? { value: 0, note: "marked: never below its high" }
         : { value: m.deepest.depth, note: `marked · ${when(m.deepest.at)}, from ${fmtCash(m.deepest.high)}` };
   return (
-    <TileGrid count={5} style={{ marginBottom: 12, paddingBottom: 12, borderBottom: "1px solid var(--border)" }}>
+    <TileGrid count={5} style={ruled ? { marginBottom: 12, paddingBottom: 12, borderBottom: "1px solid var(--border)" } : undefined}>
       <Tile
         label="closed net"
         value={fmtCash(closedNet)}

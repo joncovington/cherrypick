@@ -15801,6 +15801,51 @@ span.b-start {
   color: var(--chart-orange);
 }
 
+/* A MEIC arm's record (pages/Meic/MeicArmRecord.tsx): the read-window and control lines, the
+   statistics folded over the per-trade net, the grouped changes under the chart, the waiting line,
+   and the drawdown as a card of its own. */
+.ar-line {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+.ar-stats {
+  font-size: 0.8rem;
+  margin-bottom: 0.6rem;
+}
+.ar-stats > summary {
+  cursor: pointer;
+  line-height: 1.45;
+}
+.ar-stats[open] > summary {
+  margin-bottom: 0.6rem;
+}
+.ar-breaks {
+  margin: 0.6rem 0 0;
+  padding-left: 1.3rem;
+  columns: 2 22rem;
+  column-gap: 2rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+.ar-breaks b {
+  font-weight: 600;
+  color: var(--text);
+}
+.pf-row > .card.ar-waiting {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  background: transparent;
+  border-style: dashed;
+  font-size: 0.85rem;
+}
+.ar-drawdown .uw {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
 /* The drawdown under the cumulative chart: its four figures, then the fall below the running high. */
 .uw {
   margin-top: 0.9rem;

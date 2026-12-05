@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   createChart,
   createSeriesMarkers,
@@ -11,6 +11,8 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 import type { ModulePerformanceGroup, MeasurementBreak } from "../../lib/api";
+import { groupBreaks } from "./breakGroups";
+import { dayMonth } from "./SessionCalendar";
 import { ARM_COLORS } from "../chart/tokens";
 import { canvasPalette as _pal, resolveColor } from "../chart/cssvars";
 
@@ -22,33 +24,59 @@ export function colourSlot(firstColour: number, i: number): number {
 }
 
 /**
+ * The line grouped markers ride: the one with the most sessions (the first of those). A line that starts
+ * late places a marker by its own count of points, not by date, so markers on it would sit weeks early.
+ */
+export function markerHost(groups: ModulePerformanceGroup[]): number {
+  return groups.reduce((best, g, i) => (g.sessionNets.length > groups[best]!.sessionNets.length ? i : best), 0);
+}
+
+/**
  * Cumulative net P&L per arm, one line per tag -- the mount/teardown-once, update-via-setData
  * pattern the Overview's suite equity card established (removed 2026-10-01; this is now its
  * reference), so a 60s refetch updates the existing lines in place rather than discarding whatever
  * pan/zoom the viewer set. `fitContent()` only fires the first time data arrives, same reason.
  *
- * Break markers ride on the FIRST group's line only (not once per series -- lightweight-charts
+ * Break markers ride on one line only (not once per series -- lightweight-charts
  * attaches markers to one series, and a marker repeated on every line would double-count the same
- * date visually). The first group is deliberately the module's own first-listed tag (usually
- * `control`), not chosen by net or sample size, so which line carries the markers stays stable
- * across polls.
+ * date visually): the line with the most sessions, the first of those where several tie
+ * (`markerHost`). A line that starts late places a marker by its own count of points, not by date, so
+ * markers on a shorter line sit weeks early.
  *
  * `firstColour` offsets the line colors, so a second chart on one card names no arm in a color the
  * first used.
+ *
+ * `grouped` draws one marker per group of breaks close together (`groupBreaks`, over the marked line's
+ * sessions), numbered from 1, and lists what each number holds under the chart.
  */
 export function CumulativeCard({
   groups,
   breaks,
   firstColour = 0,
+  grouped = false,
 }: {
   groups: ModulePerformanceGroup[];
   breaks: MeasurementBreak[];
   firstColour?: number;
+  grouped?: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const host = markerHost(groups);
+  const hostSessions = groups[host]?.sessionNets;
+  const breakGroups = useMemo(
+    () =>
+      grouped && hostSessions !== undefined
+        ? groupBreaks(
+            breaks,
+            hostSessions.map(([s]) => s),
+          )
+        : [],
+    [grouped, breaks, hostSessions],
+  );
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<Map<string, ISeriesApi<"Line">>>(new Map());
-  const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  // One markers plugin, on the host line: updated in place, and moved when the host changes.
+  const markersRef = useRef<{ tag: string; plugin: ISeriesMarkersPluginApi<Time> } | null>(null);
 
   useEffect(() => {
     const el = hostRef.current;
@@ -104,25 +132,48 @@ export function CumulativeCard({
       }
       line.setData(points);
 
-      // The first group's own series carries the break markers -- see the component docstring.
-      if (i === 0) {
-        const markers: SeriesMarker<Time>[] = breaks.map((b) => ({
-          time: t(b.date),
+      // The host line (`markerHost`) carries the break markers -- see the component docstring.
+      if (i === host) {
+        const marks = grouped
+          ? breakGroups.map((gr, n) => ({ time: gr.session, text: String(n + 1) }))
+          : breaks.map((b) => ({ time: b.date, text: b.key }));
+        const markers: SeriesMarker<Time>[] = marks.map((m) => ({
+          time: t(m.time),
           position: "aboveBar",
           color: PAL.amber,
           shape: "circle",
-          text: b.key,
+          text: m.text,
         }));
-        markersRef.current = createSeriesMarkers(line, markers);
+        if (markersRef.current?.tag === g.tag) markersRef.current.plugin.setMarkers(markers);
+        else {
+          markersRef.current?.plugin.detach();
+          markersRef.current = { tag: g.tag, plugin: createSeriesMarkers(line, markers) };
+        }
       }
     });
 
     if (hadNoSeriesYet) chart.timeScale().fitContent();
-  }, [groups, breaks, firstColour]);
+  }, [groups, breaks, firstColour, grouped, host, breakGroups]);
 
   return (
-    <div ref={hostRef} style={{ height: "18rem" }}>
-      {groups.length === 0 && <p className="muted">not enough session history yet</p>}
-    </div>
+    <>
+      <div ref={hostRef} style={{ height: "18rem" }}>
+        {groups.length === 0 && <p className="muted">not enough session history yet</p>}
+      </div>
+      {breakGroups.length > 0 && (
+        <>
+          <ol className="ar-breaks">
+            {breakGroups.map((gr) => (
+              <li key={gr.session}>
+                <b>{gr.from === gr.to ? dayMonth(gr.from) : `${dayMonth(gr.from)} – ${dayMonth(gr.to)}`}</b> {gr.labels.join(", ")}
+              </li>
+            ))}
+          </ol>
+          <p className="muted pf-pointer">
+            Changes within three sessions of each other share one numbered marker, drawn on the first session on or after them.
+          </p>
+        </>
+      )}
+    </>
   );
 }

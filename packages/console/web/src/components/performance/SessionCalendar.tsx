@@ -120,15 +120,18 @@ export function SessionCalendar({
   until = null,
   loopLog = true,
   onPick,
+  weeks: most = MAX_WEEKS,
 }: {
   days: SessionDay[];
   until?: string | null;
   loopLog?: boolean;
   onPick?: (date: string) => void;
+  /** The newest weeks drawn: half a year unless the page asks for fewer (an arm's page beside its strip). */
+  weeks?: number;
 }) {
   // An arm no longer trading ends at its last day: the loop log is the module's, not the arm's.
   const days = until === null ? all : all.filter((d) => d.date <= until);
-  const weeks = calendarWeeks(days).slice(-MAX_WEEKS);
+  const weeks = calendarWeeks(days).slice(-most);
   // Where the weeks overflow (a phone), it opens on the newest, the ones a reader came for.
   const wrap = useRef<HTMLDivElement>(null);
   useEffect(() => {

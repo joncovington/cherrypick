@@ -15,8 +15,8 @@ const html = (el: React.ReactElement) =>
     .replace(/<!--\s*-->/g, "")
     .replace(/ data-discover="true"/g, "");
 
-const page = (name: string) =>
-  html(<MeicArmPage name={name} mode="paper" era={null} resolvedEra="advisor" symbol={null} day={null} reasons={[]} />);
+const page = (name: string, ready = true) =>
+  html(<MeicArmPage name={name} mode="paper" era={null} resolvedEra="advisor" ready={ready} symbol={null} day={null} reasons={[]} />);
 
 describe("a MEIC arm's page", () => {
   it("is addressed by the arm's name and framed as the arms tab", () => {
@@ -44,8 +44,20 @@ describe("a MEIC arm's page", () => {
     expect(today).toContain("What did it enter on this session?");
   });
 
-  it("says the control is the control rather than a change of itself", () => {
-    expect(page("control")).toContain("every other arm is read against it");
-    expect(page("bp-10k")).not.toContain("every other arm is read against it");
+  it("leads with its record: the changes and the backtest are lines there, not sections of their own", () => {
+    expect(MEIC_ARM_JUMPS[0]).toEqual({ id: "meic-arm-record", label: "The record" });
+    expect(MEIC_ARM_JUMPS.map((j) => j.id)).not.toContain("meic-arm-control");
+    expect(MEIC_ARM_JUMPS.map((j) => j.id)).not.toContain("meic-arm-backtest");
+  });
+
+  it("holds every read scoped by the era until the era resolves, so none is read twice", () => {
+    const out = page("bp-10k", false);
+    expect(out).not.toContain("What did it enter on this session?");
+    expect(out).not.toContain("What does its book pay at expiry?");
+    expect(out).toContain("Reading the era");
+    for (const id of ["meic-arm-greeks", "meic-arm-today", "meic-arm-history"]) {
+      expect(out).toMatch(new RegExp(`id="${id}"( class="pf-layout")?></div>`));
+    }
+    for (const j of MEIC_ARM_JUMPS) expect(out).toContain(`id="${j.id}"`);
   });
 });

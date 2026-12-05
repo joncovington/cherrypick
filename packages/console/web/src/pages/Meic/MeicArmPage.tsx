@@ -4,33 +4,32 @@ import { StandingLine } from "../../components/armpage/ModuleArmPage";
 import type { TradingMode } from "@console/shared";
 import { AnalysisSlide } from "../../components/analysis/AnalysisSlide";
 import { AttemptsTab } from "../../components/AttemptsTab";
-import { ChangesSection } from "../../components/changes/ChangesSlide";
-import { ArmBacktestSection } from "../../components/armpage/ArmBacktest";
 import { SessionsAheadSection } from "../../components/armpage/SessionsAhead";
 import { ModuleCosts } from "../../components/costs/ModuleCosts";
-import { PerformanceSlide } from "../../components/performance/PerformanceSlide";
 import { RegimeCutsTab } from "../../components/RegimeCutsTab";
 import { Section } from "../../components/Section";
 import { MeicForestCard } from "./MeicForestCard";
 import { MeicHistoryTable, MeicPositionsTable } from "./MeicTables";
 import { MeicBreakdowns } from "./MeicDeepCards";
 import { AttributionSection } from "../../components/attribution/AttributionSection";
+import { MeicArmRecord } from "./MeicArmRecord";
 
 /**
- * One MEIC arm's page (`/meic/arm/<name>`, framed as the arms tab): the arm's whole record in the
- * order every arm page uses. Against control first (its rows from the changes reader, read per trade
- * over MEIC's current measurement era), then what it did (its performance card and running net with
- * control beside it, its exit reasons and breaks), its breakdowns, where its money came from by Greek (the
- * attribution of MEIC's condors, from the store the nightly job fills), today (its book's payoff at expiry, its positions and
- * its attempts), the sessions ahead (`core.ahead`), its costs, its regime cuts, its analysis and its history. Every
- * section is the tab it comes from with the arm fixed, so a figure here is the tab's figure; the header's
- * mode and era still apply, the arm picker does not.
+ * One MEIC arm's page (`/meic/arm/<name>`, framed as the arms tab). It leads with the arm's record
+ * (`MeicArmRecord`): where the record is read from, the arm against control in one line, the strip
+ * beside its calendar, its statistics folded over the per-trade net, the running net with the changes
+ * under numbered markers, what still waits on data in one line, and its shape. Then its breakdowns,
+ * where its money came from by Greek (the attribution of MEIC's condors, from the store the nightly job
+ * fills), today (its book's payoff at expiry, its positions and its attempts), the sessions ahead
+ * (`core.ahead`), its costs, its regime cuts, its analysis and its history. Every section is the tab
+ * it comes from with the arm fixed, so a figure here is the tab's figure; the header's mode and era
+ * still apply where the tab reads them, the arm picker does not. A read scoped by the era waits until
+ * the era resolves (`ready`), so none is made for the wrong era first.
  */
 
 export const MEIC_ARM_JUMPS = [
-  { id: "meic-arm-control", label: "Against control" },
-  { id: "meic-arm-backtest", label: "Against its backtest" },
-  { id: "meic-arm-record", label: "What it did" },
+  { id: "meic-arm-record", label: "The record" },
+  { id: "meic-arm-shape", label: "Shape" },
   { id: "meic-arm-breakdowns", label: "Breakdowns" },
   { id: "meic-arm-greeks", label: "Greeks" },
   { id: "meic-arm-today", label: "Today" },
@@ -45,11 +44,17 @@ export function meicArmHref(name: string): string {
   return `/meic/arm/${encodeURIComponent(name)}`;
 }
 
+/** Where the era-scoped sections stand while the header's default era is read. */
+function EraWait() {
+  return <p className="muted">Reading the era…</p>;
+}
+
 export function MeicArmPage({
   name,
   mode,
   era,
   resolvedEra,
+  ready,
   symbol,
   day,
   reasons,
@@ -60,6 +65,8 @@ export function MeicArmPage({
   era: string | null;
   /** The era the header resolves to, which the history and attempts read take. */
   resolvedEra: string | null;
+  /** False until the header's default era is known: the reads it scopes wait for it. */
+  ready: boolean;
   symbol: string | null;
   day: string | null;
   reasons: string[];
@@ -81,33 +88,25 @@ export function MeicArmPage({
           </a>
         ))}
       </nav>
-      <div id="meic-arm-control">
-        {name === "control" ? (
-          <p className="muted">This is the control: every other arm is read against it.</p>
-        ) : (
-          <ChangesSection module="meic" arm={name} />
-        )}
-      </div>
-      <div id="meic-arm-backtest">
-        <ArmBacktestSection module="meic" arm={name} />
-      </div>
-      <div id="meic-arm-record">
-        <PerformanceSlide module="meic" mode={mode} arm={name} />
-      </div>
+      <MeicArmRecord name={name} mode={mode} />
       <div id="meic-arm-breakdowns" className="pf-layout">
-        <MeicBreakdowns mode={mode} symbol={symbol} profile={name} era={resolvedEra} />
+        {ready ? <MeicBreakdowns mode={mode} symbol={symbol} profile={name} era={resolvedEra} /> : <EraWait />}
       </div>
       <div id="meic-arm-greeks" className="pf-layout">
-        <AttributionSection module="meic" mode={mode} arm={name} era={resolvedEra} />
+        {ready && <AttributionSection module="meic" mode={mode} arm={name} era={resolvedEra} />}
       </div>
       <div id="meic-arm-today" className="pf-layout">
-        <Section concept="dir" tag="forest" question="What does its book pay at expiry?">
-          <MeicForestCard mode={mode} scope={scope} />
-        </Section>
-        <Section concept="stand" tag="positions" question="What did it enter on this session?">
-          <MeicPositionsTable mode={mode} scope={scope} />
-        </Section>
-        <AttemptsTab module="meic" mode={mode} date={day} scope={{ arm: name, symbol, era: resolvedEra }} />
+        {ready && (
+          <>
+            <Section concept="dir" tag="forest" question="What does its book pay at expiry?">
+              <MeicForestCard mode={mode} scope={scope} />
+            </Section>
+            <Section concept="stand" tag="positions" question="What did it enter on this session?">
+              <MeicPositionsTable mode={mode} scope={scope} />
+            </Section>
+            <AttemptsTab module="meic" mode={mode} date={day} scope={{ arm: name, symbol, era: resolvedEra }} />
+          </>
+        )}
       </div>
       <div id="meic-arm-ahead">
         <SessionsAheadSection module="meic" arm={name} />
@@ -121,9 +120,7 @@ export function MeicArmPage({
       <div id="meic-arm-analysis">
         <AnalysisSlide module="meic" mode={mode} arm={name} onArmPage />
       </div>
-      <div id="meic-arm-history">
-        <MeicHistoryTable mode={mode} scope={scope} reasons={reasons} />
-      </div>
+      <div id="meic-arm-history">{ready && <MeicHistoryTable mode={mode} scope={scope} reasons={reasons} />}</div>
     </div>
   );
 }

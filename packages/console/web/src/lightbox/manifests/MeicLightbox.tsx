@@ -171,6 +171,9 @@ export function MeicLightbox({ slide }: { slide: string }) {
         : (erasPresent[erasPresent.length - 1]?.era ?? scope.data.currentEra);
   const activeEra = era ?? defaultEra;
   const resolvedEra = era ?? defaultEra ?? null;
+  // The default era comes with the scope read: until it answers, a read would be for the wrong one. An
+  // era picked in the header is known already, and a scope read that failed resolves none.
+  const eraKnown = resolvedEra !== null || !scope.isPending;
 
   // The frame's own read: the session list for the day select and the integrity strip. One row of
   // the positions view -- the same query key the session tab's position count uses.
@@ -251,7 +254,16 @@ export function MeicLightbox({ slide }: { slide: string }) {
       label: MEIC_LABEL.arms,
       render: () =>
         armPage !== null ? (
-          <MeicArmPage name={armPage} mode={mode} era={era} resolvedEra={resolvedEra} symbol={symbol} day={day} reasons={reasons} />
+          <MeicArmPage
+            name={armPage}
+            mode={mode}
+            era={era}
+            resolvedEra={resolvedEra}
+            ready={eraKnown}
+            symbol={symbol}
+            day={day}
+            reasons={reasons}
+          />
         ) : (
           <MeicArmCards mode={mode} scope={scopeArgs} attemptsScope={attemptsScope} />
         ),
@@ -372,9 +384,7 @@ export function MeicLightbox({ slide }: { slide: string }) {
             symbol={symbol}
             profile={profile}
             era={resolvedEra}
-            // The default era comes with the scope read: until it answers, a read would be for the wrong
-            // one. An era picked in the header is known already, and a scope read that failed resolves none.
-            ready={resolvedEra !== null || !scope.isPending}
+            ready={eraKnown}
             onPickSession={(date) => {
               // The header's session select names the day; the today tab reads it.
               setDay(date);

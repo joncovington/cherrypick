@@ -1,6 +1,6 @@
 import { Card, SortTh, sortRows, useSort } from "../DataTable";
 import { fmtMoney, fmtPct } from "../../lib/format";
-import type { ExitReasonRow, MeasurementBreak, ModulePerformanceGroup, TradingMode } from "@console/shared";
+import type { ExitReasonRow, MeasurementBreak, ModulePerformanceGroup, ModulePerformanceResult, TradingMode } from "@console/shared";
 import { useModulePerformance, type PerformanceModuleId } from "../../lib/api";
 import { matchesArm } from "../../lib/armTag";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../CardHelp";
@@ -139,7 +139,7 @@ export function setApartNote(beneath: ModulePerformanceGroup[]): string {
 }
 
 /** What the chart says of its reference line, as a sentence; null when there is none to speak of. */
-function referenceWords(ref: ReturnType<typeof chartReference>): string | null {
+export function referenceWords(ref: ReturnType<typeof chartReference>): string | null {
   if (ref.drawn !== undefined) return `The reference, ${ref.drawn.tag}, is drawn beside it.`;
   if (ref.leftOff !== null) {
     return `The reference, ${ref.leftOff.tag}, is left off: it trades ${ref.leftOff.scale.toFixed(0)} times as often a session as the arms' median, and on one axis it would flatten this arm's line.`;
@@ -174,7 +174,7 @@ export function cumulativeHelp(live: boolean, era: EraStamp, arm: string | null,
         )}
         <HelpSection title="The lines">
           <p>
-            Cumulative net per arm, one line each. A circle marks a measurement break, on the first arm&apos;s line only.
+            Cumulative net per arm, one line each. A circle marks a measurement break, on the line with the most sessions only.
             {arm !== null && (
               <>
                 {" "}
@@ -191,6 +191,75 @@ export function cumulativeHelp(live: boolean, era: EraStamp, arm: string | null,
 
 const HERE = { exits: "exit reasons", breaks: "measurement breaks" } as const;
 
+/** The cumulative card's lightbox: the exit reasons (narrowed to the arm) and the measurement breaks,
+ *  each a tab where it has rows. */
+export function exitsAndBreaks(
+  data: Pick<ModulePerformanceResult, "exitReasons" | "breaks">,
+  arm: string | null,
+): { tabs: Array<{ id: keyof typeof HERE; label: string }>; box: FliesBox } {
+  const exitRows = Array.isArray(data.exitReasons) ? data.exitReasons.filter((r) => matchesArm(r.tag, arm)) : [];
+  const tabs: Array<{ id: keyof typeof HERE; label: string }> = [];
+  if (exitRows.length > 0) tabs.push({ id: "exits", label: HERE.exits });
+  if (data.breaks.length > 0) tabs.push({ id: "breaks", label: HERE.breaks });
+  const box: FliesBox = {
+    id: "detail",
+    kicker: "performance ›",
+    title: "Exits and breaks",
+    tabs,
+    body: (tab) =>
+      tab === "breaks" ? (
+        <>
+          {data.breaks.map((b, i) => (
+            <p key={i} className="muted" style={{ fontSize: 12, margin: "0.3rem 0" }}>
+              <strong>{b.date}</strong> · {b.key}
+              {b.scope !== null && ` (${b.scope})`}
+              {b.note !== null && ` — ${b.note}`}
+            </p>
+          ))}
+        </>
+      ) : (
+        <ExitReasonsBody rows={exitRows} />
+      ),
+  };
+  return { tabs, box };
+}
+
+/** The shape cards, read over one arm's sessions: rolling, regime and the tail. */
+export function ShapeCards({
+  module,
+  g,
+  regime,
+  updatedAt,
+}: {
+  module: PerformanceModuleId;
+  g: ModulePerformanceGroup;
+  regime: ModulePerformanceResult["regime"];
+  updatedAt: number;
+}) {
+  return (
+    <>
+      <Card title="rolling · 20 sessions" collapseKey={`performance-${module}-rolling`} updatedAt={updatedAt}>
+        <RollingCard eras={g.rolling ?? []} />
+      </Card>
+      <Card title="cumulative net by regime" collapseKey={`performance-${module}-regime`} updatedAt={updatedAt}>
+        <RegimeCard sessionNets={g.sessionNets} regime={regime} byRegime={g.byRegime} />
+      </Card>
+      <Card title="session nets and the tail" collapseKey={`performance-${module}-tail`} updatedAt={updatedAt} flag="report-only">
+        <TailCard
+          sessionNets={g.sessionNets}
+          tail={g.tail}
+          cvar={typeof g.reading["cvar"] === "number" ? (g.reading["cvar"] as number) : null}
+        />
+      </Card>
+    </>
+  );
+}
+
+/** The record's question: one arm's when the slide is narrowed to it (an arm's page, the picker). */
+export function recordQuestion(arm: string | null): string {
+  return arm === null ? "How has each arm done?" : `How has ${arm} done?`;
+}
+
 /**
  * The suite-wide performance slide: one calibration reading per arm, via
  * `GET /api/performance/:module` (`server/src/readers/performance.ts`). Generic over every module
@@ -202,11 +271,6 @@ const HERE = { exits: "exit reasons", breaks: "measurement breaks" } as const;
  * positions swung. The exit-reason tally and the
  * measurement breaks are lightboxes from the cumulative card (`?perf=`).
  */
-/** The record's question: one arm's when the slide is narrowed to it (an arm's page, the picker). */
-export function recordQuestion(arm: string | null): string {
-  return arm === null ? "How has each arm done?" : `How has ${arm} done?`;
-}
-
 export function PerformanceSlide({
   module,
   mode = "paper",
@@ -276,30 +340,7 @@ export function PerformanceSlide({
   // bp-25k's $15.7k), so on the arms' axis they would flatten every other line into the floor.
   const { onAxis, beneath } = splitCharted(charted, arm === null ? setApart : undefined);
 
-  const exitRows = Array.isArray(data.exitReasons) ? data.exitReasons.filter((r) => matchesArm(r.tag, arm)) : [];
-  const tabs: Array<{ id: keyof typeof HERE; label: string }> = [];
-  if (exitRows.length > 0) tabs.push({ id: "exits", label: HERE.exits });
-  if (data.breaks.length > 0) tabs.push({ id: "breaks", label: HERE.breaks });
-  const box: FliesBox = {
-    id: "detail",
-    kicker: "performance ›",
-    title: "Exits and breaks",
-    tabs,
-    body: (tab) =>
-      tab === "breaks" ? (
-        <>
-          {data.breaks.map((b, i) => (
-            <p key={i} className="muted" style={{ fontSize: 12, margin: "0.3rem 0" }}>
-              <strong>{b.date}</strong> · {b.key}
-              {b.scope !== null && ` (${b.scope})`}
-              {b.note !== null && ` — ${b.note}`}
-            </p>
-          ))}
-        </>
-      ) : (
-        <ExitReasonsBody rows={exitRows} />
-      ),
-  };
+  const { tabs, box } = exitsAndBreaks(data, arm);
 
   return (
     <div className="pf-layout">
@@ -344,24 +385,7 @@ export function PerformanceSlide({
 
           {only !== undefined ? (
             <Section concept="risk" tag="shape" question="Is it holding up, and where does it lose?">
-              <Card title="rolling · 20 sessions" collapseKey={`performance-${module}-rolling`} updatedAt={dataUpdatedAt}>
-                <RollingCard eras={only.rolling ?? []} />
-              </Card>
-              <Card title="cumulative net by regime" collapseKey={`performance-${module}-regime`} updatedAt={dataUpdatedAt}>
-                <RegimeCard sessionNets={only.sessionNets} regime={data.regime} byRegime={only.byRegime} />
-              </Card>
-              <Card
-                title="session nets and the tail"
-                collapseKey={`performance-${module}-tail`}
-                updatedAt={dataUpdatedAt}
-                flag="report-only"
-              >
-                <TailCard
-                  sessionNets={only.sessionNets}
-                  tail={only.tail}
-                  cvar={typeof only.reading["cvar"] === "number" ? (only.reading["cvar"] as number) : null}
-                />
-              </Card>
+              <ShapeCards module={module} g={only} regime={data.regime} updatedAt={dataUpdatedAt} />
             </Section>
           ) : (
             !listing && (
