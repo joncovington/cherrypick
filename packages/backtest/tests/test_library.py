@@ -712,7 +712,9 @@ def test_a_signal_entry_is_declared_only_once_it_beats_a_random_entry_time(world
 
 def test_a_signal_entry_that_beats_a_random_entry_time_is_declared(world, monkeypatch):
     name, _path = _signal_result(world, monkeypatch, placebo.YES)
-    row = next(r for r in library.results()["results"][0]["rows"] if r["id"] == library.BASE)
+    got = library.results()["results"][0]
+    assert got["signal"] is True, "the result says its entry waits on a signal"
+    row = next(r for r in got["rows"] if r["id"] == library.BASE)
     assert row["why_not"] is None
     assert library.declare(name, library.BASE, now="x")["ok"]
 
@@ -730,3 +732,6 @@ def test_a_result_whose_plan_cannot_be_read_is_never_declared(world, monkeypatch
         plan.write_text(json.dumps(doc), encoding="utf-8")
     out = library.declare(name, library.BASE, now="x")
     assert not out["ok"] and "plan" in out["error"], out
+    got = library.results()["results"][0]
+    assert got["signal"] is None and "plan" in got["automations_refused"]
+    assert all(r["automation"] is None for r in got["rows"]), "nothing to save from an unread plan"
