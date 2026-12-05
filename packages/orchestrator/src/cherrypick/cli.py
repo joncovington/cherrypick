@@ -2074,12 +2074,11 @@ def cmd_study_card(args) -> None:
             hypotheses.set_card(args.study, card)
         if args.acted:
             hypotheses.act(args.study, args.acted, link=args.link, note=args.note)
+        row = hypotheses.row_for(hypotheses.load(), args.study)
+        if row is None:
+            raise hypotheses.Refused(f"no register row for {args.study}")
     except hypotheses.Refused as exc:
         _emit({"ok": False, "error": str(exc)})
-        sys.exit(1)
-    row = next((r for r in hypotheses.load().get("hypotheses", []) if r.get("study") == args.study), None)
-    if row is None:
-        _emit({"ok": False, "error": f"no register row for {args.study}"})
         sys.exit(1)
     _emit(
         {

@@ -41,9 +41,11 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 
 from cherrypick.core import home as core_home
+from cherrypick.core.clock import ET
 from cherrypick.core.jsonio import write_json_atomic
 
 from .researchqueue import SCRIPT_DIRS, repo_root
@@ -105,12 +107,22 @@ CARD = ("purpose", "hypothesis", "hope", "if_pass", "if_fail")
 CARD_FROM = 117
 #: What was done about a result (`act`); a row with no `acted` has had nothing done yet.
 ACTED = ("proposed", "done", "declined")
-#: A figure in words meant for every surface: a decimal or a dollar amount (as `verdictstore.record`).
+#: A figure in words meant for every surface: a decimal or a dollar amount.
 FIGURE = re.compile(r"\d+\.\d|\$")
 
 
 class Refused(ValueError):
     """A card or an action this register will not take, with the reason."""
+
+
+def _card_due(row: dict, rid) -> bool:
+    """Whether a row must carry a whole card: one declared from `CARD_FROM` on, or any that has one."""
+    return "card" in row or (isinstance(rid, int) and rid >= CARD_FROM)
+
+
+def row_for(reg: dict, study: str) -> dict | None:
+    """The register's row for `study`, or None."""
+    return next((r for r in reg.get("hypotheses", []) if r.get("study") == study), None)
 
 
 def card_problems(card) -> list[str]:
@@ -166,7 +178,7 @@ def plan_rows(md: str) -> tuple[list[dict], list[str]]:
         if row.get("id", rid) != rid or row.get("study", f"item{rid}") != f"item{rid}":
             problems.append(f"{tag}: its register-row names id {row.get('id')}, study {row.get('study')}")
             continue
-        wrong = card_problems(row.get("card")) if rid >= CARD_FROM or "card" in row else []
+        wrong = card_problems(row.get("card")) if _card_due(row, rid) else []
         if wrong:
             problems.append(f"{tag}: {'; '.join(wrong)}")
             continue
@@ -243,7 +255,7 @@ def check(reg: dict, *, root: Path | None = None) -> list[str]:
         seen_studies.add(study)
         if row.get("status") not in STATUSES:
             problems.append(f"{tag}: status {row.get('status')!r} is not one of {', '.join(STATUSES)}")
-        if "card" in row or (isinstance(rid, int) and rid >= CARD_FROM):
+        if _card_due(row, rid):
             problems += [f"{tag}: {p}" for p in card_problems(row.get("card"))]
         if not row.get("legacy"):
             missing = [k for k in REQUIRED_NEW if not row.get(k)]
@@ -339,7 +351,7 @@ def _amend(study: str, change) -> dict:
     """Read the register, hand `study`'s row to `change`, and write it back: the one path a card or an
     action is written by. Every other field of the row is left as it was."""
     reg = load()
-    row = next((r for r in reg.get("hypotheses", []) if r.get("study") == study), None)
+    row = row_for(reg, study)
     if row is None:
         raise Refused(f"no register row for {study}")
     change(row)
@@ -379,10 +391,6 @@ def act(study: str, state: str, *, link: str | None = None, note: str | None = N
         if state == "none":
             row.pop("acted", None)
             return
-        from datetime import datetime
-
-        from cherrypick.core.clock import ET
-
         acted = {"state": state, "link": link, "note": note}
         row["acted"] = {
             **{k: v for k, v in acted.items() if v},
