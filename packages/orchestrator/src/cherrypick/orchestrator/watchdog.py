@@ -2840,7 +2840,8 @@ def _check_research_queue() -> list[Finding]:
     try:
         if not researchqueue.db_path().exists():
             return []
-        # Read twice before saying so: a writer in the middle of a commit is over in a moment.
+        # A table that did not open is read once more before saying so: a writer in the middle of a
+        # commit is over in a moment.
         found = researchqueue.attention() or researchqueue.attention()
     except Exception:
         found = None

@@ -199,7 +199,7 @@ def test_queue_list_shows_a_done_prerequisite_as_ready_and_a_cycle_as_held(db, m
 def test_an_older_queue_gains_the_columns(tmp_path):
     p = tmp_path / "old.db"
     con = sqlite3.connect(p)
-    con.executescript(rq.SCHEMA.replace("    after TEXT,\n", "").replace("    held_at TEXT,\n", ""))
+    con.executescript(rq.SCHEMA.replace("    after TEXT,\n", ""))
     con.close()
     with rq.connect(p) as conn:
         assert {"after", "dismissed_at"} <= {r[1] for r in conn.execute("PRAGMA table_info(tasks)")}

@@ -129,6 +129,32 @@ def test_a_failed_row_carries_why_it_failed(db):
     assert "x" * 130 not in f.message  # one line of it, cut to a readable length
 
 
+def test_a_long_first_line_is_cut_at_120_characters(db):
+    a = _insert(db, "study", "failed")
+    with rq.connect(db) as conn:
+        conn.execute("UPDATE tasks SET note = ? WHERE id = ?", ("x" * 400, a))
+    (f,) = wd._research_queue_findings(rq.attention(db))
+    assert f"(task {a}): " + "x" * 120 + "." in f.message
+
+
+def test_a_table_that_did_not_open_is_read_once_more_before_it_is_said(db, monkeypatch):
+    rq.rows(db)
+    monkeypatch.setattr(rq, "db_path", lambda: db)
+    answers, calls = [None, {"failed": [], "held": []}], []
+
+    def flaky(path=None):
+        calls.append(1)
+        return answers.pop(0) if answers else None
+
+    monkeypatch.setattr(rq, "attention", flaky)
+    assert [(f.key, f.status) for f in wd._check_research_queue()] == [
+        ("research.queue", wd.OK),
+        ("research.queue.read", wd.OK),
+    ]
+    calls.clear()
+    assert [f.status for f in wd._check_research_queue()] == [wd.WARN] and len(calls) == 2
+
+
 def test_a_queue_that_is_there_and_cannot_be_read_is_said(tmp_path, monkeypatch):
     bad = tmp_path / "q.db"
     monkeypatch.setattr(rq, "db_path", lambda: bad)

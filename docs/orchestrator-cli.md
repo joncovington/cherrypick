@@ -147,7 +147,8 @@ it and runs once it is done. There is no need to cancel and re-queue the held ro
 **The standing list.** The watchdog's `research.queue` finding lists every held row and every failed
 or stopped row that is still `open`, one line per row: a failed row with the first line of why it
 failed, a held row with what holds it. It is the only notice a failure or a hold gets; the runner
-sends none of its own, so one arrives within a watchdog tick. The finding is posted again only when a
+sends none of its own, so one arrives within a watchdog tick. (A row stopped at its own stop-by also
+gets the runner's note of what it had finished by then, as a row that ends done does.) The finding is posted again only when a
 new row joins the list, and says all-clear once when the list empties. It reads the queue's table
 read-only. A queue that is there and cannot be read is a finding of its own, `research.queue.read`.
 
