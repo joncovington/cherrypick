@@ -71,6 +71,12 @@ def _records(args) -> tuple[list[dict] | None, dict | None]:
     return records, None
 
 
+def _first_entry(group: list) -> str | None:
+    """The arm's first session: its earliest entry, else its earliest close."""
+    days = [d for r in group if (d := r.get("entry_session") or r.get("session"))]
+    return min(days) if days else None
+
+
 def _breaks(db: str) -> tuple[list[dict], str]:
     """The ledger's measurement breaks and their schema (`analysis.windows.read_breaks`)."""
     from cherrypick.core.analysis import windows
@@ -109,9 +115,10 @@ def cmd_read(args) -> dict:
     if refusal is not None:
         return refusal
     era = getattr(args, "era", None)
-    from cherrypick.core.analysis import underwater, windows
+    from cherrypick.core.analysis import session_calendar, underwater, windows
 
     breaks, break_schema = _breaks(args.db)
+    ran = ledgers.sessions_run(args.db, args.schema)
     as_of = max((r.get("session") or "" for r in records), default=None) or None
     next_day = (date.fromisoformat(as_of) + timedelta(days=1)).isoformat() if as_of else None
     # The market's trend per session costs a stream-cache read, and only the performance tab draws it.
@@ -135,6 +142,8 @@ def cmd_read(args) -> dict:
             "tail": cvar_tail([v for _, v in dated]),
             # The fall from the highest net so far, per session, for the chart under the cumulative one.
             "underwater": underwater(dated),
+            # Each weekday from the arm's first entry: its net, or 0 where the loop ran and closed nothing.
+            "calendar": session_calendar(dated, _first_entry(group), ran),
             **({"by_regime": net_by_label(dated, regime["labels"])} if regime is not None else {}),
             # An unrecorded net (n/r) is no trade's result; the reading's `unscored` counts it.
             "trade_nets": [round(r["net_pnl"], 2) for r in group if r.get("net_pnl") is not None],

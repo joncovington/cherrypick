@@ -14,17 +14,21 @@ export interface CalendarDay {
   count: number;
 }
 
+/** The Monday (an ISO date) of `date`'s week, and its weekday, Monday 0 to Friday 4. */
+export function weekOf(date: string): { monday: string; weekday: number } {
+  const dt = new Date(date + "T00:00:00Z");
+  const weekday = (dt.getUTCDay() + 6) % 7;
+  dt.setUTCDate(dt.getUTCDate() - weekday);
+  return { monday: dt.toISOString().slice(0, 10), weekday };
+}
+
 export function CalendarHeatmap({ days, countLabel = "trades" }: { days: CalendarDay[]; countLabel?: string }) {
   const recent = days.slice(-90);
   if (recent.length === 0) return <p className="muted">no sessions</p>;
   const maxAbs = Math.max(...recent.map((d) => Math.abs(d.net)), 1);
   const weeks = new Map<string, Array<CalendarDay & { weekday: number }>>();
   for (const d of recent) {
-    const dt = new Date(d.date + "T00:00:00Z");
-    const weekday = (dt.getUTCDay() + 6) % 7;
-    const monday = new Date(dt);
-    monday.setUTCDate(dt.getUTCDate() - weekday);
-    const key = monday.toISOString().slice(0, 10);
+    const { monday: key, weekday } = weekOf(d.date);
     let col = weeks.get(key);
     if (col === undefined) {
       col = [];

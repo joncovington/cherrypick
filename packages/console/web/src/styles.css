@@ -16110,3 +16110,26 @@ a.ga-over-row:focus-visible {
     min-height: 2.75rem;
   }
 }
+
+/* An arm's sessions as a calendar (components/performance/SessionCalendar.tsx). */
+.sc-wrap { overflow-x: auto; padding-bottom: 4px; }
+.sc-grid { display: grid; grid-template-columns: 44px repeat(var(--sc-weeks), minmax(76px, 150px)); gap: 6px; align-items: stretch; width: max-content; max-width: 100%; }
+.sc-hd { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; padding: 0 2px; }
+.sc-wd { font-size: 11px; color: var(--text-muted); font-family: var(--num-face); align-self: center; }
+.sc-c { border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; min-width: 0; background: var(--surface-sunken); border: 1px solid var(--border); }
+.sc-d { font-size: 11px; color: var(--text); }
+.sc-v { font-family: var(--num-face); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sc-quiet .sc-v, .sc-unknown .sc-v { color: var(--text-muted); }
+.sc-off { background: repeating-linear-gradient(135deg, var(--surface-sunken) 0 6px, var(--surface-raised) 6px 12px); }
+.sc-off .sc-v { color: var(--text-dim); font-size: 11px; font-family: inherit; }
+.sc-none { background: transparent; border-color: transparent; }
+.sc-half { color: var(--warn); margin-left: 4px; }
+.sc-t { font-family: var(--num-face); font-size: 12px; padding: 2px 8px; }
+.sc-t.pos { color: var(--pos); }
+.sc-t.neg { color: var(--neg); }
+.sc-note { margin: 0.4rem 0 0; font-size: 12px; }
+@media (max-width: 520px) {
+  .sc-grid { grid-template-columns: 32px repeat(var(--sc-weeks), minmax(62px, 1fr)); gap: 4px; }
+  .sc-v { font-size: 11px; }
+  .sc-c { padding: 4px 5px; }
+}

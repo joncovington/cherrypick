@@ -660,7 +660,12 @@ under the running net, on the same dates (`UnderwaterCard`, `core.analysis.under
 `core.metrics read`): the fall below the highest net so far per session, with the current, deepest
 and typical (median episode) falls and the mean calendar days from a high to a new one over the falls
 that recovered. An arm that never closed a session below its high gets a line saying so, not a chart
-of a flat zero. The analysis slide's first section on the page is "the run", so it does not repeat
+of a flat zero. Under it, "Which days made money?" lays the arm's sessions out as a calendar
+(`SessionCalendar`, `core.analysis.session_calendar` through `core.metrics read`): a row a weekday, a
+column a week from the arm's first entry, each cell the day's closed net and each week's net along the
+bottom. A session the loop ran that closed nothing reads $0, a holiday reads closed, an early close
+carries ½, and a day with no record of a run (an outage, or a module that keeps no loop record, MEIC)
+reads a dash. It is display only: the metrics still count the sessions with a close. The analysis slide's first section on the page is "the run", so it does not repeat
 the reading's "the record".
 An automation's own page (`pages/Automations/AutomationRecord.tsx`) takes the same two pieces from
 the automations module's performance read: `StandingLine` under its path back, and the drawdown

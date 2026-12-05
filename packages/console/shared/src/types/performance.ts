@@ -65,8 +65,20 @@ export interface ModulePerformanceGroup {
   /** The fall from the highest net so far, per session (`core.analysis.underwater`). Absent from an
    *  older core. */
   underwater?: Underwater;
+  /** Each weekday from the arm's first entry (`core.analysis.session_calendar`). Absent from an older core. */
+  calendar?: SessionDay[];
   /** Where the arm stands: trading, retired or history (`readers/armStatus.ts`). */
   standing?: ArmStanding;
+}
+
+/** A weekday of an arm's calendar. `net` where it closed something, 0 with `quiet` where the loop ran
+ *  and closed nothing; no `net` where nothing is known of it. Display only: metrics count closes. */
+export interface SessionDay {
+  date: string;
+  net?: number;
+  quiet?: boolean;
+  holiday?: boolean;
+  early_close?: boolean;
 }
 
 /** `core.analysis.underwater`: each session's depth below the running high (zero or below), the last

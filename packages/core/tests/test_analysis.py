@@ -339,3 +339,45 @@ def test_the_ladder_is_withheld_with_its_reason(records, why):
 
 def test_arm_reading_carries_the_ladder():
     assert analysis.arm_reading([_s(100.0, 20.0)])["execution"]["slippage"] == 20.0
+
+
+def test_session_calendar_marks_every_weekday_from_the_first_entry():
+    """Thanksgiving week 2026: a close, a quiet run, the holiday, the early close, an unknown day."""
+    from cherrypick.core.analysis import session_calendar
+
+    dated = [("2026-11-23", 10.0), ("2026-11-27", 5.0)]
+    cells = session_calendar(dated, "2026-11-23", ["2026-11-23", "2026-11-24", "2026-11-27"])
+    assert cells == [
+        {"date": "2026-11-23", "net": 10.0},
+        {"date": "2026-11-24", "net": 0.0, "quiet": True},
+        {"date": "2026-11-25"},
+        {"date": "2026-11-26", "holiday": True},
+        {"date": "2026-11-27", "net": 5.0, "early_close": True},
+    ]
+
+
+def test_session_calendar_without_a_record_of_runs_knows_only_the_closes():
+    from cherrypick.core.analysis import session_calendar
+
+    cells = session_calendar([("2026-11-30", 1.0), ("2026-12-02", 2.0)], "2026-11-30", None)
+    assert cells == [
+        {"date": "2026-11-30", "net": 1.0},
+        {"date": "2026-12-01"},
+        {"date": "2026-12-02", "net": 2.0},
+    ]
+    assert session_calendar([], None, None) == []
+
+
+def test_sessions_run_reads_the_schemas_own_loop_log(tmp_path):
+    db = tmp_path / "ladder.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE ladder_loop_iterations (id INTEGER PRIMARY KEY, session_date TEXT)")
+    conn.executemany(
+        "INSERT INTO ladder_loop_iterations (session_date) VALUES (?)",
+        [("2026-12-01",), ("2026-12-01",), ("2026-12-02",), (None,)],
+    )
+    conn.commit()
+    conn.close()
+    assert sorted(ledgers.sessions_run(str(db), "ladder_lot")) == ["2026-12-01", "2026-12-02"]
+    assert ledgers.sessions_run(str(db), "meic_ic") is None  # MEIC keeps no loop log
+    assert ledgers.sessions_run(str(db), "weeklyput_put") is None  # its table is not in this file

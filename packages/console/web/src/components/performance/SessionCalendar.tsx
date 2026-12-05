@@ -1,0 +1,116 @@
+import type { SessionDay } from "@console/shared";
+import { weekOf } from "../CalendarHeatmap";
+import { fmtCash } from "../../lib/format";
+
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+/** Half a year of weeks: older ones are in the cumulative chart. */
+const MAX_WEEKS = 26;
+
+/** `16 Nov` from an ISO date. */
+function dayMonth(iso: string): string {
+  return new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+/** The weeks of `days`, oldest first: each its Monday and its five weekdays (undefined where absent). */
+export function calendarWeeks(days: SessionDay[]): Array<{ monday: string; cells: Array<SessionDay | undefined>; net: number | null }> {
+  const weeks = new Map<string, Array<SessionDay | undefined>>();
+  for (const d of days) {
+    const { monday, weekday } = weekOf(d.date);
+    if (weekday > 4) continue;
+    let cells = weeks.get(monday);
+    if (cells === undefined) {
+      cells = [undefined, undefined, undefined, undefined, undefined];
+      weeks.set(monday, cells);
+    }
+    cells[weekday] = d;
+  }
+  return [...weeks.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([monday, cells]) => ({
+      monday,
+      cells,
+      net: cells.some((c) => c?.net !== undefined) ? Math.round(cells.reduce((s, c) => s + (c?.net ?? 0), 0) * 100) / 100 : null,
+    }));
+}
+
+function Cell({ d, maxAbs }: { d: SessionDay | undefined; maxAbs: number }) {
+  if (d === undefined) return <div className="sc-c sc-none" />;
+  const day = String(Number(d.date.slice(8, 10)));
+  if (d.holiday === true) {
+    return (
+      <div className="sc-c sc-off" title={`${d.date}: market closed`}>
+        <span className="sc-d">{day}</span>
+        <span className="sc-v">closed</span>
+      </div>
+    );
+  }
+  const { net } = d;
+  const [cls, text, title] =
+    net === undefined
+      ? [" sc-unknown", "—", "no record of this session"]
+      : d.quiet === true
+        ? [" sc-quiet", "$0", "ran, closed nothing"]
+        : ["", fmtCash(net), fmtCash(net)];
+  const style =
+    net === undefined || net === 0
+      ? undefined
+      : { background: `color-mix(in srgb, var(${net > 0 ? "--pos" : "--neg"}) ${String(18 + 62 * (Math.abs(net) / maxAbs))}%, transparent)` };
+  return (
+    <div className={`sc-c${cls}`} style={style} title={`${d.date}: ${title}`}>
+      <span className="sc-d">
+        {day}
+        {d.early_close === true && (
+          <span className="sc-half" title="closed early">
+            ½
+          </span>
+        )}
+      </span>
+      <span className="sc-v">{text}</span>
+    </div>
+  );
+}
+
+/**
+ * An arm's sessions as a calendar: a row a weekday, a column a week, the week's net along the bottom.
+ * A session that ran and closed nothing reads $0; a holiday reads closed; an early close carries ½.
+ * Display only: the metrics count the sessions with a close (`core.analysis.session_calendar`).
+ */
+export function SessionCalendar({ days: all, until = null }: { days: SessionDay[]; until?: string | null }) {
+  // An arm no longer trading ends at its last day: the loop log is the module's, not the arm's.
+  const days = until === null ? all : all.filter((d) => d.date <= until);
+  const weeks = calendarWeeks(days).slice(-MAX_WEEKS);
+  if (weeks.length === 0) return <p className="muted">no sessions yet</p>;
+  const shown = weeks.flatMap((w) => w.cells).filter((d): d is SessionDay => d !== undefined);
+  const maxAbs = Math.max(...shown.map((d) => Math.abs(d.net ?? 0)), 1);
+  const ran = shown.filter((d) => d.net !== undefined).length;
+  const closed = shown.filter((d) => d.net !== undefined && d.quiet !== true).length;
+  return (
+    <>
+      <div className="sc-wrap">
+        <div className="sc-grid" role="table" aria-label="Closed net by session: a row a weekday, a column a week" style={{ "--sc-weeks": weeks.length } as React.CSSProperties}>
+          <div className="sc-hd" />
+          {weeks.map((w) => (
+            <div key={w.monday} className="sc-hd">
+              {dayMonth(w.monday)}
+            </div>
+          ))}
+          {WEEKDAYS.map((name, i) => [
+            <div key={name} className="sc-wd">
+              {name}
+            </div>,
+            ...weeks.map((w) => <Cell key={`${w.monday}-${name}`} d={w.cells[i]} maxAbs={maxAbs} />),
+          ])}
+          <div className="sc-wd">week</div>
+          {weeks.map((w) => (
+            <div key={`t-${w.monday}`} className={`sc-t${w.net === null ? "" : w.net < 0 ? " neg" : w.net > 0 ? " pos" : ""}`}>
+              {w.net === null ? "—" : fmtCash(w.net)}
+            </div>
+          ))}
+        </div>
+      </div>
+      <p className="muted sc-note">
+        {ran} sessions, {closed} with a close. Green for a gain and red for a loss, deeper the larger; $0 ran and closed nothing; closed: no market; ½: closed early.
+      </p>
+    </>
+  );
+}

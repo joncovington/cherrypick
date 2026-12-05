@@ -1,6 +1,6 @@
 import { Card, SortTh, sortRows, useSort } from "../DataTable";
 import { fmtMoney, fmtPct } from "../../lib/format";
-import type { ExitReasonRow, TradingMode } from "@console/shared";
+import type { ExitReasonRow, ModulePerformanceGroup, TradingMode } from "@console/shared";
 import { useModulePerformance, type PerformanceModuleId } from "../../lib/api";
 import { matchesArm } from "../../lib/armTag";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../CardHelp";
@@ -12,6 +12,7 @@ import { ExcursionsCard } from "./ExcursionsCard";
 import { CumulativeCard } from "./CumulativeCard";
 import { TradeNetHistogram } from "./TradeNetHistogram";
 import { ArmListSection } from "./ArmListSection";
+import { SessionCalendar } from "./SessionCalendar";
 import { UnderwaterCard } from "./UnderwaterCard";
 import { MaeNetCard, RegimeCard, RollingCard, TailCard } from "./PerformanceViews";
 import { GuideLink } from "../GuideLink";
@@ -149,6 +150,12 @@ const HERE = { exits: "exit reasons", breaks: "measurement breaks" } as const;
 /** The record's question: one arm's when the slide is narrowed to it (an arm's page, the picker). */
 export function recordQuestion(arm: string | null): string {
   return arm === null ? "How has each arm done?" : `How has ${arm} done?`;
+}
+
+/** Where an arm no longer trading ends its calendar: its retired date, else its last close. */
+function calendarUntil(g: ModulePerformanceGroup): string | null {
+  if (g.standing === undefined || g.standing.kind === "trading") return null;
+  return g.standing.since ?? g.sessionNets.at(-1)?.[0] ?? null;
 }
 
 export function PerformanceSlide({
@@ -315,6 +322,14 @@ export function PerformanceSlide({
               )}
             </Card>
           </Section>
+
+          {only?.calendar !== undefined && only.calendar.length > 0 && (
+            <Section concept="hist" tag="calendar" question="Which days made money?">
+              <Card title="closed net by session" collapseKey={`performance-${module}-calendar`} updatedAt={dataUpdatedAt}>
+                <SessionCalendar days={only.calendar} until={calendarUntil(only)} />
+              </Card>
+            </Section>
+          )}
         </>
       )}
 
