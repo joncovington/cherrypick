@@ -73,6 +73,17 @@ def test_an_existing_automation_is_replaced_in_place(cfgfile):
     assert d["automations"]["long-put-1030"] == {"enabled": True}
 
 
+def test_a_save_that_only_creates_never_replaces_one_that_exists(cfgfile):
+    """Shown to fail: a `create_only` save that splices over the automation already named so."""
+    before = cfgfile.read_bytes()
+    req = {"name": "iron-fly-1000", "automation": SPEC, "create_only": True}
+    out = automationedit.save({}, req, module())
+    assert out["ok"] is False and out["code"] == "conflict" and "exists already" in out["error"]
+    assert cfgfile.read_bytes() == before
+    fresh = automationedit.save({}, {"name": "my-fly", "automation": SPEC, "create_only": True}, module())
+    assert fresh["ok"] is True and fresh["added"] is True
+
+
 def test_a_problem_the_module_names_writes_nothing(cfgfile):
     before = cfgfile.read_bytes()
     out = automationedit.save(

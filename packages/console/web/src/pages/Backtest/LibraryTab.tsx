@@ -1,17 +1,24 @@
-import { Fragment, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { BuilderSchema, LibraryBoard, LibraryResult, LibraryRow } from "@console/shared";
-import { Card, fmtMoney } from "../../components/DataTable";
+import { Card } from "../../components/DataTable";
+import { toneOf } from "../../lib/attribution";
+import { fmtCash } from "../../lib/format";
 import { getJson, libraryDeclare, librarySave, useBuilderSchema } from "../../lib/api";
 import { entrySegs, obj } from "../Builder/specWords";
 import {
   NO_FILTERS,
+  RANDOM_ANSWERS,
   SIGNAL_KINDS,
-  daysOf,
   filtersSet,
-  placeOf,
+  firstSentence,
+  places,
   randomOf,
+  saveName,
+  settingLabel,
+  shapeWords,
   shownIdeas,
+  sourcesLabel,
   structureOf,
   tabCounts,
   type LibraryFilters,
@@ -62,20 +69,6 @@ function useLibrary() {
   });
 }
 
-const settingLabel = (row: LibraryRow) => (row.id === "base" ? "as published" : row.words);
-
-function daysWords(a: Record<string, unknown> | null): string {
-  const d = daysOf(a);
-  if (d === null) return "";
-  if (d[1] === Infinity) return `${d[0]}+ days`;
-  return d[0] === d[1] ? `${d[0]} days` : `${d[0]}–${d[1]} days`;
-}
-
-function shapeWords(a: Record<string, unknown> | null): string {
-  const days = daysWords(a);
-  return days === "" ? structureOf(a) : `${structureOf(a)} · ${days}`;
-}
-
 function entryWords(schema: BuilderSchema | null, a: Record<string, unknown> | null): string {
   if (a === null) return "—";
   const words = schema?.words;
@@ -94,7 +87,7 @@ function RandomCell({ result, row }: { result: LibraryResult; row: LibraryRow })
   return <span className={tone}>{RANDOM_WORDS[r]}</span>;
 }
 
-function RankCell({ board, result, row }: { board: LibraryBoard; result: LibraryResult; row: LibraryRow }) {
+function RankCell({ place, result, row }: { place: Map<string, string>; result: LibraryResult; row: LibraryRow }) {
   if (row.rank.read !== "ranked") {
     return (
       <>
@@ -105,21 +98,10 @@ function RankCell({ board, result, row }: { board: LibraryBoard; result: Library
   }
   return (
     <>
-      {placeOf(board.ranking, result.name, row.id) ?? "ranked"}
+      {place.get(`${result.name} ${row.id}`) ?? "ranked"}
       {row.rank.dsr !== null ? <div className="muted lib-sm">beats luck: {row.rank.dsr.toFixed(2)}</div> : null}
     </>
   );
-}
-
-function netCell(net: number) {
-  return <span className={net >= 0 ? "pnl-pos" : "pnl-neg"}>{(net >= 0 ? "+" : "−") + fmtMoney(Math.abs(net))}</span>;
-}
-
-/** A save name the module accepts: the candidate's name, and the setting's id for a setting. */
-export function saveName(result: LibraryResult, row: LibraryRow): string {
-  const base = `${result.candidate.name}`.replace(/[^A-Za-z0-9_.:-]/g, "-").replace(/^[^A-Za-z0-9]+/, "") || "library";
-  const name = row.id === "base" ? base : `${base}-${row.id.replace(/=/g, "-")}`;
-  return name.slice(0, 48);
 }
 
 function Actions({ result, row }: { result: LibraryResult; row: LibraryRow }) {
@@ -226,42 +208,60 @@ function Sources({ result }: { result: LibraryResult }) {
   );
 }
 
-function sourcesLabel(result: LibraryResult): string {
-  const n = (result.candidate.sources ?? []).length;
-  return n === 0 ? "no sources" : n === 1 ? "1 source" : `${n} sources`;
-}
-
 interface IdeaProps {
-  board: LibraryBoard;
+  place: Map<string, string>;
   idea: ShownIdea;
   schema: BuilderSchema | null;
 }
 
-function useIdeaState() {
+/** An idea's open, all-settings and sources state, and the settings it shows (`first` of them until all). */
+function useIdea(idea: ShownIdea, first: number) {
   const [open, setOpen] = useState(true);
   const [all, setAll] = useState(false);
   const [sources, setSources] = useState(false);
-  return { open, setOpen, all, setAll, sources, setSources };
+  const rows = all ? idea.rows : idea.rows.slice(0, first);
+  return { open, setOpen, setAll, sources, setSources, rows, hidden: idea.rows.length - rows.length };
+}
+type IdeaState = ReturnType<typeof useIdea>;
+
+function IdeaToggle({ result, s }: { result: LibraryResult; s: IdeaState }) {
+  return (
+    <button type="button" className="lib-exp" aria-expanded={s.open} onClick={() => s.setOpen(!s.open)}>
+      <span className="lib-car">{s.open ? "▾" : "▸"}</span>
+      <b>{result.candidate.title}</b>
+    </button>
+  );
 }
 
-function IdeaRows({ board, idea, schema }: IdeaProps) {
-  const s = useIdeaState();
+function IdeaLine({ result, s }: { result: LibraryResult; s: IdeaState }) {
+  return (
+    <>
+      {result.candidate.mechanism ? `${firstSentence(result.candidate.mechanism)} ` : ""}
+      <button type="button" className="lib-link" aria-expanded={s.sources} onClick={() => s.setSources(!s.sources)}>
+        {sourcesLabel(result)}
+      </button>
+    </>
+  );
+}
+
+function MoreButton({ s }: { s: IdeaState }) {
+  return (
+    <button type="button" className="lib-link" onClick={() => s.setAll(true)}>
+      + {s.hidden} more {s.hidden === 1 ? "setting" : "settings"}
+    </button>
+  );
+}
+
+function IdeaRows({ place, idea, schema }: IdeaProps) {
+  const s = useIdea(idea, FIRST_SETTINGS);
   const { result } = idea;
-  const rows = s.all ? idea.rows : idea.rows.slice(0, FIRST_SETTINGS);
-  const hidden = idea.rows.length - rows.length;
   return (
     <>
       <tr className="lib-idea">
         <td className="lib-title">
-          <button type="button" className="lib-exp" aria-expanded={s.open} onClick={() => s.setOpen(!s.open)}>
-            <span className="lib-car">{s.open ? "▾" : "▸"}</span>
-            <b>{result.candidate.title}</b>
-          </button>
+          <IdeaToggle result={result} s={s} />
           <div className="muted lib-sm lib-under">
-            {result.candidate.mechanism ? `${firstSentence(result.candidate.mechanism)} ` : ""}
-            <button type="button" className="lib-link" aria-expanded={s.sources} onClick={() => s.setSources(!s.sources)}>
-              {sourcesLabel(result)}
-            </button>
+            <IdeaLine result={result} s={s} />
           </div>
         </td>
         <td>scout</td>
@@ -270,7 +270,7 @@ function IdeaRows({ board, idea, schema }: IdeaProps) {
         <td />
       </tr>
       {s.open
-        ? rows.map((row) => (
+        ? s.rows.map((row) => (
             <tr key={row.id} className={row.id === "base" ? "lib-pt lib-base" : "lib-pt"}>
               <td className="lib-setting">
                 <b>{settingLabel(row)}</b>
@@ -280,12 +280,14 @@ function IdeaRows({ board, idea, schema }: IdeaProps) {
               <td className="lib-shape">{shapeWords(row.automation)}</td>
               <td className="lib-entry">{entryWords(schema, row.automation)}</td>
               <td className="num">{row.trades}</td>
-              <td className="num">{netCell(row.net)}</td>
+              <td className="num">
+                <span className={toneOf(row.net)}>{fmtCash(row.net)}</span>
+              </td>
               <td className="lib-random">
                 <RandomCell result={result} row={row} />
               </td>
               <td className="num lib-rank">
-                <RankCell board={board} result={result} row={row} />
+                <RankCell place={place} result={result} row={row} />
               </td>
               <td />
               <td className="lib-act-cell">
@@ -294,12 +296,10 @@ function IdeaRows({ board, idea, schema }: IdeaProps) {
             </tr>
           ))
         : null}
-      {s.open && hidden > 0 ? (
+      {s.open && s.hidden > 0 ? (
         <tr className="lib-pt">
           <td colSpan={11}>
-            <button type="button" className="lib-link" onClick={() => s.setAll(true)}>
-              + {hidden} more {hidden === 1 ? "setting" : "settings"}
-            </button>
+            <MoreButton s={s} />
           </td>
         </tr>
       ) : null}
@@ -314,25 +314,17 @@ function IdeaRows({ board, idea, schema }: IdeaProps) {
   );
 }
 
-function IdeaCard({ board, idea, schema }: IdeaProps) {
-  const s = useIdeaState();
+/** A phone's card shows one setting fewer before "more": each setting is a block of its own there. */
+function IdeaCard({ place, idea, schema }: IdeaProps) {
+  const s = useIdea(idea, FIRST_SETTINGS - 1);
   const { result } = idea;
-  const rows = s.all ? idea.rows : idea.rows.slice(0, FIRST_SETTINGS - 1);
-  const hidden = idea.rows.length - rows.length;
   const first = idea.rows[0]?.automation ?? null;
   return (
     <div className="lib-card">
       <div className="lib-card-head">
-        <button type="button" className="lib-exp" aria-expanded={s.open} onClick={() => s.setOpen(!s.open)}>
-          <span className="lib-car">{s.open ? "▾" : "▸"}</span>
-          <b>{result.candidate.title}</b>
-        </button>
+        <IdeaToggle result={result} s={s} />
         <div className="muted lib-sm">
-          {result.candidate.mechanism ? `${firstSentence(result.candidate.mechanism)} ` : ""}
-          <button type="button" className="lib-link" aria-expanded={s.sources} onClick={() => s.setSources(!s.sources)}>
-            {sourcesLabel(result)}
-          </button>{" "}
-          · from scout
+          <IdeaLine result={result} s={s} /> · from scout
         </div>
         <div>{stateChip(result)}</div>
         <div className="muted lib-sm">
@@ -345,41 +337,36 @@ function IdeaCard({ board, idea, schema }: IdeaProps) {
         </div>
       ) : null}
       {s.open
-        ? rows.map((row) => (
+        ? s.rows.map((row) => (
             <div key={row.id} className="lib-card-pt">
               <b>{settingLabel(row)}</b>
               <div className="lib-kv">
                 <span>trades</span>
                 <div>{row.trades}</div>
                 <span>net after fees</span>
-                <div className="num">{netCell(row.net)}</div>
+                <div className="num">
+                  <span className={toneOf(row.net)}>{fmtCash(row.net)}</span>
+                </div>
                 <span>random entry</span>
                 <div>
                   <RandomCell result={result} row={row} />
                 </div>
                 <span>rank</span>
                 <div>
-                  <RankCell board={board} result={result} row={row} />
+                  <RankCell place={place} result={result} row={row} />
                 </div>
               </div>
               <Actions result={result} row={row} />
             </div>
           ))
         : null}
-      {s.open && hidden > 0 ? (
+      {s.open && s.hidden > 0 ? (
         <div className="lib-card-pt">
-          <button type="button" className="lib-link" onClick={() => s.setAll(true)}>
-            + {hidden} more {hidden === 1 ? "setting" : "settings"}
-          </button>
+          <MoreButton s={s} />
         </div>
       ) : null}
     </div>
   );
-}
-
-function firstSentence(text: string): string {
-  const m = /^(.+?[.!?])(\s|$)/.exec(text);
-  return m ? m[1]! : text;
 }
 
 function Filters({
@@ -485,7 +472,7 @@ function Filters({
         AGAINST RANDOM ENTRY
         <select value={f.random ?? ""} onChange={(e) => set({ ...f, random: pick(e.target.value) })}>
           <option value="">any answer</option>
-          {(["yes", "no", "too few", "not run", "fixed time"] as const).map((r) => (
+          {RANDOM_ANSWERS.map((r) => (
             <option key={r} value={r}>
               {RANDOM_WORDS[r]}
             </option>
@@ -506,30 +493,31 @@ function Filters({
   );
 }
 
-export function LibraryBody({ board, schema }: { board: LibraryBoard; schema: BuilderSchema | null }) {
+function LibraryBody({ board, schema }: { board: LibraryBoard; schema: BuilderSchema | null }) {
   const [tab, setTab] = useState<LibraryTab>("worth");
   const [f, setF] = useState<LibraryFilters>(NO_FILTERS);
   const [sort, setSort] = useState<LibrarySort>("rank");
   const [panel, setPanel] = useState(false);
-  const counts = tabCounts(board.results);
-  const ideas = shownIdeas(board.results, tab, f, sort);
+  const counts = useMemo(() => tabCounts(board.results), [board]);
+  const ideas = useMemo(() => shownIdeas(board.results, tab, f, sort), [board, tab, f, sort]);
+  const place = useMemo(() => places(board.ranking), [board]);
   const n = board.results.length;
   const set = filtersSet(f);
   return (
-    <>
+    <div className="lib-body">
       <p className="lib-lead">
         {n} {n === 1 ? "candidate" : "candidates"} under test, <b>{board.library_trials} tries</b> counted across the library:{" "}
         {counts.worth} worth a look, {counts.declared} declared, {counts.out} screened out.
         {board.withheld > 0 ? <span className="muted"> {board.withheld} more withheld while licensed results are.</span> : null}
       </p>
-      <div className="lib-tabs" role="tablist">
+      <div className="study-tabs" role="tablist">
         {TABS.map((t) => (
           <button
             key={t.id}
             type="button"
             role="tab"
             aria-selected={tab === t.id}
-            className={tab === t.id ? "on" : ""}
+            className={tab === t.id ? "study-tab is-on" : "study-tab"}
             onClick={() => setTab(t.id)}
           >
             {t.label} {counts[t.id]}
@@ -577,16 +565,14 @@ export function LibraryBody({ board, schema }: { board: LibraryBoard; schema: Bu
               </thead>
               <tbody>
                 {ideas.map((idea) => (
-                  <Fragment key={idea.result.name}>
-                    <IdeaRows board={board} idea={idea} schema={schema} />
-                  </Fragment>
+                  <IdeaRows key={idea.result.name} place={place} idea={idea} schema={schema} />
                 ))}
               </tbody>
             </table>
           </div>
           <div className="lib-narrow">
             {ideas.map((idea) => (
-              <IdeaCard key={idea.result.name} board={board} idea={idea} schema={schema} />
+              <IdeaCard key={idea.result.name} place={place} idea={idea} schema={schema} />
             ))}
           </div>
         </>
@@ -597,7 +583,7 @@ export function LibraryBody({ board, schema }: { board: LibraryBoard; schema: Bu
         it switched off, through the orchestrator’s editor; Declare drafts a register row for a setting that passed, with its sources and
         mechanism.
       </p>
-    </>
+    </div>
   );
 }
 

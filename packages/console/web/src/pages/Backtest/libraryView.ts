@@ -1,4 +1,6 @@
 import type { LibraryResult, LibraryRow } from "@console/shared";
+import { ordinal } from "../../lib/format";
+import { list, obj } from "../Builder/specWords";
 
 /**
  * The library tab's reading of `backtest library results` (#1733), pure: each setting's facts read
@@ -9,8 +11,6 @@ import type { LibraryResult, LibraryRow } from "@console/shared";
  */
 
 type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {});
-const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 /** A leg's side and direction in either spelling the module reads (`arms.py`). */
 function leg(l: Obj): { right: "put" | "call" | null; sold: boolean; far: boolean } {
@@ -62,7 +62,7 @@ export function signalKindOf(automation: Obj | null): SignalKind | null {
 
 /** How many `only_when` filters the entry waits on. */
 export function filterCountOf(automation: Obj | null): number {
-  const signal = obj(obj(obj(obj(automation ?? {})["entry"])["trigger"])["signal"]);
+  const signal = obj(obj(obj(obj(automation)["entry"])["trigger"])["signal"]);
   return list(signal["only_when"]).length;
 }
 
@@ -80,13 +80,13 @@ const STOPS_AND_TARGETS = [
 ];
 
 export function hasStopOrTarget(automation: Obj | null): boolean {
-  const exit = obj(obj(automation ?? {})["exit"]);
+  const exit = obj(obj(automation)["exit"]);
   return STOPS_AND_TARGETS.some((k) => k in exit);
 }
 
 /** The days to expiry the expiry rule reaches: [fewest, most], null where it does not say. */
 export function daysOf(automation: Obj | null): [number, number] | null {
-  const rule = obj(obj(automation ?? {})["expiry"]);
+  const rule = obj(obj(automation)["expiry"]);
   const days = rule["days"];
   if (typeof days === "number") return rule["kind"] === "at_least" ? [days, Infinity] : [days, days];
   const lo = rule["min"];
@@ -94,7 +94,8 @@ export function daysOf(automation: Obj | null): [number, number] | null {
   return typeof lo === "number" && typeof hi === "number" ? [lo, hi] : null;
 }
 
-export type RandomAnswer = "yes" | "no" | "too few" | "not run" | "fixed time";
+export const RANDOM_ANSWERS = ["yes", "no", "too few", "not run", "fixed time"] as const;
+export type RandomAnswer = (typeof RANDOM_ANSWERS)[number];
 
 /** A setting's random-entry answer: the placebo's, "not run" for a signal entry's setting it did not
  *  replay, and "fixed time" where the entry waits on no signal (a fixed time is its own placebo). */
@@ -147,31 +148,33 @@ export const NO_FILTERS: LibraryFilters = {
 
 export type LibrarySort = "rank" | "net" | "trades" | "newest";
 
-/** Whether one setting meets every filter set. A setting whose automation could not be read meets only
- *  the filters that read no automation (symbol, trades, the random-entry answer). */
-export function rowMatches(r: LibraryResult, row: LibraryRow, f: LibraryFilters): boolean {
-  const a = row.automation;
-  if (f.symbol !== null && r.symbol !== f.symbol) return false;
-  if (f.tradesMin !== null && row.trades < f.tradesMin) return false;
-  if (f.random !== null && randomOf(r, row) !== f.random) return false;
-  const needsAutomation =
-    f.daysMin !== null || f.daysMax !== null || f.structure !== null || f.signal !== null || f.exits !== null || f.filters !== null;
-  if (!needsAutomation) return true;
-  if (a === null) return false;
-  if (f.daysMin !== null || f.daysMax !== null) {
-    const d = daysOf(a);
-    if (d === null) return false;
-    if (f.daysMin !== null && d[1] < f.daysMin) return false;
-    if (f.daysMax !== null && d[0] > f.daysMax) return false;
-  }
+/** Whether one setting's automation meets the filters that read one. */
+function automationMatches(a: Obj, f: LibraryFilters): boolean {
+  const d = daysOf(a);
+  const n = filterCountOf(a);
+  if ((f.daysMin !== null || f.daysMax !== null) && d === null) return false;
+  if (f.daysMin !== null && d !== null && d[1] < f.daysMin) return false;
+  if (f.daysMax !== null && d !== null && d[0] > f.daysMax) return false;
   if (f.structure !== null && structureOf(a) !== f.structure) return false;
   if (f.signal !== null && signalKindOf(a) !== f.signal) return false;
   if (f.exits !== null && hasStopOrTarget(a) !== (f.exits === "stop or target")) return false;
-  if (f.filters !== null) {
-    const n = filterCountOf(a);
-    if (f.filters === "none" ? n !== 0 : f.filters === "1" ? n !== 1 : n < 2) return false;
-  }
+  if (f.filters === "none" && n !== 0) return false;
+  if (f.filters === "1" && n !== 1) return false;
+  if (f.filters === "2 or more" && n < 2) return false;
   return true;
+}
+
+/** The filters that read a setting's automation. */
+const AUTOMATION_FILTERS = ["daysMin", "daysMax", "structure", "signal", "exits", "filters"] as const;
+
+/** Whether one setting meets every filter set. A setting whose automation could not be read meets only
+ *  the filters that read no automation (symbol, trades, the random-entry answer). */
+export function rowMatches(r: LibraryResult, row: LibraryRow, f: LibraryFilters): boolean {
+  if (f.symbol !== null && r.symbol !== f.symbol) return false;
+  if (f.tradesMin !== null && row.trades < f.tradesMin) return false;
+  if (f.random !== null && randomOf(r, row) !== f.random) return false;
+  if (row.automation === null) return AUTOMATION_FILTERS.every((k) => f[k] === null);
+  return automationMatches(row.automation, f);
 }
 
 export function filtersSet(f: LibraryFilters): number {
@@ -210,11 +213,40 @@ export function shownIdeas(results: LibraryResult[], tab: LibraryTab, f: Library
   });
 }
 
-/** "2nd of 61 ranked": a ranked point's place among every ranked point in the library. */
-export function placeOf(ranking: { result: string; point: string }[], result: string, point: string): string | null {
-  const i = ranking.findIndex((p) => p.result === result && p.point === point);
-  if (i < 0) return null;
-  const n = i + 1;
-  const suffix = n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
-  return `${n}${suffix} of ${ranking.length} ranked`;
+/** Each ranked point's place, "2nd of 61 ranked", by result and point. */
+export function places(ranking: { result: string; point: string }[]): Map<string, string> {
+  return new Map(ranking.map((p, i) => [`${p.result} ${p.point}`, `${ordinal(i + 1)} of ${ranking.length} ranked`]));
+}
+
+// ---------------------------------------------------------------------------------- words
+export const settingLabel = (row: LibraryRow): string => (row.id === "base" ? "as published" : row.words);
+
+/** "7 days", "21–35 days", "30+ days"; empty where the expiry rule does not say. */
+export function daysWords(a: Obj | null): string {
+  const d = daysOf(a);
+  if (d === null) return "";
+  if (d[1] === Infinity) return `${d[0]}+ days`;
+  return d[0] === d[1] ? `${d[0]} days` : `${d[0]}–${d[1]} days`;
+}
+
+/** "put spread · 7 days". */
+export function shapeWords(a: Obj | null): string {
+  const days = daysWords(a);
+  return days === "" ? structureOf(a) : `${structureOf(a)} · ${days}`;
+}
+
+export function firstSentence(text: string): string {
+  const m = /^(.+?[.!?])(\s|$)/.exec(text);
+  return m ? m[1]! : text;
+}
+
+export function sourcesLabel(r: LibraryResult): string {
+  const n = (r.candidate.sources ?? []).length;
+  return n === 0 ? "no sources" : n === 1 ? "1 source" : `${n} sources`;
+}
+
+/** A save name the module accepts: the candidate's name, and the setting's id for a setting. */
+export function saveName(r: LibraryResult, row: LibraryRow): string {
+  const base = r.candidate.name.replace(/[^A-Za-z0-9_.:-]/g, "-").replace(/^[^A-Za-z0-9]+/, "") || "library";
+  return (row.id === "base" ? base : `${base}-${row.id.replace(/=/g, "-")}`).slice(0, 48);
 }

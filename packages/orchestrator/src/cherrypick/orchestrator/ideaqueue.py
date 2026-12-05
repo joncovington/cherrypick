@@ -41,6 +41,10 @@ LIVE = ("queued", "running")
 TIMEOUT_S = 60
 
 
+#: What a request answers when the backtest package could not be asked.
+UNAVAILABLE = "the backtest package could not be asked (is it installed?)"
+
+
 def _err(message: str, code: str = "bad_request", **extra: Any) -> dict[str, Any]:
     return {"ok": False, "error": message, "code": code, **extra}
 
@@ -96,7 +100,7 @@ def queue(
         return _err("automation_ideas needs the 'name' of a saved automation")
     plan = backtest(["ideas", "plan", "--name", name])
     if plan is None:
-        return _err("the backtest package could not be asked (is it installed?)", "unavailable")
+        return _err(UNAVAILABLE, "unavailable")
     if not plan.get("ok"):
         return _err(str(plan.get("error") or "no run to search"), "invalid")
     live = [r for r in rows(study=STUDY) if _step(r, name) and r.get("status") in LIVE]
@@ -187,7 +191,7 @@ def read_result(tool: Results, req: dict[str, Any], backtest: Backtest) -> dict[
         return one
     out = backtest(["read", tool.read, "--name", one[0], "--id", one[1]])
     if out is None:
-        return _err("the backtest package could not be asked (is it installed?)", "unavailable")
+        return _err(UNAVAILABLE, "unavailable")
     return out if out.get("ok") else _err(str(out.get("error") or f"no such {tool.one}"), "not_found")
 
 
@@ -201,7 +205,7 @@ def item_verb(tool: Results, verb: str, req: dict[str, Any], backtest: Backtest)
         return _err(f"needs one {tool.key} of that {tool.one} as '{tool.key}'")
     out = backtest([tool.group, verb, "--name", one[0], "--id", one[1], f"--{tool.key}", item])
     if out is None:
-        return _err("the backtest package could not be asked (is it installed?)", "unavailable")
+        return _err(UNAVAILABLE, "unavailable")
     return out if out.get("ok") else _err(str(out.get("error") or "refused"), "invalid")
 
 

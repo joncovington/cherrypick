@@ -85,7 +85,7 @@ export type BridgeRequest =
       settings: Record<string, string | number | boolean>;
       filters: Array<{ filter: string; settings: Record<string, string | number | boolean> }>;
     }
-  | { op: "automation_save"; name: string; automation: Record<string, unknown> }
+  | { op: "automation_save"; name: string; automation: Record<string, unknown>; create_only?: boolean }
   | { op: "automation_groups" }
   | {
       op: "automation_groups_check";

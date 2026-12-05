@@ -3,42 +3,48 @@ import { LIBRARY_POINT, LIBRARY_RESULT, type LibraryBoard, type LibraryResult, t
 import { callConfigCli, statusForCode, type BridgeResult } from "../services/configBridge.js";
 import { backtestResultsOn, getFeatures } from "../services/featuresBridge.js";
 import { invalidateAutomationsBuilder } from "../services/automationsBuilderBridge.js";
-import { ARM_NAME } from "./configOps.js";
+import { ARM_NAME, WITHHELD, sendBridgeFailure } from "./configOps.js";
 
 /**
  * `GET /api/backtest/library`, `POST /api/backtest/library/declare` and
  * `POST /api/backtest/library/save`: the Backtest page's library tab (#1733).
  *
  * The read is the backtest package's own (`backtest library results`), asked through the
- * orchestrator's config CLI as every other request-path question is. **A licensed result is shown,
+ * orchestrator's config CLI as every other request-path question is, and kept ~30 s (`TTL_MS`), one
+ * read shared by every page and action in that time; a Declare drops it. **A licensed result is shown,
  * declared from or saved from only while licensed results may be shown** (`backtestResultsOn`), fail
- * closed: withheld, the result, its rows and its place in the ranking never leave the server, and
- * only their count does.
+ * closed: withheld, the result, its rows and its place in the ranking never leave the server, and only
+ * their count does.
  *
  * Declare drafts one passing point's register row into its result; the backtest package decides
  * whether the point may be declared and its refusal is passed on as worded. Save as automation takes
- * the point's automation from the library's own read, never from the request, has the module check
- * it, refuses a name already taken, and saves it off through the orchestrator's editor
- * (`automation_save`), the Builder's own write. Neither turns anything on.
+ * the point's automation from the library's own read, never from the request, and saves it off through
+ * the orchestrator's editor (`automation_save` with `create_only`, the Builder's own write): the
+ * module checks it, and a name already taken is refused in the same step as the write. Neither turns
+ * anything on.
  */
 
-function fail(reply: FastifyReply, result: BridgeResult): FastifyReply {
-  if (result.ok) return reply;
-  return reply.code(statusForCode(result.code)).send({ error: result.error, code: result.code });
+export const TTL_MS = 30_000;
+let cached: { at: number; value: Promise<BridgeResult> } | null = null;
+
+/** Drop the kept read: after a Declare, and in tests. */
+export function resetLibraryCache(): void {
+  cached = null;
 }
 
-/** The library as this reader may see it, or the reply already sent. */
-async function board(reply: FastifyReply): Promise<LibraryBoard | null> {
-  const [result, features] = await Promise.all([callConfigCli({ op: "library_results" }), getFeatures()]);
-  if (!result.ok) {
-    fail(reply, result);
-    return null;
-  }
-  const all = (result["results"] ?? []) as LibraryResult[];
-  const shown = backtestResultsOn(features) ? all : all.filter((r) => r.licensed === false);
-  const names = new Set(shown.map((r) => r.name));
-  const ranking = ((result["ranking"] ?? []) as LibraryBoard["ranking"]).filter((p) => names.has(p.result));
-  return { results: shown, library_trials: Number(result["library_trials"] ?? 0), ranking, withheld: all.length - shown.length };
+function readLibrary(now = Date.now()): Promise<BridgeResult> {
+  if (cached === null || now - cached.at >= TTL_MS) cached = { at: now, value: callConfigCli({ op: "library_results" }) };
+  return cached.value;
+}
+
+/** Whether a result may leave the server: plainly unlicensed, or licensed results may be shown. */
+const visible = (r: LibraryResult, resultsOn: boolean) => r.licensed === false || resultsOn;
+
+/** The library as asked, and whether licensed results may be shown; or the reply already sent. */
+async function library(reply: FastifyReply): Promise<{ all: LibraryResult[]; raw: BridgeResult; resultsOn: boolean } | null> {
+  const [raw, features] = await Promise.all([readLibrary(), getFeatures()]);
+  if (sendBridgeFailure(reply, raw) === null) return null;
+  return { all: ((raw as Record<string, unknown>)["results"] ?? []) as LibraryResult[], raw, resultsOn: backtestResultsOn(features) };
 }
 
 /** One point of a result this reader may see, by a request's `id` and `point`; or the reply already sent. */
@@ -49,35 +55,40 @@ async function point(reply: FastifyReply, body: Record<string, unknown>): Promis
     void reply.code(400).send({ error: "id is a library result and point one point in it" });
     return null;
   }
-  const all = await callConfigCli({ op: "library_results" });
-  if (!all.ok) {
-    fail(reply, all);
-    return null;
-  }
-  const found = ((all["results"] ?? []) as LibraryResult[]).find((r) => r.name === id);
+  const lib = await library(reply);
+  if (lib === null) return null;
+  const found = lib.all.find((r) => r.name === id);
   const row = found?.rows.find((r) => r.id === pid);
   if (found === undefined || row === undefined) {
     void reply.code(404).send({ error: "no such point in the library", code: "not_found" });
     return null;
   }
-  if (found.licensed !== false && !backtestResultsOn(await getFeatures())) {
-    void reply.code(403).send({ error: "a licensed result, not shown while licensed results are withheld", code: "withheld" });
+  if (!visible(found, lib.resultsOn)) {
+    void reply.code(403).send(WITHHELD);
     return null;
   }
   return { id, row };
 }
 
 export function registerLibraryRoutes(app: FastifyInstance): void {
-  app.get("/api/backtest/library", async (_req, reply): Promise<LibraryBoard | FastifyReply> => (await board(reply)) ?? reply);
+  app.get("/api/backtest/library", async (_req, reply): Promise<LibraryBoard | FastifyReply> => {
+    const lib = await library(reply);
+    if (lib === null) return reply;
+    const shown = lib.all.filter((r) => visible(r, lib.resultsOn));
+    const names = new Set(shown.map((r) => r.name));
+    const raw = lib.raw as Record<string, unknown>;
+    const ranking = ((raw["ranking"] ?? []) as LibraryBoard["ranking"]).filter((p) => names.has(p.result));
+    return { results: shown, library_trials: Number(raw["library_trials"] ?? 0), ranking, withheld: lib.all.length - shown.length };
+  });
 
   app.post("/api/backtest/library/declare", async (req, reply) => {
     const at = await point(reply, (req.body ?? {}) as Record<string, unknown>);
     if (at === null) return reply;
-    const result = await callConfigCli({ op: "library_declare", id: at.id, point: at.row.id });
-    if (!result.ok) return fail(reply, result);
+    const result = sendBridgeFailure(reply, await callConfigCli({ op: "library_declare", id: at.id, point: at.row.id }));
+    if (result === null) return reply;
+    resetLibraryCache();
     app.log.info(`library point declared: ${at.id} ${at.row.id}`);
-    const { ok: _ok, ...out } = result;
-    return { ok: true, ...out };
+    return { ...result, ok: true };
   });
 
   app.post("/api/backtest/library/save", async (req, reply) => {
@@ -90,19 +101,15 @@ export function registerLibraryRoutes(app: FastifyInstance): void {
     if (at === null) return reply;
     const automation = at.row.automation;
     if (automation === null) return reply.code(409).send({ error: "this point's automation could not be read", code: "conflict" });
-    const check = await callConfigCli({ op: "automation_draft", name, automation });
-    if (!check.ok) return fail(reply, check);
-    const problems = check["problems"];
-    if (Array.isArray(problems) && problems.length > 0) {
-      return reply.code(400).send({ error: "the module's check refuses it", code: "invalid", problems });
+    const result = await callConfigCli({ op: "automation_save", name, automation, create_only: true });
+    if (!result.ok) {
+      const problems = (result as unknown as Record<string, unknown>)["problems"];
+      return reply
+        .code(statusForCode(result.code))
+        .send({ error: result.error, code: result.code, ...(Array.isArray(problems) ? { problems } : {}) });
     }
-    if (check["new"] !== true) {
-      return reply.code(409).send({ error: `an automation named ${name} exists already: choose another name`, code: "conflict" });
-    }
-    const result = await callConfigCli({ op: "automation_save", name, automation });
-    if (!result.ok) return fail(reply, result);
     invalidateAutomationsBuilder();
     app.log.info(`automation saved from the library: ${name} (${at.id} ${at.row.id}, off)`);
-    return { ok: true, name, added: true, enabled: false, backup: result["backup"] ?? null };
+    return { ok: true, name, added: result["added"] === true, enabled: false, backup: result["backup"] ?? null };
   });
 }

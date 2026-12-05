@@ -54,7 +54,7 @@ const TARGETS = ["orchestrator", "meic", "flies", "gex", "earnings", "streamer",
  * error are three different things for the page to say, and collapsing them to "save failed" would
  * make the one that matters most — the guarded one — look like a bug.
  */
-function sendBridgeFailure(reply: FastifyReply, result: BridgeResult): BridgeOk | null {
+export function sendBridgeFailure(reply: FastifyReply, result: BridgeResult): BridgeOk | null {
   if (result.ok) return result;
   void reply.code(statusForCode(result.code)).send({
     error: result.error,
@@ -65,6 +65,9 @@ function sendBridgeFailure(reply: FastifyReply, result: BridgeResult): BridgeOk 
   });
   return null;
 }
+
+/** The answer to a licensed result asked for while licensed results are withheld: the Builder's and the library's. */
+export const WITHHELD = { error: "a licensed result, not shown while licensed results are withheld", code: "withheld" } as const;
 
 /** A window key as the automations module writes one (`enrollment.windows`): `<source>:<start>:<end>`. */
 /** An underlying's root as the full set spells one (backtest `fullset.SYMBOL`). */
@@ -702,7 +705,7 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     const result = sendBridgeFailure(reply, await callConfigCli({ op, name, id }));
     if (result === null) return null;
     if (result["licensed"] !== false && !backtestResultsOn(await getFeatures())) {
-      reply.code(403).send({ error: "a licensed result, not shown while licensed results are withheld", code: "withheld" });
+      reply.code(403).send(WITHHELD);
       return null;
     }
     return result;

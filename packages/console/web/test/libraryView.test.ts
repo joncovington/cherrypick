@@ -5,7 +5,10 @@ import {
   daysOf,
   filterCountOf,
   hasStopOrTarget,
-  placeOf,
+  places,
+  firstSentence,
+  saveName,
+  shapeWords,
   randomOf,
   shownIdeas,
   signalKindOf,
@@ -176,7 +179,17 @@ describe("the tabs, the filters and the sort", () => {
       { result: "a", point: "base" },
       { result: "b", point: "base" },
     ];
-    expect(placeOf(ranking, "b", "base")).toBe("2nd of 2 ranked");
-    expect(placeOf(ranking, "c", "base")).toBeNull();
+    expect(places(ranking).get("b base")).toBe("2nd of 2 ranked");
+    expect(places(ranking).get("c base")).toBeUndefined();
+  });
+
+  it("names a save after the candidate and its setting, in letters the module accepts", () => {
+    const r = result("library-2611010900-c1", [row("base")], {
+      candidate: { id: "c1", name: "friday put/spread", title: "t", mechanism: null, sources: null },
+    });
+    expect(saveName(r, row("base"))).toBe("friday-put-spread");
+    expect(saveName(r, row("width=x1.5"))).toBe("friday-put-spread-width-x1.5");
+    expect(firstSentence("A wide first hour. Then more.")).toBe("A wide first hour.");
+    expect(shapeWords(SPREAD)).toBe("put spread · 5–9 days");
   });
 });

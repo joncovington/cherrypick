@@ -29,7 +29,7 @@ from typing import Any
 from cherrypick.core import advisorfiles
 
 from . import researchqueue
-from .ideaqueue import Backtest, _backtest, _err
+from .ideaqueue import UNAVAILABLE, Backtest, _backtest, _err
 
 STUDY = "library"
 DRIVER = "packages/backtest/scripts/library_screen.py"
@@ -39,7 +39,6 @@ STAMP = re.compile(r"\d{10}")
 #: A library result's name and one of its points (`backtest.library.RESULT_NAME`; `base` or `axis=value`).
 RESULT = re.compile(r"library-\d{10}-c[1-9][0-9]*")
 POINT = re.compile(r"base|[a-z_]+=[a-z0-9.]+")
-UNAVAILABLE = "the backtest package could not be asked (is it installed?)"
 
 
 def queue(

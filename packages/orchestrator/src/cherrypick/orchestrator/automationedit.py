@@ -207,7 +207,9 @@ def save(
     req: dict[str, Any],
     run: Runner = run_module_draft,
 ) -> dict[str, Any]:
-    """Check `{name, automation}` with the module, then write the entry it returned, off."""
+    """Check `{name, automation}` with the module, then write the entry it returned, off. With
+    `create_only` true an automation already named so is refused, never replaced (the library's save:
+    the check and the write are one step, so nothing saved in between is overwritten)."""
     if not isinstance(req.get("automation"), dict):
         return _err("automation_save needs a 'name' and an 'automation' object")
     checked = draft(cfg, req, run)
@@ -234,6 +236,8 @@ def save(
     try:
         text = configedit.splice_value(text, f"/{block}/{_token(name)}", entry)
         added = False
+        if req.get("create_only") is True:
+            return _err(f"an automation named {name} exists already: choose another name", "conflict")
     except KeyError:
         text = configedit.insert_key(text, f"/{block}", name, entry)
         added = True

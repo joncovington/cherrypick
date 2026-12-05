@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterEach } from "vitest";
 import Fastify, { type FastifyInstance } from "fastify";
 import { registerSecurity, CSRF_TOKEN } from "../src/security.js";
-import { registerLibraryRoutes } from "../src/routes/library.js";
+import { registerLibraryRoutes, resetLibraryCache } from "../src/routes/library.js";
 import { setBridgeCaller, type BridgeRequest, type BridgeResult } from "../src/services/configBridge.js";
 import { invalidateFeatures } from "../src/services/featuresBridge.js";
 
@@ -82,6 +82,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   setBridgeCaller();
+  resetLibraryCache();
   invalidateFeatures();
   seen = [];
 });
@@ -156,15 +157,8 @@ describe("Declare", () => {
 });
 
 describe("Save as automation", () => {
-  const draft = (fresh: boolean, problems: string[] = []) => ({ ok: true, new: fresh, problems }) as BridgeResult;
-
-  it("saves the library's own automation for the point, never one the page sends", async () => {
-    fakeBridge({
-      library_results: BOARD,
-      features: features(false),
-      automation_draft: draft(true),
-      automation_save: { ok: true, added: true, backup: null },
-    });
+  it("saves the library's own automation for the point, create-only, never one the page sends", async () => {
+    fakeBridge({ library_results: BOARD, features: features(false), automation_save: { ok: true, added: true, backup: null } });
     const res = await post("/api/backtest/library/save", {
       id: OURS,
       point: "base",
@@ -172,28 +166,44 @@ describe("Save as automation", () => {
       automation: { symbol: "EVIL" },
     });
     expect(res.statusCode).toBe(200);
-    expect(seen.at(-1)).toEqual({ op: "automation_save", name: "friday-put-spread", automation: AUTOMATION });
+    expect(seen.at(-1)).toEqual({ op: "automation_save", name: "friday-put-spread", automation: AUTOMATION, create_only: true });
     expect(res.json()).toMatchObject({ ok: true, name: "friday-put-spread", enabled: false });
   });
 
-  it("never replaces an automation that exists", async () => {
-    fakeBridge({ library_results: BOARD, features: features(false), automation_draft: draft(false), automation_save: { ok: true } });
-    const res = await post("/api/backtest/library/save", { id: OURS, point: "base", name: "taken" });
-    expect(res.statusCode).toBe(409);
-    expect(seen.some((r) => r.op === "automation_save")).toBe(false);
-  });
-
-  it("never saves from a withheld result, or one the module's check refuses", async () => {
+  it("passes the editor's refusal on, with the module's problems", async () => {
     fakeBridge({
       library_results: BOARD,
       features: features(false),
-      automation_draft: draft(true, ["limits: required"]),
-      automation_save: { ok: true },
+      automation_save: { ok: false, code: "invalid", error: "limits: required", problems: ["limits: required"] } as BridgeResult,
     });
-    expect((await post("/api/backtest/library/save", { id: VENDORS, point: "base", name: "n" })).statusCode).toBe(403);
     const refused = await post("/api/backtest/library/save", { id: OURS, point: "base", name: "n" });
-    expect(refused.statusCode).toBe(400);
+    expect(refused.statusCode).toBe(422);
     expect(refused.json().problems).toEqual(["limits: required"]);
+  });
+
+  it("says a name is taken as the editor words it", async () => {
+    const taken = "an automation named taken exists already: choose another name";
+    fakeBridge({ library_results: BOARD, features: features(false), automation_save: { ok: false, code: "conflict", error: taken } });
+    const res = await post("/api/backtest/library/save", { id: OURS, point: "base", name: "taken" });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error).toBe(taken);
+  });
+
+  it("never saves from a withheld result", async () => {
+    fakeBridge({ library_results: BOARD, features: features(false), automation_save: { ok: true } });
+    expect((await post("/api/backtest/library/save", { id: VENDORS, point: "base", name: "n" })).statusCode).toBe(403);
     expect(seen.some((r) => r.op === "automation_save")).toBe(false);
+  });
+});
+
+describe("the kept read", () => {
+  it("is shared for a while and dropped by a Declare", async () => {
+    fakeBridge({ library_results: BOARD, features: features(true), library_declare: { ok: true, id: OURS, point: "base" } });
+    await get("/api/backtest/library");
+    await get("/api/backtest/library");
+    expect(seen.filter((r) => r.op === "library_results")).toHaveLength(1);
+    await post("/api/backtest/library/declare", { id: OURS, point: "base" });
+    await get("/api/backtest/library");
+    expect(seen.filter((r) => r.op === "library_results")).toHaveLength(2);
   });
 });
