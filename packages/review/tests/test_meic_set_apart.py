@@ -148,8 +148,9 @@ def test_a_module_without_a_rule_reads_its_own_return_over_its_whole_net(store, 
 def test_the_render_puts_each_group_on_a_row_of_its_own(store, meic):
     _write_set(store, DAY, meic)
     text = render.render(DAY)
-    assert "| meic (arms) | 3 | " in text
-    assert "| meic · control | 2 | " in text
-    assert "| meic · advised | 1 | " in text
+    # Each row its own line's figures: closed, net, capital at risk, return on risk, wins, raw n, events.
+    assert "| meic (arms) | 3 | 20.00 | 1,100.00 | 1.8% | 2 | 3 | 1 |" in text
+    assert "| meic · control | 2 | 600.00 | 800.00 | 75.0% | 2 | 2 | 1 |" in text
+    assert "| meic · advised | 1 | -100.00 | 400.00 | -25.0% | 0 | 1 | 1 |" in text
     assert "| meic | 6 |" not in text
     assert "**meic** is split" in text

@@ -51,7 +51,7 @@ describe("the review row of a module that sets arms apart", () => {
         wins: 50,
         losses: 19,
         return: ret(7048.56, 38765.03),
-        sample: { ...sample, n: 69 },
+        sample: { n: 69, effective_n: 2, single_event: false },
       },
       set_apart: {
         control: {
@@ -70,6 +70,9 @@ describe("the review row of a module that sets arms apart", () => {
     const m = readReview(config).current?.modules[0];
     expect(m).toBeDefined();
     expect([m?.closed, m?.net, m?.gross, m?.wins, m?.n]).toEqual([69, 7048.56, 7117.56, 50, 69]);
+    // The row's sample is the pooled arms', not the whole ledger's single event; breaks stay the ledger's.
+    expect([m?.events, m?.singleEvent]).toEqual([2, false]);
+    expect(m?.breaks).toEqual([]);
     expect(m?.capitalAtRisk).toBe(38765.03);
     expect(m?.setApart).toEqual([
       {
@@ -100,7 +103,8 @@ describe("the review row of a module that sets arms apart", () => {
       control: { closed: 300, net: 5000 },
       "advised:entry-window-1330": { closed: 40, net: -700 },
     };
-    writeFacts("2026-12-03", 10, { results: { ...results, net: 4340, closed: 343 }, sample, by_arm: byArm });
+    // A set written before v8 spells its arm rows `by_profile`.
+    writeFacts("2026-12-03", 7, { results: { ...results, net: 4340, closed: 343 }, sample, by_profile: byArm });
     writeFacts("2026-12-04", 11, { results: { ...results, net: 4340, closed: 343 }, sample, by_arm: byArm, pooled: {}, set_apart: {} });
     const { era } = readReview(config);
     expect(era.netByModule["meic"]).toBe(80);
