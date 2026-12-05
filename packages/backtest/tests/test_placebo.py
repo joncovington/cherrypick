@@ -38,6 +38,7 @@ def test_the_pieces_are_item_90s_own():
     arm = item90.ARMS["adx-condor"]
     assert placebo.placebo_arm(arm, 3, 754) == item90.placebo_arm(arm, 3, 754)
     assert placebo.base_arm("adx-condor~p03") == item90.base_arm("adx-condor~p03")
+    assert placebo.base_arm("a~puts~p03") == "a~puts"
     a, b = [1.0, -2.0, 3.5, 4.0], [0.5, 0.25, -1.0]
     assert placebo.welch(a, b) == item90.welch(a, b)
     rows = [

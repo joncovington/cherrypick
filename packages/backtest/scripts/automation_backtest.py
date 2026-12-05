@@ -736,8 +736,9 @@ def cmd_placebo(args) -> int:
             return 2
         sessions = [d for d in h.sessions if first <= d <= last]
         # The control replays what the run replayed: the same store, the same sessions.
-        moved = (doc.get("store") and stored(store) != doc["store"]) or len(sessions) != doc.get(
-            "session_count"
+        count = doc.get("session_count")
+        moved = (doc.get("store") and stored(store) != doc["store"]) or (
+            count is not None and len(sessions) != count
         )
         if moved:
             rep.finish("failed")

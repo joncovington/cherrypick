@@ -64,7 +64,7 @@ def placebo_arm(arm: Mapping[str, Any], draw: int, minute: int) -> dict[str, Any
 
 
 def base_arm(name: str) -> str:
-    return name.split(PLACEBO, 1)[0]
+    return name.rsplit(PLACEBO, 1)[0]
 
 
 def part_of(day: str, split: str | None) -> str:
