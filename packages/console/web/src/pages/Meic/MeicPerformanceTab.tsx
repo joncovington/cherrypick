@@ -135,6 +135,9 @@ export function VsControl({ row, arm }: { row: ChangeRow | undefined; arm: strin
 /* Cumulative NET, not "equity on a $100k base": the base is a display constant, not a bankroll these
    arms trade (an arm can take hundreds of one-lot entries in a session, a sampling stream rather than
    a book). The drawdown is real and stays. */
+/** Why the set-apart arms (`meicSetApartGroup`) are kept off the arms' figures and axis, said once for every card. */
+const SET_APART_WHY = "The sampling arm control and the past advisor arms trade hundreds of condors a session against the arms' handful";
+
 const CUMULATIVE_HELP: CardHelpContent = {
   title: "Cumulative net and drawdown",
   body: (
@@ -147,8 +150,8 @@ const CUMULATIVE_HELP: CardHelpContent = {
       </HelpWarn>
       <HelpSection title="With no arm picked">
         <p>
-          The curve, the periods, the ratios and the breakdowns are the arms&apos; own. The sampling arm control and the past advisor arms
-          trade hundreds of condors a session against the arms&apos; handful, so they are left out. Pick one in the header to read it alone.
+          The curve, the periods, the ratios and the breakdowns are the arms&apos; own. {SET_APART_WHY}, so they are left out. Pick one in
+          the header to read it alone.
         </p>
       </HelpSection>
     </>
@@ -176,8 +179,8 @@ const STUDY_HELP: CardHelpContent = {
       </HelpWarn>
       <HelpSection title="Set apart">
         <p>
-          The sampling arm control and the past advisor arms trade hundreds of condors a session against the arms&apos; handful. On the
-          arms&apos; axis their lines would flatten every other arm into the floor, so they are drawn beneath on an axis of their own.
+          {SET_APART_WHY}. On the arms&apos; axis their lines would flatten every other arm into the floor, so they are drawn beneath on an
+          axis of their own.
         </p>
       </HelpSection>
     </>
@@ -188,10 +191,9 @@ type StudyArm = Performance["studyArms"][number];
 
 /** The study lines split for their two axes: the arms, and the set-apart arms (`meicSetApartGroup`) beneath. */
 export function splitStudyArms(lines: StudyArm[]): { arms: StudyArm[]; setApart: StudyArm[] } {
-  return {
-    arms: lines.filter((a) => meicSetApartGroup(a.arm) === null),
-    setApart: lines.filter((a) => meicSetApartGroup(a.arm) !== null),
-  };
+  const split: { arms: StudyArm[]; setApart: StudyArm[] } = { arms: [], setApart: [] };
+  for (const a of lines) (meicSetApartGroup(a.arm) === null ? split.arms : split.setApart).push(a);
+  return split;
 }
 
 /** Who the second axis holds, by group: "control and 9 advised arms: each trades ...". */
