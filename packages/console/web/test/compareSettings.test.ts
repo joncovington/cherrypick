@@ -143,6 +143,8 @@ describe("the settings, row by row", () => {
     const unreadFirst = settingRows(W, SCHEMA, [null, SPREAD]);
     expect(row(unreadFirst, "symbol").values).toEqual(["—", "QQQ"]);
     expect(unreadFirst.every((r) => !r.differs.some(Boolean))).toBe(true);
+    const againstB = settingRows(W, SCHEMA, [null, SPREAD, { ...SPREAD, symbol: "SPX" }]);
+    expect(row(againstB, "symbol").differs).toEqual([false, false, true]);
   });
 });
 
@@ -155,5 +157,7 @@ describe("the days it enters", () => {
     expect(weekdayWords([4, 4])).toBe("Fridays");
     expect(weekdayWords([4, 7])).toBe("Fridays");
     expect(weekdayWords([4, 0])).toBe("Mondays and Fridays");
+    expect(weekdayWords([])).toBe("no day");
+    expect(weekdayWords([7])).toBe("no day");
   });
 });

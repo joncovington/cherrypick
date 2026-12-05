@@ -6,7 +6,7 @@ import { Card } from "../../components/DataTable";
 import { builderDraft, builderRunCardQuery, useAutomationsBuilder, useBuilderRuns, useBuilderSchema, useLibraryBoard } from "../../lib/api";
 import { MAX_RUNS, parseRuns, runParam, runWhen, type RunRef } from "../../lib/runRef";
 import { settingLabel } from "../Backtest/libraryView";
-import { bySection, sameCount, settingRows, type SettingRow } from "./compareSettings";
+import { baseOf, bySection, sameCount, settingRows, type SettingRow } from "./compareSettings";
 
 /**
  * Compare › settings (#1733): any runs side by side, their settings in the Builder's own words, a value
@@ -186,10 +186,10 @@ function AddRun({ refs, add }: { refs: RunRef[]; add: (r: RunRef) => void }) {
   );
 }
 
-/** A run's cell: marked where it differs from A, quiet where it reads the same; A's own is plain. */
-const cellClass = (row: SettingRow, i: number): string => (i === 0 ? "" : row.differs[i] ? "cs-dif" : "cs-same");
+/** A run's cell: marked where it differs from the base run, quiet where it reads the same; the base's own is plain. */
+const cellClass = (row: SettingRow, i: number, base: number): string => (i === base ? "" : row.differs[i] ? "cs-dif" : "cs-same");
 
-function SettingsTable({ runs, rows }: { runs: Resolved[]; rows: SettingRow[] }) {
+function SettingsTable({ runs, rows, base }: { runs: Resolved[]; rows: SettingRow[]; base: number }) {
   return (
     <div className="table-scroll cs-wide">
       <table className="data-table cs-table">
@@ -212,7 +212,7 @@ function SettingsTable({ runs, rows }: { runs: Resolved[]; rows: SettingRow[] })
               <tr key={row.key}>
                 <td className="muted">{row.label}</td>
                 {row.values.map((v, i) => (
-                  <td key={i} className={cellClass(row, i)}>
+                  <td key={i} className={cellClass(row, i, base)}>
                     {v}
                   </td>
                 ))}
@@ -225,7 +225,7 @@ function SettingsTable({ runs, rows }: { runs: Resolved[]; rows: SettingRow[] })
   );
 }
 
-function SettingsStack({ rows }: { rows: SettingRow[] }) {
+function SettingsStack({ rows, base }: { rows: SettingRow[]; base: number }) {
   return (
     <div className="cs-narrow">
       {bySection(rows).flatMap(([sec, these]) => [
@@ -236,7 +236,7 @@ function SettingsStack({ rows }: { rows: SettingRow[] }) {
           <div key={row.key} className="cs-set">
             <h5>{row.label}</h5>
             {row.values.map((v, i) => (
-              <div key={i} className={`cs-val ${cellClass(row, i)}`}>
+              <div key={i} className={`cs-val ${cellClass(row, i, base)}`}>
                 <b>{LETTERS[i]}</b>
                 <span>{v}</span>
               </div>
@@ -252,7 +252,9 @@ export function SettingsTab() {
   const [params, setParams] = useSearchParams();
   const refs = useMemo(() => parseRuns(params.getAll("r")), [params]);
   const runs = useResolved(refs);
-  const schema = useBuilderSchema().data?.schema ?? null;
+  const schemaQuery = useBuilderSchema();
+  const schema = schemaQuery.data?.schema ?? null;
+  const W = schema?.words ?? null;
   const [diffOnly, setDiffOnly] = useState(true);
   const setRefs = (next: RunRef[]) =>
     setParams(
@@ -265,11 +267,14 @@ export function SettingsTab() {
       { replace: true },
     );
   const specs = runs.map((r) => r.spec);
-  const rows = schema?.words ? settingRows(schema.words, schema, specs) : [];
+  const rows = schema && W ? settingRows(W, schema, specs) : [];
+  const base = Math.max(0, baseOf(specs));
   const same = sameCount(rows);
   const shown = diffOnly && runs.length > 1 ? rows.filter((r) => r.differs.some(Boolean)) : rows;
-  const loading = runs.some((r) => r.loading) || schema === null;
+  const loading = runs.some((r) => r.loading) || schemaQuery.isLoading;
   const problems = runs.flatMap((r, i) => (r.why !== null && !r.loading ? [`${LETTERS[i]}: ${r.why}`] : []));
+  if (refs.length > 0 && !schemaQuery.isLoading && W === null)
+    problems.push(`The Builder's words could not be read${schemaQuery.isError ? `: ${errorText(schemaQuery)}` : ""}.`);
   return (
     <>
       <p className="cs-q">How do these runs differ?</p>
@@ -277,7 +282,7 @@ export function SettingsTab() {
         <p className="cs-lead">
           {refs.length === 0
             ? "Pick runs to set side by side: tick settings in the library, or add any run here."
-            : `${COUNT[refs.length]} ${refs.length === 1 ? "run" : "runs"}, read in the Builder’s own words. A value that differs from A is marked.`}
+            : `${COUNT[refs.length]} ${refs.length === 1 ? "run" : "runs"}, read in the Builder’s own words. A value that differs from ${LETTERS[base]} is marked.`}
         </p>
         <div className="cs-runs">
           {runs.map((r, i) => (
@@ -293,7 +298,7 @@ export function SettingsTab() {
           </ul>
         ) : null}
         {refs.length > 0 && loading ? <p className="muted">Reading the settings…</p> : null}
-        {refs.length > 0 && !loading ? (
+        {refs.length > 0 && !loading && W !== null ? (
           <>
             {runs.length > 1 ? (
               <div className="cs-bar">
@@ -314,8 +319,8 @@ export function SettingsTab() {
               <p className="muted">Every setting reads the same in all of them.</p>
             ) : (
               <>
-                <SettingsTable runs={runs} rows={shown} />
-                <SettingsStack rows={shown} />
+                <SettingsTable runs={runs} rows={shown} base={base} />
+                <SettingsStack rows={shown} base={base} />
               </>
             )}
           </>

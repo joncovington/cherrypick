@@ -30,7 +30,7 @@ export interface SettingRow {
   label: string;
   /** Each run's value as the page shows it; "—" where its settings could not be read. */
   values: string[];
-  /** Whether each run's value differs from the first run's. The first never does, nor an unread run. */
+  /** Whether each run's value differs from the first readable run's. That run never does, nor an unread one. */
   differs: boolean[];
 }
 
@@ -59,10 +59,12 @@ function legsWords(W: BuilderWords, spec: Obj): string {
 
 const DAY_NAMES = ["Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays"];
 
-/** The weekdays it enters: "every weekday", or the days by name ("Mondays and Fridays"). */
+/** The weekdays it enters: "every weekday" (also when unset), the days by name ("Mondays and Fridays"), or "no day". */
 export function weekdayWords(weekdays: unknown): string {
-  const days = [...new Set(list(weekdays).map(Number))].filter((d) => d >= 0 && d < 5).sort();
-  if (weekdays === undefined || days.length === 0 || days.length === 5) return "every weekday";
+  if (weekdays === undefined || weekdays === null) return "every weekday";
+  const days = [...new Set(list(weekdays).map(Number))].filter((d) => d >= 0 && d < 5).sort((a, b) => a - b);
+  if (days.length === 0) return "no day";
+  if (days.length === 5) return "every weekday";
   const names = days.map((d) => DAY_NAMES[d]!);
   return names.length === 1 ? names[0]! : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
@@ -84,10 +86,15 @@ function gatesByKind(W: BuilderWords, schema: BuilderSchema, spec: Obj): Map<str
 type Single = { section: SettingSection; key: string; label: string; read: (s: Obj) => string };
 type ByKind = { section: SettingSection; prefix: string; label: (kind: string) => string; read: (s: Obj) => Map<string, string> };
 
+/** The run the others are read against: the first whose settings could be read, or -1 when none could. */
+export function baseOf(values: unknown[]): number {
+  return values.findIndex((v) => v !== null && v !== UNREAD);
+}
+
 function rowOf(section: SettingSection, key: string, label: string, values: Array<string | null>): SettingRow {
   const shown = values.map((v) => v ?? UNREAD);
-  const first = shown[0];
-  return { section, key, label, values: shown, differs: shown.map((v, i) => i > 0 && v !== UNREAD && first !== UNREAD && v !== first) };
+  const base = baseOf(shown);
+  return { section, key, label, values: shown, differs: shown.map((v, i) => base >= 0 && i !== base && v !== UNREAD && v !== shown[base]) };
 }
 
 /** The rows, in order: each one setting, or one row per kind any run sets. */
