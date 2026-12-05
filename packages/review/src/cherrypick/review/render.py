@@ -149,17 +149,36 @@ def render(session: str, window: int = _trends.DEFAULT_WINDOW) -> str:
     L.append("")
     L.append("| Module | Closed | Net | Capital at risk | Return on risk | Wins | Raw n | Events |")
     L.append("|---|---:|---:|---:|---:|---:|---:|---:|")
+    set_apart: list[str] = []
     for name, m in (facts.get("modules") or {}).items():
         if not m.get("ok"):
             L.append(f"| {name} | — | — | — | — | — | — | — |")
             continue
-        r, ret, sample = m["results"], m["return"], m.get("sample") or {}
-        L.append(
-            f"| {name} | {_count(r['closed'])} | {_money(r['net'])} | "
-            f"{_money(ret.get('capital_at_risk'))} | {_pct(ret.get('on_max_risk'))} | "
-            f"{_count(r['wins'])} | {_count(sample.get('n'))} | {_count(sample.get('effective_n'))} |"
-        )
+        # A module that sets arms apart (MEIC, fact_version 11) is a row of its pooled arms and one row
+        # per group left out, each adding up on its own; the money table below keeps the whole ledger.
+        lines = [(name, m["results"], m["return"], m.get("sample") or {})]
+        if "pooled" in m:
+            g = m["pooled"]
+            lines = [(f"{name} (arms)", g, g["return"], g["sample"])]
+            lines += [
+                (f"{name} · {group}", g, g["return"], g["sample"]) for group, g in m["set_apart"].items()
+            ]
+            set_apart.append(name)
+        for label, r, ret, sample in lines:
+            L.append(
+                f"| {label} | {_count(r['closed'])} | {_money(r['net'])} | "
+                f"{_money(ret.get('capital_at_risk'))} | {_pct(ret.get('on_max_risk'))} | "
+                f"{_count(r['wins'])} | {_count(sample.get('n'))} | {_count(sample.get('effective_n'))} |"
+            )
     L.append("")
+    if set_apart:
+        L.append(
+            f"_**{', '.join(set_apart)}** is split: the arms pooled, then each arm group set apart from them "
+            "(the sampling arm `control`, the past advisor arms `advised:*`) on a row of its own, because "
+            "each trades hundreds of condors a session against the arms' handful. Its money table below is "
+            "the whole ledger._"
+        )
+        L.append("")
     L.append(
         "_**Events** is the independent-observation count: trades sharing a symbol and session "
         "share one market event. A book with hundreds of trades on one name in one session has "

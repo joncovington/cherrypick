@@ -343,6 +343,17 @@ export interface ReviewArm {
   centredBy: string | null;
 }
 
+/** A group of arms the module's row leaves out (MEIC's `control` and `advised:*`, fact set v11), on a line of its own. */
+export interface ReviewSetApart {
+  group: string;
+  arms: string[];
+  closed: number;
+  net: number;
+  wins: number;
+  capitalAtRisk: number | null;
+  onMaxRisk: number | null;
+}
+
 export interface ReviewModule {
   module: string;
   ok: boolean;
@@ -350,6 +361,7 @@ export interface ReviewModule {
   loopTicked: boolean | null;
   iterations: number | null;
   errors: number | null;
+  /** The row's figures, closed through events: the module's, or where it sets arms apart its pooled arms' alone. */
   closed: number;
   net: number;
   gross: number;
@@ -373,6 +385,8 @@ export interface ReviewModule {
   /** Carried positions whose capital was never recorded -- left out of `carriedCapital`, not counted as 0. */
   carriedCapitalUnknown: number;
   arms: ReviewArm[];
+  /** What the row leaves out, one line a group that traded; empty where nothing was set apart. */
+  setApart: ReviewSetApart[];
 }
 
 export interface ReviewSession {

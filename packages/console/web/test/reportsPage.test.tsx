@@ -405,6 +405,7 @@ describe("the suite review's summary table", () => {
     carriedCapital: null,
     carriedCapitalUnknown: 0,
     arms: [],
+    setApart: [],
     ...over,
   });
   const arm = (name: string, net: number) => ({

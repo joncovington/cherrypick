@@ -18,6 +18,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { meicSetApartGroup } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { num, suiteEra, obj as rec } from "./db.js";
 
@@ -32,6 +33,17 @@ export interface ReviewArm {
   centredBy: string | null;
 }
 
+/** A group of arms the module's row leaves out (MEIC's `control` and `advised:*`, fact set v11), on a line of its own. */
+export interface ReviewSetApart {
+  group: string;
+  arms: string[];
+  closed: number;
+  net: number;
+  wins: number;
+  capitalAtRisk: number | null;
+  onMaxRisk: number | null;
+}
+
 export interface ReviewModule {
   module: string;
   ok: boolean;
@@ -39,6 +51,7 @@ export interface ReviewModule {
   loopTicked: boolean | null;
   iterations: number | null;
   errors: number | null;
+  /** The row's figures, closed through events: the module's, or where it sets arms apart its pooled arms' alone. */
   closed: number;
   net: number;
   gross: number;
@@ -62,6 +75,8 @@ export interface ReviewModule {
   carriedCapital: number | null;
   carriedCapitalUnknown: number;
   arms: ReviewArm[];
+  /** What the row leaves out, one line a group that traded; empty where nothing was set apart. */
+  setApart: ReviewSetApart[];
 }
 
 export interface ReviewSession {
@@ -178,11 +193,17 @@ function shapeModule(name: string, raw: unknown): ReviewModule {
       carriedCapital: null,
       carriedCapitalUnknown: 0,
       arms: [],
+      setApart: [],
     };
   }
-  const results = rec(m["results"]);
+  // From fact_version 11 a module that sets arms apart (MEIC, #1762) carries `pooled`, the arms'
+  // own figures its `return` is of, and `set_apart`, each group left out. The row reads the pooled
+  // arms so its net and its return on risk are of the same trades; `results` stays the whole ledger.
+  const pooled = m["pooled"] === undefined ? null : rec(m["pooled"]);
+  const results = pooled ?? rec(m["results"]);
   const ret = rec(m["return"]);
   const sample = rec(m["sample"]);
+  const rowSample = pooled === null ? sample : rec(pooled["sample"]);
   const health = rec(m["health"]);
   const expected = rec(m["expected_vs_observed"]);
   const carried = rec(m["carried_overnight"]);
@@ -202,11 +223,11 @@ function shapeModule(name: string, raw: unknown): ReviewModule {
     wins: num(results["wins"]) ?? 0,
     capitalAtRisk: num(ret["capital_at_risk"]),
     onMaxRisk: num(ret["on_max_risk"]),
-    n: num(sample["n"]),
-    events: num(sample["effective_n"]),
+    n: num(rowSample["n"]),
+    events: num(rowSample["effective_n"]),
     // The writer's flag since 2026-09-24. Sets written before it carry none; for those the same
     // exactly-one-event rule is applied here, so the picker's older sessions keep their chip.
-    singleEvent: typeof sample["single_event"] === "boolean" ? sample["single_event"] : num(sample["effective_n"]) === 1,
+    singleEvent: typeof rowSample["single_event"] === "boolean" ? rowSample["single_event"] : num(rowSample["effective_n"]) === 1,
     // Preserve null-vs-empty: null means the module tracks no breaks at all.
     breaks: Array.isArray(sample["breaks"]) ? (sample["breaks"] as string[]) : null,
     suspectedBreak: num(suspected["ratio"])
@@ -227,7 +248,46 @@ function shapeModule(name: string, raw: unknown): ReviewModule {
     // `by_arm` from fact_version 8, `by_profile` in every set written before it. The console
     // renders old sessions from the picker, so both spellings are read here for good.
     arms: shapeArms(rec(m["by_arm"] ?? m["by_profile"])),
+    setApart: shapeSetApart(rec(m["set_apart"])),
   };
+}
+
+function shapeSetApart(lines: Record<string, unknown>): ReviewSetApart[] {
+  return Object.entries(lines).map(([group, raw]) => {
+    const g = rec(raw);
+    const ret = rec(g["return"]);
+    return {
+      group,
+      arms: Array.isArray(g["arms"]) ? (g["arms"] as unknown[]).filter((a): a is string => typeof a === "string") : [],
+      closed: num(g["closed"]) ?? 0,
+      net: num(g["net"]) ?? 0,
+      wins: num(g["wins"]) ?? 0,
+      capitalAtRisk: num(ret["capital_at_risk"]),
+      onMaxRisk: num(ret["on_max_risk"]),
+    };
+  });
+}
+
+/**
+ * A module's net and closed count for one session of the era. MEIC's are its arms alone (#1738), as its
+ * row is: read from the set's arm rows through `meicSetApartGroup`, which every set carries, so a set
+ * written before v11 (whose `results` add control and the advised arms in) reads the same way. A set
+ * with no arm rows reads its `results`.
+ */
+function eraFigures(name: string, m: Record<string, unknown>): { net: number; closed: number } {
+  const arms = m["by_arm"] ?? m["by_profile"];
+  if (name === "meic" && arms !== undefined) {
+    let net = 0;
+    let closed = 0;
+    for (const [arm, raw] of Object.entries(rec(arms))) {
+      if (meicSetApartGroup(arm) !== null) continue;
+      net += num(rec(raw)["net"]) ?? 0;
+      closed += num(rec(raw)["closed"]) ?? 0;
+    }
+    return { net, closed };
+  }
+  const results = rec(m["results"]);
+  return { net: num(results["net"]) ?? 0, closed: num(results["closed"]) ?? 0 };
 }
 
 export function readReview(config: ConsoleConfig, session?: string): ReviewPayload {
@@ -273,9 +333,7 @@ export function readReview(config: ConsoleConfig, session?: string): ReviewPaylo
     for (const [name, raw] of Object.entries(modules)) {
       const m = rec(raw);
       if (m["ok"] !== true) continue;
-      const results = rec(m["results"]);
-      const net = num(results["net"]) ?? 0;
-      const closed = num(results["closed"]) ?? 0;
+      const { net, closed } = eraFigures(name, m);
       netByModule[name] = (netByModule[name] ?? 0) + net;
       closedByModule[name] = (closedByModule[name] ?? 0) + closed;
       (trendByModule[name] ??= []).push({ session: s, net: Math.round(net * 100) / 100 });

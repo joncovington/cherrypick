@@ -72,6 +72,12 @@ function rowNote(m: ReviewModule): ReactNode {
         {m.carriedPositions} carried
       </span>,
     );
+  if (m.setApart.length > 0)
+    parts.push(
+      <span key="sa" className="chip" title="Arms the row leaves out, each on a line of its own when the row is opened">
+        {m.setApart.map((g) => g.group).join(", ")} set apart
+      </span>,
+    );
   return parts.length === 0 ? <span className="muted">—</span> : <span className="rv-note-parts">{parts}</span>;
 }
 
@@ -126,6 +132,16 @@ function ModuleDetail({ m }: { m: ReviewModule }) {
   if (!m.ok) return <p className="muted">{m.reason}</p>;
   return (
     <div className="rv-detail">
+      {m.setApart.map((g) => (
+        <p className="rv-line" key={g.group}>
+          <span className="stat-label">{g.group} set apart</span>
+          <span className="muted"> · {g.arms.length === 1 ? g.arms[0] : `${String(g.arms.length)} arms`} · </span>
+          <span className={pnlClass(g.net)}>{fmtGrouped(g.net)}</span> <span className="muted">net,</span>{" "}
+          <span className={pnlClass(g.onMaxRisk)}>{fmtFrac(g.onMaxRisk, 1)}</span> <span className="muted">on</span>{" "}
+          {fmtGrouped(g.capitalAtRisk)} <span className="muted">at risk,</span> {count(g.closed)} <span className="muted">closed</span>
+        </p>
+      ))}
+      {m.setApart.length > 0 && <p className="rv-line muted">The row is the arms alone; the groups above are set apart from it.</p>}
       {m.arms.length > 1 && <ArmsTable m={m} />}
       {collapsedArms(m).map((c) => (
         <p className="review-caveat" key={c}>
@@ -267,7 +283,7 @@ const ERA_HELP: CardHelpContent = {
       <p>
         Summed from the built fact sets, not a fresh pass over the ledgers, so it cannot disagree with the sessions above and its depth is
         exactly what has been built. Each line is that module's cumulative net across the era's sessions; a module with one session gets no
-        line, because one point is not a trend.
+        line, because one point is not a trend. MEIC's is its arms alone, as its row above is: control and the advised arms are left out.
       </p>
     </HelpSection>
   ),
@@ -302,7 +318,7 @@ export function ReviewPage({ tabs }: { tabs?: ReactNode } = {}) {
     setOpened(next);
     requestAnimationFrame(() => document.getElementById(moduleAnchor(module))?.scrollIntoView({ block: "start", behavior: "smooth" }));
   };
-  const closedTotal = modules.reduce((n, m) => n + (m.ok ? m.closed : 0), 0);
+  const closedTotal = modules.reduce((n, m) => n + (m.ok ? m.closed + m.setApart.reduce((k, g) => k + g.closed, 0) : 0), 0);
   const latest = data?.sessions[data.sessions.length - 1];
   const sessionFilter = useFilterPanel({
     parts: [session === undefined || session === latest ? "latest session" : `session ${session}`],

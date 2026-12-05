@@ -70,14 +70,15 @@ export interface IdleModule {
 }
 
 /**
- * The table's rows are the modules with something to show: a trade closed, a position carried, or a
- * store that could not be read. Every other module shares one "no trades" line.
+ * The table's rows are the modules with something to show: a trade closed (by its arms or by a group
+ * set apart from them), a position carried, or a store that could not be read. Every other module
+ * shares one "no trades" line.
  */
 export function splitModules(modules: ReviewModule[]): { rows: ReviewModule[]; idle: IdleModule[] } {
   const rows: ReviewModule[] = [];
   const idle: IdleModule[] = [];
   for (const m of modules) {
-    if (!m.ok || m.closed > 0 || m.carriedPositions > 0) rows.push(m);
+    if (!m.ok || m.closed > 0 || m.setApart.length > 0 || m.carriedPositions > 0) rows.push(m);
     else idle.push({ module: m.module, note: m.loopTicked === false ? "loop did not tick" : null });
   }
   return { rows, idle };

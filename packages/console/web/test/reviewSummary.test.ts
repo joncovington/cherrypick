@@ -29,6 +29,7 @@ function mod(over: Partial<ReviewModule>): ReviewModule {
     carriedCapital: null,
     carriedCapitalUnknown: 0,
     arms: [],
+    setApart: [],
     ...over,
   };
 }
@@ -57,6 +58,20 @@ describe("which modules get a row", () => {
       { module: "contango", note: null },
       { module: "flies", note: "loop did not tick" },
     ]);
+  });
+
+  it("a module whose arms closed nothing still gets a row when a group set apart from them traded", () => {
+    const control = {
+      group: "control",
+      arms: ["control"],
+      closed: 319,
+      net: 54881.81,
+      wins: 300,
+      capitalAtRisk: 246421.11,
+      onMaxRisk: 0.22,
+    };
+    const { rows } = splitModules([mod({ module: "meic", closed: 0, setApart: [control] })]);
+    expect(rows.map((m) => m.module)).toEqual(["meic"]);
   });
 });
 
