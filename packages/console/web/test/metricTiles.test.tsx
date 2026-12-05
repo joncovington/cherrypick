@@ -79,7 +79,12 @@ describe("MetricTiles", () => {
     expect(html).toContain("0.31");
     expect(html).toContain("91.2%"); // psr is a fraction, scaled like win rate
     expect(html).toContain("-$140.00");
-    expect(html).toContain("20 sessions");
+    expect(html).toContain("20 sessions with a close");
+  });
+
+  it("says no losses for a profit factor with no losing trade, rather than a dash", () => {
+    const html = text(<MetricTiles reading={{ ...READING, profit_factor: null, avg_win: 47.01, avg_loss: null }} />);
+    expect(html).toContain("no losses");
   });
 
   it("says how many arms a reading was picked from, with its deflated figure (#996)", () => {
@@ -90,6 +95,10 @@ describe("MetricTiles", () => {
     const alone = text(<MetricTiles reading={{ ...reading, trials: { arms: 1, scored: 1, sessions: 20 } }} />);
     expect(alone).toContain("the only arm read, over 20 sessions");
     expect(alone).not.toContain("deflated for them");
+    // No arm long enough for a Sharpe: none is "the only arm with" one (the ladder's five arms, 2026-12-04).
+    const none = text(<MetricTiles reading={{ ...reading, trials: { arms: 5, scored: 0, sessions: 12 } }} />);
+    expect(none).toContain("none of the 5 arms has a Sharpe yet, over 12 sessions across them");
+    expect(none).not.toContain("the only arm");
     // A reading from before the field says nothing rather than a count it does not have.
     const { trials: _t, dsr: _d, ...old } = reading;
     expect(text(<MetricTiles reading={old} />)).not.toContain("picked from");

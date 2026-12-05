@@ -7,7 +7,7 @@ import { EquityUnderwater } from "../../components/EquityUnderwater";
 import { MetricTiles } from "../../components/performance/MetricTiles";
 import { TileGrid } from "../../components/performance/TileGrid";
 import { ListViewContext, ViewSwitch, useViewChoice } from "../../components/ViewSwitch";
-import { fmtMoney, fmtPrice } from "../../lib/format";
+import { fmtMoney, fmtPrice, plural } from "../../lib/format";
 import {
   CompletionCard,
   CompletionTrend,
@@ -68,10 +68,6 @@ function onRiskTitle(o: LiveOnRisk): string {
     `${o.sessions} of ${o.of} session${o.of === 1 ? "" : "s"} (a session counts once it is finished and recorded a peak; ` +
     `before 2026-09-17 none did)`
   );
-}
-
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
 /** "now" only while the page reads today's running session; any other session is named, or a

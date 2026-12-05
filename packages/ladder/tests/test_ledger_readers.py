@@ -55,8 +55,9 @@ def test_a_sold_lot_reads_with_every_cost_in_its_own_column(config, ledger, cach
     assert ledgers.ROW_NET["ladder_lot"](lot) == pytest.approx(lot["net_pnl"])
 
 
-def test_the_schema_has_a_trace_table_and_says_it_keeps_no_mark_path(config, ledger, cache):
+def test_the_schema_has_a_trace_table_and_a_mark_path_from_the_loops_snapshots(config, ledger, cache):
     lot = _buy_and_sell(config, ledger, cache)
     assert trace.POSITIONS["ladder_lot"] == ("ladder_positions", "position_id")
     out = excursions.excursion(ledger, "ladder_lot", lot["position_id"])
-    assert out["recorded"] is False and "mark path" in out["reason"]
+    assert out["recorded"] is True and out["basis"] == "gross_at_bid"
+    assert out["endpoint"] == round(lot["gross_pnl"], 2)

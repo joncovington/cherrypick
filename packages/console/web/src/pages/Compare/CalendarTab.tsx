@@ -162,6 +162,7 @@ const EXCURSION_BASIS: Record<string, string> = {
   net_of_fees_as_recorded: "net of fees as the live marks record it, before settlement; the exit is the trade's net",
   gross_at_mid_from_quote_history:
     "gross at mid, priced from the recorded SPX quote history (the module keeps no marks); within ~$30 of the live loop's own view on most trades",
+  gross_at_bid: "gross at the fund's bid, from the ladder's snapshot about once a minute while the lot was held",
 };
 
 /** `MM-DD HH:MM` of an ISO stamp. */

@@ -16,19 +16,13 @@ import type {
 } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { accountName } from "./accountName.js";
-import { num, str, obj as rec } from "./db.js";
+import { counts, num, str, obj as rec } from "./db.js";
 import { readEvalDoc } from "./evalDoc.js";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 function arr(v: unknown): unknown[] {
   return Array.isArray(v) ? v : [];
-}
-
-function counts(v: unknown): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const [k, n] of Object.entries(rec(v))) if (typeof n === "number") out[k] = n;
-  return out;
 }
 
 function band(v: unknown): [number | null, number | null] | null {

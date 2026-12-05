@@ -1,3 +1,4 @@
+import { counts, obj } from "../readers/db.js";
 import { AsyncMemo } from "./asyncMemo.js";
 import { spawnModuleCliAsync } from "./moduleCli.js";
 import {
@@ -43,16 +44,14 @@ export function normalize(json: Record<string, unknown>): ExcursionsData {
       n: typeof r["n"] === "number" ? r["n"] : 0,
       basis: typeof r["basis"] === "string" ? r["basis"] : "",
     }));
-  const raw = json["not_priced"];
-  const notPriced: Record<string, number> = {};
-  if (typeof raw === "object" && raw !== null) {
-    for (const [reason, n] of Object.entries(raw as Record<string, unknown>)) if (typeof n === "number") notPriced[reason] = n;
-  }
+  const notPricedByTag: Record<string, Record<string, number>> = {};
+  for (const [tag, raw] of Object.entries(obj(json["not_priced_by_tag"]))) notPricedByTag[tag] = counts(raw);
   return {
     positions,
     maeDistribution: distribution(json["mae_distribution"]),
     mfeDistribution: distribution(json["mfe_distribution"]),
-    notPriced,
+    notPriced: counts(json["not_priced"]),
+    notPricedByTag,
   };
 }
 

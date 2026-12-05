@@ -659,7 +659,8 @@ back (`StandingLine`): its chip and what it means for the arm. Its cumulative ca
 under the running net, on the same dates (`UnderwaterCard`, `core.analysis.underwater` through
 `core.metrics read`): the fall below the highest net so far per session, with the current, deepest
 and typical (median episode) falls and the mean calendar days from a high to a new one over the falls
-that recovered. The analysis slide's first section on the page is "the run", so it does not repeat
+that recovered. An arm that never closed a session below its high gets a line saying so, not a chart
+of a flat zero. The analysis slide's first section on the page is "the run", so it does not repeat
 the reading's "the record".
 An automation's own page (`pages/Automations/AutomationRecord.tsx`) takes the same two pieces from
 the automations module's performance read: `StandingLine` under its path back, and the drawdown
@@ -689,7 +690,8 @@ picked, the tab says to pick one, except where it lists the arms (earnings): eac
   through one verb (`services/excursionsBridge.ts` → `python -m cherrypick.core.excursions list`),
   over the metrics read's own window and tagged by the record's arm. Each position carries its basis.
   A position core cannot price (no usable mark, a structure it does not price, a session before the
-  quote history) is counted under its reason and never drawn as a 0. MEIC's condors are priced
+  quote history) is counted under its reason and never drawn as a 0; an arm's page counts that arm's
+  own. Ladder's lots are read from its minute snapshots at the fund's bid. MEIC's condors are priced
   from the quote history, minutes for a whole ledger, so core reads MEIC's from the store its
   nightly `excursions-meic` job writes (18:30 ET); a condor closed since that run is counted as not
   priced yet. On an arm's page the card still reads the whole tab: that arm's positions are drawn in

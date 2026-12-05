@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### What's new
 
+- **Ladder lots have MAE and MFE.** Each sold lot is now priced from the ladder's own minute
+  snapshots, at the fund's bid, from its buy to its sale. The MAE/MFE card on ladder's performance
+  tab and arm pages used to leave every lot out as "not recorded". The stored MEIC excursions are
+  priced once more on the next nightly run, because the pricer's version moved.
+
 - **The Builder can backtest an SPX calendar whose far leg lands 29 to 36 days out.** The full set's
   SPX middle store holds every expiry that far out from 2025-12-02, so the Builder offers a window
   from then to where the store ends for such an automation (a 7/33 double calendar, for one), where it
@@ -55,6 +60,14 @@ beyond the latest release.
   `core.portfolio read` takes `--from`, `--last` and `--compare`. Nothing to do.
 
 ### Fixes
+
+- **An arm's page says what is true of that arm** (#1722).
+  - The MAE/MFE card's "not priced" count is the arm's own, not the whole module's.
+  - P(Sharpe > 0) no longer calls an arm "the only arm with a Sharpe" when no arm has one yet.
+  - Profit factor reads "no losses" instead of a dash when no trade lost.
+  - Worst session counts "sessions with a close". A session that closed nothing is not in it.
+  - The drawdown chart is replaced by a line when the arm never closed a session below its high.
+    It used to draw a flat zero as a red band.
 
 - **The Builder's Explore run offers the windows our stores hold.** The page had a window picker,
   and said why a need was not covered and when monthlies would cover it, but the console never passed
