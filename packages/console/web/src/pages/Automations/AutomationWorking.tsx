@@ -235,10 +235,10 @@ export function WorkingBody({ name, data }: { name: string; data: AutomationRead
           sample?.basis === "beyond_run"
             ? beyondRun(ref.trades, "trades")
             : needed === null
-            ? "the run's mean is not above zero, so no sample is computed"
-            : sample?.basis === "declared"
-              ? "trades its forward rule declares; until then a forward read, not a verdict"
-              : "trades the run's spread needs, computed; until then a forward read, not a verdict"
+              ? "the run's mean is not above zero, so no sample is computed"
+              : sample?.basis === "declared"
+                ? "trades its forward rule declares; until then a forward read, not a verdict"
+                : "trades the run's spread needs, computed; until then a forward read, not a verdict"
         }
       />
       <FliesTile
