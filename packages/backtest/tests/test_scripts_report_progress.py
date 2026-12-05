@@ -50,6 +50,7 @@ EXEMPT: dict[str, str] = {
     "fetch_damodaran.py": "two downloads, no loop",
     "fetch_headlines.py": "reports overall; its feeds carry no symbol",
     "advisor_variants.py": "one model call for one automation; the replay after it reports",
+    "advisor_scout.py": "one model call, then the module's check of each candidate; no symbol to count by",
     "arm_column_migrate.py": "a one-off migration",
     "arm_column_preflight.py": "a one-off migration check",
     "boundary_2026_11_03.py": "a one-off boundary record",
