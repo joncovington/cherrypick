@@ -82,7 +82,10 @@ check: it reads as coverage. A guard on a live-order path adds its mutant to
 `scripts/guard_mutants_plugin.py` in the same PR; a test fails a package that can place a live order and
 has none. The console's guards have the same table in vitest (`packages/console/tools/guard-mutants/`,
 run by `node tools/guard-mutants.mjs` in the console job): a guard on its live-arming surface adds
-its mutant there.
+its mutant there. An ordinary test needs less, but it too is seen to fail once: write it before the
+change it covers and run it red (a fix's test fails on the bug, a new behavior's test fails before
+the behavior exists), or, written after, break the code by hand once (undo the fix) and watch it fail.
+A guard is held to more because a later refactor can stop it firing while it stays green.
 
 **A correction to a study's replay is logged in the script.** A research script (`scripts/*_itemNN.py`)
 keeps `REPLAY_CORRECTIONS`: one entry per fix, with the date, the change, the reading that prompted it,
