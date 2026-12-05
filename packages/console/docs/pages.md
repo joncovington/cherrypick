@@ -951,11 +951,12 @@ because the frame stays mounted; it is not in the URL.
 **MEIC's `arms` tab** (`pages/Meic/MeicArmCards.tsx`) is a card per arm in the studies
 mosaic's tiles, from three reads other tabs already make: the forest and the attempts, under the
 page's scope, and the performance read, which takes the mode only. A full-width tile draws every arm's
-payoff at expiry together with their realised net this session and the session's date (it opens
+payoff at expiry together with their realised net, labelled this session, and the session's date (it opens
 `forest`). Then each arm's tile: its realised net, labelled this session, its payoff in small,
 entered / stopped / open, and a strip of its last ten sessions with a close (a bar each, up green and
-down red, scaled within the tile), ending at the page's session when one is picked, with its first
-and last dates and its net and sessions since the suite's evidence window opens under it. An arm with
+down red, scaled within the tile, a non-zero session never flat), with its first and last dates and
+its net and sessions since the suite's evidence window opens under it. When a past session is
+picked, the strip ends there and the net and sessions under it are its closes up to that session. An arm with
 no close in the window says so; while the read is out, or if it failed, the line says that. In live
 the line says live closes are not split by arm: the performance read groups the live ledger under
 its `arm` column, which reads `live` for every live close. Under it

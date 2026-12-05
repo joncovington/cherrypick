@@ -120,6 +120,7 @@ describe("the MEIC arm tiles", () => {
     const [a] = armTiles([forestArm("bp-25k", 44, 4800.06)], [rail("bp-25k", 392, 44, { sign_rule_blocked: 125 })]);
     const html = text(tile(a!, null));
     expect(html).toMatch(/this session \+\$4,800\.06/);
+    expect(tile(a!, null)).toContain('aria-label="bp-25k: this session +$4,800.06"');
     expect(html).toContain("44 filled of 392 checks");
     expect(html).toContain("125 of 392 refused: sign rule");
     expect(tile(a!, null)).toContain('style="width:31.9%"');
@@ -156,6 +157,9 @@ describe("each arm's record on its tile", () => {
     const r = armRecord(group("bp-25k", days), "2026-11-15")!;
     expect(r.last.at(-1)![0]).toBe("2026-11-15");
     expect(r.last).toHaveLength(6);
+    // Its net and sessions stop there too, not at the window's last close.
+    expect(r.net).toBe(days.slice(0, 6).reduce((n, [, v]) => n + v, 0));
+    expect(r.sessions).toBe(6);
   });
 
   it("is none for an arm with no close in the window", () => {
@@ -214,6 +218,20 @@ describe("each arm's record on its tile", () => {
     expect(out).toContain('<span class="meic-arm-up"></span><span class="meic-arm-down"><span style="height:100%"></span></span>');
     expect(out).toContain('<span class="meic-arm-up"><span style="height:50%"></span></span><span class="meic-arm-down"></span>');
     expect(out).toContain('aria-label="a, last 2 sessions with a close: 10 Nov -$1,000.00, 11 Nov +$500.00"');
+    // A move far smaller than the largest keeps a sliver rather than reading as flat.
+    const tiny: ArmPerf = {
+      status: "ok",
+      groups: [
+        group("a", [
+          ["2026-11-10", -1000],
+          ["2026-11-11", 3],
+        ]),
+      ],
+      from: "2026-08-21",
+    };
+    expect(tile(armTiles([forestArm("a", 2, 1)], [], tiny, null)[0]!, null, undefined, tiny)).toContain(
+      '<span class="meic-arm-up"><span style="height:1%"></span></span>',
+    );
     // A strip of flat sessions draws no bar and no NaN.
     const flat: ArmPerf = { status: "ok", groups: [group("a", [["2026-11-10", 0]])], from: "2026-08-21" };
     const zero = tile(armTiles([forestArm("a", 1, 0)], [], flat, null)[0]!, null, undefined, flat);
@@ -230,7 +248,8 @@ describe("each arm's record on its tile", () => {
     const tiles = armTiles([forestArm("a", 2, 10), forestArm("b", 2, 5)], [], perf, "2026-11-15");
     const a = tiles.find((t) => t.arm === "a")!.record!;
     const b = tiles.find((t) => t.arm === "b")!.record!;
-    expect(a.net).toBe(111);
+    // a closed past the picked session, so its record is cut there; b closed before it and keeps its reading.
+    expect(a.net).toBe(days.slice(0, 6).reduce((n, [, v]) => n + v, 0));
     expect(a.last.at(-1)![0]).toBe("2026-11-15");
     expect(b.net).toBe(-222);
     expect(b.last).toHaveLength(2);

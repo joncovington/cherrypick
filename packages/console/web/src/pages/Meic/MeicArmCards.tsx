@@ -73,7 +73,10 @@ export function armRecord(g: ModulePerformanceGroup | undefined, until: string |
   if (g === undefined) return null;
   const upTo = until === null ? g.sessionNets : g.sessionNets.filter(([d]) => d <= until);
   if (upTo.length === 0) return null;
-  return { ...armNetAndSessions(g), last: upTo.slice(-STRIP) };
+  // A past session cuts the record there too: its net is the closes up to it, its sessions those closes.
+  const whole = upTo.length === g.sessionNets.length;
+  const record = whole ? armNetAndSessions(g) : { net: upTo.reduce((n, [, v]) => n + v, 0), sessions: upTo.length };
+  return { ...record, last: upTo.slice(-STRIP) };
 }
 
 /** The performance read as the board takes it: the arms' records, or why there are none. */
@@ -196,7 +199,8 @@ function toneOf(v: number | null): string {
 /** The arm's last sessions with a close, a bar each above or below zero, scaled to the largest. */
 function SessionStrip({ arm, r, from }: { arm: string; r: ArmRecord; from: string | null }) {
   const max = Math.max(...r.last.map(([, v]) => Math.abs(v)), 1);
-  const pct = (v: number) => `${String(Math.round((Math.abs(v) / max) * 100))}%`;
+  // A non-zero session keeps a sliver, so it does not read as a flat one.
+  const pct = (v: number) => `${String(Math.max(1, Math.round((Math.abs(v) / max) * 100)))}%`;
   return (
     <span className="meic-arm-record">
       <span className="meic-arm-label">last {r.last.length} sessions with a close</span>
@@ -244,7 +248,7 @@ export function ArmTileView({ t, spot, to, perf }: { t: ArmTile; spot: number | 
     .filter(Boolean)
     .join(" ");
   return (
-    <Link to={to} className={cls} aria-label={`${t.arm}: realised ${money(t.realised)}`}>
+    <Link to={to} className={cls} aria-label={`${t.arm}: this session ${money(t.realised)}`}>
       <span className="meic-arm-top">
         <span className="meic-arm-name">{t.arm}</span>
         <span className="meic-arm-session">
@@ -310,7 +314,10 @@ function ArmBoard({ mode, scope, attemptsScope }: { mode: TradingMode; scope: Me
       <Link to="/meic/forest" className="study-tile study-hero meic-arm-hero">
         <span className="meic-arm-top">
           <span className="meic-arm-name">Every arm's book</span>
-          <span className={`meic-arm-net ${toneOf(realised)}`}>{money(realised)}</span>
+          <span className="meic-arm-session">
+            <span className="meic-arm-label">this session </span>
+            <span className={`meic-arm-net ${toneOf(realised)}`}>{money(realised)}</span>
+          </span>
         </span>
         <span className="meic-arm-counts">
           this session{forest.data?.tradeDate ? `, ${dayMonth(forest.data.tradeDate)}` : ""} · {book.reduce((n, t) => n + t.entered, 0)}{" "}
