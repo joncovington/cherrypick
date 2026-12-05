@@ -3,7 +3,7 @@ import { Card } from "../DataTable";
 import { HelpSection, type CardHelpContent } from "../CardHelp";
 import { Section } from "../Section";
 import { FliesTile } from "../../pages/Flies/FliesSession";
-import { BandChart, STATE_WORDS, Strip } from "../../pages/Automations/AutomationWorking";
+import { BandChart, beyondRun, STATE_WORDS, Strip } from "../../pages/Automations/AutomationWorking";
 import { useArmReading } from "../../lib/api";
 import { fmtMoney } from "../../lib/format";
 
@@ -94,7 +94,13 @@ export function ArmBacktestBody({ data }: { data: ArmBacktestReading }) {
         title="sessions"
         value={needed === null ? String(r.sample?.have ?? 0) : `${String(r.sample?.have ?? 0)} of ${String(needed)}`}
         tone="dim"
-        foot={needed === null ? "the run's mean is not above zero, so no sample is computed" : "the run's spread needs this many; until then a forward read"}
+        foot={
+          r.sample?.basis === "beyond_run"
+            ? beyondRun(ref.trades, "sessions")
+            : needed === null
+              ? "the run's mean is not above zero, so no sample is computed"
+              : "the run's spread needs this many; until then a forward read"
+        }
       />
       <FliesTile
         title="mean session"

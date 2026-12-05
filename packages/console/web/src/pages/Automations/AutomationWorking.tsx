@@ -56,6 +56,11 @@ const HELP: CardHelpContent = {
   ),
 };
 
+/** The sample tile's note when the run's own trades could not tell its mean from zero (`basis: "beyond_run"`). */
+export function beyondRun(runTrades: number, unit: "sessions" | "trades"): string {
+  return `the run's mean is too small beside its spread for its own ${String(runTrades)} ${unit} to tell it from zero; a forward read only`;
+}
+
 export const STATE_WORDS: Record<string, string> = {
   inside: "on track",
   below: "below its band",
@@ -227,11 +232,13 @@ export function WorkingBody({ name, data }: { name: string; data: AutomationRead
         value={needed === null ? String(sample?.have ?? 0) : `${String(sample?.have ?? 0)} of ${String(needed)}`}
         tone="dim"
         foot={
-          needed === null
-            ? "the run's mean is not above zero, so no sample is computed"
-            : sample?.basis === "declared"
-              ? "trades its forward rule declares; until then a forward read, not a verdict"
-              : "trades the run's spread needs, computed; until then a forward read, not a verdict"
+          sample?.basis === "beyond_run"
+            ? beyondRun(ref.trades, "trades")
+            : needed === null
+              ? "the run's mean is not above zero, so no sample is computed"
+              : sample?.basis === "declared"
+                ? "trades its forward rule declares; until then a forward read, not a verdict"
+                : "trades the run's spread needs, computed; until then a forward read, not a verdict"
         }
       />
       <FliesTile

@@ -61,6 +61,10 @@ beyond the latest release.
 
 ### Fixes
 
+- **No sample target beyond the run's reach.** When a backtest's mean is too small beside its spread
+  for the run's own trades to tell it from zero, the reading's sample has no target (basis
+  `beyond_run`) and the arm and automation pages say it is a forward read only. MEIC control read
+  "22 of 738662". A declared sample still shows.
 - **An arm's page says what is true of that arm** (#1722).
   - The MAE/MFE card's "not priced" count is the arm's own, not the whole module's.
   - P(Sharpe > 0) no longer calls an arm "the only arm with a Sharpe" when no arm has one yet.
