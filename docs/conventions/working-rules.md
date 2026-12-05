@@ -105,6 +105,6 @@ Python is formatted by `ruff format`, which CI checks. The console's scripts (`.
 formats all of them, and `pnpm format:check` checks them in the console CI job.
 
 Everything else is formatted by hand. The root config sets `requirePragma`, so prettier leaves CSS
-and Markdown alone. It ignores that setting for JSON, so don't run prettier on a JSON file. Keep a
+and Markdown alone. It ignores that setting for JSON, so the root `.prettierignore` lists `*.json`. Keep a
 hand-formatted edit to the lines it means to change. Files are stored with LF line endings: a script
 that writes a file on Windows passes `newline="\n"`, or it rewrites every line.

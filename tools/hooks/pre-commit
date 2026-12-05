@@ -17,7 +17,8 @@ fi
 # Prettier-format the staged console scripts (the root .prettierrc.json's console override). A partly
 # staged file is only checked, since restaging it would sweep in its unstaged hunks.
 PRETTIER=packages/console/node_modules/.bin/prettier
-console=$(printf '%s\n' "$staged" | grep -E '^packages/console/.*\.(ts|tsx|mts|mjs|js)$')
+console=$(printf '%s\n' "$staged" | grep -E '^packages/console/.*\.(ts|tsx|mts|mjs|js)$' |
+    grep -v -E '/(node_modules|dist|coverage)/')
 if [ -n "$console" ] && [ ! -x "$PRETTIER" ]; then
     echo "pre-commit: console scripts not formatted (no $PRETTIER; run pnpm install in packages/console)." >&2
 elif [ -n "$console" ]; then
@@ -27,13 +28,13 @@ elif [ -n "$console" ]; then
         changed=$(printf '%s\n' "$whole" | tr '\n' '\0' | xargs -0 "$PRETTIER" --write --list-different) || exit 1
         [ -z "$changed" ] || printf '%s\n' "$changed" | tr '\n' '\0' | xargs -0 git add -- || exit 1
     fi
-    for f in $unstaged; do
-        text=$(git show ":$f")
-        [ "$(printf '%s\n' "$text" | "$PRETTIER" --stdin-filepath "$f")" = "$text" ] && continue
+    # The trailing x keeps the final newlines that $(...) would strip from both sides.
+    [ -z "$unstaged" ] || printf '%s\n' "$unstaged" | while IFS= read -r f; do
+        [ "$(git show ":$f" | "$PRETTIER" --stdin-filepath "$f"; echo x)" = "$(git show ":$f"; echo x)" ] && continue
         echo "pre-commit: $f is partly staged and not formatted. Run pnpm format in packages/console" >&2
         echo "or stage the whole file, and commit again." >&2
         exit 1
-    done
+    done || exit 1
 fi
 
 if command -v python >/dev/null 2>&1; then
