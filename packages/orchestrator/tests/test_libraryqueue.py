@@ -116,6 +116,8 @@ def test_declare_passes_one_result_and_point_checked_by_shape():
         out = lq.declare({}, bad, backtest=bt)
         assert out["code"] == "bad_request", bad
     assert len(bt.calls) == 1, "a refused request asks the backtest nothing"
+    out = lq.declare({}, {"id": name, "point": "base"}, backtest=_Backtest(None))
+    assert out["code"] == "unavailable"
 
 
 def test_a_refused_declare_carries_the_backtests_reason():

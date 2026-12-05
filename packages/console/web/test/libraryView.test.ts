@@ -6,15 +6,20 @@ import {
   filterCountOf,
   hasStopOrTarget,
   places,
+  daysWords,
   firstSentence,
   saveName,
+  settingLabel,
   shapeWords,
+  sourcesLabel,
   randomOf,
   shownIdeas,
   signalKindOf,
   structureOf,
   tabCounts,
+  type LibraryFilters,
 } from "../src/pages/Backtest/libraryView";
+import { ordinal } from "../src/lib/format";
 
 /** The library tab's reading (#1733), on invented candidates only. */
 
@@ -143,6 +148,40 @@ describe("the tabs, the filters and the sort", () => {
     expect(shownIdeas(all, "worth", { ...NO_FILTERS, filters: "2 or more", daysMax: 4 }, "rank")).toEqual([]);
   });
 
+  it("leaves out an idea that one filter alone rules out, and keeps it at the filter's edge", () => {
+    // SPREAD: QQQ, 5–9 days, a range signal with two filters, a target, 64 trades, its placebo not run.
+    const one = { ...SPREAD, entry: { kind: "trigger", trigger: { signal: { kind: "range", only_when: [{ kind: "gap" }] } } } };
+    const cases: Array<[Partial<LibraryFilters>, Partial<LibraryFilters>, LibraryRow["automation"]?]> = [
+      [{ symbol: "SPX" }, { symbol: "QQQ" }],
+      [{ daysMin: 10 }, { daysMin: 9 }],
+      [{ daysMax: 4 }, { daysMax: 5 }],
+      [{ signal: "gap" }, { signal: "range" }],
+      [{ exits: "held to expiry" }, { exits: "stop or target" }],
+      [{ filters: "none" }, { filters: "2 or more" }],
+      [{ filters: "1" }, { filters: "2 or more" }],
+      [{ filters: "2 or more" }, { filters: "1" }, one],
+      [{ filters: "2 or more" }, { filters: "none" }, CONDOR],
+      [{ random: "yes" }, { random: "not run" }],
+      [{ tradesMin: 65 }, { tradesMin: 64 }],
+      [{ daysMin: 0 }, { structure: "put spread" }, { ...SPREAD, expiry: {} }],
+    ];
+    for (const [out, kept, automation = SPREAD] of cases) {
+      const idea = [result("library-2611010900-c1", [row("base", { automation })])];
+      expect(shownIdeas(idea, "worth", { ...NO_FILTERS, ...out }, "rank"), JSON.stringify(out)).toEqual([]);
+      expect(shownIdeas(idea, "worth", { ...NO_FILTERS, ...kept }, "rank"), JSON.stringify(kept)).toHaveLength(1);
+    }
+  });
+
+  it("sorts by the most trades and by the newest result, never by name", () => {
+    // Each pair's names sort the other way, so a sort that fell back to the name would show it.
+    const many = result("library-2611010900-c9", [row("base", { trades: 90 })]);
+    const few = result("library-2611010900-c1", [row("base", { trades: 10 })]);
+    expect(shownIdeas([few, many], "worth", NO_FILTERS, "trades").map((i) => i.result.name)).toEqual([many.name, few.name]);
+    const newer = result("library-2611030900-c9", [row("base")], { generated_at: "2026-11-03T09:00:00-05:00" });
+    const older = result("library-2611010900-c1", [row("base")], { generated_at: "2026-11-01T09:00:00-05:00" });
+    expect(shownIdeas([older, newer], "worth", NO_FILTERS, "newest").map((i) => i.result.name)).toEqual([newer.name, older.name]);
+  });
+
   it("keeps the candidate as published first, then its settings best ranked first", () => {
     const three = result("library-2611010900-c6", [
       row("stop_credit_multiple=2", { rank: { read: "ranked", sharpe: 0, dsr: 0.2 } }),
@@ -191,5 +230,40 @@ describe("the tabs, the filters and the sort", () => {
     expect(saveName(r, row("width=x1.5"))).toBe("friday-put-spread-width-x1.5");
     expect(firstSentence("A wide first hour. Then more.")).toBe("A wide first hour.");
     expect(shapeWords(SPREAD)).toBe("put spread · 5–9 days");
+  });
+
+  it("keeps a save name short, starting on a letter or digit, and never empty", () => {
+    const named = (name: string) =>
+      result("library-2611010900-c1", [row("base")], { candidate: { id: "c1", name, title: "t", mechanism: null, sources: null } });
+    expect(saveName(named("x".repeat(60)), row("base"))).toHaveLength(48);
+    expect(saveName(named("--orb fade"), row("base"))).toBe("orb-fade");
+    expect(saveName(named("///"), row("base"))).toBe("library");
+  });
+
+  it("words the rest of a setting's line", () => {
+    expect(firstSentence("no stop at all")).toBe("no stop at all");
+    expect(daysWords({ expiry: { kind: "at_least", days: 30 } })).toBe("30+ days");
+    expect(daysWords({ expiry: { kind: "dte", days: 7 } })).toBe("7 days");
+    const src = (n: number) =>
+      result("r", [], { candidate: { id: "c1", name: "n", title: "t", mechanism: null, sources: Array(n).fill({}) } });
+    expect([0, 1, 3].map((n) => sourcesLabel(src(n)))).toEqual(["no sources", "1 source", "3 sources"]);
+    expect(settingLabel(row("base"))).toBe("as published");
+    expect(settingLabel(row("width=x2", { words: "the width at 2x" }))).toBe("the width at 2x");
+    expect([1, 2, 3, 4, 10, 11, 12, 13, 20, 21, 22, 23, 101, 111].map(ordinal)).toEqual([
+      "1st",
+      "2nd",
+      "3rd",
+      "4th",
+      "10th",
+      "11th",
+      "12th",
+      "13th",
+      "20th",
+      "21st",
+      "22nd",
+      "23rd",
+      "101st",
+      "111th",
+    ]);
   });
 });

@@ -1,7 +1,7 @@
-import { describe, it, expect, beforeAll, afterEach } from "vitest";
+import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import Fastify, { type FastifyInstance } from "fastify";
 import { registerSecurity, CSRF_TOKEN } from "../src/security.js";
-import { registerLibraryRoutes, resetLibraryCache } from "../src/routes/library.js";
+import { registerLibraryRoutes, resetLibraryCache, TTL_MS } from "../src/routes/library.js";
 import { setBridgeCaller, type BridgeRequest, type BridgeResult } from "../src/services/configBridge.js";
 import { invalidateFeatures } from "../src/services/featuresBridge.js";
 
@@ -45,7 +45,7 @@ function row(id: string, net: number, extra: Record<string, unknown> = {}) {
   };
 }
 
-function result(name: string, licensed: boolean, net: number) {
+function result(name: string, licensed: boolean | null, net: number) {
   return {
     name,
     symbol: "QQQ",
@@ -109,6 +109,15 @@ describe("the library read", () => {
     expect(body.ranking).toHaveLength(2);
     expect(body.withheld).toBe(0);
     expect(body.library_trials).toBe(212);
+  });
+
+  it("withholds a result that does not say it is unlicensed", async () => {
+    const UNSAID = "library-2611030900-c3";
+    const board = { ...BOARD, results: [result(OURS, false, 3412.5), result(UNSAID, null, 777.77)] } as BridgeResult;
+    fakeBridge({ library_results: board, features: features(false) });
+    const body = (await get("/api/backtest/library")).json();
+    expect(body.results.map((r: { name: string }) => r.name)).toEqual([OURS]);
+    expect(body.withheld).toBe(1);
   });
 
   it("withholds when the features answer cannot be read", async () => {
@@ -189,6 +198,33 @@ describe("Save as automation", () => {
     expect(res.json().error).toBe(taken);
   });
 
+  it("refuses a name the module would not take, asking nothing", async () => {
+    fakeBridge({ library_results: BOARD, features: features(true), automation_save: { ok: true } });
+    for (const name of ["", "x".repeat(49), "two words", 7]) {
+      expect((await post("/api/backtest/library/save", { id: OURS, point: "base", name })).statusCode).toBe(400);
+    }
+    expect(seen.some((r) => r.op === "automation_save")).toBe(false);
+  });
+
+  it("says a point the library does not hold is not found", async () => {
+    fakeBridge({ library_results: BOARD, features: features(true), automation_save: { ok: true } });
+    expect((await post("/api/backtest/library/save", { id: OURS, point: "width=x9", name: "n" })).statusCode).toBe(404);
+    expect((await post("/api/backtest/library/save", { id: "library-2611099900-c1", point: "base", name: "n" })).statusCode).toBe(404);
+    expect(seen.some((r) => r.op === "automation_save")).toBe(false);
+  });
+
+  it("saves nothing for a point whose automation could not be read", async () => {
+    const blind = result(OURS, false, 3412.5);
+    blind.rows = [row("base", 3412.5, { automation: null })];
+    fakeBridge({
+      library_results: { ...BOARD, results: [blind] } as BridgeResult,
+      features: features(true),
+      automation_save: { ok: true },
+    });
+    expect((await post("/api/backtest/library/save", { id: OURS, point: "base", name: "n" })).statusCode).toBe(409);
+    expect(seen.some((r) => r.op === "automation_save")).toBe(false);
+  });
+
   it("never saves from a withheld result", async () => {
     fakeBridge({ library_results: BOARD, features: features(false), automation_save: { ok: true } });
     expect((await post("/api/backtest/library/save", { id: VENDORS, point: "base", name: "n" })).statusCode).toBe(403);
@@ -205,5 +241,21 @@ describe("the kept read", () => {
     await post("/api/backtest/library/declare", { id: OURS, point: "base" });
     await get("/api/backtest/library");
     expect(seen.filter((r) => r.op === "library_results")).toHaveLength(2);
+  });
+
+  it("is read again once it is older than the time it is kept", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      fakeBridge({ library_results: BOARD, features: features(true) });
+      await get("/api/backtest/library");
+      vi.setSystemTime(Date.now() + TTL_MS - 1);
+      await get("/api/backtest/library");
+      expect(seen.filter((r) => r.op === "library_results")).toHaveLength(1);
+      vi.setSystemTime(Date.now() + 1);
+      await get("/api/backtest/library");
+      expect(seen.filter((r) => r.op === "library_results")).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
