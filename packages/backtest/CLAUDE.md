@@ -652,11 +652,13 @@ grid's settings the check accepts (`exitgrid.variants`, each a trial of its own 
 candidate as written, `base`), fixes the split two thirds of the way through the window (`window`, the
 idea search's own `split_date`) and writes the plan (`data/library/plans/library-<stamp>-<id>.plan.json`,
 no figure in it, write-once). It then counts every point in **the library's trial ledger**
-(`data/library/trials.db`: one row per distinct trade hash across every batch, hashes and names only),
-so a run that never finishes still counts. The ledger sits outside `results/`, so `purge --derived` does
+(`data/library/trials.db`: one row per trade hash and window across every batch, the candidate's own
+hash as the scout admitted it, hashes and names only), before the plan is written, so a plan on disk is
+always counted and a run that never finishes still counts. The ledger sits outside `results/`, so `purge --derived` does
 not reset the count. `library_screen.py run --plan` replays the plan's points in one pass
 (`automation_backtest.prepare` and `exit_grid.replay`) over the sessions up to the day before the split,
-and refuses a plan whose points the grid's code no longer gives. A held-out session never reaches a
+and refuses a plan that was changed (it is sealed), whose split is not the one its window fixes, or
+whose points the grid's code no longer gives. A held-out session never reaches a
 library result. The result, `library-<stamp>-<id>.json`, goes to its own folder (`paths.library_dir`:
 under `results/` when the store was the vendor's), never beside Builder runs, so no Builder reader takes
 it for a whole run, and is write-once. Each point's row is its design read (`library.read`): trades,
