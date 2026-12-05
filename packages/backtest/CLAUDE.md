@@ -659,43 +659,44 @@ beside the ideas and settings. A held-out pass is a reason to try the variant in
 automation and switched off, never a verdict.
 
 **The library screen** (`library.py`; `scripts/library_screen.py`; #1729). Every candidate the advisor's
-scout admitted (`advisor scout-admit`, a sealed batch under `data/advisor/scout/`) is an explore run, never a
-register item, replayed on the **design part of its window only**. `library_screen.py plan --batch
---candidate --from --to [--source]` reads the candidate from its batch (`library.candidate`: the scout's
-kind, still sealed, and the automation still hashing to the trade it was admitted as), loads it as the
-module would from no config of this machine's, runs the module's check (`exit_grid.refusal`), names the
-grid's settings the check accepts (`exitgrid.variants`, each a trial of its own here beside the
+scout admitted (`advisor scout-admit`, a sealed batch under `data/advisor/scout/`) is an explore run,
+never a register item, replayed on the **design part of its window only**. `library_screen.py plan
+--batch --candidate --from --to [--source]` reads the candidate from its batch (`library.candidate`: the
+scout's kind, still sealed, and the automation still hashing to the trade it was admitted as), loads it
+as the module would from no config of this machine's, runs the module's check (`exit_grid.refusal`),
+names the grid's settings the check accepts (`exitgrid.variants`, each a trial of its own here beside the
 candidate as written, `base`), fixes the split two thirds of the way through the window (`window`, the
 idea search's own `split_date`) and writes the plan (`data/library/plans/library-<stamp>-<id>.plan.json`,
 no figure in it, write-once). It then counts every point in **the library's trial ledger**
-(`data/library/trials.db`: one row per trade hash and window across every batch, the candidate's own
-hash as the scout admitted it, hashes and names only), before the plan is written, so a plan on disk is
-always counted and a run that never finishes still counts. The ledger sits outside `results/`, so `purge --derived` does
-not reset the count. `library_screen.py run --plan` replays the plan's points in one pass
+(`data/library/trials.db`: one row per trade hash and window across every batch, the candidate's own hash
+as the scout admitted it, hashes and names only), before the plan is written, so a plan on disk is always
+counted and a run that never finishes still counts. The ledger sits outside `results/`, so `purge
+--derived` does not reset the count. `library_screen.py run --plan` replays the plan's points in one pass
 (`automation_backtest.prepare` and `exit_grid.replay`) over the sessions up to the day before the split,
-and refuses a plan that was changed (it is sealed), whose split is not the one its window fixes, or
-whose points the grid's code no longer gives. A held-out session never reaches a
-library result. The result, `library-<stamp>-<id>.json`, goes to its own folder (`paths.library_dir`:
-under `results/` when the store was the vendor's), never beside Builder runs, so no Builder reader takes
-it for a whole run, and is write-once. Each point's row is its design read (`library.read`): trades,
-sessions entered, net after fees and slippage, the net at 1.5x those costs, and **a design pass**
-(`passes`: at least 30 trades and 20 sessions, both nets positive): worth a look, not a survivor of
-the library's luck. **The rank** (`library.ranks`, read by `library results`, never stored since the
-count only grows) is each point's deflated Sharpe on its per-session net after fees and slippage
-(`stats.dsr`), at the ledger's trial count, the spread of luck taken from every point's own Sharpe;
-under 30 trades or 20 sessions a point reads "too few", never a rank, one whose sessions have no
-spread reads "no rank", and `ranking` lists the ranked points best first. Return on drawdown, win rate and profit factor never rank alone. **The placebo**
-(`library_screen.py placebo --result`, queued by `screen` once its result is written, only for a
-candidate that enters on a signal, and again by a retried `screen` while no placebo file exists) replays the candidate as published and each passing setting at
-random entry minutes on the same design sessions of the store the result records
-(`automation_backtest.replay_placebo`, `placebo.py`)
-and writes `library-<stamp>-<id>.placebo.json` beside the result, by point, once; each row's
-`placebo` reads "beats a random entry time?" or `not run` until then. `library_screen.py screen --batch --candidate` is the
-research queue's job for one candidate (queued by the orchestrator's `library_queue`): its window and
-chain store from the automations module's suggestion (`drafts.draft` from shipped defaults only, as the plan
-loads it; a candidate our data does not cover, or whose chains need different stores, is refused and
-never counted), then `plan`, then `run`, keeping an earlier attempt's plan on a retry; a candidate
-already screened answers with its result. `library results` lists every result's rows with their rank and placebo, the ranking and the ledger's
+and refuses a plan that was changed (it is sealed), whose split is not the one its window fixes, or whose
+points the grid's code no longer gives. A held-out session never reaches a library result. The result,
+`library-<stamp>-<id>.json`, goes to its own folder (`paths.library_dir`: under `results/` when the store
+was the vendor's), never beside Builder runs, so no Builder reader takes it for a whole run, and is
+write-once. Each point's row is its design read (`library.read`): trades, sessions entered, net after
+fees and slippage, the net at 1.5x those costs, and **a design pass** (`passes`: at least 30 trades and
+20 sessions, both nets positive): worth a look, not a survivor of the library's luck. **The rank**
+(`library.ranks`, read by `library results`, never stored since the count only grows) is each point's
+deflated Sharpe on its per-session net after fees and slippage (`stats.dsr`), at the ledger's trial
+count, the spread of luck taken from every point's own Sharpe; under 30 trades or 20 sessions a point
+reads "too few", never a rank, one whose sessions have no spread reads "no rank", and `ranking` lists the
+ranked points best first. Return on drawdown, win rate and profit factor never rank alone. **The
+placebo** (`library_screen.py placebo --result`, queued by `screen` once its result is written, only for
+a candidate that enters on a signal, and again by a retried `screen` while no placebo file exists)
+replays the candidate as published and each passing setting at random entry minutes on the same design
+sessions of the store the result records (refused when it records none)
+(`automation_backtest.replay_placebo`, `placebo.py`) and writes `library-<stamp>-<id>.placebo.json`
+beside the result, by point, once; each row's `placebo` reads "beats a random entry time?" or `not run`
+until then. `library_screen.py screen --batch --candidate` is the research queue's job for one candidate
+(queued by the orchestrator's `library_queue`): its window and chain store from the automations module's
+suggestion (`drafts.draft` from shipped defaults only, as the plan loads it; a candidate our data does
+not cover, or whose chains need different stores, is refused and never counted), then `plan`, then `run`,
+keeping an earlier attempt's plan on a retry; a candidate already screened answers with its result.
+`library results` lists every result's rows with their rank and placebo, the ranking and the ledger's
 count, never a trade; `library declare --id --point` drafts a passing point's register row into its
 result once (`declaration`: `side` `entry`, the scout's sources and mechanism, the split, the library's
 trial count as the rival's check). The held-out test of a declared point is a later replay of the

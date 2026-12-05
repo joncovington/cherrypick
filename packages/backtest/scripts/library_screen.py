@@ -293,6 +293,10 @@ def run_placebo(name: str) -> dict:
     if found is None:
         raise exit_grid.Stop(f"no library result {name!r}")
     path, doc = found
+    if not doc.get("store"):
+        raise exit_grid.Stop(
+            f"{name} records no store: its placebo could replay other data than its run's", 2
+        )
     out = placebo.file_for(path)
     if out.exists():
         raise exit_grid.Stop(f"{out.name} is written already: a placebo is write-once")

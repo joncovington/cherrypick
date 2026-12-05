@@ -591,7 +591,8 @@ def test_a_placebo_on_another_store_than_its_results_is_refused(world, monkeypat
     path = paths.library_dir(False) / f"{name}.json"
     doc = json.loads(path.read_text(encoding="utf-8"))
     assert doc["store"] == "x"
-    path.write_text(json.dumps({**doc, "store": "elsewhere"}), encoding="utf-8")
-    code, out = _main("placebo", "--result", name)
-    assert code == 2 and "store" in out["error"], out
-    assert not placebo.file_for(path).exists()
+    for store in ("elsewhere", None):
+        path.write_text(json.dumps({**doc, "store": store}), encoding="utf-8")
+        code, out = _main("placebo", "--result", name)
+        assert code == 2 and "store" in out["error"], (store, out)
+        assert not placebo.file_for(path).exists()
