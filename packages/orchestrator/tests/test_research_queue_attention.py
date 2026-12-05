@@ -92,6 +92,14 @@ def test_reading_never_writes_or_creates(db, tmp_path):
         assert "dismissed_at" not in {r[1] for r in conn.execute("PRAGMA table_info(tasks)")}
 
 
+def test_a_path_with_uri_marks_in_it_is_still_read(tmp_path, monkeypatch):
+    monkeypatch.setattr(rq, "build_argv", lambda *a, **k: ["x"])
+    odd = tmp_path / "a#b %41"
+    odd.mkdir()
+    a = _insert(odd / "q.db", "study", "failed")
+    assert _ids(rq.attention(odd / "q.db")) == ([a], [])
+
+
 def test_a_table_that_cannot_be_read_is_none(tmp_path):
     bad = tmp_path / "q.db"
     bad.write_text("not a database", encoding="utf-8")

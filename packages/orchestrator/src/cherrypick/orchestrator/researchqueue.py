@@ -1294,10 +1294,15 @@ def attention(path: Path | None = None) -> dict | None:
     and never queues behind a writer. None when there is no table yet or it cannot be read."""
     conn = None
     try:
-        conn = sqlite3.connect(f"file:{(path or db_path()).as_posix()}?mode=ro", uri=True, timeout=1)
+        # `as_uri` escapes a `?`, `#` or `%` in the path, which a bare `file:` name would misread.
+        uri = f"{(path or db_path()).resolve().as_uri()}?mode=ro"
+        conn = sqlite3.connect(uri, uri=True, timeout=1)
         conn.row_factory = sqlite3.Row
         table = [dict(r) for r in conn.execute("SELECT * FROM tasks ORDER BY id DESC")]
-        states = ((r, failure_state(r, table)) for r in table)
+        by_name: dict[tuple, list[dict]] = {}
+        for r in table:
+            by_name.setdefault((r["study"], r["step"]), []).append(r)
+        states = ((r, failure_state(r, by_name[r["study"], r["step"]])) for r in table)
         failed = [r for r, s in states if s and s["state"] == "open" and s["by"] is None]
         held = [(r, why) for r in reversed(table) if r["status"] == "queued" and (why := held_why(conn, r))]
         return {"failed": failed, "held": held}
