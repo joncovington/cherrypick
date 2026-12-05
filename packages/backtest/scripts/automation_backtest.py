@@ -659,16 +659,22 @@ PLACEBO_STUDY = "builder"
 DRIVER = "packages/backtest/scripts/automation_backtest.py"
 
 
+def queue_add(*args, **kwargs) -> dict:
+    """The research queue's `add`, imported only when a run queues its placebo: the orchestrator is
+    there in an install, not in the backtest package's own test environment."""
+    from cherrypick.orchestrator import researchqueue
+
+    return researchqueue.add(*args, **kwargs)
+
+
 def queue_placebo(run: str, chosen: dict[str, dict]) -> dict | None:
     """Queue run `run`'s placebo step when an arm enters on a signal: the queue row, or why not. None
     when no arm does. Queued once the result is written, so a failed run leaves nothing waiting."""
     if not any(placebo.is_signal(a) for a in chosen.values()):
         return None
-    from cherrypick.orchestrator import researchqueue
-
     step = f"{run.removeprefix(PLACEBO_STUDY + '-')}-placebo"
     try:
-        row = researchqueue.add(
+        row = queue_add(
             PLACEBO_STUDY, "script", {"path": DRIVER, "args": ["placebo", "--name", run]}, step=step
         )
     except Exception as exc:  # noqa: BLE001 — the result is written; a queue that refuses or fails costs the placebo, never the run

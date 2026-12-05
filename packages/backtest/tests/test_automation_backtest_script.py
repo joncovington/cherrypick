@@ -441,10 +441,8 @@ ORB = {"kind": "orb", "minutes": 60, "direction": "above", "latest": "12:00", "s
 def test_a_run_queues_its_placebo_only_when_asked_and_an_arm_enters_on_a_signal(
     stub_run, monkeypatch, capsys
 ):
-    from cherrypick.orchestrator import researchqueue
-
     added = []
-    monkeypatch.setattr(researchqueue, "add", lambda *a, **k: added.append((a, k)) or {"id": 7})
+    monkeypatch.setattr(ab, "queue_add", lambda *a, **k: added.append((a, k)) or {"id": 7})
     assert ab.main(_args("--queue-placebo")) == 0
     assert added == [] and json.loads(capsys.readouterr().out.strip().splitlines()[-1])["placebo"] is None
     arm = {**ab.ens_config.load_arms({})["a"], "entry": ORB}
