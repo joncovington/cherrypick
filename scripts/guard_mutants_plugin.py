@@ -483,6 +483,7 @@ REPLACEMENTS = {
     "signals_read_ahead": _signals_read_ahead,
     "signals_confirm_once": _signals_confirm_once,
     "signals_filter_forming": _signals_filter_forming,
+    "never_a_signal": lambda: lambda *_a, **_k: False,
     "iv_falls_back_to_mid": _iv_falls_back_to_mid,
     "nothing_missing": lambda: lambda *_a, **_k: set(),
     "due_forever": lambda: lambda *_a, **_k: 10**6,
@@ -888,6 +889,17 @@ MUTANTS: tuple[Mutant, ...] = (
         module="cherrypick.core.signals",
         attr="_last_completed",
         replacement="signals_filter_forming",
+    ),
+    Mutant(
+        id="library-declare-ungated",
+        breaks="a signal entry is declared before it beats a random entry time",
+        package="backtest",
+        tests=(
+            "tests/test_library.py::test_a_signal_entry_is_declared_only_once_it_beats_a_random_entry_time",
+        ),
+        module="cherrypick.backtest.library",
+        attr="placebo.is_signal",
+        replacement="never_a_signal",
     ),
     Mutant(
         id="signals-confirm-ignored",

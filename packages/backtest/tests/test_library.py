@@ -277,9 +277,18 @@ def _result(passes=True):
     }  # fmt: skip
 
 
+def _fixed_time_plan():
+    """A sealed plan for the fixed-time candidate `_result` reads: its entry waits on no signal."""
+    plan = {"name": library.result_name(STAMP, "c1"), "kind": library.KIND_PLAN, "arm": TRADE}
+    plan["sha256"] = library.sealed(plan)
+    library.plan_file(plan["name"]).parent.mkdir(parents=True, exist_ok=True)
+    library.plan_file(plan["name"]).write_text(json.dumps(plan), encoding="utf-8")
+
+
 def test_declare_drafts_a_passing_points_row_with_its_sources_mechanism_and_split_once():
     path = paths.library_dir(False) / f"{library.result_name(STAMP, 'c1')}.json"
     path.parent.mkdir(parents=True)
+    _fixed_time_plan()
     path.write_text(json.dumps(_result()), encoding="utf-8")
     out = library.declare(library.result_name(STAMP, "c1"), library.BASE, now="2026-12-05T10:00:00-05:00")
     assert out["ok"], out
@@ -408,9 +417,9 @@ ORB = {"kind": "orb", "minutes": 60, "direction": "above", "latest": "12:00", "s
 SIGNAL = {**TRADE, "entry": ORB}
 
 
-def _signal_batch(batch):
-    cand = {**_batch()["candidates"][0], "automation": {**SIGNAL, "enabled": False},
-            "trade_sha256": automationkey.spec_sha(SIGNAL)}  # fmt: skip
+def _signal_batch(batch, automation=SIGNAL):
+    cand = {**_batch()["candidates"][0], "automation": {**automation, "enabled": False},
+            "trade_sha256": automationkey.spec_sha(automation)}  # fmt: skip
     doc = {"kind": library.KIND_BATCH, "candidates": [cand], "refused": []}
     doc["sha256"] = library.sealed(doc)
     batch.write_text(json.dumps(doc), encoding="utf-8")
@@ -598,3 +607,126 @@ def test_a_placebo_on_another_store_than_its_results_is_refused(world, monkeypat
         assert not placebo.file_for(path).exists()
     code, retry = _main("screen", "--batch", str(batch), "--candidate", "c1")
     assert code == 0 and retry["already"] and "placebo" not in retry, "a result with no store queues none"
+
+
+# --------------------------------------------------------------------------- a setting's automation (#1733)
+#: A put spread in the spelling the scout writes (actions, named sides), never the loaded one.
+WRITTEN = {
+    "symbol": "SPX",
+    "expiry": {"kind": "dte", "days": 0},
+    "entry": {"kind": "time", "at": "13:00", "window": 5},
+    "legs": [
+        {
+            "name": "short_put",
+            "action": "STO",
+            "qty": 1,
+            "side": "put",
+            "strike": {"rule": "delta", "target": 0.15},
+        },
+        {
+            "name": "long_put",
+            "action": "BTO",
+            "qty": 1,
+            "side": "put",
+            "strike": {"rule": "from_leg", "leg": "short_put", "points": -10},
+        },
+    ],
+    "exit": {"profit_target_pct": 50, "stop_credit_multiple": 2.0},
+    "weekdays": [0, 1, 2, 3, 4],
+    "size": {"contracts": 1},
+    "limits": {"max_open": 1, "per_day": 1},
+    "enabled": False,
+}
+
+
+def test_each_setting_is_the_scouts_written_automation_with_its_one_change(world):
+    """Shown to fail: a setting built from the loaded form, or the change left out. Each point's written
+    automation loads to the very trade the plan counted for it."""
+    batch, _ = world
+    _signal_batch(batch, WRITTEN)
+    code, planned = _plan(batch)
+    assert code == 0, planned
+    plan = json.loads(Path(planned["plan"]).read_text(encoding="utf-8"))
+    out = library.automations(plan)
+    assert set(out) == set(plan["points"]) and {"width=x1.5", "profit_target_pct=off"} <= set(out)
+    assert out[library.BASE] == WRITTEN, "the candidate as the scout wrote it"
+    assert out["width=x1.5"]["legs"][1]["strike"]["points"] == -15
+    assert "profit_target_pct" not in out["profit_target_pct=off"]["exit"]
+    for pid, written in out.items():
+        assert written["legs"][0]["side"] == "put", f"{pid} is in the written spelling"
+        if pid != library.BASE:
+            loaded = ls.ens_config.load_arms({"automations": {"x": written}})["x"]
+            assert automationkey.spec_sha(loaded) == plan["points"][pid], pid
+
+
+def test_a_setting_from_an_edited_batch_is_refused(world):
+    batch, _ = world
+    _, planned = _plan(batch)
+    plan = json.loads(Path(planned["plan"]).read_text(encoding="utf-8"))
+    doc = json.loads(batch.read_text(encoding="utf-8"))
+    doc["candidates"][0]["title"] = "renamed"
+    doc["sha256"] = library.sealed(doc)
+    batch.write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(library.Refused, match="batch"):
+        library.automations(plan)
+
+
+def test_results_carry_the_scouts_reasons_and_each_settings_automation(world):
+    batch, _ = world
+    _, planned = _plan(batch)
+    _main("run", "--plan", planned["plan"])
+    got = library.results()["results"][0]
+    assert got["candidate"]["mechanism"] == "puts are dear" and got["candidate"]["sources"][0]["title"] == "P"
+    assert got["signal"] is False
+    plan = json.loads(Path(planned["plan"]).read_text(encoding="utf-8"))
+    want = library.automations(plan)
+    assert {r["id"]: r["automation"] for r in got["rows"]} == want
+
+
+# --------------------------------------------------------------------------- the Declare gate (#1733)
+def _signal_result(world, monkeypatch, answer=None):
+    """A screened signal candidate whose every point passed, and its placebo's answer for each, if any."""
+    batch, _ = world
+    _signal_batch(batch)
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, "own"))
+    _main("screen", "--batch", str(batch), "--candidate", "c1")
+    name = library.result_name(STAMP, "c1")
+    path = paths.library_dir(False) / f"{name}.json"
+    if answer is not None:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        arms = {r["id"]: {"question": placebo.QUESTION, "answer": answer} for r in doc["rows"]}
+        placebo.file_for(path).write_text(json.dumps({"kind": placebo.KIND, "arms": arms}), encoding="utf-8")
+    return name, path
+
+
+@pytest.mark.parametrize("answer", [None, placebo.NOT_RUN, placebo.NO, placebo.TOO_FEW])
+def test_a_signal_entry_is_declared_only_once_it_beats_a_random_entry_time(world, monkeypatch, answer):
+    """Shown to fail: declaring a signal entry whose placebo has not answered yes."""
+    name, path = _signal_result(world, monkeypatch, answer)
+    out = library.declare(name, library.BASE, now="x")
+    assert not out["ok"] and "random entry time" in out["error"], out
+    assert json.loads(path.read_text(encoding="utf-8"))["declared"] == []
+    row = next(r for r in library.results()["results"][0]["rows"] if r["id"] == library.BASE)
+    assert row["declarable"] is False and "random entry time" in row["why_not"]
+
+
+def test_a_signal_entry_that_beats_a_random_entry_time_is_declared(world, monkeypatch):
+    name, _path = _signal_result(world, monkeypatch, placebo.YES)
+    row = next(r for r in library.results()["results"][0]["rows"] if r["id"] == library.BASE)
+    assert row["declarable"] is True and row["why_not"] is None
+    assert library.declare(name, library.BASE, now="x")["ok"]
+
+
+@pytest.mark.parametrize("damage", ["missing", "edited"])
+def test_a_result_whose_plan_cannot_be_read_is_never_declared(world, monkeypatch, damage):
+    """Fails closed: without its sealed plan nobody can tell whether the entry waits on a signal."""
+    name, _path = _signal_result(world, monkeypatch, placebo.YES)
+    plan = library.plan_file(name)
+    if damage == "missing":
+        plan.unlink()
+    else:
+        doc = json.loads(plan.read_text(encoding="utf-8"))
+        doc["arm"]["entry"] = {"kind": "time", "at": "13:00", "window": 1}
+        plan.write_text(json.dumps(doc), encoding="utf-8")
+    out = library.declare(name, library.BASE, now="x")
+    assert not out["ok"] and "plan" in out["error"], out

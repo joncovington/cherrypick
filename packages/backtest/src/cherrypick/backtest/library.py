@@ -31,8 +31,12 @@ cheaply and drafts a register row only for a survivor, which then gets one held-
 - **The placebo** (`placebo.py`): the candidate as published and each passing setting, replayed at
   random entry minutes on the design sessions, written once beside the result
   (`library-<stamp>-<id>.placebo.json`, by point). Each row reads "beats a random entry time?".
+- **Each point's automation** (`automations`): the candidate as the scout wrote it, from its sealed
+  batch, and each setting that automation with its one change, so a person can save any of them.
 - **Declare** (`declaration`) drafts a passing point's register row, its sources and mechanism the
-  scout's, its split already fixed. The row is added to the register by hand.
+  scout's, its split already fixed. The row is added to the register by hand. A candidate that enters
+  on a signal is declared only once its placebo answers yes (`why_not_declared`); a result whose plan
+  cannot be read is never declared.
 """
 
 from __future__ import annotations
@@ -318,6 +322,62 @@ def signal_entry(name: str) -> bool:
     return placebo.is_signal(plan.get("arm") or {})
 
 
+def sealed_plan(name: str) -> dict[str, Any]:
+    """Result `name`'s plan as it was written, refused where it is missing or was changed."""
+    try:
+        plan = json.loads(plan_file(name).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise Refused(f"its plan cannot be read: {exc}") from exc
+    if not isinstance(plan, dict) or plan.get("kind") != KIND_PLAN or plan.get("sha256") != sealed(plan):
+        raise Refused("its plan was changed after it was written")
+    return plan
+
+
+def automations(plan: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """Each point of a plan as an automation a person can save, by id: the candidate as the scout wrote
+    it, read from its sealed batch, and each setting that automation with its one change
+    (`exitgrid.setting`). Refused where the batch is gone or no longer the one the plan was made from."""
+    from . import ideafiles
+
+    try:
+        batch = json.loads(ideafiles.from_home(str(plan.get("batch"))).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise Refused(f"its scout batch cannot be read: {exc}") from exc
+    if not isinstance(batch, dict) or batch.get("sha256") != plan.get("batch_sha256"):
+        raise Refused("its scout batch is not the one it was planned from")
+    cand = candidate(batch, str((plan.get("candidate") or {}).get("id")))
+    base = cand["automation"]
+    legs = exitgrid.width_legs(plan.get("arm") or {})
+    grid = plan.get("grid") or {}
+    return {
+        BASE: base,
+        **{vid: exitgrid.setting(base, row["axis"], row["value"], legs) for vid, row in grid.items()},
+    }
+
+
+def why_not_declared(
+    doc: Mapping[str, Any], row: Mapping[str, Any], beats: Mapping[str, Any] | None
+) -> str | None:
+    """Why a point cannot be declared, or None when it can: it must pass the design read, not be
+    declared already, and, where the candidate enters on a signal, beat a random entry time. A plan
+    that cannot be read refuses, since nobody can then tell what the entry waits for."""
+    point = row.get("id")
+    if not row.get("passes"):
+        return "only a point that passed the design read can be declared"
+    if any(d.get("point") == point for d in doc.get("declared") or []):
+        return "this point is declared already"
+    try:
+        plan = sealed_plan(str(doc.get("name")))
+    except Refused as exc:
+        return str(exc)
+    if not placebo.is_signal(plan.get("arm") or {}):
+        return None
+    got = ((beats or {}).get(point) or {}).get("answer")
+    if got == placebo.YES:
+        return None
+    return f"a signal entry is declared only once it beats a random entry time (it reads {got or 'not run'})"
+
+
 # --------------------------------------------------------------------------- results and Declare
 def _docs() -> list[tuple[Path, dict[str, Any], bool]]:
     """Every library result on this machine, once: (path, document, licensed). An unreadable one is
@@ -358,13 +418,23 @@ def results() -> dict[str, Any]:
     rows = []
     for path, doc, licensed in docs:
         beats = _placebo_of(path, doc)
+        try:
+            plan = sealed_plan(str(doc.get("name")))
+            signal, saved, refused = placebo.is_signal(plan.get("arm") or {}), automations(plan), None
+        except Refused as exc:
+            signal, saved, refused = None, {}, str(exc)
         rows.append({
             **{k: doc.get(k) for k in ("name", "batch", "symbol", "source", "window", "replayed",
                                        "library_trials", "generated_at")},
             "licensed": licensed,
-            "candidate": {k: (doc.get("candidate") or {}).get(k) for k in ("id", "name", "title")},
+            "candidate": {k: (doc.get("candidate") or {}).get(k)
+                          for k in ("id", "name", "title", "mechanism", "sources")},
+            "signal": signal,
+            "automations_refused": refused,
             "rows": [
-                {**r, "rank": ranked[(doc.get("name"), r["id"])], "placebo": beats.get(r["id"])}
+                {**r, "rank": ranked[(doc.get("name"), r["id"])], "placebo": beats.get(r["id"]),
+                 "automation": saved.get(r["id"]), "why_not": (why := why_not_declared(doc, r, beats)),
+                 "declarable": why is None}
                 for r in doc.get("rows") or []
             ],
             "declared": [d.get("point") for d in doc.get("declared") or []],
@@ -405,14 +475,11 @@ def declare(rid: str, point: str, *, now: str) -> dict[str, Any]:
     row = next((r for r in doc.get("rows") or [] if r.get("id") == point), None)
     if row is None:
         return {"ok": False, "error": f"no point {point!r} in {rid}"}
-    if not row.get("passes"):
-        return {"ok": False, "error": "only a point that passed the design read can be declared"}
-    declared = doc.setdefault("declared", [])
-    if any(d.get("point") == point for d in declared):
-        return {"ok": False, "error": "this point is declared already"}
+    if why := why_not_declared(doc, row, _placebo_of(path, doc)):
+        return {"ok": False, "error": why}
     from . import ideafiles
 
     draft = declaration(doc, row, result_path=ideafiles.home_path(path))
-    declared.append({"point": point, "at": now, "row": draft})
+    doc.setdefault("declared", []).append({"point": point, "at": now, "row": draft})
     jsonio.write_json_atomic(path, doc)
     return {"ok": True, "id": rid, "point": point, "declared_at": now, "row": draft}
