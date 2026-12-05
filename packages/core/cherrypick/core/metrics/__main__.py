@@ -40,6 +40,7 @@ import argparse
 import json
 import sqlite3
 import sys
+import time
 from collections import defaultdict
 from datetime import date, timedelta
 
@@ -143,6 +144,7 @@ def cmd_read(args) -> dict:
 
     breaks, break_schema = _breaks(args.db)
     ran = ledgers.sessions_run(args.db, args.schema)
+    read_at = time.time()  # a session still running is not one cut short
     by_arm: dict[str, list] = {}
     for r in records:
         by_arm.setdefault(r["arm"], []).append(r)
@@ -176,7 +178,7 @@ def cmd_read(args) -> dict:
             # Each weekday from the arm's first entry: its net, 0 where the loop ran and closed nothing,
             # partial where it was down for part of the session; `loop_log` false where the module
             # keeps no log of its runs, so a day with no close is unknown rather than quiet.
-            "calendar": session_calendar(dated, _first_entry(group), ran),
+            "calendar": session_calendar(dated, _first_entry(group), ran, now=read_at),
             "loop_log": ran is not None,
             # Closed net, open at its mark, the two together and the deepest fall below their high,
             # where the schema marks its arms whole (`core.excursions.armmarked`).

@@ -58,6 +58,7 @@ describe("an arm no longer trading", () => {
     expect(out).toContain(">partial<");
     expect(out).toContain("-$4,533.14");
     expect(out).toContain("the loop was down 09:54–16:00 ET");
+    expect(out).toContain("3 sessions, 1 with a close");
     expect(out).toContain("Dashed: the loop was down for part of the session (2).");
   });
 

@@ -184,16 +184,21 @@ def _episode_summary(episodes: list[dict]) -> dict:
 LOOP_GAP_MINUTES = 30
 
 
-def loop_gap(session: str, ticks: Sequence[float]) -> dict | None:
+def loop_gap(session: str, ticks: Sequence[float], now: float | None = None) -> dict | None:
     """The longest stretch of the regular session (09:30 ET to its close, 13:00 on a half day) in which
     the loop made no pass, as `{"from", "to"}` ET HH:MM, where it runs past LOOP_GAP_MINUTES; None
     where the loop ran throughout. `ticks` are the session's passes in epoch seconds, ascending. A
-    session the host or the loop was down for part of is partial: what it closed, or did not, is not
-    the arm's whole day."""
+    session still running (`now`, epoch seconds, before its close) is measured up to now. A session the
+    host or the loop was down for part of is partial: what it closed, or did not, is not the arm's
+    whole day."""
     day = date.fromisoformat(session)
     midnight = datetime.combine(day, time(), _ET)
     opens = (midnight + timedelta(minutes=RTH_OPEN_MINUTE)).timestamp()
     closes = (midnight + timedelta(minutes=close_min(day))).timestamp()
+    if now is not None:
+        closes = min(closes, now)
+    if closes <= opens:
+        return None
     points = [opens, *(t for t in ticks if opens <= t <= closes), closes]
     start, end = max(pairwise(points), key=lambda p: p[1] - p[0])
     if end - start <= LOOP_GAP_MINUTES * 60:
@@ -210,6 +215,7 @@ def session_calendar(
     first: str | None,
     ran: Mapping[str, Sequence[float]] | None,
     last: str | None = None,
+    now: float | None = None,
 ) -> list[dict]:
     """Every weekday from `first` (the arm's first entry) to `last` (default: the latest session the
     loop ran or closed), for a calendar of the arm's sessions. A day is `{"date", "net"}` where it
@@ -218,12 +224,13 @@ def session_calendar(
     `dated` nor in `ran` has no `net`: nothing is known of it (the loop did not run, or the module
     keeps no record of its runs, `ran` None). `ran` maps each session the loop ran to its passes
     (`ledgers.sessions_run`); a session with a `loop_gap` has `partial` (the gap's from and to), with
-    or without a close, and is never quiet. Display only: the metrics read sessions with a close."""
+    or without a close, and is never quiet; `now` keeps a session still running from reading as one
+    cut short. Display only: the metrics read sessions with a close."""
     if first is None:
         return []
     nets = dict(dated)
     runs = ran or {}
-    gaps = {session: gap for session, ticks in runs.items() if (gap := loop_gap(session, ticks))}
+    gaps = {session: gap for session, ticks in runs.items() if (gap := loop_gap(session, ticks, now))}
     end = last or max([*nets, *runs], default=first)
     out: list[dict] = []
     day = date.fromisoformat(first)

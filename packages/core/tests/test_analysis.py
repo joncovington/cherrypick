@@ -415,6 +415,11 @@ def test_a_gap_in_the_regular_session_makes_it_partial():
     assert loop_gap(day, _every_minute(day, "10:05", "16:00")) == {"from": "09:30", "to": "10:05"}
     midday = _every_minute(day, "09:30", "11:00") + _every_minute(day, "12:00", "16:00")
     assert loop_gap(day, midday) == {"from": "11:00", "to": "12:00"}
+    # A session still running is measured to now, not to its close; before the open it has no gap.
+    running = _every_minute(day, "09:30", "11:00")
+    assert loop_gap(day, running, now=_et(day, "11:00")) is None
+    assert loop_gap(day, running) == {"from": "11:00", "to": "16:00"}
+    assert loop_gap(day, [], now=_et(day, "09:00")) is None
     # A half day closes at 13:00: a loop that ran to then ran the whole session.
     assert loop_gap("2026-11-27", _every_minute("2026-11-27", "09:30", "12:59")) is None
 

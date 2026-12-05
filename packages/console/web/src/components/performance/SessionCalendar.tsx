@@ -105,7 +105,7 @@ export function SessionCalendar({
   if (weeks.length === 0) return <p className="muted">no sessions yet</p>;
   const shown = weeks.flatMap((w) => w.cells).filter((d): d is SessionDay => d !== undefined);
   const maxAbs = Math.max(...shown.map((d) => Math.abs(d.net ?? 0)), 1);
-  const ran = shown.filter((d) => d.net !== undefined).length;
+  const ran = shown.filter((d) => d.net !== undefined || d.partial !== undefined).length;
   const closed = shown.filter((d) => d.net !== undefined && d.quiet !== true).length;
   const partial = shown.filter((d) => d.partial !== undefined).length;
   return (
