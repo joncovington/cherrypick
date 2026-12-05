@@ -12,11 +12,12 @@ import { PaperLiveBadge } from "../../components/shell/PaperLiveBadge";
 import { Card, DataCard, PnlCell, fmtMoney, fmtNum, fmtPct, sortRows, useSort } from "../../components/DataTable";
 import { Section } from "../../components/Section";
 import { Tile } from "../../components/performance/Tile";
-import { TileGrid, tileCount } from "../../components/performance/TileGrid";
+import { TileGrid } from "../../components/performance/TileGrid";
 import { ScopeSelect, EraSelect, LoopPill } from "../../components/ScopeBar";
 import { ArmSelect } from "../../components/ArmSelect";
 import { ModuleIntegrityStrip } from "../../components/ModuleIntegrityStrip";
 import { MeicDeepCards } from "../../pages/Meic/MeicDeepCards";
+import { MeicPeriodLine, type PeriodRow } from "../../pages/Meic/MeicPeriodLine";
 import { MeicDivergenceCard } from "../../pages/Meic/MeicDivergenceCard";
 import { ExperimentGuideView } from "../../components/ExperimentGuide";
 import { AttemptsTab } from "../../components/AttemptsTab";
@@ -35,7 +36,7 @@ import type { SlideDef } from "../types";
 import { fmtIvr } from "../../lib/format";
 
 interface MeicAnalytics {
-  periods: Array<{ label: string; net: number; trades: number; wins: number; losses: number }>;
+  periods: PeriodRow[];
   exitReasons: Array<{ reason: string; count: number }>;
   feeDrag: { credit: number; fees: number; settlementFees: number | null; netPnl: number; dragPct: number | null };
 }
@@ -122,6 +123,13 @@ function useMeicAnalytics(mode: TradingMode, symbol: string | null, profile: str
  * tab names and their groups are declared in `navGroups.ts` (`MEIC_SLIDES`), where the reasons for
  * the three renames are written down.
  */
+/** The sessions the header's select offers: the newest 20 with a close, and ahead of them the day it
+ *  names where that is not one of them (a day opened from the sessions calendar can be older, or one
+ *  that closed nothing), so the select never reads a day it does not show. */
+export function sessionChoices(day: string | null, newest: string[]): string[] {
+  return day !== null && !newest.includes(day) ? [day, ...newest] : newest;
+}
+
 export function MeicLightbox({ slide }: { slide: string }) {
   const [mode, setMode] = useMode();
   const [symbolSel, setSymbol] = useState<string | null>(null);
@@ -227,7 +235,11 @@ export function MeicLightbox({ slide }: { slide: string }) {
             // the current day between the first entry and the roll-up, and the session sits one
             // past its newest end. A null return means "latest session", a value the header's
             // select actually offers.
-            const days = (data?.summaries ?? []).map((sm) => sm.summaryDate);
+            // The days the select offers, so a day opened from the sessions calendar keeps its place.
+            const days = sessionChoices(
+              day,
+              (data?.summaries ?? []).map((sm) => sm.summaryDate),
+            );
             if (days.length === 0) return;
             const current = day ?? data?.session ?? null;
             if (current === null) return;
@@ -350,18 +362,7 @@ export function MeicLightbox({ slide }: { slide: string }) {
         <div className="pf-layout">
           <Section concept="hist" tag="periods" question="How did each calendar period go?">
             <Card title="Calendar periods (net of fees)" className="lv-12" updatedAt={analytics.dataUpdatedAt}>
-              <TileGrid count={tileCount((a?.periods ?? []).length)}>
-                {(a?.periods ?? []).map((p) => (
-                  <Tile
-                    key={p.label}
-                    label={p.label}
-                    value={fmtMoney(p.net)}
-                    tone={p.net >= 0 ? "pos" : "neg"}
-                    n={p.trades}
-                    nUnit={`trades · ${p.wins}W/${p.losses}L${p.wins + p.losses > 0 ? ` · ${((p.wins / (p.wins + p.losses)) * 100).toFixed(0)}%` : ""}`}
-                  />
-                ))}
-              </TileGrid>
+              <MeicPeriodLine periods={a?.periods ?? []} />
               <p className="muted pf-pointer">
                 {profile === null
                   ? "Every trade figure on this tab is the arms' alone (the NLV below is the whole account): control and the past advisor arms trade hundreds of condors a session and are left out. Pick one in the arm picker to read it alone."
@@ -369,7 +370,17 @@ export function MeicLightbox({ slide }: { slide: string }) {
               </p>
             </Card>
           </Section>
-          <MeicDeepCards mode={mode} symbol={symbol} profile={profile} era={resolvedEra} />
+          <MeicDeepCards
+            mode={mode}
+            symbol={symbol}
+            profile={profile}
+            era={resolvedEra}
+            onPickSession={(date) => {
+              // The header's session select names the day; the today tab reads it.
+              setDay(date);
+              navigate("/meic/summary");
+            }}
+          />
           <Section concept="hist" tag="sessions" question="How did each recent session end?">
             <DataCard
               title="Daily summaries (the newest 20)"
@@ -446,9 +457,12 @@ export function MeicLightbox({ slide }: { slide: string }) {
               title="Governs every page with a session in it -- session, forest, attempts, positions and history -- so no two can describe different days side by side."
             >
               <option value="">latest session{day === null && data?.session != null ? ` (${data.session})` : ""}</option>
-              {data?.summaries.map((sm) => (
-                <option key={sm.summaryDate} value={sm.summaryDate}>
-                  {sm.summaryDate}
+              {sessionChoices(
+                day,
+                (data?.summaries ?? []).map((sm) => sm.summaryDate),
+              ).map((d) => (
+                <option key={d} value={d}>
+                  {d}
                 </option>
               ))}
             </select>

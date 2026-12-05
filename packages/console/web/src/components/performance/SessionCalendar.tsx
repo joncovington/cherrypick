@@ -1,10 +1,24 @@
-import type { SessionDay } from "@console/shared";
-import { weekOf } from "../CalendarHeatmap";
+import { useEffect, useRef } from "react";
+import type { ModulePerformanceGroup, SessionDay } from "@console/shared";
 import { fmtCash } from "../../lib/format";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
 /** Half a year of weeks: older ones are in the cumulative chart. */
 const MAX_WEEKS = 26;
+
+/** Where an arm no longer trading ends its calendar: its retired date, else its last close. */
+export function calendarUntil(g: ModulePerformanceGroup): string | null {
+  if (g.standing === undefined || g.standing.kind === "trading") return null;
+  return g.standing.since ?? g.sessionNets.at(-1)?.[0] ?? null;
+}
+
+/** The Monday (an ISO date) of `date`'s week, and its weekday, Monday 0 to Friday 4. */
+function weekOf(date: string): { monday: string; weekday: number } {
+  const dt = new Date(date + "T00:00:00Z");
+  const weekday = (dt.getUTCDay() + 6) % 7;
+  dt.setUTCDate(dt.getUTCDate() - weekday);
+  return { monday: dt.toISOString().slice(0, 10), weekday };
+}
 
 /** `16 Nov` from an ISO date. */
 export function dayMonth(iso: string): string {
@@ -49,7 +63,7 @@ function shows(d: SessionDay): { cls: string; text: string; title: string } {
     : { cls: `${base.cls} sc-partial`, text: base.text, title: `${base.title}; the loop was down ${partial.from}–${partial.to} ET` };
 }
 
-function Cell({ d, maxAbs }: { d: SessionDay | undefined; maxAbs: number }) {
+export function Cell({ d, maxAbs, onPick }: { d: SessionDay | undefined; maxAbs: number; onPick?: (date: string) => void }) {
   if (d === undefined) return <div className="sc-c sc-none" />;
   const day = String(Number(d.date.slice(8, 10)));
   if (d.holiday === true) {
@@ -68,8 +82,17 @@ function Cell({ d, maxAbs }: { d: SessionDay | undefined; maxAbs: number }) {
       : {
           background: `color-mix(in srgb, var(${net > 0 ? "--pos" : "--neg"}) ${String(18 + 62 * (Math.abs(net) / maxAbs))}%, transparent)`,
         };
+  // A session the loop ran (a close, $0, or part of one) opens on a click where the page offers one;
+  // a holiday or a date nothing is known of does not.
+  const opens = onPick !== undefined && (net !== undefined || d.partial !== undefined);
+  const Tag = opens ? "button" : "div";
   return (
-    <div className={`sc-c${cls}`} style={style} title={`${d.date}: ${title}`}>
+    <Tag
+      className={`sc-c${cls}${opens ? " sc-open" : ""}`}
+      style={style}
+      title={`${d.date}: ${title}${opens ? " · open this session" : ""}`}
+      {...(opens ? { type: "button" as const, onClick: () => onPick(d.date) } : {})}
+    >
       <span className="sc-d">
         {day}
         {d.early_close === true && (
@@ -79,7 +102,7 @@ function Cell({ d, maxAbs }: { d: SessionDay | undefined; maxAbs: number }) {
         )}
       </span>
       <span className="sc-v">{text}</span>
-    </div>
+    </Tag>
   );
 }
 
@@ -89,19 +112,28 @@ function Cell({ d, maxAbs }: { d: SessionDay | undefined; maxAbs: number }) {
  * edge (and reads partial where it closed nothing); a holiday reads closed; an early close carries ½.
  * `loopLog` false where the module keeps no log of its runs: a day with no close is then unknown.
  * Display only: the metrics count the sessions with a close (`core.analysis.session_calendar`).
+ * `onPick`, where given, makes each session the loop ran (a close, $0, or part of one) a button that
+ * opens that session.
  */
 export function SessionCalendar({
   days: all,
   until = null,
   loopLog = true,
+  onPick,
 }: {
   days: SessionDay[];
   until?: string | null;
   loopLog?: boolean;
+  onPick?: (date: string) => void;
 }) {
   // An arm no longer trading ends at its last day: the loop log is the module's, not the arm's.
   const days = until === null ? all : all.filter((d) => d.date <= until);
   const weeks = calendarWeeks(days).slice(-MAX_WEEKS);
+  // Where the weeks overflow (a phone), it opens on the newest, the ones a reader came for.
+  const wrap = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (wrap.current !== null) wrap.current.scrollLeft = wrap.current.scrollWidth;
+  }, [weeks.length]);
   if (weeks.length === 0) return <p className="muted">no sessions yet</p>;
   const shown = weeks.flatMap((w) => w.cells).filter((d): d is SessionDay => d !== undefined);
   const maxAbs = Math.max(...shown.map((d) => Math.abs(d.net ?? 0)), 1);
@@ -110,7 +142,7 @@ export function SessionCalendar({
   const partial = shown.filter((d) => d.partial !== undefined).length;
   return (
     <>
-      <div className="sc-wrap">
+      <div className="sc-wrap" ref={wrap}>
         <div
           className="sc-grid"
           role="table"
@@ -127,7 +159,7 @@ export function SessionCalendar({
             <div key={name} className="sc-wd">
               {name}
             </div>,
-            ...weeks.map((w) => <Cell key={`${w.monday}-${name}`} d={w.cells[i]} maxAbs={maxAbs} />),
+            ...weeks.map((w) => <Cell key={`${w.monday}-${name}`} d={w.cells[i]} maxAbs={maxAbs} onPick={onPick} />),
           ])}
           <div className="sc-wd">week</div>
           {weeks.map((w) => (
