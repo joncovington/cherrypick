@@ -450,6 +450,13 @@ describe("the exits", () => {
     const doji = form({ schema, open: { entry: true }, spec: withCandle({ kind: "candle", pattern: "doji" }) });
     expect(doji).toContain("% of its range");
     expect(doji).not.toContain("of the first body past the first close");
+    // A key left from the pattern before stays in view, so it can be cleared.
+    const left = form({
+      schema,
+      open: { entry: true },
+      spec: withCandle({ kind: "candle", pattern: "morning_star", penetration: 0.3, body_pct: 10 }),
+    });
+    expect(left).toContain("% of its range");
   });
 
   it("draws a signal exit with the entry's own trigger lines", () => {

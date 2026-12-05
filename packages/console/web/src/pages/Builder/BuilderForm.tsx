@@ -607,10 +607,11 @@ function EntrySection({
           set: (v) => setSig(withKey(sig, r, v)),
         });
     }
-    // A candle offers only the keys its pattern takes (a star's penetration is no doji's).
+    // A candle offers the keys its pattern takes (a star's penetration is no doji's), and any other
+    // still set, left from an earlier pattern, so it can be seen and cleared rather than refused unseen.
     const takes = sig["kind"] === "candle" ? schema.candle_params?.[String(sig["pattern"] ?? "")] : undefined;
     for (const [k, phrase] of Object.entries(sigW?.more ?? {}))
-      if (!(sig["kind"] === "candle" && schema.candle_params && !(takes ?? []).includes(k)))
+      if (!(sig["kind"] === "candle" && schema.candle_params && !(takes ?? []).includes(k) && sig[k] === undefined))
         items.push({
           key: k,
           phrase,
