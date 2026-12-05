@@ -962,6 +962,7 @@ def research_queue_settings(cfg: dict[str, Any]) -> dict[str, Any]:
     `blackout_before_minutes` before it to `blackout_after_minutes` after, on trading days."""
     q = cfg.get("research_queue", {}) or {}
     fr = q.get("forward_retests", {}) or {}
+    aq = q.get("auto_queue", {}) or {}
     return {
         "enabled": bool(q.get("enabled", True)),
         "interval_seconds": int(q.get("interval_seconds", 60)),
@@ -972,6 +973,12 @@ def research_queue_settings(cfg: dict[str, Any]) -> dict[str, Any]:
         "blackout_after_minutes": int(q.get("blackout_after_minutes", 105)),
         # The monthly forward retests of passed items (#1085): OFF by default, since each queues
         # vendor fetches; `day` of the month and `at` (local) as the log archive takes them.
+        # A declared study queues its own chain (#1766, `studyautoqueue`): on with the queue, every
+        # `interval_minutes`; it only adds rows the queue's allow-list accepts.
+        "auto_queue": {
+            "enabled": bool(q.get("enabled", True)) and bool(aq.get("enabled", True)),
+            "interval_minutes": max(1, int(aq.get("interval_minutes", 30))),
+        },
         "forward_retests": {
             "enabled": bool(fr.get("enabled", False)),
             "day": int(fr.get("day", 2)),

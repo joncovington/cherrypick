@@ -2821,6 +2821,13 @@ def _research_queue_findings(found: dict | None) -> list[Finding]:
         (f"held:{r['id']}", f"{hypotheses.shown(r, known)} held (task {r['id']}): {why}")
         for r, why in found["held"]
     ]
+    from . import studyautoqueue
+
+    # A declared study the auto-queue job could not queue (#1766): it waits on someone as surely.
+    rows += [
+        (f"unqueued:{h['study']}", f"{h['study']} not queued by itself: {h['why']}")
+        for h in studyautoqueue.held()
+    ]
     if not rows:
         return [Finding("research.queue", OK, "Research queue", "nothing failed or held")]
     return [
