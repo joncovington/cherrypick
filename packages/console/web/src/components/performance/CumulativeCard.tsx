@@ -28,7 +28,16 @@ const PAL = _pal();
  * `control`), not chosen by net or sample size, so which line carries the markers stays stable
  * across polls.
  */
-export function CumulativeCard({ groups, breaks }: { groups: ModulePerformanceGroup[]; breaks: MeasurementBreak[] }) {
+/** `firstColour` offsets the line colours, so a second chart on one card names no arm in a colour the first used. */
+export function CumulativeCard({
+  groups,
+  breaks,
+  firstColour = 0,
+}: {
+  groups: ModulePerformanceGroup[];
+  breaks: MeasurementBreak[];
+  firstColour?: number;
+}) {
   const hostRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<Map<string, ISeriesApi<"Line">>>(new Map());
@@ -79,7 +88,7 @@ export function CumulativeCard({ groups, breaks }: { groups: ModulePerformanceGr
       let line = series.get(g.tag);
       if (line === undefined) {
         line = chart.addSeries(LineSeries, {
-          color: resolveColor(ARM_COLORS[i % ARM_COLORS.length]!),
+          color: resolveColor(ARM_COLORS[(firstColour + i) % ARM_COLORS.length]!),
           lineWidth: 1,
           title: g.tag,
           priceLineVisible: false,
@@ -102,7 +111,7 @@ export function CumulativeCard({ groups, breaks }: { groups: ModulePerformanceGr
     });
 
     if (hadNoSeriesYet) chart.timeScale().fitContent();
-  }, [groups, breaks]);
+  }, [groups, breaks, firstColour]);
 
   return (
     <div ref={hostRef} style={{ height: "18rem" }}>
