@@ -360,7 +360,11 @@ def test_session_calendar_without_a_record_of_runs_knows_only_the_closes():
     from cherrypick.core.analysis import session_calendar
 
     cells = session_calendar([("2026-11-30", 1.0), ("2026-12-02", 2.0)], "2026-11-30", None)
-    assert cells == [{"date": "2026-11-30", "net": 1.0}, {"date": "2026-12-01"}, {"date": "2026-12-02", "net": 2.0}]
+    assert cells == [
+        {"date": "2026-11-30", "net": 1.0},
+        {"date": "2026-12-01"},
+        {"date": "2026-12-02", "net": 2.0},
+    ]
     assert session_calendar([], None, None) == []
 
 
