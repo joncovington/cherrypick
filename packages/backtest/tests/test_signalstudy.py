@@ -99,6 +99,16 @@ def test_validate_refuses_naming_the_path(over, message):
         signalstudy.validate(request(**over))
 
 
+def test_a_filter_on_its_own_bars_fits_the_requests_bars():
+    wide = {**GAP, "only_when": [{"kind": "gap", "direction": "up", "pct": 1.0, "bar_minutes": 15}]}
+    path = r"request\.signal\.only_when\[0\]\.bar_minutes"
+    with pytest.raises(ValueError, match=path + ": a daily source"):
+        signalstudy.validate(request(signal=wide))
+    with pytest.raises(ValueError, match=path + ": a whole multiple of request.bar_minutes"):
+        signalstudy.validate(request(signal=wide, source="recorder", bar_minutes=10))
+    signalstudy.validate(request(signal=wide, source="recorder", bar_minutes=5))
+
+
 def test_an_event_signal_hidden_in_only_when_is_refused_too():
     spec = {
         **GAP,
