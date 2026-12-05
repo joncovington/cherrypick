@@ -141,8 +141,9 @@ so is one whose `--after` chain comes back on itself (a cycle: A after B and B a
 waiting on a chain that loops), which no finish could release. `queue-add` refuses a row naming itself
 or closing a cycle; one that forms anyway is held with a `cycle` reason, so cancel a row in it. A held
 row raises one WARNING notification when it is first held (`held_at` records it, so the 300 s job
-does not repeat it), and another each day it stays held (`nudged_at` records the last); `queue-list`
-and the console show the reason. To release a held row, **retry the prerequisite** (`queue-retry`):
+does not repeat it); `queue-list` and the console show the reason. While it stays held it is on the
+watchdog's `research.queue` finding, beside every failed or stopped row that is still `open`: one
+line per row, posted again only when a new row joins, with one all-clear when the list empties. To release a held row, **retry the prerequisite** (`queue-retry`):
 the new row is the newest of that name, so the held row waits for it and runs once it is done. There is
 no need to cancel and re-queue the held row itself.
 
