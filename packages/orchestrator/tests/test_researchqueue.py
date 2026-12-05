@@ -1188,15 +1188,21 @@ def test_a_second_pass_that_fetched_nothing_fails_for_good(queue, files):
 
 def test_a_repeat_pass_is_for_a_fetch_that_fetched_nothing_and_no_other_failure():
     row = {"kind": "fetch-chain-paths", "repeat_passes": 0}
-    assert rq.repeat_pass(row, "nothing fetched: 1 of 1 requests empty or refused", 0)
-    assert not rq.repeat_pass(row, "fetched SPX, not the row's dataset QQQ", 0)
-    assert not rq.repeat_pass(row, "exit 1: nothing fetched: the terminal is not running", 1)
-    assert not rq.repeat_pass(
-        {**row, "repeat_passes": 1}, "nothing fetched: 1 of 1 requests empty or refused", 0
-    )
-    assert not rq.repeat_pass(
-        {**row, "kind": "script"}, "nothing fetched: 1 of 1 requests empty or refused", 0
-    )
+    said, refused = "nothing fetched: 1 of 1 requests empty or refused", {"refused": 1}
+    assert rq.repeat_pass(row, said, 0, refused)
+    assert not rq.repeat_pass(row, "fetched SPX, not the row's dataset QQQ", 0, refused)
+    assert not rq.repeat_pass(row, "exit 1: nothing fetched: the terminal is not running", 1, refused)
+    assert not rq.repeat_pass({**row, "repeat_passes": 1}, said, 0, refused)
+    assert not rq.repeat_pass({**row, "kind": "script"}, said, 0, refused)
+
+
+def test_a_pass_whose_answers_were_all_empty_fails_at_once(queue, files):
+    # An empty answer is final: a second pass would have nothing left to ask and end done in
+    # silence, so the pass that fetched nothing is said the first time.
+    rq.add("item17", "fetch-chain-paths", {"requests": str(files["req"])}, step="fetch", path=queue)
+    row, _ = _ran(queue, '{"asked": 4, "already": 0, "todo": 4, "complete": 0, "empty": 4, "refused": 0}')
+    assert row["status"] == "failed" and row["repeat_passes"] == 0
+    assert row["note"] == "nothing fetched: 4 of 4 requests empty or refused"
 
 
 def test_the_two_reasons_to_run_again_are_counted_apart(queue, files):

@@ -170,7 +170,9 @@ safe to run twice.
 requests to work through and fetched none of them goes back to `queued` the same way, once per row
 (`repeat_passes`), ten minutes on. The vendor's fixed answer is only known as fixed when it comes
 twice, so the second pass ends done when every request is refused again as before, and a passing
-fault is gone by then. A second pass that fetches nothing fails for good.
+fault is gone by then. A second pass that fetches nothing fails for good, as a session fetch refused
+twice always does: it reports no fixed answers. A pass whose answers were all empty is not asked
+again, since an empty answer is final; it fails at once.
 
 **A row that did nothing is not done.** Exit 0 is not enough. A session fetch that reports a symbol
 other than its row's `dataset` has failed, and so has a fetch that had requests to work through and

@@ -717,16 +717,19 @@ def lock_retry(row: dict, note: str | None, exit_code: int) -> bool:
     )
 
 
-def repeat_pass(row: dict, note: str | None, exit_code: int) -> bool:
+def repeat_pass(row: dict, note: str | None, exit_code: int, report: dict) -> bool:
     """Whether a fetch that fetched nothing is run once more by itself. The vendor's fixed answer is
     only known as fixed when it comes twice (`postcheck`: a repeat pass whose every request was
     refused again as before is done), and a passing fault is gone on the second ask; either way the
     second pass settles it without anyone queuing it. Only a pass that ran to its end (exit 0) and
-    was failed for fetching nothing, once per row."""
+    was failed for fetching nothing, once per row, and only when something was refused: an empty
+    answer is final, so a pass of nothing but those would find nothing left to ask and end done
+    without a word."""
     return (
         lane_of(row) == "vendor"
         and exit_code == 0
         and (note or "").startswith(NOTHING_FETCHED)
+        and int(report.get("refused") or 0) > 0
         and (row.get("repeat_passes") or 0) < REPEAT_PASSES
     )
 
@@ -1528,11 +1531,11 @@ def run_next(
                     "lock_retries",
                     "its store was locked by another writer; queued once more to resume",
                 )
-            elif repeat_pass(pick, note, proc.returncode):
+            elif repeat_pass(pick, note, proc.returncode, report):
                 again, note = "repeat_passes", f"{note}; queued once more to ask again"
             elif pick.get("lock_retries") and LOCKED in (note or "").lower():
                 note += " (after being queued once more)"
-            elif pick.get("repeat_passes") and (note or "").startswith(NOTHING_FETCHED):
+            elif pick.get("repeat_passes") and note.startswith(NOTHING_FETCHED):
                 note += " (asked twice)"
         if again:
             # Back to the queue, as a fetch stopped by the blackout goes, to run a little later.
