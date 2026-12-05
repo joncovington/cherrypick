@@ -28,6 +28,13 @@ describe("the cumulative chart's reference line", () => {
     expect(ref.leftOff).toEqual({ tag: "control", scale: 2700 / 130 });
   });
 
+  it("is left off by its own name, whatever the module calls it", () => {
+    const groups = [group("friday:control", 10, 2700), group("friday:wide", 10, 12), group("friday:narrow", 10, 10)];
+    const ref = chartReference(groups, "friday:wide", "friday:control");
+    expect(ref.drawn).toBeUndefined();
+    expect(ref.leftOff).toEqual({ tag: "friday:control", scale: 2700 / 12 });
+  });
+
   it("is never drawn with no arm picked, or on the reference's own page", () => {
     const groups = [group("control", 10, 2700), group("bp-25k", 10, 300)];
     expect(chartReference(groups, null, "control")).toEqual({ drawn: undefined, leftOff: null });

@@ -35,17 +35,20 @@ function ledger() {
 }
 
 let n = 0;
-function trade(db: Database.Database, arm: string, pnl: number): void {
+/** One settled condor; `arm` null is a trade whose arm was never recorded (no attempt row then). */
+function trade(db: Database.Database, arm: string | null, pnl: number, symbol = "SPX", fees = 1): void {
   n += 1;
   db.prepare(
     `INSERT INTO ic_trades (ic_order_id, trade_date, arm, symbol, status, pnl, fees, net_credit, quantity,
        wing_width, entry_time, call_delta_at_entry, created_at, updated_at)
-     VALUES (?, ?, ?, 'SPX', 'expired', ?, 1, 1.0, 1, 5, ?, 0.1, ?, ?)`,
-  ).run(`t${n}`, DAY, arm, pnl, `${DAY}T12:00:00`, `${DAY}T12:00:00`, `${DAY}T16:00:00`);
-  db.prepare(`INSERT INTO entry_attempts (ts, trade_date, arm, symbol, outcome, ic_order_id) VALUES (?, ?, ?, 'SPX', 'filled', ?)`).run(
+     VALUES (?, ?, ?, ?, 'expired', ?, ?, 1.0, 1, 5, ?, 0.1, ?, ?)`,
+  ).run(`t${n}`, DAY, arm, symbol, pnl, fees, `${DAY}T12:00:00`, `${DAY}T12:00:00`, `${DAY}T16:00:00`);
+  if (arm === null) return;
+  db.prepare(`INSERT INTO entry_attempts (ts, trade_date, arm, symbol, outcome, ic_order_id) VALUES (?, ?, ?, ?, 'filled', ?)`).run(
     `${DAY}T12:00:00`,
     DAY,
     arm,
+    symbol,
     `t${n}`,
   );
 }
@@ -57,6 +60,7 @@ function seed(db: Database.Database): void {
   trade(db, "control", 201); // net 200
   trade(db, "control", 301); // net 300
   trade(db, "advised:entry-window-1330", 1001); // net 1000
+  trade(db, "advised:other", 51); // net 50
 }
 
 afterEach(() => closePooledDbs());
@@ -72,10 +76,10 @@ describe("MEIC's pooled figures set control and the advised arms apart", () => {
     expect(s.evaluations.evaluated).toBe(2);
     expect(s.setApart).toEqual([
       { group: "control", arms: 1, trades: 3, net: 600 },
-      { group: "advised", arms: 1, trades: 1, net: 1000 },
+      { group: "advised", arms: 2, trades: 2, net: 1050 },
     ]);
     // The comparison card is still every arm, each on its own row.
-    expect(s.arms.map((a) => a.arm).sort()).toEqual(["advised:entry-window-1330", "bp-25k", "control"]);
+    expect(s.arms.map((a) => a.arm).sort()).toEqual(["advised:entry-window-1330", "advised:other", "bp-25k", "control"]);
     db.close();
   });
 
@@ -112,6 +116,33 @@ describe("MEIC's pooled figures set control and the advised arms apart", () => {
     const control = readMeic(config, "paper", { ...NO_TRADE_QUERY, era: "ALL", day: DAY, profile: "control" });
     expect(control.totals.net).toBe(600);
     expect(control.summaries.map((r) => r.netPnl)).toEqual([600]);
+    db.close();
+  });
+});
+
+describe("MEIC's pooled figures, edge cases", () => {
+  it("keep a trade whose arm was never recorded: it is none of the set-apart arms", () => {
+    const { db, config } = ledger();
+    seed(db);
+    trade(db, null, 5); // net 4
+    expect(readMeicSummary(config, "paper", ALL, "day", DAY, undefined).hero.net).toBe(34);
+    expect(readMeicAnalytics(config, "paper", ALL).periods.find((p) => p.label === "all")?.net).toBe(34);
+    db.close();
+  });
+
+  it("foot the by-arm card's rows to the hero and to each set-apart line, to the cent", () => {
+    const { db, config } = ledger();
+    // Each row nets $10.004, so each arm x symbol row rounds to $10.00 while two of them sum to $20.01.
+    trade(db, "bp-25k", 10.004, "SPX", 0);
+    trade(db, "bp-10k", 10.004, "SPX", 0);
+    trade(db, "control", 10.004, "SPX", 0);
+    trade(db, "control", 10.004, "XSP", 0);
+    const s = readMeicSummary(config, "paper", ALL, "day", DAY, undefined);
+    const cents = (arms: string[]) => Math.round(s.arms.filter((a) => arms.includes(a.arm)).reduce((t, a) => t + a.net, 0) * 100);
+    expect(s.hero.net).toBe(20.01);
+    expect(cents(["bp-25k", "bp-10k"])).toBe(2001);
+    expect(s.setApart).toEqual([{ group: "control", arms: 1, trades: 2, net: 20.01 }]);
+    expect(cents(["control"])).toBe(2001);
     db.close();
   });
 });
