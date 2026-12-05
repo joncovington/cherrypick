@@ -56,6 +56,16 @@ const HELP: CardHelpContent = {
   ),
 };
 
+type Sample = { needed: number | null; basis: "declared" | "computed" | null; have: number };
+
+/** The sample paper reads toward. A computed one larger than the run it came from is out of reach: the run
+ *  itself could not tell its mean from zero, so `beyond` is set and no target is shown. A declared one stands. */
+export function sampleTarget(sample: Sample | null | undefined, runTrades: number | null | undefined): { needed: number | null; beyond: boolean } {
+  const needed = sample?.needed ?? null;
+  const beyond = needed !== null && sample?.basis === "computed" && runTrades != null && needed > runTrades;
+  return { needed: beyond ? null : needed, beyond };
+}
+
 export const STATE_WORDS: Record<string, string> = {
   inside: "on track",
   below: "below its band",
@@ -208,7 +218,7 @@ export function WorkingBody({ name, data }: { name: string; data: AutomationRead
   const sample = r.sample;
   const tone = r.state === "inside" ? "pos" : r.state === "below" ? "neg" : "dim";
   const counts = paper.counts ?? { below: 0, inside: 0, above: 0 };
-  const needed = sample?.needed ?? null;
+  const { needed, beyond } = sampleTarget(sample, ref.trades);
   return (
     <>
       <FliesTile
@@ -227,7 +237,9 @@ export function WorkingBody({ name, data }: { name: string; data: AutomationRead
         value={needed === null ? String(sample?.have ?? 0) : `${String(sample?.have ?? 0)} of ${String(needed)}`}
         tone="dim"
         foot={
-          needed === null
+          beyond
+            ? `the run's mean is too small beside its spread for its own ${String(ref.trades)} trades to tell it from zero; a forward read only`
+            : needed === null
             ? "the run's mean is not above zero, so no sample is computed"
             : sample?.basis === "declared"
               ? "trades its forward rule declares; until then a forward read, not a verdict"
