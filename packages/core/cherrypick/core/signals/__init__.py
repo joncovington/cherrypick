@@ -73,8 +73,10 @@ calendar days before or after it. A calendar-day target that is not a trading da
   first's (its top under the first close) and is smaller than each of the other two; the third closes
   up, more than `penetration` (a fraction from 0 to 1, as TA-Lib's) of the first body above the first
   close. `morning_doji_star` wants the middle bar a doji at `body_pct` instead of merely smaller.
-  `evening_star` and `evening_doji_star` are their mirrors. The gap between bodies is TA-Lib's rule
-  and is rare on intraday bars, where a bar opens where the one before closed.
+  `evening_star` and `evening_doji_star` are their mirrors. This is TA-Lib's shape with its
+  average-body thresholds (a long first body, a short star) read instead against the three bars' own
+  bodies, so the two can disagree. The gap between bodies is TA-Lib's rule and is rare on intraday
+  bars, where a bar opens where the one before closed: on those a star seldom fires at all.
 
 A pattern says nothing about the trend it appears in; that is what `only_when` is for. The bars
 before are the previous bars in the series, across the close for intraday bars.

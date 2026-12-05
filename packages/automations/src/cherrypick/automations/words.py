@@ -241,6 +241,11 @@ SIGNALS: dict[str, Words] = {
             "or a morning star."
         ),
         "sentence": "a {pattern} bar closes",
+        "more": {
+            "body_pct": "its body at most {body_pct}% of its range",
+            "shadow_ratio": "its long shadow at least {shadow_ratio} times its body",
+            "penetration": "the last bar closing {penetration} of the first body past the first close",
+        },
         "values": {
             "pattern": {
                 "doji": "doji",

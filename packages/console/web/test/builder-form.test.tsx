@@ -430,6 +430,28 @@ describe("the exits", () => {
     expect(open).toContain("This rule also sets <code>trailing_stop.step</code>");
   });
 
+  it("offers a candle only the keys its pattern takes", () => {
+    const more = {
+      body_pct: "its body at most {body_pct}% of its range",
+      penetration: "the last bar closing {penetration} of the first body past the first close",
+    };
+    const schema = {
+      ...SCHEMA,
+      candle_params: { doji: ["body_pct"], morning_star: ["penetration"] },
+      words: { ...W, signals: { ...W.signals, candle: { ...W.signals["candle"]!, more } } },
+    } as BuilderSchema;
+    const withCandle = (signal: Record<string, unknown>) => ({
+      ...IC,
+      entry: { ...IC.entry, trigger: { ...IC.entry.trigger, signal } },
+    });
+    const star = form({ schema, open: { entry: true }, spec: withCandle({ kind: "candle", pattern: "morning_star" }) });
+    expect(star).toContain("of the first body past the first close");
+    expect(star).not.toContain("% of its range");
+    const doji = form({ schema, open: { entry: true }, spec: withCandle({ kind: "candle", pattern: "doji" }) });
+    expect(doji).toContain("% of its range");
+    expect(doji).not.toContain("of the first body past the first close");
+  });
+
   it("draws a signal exit with the entry's own trigger lines", () => {
     const sig = {
       trigger: {

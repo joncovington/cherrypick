@@ -215,9 +215,9 @@ def test_signal_types_are_read_from_cores_validators():
 def test_each_probed_signal_type_agrees_with_its_validator(kind):
     t = fieldtypes.signal_types()["kinds"][kind]
     checks = {**signals.KINDS[kind].params, **signals.OPTIONAL.get(kind, {})}
+    if kind == "candle":  # the pattern is an enum of core's; each pattern's own keys are checked here
+        checks = {p: fn for params in signals.CANDLES.values() for p, fn in params.items()}
     for p, fn in checks.items():
-        if kind == "candle":
-            continue
 
         def refused(v, fn=fn):
             try:

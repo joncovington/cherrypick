@@ -168,6 +168,8 @@ def probe(check: Callable[[object], bool]) -> dict:
         least = 0 if ok(0) else 1
         out = {"type": "int", "min": least}
         return {**out, "or": ["session"]} if ok("session") else out
+    if ok(0) and ok(0.5) and ok(1) and not ok(1.5) and not ok(-0.5):
+        return {"type": "number", "min": 0, "max": 1}
     if ok(2.5):
         if ok(-1):
             return dict(NUM)
@@ -180,7 +182,8 @@ def probe(check: Callable[[object], bool]) -> dict:
 def signal_types(event_labels=()) -> dict:
     """Each core signal kind's parameters and the rules any kind takes, typed from core's validators and
     marked `required` as core requires them. A candle's pattern is one of core's patterns, and an event
-    signal's event one of the event labels."""
+    signal's event one of the event labels. A candle also lists every pattern's own parameters, none
+    marked required, since each pattern needs only its own (the schema's `candle_params`)."""
     kinds = {
         k: {
             **{p: {**probe(fn), "required": True} for p, fn in kind.params.items()},
@@ -189,6 +192,9 @@ def signal_types(event_labels=()) -> dict:
         for k, kind in signals.KINDS.items()
     }
     kinds["candle"]["pattern"] = {**_enum(signals.CANDLES), "required": True}
+    # Each pattern's own parameters, which only the patterns that take them need (`candle_params`).
+    for params in signals.CANDLES.values():
+        kinds["candle"].update({p: {**probe(fn), "required": False} for p, fn in params.items()})
     if event_labels:
         kinds["event"]["event"] = {**_enum(event_labels), "required": True}
     rules = {r: {**probe(fn), "required": False} for r, fn in signals._RULES.items()}

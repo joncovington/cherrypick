@@ -607,15 +607,18 @@ function EntrySection({
           set: (v) => setSig(withKey(sig, r, v)),
         });
     }
+    // A candle offers only the keys its pattern takes (a star's penetration is no doji's).
+    const takes = sig["kind"] === "candle" ? schema.candle_params?.[String(sig["pattern"] ?? "")] : undefined;
     for (const [k, phrase] of Object.entries(sigW?.more ?? {}))
-      items.push({
-        key: k,
-        phrase,
-        t: schema.types?.signals.kinds[String(sig["kind"])]?.[k],
-        w: sigW,
-        value: sig[k],
-        set: (v) => setSig(withKey(sig, k, v)),
-      });
+      if (!(sig["kind"] === "candle" && schema.candle_params && !(takes ?? []).includes(k)))
+        items.push({
+          key: k,
+          phrase,
+          t: schema.types?.signals.kinds[String(sig["kind"])]?.[k],
+          w: sigW,
+          value: sig[k],
+          set: (v) => setSig(withKey(sig, k, v)),
+        });
     for (const [k, phrase] of Object.entries(tw?.more ?? {}))
       items.push({
         key: `trigger-${k}`,
