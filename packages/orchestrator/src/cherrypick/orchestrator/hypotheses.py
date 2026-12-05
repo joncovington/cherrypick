@@ -95,7 +95,37 @@ PLAN = "research/edge-hypotheses-plan.md"
 #: A plan section's register row: a fenced block with this info string, holding one JSON object.
 ROW_FENCE = re.compile(r"^```register-row[ \t]*\n(.*?)^```[ \t]*$", re.M | re.S)
 #: Recorded on this machine, never declared: a block carrying one is refused.
-LOCAL_KEYS = ("status", "outcome", "recorded_at", "recorded_by", "retests")
+LOCAL_KEYS = ("status", "outcome", "recorded_at", "recorded_by", "retests", "acted")
+
+#: A study's card (#1765): why it exists and what its result would change, each a sentence or two in
+#: plain words. It sits beside the declaration and is never part of the rule.
+CARD = ("purpose", "hypothesis", "hope", "if_pass", "if_fail")
+#: The first item that declares its card in its `register-row` block. An older row's card is written
+#: on this machine (`set_card`), since its declaration is never edited.
+CARD_FROM = 117
+#: What was done about a result (`act`); a row with no `acted` has had nothing done yet.
+ACTED = ("proposed", "done", "declined")
+#: A figure in words meant for every surface: a decimal or a dollar amount (as `verdictstore.record`).
+FIGURE = re.compile(r"\d+\.\d|\$")
+
+
+class Refused(ValueError):
+    """A card or an action this register will not take, with the reason."""
+
+
+def card_problems(card) -> list[str]:
+    """What is wrong with a card; empty means it is whole: the five fields of `CARD`, each some words,
+    none with a figure (a card is shown wherever its study is named, notifications included)."""
+    if not isinstance(card, dict):
+        return [f"a study states its card: {', '.join(CARD)}"]
+    out = [f"card: {k} is not a card field" for k in card if k not in CARD]
+    for k in CARD:
+        v = card.get(k)
+        if not isinstance(v, str) or not v.strip():
+            out.append(f"card: {k} is a sentence or two")
+        elif FIGURE.search(v):
+            out.append(f"card: {k} is words only, no figure")
+    return out
 
 
 def plan_path() -> Path:
@@ -135,6 +165,10 @@ def plan_rows(md: str) -> tuple[list[dict], list[str]]:
             continue
         if row.get("id", rid) != rid or row.get("study", f"item{rid}") != f"item{rid}":
             problems.append(f"{tag}: its register-row names id {row.get('id')}, study {row.get('study')}")
+            continue
+        wrong = card_problems(row.get("card")) if rid >= CARD_FROM or "card" in row else []
+        if wrong:
+            problems.append(f"{tag}: {'; '.join(wrong)}")
             continue
         rows.append(
             {
@@ -209,6 +243,8 @@ def check(reg: dict, *, root: Path | None = None) -> list[str]:
         seen_studies.add(study)
         if row.get("status") not in STATUSES:
             problems.append(f"{tag}: status {row.get('status')!r} is not one of {', '.join(STATUSES)}")
+        if "card" in row or (isinstance(rid, int) and rid >= CARD_FROM):
+            problems += [f"{tag}: {p}" for p in card_problems(row.get("card"))]
         if not row.get("legacy"):
             missing = [k for k in REQUIRED_NEW if not row.get(k)]
             if missing:
@@ -288,6 +324,72 @@ def check(reg: dict, *, root: Path | None = None) -> list[str]:
         if missing:
             problems.append(f"rule change {i}: must state {', '.join(missing)}")
     return problems
+
+
+def card_missing(reg: dict) -> list[int]:
+    """The rows declared before `CARD_FROM` that have no card yet: listed, never a failure."""
+    return [
+        r["id"]
+        for r in reg.get("hypotheses", [])
+        if isinstance(r.get("id"), int) and r["id"] < CARD_FROM and not r.get("card")
+    ]
+
+
+def _amend(study: str, change) -> dict:
+    """Read the register, hand `study`'s row to `change`, and write it back: the one path a card or an
+    action is written by. Every other field of the row is left as it was."""
+    reg = load()
+    row = next((r for r in reg.get("hypotheses", []) if r.get("study") == study), None)
+    if row is None:
+        raise Refused(f"no register row for {study}")
+    change(row)
+    write_json_atomic(register_path(), reg, default=None)
+    return row
+
+
+def set_card(study: str, card: dict) -> dict:
+    """Write the card of a row declared before `CARD_FROM`. A later row's card is in its declaration
+    and is not rewritten here. Refused whole when any field is missing, unknown or carries a figure."""
+    wrong = card_problems(card)
+    if wrong:
+        raise Refused("; ".join(wrong))
+
+    def change(row: dict) -> None:
+        if isinstance(row.get("id"), int) and row["id"] >= CARD_FROM:
+            raise Refused(f"{study}'s card is part of its declaration")
+        row["card"] = {k: card[k].strip() for k in CARD}
+
+    return _amend(study, change)
+
+
+def act(study: str, state: str, *, link: str | None = None, note: str | None = None, at: str | None = None):
+    """Record what was done about a study's result: `proposed` or `done` with a link to where, or
+    `declined` with a link or a note saying why. `none` takes the record back."""
+    if state not in (*ACTED, "none"):
+        raise Refused(f"state is one of {', '.join(ACTED)}, or none")
+    link, note = (link or "").strip(), (note or "").strip()
+    if state in ("proposed", "done") and not link:
+        raise Refused(f"{state} names a link to where")
+    if state == "declined" and not (link or note):
+        raise Refused("declined names a link or a note saying why")
+    if FIGURE.search(note):
+        raise Refused("the note is words only, no figure")
+
+    def change(row: dict) -> None:
+        if state == "none":
+            row.pop("acted", None)
+            return
+        from datetime import datetime
+
+        from cherrypick.core.clock import ET
+
+        acted = {"state": state, "link": link, "note": note}
+        row["acted"] = {
+            **{k: v for k, v in acted.items() if v},
+            "at": at or datetime.now(ET).isoformat(timespec="seconds"),
+        }
+
+    return _amend(study, change)
 
 
 def _is_day(value) -> bool:

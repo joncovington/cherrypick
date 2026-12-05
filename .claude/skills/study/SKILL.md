@@ -38,8 +38,10 @@ in, not a copy of those.
    or an issue.
 7. **The scaffold**: `python tools/study_new.py itemN <name>` writes the script and its test, and
    refuses if either exists. It prints the `register-row` block with `scripts` and `tests` filled;
-   paste it into the section and fill the rest by hand. The block never carries `status`, `outcome`
-   or anything the machine records.
+   paste it into the section and fill the rest by hand. Its `card` is required whole: `purpose`,
+   `hypothesis`, `hope` (what we hope to find), `if_pass` and `if_fail` (which module, automation or
+   experiment changes, and how), each a sentence or two in plain words with no figure. The block
+   never carries `status`, `outcome`, `acted` or anything the machine records.
 8. **Fill the script's `RULE` and `CHAIN`** with the declared values. `RULE`'s test fails until it is
    filled, and the stall test fails until `_small_store` is written: both are meant to.
 9. **A replay fix** to a study's script, before or after a run, gets its `REPLAY_CORRECTIONS` entry in
