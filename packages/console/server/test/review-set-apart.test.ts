@@ -89,7 +89,30 @@ describe("the review row of a module that sets arms apart", () => {
     expect(Math.abs((m?.net ?? 0) + (m?.setApart ?? []).reduce((a, g) => a + g.net, 0) - results.net)).toBeLessThanOrEqual(0.011);
   });
 
-  it("a set written before v11 reads its whole-ledger results and sets nothing apart", () => {
+  it("a MEIC set written before v11 is split from its arm rows, so the row agrees with the era", () => {
+    const g = (closed: number, net: number, capital: number) => ({
+      closed,
+      gross: net + closed,
+      cost: closed,
+      net,
+      wins: closed,
+      return: ret(net, capital),
+    });
+    writeFacts("2026-12-02", 10, {
+      results,
+      sample,
+      return: ret(61930.38, 285186.14),
+      by_arm: { "bp-25k": g(44, 4800, 20000), "bp-10k": g(25, 2248.56, 18765.03), control: g(319, 54881.82, 246421.11) },
+    });
+    const { current, era } = readReview(config);
+    const m = current?.modules[0];
+    expect([m?.closed, m?.net, m?.capitalAtRisk]).toEqual([69, 7048.56, 38765.03]);
+    expect(m?.onMaxRisk).toBeCloseTo(7048.56 / 38765.03, 9);
+    expect(m?.setApart.map((l) => [l.group, l.arms, l.closed, l.net])).toEqual([["control", ["control"], 319, 54881.82]]);
+    expect(era.netByModule["meic"]).toBeCloseTo(m?.net ?? 0, 9);
+  });
+
+  it("a set with no arm rows reads its whole-ledger results and sets nothing apart", () => {
     writeFacts("2026-12-03", 10, { results, sample, return: ret(61930.38, 285186.14) });
     const m = readReview(config).current?.modules[0];
     expect([m?.closed, m?.net]).toEqual([388, 61930.38]);
@@ -105,7 +128,13 @@ describe("the review row of a module that sets arms apart", () => {
     };
     // A set written before v8 spells its arm rows `by_profile`.
     writeFacts("2026-12-03", 7, { results: { ...results, net: 4340, closed: 343 }, sample, by_profile: byArm });
-    writeFacts("2026-12-04", 11, { results: { ...results, net: 4340, closed: 343 }, sample, by_arm: byArm, pooled: {}, set_apart: {} });
+    writeFacts("2026-12-04", 11, {
+      results: { ...results, net: 4340, closed: 343 },
+      sample,
+      by_arm: byArm,
+      pooled: { closed: 3, net: 40 },
+      set_apart: {},
+    });
     const { era } = readReview(config);
     expect(era.netByModule["meic"]).toBe(80);
     expect(era.closedByModule["meic"]).toBe(6);

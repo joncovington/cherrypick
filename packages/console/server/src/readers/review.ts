@@ -196,12 +196,12 @@ function shapeModule(name: string, raw: unknown): ReviewModule {
       setApart: [],
     };
   }
-  // From fact_version 11 a module that sets arms apart (MEIC, #1762) carries `pooled`, the arms'
-  // own figures its `return` is of, and `set_apart`, each group left out. The row reads the pooled
-  // arms so its net and its return on risk are of the same trades; `results` stays the whole ledger.
-  const pooled = m["pooled"] === undefined ? null : rec(m["pooled"]);
+  // A module that sets arms apart (MEIC, #1762) shows its pooled arms in the row, so the row's net and
+  // its return on risk are of the same trades, and each group left out on a line of its own.
+  const lines = grouping(name, m);
+  const pooled = lines?.pooled ?? null;
   const results = pooled ?? rec(m["results"]);
-  const ret = rec(m["return"]);
+  const ret = rec(pooled === null ? m["return"] : pooled["return"]);
   const sample = rec(m["sample"]);
   const rowSample = pooled === null ? sample : rec(pooled["sample"]);
   const health = rec(m["health"]);
@@ -248,7 +248,7 @@ function shapeModule(name: string, raw: unknown): ReviewModule {
     // `by_arm` from fact_version 8, `by_profile` in every set written before it. The console
     // renders old sessions from the picker, so both spellings are read here for good.
     arms: shapeArms(rec(m["by_arm"] ?? m["by_profile"])),
-    setApart: shapeSetApart(rec(m["set_apart"])),
+    setApart: shapeSetApart(lines?.setApart ?? {}),
   };
 }
 
@@ -268,26 +268,55 @@ function shapeSetApart(lines: Record<string, unknown>): ReviewSetApart[] {
   });
 }
 
+type Block = Record<string, unknown>;
+
+/** Arm rows added into one line in the fact set's shape: the money, the capital and its return on risk. */
+function sumArms(rows: Block[]): Block {
+  // To the cent, as the fact set rounds its own sums.
+  const cents = (v: number) => Math.round(v * 100) / 100;
+  const total = (k: string) => cents(rows.reduce((a, g) => a + (num(g[k]) ?? 0), 0));
+  const capitals = rows.map((g) => num(rec(g["return"])["capital_at_risk"])).filter((c): c is number => c !== null);
+  const net = total("net");
+  const capital = capitals.length > 0 ? cents(capitals.reduce((a, c) => a + c, 0)) : null;
+  return {
+    closed: total("closed"),
+    gross: total("gross"),
+    cost: total("cost"),
+    net,
+    wins: total("wins"),
+    return: { capital_at_risk: capital, on_max_risk: capital ? net / capital : null },
+    sample: { n: total("closed") },
+  };
+}
+
 /**
- * A module's net and closed count for one session of the era. MEIC's are its arms alone (#1738), as its
- * row is: read from the set's arm rows through `meicSetApartGroup`, which every set carries, so a set
- * written before v11 (whose `results` add control and the advised arms in) reads the same way. A set
- * with no arm rows reads its `results`.
+ * A module's pooled arms and the groups set apart from them (#1738, #1762), or null where it sets none
+ * apart. From fact set v11 the set says so (`pooled`, `set_apart`). An older MEIC set pooled every arm
+ * into its `results` and `return`, so its lines are added up here from its arm rows (`by_arm`, or
+ * `by_profile` before v8) through `meicSetApartGroup`, and its row and the era read the arms alone too.
  */
-function eraFigures(name: string, m: Record<string, unknown>): { net: number; closed: number } {
-  const arms = m["by_arm"] ?? m["by_profile"];
-  if (name === "meic" && arms !== undefined) {
-    let net = 0;
-    let closed = 0;
-    for (const [arm, raw] of Object.entries(rec(arms))) {
-      if (meicSetApartGroup(arm) !== null) continue;
-      net += num(rec(raw)["net"]) ?? 0;
-      closed += num(rec(raw)["closed"]) ?? 0;
-    }
-    return { net, closed };
+function grouping(name: string, m: Block): { pooled: Block; setApart: Block } | null {
+  if (m["pooled"] !== undefined) return { pooled: rec(m["pooled"]), setApart: rec(m["set_apart"]) };
+  const armRows = m["by_arm"] ?? m["by_profile"];
+  if (name !== "meic" || armRows === undefined) return null;
+  const pooled: Block[] = [];
+  const groups = new Map<string, Array<[string, Block]>>();
+  for (const [arm, raw] of Object.entries(rec(armRows))) {
+    const group = meicSetApartGroup(arm);
+    if (group === null) pooled.push(rec(raw));
+    else groups.set(group, [...(groups.get(group) ?? []), [arm, rec(raw)]]);
   }
-  const results = rec(m["results"]);
-  return { net: num(results["net"]) ?? 0, closed: num(results["closed"]) ?? 0 };
+  const setApart: Block = {};
+  for (const [group, rows] of [...groups.entries()].sort()) {
+    setApart[group] = { arms: rows.map(([arm]) => arm).sort(), ...sumArms(rows.map(([, g]) => g)) };
+  }
+  return { pooled: sumArms(pooled), setApart };
+}
+
+/** A module's net and closed count for one session of the era: its pooled arms' where it sets some apart, as its row is. */
+function eraFigures(name: string, m: Block): { net: number; closed: number } {
+  const totals = grouping(name, m)?.pooled ?? rec(m["results"]);
+  return { net: num(totals["net"]) ?? 0, closed: num(totals["closed"]) ?? 0 };
 }
 
 export function readReview(config: ConsoleConfig, session?: string): ReviewPayload {
