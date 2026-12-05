@@ -1379,6 +1379,16 @@ def cancel_lapsed(conn: sqlite3.Connection, licence: Callable[[], dict | None]) 
     return done
 
 
+def _shown(row: dict) -> tuple[str, str]:
+    """A row as a notice names it (`hypotheses.shown`), and its study's purpose as a sentence to
+    open the notice with ("" when the study has no card)."""
+    from . import hypotheses
+
+    known = hypotheses.names()
+    purpose = str((known.get(row["study"]) or {}).get("purpose") or "").strip()
+    return hypotheses.shown(row, known), f"{purpose} " if purpose else ""
+
+
 def run_next(
     cfg: dict[str, Any] | None = None,
     *,
@@ -1411,10 +1421,13 @@ def run_next(
             recovered = recover(conn)
         cancelled = cancel_lapsed(conn, licence or _vendor_licence)
         if cancelled:
+            from . import hypotheses
+
+            known = hypotheses.names()
             notify(
                 "WARNING",
                 f"Research fetches cancelled: the vendor licence has ended ({len(cancelled)})",
-                ", ".join(name(r) for r in cancelled),
+                ", ".join(hypotheses.shown(r, known) for r in cancelled),
             )
         if conn.in_transaction:
             conn.commit()
@@ -1472,7 +1485,7 @@ def run_next(
                     "UPDATE tasks SET status = 'failed', finished_at = ?, note = ? WHERE id = ?",
                     (_now_iso(), f"refused: {exc}", pick["id"]),
                 )
-                notify("WARNING", f"Research task refused: {name(pick)}", str(exc))
+                notify("WARNING", f"Research task refused: {_shown(pick)[0]}", str(exc))
                 return {"ok": False, "ran": pick["id"], "refused": str(exc)}
             log = log_dir() / f"{pick['id']}.log"
             log.parent.mkdir(parents=True, exist_ok=True)
@@ -1561,12 +1574,12 @@ def run_next(
                     pick["id"],
                 ),
             )
-        title = name(pick)
+        title, purpose = _shown(pick)
         # A failure is not told here: the row's note carries why, and the watchdog's standing list
         # (`attention`) says it once, and again whenever a new row joins.
         if status in ("done", "stopped"):
             where = result.get("output") or result.get("input") or str(log)
-            said = f"{_summary(report) or 'finished'}; {where}"
+            said = f"{purpose}{_summary(report) or 'finished'}; {where}"
             doc = output_doc(pick) if status == "done" and pick["kind"] == "script" else None
             words = verdict_words(doc)
             if words:

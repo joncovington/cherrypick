@@ -35,7 +35,8 @@ beyond the latest release.
   purpose, hypothesis, what we hope to find, and what changes if it passes and if it fails. A block
   without it is refused. `run.py study-card` shows a study's card, writes one for a study declared
   before item 117, and records what was done about a result. `hypotheses` lists the older studies
-  still without a card.
+  still without a card. A study is named by its title wherever a queue row is named: `queue-list`,
+  the list of tasks that need someone, and the runner's notices, which open with the study's purpose.
 - **An arm's record leads with a strip** (#1722): closed net, open at its mark, marked net, the deepest
   it fell below its high and its sessions. Ladder's arms are marked from the minute bids, so the session
   arm's fall reads -$1,484.98 (24 Nov high to 25 Nov 11:44), where by closes it read $0. MEIC and
