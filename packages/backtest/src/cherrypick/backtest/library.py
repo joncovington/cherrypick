@@ -257,10 +257,12 @@ def session_values(trades: list[Mapping[str, Any]], split: str) -> list[float]:
 
 
 def ranks(points: Mapping[Any, Mapping[str, Any]], trials: int) -> dict[Any, dict[str, Any]]:
-    """Each point's rank (`{"trades": n, "values": [per-session net, ...]}` by key): its per-session
-    Sharpe and its deflated Sharpe at `trials`; "too few" under the floor, "no rank" for sessions with no
-    spread (no deflated Sharpe exists). The spread of luck is
-    every point's own Sharpe, thin ones included: each was a try."""
+    """Each point's rank, by key: its Sharpe per session it traded and its deflated Sharpe at `trials`;
+    "too few" under the floor, "no rank" when its sessions have no spread (no deflated Sharpe exists).
+    A point is `{"trades": n, "values": [...]}`: its row's design trade count and `session_values`. A
+    point that trades seldom is read over the sessions it traded, never padded with idle ones; the floor
+    is what keeps a thin one out. The spread of luck is every point's own Sharpe, thin ones included:
+    each was a try."""
     sharpes = {k: (stats.moments(p["values"]) or {}).get("sharpe") for k, p in points.items()}
     out: dict[Any, dict[str, Any]] = {}
     for k, p in points.items():

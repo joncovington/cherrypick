@@ -281,7 +281,9 @@ def screen(batch_path: Path, cid: str) -> dict:
         if not path.exists():
             planned = plan_candidate(batch_path, cid, *suggested(cand))
         out = {**run_plan(path), "planned": planned is not None}
-    if library.signal_entry(name) and not placebo.file_for(Path(out["path"])).exists():
+    written = library.named(name)
+    store = written is not None and written[1].get("store")  # a result from before stores were recorded: none
+    if store and library.signal_entry(name) and not placebo.file_for(written[0]).exists():
         out["placebo"] = ab.queue_step(STUDY, DRIVER, ["placebo", "--result", name], f"{stamp}-{cid}-placebo")
     return out
 

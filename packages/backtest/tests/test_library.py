@@ -596,3 +596,5 @@ def test_a_placebo_on_another_store_than_its_results_is_refused(world, monkeypat
         code, out = _main("placebo", "--result", name)
         assert code == 2 and "store" in out["error"], (store, out)
         assert not placebo.file_for(path).exists()
+    code, retry = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and retry["already"] and "placebo" not in retry, "a result with no store queues none"
