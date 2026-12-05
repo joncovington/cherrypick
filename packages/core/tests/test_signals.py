@@ -300,12 +300,18 @@ SPECS = [
     {"kind": "consolidation_break", "n": 4, "max_pct": 0.8, "side": "above"},
     {
         "kind": "cross",
-        "a": {"name": "plus_di", "n": 5},
-        "b": {"name": "minus_di", "n": 5},
+        "a": {"name": "dmi", "n": 5, "output": "plus"},
+        "b": {"name": "dmi", "n": 5, "output": "minus"},
         "direction": "above",
         "seed": True,
     },
     {"kind": "cross", "a": {"name": "adxr", "n": 3}, "b": 30, "direction": "above", "seed": False},
+]
+
+#: The stars want a body gap, which `random_bars` never has (each bar opens at the close before).
+STAR_SPECS = [
+    {"kind": "candle", "pattern": name, "penetration": 0.1, **({"body_pct": 40} if "doji" in name else {})}
+    for name in ("morning_star", "evening_star", "morning_doji_star", "evening_doji_star")
 ]
 
 EVENTS = {"fomc": [DAY2]}
@@ -324,30 +330,54 @@ def random_bars(seed):
     return out
 
 
+def gapped_bars(seed):
+    """Random bars each opening away from the close before, so bodies can gap as a star's do."""
+    rnd = random.Random(seed)
+    out, price = [], 100.0
+    for session in (DAY1, DAY2, DAY3):
+        for i in range(20):
+            o = price + rnd.uniform(-1.5, 1.5)
+            c = o + rnd.uniform(-2, 2)
+            hi, lo = max(o, c) + rnd.uniform(0, 0.5), min(o, c) - rnd.uniform(0, 0.5)
+            out.append(Bar(session, 570 + 5 * i, 575 + 5 * i, o, hi, lo, c))
+            price = c
+    return out
+
+
+#: Each family of specs, the random bars it is read on, and how many of them may never fire there.
+SERIES = {"plain": (SPECS, random_bars, 2), "gapped": (STAR_SPECS, gapped_bars, 0)}
+
+
+@pytest.mark.parametrize("series", sorted(SERIES))
 @pytest.mark.parametrize("seed", range(6))
-def test_the_event_form_fires_only_where_the_state_holds(seed):
-    bs = random_bars(seed)
-    for spec in SPECS:
+def test_the_event_form_fires_only_where_the_state_holds(seed, series):
+    specs, make, _ = SERIES[series]
+    bs = make(seed)
+    for spec in specs:
         st = sg.state(spec, bs, EVENTS)
         for f in sg.firings(spec, bs, EVENTS):
             assert st[f.index] is True, (spec, f)
 
 
+@pytest.mark.parametrize("series", sorted(SERIES))
 @pytest.mark.parametrize("seed", range(6))
-def test_no_firing_reads_a_later_bar(seed):
+def test_no_firing_reads_a_later_bar(seed, series):
     """Truncation invariance: what fired on the first k bars is exactly what the whole series says fired
     there. A signal that peeked at the next bar would change its past when the future is cut off."""
-    bs = random_bars(seed)
-    for spec in SPECS:
+    specs, make, _ = SERIES[series]
+    bs = make(seed)
+    for spec in specs:
         full = sg.firings(spec, bs, EVENTS)
         for k in range(1, len(bs) + 1, 3):
             assert sg.firings(spec, bs[:k], EVENTS) == [f for f in full if f.index < k], (spec, k)
 
 
-def test_the_random_specs_fire_at_all():
+@pytest.mark.parametrize("series", sorted(SERIES))
+def test_the_random_specs_fire_at_all(series):
     """The properties above mean little if nothing fires: most of the specs fire on some seed."""
-    hits = sum(any(sg.firings(spec, random_bars(s), EVENTS) for s in range(6)) for spec in SPECS)
-    assert hits >= len(SPECS) - 2
+    specs, make, silent = SERIES[series]
+    hits = sum(any(sg.firings(spec, make(s), EVENTS) for s in range(6)) for spec in specs)
+    assert hits >= len(specs) - silent
 
 
 # --- distance -----------------------------------------------------------------------------------------
@@ -411,33 +441,6 @@ def pattern(name, **params):
     return {"kind": "candle", "pattern": name, **params}
 
 
-def test_each_pattern_on_a_bar_built_for_it_and_not_on_its_mirror():
-    cases = {
-        "doji": [bar(100, 101, 99, 100.05)],
-        "hammer": [bar(100, 100.6, 97, 100.5)],
-        "shooting_star": [bar(100, 103, 99.9, 99.5)],
-        "bullish_engulfing": [bar(101, 101.2, 99.8, 100), bar(99.9, 101.5, 99.7, 101.3, 1)],
-        "bearish_engulfing": [bar(100, 101.2, 99.8, 101), bar(101.1, 101.3, 99.5, 99.7, 1)],
-        "inside_bar": [bar(100, 102, 98, 101), bar(100.5, 101, 99, 100, 1)],
-        "outside_bar": [bar(100, 101, 99, 100.5), bar(100.5, 102, 98, 99, 1)],
-    }
-    params = {"doji": {"body_pct": 10}, "hammer": {"body_pct": 30, "shadow_ratio": 2}}
-    params["shooting_star"] = params["hammer"]
-    mirror_of = {
-        "hammer": "shooting_star",
-        "shooting_star": "hammer",
-        "bullish_engulfing": "bearish_engulfing",
-        "bearish_engulfing": "bullish_engulfing",
-    }
-    for name, bs in cases.items():
-        spec = pattern(name, **params.get(name, {}))
-        assert fired(spec, bs) == [len(bs) - 1], name
-        if name in mirror_of:
-            assert fired(spec, mirror(bs)) == [], name
-            other = mirror_of[name]
-            assert fired(pattern(other, **params.get(other, {})), mirror(bs)) == [len(bs) - 1], name
-
-
 def star_bars(middle=(99.0, 99.5, 98.0, 98.5), third_close=102.0):
     """A down bar (body 105 to 100), a small bar whose body sits under it, and an up bar from 99."""
     return [
@@ -455,15 +458,35 @@ STARS = {
 }
 
 
-def test_a_star_fires_on_its_third_bar_and_its_mirror_on_the_mirror():
-    doji = (98.5, 99.0, 98.0, 98.55)  # a 0.05 body in a 1.0 range
-    for name, mid in (("morning_star", (99.0, 99.5, 98.0, 98.5)), ("morning_doji_star", doji)):
-        bs = star_bars(mid)
-        other = name.replace("morning", "evening")
-        assert fired(pattern(name, **STARS[name]), bs) == [2], name
-        assert fired(pattern(other, **STARS[other]), bs) == [], name
-        assert fired(pattern(other, **STARS[other]), mirror(bs)) == [2], name
-        assert fired(pattern(name, **STARS[name]), mirror(bs)) == [], name
+def test_each_pattern_on_a_bar_built_for_it_and_not_on_its_mirror():
+    cases = {
+        "doji": [bar(100, 101, 99, 100.05)],
+        "hammer": [bar(100, 100.6, 97, 100.5)],
+        "shooting_star": [bar(100, 103, 99.9, 99.5)],
+        "bullish_engulfing": [bar(101, 101.2, 99.8, 100), bar(99.9, 101.5, 99.7, 101.3, 1)],
+        "bearish_engulfing": [bar(100, 101.2, 99.8, 101), bar(101.1, 101.3, 99.5, 99.7, 1)],
+        "inside_bar": [bar(100, 102, 98, 101), bar(100.5, 101, 99, 100, 1)],
+        "outside_bar": [bar(100, 101, 99, 100.5), bar(100.5, 102, 98, 99, 1)],
+        "morning_star": star_bars(),
+        "morning_doji_star": star_bars((98.5, 99.0, 98.0, 98.55)),  # a 0.05 body in a 1.0 range
+    }
+    params = {"doji": {"body_pct": 10}, "hammer": {"body_pct": 30, "shadow_ratio": 2}, **STARS}
+    params["shooting_star"] = params["hammer"]
+    mirror_of = {
+        "hammer": "shooting_star",
+        "shooting_star": "hammer",
+        "bullish_engulfing": "bearish_engulfing",
+        "bearish_engulfing": "bullish_engulfing",
+        "morning_star": "evening_star",
+        "morning_doji_star": "evening_doji_star",
+    }
+    for name, bs in cases.items():
+        spec = pattern(name, **params.get(name, {}))
+        assert fired(spec, bs) == [len(bs) - 1], name
+        if name in mirror_of:
+            assert fired(spec, mirror(bs)) == [], name
+            other = mirror_of[name]
+            assert fired(pattern(other, **params.get(other, {})), mirror(bs)) == [len(bs) - 1], name
 
 
 def test_a_star_needs_its_penetration_its_gap_and_a_small_middle():
@@ -485,32 +508,6 @@ def test_a_star_reads_the_two_bars_before_it_and_its_penetration_is_a_fraction()
         sg.validate(pattern("morning_star", penetration=30))
     with pytest.raises(ValueError, match="needs 'body_pct'"):
         sg.validate(pattern("morning_doji_star", penetration=0.3))
-
-
-def gapped_bars(seed):
-    """Random bars whose each open jumps from the close before, so bodies can gap as a star's do."""
-    rnd = random.Random(seed)
-    out, price = [], 100.0
-    for i in range(60):
-        o = price + rnd.uniform(-1.5, 1.5)
-        c = o + rnd.uniform(-2, 2)
-        out.append(bar(o, max(o, c) + rnd.uniform(0, 0.5), min(o, c) - rnd.uniform(0, 0.5), c, i % 24))
-        price = c
-    return out
-
-
-@pytest.mark.parametrize("name", sorted(STARS))
-def test_a_star_reads_no_later_bar_and_fires_on_random_bars(name):
-    loose = {"penetration": 0.1, **({"body_pct": 40} if "doji" in name else {})}
-    spec = pattern(name, **{**STARS[name], **loose})
-    hits = 0
-    for seed in range(6):
-        bs = gapped_bars(seed)
-        full = sg.firings(spec, bs)
-        hits += len(full)
-        for k in range(1, len(bs) + 1, 3):
-            assert sg.firings(spec, bs[:k]) == [f for f in full if f.index < k], (seed, k)
-    assert hits
 
 
 def test_a_candle_fires_on_every_bar_it_appears_on():

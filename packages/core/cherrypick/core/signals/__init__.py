@@ -262,8 +262,7 @@ _SOURCES: dict[str, tuple[str, ...]] = {
     "cci": ("n",),
     "adx": ("n",),
     "adxr": ("n",),
-    "plus_di": ("n",),
-    "minus_di": ("n",),
+    "dmi": ("n", "output"),
     "atr": ("n",),
     "stochastic": ("k_period", "k_smooth", "d_smooth", "output"),
     "macd": ("fast", "slow", "signal", "output"),
@@ -274,7 +273,7 @@ _SOURCES: dict[str, tuple[str, ...]] = {
     "prior_period": ("period", "side"),
     "opening_range": ("minutes", "level"),
 }
-_OUTPUTS = {"stochastic": ("k", "d"), "macd": ("line", "signal", "histogram")}
+_OUTPUTS = {"stochastic": ("k", "d"), "macd": ("line", "signal", "histogram"), "dmi": ("plus", "minus")}
 #: Sources computed over all the bars whatever the signal's `seed`: they span sessions by definition.
 _SPANNING = frozenset(
     {"vwap", "vwap_band", "relative_volume", "volume_ratio", "prior_period", "opening_range"}
@@ -506,9 +505,9 @@ def _source_series(src: Mapping, bars: Sequence[Bar]) -> list[float | None]:
         return ind.adx(highs, lows, closes, src["n"])
     if name == "adxr":
         return ind.adxr(highs, lows, closes, src["n"])
-    if name in ("plus_di", "minus_di"):
+    if name == "dmi":
         plus, minus = ind.directional(highs, lows, closes, src["n"])
-        return plus if name == "plus_di" else minus
+        return plus if src["output"] == "plus" else minus
     if name == "atr":
         return ind.atr(highs, lows, closes, src["n"])
     if name == "stochastic":
@@ -778,23 +777,28 @@ def _is_doji(b: Bar, body_pct: float) -> bool:
     return rng > 0 and body <= body_pct / 100.0 * rng
 
 
+#: Each three-bar star: (+1 for a morning star, -1 for an evening one; whether its middle bar is a doji).
+_STARS: dict[str, tuple[float, bool]] = {
+    "morning_star": (1.0, False),
+    "evening_star": (-1.0, False),
+    "morning_doji_star": (1.0, True),
+    "evening_doji_star": (-1.0, True),
+}
+
+
 def _is_star(spec: Mapping, first: Bar, star: Bar, b: Bar) -> bool:
     """A morning star (an evening star mirrored): a falling bar, a small bar whose body sits wholly
     under the first's, and a rising bar closing more than `penetration` of the first body above its
     close. The doji forms want the middle bar a doji (`body_pct`)."""
-    morning = spec["pattern"].startswith("morning")
-    sense = 1.0 if morning else -1.0
-    body1, body2, body3 = (abs(x.close - x.open) for x in (first, star, b))
-    small = _is_doji(star, spec["body_pct"]) if "doji" in spec["pattern"] else body2 < min(body1, body3)
-    if morning:
-        gap = max(star.open, star.close) < first.close
-    else:
-        gap = min(star.open, star.close) > first.close
+    sense, doji = _STARS[spec["pattern"]]
+    body1, body2, body3 = (_candle_parts(x)[0] for x in (first, star, b))
+    small = _is_doji(star, spec["body_pct"]) if doji else body2 < min(body1, body3)
+    edge = max(star.open, star.close) if sense > 0 else min(star.open, star.close)
     return (
         sense * (first.close - first.open) < 0
         and sense * (b.close - b.open) > 0
         and small
-        and gap
+        and sense * (first.close - edge) > 0
         and sense * (b.close - first.close) > spec["penetration"] * body1
     )
 
@@ -806,15 +810,10 @@ def _is_pattern(spec: Mapping, prev2: Bar | None, prev: Bar | None, b: Bar) -> b
         return _is_doji(b, spec["body_pct"])
     if p in ("hammer", "shooting_star"):
         long, short = (lower, upper) if p == "hammer" else (upper, lower)
-        return (
-            rng > 0
-            and body <= spec["body_pct"] / 100.0 * rng
-            and long >= spec["shadow_ratio"] * body
-            and short <= body
-        )
+        return _is_doji(b, spec["body_pct"]) and long >= spec["shadow_ratio"] * body and short <= body
     if prev is None:
         return None
-    if "star" in p:
+    if p in _STARS:
         return None if prev2 is None else _is_star(spec, prev2, prev, b)
     if p == "inside_bar":
         return b.high < prev.high and b.low > prev.low
@@ -903,22 +902,28 @@ def _consolidation_break(spec: Mapping, bars: Sequence[Bar]) -> Series:
     return state, value
 
 
-#: Each candle pattern's own parameters, beyond `pattern`.
-CANDLES: dict[str, tuple[str, ...]] = {
-    "doji": ("body_pct",),
-    "hammer": ("body_pct", "shadow_ratio"),
-    "shooting_star": ("body_pct", "shadow_ratio"),
-    "bullish_engulfing": (),
-    "bearish_engulfing": (),
-    "inside_bar": (),
-    "outside_bar": (),
-    "morning_star": ("penetration",),
-    "evening_star": ("penetration",),
-    "morning_doji_star": ("penetration", "body_pct"),
-    "evening_doji_star": ("penetration", "body_pct"),
+def _non_negative(v: object) -> bool:
+    return _num(v) and v >= 0  # type: ignore[operator]
+
+
+def _fraction(v: object) -> bool:
+    return _num(v) and 0 <= v <= 1  # type: ignore[operator]
+
+
+#: Each candle pattern's own parameters, beyond `pattern`, with their checks.
+CANDLES: dict[str, dict[str, Callable[[object], bool]]] = {
+    "doji": {"body_pct": _non_negative},
+    "hammer": {"body_pct": _non_negative, "shadow_ratio": _non_negative},
+    "shooting_star": {"body_pct": _non_negative, "shadow_ratio": _non_negative},
+    "bullish_engulfing": {},
+    "bearish_engulfing": {},
+    "inside_bar": {},
+    "outside_bar": {},
+    "morning_star": {"penetration": _fraction},
+    "evening_star": {"penetration": _fraction},
+    "morning_doji_star": {"penetration": _fraction, "body_pct": _non_negative},
+    "evening_doji_star": {"penetration": _fraction, "body_pct": _non_negative},
 }
-#: A candle parameter's check, where it is narrower than a number not below zero.
-_CANDLE_CHECKS: dict[str, Callable[[object], bool]] = {"penetration": lambda v: _num(v) and 0 <= v <= 1}
 
 
 @dataclass(frozen=True)
@@ -1136,9 +1141,7 @@ def validate(spec: object, path: str = "signal") -> None:
     keys = set(spec) - {"kind"}
     params = dict(kind.params)
     if spec["kind"] == "candle" and spec.get("pattern") in CANDLES:
-        params.update(
-            {p: _CANDLE_CHECKS.get(p, lambda v: _num(v) and v >= 0) for p in CANDLES[spec["pattern"]]}
-        )
+        params.update(CANDLES[spec["pattern"]])
     optional = OPTIONAL.get(spec["kind"], {})
     unknown = keys - set(params) - set(optional) - set(_RULES)
     if unknown:

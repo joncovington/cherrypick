@@ -309,8 +309,12 @@ SOURCES: dict[str, Words] = {
     },
     "adx": {"label": "ADX", "group": "Trend strength", "sentence": "ADX({n})"},
     "adxr": {"label": "ADXR", "group": "Trend strength", "sentence": "ADXR({n})"},
-    "plus_di": {"label": "+DI", "group": "Trend strength", "sentence": "+DI({n})"},
-    "minus_di": {"label": "-DI", "group": "Trend strength", "sentence": "-DI({n})"},
+    "dmi": {
+        "label": "Directional indicator (+DI or -DI)",
+        "group": "Trend strength",
+        "sentence": "{output}({n})",
+        "values": {"output": {"plus": "+DI", "minus": "-DI"}},
+    },
     "atr": {"label": "ATR", "group": "Trend strength", "sentence": "ATR({n})"},
     "relative_volume": {
         "label": "Relative volume",

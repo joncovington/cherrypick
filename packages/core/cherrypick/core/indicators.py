@@ -141,15 +141,14 @@ def directional(
         plus[i] = up if up > down and up > 0 else 0.0
         minus[i] = down if down > up and down > 0 else 0.0
     tr = _wilder(true_range(highs, lows, closes), n, 1)
-    sp, sm = _wilder(plus, n, 1), _wilder(minus, n, 1)
-    di_p: list[float | None] = [None] * size
-    di_m: list[float | None] = [None] * size
-    for i in range(size):
-        if tr[i] is None:
-            continue
-        di_p[i] = 0.0 if tr[i] == 0 else 100.0 * sp[i] / tr[i]
-        di_m[i] = 0.0 if tr[i] == 0 else 100.0 * sm[i] / tr[i]
-    return di_p, di_m
+
+    def pct(dm: list[float | None]) -> list[float | None]:
+        smooth = _wilder(dm, n, 1)
+        return [
+            None if t is None else 0.0 if t == 0 else 100.0 * s / t for s, t in zip(smooth, tr, strict=True)
+        ]
+
+    return pct(plus), pct(minus)
 
 
 def adx(highs: list[float], lows: list[float], closes: list[float], n: int = 14) -> list[float | None]:
@@ -168,9 +167,9 @@ def adxr(highs: list[float], lows: list[float], closes: list[float], n: int = 14
     n days ago" (the two count the bar itself differently). The first value is at index 3n - 2."""
     a = adx(highs, lows, closes, n)
     lag = n - 1
-    return [
-        None if i < lag or a[i] is None or a[i - lag] is None else (a[i] + a[i - lag]) / 2.0
-        for i in range(len(a))
+    return [None] * min(lag, len(a)) + [
+        None if now is None or then is None else (now + then) / 2.0
+        for now, then in zip(a[lag:], a, strict=False)
     ]
 
 

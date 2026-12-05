@@ -68,3 +68,8 @@ def test_adxr_averages_adx_with_its_value_n_minus_one_bars_before():
 def test_no_range_reads_no_direction():
     plus, minus = ind.directional([5.0] * 4, [5.0] * 4, [5.0] * 4, 2)
     assert plus == [None, None, 0.0, 0.0] and minus == [None, None, 0.0, 0.0]
+
+
+def test_adxr_is_as_long_as_its_input_however_short():
+    for size in range(5):
+        assert ind.adxr(*(series[:size] for series in DMI_BARS), 3) == [None] * size
