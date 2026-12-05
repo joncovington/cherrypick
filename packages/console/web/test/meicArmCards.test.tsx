@@ -4,7 +4,8 @@ import { MemoryRouter } from "react-router-dom";
 import { armParamTarget } from "../src/components/armpage/ModuleArmPage";
 import type { ArmRailEntry } from "../src/components/Attempts";
 import type { ForestArm } from "../src/pages/Meic/MeicForestCard";
-import { ArmTileView, armTiles, type ArmTile } from "../src/pages/Meic/MeicArmCards";
+import type { ModulePerformanceGroup } from "@console/shared";
+import { ArmTileView, armRecord, armTiles, type ArmTile } from "../src/pages/Meic/MeicArmCards";
 import { meicArmHref } from "../src/pages/Meic/MeicArmPage";
 
 /** MEIC's arms board (2026-11-04): a tile per arm from the forest and attempts reads the page makes. */
@@ -60,7 +61,7 @@ describe("the MEIC arm tiles", () => {
       [rail("a", 100, 4, { cadence_blocked: 60, window_blocked: 36 }), rail("b", 200, 5, { sign_rule_blocked: 50 }), rail("c", 40, 3, {})],
     );
     expect(tiles.map((t) => t.arm)).toEqual(["c", "a", "b"]);
-    expect(tiles.find((t) => t.arm === "a")!.refusal).toEqual({ reason: "cadence", share: 0.6 });
+    expect(tiles.find((t) => t.arm === "a")!.refusal).toEqual({ reason: "cadence", count: 60, of: 100 });
     expect(tiles.find((t) => t.arm === "c")!.refusal).toBeNull();
   });
 
@@ -82,7 +83,8 @@ describe("the MEIC arm tiles", () => {
     const html = text(tile(quiet, null));
     expect(html).toContain("no book to draw");
     expect(html).toContain("0 filled of 80 checks");
-    expect(html).toContain("window 100%");
+    expect(html).toContain("80 of 80 refused: window");
+    expect(html).not.toContain("100%");
   });
 
   it("a losing arm's tile is red, a control on another scale is dashed and not ranked", () => {
@@ -111,5 +113,77 @@ describe("the MEIC arm tiles", () => {
     expect(armParamTarget(new URLSearchParams("arm=advised:late window"), meicArmHref)).toBe("/meic/arm/advised%3Alate%20window");
     expect(armParamTarget(new URLSearchParams("arm="), meicArmHref)).toBeNull();
     expect(armParamTarget(new URLSearchParams("mode=live"), meicArmHref)).toBeNull();
+  });
+
+  it("labels the big figure as this session's, so a good day is not read as the arm's record", () => {
+    const [a] = armTiles([forestArm("bp-25k", 44, 4800.06)], [rail("bp-25k", 392, 44, { sign_rule_blocked: 125 })]);
+    const html = text(tile(a!, null));
+    expect(html).toMatch(/this session \+\$4,800\.06/);
+    expect(html).toContain("44 filled of 392 checks");
+    expect(html).toContain("125 of 392 refused: sign rule");
+    expect(tile(a!, null)).toContain('style="width:31.9%"');
+  });
+});
+
+const group = (tag: string, nets: Array<[string, number]>, net = 15736.17, sessions = 44): ModulePerformanceGroup =>
+  ({ tag, reading: { net_pnl: net, sessions }, sessionNets: nets, tradeNets: [] }) as unknown as ModulePerformanceGroup;
+
+const days = Array.from({ length: 12 }, (_, i): [string, number] => [
+  `2026-11-${String(i + 10).padStart(2, "0")}`,
+  i % 3 === 0 ? -100 * (i + 1) : 50 * (i + 1),
+]);
+
+describe("each arm's record on its tile", () => {
+  it("is its net and sessions since the window opens, and its last ten sessions with a close", () => {
+    const r = armRecord(group("bp-25k", days), null)!;
+    expect(r.net).toBe(15736.17);
+    expect(r.sessions).toBe(44);
+    expect(r.last.map(([d]) => d)).toEqual(days.slice(-10).map(([d]) => d));
+  });
+
+  it("ends at the session the page reads, so its last bar is this session", () => {
+    const r = armRecord(group("bp-25k", days), "2026-11-15")!;
+    expect(r.last.at(-1)![0]).toBe("2026-11-15");
+    expect(r.last).toHaveLength(6);
+  });
+
+  it("is none for an arm with no close in the window", () => {
+    expect(armRecord(undefined, null)).toBeNull();
+    expect(armRecord(group("x", []), null)).toBeNull();
+    expect(armRecord(group("bp-25k", days), "2026-11-01")).toBeNull();
+  });
+
+  it("draws the strip with its dates and the record under it, scaled within the tile", () => {
+    const [a] = armTiles([forestArm("bp-25k", 44, 4800.06)], [], { groups: [group("bp-25k", days)], from: "2026-08-21" }, null);
+    const out = tile(a!, null);
+    const html = text(out);
+    expect(html).toContain("last 10 sessions with a close");
+    expect(html).toContain("12 Nov");
+    expect(html).toContain("21 Nov");
+    expect(html).toContain("since 21 Aug +$15,736.17 over 44 sessions");
+    expect(out.match(/class="meic-arm-day"/g)).toHaveLength(10);
+    // The largest move fills its half; the rest scale to it.
+    expect(out).toContain('style="height:100%"');
+  });
+
+  it("says when the arm has no close in the window, and waits while the record is read", () => {
+    const [a] = armTiles([forestArm("new", 1, 5)], [], { groups: [], from: "2026-08-21" }, null);
+    expect(text(tile(a!, null))).toContain("no close since 21 Aug");
+    const [b] = armTiles([forestArm("new", 1, 5)], [], undefined, null);
+    expect(text(tile(b!, null))).toContain("reading its record");
+    const [c] = armTiles([forestArm("new", 1, 5)], [], "failed", null);
+    expect(text(tile(c!, null))).toContain("its record could not be read");
+    const [d] = armTiles([forestArm("pm-200", 1, 5)], [], "unsplit", null);
+    expect(text(tile(d!, null))).toContain("live closes are not split by arm here");
+  });
+
+  it("says fewer than ten where the arm has fewer", () => {
+    const [a] = armTiles(
+      [forestArm("bp-25k", 44, 1)],
+      [],
+      { groups: [group("bp-25k", days.slice(0, 4), 10, 4)], from: "2026-08-21" },
+      null,
+    );
+    expect(text(tile(a!, null))).toContain("last 4 sessions with a close");
   });
 });

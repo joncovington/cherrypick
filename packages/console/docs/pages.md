@@ -949,14 +949,22 @@ module-wide view (agent) deliberately ignores it. The picked arm is page state, 
 because the frame stays mounted; it is not in the URL.
 
 **MEIC's `arms` tab** (`pages/Meic/MeicArmCards.tsx`) is a card per arm in the studies
-mosaic's tiles, from two reads the page already makes (the forest and the attempts, under the page's
-scope): a large tile with every arm's payoff at expiry drawn together and their realised net (it
-opens `forest`), then each arm's realised net, its payoff in small, entered / stopped / open, and its
-checks: fills of attempts and the refusal that turned most away, with its share. Arms sort by realised
-net; a losing arm's tile has a red edge. Control on another scale (`controlScaleOf`, the Backtest
-tiles' rule) is dashed, sorts last, says "not ranked", and is left out of the large tile. A tile opens
-the arm's page (`/meic/arm/<name>`, with the page's query), whose today section holds the arm's forest
-card, its positions and its attempts; an old `?arm=` link goes to that page with the rest of its query.
+mosaic's tiles, from three reads other tabs already make: the forest and the attempts, under the
+page's scope, and the performance read, which takes the mode only. A full-width tile draws every arm's
+payoff at expiry together with their realised net this session and the session's date (it opens
+`forest`). Then each arm's tile: its realised net, labelled this session, its payoff in small,
+entered / stopped / open, and a strip of its last ten sessions with a close (a bar each, up green and
+down red, scaled within the tile), ending at the page's session when one is picked, with its first
+and last dates and its net and sessions since the suite's evidence window opens under it. An arm with
+no close in the window says so; while the read is out, or if it failed, the line says that. In live
+the line says live closes are not split by arm: the performance read groups the live ledger under
+its `arm` column, which reads `live` for every live close. Under it
+its checks: fills of attempts, and the refusal that turned most away as a count of the checks ("134
+of 392 refused: window"), the bar its share. Arms sort by realised net this session; a losing arm's
+tile has a red edge. Control on another scale (`controlScaleOf`, the Backtest tiles' rule) is
+dashed, sorts last, says "not ranked", and is left out of the large tile. A tile opens the arm's page
+(`/meic/arm/<name>`, with the page's query); an old `?arm=` link goes to that page with the rest of
+its query.
 It sits after `today` and replaces `forest` in the simple view; `forest` and `attempts` stay as tabs.
 
 **A MEIC arm's page** (`pages/Meic/MeicArmPage.tsx`) leads with the arm's record
