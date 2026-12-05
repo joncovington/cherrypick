@@ -1192,6 +1192,7 @@ def test_a_repeat_pass_is_for_a_fetch_that_fetched_nothing_and_no_other_failure(
     assert rq.repeat_pass(row, said, 0, refused)
     assert not rq.repeat_pass(row, "fetched SPX, not the row's dataset QQQ", 0, refused)
     assert not rq.repeat_pass(row, "exit 1: nothing fetched: the terminal is not running", 1, refused)
+    assert not rq.repeat_pass(row, said, 1, refused)  # a run that exited badly, whatever its note says
     assert not rq.repeat_pass({**row, "repeat_passes": 1}, said, 0, refused)
     assert not rq.repeat_pass({**row, "kind": "script"}, said, 0, refused)
 
