@@ -60,6 +60,13 @@ def test_a_study_declared_before_the_card_needs_none_in_its_block():
     assert problems == [] and len(rows) == 1
 
 
+def test_a_card_an_older_study_does_carry_is_held_to_the_same_rule(tmp_path):
+    half = {**CARD, "if_pass": ""}
+    rows, problems = hy.plan_rows(_plan(_section(NEW - 1, "Older", {**BLOCK, "card": half})))
+    assert rows == [] and "if_pass" in problems[0]
+    assert any("if_pass" in p for p in hy.check({"hypotheses": [_held(5, card=half)]}, root=tmp_path))
+
+
 @pytest.mark.parametrize(
     "bad, word",
     [
@@ -92,7 +99,7 @@ def test_check_wants_a_card_on_a_new_row_and_lists_the_older_rows_without_one(tm
 
 def test_an_older_rows_card_is_written_here_and_a_verdict_leaves_it_be(register_rows):
     register_rows([_held(7)])
-    assert hy.set_card("item7", CARD)["card"] == CARD
+    assert hy.set_card("item7", {k: f"  {v} " for k, v in CARD.items()})["card"] == CARD
     vs.record("item7", "failed", "the bar was not met", "{home}/data/research/item7/r.json", by="hand")
     row = hy.load()["hypotheses"][0]
     assert row["card"] == CARD and row["status"] == "failed"
@@ -131,7 +138,13 @@ def test_what_was_done_is_recorded_with_its_link_and_can_be_taken_back(register_
         json.loads(hy.register_path().read_text(encoding="utf-8"))["hypotheses"][0]["acted"] == row["acted"]
     )
     assert "acted" not in hy.act("item7", "none")
-    for state, link, word in [("maybe", "x", "state"), ("done", None, "link"), ("done", " ", "link")]:
+    for state, link, word in [
+        ("maybe", "x", "state"),
+        ("done", None, "link"),
+        ("done", " ", "link"),
+        ("proposed", None, "link"),
+        ("declined", None, "link or a note"),
+    ]:
         with pytest.raises(hy.Refused, match=word):
             hy.act("item7", state, link=link)
     assert hy.act("item7", "declined", note="not worth the risk")["acted"]["note"] == "not worth the risk"
@@ -176,6 +189,8 @@ def test_the_study_card_verb_writes_reads_and_refuses(register_rows, capsys):
     code, out = run(acted="done")
     assert code == 1 and "link" in out["error"]
     assert run(study=None)[0] == 2
+    code, out = run(acted="done", link="https://example.test/pr/3")
+    assert code == 0 and out["acted"]["link"] == "https://example.test/pr/3"
 
 
 def test_the_parser_takes_the_verb_and_its_flags():
