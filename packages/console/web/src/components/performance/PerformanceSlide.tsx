@@ -174,7 +174,7 @@ export function cumulativeHelp(live: boolean, era: EraStamp, arm: string | null,
         )}
         <HelpSection title="The lines">
           <p>
-            Cumulative net per arm, one line each. A circle marks a measurement break, on the first arm&apos;s line only.
+            Cumulative net per arm, one line each. A circle marks a measurement break, on the line with the most sessions only.
             {arm !== null && (
               <>
                 {" "}
@@ -235,6 +235,37 @@ export function exitsAndBreaks(
  * positions swung. The exit-reason tally and the
  * measurement breaks are lightboxes from the cumulative card (`?perf=`).
  */
+/** The shape cards, read over one arm's sessions: rolling, regime and the tail. */
+export function ShapeCards({
+  module,
+  g,
+  regime,
+  updatedAt,
+}: {
+  module: PerformanceModuleId;
+  g: ModulePerformanceGroup;
+  regime: ModulePerformanceResult["regime"];
+  updatedAt: number;
+}) {
+  return (
+    <>
+      <Card title="rolling · 20 sessions" collapseKey={`performance-${module}-rolling`} updatedAt={updatedAt}>
+        <RollingCard eras={g.rolling ?? []} />
+      </Card>
+      <Card title="cumulative net by regime" collapseKey={`performance-${module}-regime`} updatedAt={updatedAt}>
+        <RegimeCard sessionNets={g.sessionNets} regime={regime} byRegime={g.byRegime} />
+      </Card>
+      <Card title="session nets and the tail" collapseKey={`performance-${module}-tail`} updatedAt={updatedAt} flag="report-only">
+        <TailCard
+          sessionNets={g.sessionNets}
+          tail={g.tail}
+          cvar={typeof g.reading["cvar"] === "number" ? (g.reading["cvar"] as number) : null}
+        />
+      </Card>
+    </>
+  );
+}
+
 /** The record's question: one arm's when the slide is narrowed to it (an arm's page, the picker). */
 export function recordQuestion(arm: string | null): string {
   return arm === null ? "How has each arm done?" : `How has ${arm} done?`;
@@ -354,24 +385,7 @@ export function PerformanceSlide({
 
           {only !== undefined ? (
             <Section concept="risk" tag="shape" question="Is it holding up, and where does it lose?">
-              <Card title="rolling · 20 sessions" collapseKey={`performance-${module}-rolling`} updatedAt={dataUpdatedAt}>
-                <RollingCard eras={only.rolling ?? []} />
-              </Card>
-              <Card title="cumulative net by regime" collapseKey={`performance-${module}-regime`} updatedAt={dataUpdatedAt}>
-                <RegimeCard sessionNets={only.sessionNets} regime={data.regime} byRegime={only.byRegime} />
-              </Card>
-              <Card
-                title="session nets and the tail"
-                collapseKey={`performance-${module}-tail`}
-                updatedAt={dataUpdatedAt}
-                flag="report-only"
-              >
-                <TailCard
-                  sessionNets={only.sessionNets}
-                  tail={only.tail}
-                  cvar={typeof only.reading["cvar"] === "number" ? (only.reading["cvar"] as number) : null}
-                />
-              </Card>
+              <ShapeCards module={module} g={only} regime={data.regime} updatedAt={dataUpdatedAt} />
             </Section>
           ) : (
             !listing && (

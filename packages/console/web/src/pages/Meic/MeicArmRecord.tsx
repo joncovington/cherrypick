@@ -20,18 +20,18 @@ import { BoxOpen, FliesBoxHost } from "../Flies/FliesBoxes";
 import { ArmStrip, recordUnit } from "../../components/performance/ArmStrip";
 import { MetricTiles, statisticsLine } from "../../components/performance/MetricTiles";
 import { TradeNetHistogram } from "../../components/performance/TradeNetHistogram";
-import { CumulativeCard, markerHost } from "../../components/performance/CumulativeCard";
+import { CumulativeCard } from "../../components/performance/CumulativeCard";
 import { UnderwaterCard } from "../../components/performance/UnderwaterCard";
 import { ExcursionsCard } from "../../components/performance/ExcursionsCard";
 import { SessionCalendar, calendarUntil, calendarWeeks, dayMonth } from "../../components/performance/SessionCalendar";
-import { MaeNetCard, RegimeCard, RollingCard, TailCard } from "../../components/performance/PerformanceViews";
-import { groupBreaks } from "../../components/performance/breakGroups";
+import { MaeNetCard } from "../../components/performance/PerformanceViews";
 import {
   chartReference,
   cumulativeHelp,
   exitsAndBreaks,
   recordQuestion,
   referenceWords,
+  ShapeCards,
 } from "../../components/performance/PerformanceSlide";
 
 /**
@@ -53,7 +53,7 @@ export function readWindow(era: Pick<ModulePerformanceResult["era"], "from">, g:
   const to = calendarUntil(g) ?? g.sessionNets.at(-1)?.[0] ?? null;
   const n = typeof g.reading["sessions"] === "number" ? g.reading["sessions"] : g.sessionNets.length;
   const from = era.from === null ? "read over all time" : `read from ${dayMonth(era.from)}, where the suite's evidence window opens,`;
-  return `${from}${to === null ? "" : ` to ${dayMonth(to)}`} · ${fmtCount(n)} session${n === 1 ? "" : "s"} with a close · every symbol · ${mode}`;
+  return `${from}${to === null ? "" : ` to ${dayMonth(to)}`} · ${plural(n, "session")} with a close · every symbol · ${mode}`;
 }
 
 export interface ControlLine {
@@ -82,7 +82,7 @@ export function controlLines(rows: ChangeRow[], arm: string, unit: string): Cont
           ? ""
           : n === null
             ? "; a decision is out of reach"
-            : `; ${String(n)} more session${n === 1 ? "" : "s"} to a decision`;
+            : `; ${plural(n, "more session")} to a decision`;
       return {
         lead,
         gap: `${fmtMoney(v)} per ${perTrade ? unit : "session"}${ci ? ` [${fmtMoney(ci[0])}, ${fmtMoney(ci[1])}]` : ""}`,
@@ -103,9 +103,8 @@ export function backtestWaiting(d: ArmBacktestReading | undefined): string | nul
 export function excursionsWaiting(ex: ExcursionsResult, arm: string, unit: string): string | null {
   if (!ex.ok || ex.data === null || ex.data.positions.some((p) => p.tag === arm)) return null;
   const n = Object.values(ex.data.notPricedByTag?.[arm] ?? {}).reduce((s, c) => s + c, 0);
-  return n > 0
-    ? `excursions: none of its ${fmtCount(n)} ${unit}${n === 1 ? "" : "s"} priced yet`
-    : `excursions: none of its ${unit}s priced yet`;
+  const what = n > 0 ? `${fmtCount(n)} ${unit}${n === 1 ? "" : "s"}` : `${unit}s`;
+  return `excursions: none of its ${what} priced yet`;
 }
 
 /** The worst open loss folds when no marked position carries the arm's tag; a failed read keeps its card. */
@@ -158,16 +157,6 @@ function RecordCards({
   const ref = chartReference(data.groups, name, "control");
   const referenceNote = referenceWords(ref);
   const onAxis = useMemo(() => (ref.drawn !== undefined ? [g, ref.drawn] : [g]), [g, ref.drawn]);
-  // Grouped over the sessions of the line the markers ride, so a change before the arm's first close
-  // sits at its own date on the chart.
-  const grouped = useMemo(
-    () =>
-      groupBreaks(
-        data.breaks,
-        onAxis[markerHost(onAxis)]!.sessionNets.map(([s]) => s),
-      ),
-    [data.breaks, onAxis],
-  );
   const { tabs, box } = exitsAndBreaks(data, name);
   const days = g.calendar ?? [];
   const weeksHeld = calendarWeeks(until === null ? days : days.filter((d) => d.date <= until)).length;
@@ -183,7 +172,7 @@ function RecordCards({
           collapseKey="meic-arm-calendar"
           controls={
             weeksHeld > NEAR_WEEKS ? (
-              <button type="button" className="btn btn-quiet ar-weeks" onClick={() => setEveryWeek((v) => !v)} aria-pressed={everyWeek}>
+              <button type="button" className="btn btn-quiet" onClick={() => setEveryWeek((v) => !v)} aria-pressed={everyWeek}>
                 {everyWeek ? `the last ${String(NEAR_WEEKS)} weeks` : `every week (${String(weeksHeld)})`}
               </button>
             ) : undefined
@@ -209,21 +198,7 @@ function RecordCards({
         help={cumulativeHelp(data.mode === "live", data.era, name, referenceNote)}
         flag={data.mode === "live" ? "live ledger" : data.era.note !== null ? "evidence window" : undefined}
       >
-        <CumulativeCard groups={onAxis} breaks={data.breaks} grouped={grouped} />
-        {grouped.length > 0 && (
-          <>
-            <ol className="ar-breaks">
-              {grouped.map((gr) => (
-                <li key={gr.session}>
-                  <b>{gr.from === gr.to ? dayMonth(gr.from) : `${dayMonth(gr.from)} – ${dayMonth(gr.to)}`}</b> {gr.labels.join(", ")}
-                </li>
-              ))}
-            </ol>
-            <p className="muted pf-pointer">
-              Changes within three sessions of each other share one numbered marker, drawn on the first session on or after them.
-            </p>
-          </>
-        )}
+        <CumulativeCard groups={onAxis} breaks={data.breaks} grouped />
         {ref.leftOff !== null && <p className="muted pf-pointer">{referenceNote}</p>}
         {tabs.length > 0 && (
           <div className="pf-mores">
@@ -263,15 +238,13 @@ export function MeicArmRecord({ name, mode }: { name: string; mode: TradingMode 
     );
   }
   const g = data.groups.find((x) => x.tag === name);
-  const waiting = [
-    backtestWaiting(backtest.data),
-    excursionsWaiting(data.excursions, name, UNIT),
-    data.excursions.ok ? maeNetWaiting(data.maeNet, name) : null,
-  ];
-  const showBacktest = backtest.isError || (backtest.data !== undefined && waiting[0] === null);
-  const showExcursions = data.excursions.ok && waiting[1] === null;
-  const showMaeNet = data.excursions.ok && data.maeNet !== undefined && waiting[2] === null;
-  const said = waiting.filter((w): w is string => w !== null);
+  const backtestWait = backtestWaiting(backtest.data);
+  const excursionsWait = excursionsWaiting(data.excursions, name, UNIT);
+  const maeNetWait = data.excursions.ok ? maeNetWaiting(data.maeNet, name) : null;
+  const showBacktest = backtest.isError || (backtest.data !== undefined && backtestWait === null);
+  const showExcursions = data.excursions.ok && excursionsWait === null;
+  const showMaeNet = data.excursions.ok && data.maeNet !== undefined && maeNetWait === null;
+  const said = [backtestWait, excursionsWait, maeNetWait].filter((w): w is string => w !== null);
   return (
     <>
       <div id="meic-arm-record" className="pf-layout">
@@ -297,15 +270,7 @@ export function MeicArmRecord({ name, mode }: { name: string; mode: TradingMode 
       <div id="meic-arm-shape" className="pf-layout">
         {g !== undefined && (
           <Section concept="risk" tag="shape" question="Is it holding up, and where does it lose?">
-            <Card title="rolling · 20 sessions" collapseKey="performance-meic-rolling" updatedAt={dataUpdatedAt}>
-              <RollingCard eras={g.rolling ?? []} />
-            </Card>
-            <Card title="cumulative net by regime" collapseKey="performance-meic-regime" updatedAt={dataUpdatedAt}>
-              <RegimeCard sessionNets={g.sessionNets} regime={data.regime} byRegime={g.byRegime} />
-            </Card>
-            <Card title="session nets and the tail" collapseKey="performance-meic-tail" updatedAt={dataUpdatedAt} flag="report-only">
-              <TailCard sessionNets={g.sessionNets} tail={g.tail} cvar={typeof g.reading["cvar"] === "number" ? g.reading["cvar"] : null} />
-            </Card>
+            <ShapeCards module="meic" g={g} regime={data.regime} updatedAt={dataUpdatedAt} />
             {g.underwater !== undefined && g.underwater.series.length > 0 && (
               <Card title="drawdown" className="lv-12 ar-drawdown" collapseKey="meic-arm-drawdown" updatedAt={dataUpdatedAt}>
                 <UnderwaterCard u={g.underwater} />
