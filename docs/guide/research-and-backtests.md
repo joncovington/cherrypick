@@ -44,11 +44,12 @@ it is read after the PR lands, and never changes a row it already holds. A commi
 `research/hypotheses.json` back in the repo is refused, by CI and by the pre-commit hook.
 
 The block carries the study's **card**: its purpose, its hypothesis, what we hope to find, and what
-changes if it passes and if it fails, each a sentence or two in plain words with no figure. A block
-without its whole card is refused. A study declared before item 117 has its card written on this
+changes if it passes and if it fails, each a sentence or two in plain words with no decimal or dollar figure. A block
+without its whole card is refused, and a later correction to a declared card reaches the register
+with its PR. A study declared before item 117 has its card written on this
 machine with `run.py study-card --study itemN --card '{...}'`; `run.py hypotheses` lists the ones
 still without one. What was done about a result (proposed, done or declined, with a link) is
-recorded the same way with `--acted`, and never in the repo.
+recorded the same way with `--acted` once the study has a verdict, and never in the repo.
 
 When a queued study's `study` row finishes with the study kit's verdict block (computed from the declared
 rule), the queue records it itself: the row's status (passed when an arm passed, no verdict when no arm was

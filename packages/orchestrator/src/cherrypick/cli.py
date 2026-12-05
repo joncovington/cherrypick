@@ -2070,13 +2070,7 @@ def cmd_study_card(args) -> None:
         _emit({"ok": False, "error": f"--card is not JSON ({exc})"})
         sys.exit(2)
     try:
-        if card is not None:
-            hypotheses.set_card(args.study, card)
-        if args.acted:
-            hypotheses.act(args.study, args.acted, link=args.link, note=args.note)
-        row = hypotheses.row_for(hypotheses.load(), args.study)
-        if row is None:
-            raise hypotheses.Refused(f"no register row for {args.study}")
+        row = hypotheses.write_card(args.study, card=card, acted=args.acted, link=args.link, note=args.note)
     except hypotheses.Refused as exc:
         _emit({"ok": False, "error": str(exc)})
         sys.exit(1)

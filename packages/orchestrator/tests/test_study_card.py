@@ -180,7 +180,7 @@ def test_the_study_card_verb_writes_reads_and_refuses(register_rows, capsys):
             code = exc.code
         return code, json.loads(capsys.readouterr().out)
 
-    register_rows([_held(7, title="A rule")])
+    register_rows([_held(7, title="A rule", status="failed", outcome="no")])
     assert run() == (0, {"ok": True, "study": "item7", "title": "A rule", "card": None, "acted": None})
     code, out = run(card=json.dumps(CARD), acted="declined", note="no arm to change")
     assert code == 0 and out["card"] == CARD and out["acted"]["state"] == "declined"
@@ -189,6 +189,9 @@ def test_the_study_card_verb_writes_reads_and_refuses(register_rows, capsys):
     code, out = run(acted="done")
     assert code == 1 and "link" in out["error"]
     assert run(study=None)[0] == 2
+    # A card sent with an action that is refused is not written either.
+    code, out = run(card=json.dumps({**CARD, "hope": "Changed."}), acted="proposed")
+    assert code == 1 and run()[1]["card"] == CARD
     code, out = run(acted="done", link="https://example.test/pr/3")
     assert code == 0 and out["acted"]["link"] == "https://example.test/pr/3"
 
@@ -207,3 +210,32 @@ def test_the_parser_takes_the_verb_and_its_flags():
         "x",
         "n",
     )
+
+
+def test_nothing_is_done_about_a_result_that_is_not_in(register_rows):
+    register_rows([_held(7), _held(8, status="no_verdict", outcome="too few")])
+    with pytest.raises(hy.Refused, match="no result yet"):
+        hy.act("item7", "done", link="https://example.test/pr/4")
+    assert hy.act("item8", "declined", note="not enough to act on")["acted"]["state"] == "declined"
+    assert "acted" not in hy.act("item7", "none")
+
+
+def test_a_declared_card_follows_its_declaration(tmp_path, monkeypatch, register_rows):
+    older = {**CARD, "purpose": "Written here."}
+    register_rows([_held(7, card=older), _held(NEW, card=CARD, status="passed", outcome="it paid")])
+    plan = tmp_path / "plan.md"
+    fixed = {**CARD, "hope": "A corrected sentence."}
+    plan.write_text(
+        _plan(_section(7, "Older", {**BLOCK, "card": CARD}), _section(NEW, "New", {**BLOCK, "card": fixed})),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(hy, "plan_path", lambda: plan)
+    rows = hy.load()["hypotheses"]
+    # The correction to a declared card arrives with its PR; the verdict beside it is not touched,
+    # and an older row's card stays the one written on this machine.
+    assert rows[1]["card"] == fixed and rows[1]["status"] == "passed" and rows[1]["outcome"] == "it paid"
+    assert rows[0]["card"] == older
+    assert json.loads(hy.register_path().read_text(encoding="utf-8"))["hypotheses"][1]["card"] == fixed
+    stamp = hy.register_path().stat().st_mtime_ns
+    hy.load()
+    assert hy.register_path().stat().st_mtime_ns == stamp  # nothing to change, nothing written

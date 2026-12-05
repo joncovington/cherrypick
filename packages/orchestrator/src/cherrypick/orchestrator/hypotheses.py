@@ -107,7 +107,8 @@ CARD = ("purpose", "hypothesis", "hope", "if_pass", "if_fail")
 CARD_FROM = 117
 #: What was done about a result (`act`); a row with no `acted` has had nothing done yet.
 ACTED = ("proposed", "done", "declined")
-#: A figure in words meant for every surface: a decimal or a dollar amount.
+#: A figure in words meant for every surface: a decimal or a dollar amount. Whole numbers pass (an
+#: item number, a count of days, a delta), as they do in a recorded outcome.
 FIGURE = re.compile(r"\d+\.\d|\$")
 
 
@@ -201,7 +202,8 @@ def load(path: Path | None = None) -> dict:
     The register itself (no `path`) first imports each row the repo plan declares that it does not
     hold yet (`plan_rows`, matched on id and study), saves it, and returns it, so a study declared by
     a plan PR is in the register as soon as anything reads it. A row it holds is never changed from
-    the plan: its verdict and outcome are this machine's."""
+    the plan (its verdict and outcome are this machine's), but for the card a study declares from
+    `CARD_FROM` on, which follows its declaration."""
     target = path or register_path()
     reg = (
         json.loads(target.read_text(encoding="utf-8"))
@@ -219,6 +221,14 @@ def load(path: Path | None = None) -> dict:
     new = [r for r in declared if r["id"] not in ids and r["study"] not in studies]
     if new:
         reg["hypotheses"] = sorted([*reg.get("hypotheses", []), *new], key=lambda r: r.get("id") or 0)
+    # A declared card is words beside the rule, so a correction to it arrives with its PR.
+    cards = {r["study"]: r["card"] for r in declared if r["id"] >= CARD_FROM}
+    stale = [
+        r for r in reg.get("hypotheses", []) if r.get("study") in cards and r.get("card") != cards[r["study"]]
+    ]
+    for r in stale:
+        r["card"] = cards[r["study"]]
+    if new or stale:
         write_json_atomic(target, reg, default=None)
     return reg
 
@@ -347,36 +357,22 @@ def card_missing(reg: dict) -> list[int]:
     ]
 
 
-def _amend(study: str, change) -> dict:
-    """Read the register, hand `study`'s row to `change`, and write it back: the one path a card or an
-    action is written by. Every other field of the row is left as it was."""
-    reg = load()
-    row = row_for(reg, study)
-    if row is None:
-        raise Refused(f"no register row for {study}")
-    change(row)
-    write_json_atomic(register_path(), reg, default=None)
-    return row
-
-
-def set_card(study: str, card: dict) -> dict:
-    """Write the card of a row declared before `CARD_FROM`. A later row's card is in its declaration
-    and is not rewritten here. Refused whole when any field is missing, unknown or carries a figure."""
+def _card_change(study: str, card):
+    """The change that writes `card` into an older row, checked now so a bad card writes nothing."""
     wrong = card_problems(card)
     if wrong:
         raise Refused("; ".join(wrong))
 
     def change(row: dict) -> None:
         if isinstance(row.get("id"), int) and row["id"] >= CARD_FROM:
-            raise Refused(f"{study}'s card is part of its declaration")
+            raise Refused(f"{study}'s card is part of its declaration: correct it in the plan section")
         row["card"] = {k: card[k].strip() for k in CARD}
 
-    return _amend(study, change)
+    return change
 
 
-def act(study: str, state: str, *, link: str | None = None, note: str | None = None, at: str | None = None):
-    """Record what was done about a study's result: `proposed` or `done` with a link to where, or
-    `declined` with a link or a note saying why. `none` takes the record back."""
+def _act_change(study: str, state: str, link: str | None, note: str | None, at: str | None):
+    """The change that records (or, for `none`, takes back) what was done, checked now."""
     if state not in (*ACTED, "none"):
         raise Refused(f"state is one of {', '.join(ACTED)}, or none")
     link, note = (link or "").strip(), (note or "").strip()
@@ -391,13 +387,53 @@ def act(study: str, state: str, *, link: str | None = None, note: str | None = N
         if state == "none":
             row.pop("acted", None)
             return
+        if row.get("status") not in VERDICTS:
+            raise Refused(f"{study} has no result yet ({row.get('status')}): nothing to act on")
         acted = {"state": state, "link": link, "note": note}
         row["acted"] = {
             **{k: v for k, v in acted.items() if v},
             "at": at or datetime.now(ET).isoformat(timespec="seconds"),
         }
 
-    return _amend(study, change)
+    return change
+
+
+def write_card(
+    study: str,
+    *,
+    card: dict | None = None,
+    acted: str | None = None,
+    link: str | None = None,
+    note: str | None = None,
+    at: str | None = None,
+) -> dict:
+    """Write what sits beside a study's declaration on this machine, all of it or none: the card of a
+    row declared before `CARD_FROM` (a later row's card is its declaration's, `load`), and what was
+    done about its result (`proposed` or `done` with a link to where, `declined` with a link or a note
+    saying why, `none` to take the record back; only a row with a verdict has a result to act on).
+    Every other field of the row is left as it was. Returns the row."""
+    changes = []
+    if card is not None:
+        changes.append(_card_change(study, card))
+    if acted:
+        changes.append(_act_change(study, acted, link, note, at))
+    reg = load()
+    row = row_for(reg, study)
+    if row is None:
+        raise Refused(f"no register row for {study}")
+    for change in changes:
+        change(row)
+    if changes:
+        write_json_atomic(register_path(), reg, default=None)
+    return row
+
+
+def set_card(study: str, card: dict) -> dict:
+    return write_card(study, card=card)
+
+
+def act(study: str, state: str, *, link: str | None = None, note: str | None = None, at: str | None = None):
+    return write_card(study, acted=state, link=link, note=note, at=at)
 
 
 def _is_day(value) -> bool:
