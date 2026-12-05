@@ -1995,8 +1995,12 @@ def cmd_queue_list(cfg, args) -> None:
         if r["status"] == "queued":
             why = rq.ready(r, now, cal.is_trading_day, held, window, status_of.get(r["id"]))
             r["waits"] = why or rq.output_wait(r, running) or "ready"
+    known = hypotheses.names()
     for r in tasks:
         r["name"] = rq.name(r)
+        # What the study is, beside its slug: None for a study the register does not hold.
+        about = known.get(r["study"]) or {}
+        r["title"], r["purpose"] = about.get("title"), about.get("purpose")
         r["progress"] = views.get(f"q{r['id']}")
         r["args"] = json.loads(r["args"])
         r["result"] = json.loads(r["result"]) if r.get("result") else None

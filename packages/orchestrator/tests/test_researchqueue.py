@@ -1222,3 +1222,52 @@ def test_an_older_queue_gains_the_repeat_pass_count(tmp_path):
     con.close()
     with rq.connect(p) as conn:
         assert "repeat_passes" in {r[1] for r in conn.execute("PRAGMA table_info(tasks)")}
+
+
+def test_a_finish_notice_names_the_study_and_says_what_it_is_for(files, tmp_path, monkeypatch, register_rows):
+    monkeypatch.setattr(rq, "session_held", lambda state_dir=None: False)
+    monkeypatch.setattr(rq, "log_dir", lambda: tmp_path / "logs")
+    card = {
+        "purpose": "Find out whether the rule pays.",
+        "hypothesis": "h",
+        "hope": "o",
+        "if_pass": "p",
+        "if_fail": "f",
+    }
+    register_rows(
+        [{"id": 17, "study": "item17", "title": "A rule at the open", "status": "declared", "card": card}]
+    )
+    db = tmp_path / "q.db"
+    rq.add("item17", "fetch-chains", {"requests": str(files["req"])}, step="first", path=db)
+    sent = []
+    rq.run_next(
+        path=db,
+        now=lambda: _at("2026-10-24T20:00"),
+        is_trading_day=_weekday,
+        spawn=lambda argv, **kw: _Proc(0, '{\n "complete": 2,\n "stopped": false\n}\n'),
+        notify=lambda level, title, msg: sent.append((title, msg)),
+    )
+    [(title, msg)] = sent
+    assert title == "Research task done: A rule at the open (item17/first)"
+    assert msg.startswith("Find out whether the rule pays. ")
+
+
+def test_a_refused_notice_names_the_study(files, tmp_path, monkeypatch, register_rows):
+    monkeypatch.setattr(rq, "session_held", lambda state_dir=None: False)
+    register_rows([{"id": 17, "study": "item17", "title": "A rule at the open", "status": "declared"}])
+    db = tmp_path / "q.db"
+    rq.add("item17", "fetch-chains", {"requests": str(files["req"])}, step="first", path=db)
+
+    def refuse(*a, **k):
+        raise rq.Refused("its input moved")
+
+    monkeypatch.setattr(rq, "build_argv", refuse)
+    sent = []
+    rq.run_next(
+        path=db,
+        now=lambda: _at("2026-10-24T20:00"),
+        is_trading_day=_weekday,
+        notify=lambda level, title, msg: sent.append(title),
+        licence=lambda: None,
+    )
+    assert sent == ["Research task refused: A rule at the open (item17/first)"]

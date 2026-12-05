@@ -153,3 +153,12 @@ def test_a_closed_results_gate_takes_a_licensed_results_figures_out_and_leaves_i
     assert lic["verdicts"] == [{"arm": None, "verdict": "fail"}] and lic["present"] is True
     assert own["notes"] == "mean 2.5" and own["grid"] is not None and "withheld" not in own
     assert out["withheld"] is True
+
+
+def test_the_lapse_notice_names_each_study_by_its_title(queue, register_rows):
+    db, req = queue
+    register_rows([{"id": 90, "study": "item90", "title": "A rule at the open", "status": "declared"}])
+    rq.add("item90", "fetch-chain-paths", {"requests": str(req)}, path=db, licence=lambda: ACTIVE)
+    sent = []
+    rq.run_next(path=db, notify=lambda level, title, msg: sent.append(msg), licence=lambda: ENDED)
+    assert sent[0] == "A rule at the open (item90/fetch-chain-paths)"

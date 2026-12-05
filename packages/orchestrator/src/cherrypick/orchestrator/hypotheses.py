@@ -126,6 +126,40 @@ def row_for(reg: dict, study: str) -> dict | None:
     return next((r for r in reg.get("hypotheses", []) if r.get("study") == study), None)
 
 
+def names() -> dict[str, dict]:
+    """Each study's title and its card's purpose, `{study: {title, purpose}}`, for a surface that
+    names a study (#1765). Read as the register stands and never written: a reader on a timer imports
+    no plan row. Empty when there is no register here or it cannot be read."""
+    try:
+        rows = load(register_path()).get("hypotheses") or []
+        return {
+            r["study"]: {
+                "title": r.get("title"),
+                "purpose": r["card"].get("purpose") if isinstance(r.get("card"), dict) else None,
+            }
+            for r in rows
+            if isinstance(r, dict) and isinstance(r.get("study"), str)
+        }
+    except (OSError, ValueError, AttributeError, TypeError):
+        return {}
+
+
+def opening(about: dict | None) -> str:
+    """A study's purpose as the sentence a notice opens with, on one line and ended, or ""."""
+    text = " ".join(str((about or {}).get("purpose") or "").split())
+    if not text:
+        return ""
+    return f"{text} " if text[-1] in ".?!" else f"{text}. "
+
+
+def shown(task: dict, known: dict[str, dict]) -> str:
+    """A queue row as a person reads it: its study's title with the row's `study/step` beside it, or
+    the bare name for a study the register does not hold."""
+    name = f"{task['study']}/{task['step']}"
+    title = str((known.get(task["study"]) or {}).get("title") or "").strip()
+    return f"{title} ({name})" if title else name
+
+
 def card_problems(card) -> list[str]:
     """What is wrong with a card; empty means it is whole: the five fields of `CARD`, each some words,
     none with a figure (a card is shown wherever its study is named, notifications included)."""

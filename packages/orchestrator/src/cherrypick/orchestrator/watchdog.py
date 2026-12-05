@@ -2800,7 +2800,9 @@ def _research_queue_findings(found: dict | None) -> list[Finding]:
     fixed, retried or dismissed, and rows held behind a prerequisite. One member per row, so it is
     posted again only when a new row joins and says all-clear once when the list empties. Nothing
     when there is no reading: `_check_research_queue` says so itself. A failed row carries the first
-    line of its note, since the runner sends no notice of its own."""
+    line of its note, since the runner sends no notice of its own. Each row is named by its study's
+    title (`hypotheses.shown`); a prerequisite named in why a row is held keeps its `study/step`,
+    the name `--after` takes."""
     if found is None:
         return []
 
@@ -2808,12 +2810,15 @@ def _research_queue_findings(found: dict | None) -> list[Finding]:
         said = (str(r.get("note") or "").strip().splitlines() or [""])[0][:120]
         return f": {said}" if said else ""
 
+    from . import hypotheses
+
+    known = hypotheses.names() if found["failed"] or found["held"] else {}
     rows = [
-        (f"failed:{r['id']}", f"{r['study']}/{r['step']} {r['status']} (task {r['id']}){why_failed(r)}")
+        (f"failed:{r['id']}", f"{hypotheses.shown(r, known)} {r['status']} (task {r['id']}){why_failed(r)}")
         for r in found["failed"]
     ]
     rows += [
-        (f"held:{r['id']}", f"{r['study']}/{r['step']} held (task {r['id']}): {why}")
+        (f"held:{r['id']}", f"{hypotheses.shown(r, known)} held (task {r['id']}): {why}")
         for r, why in found["held"]
     ]
     if not rows:
