@@ -253,8 +253,12 @@ def test_doctor_says_nothing_of_a_queue_that_is_not_there(tmp_path, monkeypatch)
     assert doctor._research_queue_checks() == []
 
 
-def test_doctor_runs_the_queue_check():
+def test_doctor_runs_the_queue_check(monkeypatch):
     from cherrypick.orchestrator import doctor
 
-    # `run` gathers every check by name; one left out raises nothing and says nothing.
-    assert "checks.extend(_research_queue_checks())" in inspect.getsource(doctor.run)
+    # `run` gathers every check by name; one left out raises nothing and says nothing. The fast run
+    # is the one asked for most often, so the line must hold there too.
+    row = doctor.Check("research.queue", doctor.WARN, "one task needs someone")
+    monkeypatch.setattr(doctor, "_research_queue_checks", lambda: [row])
+    cfg = {"timezone": "America/New_York", "modules": {}, "notify": {"channels": ["log"]}}
+    assert row in doctor.run(cfg, fast=True)
