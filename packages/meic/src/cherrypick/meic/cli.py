@@ -14,6 +14,8 @@ Subcommands (all read-only):
                        each kind of day (`core.ahead`)
     check              would the paper loop stop on its config? (the watchdog's `config_check_argv`;
                        loads and merges, writes nothing)
+    arm-settings       every running arm's settings in words, for Compare › settings (`armwords`;
+                       reads config, writes nothing)
 
 This module was the last in the suite without a CLI, which is why two of the verbs above name
 questions that had been asked repeatedly and never run: `settlement-audit` (asked on five separate
