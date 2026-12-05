@@ -18,10 +18,24 @@ let config: ConsoleConfig;
 
 function good(over: Record<string, unknown> = {}): Record<string, unknown> {
   return {
-    schema: 1, id: "demo", title: "Demo", source: "my script", as_of: "2026-11-09T16:30:00-05:00",
-    stale_after_hours: 24, summary: "one line",
+    schema: 1,
+    id: "demo",
+    title: "Demo",
+    source: "my script",
+    as_of: "2026-11-09T16:30:00-05:00",
+    stale_after_hours: 24,
+    summary: "one line",
     sections: [
-      { heading: "Table", table: { columns: ["a", "b"], rows: [["x", 1], ["y", null]] } },
+      {
+        heading: "Table",
+        table: {
+          columns: ["a", "b"],
+          rows: [
+            ["x", 1],
+            ["y", null],
+          ],
+        },
+      },
       { heading: "Notes", text: "plain words" },
     ],
     ...over,
@@ -106,10 +120,7 @@ describe("presentation hints", () => {
               { label: "premium", format: "money", tone: "sign" },
               { label: "size", stack: [{ label: "a" }, { label: "b" }] },
             ],
-            rows: [
-              [{ value: "x", suffix: { text: "sweep" } }, 24040000, [3, 1]],
-              { cells: ["y", null, null], emphasis: "dim" },
-            ],
+            rows: [[{ value: "x", suffix: { text: "sweep" } }, 24040000, [3, 1]], { cells: ["y", null, null], emphasis: "dim" }],
           },
         },
       ],

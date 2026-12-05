@@ -1,6 +1,15 @@
 import { EvidenceTag } from "../../components/EvidenceTag";
 import type { ReactNode } from "react";
-import type { ManageBand, ManageDeltaIdeas, ManageGuidance, ManageGuidanceFigure, ManageLimits, ManageLiveAccount, ManagePortfolio, ManagePremium } from "@console/shared";
+import type {
+  ManageBand,
+  ManageDeltaIdeas,
+  ManageGuidance,
+  ManageGuidanceFigure,
+  ManageLimits,
+  ManageLiveAccount,
+  ManagePortfolio,
+  ManagePremium,
+} from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { DivergingBars } from "../../components/grid/DivergingBars";
 import { useColumns } from "../../components/columns";
@@ -128,7 +137,6 @@ export function BandDial({
   );
 }
 
-
 /* ---------------------------------------------------------------- the cards */
 
 /** A band's fractions as percentages, for a dial whose ticks read "0.3" rather than "0.003". */
@@ -174,10 +182,24 @@ export function liveGreekLine(kind: "theta" | "bwd", live: ManageLiveAccount | n
   return `live: ${figure} (${live.legsWithGreeks} of ${live.legsTotal} legs streaming greeks; the band above is the evaluation's)`;
 }
 
-export function IncomeParentCard({ p, premium, live = null }: { p: ManagePortfolio; premium: ManagePremium | null; live?: ManageLiveAccount | null }) {
+export function IncomeParentCard({
+  p,
+  premium,
+  live = null,
+}: {
+  p: ManagePortfolio;
+  premium: ManagePremium | null;
+  live?: ManageLiveAccount | null;
+}) {
   const liveLine = liveGreekLine("theta", live, p.benchmark);
   const band = p.bands?.theta ?? null;
-  const short = (v: number) => (v === 0 ? "0" : v.toFixed(v < 1 ? 2 : 1).replace(/0+$/, "").replace(/\.$/, ""));
+  const short = (v: number) =>
+    v === 0
+      ? "0"
+      : v
+          .toFixed(v < 1 ? 2 : 1)
+          .replace(/0+$/, "")
+          .replace(/\.$/, "");
   const pctBand = band ? asPercent(band) : null;
   const places = pctBand ? placesApart(pctBand.value, [pctBand.low, pctBand.high]) : 2;
   const target = premium?.target ?? null;
@@ -187,7 +209,14 @@ export function IncomeParentCard({ p, premium, live = null }: { p: ManagePortfol
       <DialBeside
         dial={
           pctBand ? (
-            <BandDial band={pctBand} unit="% of net liq per day" label="theta" signedScale={false} fmt={(v) => v.toFixed(places)} tick={short} />
+            <BandDial
+              band={pctBand}
+              unit="% of net liq per day"
+              label="theta"
+              signedScale={false}
+              fmt={(v) => v.toFixed(places)}
+              tick={short}
+            />
           ) : (
             <p className="muted">no band recorded</p>
           )
@@ -258,7 +287,11 @@ export function DirectionCard({ p, live = null }: { p: ManagePortfolio; live?: M
           <Tile label="band" value={band ? `${signed(band.low, places)} to ${signed(band.high, places)}` : "—"} />
           <Tile
             label="band, times the account"
-            value={band && band.leverageLow != null && band.leverageHigh != null ? `${timesAccount(band.leverageLow)} to ${timesAccount(band.leverageHigh)}` : "—"}
+            value={
+              band && band.leverageLow != null && band.leverageHigh != null
+                ? `${timesAccount(band.leverageLow)} to ${timesAccount(band.leverageHigh)}`
+                : "—"
+            }
           />
         </div>
         {liveLine ? <p className="muted pf-caption">{liveLine}</p> : null}
@@ -370,12 +403,26 @@ export function StressCard({ p }: { p: ManagePortfolio }) {
     {
       key: "realised",
       detailOnly: true,
-      node: <Tile key="realised" label="realised move (30-day)" value={fmtFrac(realised, 2)} title={`${p.benchmark ?? "SPY"}'s realised daily move over 30 days, beside the implied`} />,
+      node: (
+        <Tile
+          key="realised"
+          label="realised move (30-day)"
+          value={fmtFrac(realised, 2)}
+          title={`${p.benchmark ?? "SPY"}'s realised daily move over 30 days, beside the implied`}
+        />
+      ),
     },
     {
       key: "vega",
       detailOnly: true,
-      node: <Tile key="vega" label="vega (30-day weighted)" value={fmtCash(p.vega30)} title="dollars per volatility point, front months weighted up" />,
+      node: (
+        <Tile
+          key="vega"
+          label="vega (30-day weighted)"
+          value={fmtCash(p.vega30)}
+          title="dollars per volatility point, front months weighted up"
+        />
+      ),
     },
   ]);
   const tiles = [
@@ -410,10 +457,16 @@ const CONTRIBUTION_ROWS = 5;
 
 /** A figure's contribution by name, biggest first; past `limit` the rest are summed into one row, so
  *  the rows add up to the book's figure. `limit` null lists every name. */
-export function ContributionBars({ p, figure, limit = CONTRIBUTION_ROWS }: { p: ManagePortfolio; figure: "bwd" | "theta"; limit?: number | null }) {
-  const sorted = [...p.underlyings]
-    .filter((u) => u[figure] !== null)
-    .sort((a, b) => Math.abs(b[figure] ?? 0) - Math.abs(a[figure] ?? 0));
+export function ContributionBars({
+  p,
+  figure,
+  limit = CONTRIBUTION_ROWS,
+}: {
+  p: ManagePortfolio;
+  figure: "bwd" | "theta";
+  limit?: number | null;
+}) {
+  const sorted = [...p.underlyings].filter((u) => u[figure] !== null).sort((a, b) => Math.abs(b[figure] ?? 0) - Math.abs(a[figure] ?? 0));
   const cut = limit === null ? sorted.length : limit;
   const rows = sorted.slice(0, cut).map((u) => ({
     label: u.betaDoubt && figure === "bwd" ? `${u.underlying} ⚠` : u.underlying,
@@ -432,9 +485,16 @@ export function ContributionBars({ p, figure, limit = CONTRIBUTION_ROWS }: { p: 
   }
   return (
     <>
-      <DivergingBars rows={rows} tone="none" format={(v) => (figure === "bwd" ? `${signed(v)} sh` : `${fmtCash(v)}/day`)} emptyText="no modelled positions" />
+      <DivergingBars
+        rows={rows}
+        tone="none"
+        format={(v) => (figure === "bwd" ? `${signed(v)} sh` : `${fmtCash(v)}/day`)}
+        emptyText="no modelled positions"
+      />
       {figure === "bwd" && p.underlyings.some((u) => u.betaDoubt) && (
-        <p className="muted pf-caption">⚠ the broker's beta disagrees with its own correlation for this name, so its delta may be misstated</p>
+        <p className="muted pf-caption">
+          ⚠ the broker's beta disagrees with its own correlation for this name, so its delta may be misstated
+        </p>
       )}
     </>
   );
@@ -444,7 +504,15 @@ export function ContributionBars({ p, figure, limit = CONTRIBUTION_ROWS }: { p: 
  *  one click away. The broker button carries the gap, so a large one shows without opening it. */
 export function ContributionCard({ p, figure }: { p: ManagePortfolio; figure: "bwd" | "theta" }) {
   const c = p.brokerCheck;
-  const gap = c ? (figure === "bwd" ? (c.bwdGap === null ? null : `${signed(c.bwdGap)} sh`) : c.thetaGap === null ? null : `${fmtCash(c.thetaGap)}/day`) : null;
+  const gap = c
+    ? figure === "bwd"
+      ? c.bwdGap === null
+        ? null
+        : `${signed(c.bwdGap)} sh`
+      : c.thetaGap === null
+        ? null
+        : `${fmtCash(c.thetaGap)}/day`
+    : null;
   return (
     <Card title={figure === "bwd" ? "where the delta comes from" : "where the theta comes from"} help={contributionHelp(figure)}>
       <ContributionBars p={p} figure={figure} />
@@ -488,8 +556,8 @@ export function BrokerCheckBody({ p }: { p: ManagePortfolio }) {
         emptyText="no legs both models priced"
       />
       <p className="muted pf-caption">
-        {c.legsCompared} legs on both models, same betas · the broker's greeks are American-exercise with dividends, ours
-        Black-Scholes at each leg's own IV
+        {c.legsCompared} legs on both models, same betas · the broker's greeks are American-exercise with dividends, ours Black-Scholes at
+        each leg's own IV
         {c.legsOnBrokerIv ? ` (the broker's IV on ${c.legsOnBrokerIv} with a wide quote)` : ""}
         {c.legsLeftOut.length ? ` · left out of both (one model only): ${c.legsLeftOut.join(", ")}` : ""}
       </p>
@@ -505,8 +573,8 @@ export function BrokerCheckBody({ p }: { p: ManagePortfolio }) {
             <Tile label="theta gap" value={fmtCash(c.expiring.thetaGap)} title="ours less the broker's, per day" />
           </TileGrid>
           <p className="muted pf-caption">
-            {c.expiring.legs.join(", ")} · ours takes a leg expiring today at its moneyness, its remaining extrinsic as
-            the day's theta; the broker's prices a day left at the quote's IV
+            {c.expiring.legs.join(", ")} · ours takes a leg expiring today at its moneyness, its remaining extrinsic as the day's theta; the
+            broker's prices a day left at the quote's IV
           </p>
         </>
       )}
@@ -609,7 +677,9 @@ export function GuidanceCard({ p }: { p: ManagePortfolio }) {
       )}
       {!p.complete && (
         <p className="muted pf-caption">
-          partial: {[...p.unmodelledLegs.map((l) => `${l} (not modelled)`), ...p.noBeta.map((u) => `${u} (no beta)`)].join(", ") || "no benchmark price"}
+          partial:{" "}
+          {[...p.unmodelledLegs.map((l) => `${l} (not modelled)`), ...p.noBeta.map((u) => `${u} (no beta)`)].join(", ") ||
+            "no benchmark price"}
         </p>
       )}
       <BoxButtons>
@@ -638,8 +708,8 @@ export function DeltaIdeasBody({ d, direction }: { d: ManageDeltaIdeas; directio
     <>
       <p className="muted pf-caption" style={{ marginTop: 0 }}>
         delta {signed(d.bwd)} {bench} sh
-        {d.band ? `, band ${signed(d.band[0])} to ${signed(d.band[1])} (${d.inside ? "inside" : "outside"})` : ""} · priced at mid, which is not a
-        fill · nothing is placed
+        {d.band ? `, band ${signed(d.band[0])} to ${signed(d.band[1])} (${d.inside ? "inside" : "outside"})` : ""} · priced at mid, which is
+        not a fill · nothing is placed
       </p>
       {d.error ? <p className="muted">{d.error}</p> : null}
       {d.drivers.length ? (
@@ -657,12 +727,15 @@ export function DeltaIdeasBody({ d, direction }: { d: ManageDeltaIdeas; directio
           </ul>
         </>
       ) : null}
-      <h3 className="pf-ideas-title" style={{ marginTop: "1rem" }}>{direction === "add" ? "to add delta" : "to cut delta"}</h3>
+      <h3 className="pf-ideas-title" style={{ marginTop: "1rem" }}>
+        {direction === "add" ? "to add delta" : "to cut delta"}
+      </h3>
       {together ? (
         <p className="pf-hint">
           <span className="chip">together</span>
           <span>
-            every roll here moves delta {signed(together.bwdChange)} to <strong>{signed(together.afterBwd)} sh</strong> for {fmtCash(together.cash)}
+            every roll here moves delta {signed(together.bwdChange)} to <strong>{signed(together.afterBwd)} sh</strong> for{" "}
+            {fmtCash(together.cash)}
           </span>
         </p>
       ) : null}
@@ -718,10 +791,18 @@ export function cashRoomRows(p: ManagePortfolio): Array<{ label: string; value: 
   const share = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
   const rows: Array<{ label: string; value: string; inside: boolean | null }> = [];
   if (b.stockExposure) {
-    rows.push({ label: "stock: short puts at strike + shares", value: `${share(b.stockExposure.value)} / ${share(b.stockExposure.high)}`, inside: b.stockExposure.inside });
+    rows.push({
+      label: "stock: short puts at strike + shares",
+      value: `${share(b.stockExposure.value)} / ${share(b.stockExposure.high)}`,
+      inside: b.stockExposure.inside,
+    });
   }
   if (b.spreadRisk) {
-    rows.push({ label: "spreads' most they can lose", value: `${share(b.spreadRisk.value)} / ${share(b.spreadRisk.high)}`, inside: b.spreadRisk.inside });
+    rows.push({
+      label: "spreads' most they can lose",
+      value: `${share(b.spreadRisk.value)} / ${share(b.spreadRisk.high)}`,
+      inside: b.spreadRisk.inside,
+    });
   }
   const s = b.cashStress;
   if (s) {
@@ -751,7 +832,14 @@ export function RoomCard({ p, limits }: { p: ManagePortfolio; limits: ManageLimi
       <DialBeside
         dial={
           band && band.high !== null ? (
-            <BandDial band={asPercent(band)} unit="% of net liq used" label="buying power" signedScale={false} fmt={(v) => v.toFixed(0)} tick={short} />
+            <BandDial
+              band={asPercent(band)}
+              unit="% of net liq used"
+              label="buying power"
+              signedScale={false}
+              fmt={(v) => v.toFixed(0)}
+              tick={short}
+            />
           ) : (
             <p className="muted">no VIX reading, so no cap to set it against</p>
           )
@@ -799,12 +887,14 @@ export const INCOME_HELP: CardHelpContent = {
     <>
       <HelpSection title="The dial">
         <p>
-          Theta as a share of net liq per day, against the theta band. The band reads theta without the legs about to expire, so a
-          leg's last days do not make the book look better paid than it is.
+          Theta as a share of net liq per day, against the theta band. The band reads theta without the legs about to expire, so a leg's
+          last days do not make the book look better paid than it is.
         </p>
       </HelpSection>
       <HelpSection title="The target">
-        <p>Theta against the premium pace's target, a share of net liq per day. The months collected and kept are under premium by month.</p>
+        <p>
+          Theta against the premium pace's target, a share of net liq per day. The months collected and kept are under premium by month.
+        </p>
       </HelpSection>
       <HelpSection title="More is not more edge">
         <p>Theta is paid for by gamma: a book earning more per day is also short more movement.</p>
@@ -837,15 +927,17 @@ export function directionHelp(p: ManagePortfolio): CardHelpContent {
         </HelpSection>
         <HelpSection title="Times the account">
           <p>
-            The same delta as a multiple of the account: beta-weighted delta times the {p.benchmark ?? "SPY"} price, over net liq. +1.00× moves like an account
-            held all in {p.benchmark ?? "SPY"}, at any account size, so a 1% move is about 1% of net liq. The band is stated the same way beside it.
+            The same delta as a multiple of the account: beta-weighted delta times the {p.benchmark ?? "SPY"} price, over net liq. +1.00×
+            moves like an account held all in {p.benchmark ?? "SPY"}, at any account size, so a 1% move is about 1% of net liq. The band is
+            stated the same way beside it.
           </p>
         </HelpSection>
         <HelpSection title="Ideas">
           <p>
-            What drives delta, and the rolls that move it either way without closing anything: a time spread's short about to expire rolled to
-            another strike, or a condor's untested side moved toward the money. Each is priced at mid with the delta it moves, its credit and buying
-            power, and flags where it goes against your ruleset or sizing. A new spread comes last. Worked out inside the band as well as outside.
+            What drives delta, and the rolls that move it either way without closing anything: a time spread's short about to expire rolled
+            to another strike, or a condor's untested side moved toward the money. Each is priced at mid with the delta it moves, its credit
+            and buying power, and flags where it goes against your ruleset or sizing. A new spread comes last. Worked out inside the band as
+            well as outside.
           </p>
         </HelpSection>
         <HelpSection title="The hedge line">
@@ -862,16 +954,23 @@ export const STRESS_HELP: CardHelpContent = {
   body: (
     <>
       <HelpSection title="The shocks">
-        <p>The whole book repriced with the benchmark down and up, each name moved by its beta, its IV and time held still. A model, not a forecast.</p>
+        <p>
+          The whole book repriced with the benchmark down and up, each name moved by its beta, its IV and time held still. A model, not a
+          forecast.
+        </p>
       </HelpSection>
       <HelpSection title="Names apart">
         <p>
-          The shocks move every name together, so a bullish trade on one name and a bearish one on another always cancel there. Here each name moves against its own
-          position at once, by its own implied move: what the book loses on the day names stop moving together. A deliberate worst case; hover it for the worst names.
+          The shocks move every name together, so a bullish trade on one name and a bearish one on another always cancel there. Here each
+          name moves against its own position at once, by its own implied move: what the book loses on the day names stop moving together. A
+          deliberate worst case; hover it for the worst names.
         </p>
       </HelpSection>
       <HelpSection title="Break-even move">
-        <p>The move in a day at which a day's theta is gone (short gamma), or that the book needs to earn its theta back (long gamma). Hover it for the implied and realised moves.</p>
+        <p>
+          The move in a day at which a day's theta is gone (short gamma), or that the book needs to earn its theta back (long gamma). Hover
+          it for the implied and realised moves.
+        </p>
       </HelpSection>
       <HelpSection title="The graph">
         <p>The book's P&L across moves, now and at the nearest expiry. The full graph, with every figure on hover, is under risk graph.</p>
@@ -913,7 +1012,10 @@ export function guidanceHelp(p: ManagePortfolio): CardHelpContent {
           <p>Retail heuristics{confidenceText(p.ruleConfidence, p.ruleEvidence ?? [])}: no published evidence stands behind these bands.</p>
         </HelpWarn>
         <HelpSection title="Each item">
-          <p>A portfolio rule the book is outside of today: its reason, the rule's evidence grade, and the names driving it in each figure's own unit.</p>
+          <p>
+            A portfolio rule the book is outside of today: its reason, the rule's evidence grade, and the names driving it in each figure's
+            own unit.
+          </p>
         </HelpSection>
         <GuideLink to="/help/live#portfolio" />
       </>
@@ -927,8 +1029,8 @@ export const ROOM_HELP: CardHelpContent = {
     <>
       <HelpSection title="The dial">
         <p>
-          Buying power used as a share of net liq. On margin the cap rises with VIX, since premium is richer then, and less room means
-          less to adjust with when the market moves.
+          Buying power used as a share of net liq. On margin the cap rises with VIX, since premium is richer then, and less room means less
+          to adjust with when the market moves.
         </p>
         <p>
           A cash account or IRA holds each short put's full strike and each spread's most it can lose, and neither grows when the market
@@ -937,7 +1039,10 @@ export const ROOM_HELP: CardHelpContent = {
         </p>
       </HelpSection>
       <HelpSection title="Your limits">
-        <p>Each measure beside the limit it is judged against, and manage's word on it. The full list and the ruleset open under your limits and ruleset.</p>
+        <p>
+          Each measure beside the limit it is judged against, and manage's word on it. The full list and the ruleset open under your limits
+          and ruleset.
+        </p>
       </HelpSection>
       <GuideLink to="/help/live#portfolio" />
     </>

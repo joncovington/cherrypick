@@ -21,7 +21,11 @@ function era(start: string, end: string, sessions: number, drawn: number): Rolli
 
 describe("the rolling card", () => {
   it("draws one line per era, none for an era under the window, and says how far the current one is", () => {
-    const html = text(<RollingCard eras={[era("2026-08-21", "2026-10-26", 44, 25), era("2026-10-27", "2026-11-02", 5, 0), era("2026-11-03", "2026-11-30", 18, 0)]} />);
+    const html = text(
+      <RollingCard
+        eras={[era("2026-08-21", "2026-10-26", 44, 25), era("2026-10-27", "2026-11-02", 5, 0), era("2026-11-03", "2026-11-30", 18, 0)]}
+      />,
+    );
     // Two charts, each with one line for the one era long enough.
     expect(html.match(/data-era="2026-08-21"/g)).toHaveLength(2);
     expect(html).not.toContain('data-era="2026-10-27"');
@@ -49,7 +53,11 @@ describe("the regime card", () => {
       <RegimeCard
         sessionNets={nets}
         regime={{ ok: true, labels: { "2026-09-01": "uptrend", "2026-09-02": "downtrend" } }}
-        byRegime={{ uptrend: { sessions: 1, net: 9, mean: 9 }, downtrend: { sessions: 1, net: 10, mean: 10 }, unmeasured: { sessions: 1, net: 11, mean: 11 } }}
+        byRegime={{
+          uptrend: { sessions: 1, net: 9, mean: 9 },
+          downtrend: { sessions: 1, net: 10, mean: 10 },
+          unmeasured: { sessions: 1, net: 11, mean: 11 },
+        }}
       />,
     );
     expect(html.match(/data-regime="unmeasured"/g)).toHaveLength(1);
@@ -58,9 +66,15 @@ describe("the regime card", () => {
   });
 
   it("says why when the regime could not be read", () => {
-    expect(text(<RegimeCard sessionNets={days(3, 9)} regime={{ ok: false, labels: {}, error: "market regime unavailable: no cache" }} byRegime={undefined} />)).toContain(
-      "market regime unavailable: no cache",
-    );
+    expect(
+      text(
+        <RegimeCard
+          sessionNets={days(3, 9)}
+          regime={{ ok: false, labels: {}, error: "market regime unavailable: no cache" }}
+          byRegime={undefined}
+        />,
+      ),
+    ).toContain("market regime unavailable: no cache");
   });
 });
 
@@ -88,7 +102,11 @@ const MAE: MaeNetResult = {
     { id: "c", tag: "strat_test:iron_condor", mae: -50, net: 15 },
   ],
   unmatched: 2,
-  quartiles: { positions: 3, worst: { positions: 1, closed_above: 0, mae_at_most: -300 }, best: { positions: 1, closed_above: 1, mae_at_least: -20 } },
+  quartiles: {
+    positions: 3,
+    worst: { positions: 1, closed_above: 0, mae_at_most: -300 },
+    best: { positions: 1, closed_above: 1, mae_at_least: -20 },
+  },
   byTag: { "strat_test:iron_fly": null, "strat_test:iron_condor": null },
   error: null,
 };

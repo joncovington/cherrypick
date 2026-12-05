@@ -60,7 +60,8 @@ export const GATE_GLOSSARY: Record<string, string> = {
   gex_unavailable_for_call_wall: "The call-wall rule has no GEX wall to centre on; it never degrades to ATM.",
   call_wall_not_above_spot: "The GEX call wall sits at or below spot -- a short there is a directional bet, not a wall bet.",
   no_delta_quotes_beyond_spot: "The chain has no fresh delta beyond spot to place a delta-targeted centre.",
-  no_strike_near_delta_target: "No strike sits within debit_delta_tolerance of the target delta -- refused rather than centred on the wrong probability.",
+  no_strike_near_delta_target:
+    "No strike sits within debit_delta_tolerance of the target delta -- refused rather than centred on the wrong probability.",
 
   // live loop only
   incomplete_spread_blocks: "The live pilot holds one incomplete position at a time; an open spread blocks every further entry.",

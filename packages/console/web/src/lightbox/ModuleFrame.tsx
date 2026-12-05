@@ -156,13 +156,10 @@ export function ModuleFrame({
       {undeclared.length > 0 && (
         <div className="mf-warn">
           {undeclared.length} tab{undeclared.length === 1 ? "" : "s"} the nav does not know about, so
-          {undeclared.length === 1 ? " it is" : " they are"} unreachable from the rail:{" "}
-          {undeclared.map((s) => s.id).join(", ")}
+          {undeclared.length === 1 ? " it is" : " they are"} unreachable from the rail: {undeclared.map((s) => s.id).join(", ")}
         </div>
       )}
-      {integrityOpen && integrity !== undefined && (
-        <div className="mf-integrity-drawer">{integrity}</div>
-      )}
+      {integrityOpen && integrity !== undefined && <div className="mf-integrity-drawer">{integrity}</div>}
       {persistentTop}
       <div className="mf-body" ref={bodyRef}>
         <div className="mf-slide" key={activeId}>

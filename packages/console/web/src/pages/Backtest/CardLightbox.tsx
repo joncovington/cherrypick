@@ -189,7 +189,12 @@ export function CardLightbox({
  * The open card in the URL (`?<param>=<id>`). Opening from a card pushes, so closing goes back and
  * the browser's back button agrees; stepping replaces; a card opened from a link closes in place.
  */
-export function useOpenParam(param: string): { open: string | null; show: (id: string) => void; step: (id: string) => void; close: () => void } {
+export function useOpenParam(param: string): {
+  open: string | null;
+  show: (id: string) => void;
+  step: (id: string) => void;
+  close: () => void;
+} {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const [pushed, setPushed] = useState(false);

@@ -178,7 +178,12 @@ export function Dial({
   };
   const finite = value !== null && Number.isFinite(value) ? value : value === null ? null : max;
   return (
-    <svg viewBox={`-20 0 ${w + 40} ${h}`} role="img" aria-label={label} style={{ width: "100%", maxWidth: 280, height: "auto", display: "block" }}>
+    <svg
+      viewBox={`-20 0 ${w + 40} ${h}`}
+      role="img"
+      aria-label={label}
+      style={{ width: "100%", maxWidth: 280, height: "auto", display: "block" }}
+    >
       <path d={arc(min, max)} fill="none" stroke="var(--chart-neutral)" strokeWidth={10} strokeLinecap="butt" opacity={0.35} />
       {zones.map((z) => (
         <path key={`${z.from}-${z.to}`} d={arc(z.from, z.to)} fill="none" stroke={z.color} strokeWidth={10} strokeLinecap="butt" />
@@ -198,7 +203,15 @@ export function Dial({
       })}
       {finite !== null && (
         <g>
-          <line x1={cx} y1={cy} x2={pt(finite, rad - 14)[0]} y2={pt(finite, rad - 14)[1]} stroke="var(--text)" strokeWidth={2.5} strokeLinecap="round" />
+          <line
+            x1={cx}
+            y1={cy}
+            x2={pt(finite, rad - 14)[0]}
+            y2={pt(finite, rad - 14)[1]}
+            stroke="var(--text)"
+            strokeWidth={2.5}
+            strokeLinecap="round"
+          />
           <circle cx={cx} cy={cy} r={5} fill="var(--text)" />
         </g>
       )}
@@ -223,26 +236,33 @@ export function RangeBar({ low, base, high, price }: { low: number; base: number
   // high below it, each running away from the other; the price on a row of its own.
   return (
     <div ref={ref}>
-    <svg width="100%" height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label="fair value range and price" style={{ display: "block" }}>
-      <line x1={m - 40} y1={y} x2={w - m + 40} y2={y} stroke={CHART_GRID_STRONG} strokeWidth={1} />
-      <line x1={X(low)} y1={y} x2={X(high)} y2={y} stroke="var(--accent)" strokeWidth={6} strokeLinecap="round" opacity={0.25} />
-      <circle cx={X(low)} cy={y} r={6} fill="var(--text-muted)" stroke="var(--surface)" strokeWidth={2} />
-      <circle cx={X(high)} cy={y} r={6} fill="var(--text-muted)" stroke="var(--surface)" strokeWidth={2} />
-      <text x={X(low) + 4} y={y + 22} textAnchor="end" {...AXIS_FONT} fontSize={11}>
-        Low ${fmtGrouped(low)}
-      </text>
-      <text x={X(high) - 4} y={y + 22} textAnchor="start" {...AXIS_FONT} fontSize={11}>
-        High ${fmtGrouped(high)}
-      </text>
-      <circle cx={X(base)} cy={y} r={8} fill="var(--accent)" stroke="var(--surface)" strokeWidth={2} />
-      <text x={X(base)} y={y - 16} textAnchor="middle" {...AXIS_FONT} fontSize={12} fill="var(--text)" fontWeight={700}>
-        Base ${fmtGrouped(base)}
-      </text>
-      <line x1={X(price)} y1={y - 12} x2={X(price)} y2={y + 12} stroke="var(--text)" strokeWidth={2.5} />
-      <text x={X(price)} y={y + 44} textAnchor="middle" {...AXIS_FONT} fontSize={11} fill="var(--text)">
-        Price ${fmtGrouped(price)}
-      </text>
-    </svg>
+      <svg
+        width="100%"
+        height={h}
+        viewBox={`0 0 ${w} ${h}`}
+        role="img"
+        aria-label="fair value range and price"
+        style={{ display: "block" }}
+      >
+        <line x1={m - 40} y1={y} x2={w - m + 40} y2={y} stroke={CHART_GRID_STRONG} strokeWidth={1} />
+        <line x1={X(low)} y1={y} x2={X(high)} y2={y} stroke="var(--accent)" strokeWidth={6} strokeLinecap="round" opacity={0.25} />
+        <circle cx={X(low)} cy={y} r={6} fill="var(--text-muted)" stroke="var(--surface)" strokeWidth={2} />
+        <circle cx={X(high)} cy={y} r={6} fill="var(--text-muted)" stroke="var(--surface)" strokeWidth={2} />
+        <text x={X(low) + 4} y={y + 22} textAnchor="end" {...AXIS_FONT} fontSize={11}>
+          Low ${fmtGrouped(low)}
+        </text>
+        <text x={X(high) - 4} y={y + 22} textAnchor="start" {...AXIS_FONT} fontSize={11}>
+          High ${fmtGrouped(high)}
+        </text>
+        <circle cx={X(base)} cy={y} r={8} fill="var(--accent)" stroke="var(--surface)" strokeWidth={2} />
+        <text x={X(base)} y={y - 16} textAnchor="middle" {...AXIS_FONT} fontSize={12} fill="var(--text)" fontWeight={700}>
+          Base ${fmtGrouped(base)}
+        </text>
+        <line x1={X(price)} y1={y - 12} x2={X(price)} y2={y + 12} stroke="var(--text)" strokeWidth={2.5} />
+        <text x={X(price)} y={y + 44} textAnchor="middle" {...AXIS_FONT} fontSize={11} fill="var(--text)">
+          Price ${fmtGrouped(price)}
+        </text>
+      </svg>
     </div>
   );
 }
@@ -268,45 +288,52 @@ export function ForecastBars({ r }: { r: ValuationRow }) {
   const first = r.consensusUsed ? "analyst consensus" : "five-year history";
   return (
     <div ref={ref}>
-    <svg width="100%" height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label="free cash flow forecast" style={{ display: "block" }}>
-      <text x={ml + bw / 2} y={12} textAnchor="middle" {...AXIS_FONT}>
-        Y1 growth: {first}
-      </text>
-      <text x={ml + bw * 1 + (bw * (f.length - 1)) / 2} y={12} textAnchor="middle" {...AXIS_FONT}>
-        fades to the long run ({fmtFrac(r.terminalGrowth, 1)})
-      </text>
-      <path d={`M ${ml + bw + 6} 20 V 16 H ${w - mr - 6} V 20`} fill="none" stroke={CHART_GRID_STRONG} />
-      {ticks.map((v) => (
-        <g key={v}>
-          <line x1={ml} y1={Y(v)} x2={w - mr} y2={Y(v)} stroke={Math.abs(v) < 1e-9 ? CHART_GRID_STRONG : CHART_GRID} />
-          <text x={ml - 6} y={Y(v) + 3} textAnchor="end" {...AXIS_FONT}>
-            {big(v)}
-          </text>
-        </g>
-      ))}
-      {f.map((y, i) => {
-        const x = ml + i * bw + bw * 0.22;
-        const bwid = bw * 0.56;
-        const top0 = Math.min(Y(0), Y(y.fcf));
-        const hgt = Math.max(Math.abs(Y(y.fcf) - Y(0)), 1);
-        const labelled = i === 0 || i === f.length - 1;
-        return (
-          <g key={y.year}>
-            <rect x={x} y={top0} width={bwid} height={hgt} rx={3} fill="var(--accent)">
-              <title>{`Year ${y.year}: free cash flow ${big(y.fcf)} · revenue ${big(y.revenue)} (${signedPct(y.growth)}) · operating margin ${fmtFrac(y.ebitMargin, 1)}`}</title>
-            </rect>
-            {labelled && (
-              <text x={x + bwid / 2} y={(y.fcf >= 0 ? top0 : top0 + hgt + 12) - 5} textAnchor="middle" {...AXIS_FONT} fontSize={11} fill="var(--text)">
-                {big(y.fcf)}
-              </text>
-            )}
-            <text x={x + bwid / 2} y={h - 6} textAnchor="middle" {...AXIS_FONT}>
-              Y{y.year}
+      <svg width="100%" height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label="free cash flow forecast" style={{ display: "block" }}>
+        <text x={ml + bw / 2} y={12} textAnchor="middle" {...AXIS_FONT}>
+          Y1 growth: {first}
+        </text>
+        <text x={ml + bw * 1 + (bw * (f.length - 1)) / 2} y={12} textAnchor="middle" {...AXIS_FONT}>
+          fades to the long run ({fmtFrac(r.terminalGrowth, 1)})
+        </text>
+        <path d={`M ${ml + bw + 6} 20 V 16 H ${w - mr - 6} V 20`} fill="none" stroke={CHART_GRID_STRONG} />
+        {ticks.map((v) => (
+          <g key={v}>
+            <line x1={ml} y1={Y(v)} x2={w - mr} y2={Y(v)} stroke={Math.abs(v) < 1e-9 ? CHART_GRID_STRONG : CHART_GRID} />
+            <text x={ml - 6} y={Y(v) + 3} textAnchor="end" {...AXIS_FONT}>
+              {big(v)}
             </text>
           </g>
-        );
-      })}
-    </svg>
+        ))}
+        {f.map((y, i) => {
+          const x = ml + i * bw + bw * 0.22;
+          const bwid = bw * 0.56;
+          const top0 = Math.min(Y(0), Y(y.fcf));
+          const hgt = Math.max(Math.abs(Y(y.fcf) - Y(0)), 1);
+          const labelled = i === 0 || i === f.length - 1;
+          return (
+            <g key={y.year}>
+              <rect x={x} y={top0} width={bwid} height={hgt} rx={3} fill="var(--accent)">
+                <title>{`Year ${y.year}: free cash flow ${big(y.fcf)} · revenue ${big(y.revenue)} (${signedPct(y.growth)}) · operating margin ${fmtFrac(y.ebitMargin, 1)}`}</title>
+              </rect>
+              {labelled && (
+                <text
+                  x={x + bwid / 2}
+                  y={(y.fcf >= 0 ? top0 : top0 + hgt + 12) - 5}
+                  textAnchor="middle"
+                  {...AXIS_FONT}
+                  fontSize={11}
+                  fill="var(--text)"
+                >
+                  {big(y.fcf)}
+                </text>
+              )}
+              <text x={x + bwid / 2} y={h - 6} textAnchor="middle" {...AXIS_FONT}>
+                Y{y.year}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
     </div>
   );
 }
@@ -315,7 +342,10 @@ function Line({ label, value, strong, tone }: { label: ReactNode; value: string;
   return (
     <tr style={strong ? { fontWeight: 700 } : undefined}>
       <td>{label}</td>
-      <td className={`num${tone === "pos" ? " pnl-pos" : tone === "neg" ? " pnl-neg" : ""}`} style={{ textAlign: "right", fontFamily: "var(--num-face)" }}>
+      <td
+        className={`num${tone === "pos" ? " pnl-pos" : tone === "neg" ? " pnl-neg" : ""}`}
+        style={{ textAlign: "right", fontFamily: "var(--num-face)" }}
+      >
         {value}
       </td>
     </tr>
@@ -332,12 +362,14 @@ export function headline(r: ValuationRow): string {
   if (vs === null || r.fairValue === null || r.spot === null) return "";
   const where = `The model's value ($${fmtGrouped(r.fairValue)}) is ${Math.abs(vs * 100).toFixed(0)}% ${vs >= 0 ? "above" : "below"} today's price ($${fmtGrouped(r.spot)}).`;
   // The builder's reach decides; the gap only where an older file has none.
-  if (r.reach === "below value" || (r.reach === null && vs >= 0)) return `${where} The price asks for nothing the business has not already done.`;
+  if (r.reach === "below value" || (r.reach === null && vs >= 0))
+    return `${where} The price asks for nothing the business has not already done.`;
   const margin =
     r.impliedMargin === null
       ? "no operating margin under 100% of revenue gets there"
       : `it would need a long-run operating margin of ${fmtFrac(r.impliedMargin, 1)} (the model uses ${fmtFrac(r.ebitMargin, 1)}; its best in five years was ${fmtFrac(r.bestMargin, 1)})`;
-  const growth = r.impliedGrowth === null ? "" : `, or year-one revenue growth of ${needsGrowth(r)} (its best was ${signedPct(r.bestGrowth)})`;
+  const growth =
+    r.impliedGrowth === null ? "" : `, or year-one revenue growth of ${needsGrowth(r)} (its best was ${signedPct(r.bestGrowth)})`;
   return `${where} To match the price, ${margin}${growth}, everything else held.`;
 }
 
@@ -363,125 +395,140 @@ export function ValuationDetail({ r, rule, section }: { r: ValuationRow; rule?: 
     <div style={{ display: "grid", gap: 10 }}>
       {show("overview") && (
         <>
-      <div style={{ ...CARD, borderLeft: `4px solid ${beyond ? "var(--warn)" : "var(--border)"}` }}>
-        {beyond ? <strong>Beyond the company's record. </strong> : null}
-        {headline(r)}
-      </div>
+          <div style={{ ...CARD, borderLeft: `4px solid ${beyond ? "var(--warn)" : "var(--border)"}` }}>
+            {beyond ? <strong>Beyond the company's record. </strong> : null}
+            {headline(r)}
+          </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 10 }}>
-        <Card title="Stretch">
-          <Dial
-            value={s}
-            min={0}
-            max={2}
-            zones={[
-              { from: 0, to: 1, color: "var(--pos)" },
-              { from: 1, to: 2, color: "var(--warn)" },
-            ]}
-            ticks={[
-              { at: 0, text: "0×" },
-              { at: 1, text: "1×" },
-              { at: 2, text: "2×" },
-            ]}
-            label={`stretch ${stretchText(s)}`}
-          />
-          <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "var(--num-face)" }}>{stretchText(s)}</div>
-          <div className="muted" style={{ fontSize: 12 }}>
-            {s === null
-              ? "no margin record to measure against"
-              : s <= 1
-                ? `inside its record: the price needs ${fmtFrac(r.impliedMargin, 1)} against a best of ${fmtFrac(r.bestMargin, 1)}`
-                : `beyond its record: the price needs ${r.impliedMargin === null ? "more than any margin" : fmtFrac(r.impliedMargin, 1)} against a best of ${fmtFrac(r.bestMargin, 1)}`}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 10 }}>
+            <Card title="Stretch">
+              <Dial
+                value={s}
+                min={0}
+                max={2}
+                zones={[
+                  { from: 0, to: 1, color: "var(--pos)" },
+                  { from: 1, to: 2, color: "var(--warn)" },
+                ]}
+                ticks={[
+                  { at: 0, text: "0×" },
+                  { at: 1, text: "1×" },
+                  { at: 2, text: "2×" },
+                ]}
+                label={`stretch ${stretchText(s)}`}
+              />
+              <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "var(--num-face)" }}>{stretchText(s)}</div>
+              <div className="muted" style={{ fontSize: 12 }}>
+                {s === null
+                  ? "no margin record to measure against"
+                  : s <= 1
+                    ? `inside its record: the price needs ${fmtFrac(r.impliedMargin, 1)} against a best of ${fmtFrac(r.bestMargin, 1)}`
+                    : `beyond its record: the price needs ${r.impliedMargin === null ? "more than any margin" : fmtFrac(r.impliedMargin, 1)} against a best of ${fmtFrac(r.bestMargin, 1)}`}
+              </div>
+            </Card>
+            <Card title="Model value vs price">
+              <Dial
+                value={vs}
+                min={-1}
+                max={1}
+                zones={[]}
+                ticks={[
+                  { at: -1, text: "−100%" },
+                  { at: 0, text: "0" },
+                  { at: 1, text: "+100%" },
+                ]}
+                label={`model value vs price ${signedPct(vs)}`}
+              />
+              <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "var(--num-face)" }}>{signedPct(vs)}</div>
+              <div className="muted" style={{ fontSize: 12 }}>
+                {vs === null ? DASH : vs >= 0 ? "the model's value sits above the price" : "the model's value sits below the price"}.{" "}
+                <strong>Tested 2018–26: no edge</strong> as a way to pick names.
+              </div>
+            </Card>
+            <Card title="Forecast inputs">
+              <div style={{ fontSize: 15, fontWeight: 700 }}>{r.consensusUsed ? "Analyst consensus, then history" : "Company history"}</div>
+              <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+                Year-one revenue growth {signedPct(r.growthY1)} from{" "}
+                {r.consensusUsed ? "the current-year revenue consensus" : "the five-year growth"}, faded to {fmtFrac(r.terminalGrowth, 1)}{" "}
+                by year ten. Operating margin {fmtFrac(r.ebitMargin, 1)}: the median of the last five years. Statements through{" "}
+                {r.fiscalYearEnd ?? DASH}.
+              </div>
+            </Card>
           </div>
-        </Card>
-        <Card title="Model value vs price">
-          <Dial
-            value={vs}
-            min={-1}
-            max={1}
-            zones={[]}
-            ticks={[
-              { at: -1, text: "−100%" },
-              { at: 0, text: "0" },
-              { at: 1, text: "+100%" },
-            ]}
-            label={`model value vs price ${signedPct(vs)}`}
-          />
-          <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "var(--num-face)" }}>{signedPct(vs)}</div>
-          <div className="muted" style={{ fontSize: 12 }}>
-            {vs === null ? DASH : vs >= 0 ? "the model's value sits above the price" : "the model's value sits below the price"}.{" "}
-            <strong>Tested 2018–26: no edge</strong> as a way to pick names.
-          </div>
-        </Card>
-        <Card title="Forecast inputs">
-          <div style={{ fontSize: 15, fontWeight: 700 }}>{r.consensusUsed ? "Analyst consensus, then history" : "Company history"}</div>
-          <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-            Year-one revenue growth {signedPct(r.growthY1)} from {r.consensusUsed ? "the current-year revenue consensus" : "the five-year growth"}, faded to{" "}
-            {fmtFrac(r.terminalGrowth, 1)} by year ten. Operating margin {fmtFrac(r.ebitMargin, 1)}: the median of the last five years. Statements through{" "}
-            {r.fiscalYearEnd ?? DASH}.
-          </div>
-        </Card>
-      </div>
 
-      {r.low !== null && r.high !== null && r.fairValue !== null && r.spot !== null && (
-        <Card title="Valuation range">
-          <RangeBar low={r.low} base={r.fairValue} high={r.high} price={r.spot} />
-          <div className="muted" style={{ fontSize: 12 }}>
-            Low and high move the cost of capital a point either way and the long-run growth half a point either way; the business forecast is the
-            same in all three.
-          </div>
-        </Card>
-      )}
+          {r.low !== null && r.high !== null && r.fairValue !== null && r.spot !== null && (
+            <Card title="Valuation range">
+              <RangeBar low={r.low} base={r.fairValue} high={r.high} price={r.spot} />
+              <div className="muted" style={{ fontSize: 12 }}>
+                Low and high move the cost of capital a point either way and the long-run growth half a point either way; the business
+                forecast is the same in all three.
+              </div>
+            </Card>
+          )}
         </>
       )}
 
       {show("forecast") && (
-      <Card title="Free cash flow forecast">
-        <ForecastBars r={r} />
-        <div className="muted" style={{ fontSize: 12 }}>
-          Cash the business is expected to generate for all investors each year (free cash flow to the firm). Hover a bar for its revenue and margin.
-        </div>
-      </Card>
+        <Card title="Free cash flow forecast">
+          <ForecastBars r={r} />
+          <div className="muted" style={{ fontSize: 12 }}>
+            Cash the business is expected to generate for all investors each year (free cash flow to the firm). Hover a bar for its revenue
+            and margin.
+          </div>
+        </Card>
       )}
 
       {show("value") && (
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 10 }}>
-        <Card title="From business value to value per share">
-          {b === null ? (
-            <p className="muted">Not in this file (built before 2026-10-28).</p>
-          ) : (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 10 }}>
+          <Card title="From business value to value per share">
+            {b === null ? (
+              <p className="muted">Not in this file (built before 2026-10-28).</p>
+            ) : (
+              <table className="data-table" style={{ width: "100%" }}>
+                <tbody>
+                  <Line
+                    label="Present value of years 1–10 cash flow"
+                    value={signedBig(b.pvForecast)}
+                    tone={b.pvForecast >= 0 ? "pos" : "neg"}
+                  />
+                  <Line
+                    label="Present value of cash flow after year 10"
+                    value={signedBig(b.pvTerminal)}
+                    tone={b.pvTerminal >= 0 ? "pos" : "neg"}
+                  />
+                  <Line label="= Enterprise value" value={big(b.ev)} strong />
+                  <Line label="Cash" value={signedBig(b.cash)} tone="pos" />
+                  <Line label="Debt" value={signedBig(-b.debt)} tone={b.debt > 0 ? "neg" : undefined} />
+                  <Line label="= Equity value" value={big(b.equity)} strong />
+                  <Line label={`÷ ${count(b.shares)} shares`} value={`$${fmtGrouped(r.fairValue)}/share`} strong />
+                </tbody>
+              </table>
+            )}
+          </Card>
+          <Card title="Key assumptions">
             <table className="data-table" style={{ width: "100%" }}>
               <tbody>
-                <Line label="Present value of years 1–10 cash flow" value={signedBig(b.pvForecast)} tone={b.pvForecast >= 0 ? "pos" : "neg"} />
-                <Line label="Present value of cash flow after year 10" value={signedBig(b.pvTerminal)} tone={b.pvTerminal >= 0 ? "pos" : "neg"} />
-                <Line label="= Enterprise value" value={big(b.ev)} strong />
-                <Line label="Cash" value={signedBig(b.cash)} tone="pos" />
-                <Line label="Debt" value={signedBig(-b.debt)} tone={b.debt > 0 ? "neg" : undefined} />
-                <Line label="= Equity value" value={big(b.equity)} strong />
-                <Line label={`÷ ${count(b.shares)} shares`} value={`$${fmtGrouped(r.fairValue)}/share`} strong />
+                <Line label="Discount rate (WACC)" value={fmtFrac(r.wacc, 2)} />
+                <Line label="Long-run growth after year 10" value={fmtFrac(r.terminalGrowth, 2)} />
+                <Line label="Share of value from after year 10" value={fmtFrac(r.terminalShare, 1)} />
+                <Line
+                  label="Beta (ours · broker's)"
+                  value={`${r.beta === null ? DASH : r.beta.toFixed(2)}${r.betaBroker !== null ? ` · broker ${r.betaBroker.toFixed(2)}` : ""}`}
+                />
+                {rule ? (
+                  <Line
+                    label={`Risk-free rate${rule.riskFreeSource ? ` (${rule.riskFreeSource})` : ""}`}
+                    value={fmtFrac(rule.riskFree, 2)}
+                  />
+                ) : null}
+                {rule ? <Line label="Equity risk premium" value={fmtFrac(rule.equityPremium, 1)} /> : null}
+                <Line label="EV / EBITDA" value={r.impliedEvEbitda === null ? DASH : `${r.impliedEvEbitda.toFixed(1)}×`} />
+                <Line label="Market cap" value={big(r.marketCap)} />
+                <Line label="Price as of" value={r.spotDate ?? DASH} />
               </tbody>
             </table>
-          )}
-        </Card>
-        <Card title="Key assumptions">
-          <table className="data-table" style={{ width: "100%" }}>
-            <tbody>
-              <Line label="Discount rate (WACC)" value={fmtFrac(r.wacc, 2)} />
-              <Line label="Long-run growth after year 10" value={fmtFrac(r.terminalGrowth, 2)} />
-              <Line label="Share of value from after year 10" value={fmtFrac(r.terminalShare, 1)} />
-              <Line
-                label="Beta (ours · broker's)"
-                value={`${r.beta === null ? DASH : r.beta.toFixed(2)}${r.betaBroker !== null ? ` · broker ${r.betaBroker.toFixed(2)}` : ""}`}
-              />
-              {rule ? <Line label={`Risk-free rate${rule.riskFreeSource ? ` (${rule.riskFreeSource})` : ""}`} value={fmtFrac(rule.riskFree, 2)} /> : null}
-              {rule ? <Line label="Equity risk premium" value={fmtFrac(rule.equityPremium, 1)} /> : null}
-              <Line label="EV / EBITDA" value={r.impliedEvEbitda === null ? DASH : `${r.impliedEvEbitda.toFixed(1)}×`} />
-              <Line label="Market cap" value={big(r.marketCap)} />
-              <Line label="Price as of" value={r.spotDate ?? DASH} />
-            </tbody>
-          </table>
-        </Card>
-      </div>
+          </Card>
+        </div>
       )}
 
       {show("overview") && r.flags.length > 0 && (
@@ -495,7 +542,9 @@ export function ValuationDetail({ r, rule, section }: { r: ValuationRow; rule?: 
       )}
 
       {show("inputs") && r.model !== null && <Advanced r={r} m={r.model} />}
-      {section === "inputs" && r.model === null && <p className="muted">The model's working is not in this file (built before 2026-10-29).</p>}
+      {section === "inputs" && r.model === null && (
+        <p className="muted">The model's working is not in this file (built before 2026-10-29).</p>
+      )}
     </div>
   );
 }
@@ -557,31 +606,91 @@ function Advanced({ r, m }: { r: ValuationRow; m: ValuationModel }) {
               </tr>
             </thead>
             <tbody>
-              <Row3 label={`Revenue, fiscal year to ${m.data.fiscalYearEnd ?? DASH}`} value={big(base?.revenue ?? null)} source={sourceText(s["revenue"], filed)} />
-              <Row3 label="Operating income (EBIT)" value={fmtFrac(base?.ebitMargin ?? null, 1) + " of revenue"} source={sourceText(s["ebit"], filed)} />
-              <Row3 label="Depreciation and amortisation" value={fmtFrac(base?.daPct ?? null, 1) + " of revenue"} source={sourceText(s["da"], filed)} />
-              <Row3 label="Capital spending" value={fmtFrac(base?.capexPct ?? null, 1) + " of revenue"} source={sourceText(s["capex"], filed)} />
-              <Row3 label="Interest expense" value={c.coverage === null ? "none" : `coverage ${c.coverage.toFixed(1)}×`} source={sourceText(s["interest"], filed)} />
+              <Row3
+                label={`Revenue, fiscal year to ${m.data.fiscalYearEnd ?? DASH}`}
+                value={big(base?.revenue ?? null)}
+                source={sourceText(s["revenue"], filed)}
+              />
+              <Row3
+                label="Operating income (EBIT)"
+                value={fmtFrac(base?.ebitMargin ?? null, 1) + " of revenue"}
+                source={sourceText(s["ebit"], filed)}
+              />
+              <Row3
+                label="Depreciation and amortisation"
+                value={fmtFrac(base?.daPct ?? null, 1) + " of revenue"}
+                source={sourceText(s["da"], filed)}
+              />
+              <Row3
+                label="Capital spending"
+                value={fmtFrac(base?.capexPct ?? null, 1) + " of revenue"}
+                source={sourceText(s["capex"], filed)}
+              />
+              <Row3
+                label="Interest expense"
+                value={c.coverage === null ? "none" : `coverage ${c.coverage.toFixed(1)}×`}
+                source={sourceText(s["interest"], filed)}
+              />
               <Row3 label="Cash and marketable securities" value={b ? big(b.cash) : DASH} source={sourceText(s["cash"], filed)} />
               <Row3 label="Debt" value={b ? big(b.debt) : DASH} source={sourceText(s["debt"], filed)} />
               <Row3 label="Basic shares" value={b ? count(b.basicShares) : DASH} source={sourceText(s["shares"], filed)} />
               <Row3 label="Year 1 revenue growth" value={signedPct(f[0]?.growth ?? null)} source={consText(0)} />
               <Row3 label="Year 2 revenue growth" value={signedPct(f[1]?.growth ?? null)} source={consText(1)} />
-              <Row3 label="Years 3–10 revenue growth" value={`fades to ${fmtFrac(r.terminalGrowth, 1)}`} source="A straight line from the last consensus year to the long-run rate in year 10" />
-              <Row3 label="Long-run operating margin" value={fmtFrac(d.ebitMargin, 1)} source={`Median of the last ${d.historyYears ?? 5} fiscal years`} />
-              <Row3 label="Long-run D&A" value={fmtFrac(d.daPct, 1) + " of revenue"} source={`Median of the last ${d.historyYears ?? 5} fiscal years`} />
-              <Row3 label="Long-run capital spending" value={fmtFrac(d.capexPct, 1) + " of revenue"} source={`Median of the last ${d.historyYears ?? 5} fiscal years`} />
+              <Row3
+                label="Years 3–10 revenue growth"
+                value={`fades to ${fmtFrac(r.terminalGrowth, 1)}`}
+                source="A straight line from the last consensus year to the long-run rate in year 10"
+              />
+              <Row3
+                label="Long-run operating margin"
+                value={fmtFrac(d.ebitMargin, 1)}
+                source={`Median of the last ${d.historyYears ?? 5} fiscal years`}
+              />
+              <Row3
+                label="Long-run D&A"
+                value={fmtFrac(d.daPct, 1) + " of revenue"}
+                source={`Median of the last ${d.historyYears ?? 5} fiscal years`}
+              />
+              <Row3
+                label="Long-run capital spending"
+                value={fmtFrac(d.capexPct, 1) + " of revenue"}
+                source={`Median of the last ${d.historyYears ?? 5} fiscal years`}
+              />
               <Row3
                 label="Working capital"
                 value={fmtFrac(d.wcPct, 1) + " of revenue"}
-                source={d.wcIsLevel ? "Median level of the last five years, from the balance sheet (floored at zero)" : "Median yearly investment of the last five years (no balance-sheet level)"}
+                source={
+                  d.wcIsLevel
+                    ? "Median level of the last five years, from the balance sheet (floored at zero)"
+                    : "Median yearly investment of the last five years (no balance-sheet level)"
+                }
               />
-              <Row3 label="Tax rate" value={fmtFrac(d.taxRate, 1)} source="Median effective rate of the last five years, loss years excluded, bounded 10–35%" />
-              <Row3 label="Growth after year 10" value={fmtFrac(r.terminalGrowth, 2)} source="Declared long-run rate (below the 10-year Treasury)" />
-              <Row3 label="Return on capital after year 10" value={fmtFrac(m.terminal.roic, 2)} source="Equal to the discount rate (stable growth, Damodaran): growth adds no value after year 10" />
+              <Row3
+                label="Tax rate"
+                value={fmtFrac(d.taxRate, 1)}
+                source="Median effective rate of the last five years, loss years excluded, bounded 10–35%"
+              />
+              <Row3
+                label="Growth after year 10"
+                value={fmtFrac(r.terminalGrowth, 2)}
+                source="Declared long-run rate (below the 10-year Treasury)"
+              />
+              <Row3
+                label="Return on capital after year 10"
+                value={fmtFrac(m.terminal.roic, 2)}
+                source="Equal to the discount rate (stable growth, Damodaran): growth adds no value after year 10"
+              />
               <Row3 label="Risk-free rate" value={fmtFrac(c.rf, 2)} source={c.rfSource ?? DASH} />
-              <Row3 label="Equity risk premium" value={fmtFrac(c.erp, 2)} source={c.erpMonth ? `Damodaran implied ERP, ${c.erpMonth}` : "fallback (no Damodaran file)"} />
-              <Row3 label="Beta" value={c.beta === null ? DASH : c.beta.toFixed(2)} source={`5 years of weekly total returns vs SPY, raw ${c.betaRaw?.toFixed(2) ?? DASH}, Blume-adjusted (0.67 × raw + 0.33)`} />
+              <Row3
+                label="Equity risk premium"
+                value={fmtFrac(c.erp, 2)}
+                source={c.erpMonth ? `Damodaran implied ERP, ${c.erpMonth}` : "fallback (no Damodaran file)"}
+              />
+              <Row3
+                label="Beta"
+                value={c.beta === null ? DASH : c.beta.toFixed(2)}
+                source={`5 years of weekly total returns vs SPY, raw ${c.betaRaw?.toFixed(2) ?? DASH}, Blume-adjusted (0.67 × raw + 0.33)`}
+              />
               <Row3
                 label="Pre-tax cost of debt"
                 value={fmtFrac(c.kdPreTax, 2)}
@@ -595,11 +704,23 @@ function Advanced({ r, m }: { r: ValuationRow; m: ValuationModel }) {
         <Card title="Discount rate (WACC) build">
           <table className="data-table" style={{ width: "100%" }}>
             <tbody>
-              <Row3 label="Cost of equity" value={fmtFrac(c.ke, 2)} source={`${fmtFrac(c.rf, 2)} + ${c.beta?.toFixed(2) ?? DASH} × ${fmtFrac(c.erp, 2)}`} />
-              <Row3 label="After-tax cost of debt" value={fmtFrac(c.kdAfterTax, 2)} source={`${fmtFrac(c.kdPreTax, 2)} × (1 − ${fmtFrac(c.marginalTax, 0)})`} />
+              <Row3
+                label="Cost of equity"
+                value={fmtFrac(c.ke, 2)}
+                source={`${fmtFrac(c.rf, 2)} + ${c.beta?.toFixed(2) ?? DASH} × ${fmtFrac(c.erp, 2)}`}
+              />
+              <Row3
+                label="After-tax cost of debt"
+                value={fmtFrac(c.kdAfterTax, 2)}
+                source={`${fmtFrac(c.kdPreTax, 2)} × (1 − ${fmtFrac(c.marginalTax, 0)})`}
+              />
               <Row3 label="Equity weight" value={fmtFrac(c.equityWeight, 1)} source="Market value: price × basic shares" />
               <Row3 label="Debt weight" value={fmtFrac(c.debtWeight, 1)} source="Book debt and finance leases" />
-              <Row3 label="WACC" value={fmtFrac(c.wacc, 2)} source="Equity weight × cost of equity + debt weight × after-tax cost of debt" />
+              <Row3
+                label="WACC"
+                value={fmtFrac(c.wacc, 2)}
+                source="Equity weight × cost of equity + debt weight × after-tax cost of debt"
+              />
             </tbody>
           </table>
         </Card>
@@ -658,8 +779,8 @@ function Advanced({ r, m }: { r: ValuationRow; m: ValuationModel }) {
             </table>
           </div>
           <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-            Year 11 reinvests {fmtFrac(m.terminal.reinvestmentRate, 1)} of its after-tax operating profit to grow at {fmtFrac(r.terminalGrowth, 1)};
-            the value after year 10 is {big(m.terminal.value)}, {big(b?.pvTerminal ?? null)} today.
+            Year 11 reinvests {fmtFrac(m.terminal.reinvestmentRate, 1)} of its after-tax operating profit to grow at{" "}
+            {fmtFrac(r.terminalGrowth, 1)}; the value after year 10 is {big(m.terminal.value)}, {big(b?.pvTerminal ?? null)} today.
           </div>
         </Card>
 
@@ -669,7 +790,11 @@ function Advanced({ r, m }: { r: ValuationRow; m: ValuationModel }) {
               <tbody>
                 <Row3 label="Basic shares outstanding" value={count(b.basicShares)} source={sourceText(s["shares"], filed)} />
                 <Row3 label="Unvested restricted units" value={count(b.rsu)} source="Counted at 100% vesting" />
-                <Row3 label="Options (treasury-stock method)" value={count(b.optionShares)} source="At the modelled value per share, not today's price" />
+                <Row3
+                  label="Options (treasury-stock method)"
+                  value={count(b.optionShares)}
+                  source="At the modelled value per share, not today's price"
+                />
                 <Row3 label="Shares the value is divided by" value={count(b.shares)} source="" />
               </tbody>
             </table>

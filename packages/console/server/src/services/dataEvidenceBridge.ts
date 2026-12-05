@@ -65,10 +65,7 @@ function memo(config: ConsoleConfig, req: Request, ttl: number, now: number): Pr
   return cache.get(key, ttl, now, () => caller(config, req));
 }
 
-export async function readQuoteHistoryCoverage(
-  config: ConsoleConfig,
-  now = Date.now(),
-): Promise<BridgedResult<QuoteHistoryCoverage>> {
+export async function readQuoteHistoryCoverage(config: ConsoleConfig, now = Date.now()): Promise<BridgedResult<QuoteHistoryCoverage>> {
   const res = await memo(config, { kind: "coverage" }, COVERAGE_TTL_MS, now);
   if (!res.ok || res.json === null) return { ok: false, data: null, error: res.error ?? QH_UNAVAILABLE };
   if (res.json["ok"] !== true) return { ok: false, data: null, error: String(res.json["error"] ?? QH_UNAVAILABLE) };

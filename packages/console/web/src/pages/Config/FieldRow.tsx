@@ -68,18 +68,10 @@ export function FieldRow({ target, field }: { target: ConfigTargetId; field: Res
           </div>
         ) : type === "boolean" ? (
           <div className="mode-toggle" role="group" aria-label={field.label}>
-            <button
-              type="button"
-              className={`mode-btn ${current === false ? "active" : ""}`}
-              onClick={() => set(false)}
-            >
+            <button type="button" className={`mode-btn ${current === false ? "active" : ""}`} onClick={() => set(false)}>
               off
             </button>
-            <button
-              type="button"
-              className={`mode-btn ${current === true ? "active" : ""}`}
-              onClick={() => set(true)}
-            >
+            <button type="button" className={`mode-btn ${current === true ? "active" : ""}`} onClick={() => set(true)}>
               on
             </button>
           </div>

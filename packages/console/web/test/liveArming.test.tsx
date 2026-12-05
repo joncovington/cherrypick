@@ -3,7 +3,17 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import type { ArmAttempt, LiveArmReadout, LiveArmingState, LiveLoopSwitch, LiveTodayLoop, LiveTodayPayload } from "@console/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ArmDialog, ArmStrip, ConfirmDialog, DisarmDialog, HALT_LOCK, RefusedDialog, failedAttempt, isExactYes, stripModel } from "../src/pages/Live/ArmSwitch";
+import {
+  ArmDialog,
+  ArmStrip,
+  ConfirmDialog,
+  DisarmDialog,
+  HALT_LOCK,
+  RefusedDialog,
+  failedAttempt,
+  isExactYes,
+  stripModel,
+} from "../src/pages/Live/ArmSwitch";
 import { LiveTodayView, armFor } from "../src/pages/Live/LiveTodayPage";
 import { latestAttempt } from "../src/lib/liveArming";
 
@@ -21,7 +31,17 @@ const loop = (id: LiveTodayLoop["loop"], over: Partial<LiveTodayLoop> = {}): Liv
     to: `/live/${id}`,
     ledger: "ok",
     ledgerError: null,
-    arm: { armed: false, date: null, at: null, stale: false, disarmTime: "17:00", pastDisarm: false, liveEnabled: true, arm: "pm-200", symbol: "SPX" },
+    arm: {
+      armed: false,
+      date: null,
+      at: null,
+      stale: false,
+      disarmTime: "17:00",
+      pastDisarm: false,
+      liveEnabled: true,
+      arm: "pm-200",
+      symbol: "SPX",
+    },
     loopState: null,
     open: 0,
     working: 0,
@@ -29,7 +49,18 @@ const loop = (id: LiveTodayLoop["loop"], over: Partial<LiveTodayLoop> = {}): Liv
     worstCase: null,
     worstCaseBasis: "",
     entriesToday: 0,
-    today: { trades: 0, gross: 0, fees: 0, settlementFees: 0, settlementRecorded: 0, settlementTrades: 0, net: 0, feesTrades: 0, netRecorded: 0, basis: "" },
+    today: {
+      trades: 0,
+      gross: 0,
+      fees: 0,
+      settlementFees: 0,
+      settlementRecorded: 0,
+      settlementTrades: 0,
+      net: 0,
+      feesTrades: 0,
+      netRecorded: 0,
+      basis: "",
+    },
     pairs: [],
     mark: null,
     breaker: { limit: null, figure: null, figureKind: "net", tripped: null, basis: "" },
@@ -49,7 +80,19 @@ const payload = (loops: LiveTodayLoop[], halted = false): LiveTodayPayload =>
     halted,
     loops,
     attention: [],
-    suite: { loops: loops.length, armed: [], net: 0, gross: 0, fees: 0, settlementFees: 0, trades: 0, summed: [], excluded: [], feesUnrecorded: [], unrealised: { value: 0, at: null, summed: [], unmarked: [] } },
+    suite: {
+      loops: loops.length,
+      armed: [],
+      net: 0,
+      gross: 0,
+      fees: 0,
+      settlementFees: 0,
+      trades: 0,
+      summed: [],
+      excluded: [],
+      feesUnrecorded: [],
+      unrealised: { value: 0, at: null, summed: [], unmarked: [] },
+    },
   }) as unknown as LiveTodayPayload;
 
 const sw = (l: string, over: Partial<LiveLoopSwitch> = {}): LiveLoopSwitch => ({ loop: l, state: "armable", lockedReason: null, ...over });
@@ -70,7 +113,11 @@ const attempt = (over: Partial<ArmAttempt> = {}): ArmAttempt => ({
   ...over,
 });
 
-const ON: LiveArmingState = { enabled: true, switches: [sw("meic"), sw("ladder"), sw("meic.margin", { state: "locked", lockedReason: "kill criteria not written for this arm" })], attempts: [] };
+const ON: LiveArmingState = {
+  enabled: true,
+  switches: [sw("meic"), sw("ladder"), sw("meic.margin", { state: "locked", lockedReason: "kill criteria not written for this arm" })],
+  attempts: [],
+};
 
 const clean = (s: string): string => s.replace(/<!-- -->/g, "");
 const html = (d: LiveTodayPayload, arming?: LiveArmingState) =>
@@ -95,10 +142,15 @@ describe("the strip's model", () => {
   });
   it("the switch does not move until the server says: a running attempt is pending, not armed", () => {
     expect(stripModel(meic, sw("meic"), attempt(), false)).toMatchObject({ state: "pending", on: true, title: "Arming…" });
-    expect(stripModel(meic, sw("meic"), attempt({ state: "failed", finishedAt: "2026-11-24T15:31:00Z" }), false)).toMatchObject({ state: "unarmed", on: false });
+    expect(stripModel(meic, sw("meic"), attempt({ state: "failed", finishedAt: "2026-11-24T15:31:00Z" }), false)).toMatchObject({
+      state: "unarmed",
+      on: false,
+    });
   });
   it("a session whose arm already ended says it was armed, and when, never Not armed today", () => {
-    const ended = loop("ladder", { arm: { ...meic.arm, arm: "session", symbol: "TQQQ", endedToday: { armedAt: "02:11", endedAt: "20:00", reason: "past_disarm_at" } } });
+    const ended = loop("ladder", {
+      arm: { ...meic.arm, arm: "session", symbol: "TQQQ", endedToday: { armedAt: "02:11", endedAt: "20:00", reason: "past_disarm_at" } },
+    });
     const m = stripModel(ended, sw("ladder"), null, false);
     expect(m).toMatchObject({ state: "unarmed", on: false, title: "Armed today 02:11–20:00" });
     expect(m.sub).toBe("TQQQ · arm session · self-disarmed at 20:00. Arm again for the next session.");
@@ -110,7 +162,12 @@ describe("the strip's model", () => {
     expect(HALT_LOCK).toBe("Clear the halt first. Arming never undoes a halt.");
   });
   it("a second login's account is locked with its blocker", () => {
-    const m = stripModel(loop("meic.margin"), sw("meic.margin", { state: "locked", lockedReason: "kill criteria not written for this arm" }), null, false);
+    const m = stripModel(
+      loop("meic.margin"),
+      sw("meic.margin", { state: "locked", lockedReason: "kill criteria not written for this arm" }),
+      null,
+      false,
+    );
     expect(m).toMatchObject({ state: "locked", on: false, lockedReason: "kill criteria not written for this arm" });
   });
   it("a failed attempt stays readable for a while, then goes", () => {
@@ -152,7 +209,10 @@ describe("guard: the switches are absent when live_arming is off", () => {
   });
   it("draws the pending steps while an attempt runs, and the latest attempt is the newest", () => {
     const run = attempt();
-    const out = html(payload([loop("meic")]), { ...ON, attempts: [attempt({ id: "old", state: "done", finishedAt: "2026-11-23T20:00:00Z" }), run] });
+    const out = html(payload([loop("meic")]), {
+      ...ON,
+      attempts: [attempt({ id: "old", state: "done", finishedAt: "2026-11-23T20:00:00Z" }), run],
+    });
     expect(out).toContain("Arming…");
     expect(out).toContain("You can leave this page.");
     expect(out).toContain("Waiting for the supervisor");
@@ -184,7 +244,10 @@ const READOUT: LiveArmReadout = {
 };
 
 describe("the dialog", () => {
-  const render = (r: LiveArmReadout) => clean(renderToString(<ConfirmDialog r={r} note={null} onClose={() => undefined} onChanged={() => undefined} onStarted={() => undefined} />));
+  const render = (r: LiveArmReadout) =>
+    clean(
+      renderToString(<ConfirmDialog r={r} note={null} onClose={() => undefined} onChanged={() => undefined} onStarted={() => undefined} />),
+    );
 
   it("states the facts and shows the server's disclaimer whole, then asks for YES in an empty box", () => {
     const out = render(READOUT);
@@ -227,7 +290,12 @@ describe("guard: a not-ready loop is shown its blockers and no confirmation", ()
   const refused = (r: LiveArmReadout) => clean(renderToString(<RefusedDialog r={r} onClose={() => undefined} />));
 
   it("lists each blocker as the loop worded it, with no input and no YES button", () => {
-    const out = refused({ ...READOUT, ready: false, dialogId: null, blockers: ["the supervisor is not running: nothing would tick", "live gate unmet: live.gate0_confirmed"] });
+    const out = refused({
+      ...READOUT,
+      ready: false,
+      dialogId: null,
+      blockers: ["the supervisor is not running: nothing would tick", "live gate unmet: live.gate0_confirmed"],
+    });
     expect(out).toContain("the supervisor is not running: nothing would tick");
     expect(out).toContain("live gate unmet: live.gate0_confirmed");
     expect(out).toContain("not ready · 2 blockers");

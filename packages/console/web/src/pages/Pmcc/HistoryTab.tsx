@@ -76,11 +76,7 @@ function ShortChain({ row }: { row: PmccCycleRow }) {
 function FeeSplit({ row }: { row: PmccCycleRow }) {
   const parts = [row.entryCost, row.exitCost, row.entrySlippage, row.exitSlippage];
   if (parts.every((p) => p === null)) {
-    return (
-      <p className="muted">
-        no cost breakdown recorded on this cycle — pre-instrumentation rows are not zero-cost ones
-      </p>
-    );
+    return <p className="muted">no cost breakdown recorded on this cycle — pre-instrumentation rows are not zero-cost ones</p>;
   }
   const commissions = (row.entryCost ?? 0) + (row.exitCost ?? 0);
   const slippage = (row.entrySlippage ?? 0) + (row.exitSlippage ?? 0);
@@ -104,8 +100,7 @@ function FeeSplit({ row }: { row: PmccCycleRow }) {
       </p>
       <p className="muted">
         Entry {fmtMoney(row.entrySlippage)} + exit {fmtMoney(row.exitSlippage)} of slippage against{" "}
-        {fmtMoney(row.entryNetTv === null ? null : row.entryNetTv * 100)} of time value the structure was sold
-        to capture.
+        {fmtMoney(row.entryNetTv === null ? null : row.entryNetTv * 100)} of time value the structure was sold to capture.
       </p>
     </>
   );
@@ -113,83 +108,86 @@ function FeeSplit({ row }: { row: PmccCycleRow }) {
 
 function CycleDetail({ row }: { row: PmccCycleRow }) {
   return (
-        <div className="pmcc-detail">
-          <p>
-            <Link to={`/pmcc/tracker?position=${encodeURIComponent(row.positionId)}`}>this cycle, week by week →</Link>
-          </p>
-          <section>
-            <h4>legs</h4>
-            <p>
-              <span className="muted">long</span> {fmtStrike(row.longStrike)}
-              {row.longExpiration !== null && <span className="muted"> @ {row.longExpiration}</span>} ·{" "}
-              <span className="muted">entry spot</span> {fmtNum(row.entrySpot, 2)}
-              {row.settlementSpot !== null && (
-                <>
-                  {" "}
-                  · <span className="muted">settlement spot</span> {fmtNum(row.settlementSpot, 2)}
-                </>
-              )}
-            </p>
-            <ul className="integrity-plain-list">
-              {row.shorts.map((s) => (
-                <li key={s.legRole}>
-                  <span className="mono">{s.legRole}</span> {fmtStrike(s.strike)}
-                  {s.expiration !== null && <span className="muted"> @ {s.expiration}</span>} ·{" "}
-                  <span className="muted">closed at</span> {fmtMoney(s.closeValue)} {closeKindChip(s.closeKind)}
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          {row.rolls.length > 0 && (
-            <section>
-              <h4>rolls</h4>
-              <ul className="integrity-plain-list">
-                {row.rolls.map((r, i) => (
-                  <li key={`${r.session ?? "roll"}-${String(i)}`}>
-                    {r.session} · {fmtStrike(r.oldStrike)} → {fmtStrike(r.newStrike)}
-                    {r.newExpiration !== null && <span className="muted"> @ {r.newExpiration}</span>} ·{" "}
-                    <span className="muted">net credit</span> {fmtMoney(r.netRollCredit)}
-                  </li>
-                ))}
-              </ul>
-            </section>
+    <div className="pmcc-detail">
+      <p>
+        <Link to={`/pmcc/tracker?position=${encodeURIComponent(row.positionId)}`}>this cycle, week by week →</Link>
+      </p>
+      <section>
+        <h4>legs</h4>
+        <p>
+          <span className="muted">long</span> {fmtStrike(row.longStrike)}
+          {row.longExpiration !== null && <span className="muted"> @ {row.longExpiration}</span>} ·{" "}
+          <span className="muted">entry spot</span> {fmtNum(row.entrySpot, 2)}
+          {row.settlementSpot !== null && (
+            <>
+              {" "}
+              · <span className="muted">settlement spot</span> {fmtNum(row.settlementSpot, 2)}
+            </>
           )}
+        </p>
+        <ul className="integrity-plain-list">
+          {row.shorts.map((s) => (
+            <li key={s.legRole}>
+              <span className="mono">{s.legRole}</span> {fmtStrike(s.strike)}
+              {s.expiration !== null && <span className="muted"> @ {s.expiration}</span>} · <span className="muted">closed at</span>{" "}
+              {fmtMoney(s.closeValue)} {closeKindChip(s.closeKind)}
+            </li>
+          ))}
+        </ul>
+      </section>
 
-          {row.assignments.length > 0 && (
-            <section>
-              <h4>delivered shares</h4>
-              <ul className="integrity-plain-list">
-                {row.assignments.map((a) => (
-                  <li key={a.legRole}>
-                    {a.direction} {a.shares} shares @ {fmtNum(a.basis, 2)}{" "}
-                    <span className="muted" title="Shares are booked at the SETTLEMENT SPOT, not the strike — the decomposition that keeps the option accounting untouched.">
-                      (basis is the settlement print, not the {fmtStrike(a.strike)} strike)
-                    </span>
-                    {a.disposedSession === null ? (
-                      <span className="chip chip-warn integrity-chip">outstanding</span>
-                    ) : (
-                      <>
-                        {" "}
-                        · <span className="muted">disposed</span> {a.disposedSession} @ {fmtNum(a.disposalPrice, 2)} ·{" "}
-                        <PnlCell v={a.sharePnl} />
-                      </>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+      {row.rolls.length > 0 && (
+        <section>
+          <h4>rolls</h4>
+          <ul className="integrity-plain-list">
+            {row.rolls.map((r, i) => (
+              <li key={`${r.session ?? "roll"}-${String(i)}`}>
+                {r.session} · {fmtStrike(r.oldStrike)} → {fmtStrike(r.newStrike)}
+                {r.newExpiration !== null && <span className="muted"> @ {r.newExpiration}</span>} ·{" "}
+                <span className="muted">net credit</span> {fmtMoney(r.netRollCredit)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
-          <section>
-            <h4>result</h4>
-            <p>
-              <span className="muted">gross</span> {fmtMoney(row.grossPnl)} · <span className="muted">fees</span>{" "}
-              {fmtMoney(row.feesTotal)} · <span className="muted">net</span> <PnlCell v={row.netPnl} />
-            </p>
-            <FeeSplit row={row} />
-          </section>
-        </div>
+      {row.assignments.length > 0 && (
+        <section>
+          <h4>delivered shares</h4>
+          <ul className="integrity-plain-list">
+            {row.assignments.map((a) => (
+              <li key={a.legRole}>
+                {a.direction} {a.shares} shares @ {fmtNum(a.basis, 2)}{" "}
+                <span
+                  className="muted"
+                  title="Shares are booked at the SETTLEMENT SPOT, not the strike — the decomposition that keeps the option accounting untouched."
+                >
+                  (basis is the settlement print, not the {fmtStrike(a.strike)} strike)
+                </span>
+                {a.disposedSession === null ? (
+                  <span className="chip chip-warn integrity-chip">outstanding</span>
+                ) : (
+                  <>
+                    {" "}
+                    · <span className="muted">disposed</span> {a.disposedSession} @ {fmtNum(a.disposalPrice, 2)} ·{" "}
+                    <PnlCell v={a.sharePnl} />
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section>
+        <h4>result</h4>
+        <p>
+          <span className="muted">gross</span> {fmtMoney(row.grossPnl)} · <span className="muted">fees</span> {fmtMoney(row.feesTotal)} ·{" "}
+          <span className="muted">net</span> <PnlCell v={row.netPnl} />
+        </p>
+        <FeeSplit row={row} />
+      </section>
+    </div>
   );
 }
 
@@ -261,7 +259,22 @@ const COLUMNS: ColumnDef<PmccCycleRow>[] = [
  * server/src/readers/pmcc.ts, which must name the same ids (a server test reads both). The long,
  * the short chain, how and the exit reason are composite or prose, so they stay unsorted.
  */
-const PMCC_HISTORY_SORTS = ["dates", "symbol", "arm", "yield", "spread", "qty", "price", "entry", "exit", "gross", "fees", "settle", "slip", "net"];
+const PMCC_HISTORY_SORTS = [
+  "dates",
+  "symbol",
+  "arm",
+  "yield",
+  "spread",
+  "qty",
+  "price",
+  "entry",
+  "exit",
+  "gross",
+  "fees",
+  "settle",
+  "slip",
+  "net",
+];
 
 export function HistoryTab() {
   const [arm, setBook] = useState<string | null>(null);
@@ -277,103 +290,98 @@ export function HistoryTab() {
   return (
     <div className="pf-layout">
       <Section concept="hist" tag="the record" question="How did each completed cycle end?">
-      <HistoryTable
-        table="pmcc-history"
-        title="completed cycles"
-        className="view-fade"
-        defs={COLUMNS}
-        sort={page}
-        onSort={toggleSort}
-        serverSorts={PMCC_HISTORY_SORTS}
-        rows={data?.rows ?? []}
-        rowKey={(r) => r.positionId}
-        loading={isLoading}
-        isError={isError}
-        busy={isPlaceholderData}
-        empty={
-          from !== null || to !== null
-            ? "no cycle closed in this date range"
-            : "no completed cycles yet — the module has been live since 2026-08-16"
-        }
-        updatedAt={data === undefined ? undefined : Date.now()}
-        dateBasis="closed"
-        filters={
-          <>
-            <ArmSelect module="pmcc" value={arm} options={meta.data?.arms} onChange={setBook} />
-            <ScopeSelect
-              label="symbol filter"
-              value={symbol}
-              options={meta.data?.symbols}
-              onChange={setSymbol}
-              allLabel="all symbols"
-            />
-          </>
-        }
-        footer={
-          data !== undefined && (
+        <HistoryTable
+          table="pmcc-history"
+          title="completed cycles"
+          className="view-fade"
+          defs={COLUMNS}
+          sort={page}
+          onSort={toggleSort}
+          serverSorts={PMCC_HISTORY_SORTS}
+          rows={data?.rows ?? []}
+          rowKey={(r) => r.positionId}
+          loading={isLoading}
+          isError={isError}
+          busy={isPlaceholderData}
+          empty={
+            from !== null || to !== null
+              ? "no cycle closed in this date range"
+              : "no completed cycles yet — the module has been live since 2026-08-16"
+          }
+          updatedAt={data === undefined ? undefined : Date.now()}
+          dateBasis="closed"
+          filters={
             <>
-              <TradeTotalsChip totals={data.totals} noun="completed cycles" />
-              <Pager offset={data.offset} limit={data.limit} total={data.total} onOffset={setOffset} onLimit={setLimit} />
+              <ArmSelect module="pmcc" value={arm} options={meta.data?.arms} onChange={setBook} />
+              <ScopeSelect label="symbol filter" value={symbol} options={meta.data?.symbols} onChange={setSymbol} allLabel="all symbols" />
             </>
-          )
-        }
-        rowProps={(r) => ({
-          onClick: () => setOpen(open === r.positionId ? null : r.positionId),
-          style: { cursor: "pointer" },
-          title: "click for legs, rolls and settlement detail",
-        })}
-        expanded={(r) => (open === r.positionId ? <CycleDetail row={r} /> : null)}
-        detailClassName="pmcc-detail-row"
-      />
+          }
+          footer={
+            data !== undefined && (
+              <>
+                <TradeTotalsChip totals={data.totals} noun="completed cycles" />
+                <Pager offset={data.offset} limit={data.limit} total={data.total} onOffset={setOffset} onLimit={setLimit} />
+              </>
+            )
+          }
+          rowProps={(r) => ({
+            onClick: () => setOpen(open === r.positionId ? null : r.positionId),
+            style: { cursor: "pointer" },
+            title: "click for legs, rolls and settlement detail",
+          })}
+          expanded={(r) => (open === r.positionId ? <CycleDetail row={r} /> : null)}
+          detailClassName="pmcc-detail-row"
+        />
       </Section>
 
       <Section concept="risk" tag="delivery" question="Are any delivered shares still outstanding?">
-      <Card title="delivered shares" collapseKey="pmcc-assignments">
-        {outstanding.length === 0 ? (
-          <p className="muted">
-            no assignments recorded — physical settlement writes rows here when a short finishes ITM
-          </p>
-        ) : (
-          <div className="table-scroll">
-            <table className="data-table num-from-3">
-              <thead>
-                <tr>
-                  <th>assigned</th>
-                  <th>symbol</th>
-                  <th>position</th>
-                  <th>shares</th>
-                  <th>basis</th>
-                  <th>disposed</th>
-                  <th>share P&L</th>
-                </tr>
-              </thead>
-              <tbody>
-                {outstanding.map((a) => (
-                  <tr key={`${a.positionId}-${a.legRole}`}>
-                    <td>{a.assignedSession}</td>
-                    <td>{a.symbol}</td>
-                    <td className="mono">{a.legRole}</td>
-                    <td>
-                      {a.direction} {a.shares}
-                    </td>
-                    <td>{fmtNum(a.basis, 2)}</td>
-                    <td>
-                      {a.disposedSession ?? (
-                        <span className="chip chip-warn integrity-chip" title="Shares still outstanding — a Friday assignment carries them across the weekend.">
-                          outstanding
-                        </span>
-                      )}
-                    </td>
-                    <td>
-                      <PnlCell v={a.sharePnl} />
-                    </td>
+        <Card title="delivered shares" collapseKey="pmcc-assignments">
+          {outstanding.length === 0 ? (
+            <p className="muted">no assignments recorded — physical settlement writes rows here when a short finishes ITM</p>
+          ) : (
+            <div className="table-scroll">
+              <table className="data-table num-from-3">
+                <thead>
+                  <tr>
+                    <th>assigned</th>
+                    <th>symbol</th>
+                    <th>position</th>
+                    <th>shares</th>
+                    <th>basis</th>
+                    <th>disposed</th>
+                    <th>share P&L</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
+                </thead>
+                <tbody>
+                  {outstanding.map((a) => (
+                    <tr key={`${a.positionId}-${a.legRole}`}>
+                      <td>{a.assignedSession}</td>
+                      <td>{a.symbol}</td>
+                      <td className="mono">{a.legRole}</td>
+                      <td>
+                        {a.direction} {a.shares}
+                      </td>
+                      <td>{fmtNum(a.basis, 2)}</td>
+                      <td>
+                        {a.disposedSession ?? (
+                          <span
+                            className="chip chip-warn integrity-chip"
+                            title="Shares still outstanding — a Friday assignment carries them across the weekend."
+                          >
+                            outstanding
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        <PnlCell v={a.sharePnl} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
       </Section>
     </div>
   );

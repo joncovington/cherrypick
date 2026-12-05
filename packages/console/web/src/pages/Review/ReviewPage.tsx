@@ -66,7 +66,12 @@ function rowNote(m: ReviewModule): ReactNode {
       </span>,
     );
   }
-  if (m.carriedPositions > 0) parts.push(<span key="cr" className="chip">{m.carriedPositions} carried</span>);
+  if (m.carriedPositions > 0)
+    parts.push(
+      <span key="cr" className="chip">
+        {m.carriedPositions} carried
+      </span>,
+    );
   return parts.length === 0 ? <span className="muted">—</span> : <span className="rv-note-parts">{parts}</span>;
 }
 
@@ -135,7 +140,8 @@ function ModuleDetail({ m }: { m: ReviewModule }) {
           <span className="muted">nothing to compare this session</span>
         ) : (
           <>
-            {fmtGrouped(m.expected)} <span className="muted">expected</span> → {fmtGrouped(m.observed)} <span className="muted">observed</span>
+            {fmtGrouped(m.expected)} <span className="muted">expected</span> → {fmtGrouped(m.observed)}{" "}
+            <span className="muted">observed</span>
             {m.expected === null && <span className="muted"> (no model recorded)</span>}
           </>
         )}
@@ -304,7 +310,12 @@ export function ReviewPage({ tabs }: { tabs?: ReactNode } = {}) {
     reset: () => setSession(undefined),
     children: (
       <FilterGroup title="session" note="the fact set the review wrote that night">
-        <select className="chip review-session-select" value={current?.session ?? ""} onChange={(e) => setSession(e.target.value)} aria-label="Session">
+        <select
+          className="chip review-session-select"
+          value={current?.session ?? ""}
+          onChange={(e) => setSession(e.target.value)}
+          aria-label="Session"
+        >
           {(data?.sessions ?? [])
             .slice()
             .reverse()
@@ -348,14 +359,21 @@ export function ReviewPage({ tabs }: { tabs?: ReactNode } = {}) {
               title="Needs attention"
               className={`review-attention ${flags.length > 0 ? "review-attention-flagged" : ""}`}
               help={ATTENTION_HELP}
-              controls={flags.length === 0 ? <span className="chip chip-ok">clear</span> : <span className="chip chip-warn">{flags.length}</span>}
+              controls={
+                flags.length === 0 ? <span className="chip chip-ok">clear</span> : <span className="chip chip-warn">{flags.length}</span>
+              }
             >
               {flags.length === 0 ? (
                 <p className="muted">Every module ticked, none errored, and no unjournaled regime change.</p>
               ) : (
                 <ul className="review-flags rv-flags">
                   {flags.map((f) => (
-                    <FlagLine key={`${f.module ?? ""}${f.text}`} f={f} linkable={f.module !== null && rowModules.has(f.module)} onJump={jump} />
+                    <FlagLine
+                      key={`${f.module ?? ""}${f.text}`}
+                      f={f}
+                      linkable={f.module !== null && rowModules.has(f.module)}
+                      onJump={jump}
+                    />
                   ))}
                 </ul>
               )}
@@ -455,7 +473,9 @@ export function ReviewPage({ tabs }: { tabs?: ReactNode } = {}) {
                     return (
                       <div className="stat-tile" key={name}>
                         <span className="stat-label">{name}</span>
-                        <span className={`stat-value ${pnlClass(data.era.netByModule[name])}`}>{compactMoney(data.era.netByModule[name])}</span>
+                        <span className={`stat-value ${pnlClass(data.era.netByModule[name])}`}>
+                          {compactMoney(data.era.netByModule[name])}
+                        </span>
                         <Sparkline
                           values={trend.map((t) => t.net)}
                           title={`${name}: cumulative net across ${String(trend.length)} session${trend.length === 1 ? "" : "s"}`}

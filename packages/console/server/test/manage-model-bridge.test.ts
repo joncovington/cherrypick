@@ -46,7 +46,17 @@ describe("readManageModel", () => {
       };
     });
     const r = await readManageModel("aaa", ["-1 2026-12-18 45P @ 1.05", "+1 2026-12-18 40P"]);
-    expect(seen).toEqual(["-m", "cherrypick.manage", "model", "--underlying", "AAA", "--leg", "-1 2026-12-18 45P @ 1.05", "--leg", "+1 2026-12-18 40P"]);
+    expect(seen).toEqual([
+      "-m",
+      "cherrypick.manage",
+      "model",
+      "--underlying",
+      "AAA",
+      "--leg",
+      "-1 2026-12-18 45P @ 1.05",
+      "--leg",
+      "+1 2026-12-18 40P",
+    ]);
     expect(r).toMatchObject({ ok: true, error: null, net: 105, worstCase: -4395, worstCaseAt: 0, hv30Day: 0.24 });
     expect(r.legs[0]).toMatchObject({ priceSource: "the price given", thetaDay: 1.4 });
     expect(r.caps[0]!.over).toBe(true);
@@ -62,6 +72,7 @@ describe("readManageModel", () => {
 
   it("reads the leg text manage reads", () => {
     for (const ok of ["-1 2026-12-18 46P", "+2 2026-12-18 46.5C @ 1.05", "-1 2027-01-15 5000P @ 40"]) expect(LEG.test(ok)).toBe(true);
-    for (const bad of ["-1 2026-12-18 46", "-1 12/18 46P", "-1 2026-12-18 46P; rm -rf", "1 2026-12-18 46X"]) expect(LEG.test(bad)).toBe(false);
+    for (const bad of ["-1 2026-12-18 46", "-1 12/18 46P", "-1 2026-12-18 46P; rm -rf", "1 2026-12-18 46X"])
+      expect(LEG.test(bad)).toBe(false);
   });
 });

@@ -34,9 +34,9 @@ const EM_HELP: CardHelpContent = {
   body: (
     <HelpSection title="The premise, measured">
       <p>
-        The expected move taken at entry against the move actually realised to the Friday expiration. Floats, not verdicts: a calendar
-        wants the underlying to sit near its strike, so a ratio under 1 is the structure&rsquo;s friend and this table is the record of how
-        often that happened, not an opinion about whether it will.
+        The expected move taken at entry against the move actually realised to the Friday expiration. Floats, not verdicts: a calendar wants
+        the underlying to sit near its strike, so a ratio under 1 is the structure&rsquo;s friend and this table is the record of how often
+        that happened, not an opinion about whether it will.
       </p>
     </HelpSection>
   ),
@@ -67,34 +67,34 @@ function WeekDetail({ week }: { week: string }) {
             </span>
           </h4>
           <div className="table-scroll">
-          <table className="data-table num-from-2">
-            <thead>
-              <tr>
-                <th>leg</th>
-                <th>expiration</th>
-                <th>action</th>
-                <th>entry mid</th>
-                <th>exit</th>
-                <th>kind</th>
-              </tr>
-            </thead>
-            <tbody>
-              {p.legs.map((l) => (
-                <tr key={l.legRole}>
-                  <td>
-                    <span className="mono">{l.legRole}</span>
-                  </td>
-                  <td className="mono">{l.expiration}</td>
-                  <td>{l.action}</td>
-                  <td>{fmtNum(l.entryMid, 2)}</td>
-                  <td>{l.closeValue === null ? <span className="muted">—</span> : fmtNum(l.closeValue, 2)}</td>
-                  <td>
-                    <span className="muted">{l.closeKind ?? l.status}</span>
-                  </td>
+            <table className="data-table num-from-2">
+              <thead>
+                <tr>
+                  <th>leg</th>
+                  <th>expiration</th>
+                  <th>action</th>
+                  <th>entry mid</th>
+                  <th>exit</th>
+                  <th>kind</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {p.legs.map((l) => (
+                  <tr key={l.legRole}>
+                    <td>
+                      <span className="mono">{l.legRole}</span>
+                    </td>
+                    <td className="mono">{l.expiration}</td>
+                    <td>{l.action}</td>
+                    <td>{fmtNum(l.entryMid, 2)}</td>
+                    <td>{l.closeValue === null ? <span className="muted">—</span> : fmtNum(l.closeValue, 2)}</td>
+                    <td>
+                      <span className="muted">{l.closeKind ?? l.status}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
           <p className="integrity-note">
             entry debit {fmtNum(p.entryDebit, 2)} · spot {fmtNum(p.entrySpot, 2)} · EM {fmtNum(p.entryEm, 2)}
@@ -132,7 +132,10 @@ const COLUMNS: ColumnDef<CalendarsWeekRow>[] = [
       <>
         {r.closed}/{r.positions}
         {r.closed < r.positions && (
-          <span className="chip chip-warn integrity-chip" title="A week does not close while any leg — or any delivered share position — is still outstanding.">
+          <span
+            className="chip chip-warn integrity-chip"
+            title="A week does not close while any leg — or any delivered share position — is still outstanding."
+          >
             open
           </span>
         )}
@@ -176,67 +179,67 @@ export function WeeksTab({ data }: { data: CalendarsPayload | undefined }) {
   return (
     <div className="pf-layout">
       <Section concept="hist" tag="weeks" question="How did each week go?">
-      <HistoryTable
-        table="calendars-weeks"
-        title="weeks"
-        help={WEEKS_HELP}
-        className="view-fade lv-12"
-        defs={COLUMNS}
-        clientSort
-        rows={weeks?.rows ?? []}
-        rowKey={keyOf}
-        loading={isLoading}
-        isError={isError}
-        busy={isPlaceholderData}
-        empty={from !== null || to !== null ? "no week in this date range" : "no week has been entered yet"}
-        updatedAt={dataUpdatedAt}
-        dateBasis="week"
-        allTitle="every week on file"
-        footer={<TradeTotalsChip totals={weeks?.totals} noun="finished weeks" />}
-        rowProps={(r) => ({
-          className: "cal-row-click",
-          onClick: () => {
-            setOpen(open === keyOf(r) ? null : keyOf(r));
-          },
-        })}
-        // The detail is the whole WEEK, every arm of it, because the arms are only interesting
-        // against each other -- they share the entry, so a single arm's legs in isolation say
-        // nothing the row above does not.
-        expanded={(r) => (open === keyOf(r) ? <WeekDetail week={r.weekOf} /> : null)}
-        detailClassName="cal-detail-row"
-      />
+        <HistoryTable
+          table="calendars-weeks"
+          title="weeks"
+          help={WEEKS_HELP}
+          className="view-fade lv-12"
+          defs={COLUMNS}
+          clientSort
+          rows={weeks?.rows ?? []}
+          rowKey={keyOf}
+          loading={isLoading}
+          isError={isError}
+          busy={isPlaceholderData}
+          empty={from !== null || to !== null ? "no week in this date range" : "no week has been entered yet"}
+          updatedAt={dataUpdatedAt}
+          dateBasis="week"
+          allTitle="every week on file"
+          footer={<TradeTotalsChip totals={weeks?.totals} noun="finished weeks" />}
+          rowProps={(r) => ({
+            className: "cal-row-click",
+            onClick: () => {
+              setOpen(open === keyOf(r) ? null : keyOf(r));
+            },
+          })}
+          // The detail is the whole WEEK, every arm of it, because the arms are only interesting
+          // against each other -- they share the entry, so a single arm's legs in isolation say
+          // nothing the row above does not.
+          expanded={(r) => (open === keyOf(r) ? <WeekDetail week={r.weekOf} /> : null)}
+          detailClassName="cal-detail-row"
+        />
       </Section>
 
       <Section concept="edge" tag="the premise" question="Did the market stay inside the expected move?">
-      <DataCard
-        title="expected move vs realized"
-        help={EM_HELP}
-        className="lv-12"
-        sort={emSort}
-        headers={[
-          { label: "week", k: "week" },
-          { label: "structure", k: "structure" },
-          { label: "expected move", k: "expected" },
-          { label: "realized", k: "realised" },
-          { label: "ratio", k: "ratio" },
-        ]}
-        loading={data === undefined}
-        rowCount={em.length}
-        numFrom={2}
-        empty="no week has settled yet"
-      >
-        {em.map((r) => (
-          <tr key={r.weekOf}>
-            <td className="mono">{r.weekOf}</td>
-            <td className="mono">{r.structure}</td>
-            <td>{fmtNum(r.expectedMove, 2)}</td>
-            <td>{fmtNum(r.realizedMove, 2)}</td>
-            <td className={r.ratio !== null && r.ratio > 1 ? "integrity-warn" : ""}>
-              {r.ratio === null ? "—" : fmtPct(r.ratio * 100, 0)}
-            </td>
-          </tr>
-        ))}
-      </DataCard>
+        <DataCard
+          title="expected move vs realized"
+          help={EM_HELP}
+          className="lv-12"
+          sort={emSort}
+          headers={[
+            { label: "week", k: "week" },
+            { label: "structure", k: "structure" },
+            { label: "expected move", k: "expected" },
+            { label: "realized", k: "realised" },
+            { label: "ratio", k: "ratio" },
+          ]}
+          loading={data === undefined}
+          rowCount={em.length}
+          numFrom={2}
+          empty="no week has settled yet"
+        >
+          {em.map((r) => (
+            <tr key={r.weekOf}>
+              <td className="mono">{r.weekOf}</td>
+              <td className="mono">{r.structure}</td>
+              <td>{fmtNum(r.expectedMove, 2)}</td>
+              <td>{fmtNum(r.realizedMove, 2)}</td>
+              <td className={r.ratio !== null && r.ratio > 1 ? "integrity-warn" : ""}>
+                {r.ratio === null ? "—" : fmtPct(r.ratio * 100, 0)}
+              </td>
+            </tr>
+          ))}
+        </DataCard>
       </Section>
     </div>
   );

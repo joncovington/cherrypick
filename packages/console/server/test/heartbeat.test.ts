@@ -7,12 +7,7 @@ import { describe, it, expect, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {
-  heartbeatPath,
-  writeHeartbeat,
-  startHeartbeat,
-  HEARTBEAT_INTERVAL_MS,
-} from "../src/services/heartbeat.js";
+import { heartbeatPath, writeHeartbeat, startHeartbeat, HEARTBEAT_INTERVAL_MS } from "../src/services/heartbeat.js";
 
 function tmpHome(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "console-heartbeat-test-"));

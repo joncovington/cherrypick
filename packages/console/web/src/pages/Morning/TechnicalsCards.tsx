@@ -51,7 +51,19 @@ function pct(v: number | null, digits = 1): string {
 }
 
 /** One technicals card: record-only is its amber flag, the close it reads its date chip, and what explains it sits behind the ?. */
-function TCard({ title, t, extra, help, children }: { title: string; t: TechnicalsReport; extra?: ReactNode; help?: ReactNode; children: ReactNode }) {
+function TCard({
+  title,
+  t,
+  extra,
+  help,
+  children,
+}: {
+  title: string;
+  t: TechnicalsReport;
+  extra?: ReactNode;
+  help?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <Card
       title={title}
@@ -93,7 +105,10 @@ function BreadthCard({ t }: { t: TechnicalsReport }) {
       title="Breadth"
       t={t}
       extra={t.universe !== null ? <span className="card-asof">{t.universe} stocks staged</span> : null}
-      help={help("Net leaders", `Net leaders over the last ${String(t.breadth.length)} sessions: stocks staged as leaders against the S&P 500 minus those staged as laggards. A stock in neither is not counted.`)}
+      help={help(
+        "Net leaders",
+        `Net leaders over the last ${String(t.breadth.length)} sessions: stocks staged as leaders against the S&P 500 minus those staged as laggards. A stock in neither is not counted.`,
+      )}
     >
       {last === undefined ? (
         <p className="muted">No breadth history in this report.</p>
@@ -116,9 +131,7 @@ function BreadthCard({ t }: { t: TechnicalsReport }) {
             </div>
             <div className="stat-tile">
               <span className="stat-label">bullish share</span>
-              <span className="stat-value">
-                {last.bullishShare === null ? "—" : `${(last.bullishShare * 100).toFixed(0)}%`}
-              </span>
+              <span className="stat-value">{last.bullishShare === null ? "—" : `${(last.bullishShare * 100).toFixed(0)}%`}</span>
               <span className="stat-label muted">of staged names</span>
             </div>
           </div>
@@ -137,30 +150,30 @@ function StagesCard({ t }: { t: TechnicalsReport }) {
         <p className="muted">No stages in this report.</p>
       ) : (
         <div className="table-scroll">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Sector</th>
-              <th>Net</th>
-              <th />
-              <th>Leaders</th>
-              <th>Laggards</th>
-            </tr>
-          </thead>
-          <tbody>
-            {t.stages.map((s) => (
-              <tr key={s.sector}>
-                <td>{s.sector}</td>
-                <td className={s.net === null || s.net === 0 ? "" : s.net > 0 ? "pnl-pos" : "pnl-neg"}>
-                  {s.net === null ? "—" : `${s.net > 0 ? "+" : ""}${s.net}`}
-                </td>
-                <td>{s.net !== null && <SignedBar value={s.net} maxAbs={maxAbs} compact />}</td>
-                <td className="tech-members">{byStage(s.leaders)}</td>
-                <td className="tech-members muted">{byStage(s.laggards)}</td>
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Sector</th>
+                <th>Net</th>
+                <th />
+                <th>Leaders</th>
+                <th>Laggards</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {t.stages.map((s) => (
+                <tr key={s.sector}>
+                  <td>{s.sector}</td>
+                  <td className={s.net === null || s.net === 0 ? "" : s.net > 0 ? "pnl-pos" : "pnl-neg"}>
+                    {s.net === null ? "—" : `${s.net > 0 ? "+" : ""}${s.net}`}
+                  </td>
+                  <td>{s.net !== null && <SignedBar value={s.net} maxAbs={maxAbs} compact />}</td>
+                  <td className="tech-members">{byStage(s.leaders)}</td>
+                  <td className="tech-members muted">{byStage(s.laggards)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </TCard>
@@ -185,9 +198,7 @@ function RotationCard({ t }: { t: TechnicalsReport }) {
           return (
             <div key={state} className="stat-tile">
               <span className="stat-label">{state}</span>
-              <span className={`tech-funds ${funds.length === 0 ? "muted" : ""}`}>
-                {funds.length === 0 ? "—" : funds.join(" ")}
-              </span>
+              <span className={`tech-funds ${funds.length === 0 ? "muted" : ""}`}>{funds.length === 0 ? "—" : funds.join(" ")}</span>
             </div>
           );
         })}
@@ -206,41 +217,43 @@ function LeadersCard({ t }: { t: TechnicalsReport }) {
     stage: (l) => l.stage,
   });
   return (
-    <TCard title="Relative-strength leaders" t={t} help={help("Ranking", "Ranked by 125-session return; rank is that return's decile across the universe (10 = top).")}>
+    <TCard
+      title="Relative-strength leaders"
+      t={t}
+      help={help("Ranking", "Ranked by 125-session return; rank is that return's decile across the universe (10 = top).")}
+    >
       {t.leaders.length === 0 ? (
         <p className="muted">No leaders in this report.</p>
       ) : (
         <div className="table-scroll">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <SortTh label="Symbol" k="symbol" sort={sort} />
-              <SortTh label="Sector" k="sector" sort={sort} />
-              <SortTh label="6-month return" k="ret" sort={sort} />
-              <SortTh label="Rank" k="rank" sort={sort} />
-              <th>Trend short / long</th>
-              <SortTh label="Stage" k="stage" sort={sort} />
-            </tr>
-          </thead>
-          <tbody>
-            {leaders.map((l) => (
-              <tr key={l.symbol}>
-                <td>
-                  <Link to={chartHref(l.symbol, "1d")}>{l.symbol}</Link>
-                </td>
-                <td className="muted">{l.sector ?? "—"}</td>
-                <td className={l.return6mPct === null ? "muted" : l.return6mPct >= 0 ? "pnl-pos" : "pnl-neg"}>
-                  {pct(l.return6mPct)}
-                </td>
-                <td>{l.rank ?? "—"}</td>
-                <td>
-                  {l.trendShort ?? "—"} / {l.trendLong ?? "—"}
-                </td>
-                <td className={l.stage === null ? "muted" : ""}>{l.stage?.replace("/", " · ") ?? "—"}</td>
+          <table className="data-table">
+            <thead>
+              <tr>
+                <SortTh label="Symbol" k="symbol" sort={sort} />
+                <SortTh label="Sector" k="sector" sort={sort} />
+                <SortTh label="6-month return" k="ret" sort={sort} />
+                <SortTh label="Rank" k="rank" sort={sort} />
+                <th>Trend short / long</th>
+                <SortTh label="Stage" k="stage" sort={sort} />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {leaders.map((l) => (
+                <tr key={l.symbol}>
+                  <td>
+                    <Link to={chartHref(l.symbol, "1d")}>{l.symbol}</Link>
+                  </td>
+                  <td className="muted">{l.sector ?? "—"}</td>
+                  <td className={l.return6mPct === null ? "muted" : l.return6mPct >= 0 ? "pnl-pos" : "pnl-neg"}>{pct(l.return6mPct)}</td>
+                  <td>{l.rank ?? "—"}</td>
+                  <td>
+                    {l.trendShort ?? "—"} / {l.trendLong ?? "—"}
+                  </td>
+                  <td className={l.stage === null ? "muted" : ""}>{l.stage?.replace("/", " · ") ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </TCard>
@@ -259,9 +272,7 @@ function MoverRows({ rows }: { rows: TechnicalsMover[] }) {
           <td className={m.changePct === null ? "muted" : m.changePct >= 0 ? "pnl-pos" : "pnl-neg"}>
             {m.changePct === null ? "—" : `${m.changePct > 0 ? "+" : ""}${m.changePct.toFixed(2)}%`}
           </td>
-          <td className={m.volumeRatio === null ? "muted" : ""}>
-            {m.volumeRatio === null ? "—" : `${m.volumeRatio.toFixed(2)}×`}
-          </td>
+          <td className={m.volumeRatio === null ? "muted" : ""}>{m.volumeRatio === null ? "—" : `${m.volumeRatio.toFixed(2)}×`}</td>
           <td className={m.stage === null ? "muted" : ""}>{m.stage?.replace("/", " · ") ?? "—"}</td>
         </tr>
       ))}
@@ -273,23 +284,27 @@ function MoversCard({ t }: { t: TechnicalsReport }) {
   const { gainers, losers } = t.movers;
   if (gainers.length + losers.length === 0) return null; // a version-1 report carries none
   return (
-    <TCard title="Session movers" t={t} help={help("What this is", "The largest one-session moves in the universe. Why they moved is the narrative's to say.")}>
+    <TCard
+      title="Session movers"
+      t={t}
+      help={help("What this is", "The largest one-session moves in the universe. Why they moved is the narrative's to say.")}
+    >
       <div className="table-scroll">
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th>Symbol</th>
-            <th>Sector</th>
-            <th>Change</th>
-            <th>Volume vs 50-day</th>
-            <th>Stage</th>
-          </tr>
-        </thead>
-        <tbody>
-          <MoverRows rows={gainers} />
-          <MoverRows rows={losers} />
-        </tbody>
-      </table>
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>Symbol</th>
+              <th>Sector</th>
+              <th>Change</th>
+              <th>Volume vs 50-day</th>
+              <th>Stage</th>
+            </tr>
+          </thead>
+          <tbody>
+            <MoverRows rows={gainers} />
+            <MoverRows rows={losers} />
+          </tbody>
+        </table>
       </div>
     </TCard>
   );
@@ -303,26 +318,24 @@ function SignalsCard({ t }: { t: TechnicalsReport }) {
         <p className="muted">No scan rules in this report.</p>
       ) : (
         <div className="table-scroll">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Rule</th>
-              <th>Count</th>
-              <th>Symbols</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rules.map(([rule, syms]) => (
-              <tr key={rule}>
-                <td>{SIGNAL_LABEL[rule] ?? rule}</td>
-                <td>{syms.length}</td>
-                <td className={`tech-members ${syms.length === 0 ? "muted" : ""}`}>
-                  {syms.length === 0 ? "—" : syms.join(", ")}
-                </td>
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Rule</th>
+                <th>Count</th>
+                <th>Symbols</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rules.map(([rule, syms]) => (
+                <tr key={rule}>
+                  <td>{SIGNAL_LABEL[rule] ?? rule}</td>
+                  <td>{syms.length}</td>
+                  <td className={`tech-members ${syms.length === 0 ? "muted" : ""}`}>{syms.length === 0 ? "—" : syms.join(", ")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </TCard>

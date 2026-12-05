@@ -124,10 +124,11 @@ function bucketColumns(arms: RegimeArm[], dim: string): string[] {
 /** One axis of a cross-tab: the buckets that occur at position `i` of every cell's pair. */
 function crossAxis(tab: RegimeCrossTab, i: number): string[] {
   const totals = new Map<string, number>();
-  for (const b of tab.arms) for (const c of b.cells) {
-    const k = c.buckets[i];
-    if (k !== undefined) totals.set(k, (totals.get(k) ?? 0) + c.trades);
-  }
+  for (const b of tab.arms)
+    for (const c of b.cells) {
+      const k = c.buckets[i];
+      if (k !== undefined) totals.set(k, (totals.get(k) ?? 0) + c.trades);
+    }
   return byTradesDesc(totals);
 }
 
@@ -144,10 +145,7 @@ export function CrossTabGrid({ tab }: { tab: RegimeCrossTab }) {
           return (
             <div className="regime-grid-arm" key={b.arm}>
               <h3>{b.arm}</h3>
-              <div
-                className="regime-grid"
-                style={{ gridTemplateColumns: `auto repeat(${cols.length}, minmax(3.2rem, 1fr))` }}
-              >
+              <div className="regime-grid" style={{ gridTemplateColumns: `auto repeat(${cols.length}, minmax(3.2rem, 1fr))` }}>
                 <div />
                 {cols.map((col) => (
                   <div className="regime-grid-head" key={col}>
@@ -248,9 +246,9 @@ function PairedTable({ cuts, dim }: { cuts: RegimeCuts; dim: string }) {
   return (
     <>
       <p className="muted pf-caption" style={{ marginTop: 0 }}>
-        Two buckets on the same days, per trade: a bucket that wins the by-regime table but not here is a kind of day,
-        not a kind of entry. Tied days are left out of W–L, and pairs sharing too few sessions are omitted by the
-        writer.{alpha !== null && ` Rows at p ≥ ${alpha} are dimmed.`}
+        Two buckets on the same days, per trade: a bucket that wins the by-regime table but not here is a kind of day, not a kind of entry.
+        Tied days are left out of W–L, and pairs sharing too few sessions are omitted by the writer.
+        {alpha !== null && ` Rows at p ≥ ${alpha} are dimmed.`}
       </p>
       <div className="table-scroll">
         <table className="data-table">
@@ -317,10 +315,10 @@ function dimensionHelp(cuts: RegimeCuts, dim: string): CardHelpContent {
         )}
         <HelpSection title="Reading a cell">
           <p>
-            Each cell reads {rateLabel} % · net · sessions. A dash means no rows in that bucket for that arm. A dimmed cell is one the writer
-            flagged thin (fewer than {cuts.thinBelowSessions ?? "the writer's floor of"} sessions); an arm&apos;s suffix is the writer&apos;s
-            coverage and power reading for this dimension. <em>fragile</em> marks a cell one session dominates or whose sign one session
-            decides; <em>±n</em> one whose net changed sign over the prior snapshots.
+            Each cell reads {rateLabel} % · net · sessions. A dash means no rows in that bucket for that arm. A dimmed cell is one the
+            writer flagged thin (fewer than {cuts.thinBelowSessions ?? "the writer's floor of"} sessions); an arm&apos;s suffix is the
+            writer&apos;s coverage and power reading for this dimension. <em>fragile</em> marks a cell one session dominates or whose sign
+            one session decides; <em>±n</em> one whose net changed sign over the prior snapshots.
           </p>
         </HelpSection>
       </>
@@ -330,7 +328,10 @@ function dimensionHelp(cuts: RegimeCuts, dim: string): CardHelpContent {
 
 /** The arms a dimension can be read for, and the ones it cannot yet (underpowered), each with what the
  *  writer says it still needs. Selection only: the writer decides `underpowered` and the count. */
-export function splitByPower(cuts: RegimeCuts, dim: string): { strong: RegimeCuts["arms"]; weak: Array<{ arm: string; needed: number | null }> } {
+export function splitByPower(
+  cuts: RegimeCuts,
+  dim: string,
+): { strong: RegimeCuts["arms"]; weak: Array<{ arm: string; needed: number | null }> } {
   const strong = cuts.arms.filter((b) => b.dimensions[dim] !== undefined && !b.dimensions[dim]!.underpowered);
   const weak = cuts.arms
     .filter((b) => b.dimensions[dim]?.underpowered === true)
@@ -409,7 +410,12 @@ function DimensionCard({ cuts: all, dim, lb }: { cuts: RegimeCuts; dim: string; 
                   </td>
                   {columns.map((col) => {
                     const c = byBucket.get(col);
-                    if (c === undefined || c.trades === 0) return <td key={col} className="muted">—</td>;
+                    if (c === undefined || c.trades === 0)
+                      return (
+                        <td key={col} className="muted">
+                          —
+                        </td>
+                      );
                     return (
                       <td key={col} style={c.thin ? { opacity: 0.55 } : undefined} title={cellTitle(c)}>
                         {cellText(c)}
@@ -505,8 +511,7 @@ export function EraCard({ cuts, stale }: { cuts: RegimeCuts; stale: { artifactSe
       </p>
       {stale !== null && (
         <p className="pnl-neg" style={{ marginTop: 0 }}>
-          stale: this artifact is for {stale.artifactSession}; the ledger holds {stale.latestSession}. The nightly
-          job has not run since.
+          stale: this artifact is for {stale.artifactSession}; the ledger holds {stale.latestSession}. The nightly job has not run since.
         </p>
       )}
       {own.length > 0 && (
@@ -525,32 +530,32 @@ export function EraCard({ cuts, stale }: { cuts: RegimeCuts; stale: { artifactSe
         </p>
       )}
       <div className="table-scroll">
-      <table className="data-table">
-        <thead>
-          <tr>
-            <SortTh label="arm" k="arm" sort={sort} />
-            <SortTh label="from" k="from" sort={sort} />
-            <SortTh label="sessions" k="sessions" sort={sort} />
-            <SortTh label="trades" k="trades" sort={sort} />
-            <SortTh label={cuts.arms.some((b) => b.completionRate !== null) ? "completion" : "win"} k="rate" sort={sort} />
-            <SortTh label="net" k="net" sort={sort} />
-          </tr>
-        </thead>
-        <tbody>
-          {arms.map((b) => (
-            <tr key={b.arm} style={b.thin === true ? { opacity: 0.55 } : undefined}>
-              <td>{b.arm}</td>
-              <td>{b.eraStart ?? "—"}</td>
-              <td>{b.sessions}</td>
-              <td>{b.trades}</td>
-              <td>{b.completionRate !== null ? fmtFrac(b.completionRate, 0) : fmtFrac(b.winRate, 0)}</td>
-              <td>
-                <PnlCell v={b.netPnl} />
-              </td>
+        <table className="data-table">
+          <thead>
+            <tr>
+              <SortTh label="arm" k="arm" sort={sort} />
+              <SortTh label="from" k="from" sort={sort} />
+              <SortTh label="sessions" k="sessions" sort={sort} />
+              <SortTh label="trades" k="trades" sort={sort} />
+              <SortTh label={cuts.arms.some((b) => b.completionRate !== null) ? "completion" : "win"} k="rate" sort={sort} />
+              <SortTh label="net" k="net" sort={sort} />
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {arms.map((b) => (
+              <tr key={b.arm} style={b.thin === true ? { opacity: 0.55 } : undefined}>
+                <td>{b.arm}</td>
+                <td>{b.eraStart ?? "—"}</td>
+                <td>{b.sessions}</td>
+                <td>{b.trades}</td>
+                <td>{b.completionRate !== null ? fmtFrac(b.completionRate, 0) : fmtFrac(b.winRate, 0)}</td>
+                <td>
+                  <PnlCell v={b.netPnl} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </Card>
   );
@@ -567,16 +572,16 @@ const TODAY_HELP: CardHelpContent = {
     <>
       <HelpSection title="Which reading">
         <p>
-          The last market-regime reading of the session the cut was written for, taken from the loop&apos;s own ticks after the close. Each dimension
-          names the bucket the market sat in. A dimension that describes the chosen condor rather than the market has no bucket before an entry,
-          so it is not listed.
+          The last market-regime reading of the session the cut was written for, taken from the loop&apos;s own ticks after the close. Each
+          dimension names the bucket the market sat in. A dimension that describes the chosen condor rather than the market has no bucket
+          before an entry, so it is not listed.
         </p>
       </HelpSection>
       <HelpSection title="The arm in that bucket">
         <p>
-          The arm&apos;s net, sessions and mean trade in that bucket over the era, as the cut below holds them. They show only where the cut can
-          carry a regime claim: a dimension with too few sessions, one where every session falls in one bucket, and a bucket with too few sessions
-          of its own are named with the reason and no figure.
+          The arm&apos;s net, sessions and mean trade in that bucket over the era, as the cut below holds them. They show only where the cut
+          can carry a regime claim: a dimension with too few sessions, one where every session falls in one bucket, and a bucket with too
+          few sessions of its own are named with the reason and no figure.
         </p>
       </HelpSection>
     </>
@@ -623,7 +628,8 @@ export function TodayConditionsCard({
       <p className="muted" style={{ marginTop: 0 }}>
         {lead ?? (
           <>
-            The market at {today.session ?? "the session"}&apos;s last reading{at !== null ? ` (${at} ET)` : ""}, and how {arm} has done in each bucket.
+            The market at {today.session ?? "the session"}&apos;s last reading{at !== null ? ` (${at} ET)` : ""}, and how {arm} has done in
+            each bucket.
           </>
         )}
       </p>
@@ -730,7 +736,12 @@ function useSessionFilter(sessions: string[], session: string | null, setSession
     button: <FilterSortButton changed={changed} open={panel} onOpen={() => setPanel(!panel)} anchor={anchor} />,
     body: (
       <>
-        <FilterSummary parts={[session === null ? "latest session" : `session ${session}`]} changed={changed} onOpen={() => setPanel(true)} onReset={reset} />
+        <FilterSummary
+          parts={[session === null ? "latest session" : `session ${session}`]}
+          changed={changed}
+          onOpen={() => setPanel(true)}
+          onReset={reset}
+        />
         <FilterSortPanel open={panel} onClose={() => setPanel(false)} onReset={reset} anchor={anchor}>
           <FilterGroup title="session" note="the artifact the module wrote that night">
             <select

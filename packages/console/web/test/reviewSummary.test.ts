@@ -33,7 +33,15 @@ function mod(over: Partial<ReviewModule>): ReviewModule {
   };
 }
 
-const arm = (name: string, net: number): ReviewArm => ({ arm: name, closed: 1, net, wins: net > 0 ? 1 : 0, capitalAtRisk: null, onMaxRisk: null, centredBy: null });
+const arm = (name: string, net: number): ReviewArm => ({
+  arm: name,
+  closed: 1,
+  net,
+  wins: net > 0 ? 1 : 0,
+  capitalAtRisk: null,
+  onMaxRisk: null,
+  centredBy: null,
+});
 
 describe("which modules get a row", () => {
   it("a trade, a carried position or an unreadable store makes a row; the rest share the idle line", () => {
@@ -63,7 +71,10 @@ describe("an open row's arms", () => {
 
 describe("what needs attention", () => {
   it("names the module each flag is about, so it can link to the row", () => {
-    const flags = attention([mod({ module: "flies", loopTicked: false }), mod({ module: "bwb", suspectedBreak: { ratio: 0.1, trades: 3, trailingMedian: 25 } })], "final");
+    const flags = attention(
+      [mod({ module: "flies", loopTicked: false }), mod({ module: "bwb", suspectedBreak: { ratio: 0.1, trades: 3, trailingMedian: 25 } })],
+      "final",
+    );
     expect(flags.map((f) => [f.module, f.level])).toEqual([
       ["flies", "err"],
       ["bwb", "warn"],
@@ -82,7 +93,9 @@ describe("what needs attention", () => {
   });
 
   it("an unreadable store is an error, and nothing else is said about it", () => {
-    expect(attention([mod({ ok: false, reason: "locked", loopTicked: false })], "final")).toEqual([{ level: "err", module: "meic", text: "could not be read — locked" }]);
+    expect(attention([mod({ ok: false, reason: "locked", loopTicked: false })], "final")).toEqual([
+      { level: "err", module: "meic", text: "could not be read — locked" },
+    ]);
   });
 });
 

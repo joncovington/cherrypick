@@ -36,13 +36,22 @@ const SAVED = {
 describe("changedParts: what a save over a saved name changes", () => {
   it("names each part that differs, before and after", () => {
     const next = { ...SAVED, size: { allocation_pct: 10, allocation: 10000, compound: true } };
-    expect(changedParts(SAVED, next)).toEqual(["size: {\"contracts\":1} → {\"allocation\":10000,\"allocation_pct\":10,\"compound\":true}"]);
+    expect(changedParts(SAVED, next)).toEqual(['size: {"contracts":1} → {"allocation":10000,"allocation_pct":10,"compound":true}']);
   });
   it("reports nothing for an edit that changes nothing, whatever the key order", () => {
-    expect(changedParts(SAVED, { enabled: true, group: "testing", limits: { per_day: 1, max_open: 1 }, size: { contracts: 1 }, entry: { at: "15:55", kind: "time" }, symbol: "SPX" })).toEqual([]);
+    expect(
+      changedParts(SAVED, {
+        enabled: true,
+        group: "testing",
+        limits: { per_day: 1, max_open: 1 },
+        size: { contracts: 1 },
+        entry: { at: "15:55", kind: "time" },
+        symbol: "SPX",
+      }),
+    ).toEqual([]);
   });
   it("shows a removed part and an added one", () => {
-    expect(changedParts(SAVED, { ...SAVED, group: undefined, weekdays: [0] })).toEqual(["group: \"testing\" → none", "weekdays: none → [0]"]);
+    expect(changedParts(SAVED, { ...SAVED, group: undefined, weekdays: [0] })).toEqual(['group: "testing" → none', "weekdays: none → [0]"]);
   });
   it("cuts a long value", () => {
     const [line] = changedParts({ legs: [] }, { legs: Array.from({ length: 40 }, (_, i) => ({ strike: i })) });
@@ -63,7 +72,21 @@ describe("replaceKey: a confirmation covers only what was shown", () => {
 describe("the Compound choice has three states", () => {
   const CLOSED: OpenSections = { trade: false, entry: false, filters: false, exits: false, size: true };
   const form = (size: Record<string, unknown>) =>
-    html(<BuilderForm schema={SCHEMA} spec={{ ...SAVED, size }} labels={{}} onChange={() => {}} open={CLOSED} onOpen={() => {}} strategy={null} setStrategy={() => {}} preset={null} setPreset={() => {}} payoff={{ name: "x", symbol: "SPX", state: "not_placed", entry_kind: null } as never} />);
+    html(
+      <BuilderForm
+        schema={SCHEMA}
+        spec={{ ...SAVED, size }}
+        labels={{}}
+        onChange={() => {}}
+        open={CLOSED}
+        onOpen={() => {}}
+        strategy={null}
+        setStrategy={() => {}}
+        preset={null}
+        setPreset={() => {}}
+        payoff={{ name: "x", symbol: "SPX", state: "not_placed", entry_kind: null } as never}
+      />,
+    );
   const select = (out: string) => out.match(/<select[^>]*id="s-compound"[\s\S]*?<\/select>/)?.[0] ?? "";
 
   it("offers own results and fixed, nothing about a group", () => {

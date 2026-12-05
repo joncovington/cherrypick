@@ -37,7 +37,9 @@ function candidate(over: Partial<ManageCandidate>): ManageCandidate {
   };
 }
 
-const models = [candidate({}), candidate({ underlying: "BBB" })].map((c) => candidateModel(c, 352, null, { price: "0.60 cr", narrowed: null }));
+const models = [candidate({}), candidate({ underlying: "BBB" })].map((c) =>
+  candidateModel(c, 352, null, { price: "0.60 cr", narrowed: null }),
+);
 
 describe("cards or rows", () => {
   afterEach(() => {

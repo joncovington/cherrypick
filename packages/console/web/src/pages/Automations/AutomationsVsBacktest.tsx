@@ -23,18 +23,22 @@ const HELP: CardHelpContent = {
     <>
       <HelpSection title="The reading">
         <p>
-          Where each automation&apos;s paper running net sits in the band eight in ten of its pinned run&apos;s paths stay inside, at its own trade
-          count: on track, below or above. Under five trades it says too few. Open a row for the trades on the run&apos;s usual range and the band.
+          Where each automation&apos;s paper running net sits in the band eight in ten of its pinned run&apos;s paths stay inside, at its
+          own trade count: on track, below or above. Under five trades it says too few. Open a row for the trades on the run&apos;s usual
+          range and the band.
         </p>
       </HelpSection>
       <HelpSection title="No reference">
         <p>
-          An automation with no run pinned has nothing to be set against. Pin one of its explore runs in the Builder (Use as reference); a run
-          with fewer than thirty trades is too short to serve.
+          An automation with no run pinned has nothing to be set against. Pin one of its explore runs in the Builder (Use as reference); a
+          run with fewer than thirty trades is too short to serve.
         </p>
       </HelpSection>
       <HelpSection title="A forward read">
-        <p>Paper is read against the run until it has the sample its forward rule declares, or the one the run needs; until then it is not a verdict.</p>
+        <p>
+          Paper is read against the run until it has the sample its forward rule declares, or the one the run needs; until then it is not a
+          verdict.
+        </p>
       </HelpSection>
     </>
   ),
@@ -120,8 +124,8 @@ export function AutomationsVsBacktestPage() {
       <Section concept="edge" tag="vs backtest" question="Is each automation trading the way its backtest said it would?">
         {q.data !== undefined && pinned === 0 && rows.length > 0 && (
           <p className="muted lv-12">
-            No automation has a run pinned as its backtest reference yet, so none can be read. Pin one of an automation&apos;s explore runs in the{" "}
-            <Link to="/automations/builder">Builder</Link> (Use as reference).
+            No automation has a run pinned as its backtest reference yet, so none can be read. Pin one of an automation&apos;s explore runs
+            in the <Link to="/automations/builder">Builder</Link> (Use as reference).
           </p>
         )}
         <VsBacktestTable data={q.data} />

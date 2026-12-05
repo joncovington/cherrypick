@@ -1,8 +1,32 @@
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import type { BuilderPayoff, BuilderSketch } from "@console/shared";
-import { exampleWords, labelRows, legOrder, legOrderWords, markers, offsetWords, sendable, shapeGeometry, TradeShapeView, valueAt } from "../src/pages/Builder/TradeShape";
-import { closeAbbr, closeVerb, legLabel, legSentence, legWords, nextLegId, openAbbr, openVerb, parts, signedQty, titleCase, writtenLeg } from "../src/pages/Builder/legWords";
+import {
+  exampleWords,
+  labelRows,
+  legOrder,
+  legOrderWords,
+  markers,
+  offsetWords,
+  sendable,
+  shapeGeometry,
+  TradeShapeView,
+  valueAt,
+} from "../src/pages/Builder/TradeShape";
+import {
+  closeAbbr,
+  closeVerb,
+  legLabel,
+  legSentence,
+  legWords,
+  nextLegId,
+  openAbbr,
+  openVerb,
+  parts,
+  signedQty,
+  titleCase,
+  writtenLeg,
+} from "../src/pages/Builder/legWords";
 
 const q = (delta: number) => ({ bid: 1, ask: 1.1, delta });
 
@@ -109,9 +133,12 @@ describe("a leg in words", () => {
     const by = { L1: l1, L2: l2 };
     expect(legSentence(l1, by)).toBe("Buy to open a L1 · Long Put at the strike nearest the spot");
     expect(legSentence(l2, by)).toBe("Sell to open 2 × L2 · Short Put 5 below the L1 · Long Put");
-    expect(legSentence({ name: "short_call", side: -1, right: "C", strike: { rule: "same_as", leg: "short_put" } }, { short_put: { name: "short_put", side: -1, right: "P" } })).toBe(
-      "Sell to open a Short Call at the same strike as the Short Put",
-    );
+    expect(
+      legSentence(
+        { name: "short_call", side: -1, right: "C", strike: { rule: "same_as", leg: "short_put" } },
+        { short_put: { name: "short_put", side: -1, right: "P" } },
+      ),
+    ).toBe("Sell to open a Short Call at the same strike as the Short Put");
   });
 });
 
@@ -155,8 +182,12 @@ describe("the trade shape", () => {
   });
 
   it("says the example is an example, with where it came from and its money", () => {
-    expect(exampleWords(PLACED)).toBe("For example, on the last recorded session, 2026-11-17 at 13:45: credit 3.95 at the mid, at most +$395.00, at worst -$105.00 a contract.");
-    expect(exampleWords({ ...PLACED, source: { kind: "live", at: "2026-11-18T10:02" }, prices: { mid: -1.2 } })).toContain("on live quotes, 2026-11-18 at 10:02: debit 1.20");
+    expect(exampleWords(PLACED)).toBe(
+      "For example, on the last recorded session, 2026-11-17 at 13:45: credit 3.95 at the mid, at most +$395.00, at worst -$105.00 a contract.",
+    );
+    expect(exampleWords({ ...PLACED, source: { kind: "live", at: "2026-11-18T10:02" }, prices: { mid: -1.2 } })).toContain(
+      "on live quotes, 2026-11-18 at 10:02: debit 1.20",
+    );
   });
 
   it("sends an edit without the keys the module never reads from one", () => {
@@ -180,9 +211,18 @@ describe("the trade shape", () => {
   });
 
   it("still shows the shape when no session can place the legs, and says why there is no example", () => {
-    const out = html({ name: "g", symbol: "GLD", state: "not_placed", sketch: SKETCH, live: "no_expiry", recorded: "a later expiry is placed on live quotes only" });
+    const out = html({
+      name: "g",
+      symbol: "GLD",
+      state: "not_placed",
+      sketch: SKETCH,
+      live: "no_expiry",
+      recorded: "a later expiry is placed on live quotes only",
+    });
     expect(out).toContain("the shape · one structure at expiry");
-    expect(out).toContain("No example yet. On live quotes: no_expiry. On the last recorded session: a later expiry is placed on live quotes only.");
+    expect(out).toContain(
+      "No example yet. On live quotes: no_expiry. On the last recorded session: a later expiry is placed on live quotes only.",
+    );
     expect(out).not.toContain("tchain-table");
   });
 });

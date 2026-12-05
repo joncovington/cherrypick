@@ -1,4 +1,12 @@
-import type { BwbCycleRow, BwbOpenPosition, LadderLivePayload, LiveLoopId, LiveMeicOpenRow, LiveMeicPayload, MeicTradeRow } from "@console/shared";
+import type {
+  BwbCycleRow,
+  BwbOpenPosition,
+  LadderLivePayload,
+  LiveLoopId,
+  LiveMeicOpenRow,
+  LiveMeicPayload,
+  MeicTradeRow,
+} from "@console/shared";
 import { useBwb, useBwbHistory, useLadderLive } from "../../lib/api";
 import { fmtCash, fmtMoney } from "../../lib/format";
 import { tone } from "./manageParts";
@@ -82,7 +90,13 @@ function meicResolvedChain(r: MeicTradeRow): DayChain {
     title: `${r.symbol} iron condor`,
     sub: r.exitReason ?? "",
     steps: [
-      { at: hhmm(r.entryTime), role: "open", price: perShare(r.netCredit), cash: r.entryCash, what: condor(r.putStrike, r.callStrike, r.wingWidth, r.quantity) },
+      {
+        at: hhmm(r.entryTime),
+        role: "open",
+        price: perShare(r.netCredit),
+        cash: r.entryCash,
+        what: condor(r.putStrike, r.callStrike, r.wingWidth, r.quantity),
+      },
       { at: null, role: how, price: null, cash: r.exitCash, what: r.exitReason ?? how },
     ],
     open: false,
@@ -105,7 +119,15 @@ function bwbAddOn(short: number | null, long: number | null, credit: number | nu
 }
 
 function bwbOpenChain(p: BwbOpenPosition): DayChain {
-  const steps: DayStep[] = [{ at: p.entrySession, role: "open", price: perShare(p.entryCredit), cash: p.entryCash, what: fly(p.bodyStrike, p.nearStrike, p.farStrike, p.quantity) }];
+  const steps: DayStep[] = [
+    {
+      at: p.entrySession,
+      role: "open",
+      price: perShare(p.entryCredit),
+      cash: p.entryCash,
+      what: fly(p.bodyStrike, p.nearStrike, p.farStrike, p.quantity),
+    },
+  ];
   if (p.addonFiredAt !== null) steps.push(bwbAddOn(p.addonShortStrike, p.addonLongStrike, p.addonCredit, p.addOnCash, p.addonFiredAt));
   return {
     id: `bwb-${p.positionId}`,
@@ -119,11 +141,27 @@ function bwbOpenChain(p: BwbOpenPosition): DayChain {
 }
 
 function bwbResolvedChain(r: BwbCycleRow): DayChain {
-  const steps: DayStep[] = [{ at: r.entrySession, role: "open", price: perShare(r.entryCredit), cash: r.entryCash, what: fly(r.bodyStrike, r.nearStrike, r.farStrike, r.quantity) }];
+  const steps: DayStep[] = [
+    {
+      at: r.entrySession,
+      role: "open",
+      price: perShare(r.entryCredit),
+      cash: r.entryCash,
+      what: fly(r.bodyStrike, r.nearStrike, r.farStrike, r.quantity),
+    },
+  ];
   if (r.addonFiredAt !== null) steps.push(bwbAddOn(r.addonShortStrike, r.addonLongStrike, r.addonCredit, r.addOnCash, r.addonFiredAt));
   const how = r.exitKind ?? r.status;
   steps.push({ at: r.closedSession, role: how, price: null, cash: r.exitCash, what: r.exitReason ?? how });
-  return { id: `bwb-${r.positionId}`, title: `${r.symbol} ${r.arm}`, sub: r.exitReason ?? "", steps, open: false, net: r.netPnl, netLabel: "net" };
+  return {
+    id: `bwb-${r.positionId}`,
+    title: `${r.symbol} ${r.arm}`,
+    sub: r.exitReason ?? "",
+    steps,
+    open: false,
+    net: r.netPnl,
+    netLabel: "net",
+  };
 }
 
 /** bwb's live day: what it holds, then what it closed or settled today. */
@@ -144,26 +182,44 @@ export function ladderChains(p: LadderLivePayload, session: string): DayChain[] 
   const open = p.openLots.map((l): DayChain => {
     const steps: DayStep[] = [ladderBuy(l.symbol, l.quantity, l.buyPrice, l.entryValue, l.buyTime)];
     if (l.sell !== null) {
-      steps.push({ at: null, role: l.sell.final ? "close" : "working", price: `${l.sell.limit.toFixed(2)}/sh`, cash: null, what: `sell ${String(l.quantity)} ${l.symbol} · ${l.sell.state}${l.sell.tif ? ` · ${l.sell.tif}` : ""}` });
+      steps.push({
+        at: null,
+        role: l.sell.final ? "close" : "working",
+        price: `${l.sell.limit.toFixed(2)}/sh`,
+        cash: null,
+        what: `sell ${String(l.quantity)} ${l.symbol} · ${l.sell.state}${l.sell.tif ? ` · ${l.sell.tif}` : ""}`,
+      });
     }
-    return { id: `ladder-${l.positionId}`, title: `${l.symbol} lot`, sub: `${l.arm} arm · bought ${l.buySession}`, steps, open: true, net: null, netLabel: "held, unmarked" };
+    return {
+      id: `ladder-${l.positionId}`,
+      title: `${l.symbol} lot`,
+      sub: `${l.arm} arm · bought ${l.buySession}`,
+      steps,
+      open: true,
+      net: null,
+      netLabel: "held, unmarked",
+    };
   });
   const sold = p.closedLots
     .filter((r) => r.sellSession === session)
-    .map(
-      (r): DayChain => ({
-        id: `ladder-${r.positionId}`,
-        title: `${r.symbol} lot`,
-        sub: `${r.arm} arm · ${r.exitReason ?? "sold"}`,
-        steps: [
-          ladderBuy(r.symbol, r.quantity ?? 0, r.buyPrice, r.entryCash, r.buyTime),
-          { at: hhmm(r.sellTime), role: "closed", price: r.sellPrice === null ? null : `${r.sellPrice.toFixed(2)}/sh`, cash: r.exitCash, what: `sell ${String(r.quantity ?? 0)} ${r.symbol}` },
-        ],
-        open: false,
-        net: r.netPnl,
-        netLabel: r.netPnl === null ? "net n/r (fees not recorded)" : "net",
-      }),
-    );
+    .map((r): DayChain => ({
+      id: `ladder-${r.positionId}`,
+      title: `${r.symbol} lot`,
+      sub: `${r.arm} arm · ${r.exitReason ?? "sold"}`,
+      steps: [
+        ladderBuy(r.symbol, r.quantity ?? 0, r.buyPrice, r.entryCash, r.buyTime),
+        {
+          at: hhmm(r.sellTime),
+          role: "closed",
+          price: r.sellPrice === null ? null : `${r.sellPrice.toFixed(2)}/sh`,
+          cash: r.exitCash,
+          what: `sell ${String(r.quantity ?? 0)} ${r.symbol}`,
+        },
+      ],
+      open: false,
+      net: r.netPnl,
+      netLabel: r.netPnl === null ? "net n/r (fees not recorded)" : "net",
+    }));
   return [...open, ...sold];
 }
 
@@ -171,11 +227,25 @@ function LadderOrders({ session }: { session: string }) {
   const { data, isLoading, isError } = useLadderLive();
   if (isError) return <p className="pnl-neg">The ladder&apos;s live ledger could not be read.</p>;
   if (isLoading || data === undefined) return <p className="muted">Reading the ladder&apos;s live ledger…</p>;
-  if (data.ledger !== "ok") return <p className="muted">{data.ledger === "absent" ? "No live ledger on this machine." : `Read failed: ${data.ledgerError ?? "unknown"}`}</p>;
+  if (data.ledger !== "ok")
+    return (
+      <p className="muted">
+        {data.ledger === "absent" ? "No live ledger on this machine." : `Read failed: ${data.ledgerError ?? "unknown"}`}
+      </p>
+    );
   return <DayChains chains={ladderChains(data, session)} empty="Nothing held and nothing sold today." />;
 }
 
-const DOT_ROLE: Record<string, string> = { open: "open", working: "add", add: "add", close: "close", stopped: "close", closed: "close", settled: "roll", expired: "roll" };
+const DOT_ROLE: Record<string, string> = {
+  open: "open",
+  working: "add",
+  add: "add",
+  close: "close",
+  stopped: "close",
+  closed: "close",
+  settled: "roll",
+  expired: "roll",
+};
 
 export function DayChains({ chains, empty }: { chains: DayChain[]; empty: string }) {
   if (chains.length === 0) return <p className="muted">{empty}</p>;
@@ -223,7 +293,12 @@ function MeicOrders({ login = null }: { login?: string | null }) {
   const { data, isLoading, isError } = useLiveMeic(login);
   if (isError) return <p className="pnl-neg">MEIC's live ledger could not be read.</p>;
   if (isLoading || data === undefined) return <p className="muted">Reading MEIC's live ledger…</p>;
-  if (data.ledger !== "ok") return <p className="muted">{data.ledger === "absent" ? "No live ledger on this machine." : `Read failed: ${data.ledgerError ?? "unknown"}`}</p>;
+  if (data.ledger !== "ok")
+    return (
+      <p className="muted">
+        {data.ledger === "absent" ? "No live ledger on this machine." : `Read failed: ${data.ledgerError ?? "unknown"}`}
+      </p>
+    );
   return <DayChains chains={meicChains(data)} empty="Nothing open and nothing resolved today." />;
 }
 

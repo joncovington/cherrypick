@@ -367,7 +367,11 @@ describe.skipIf(!available)("the console's flies payoff mirror agrees with fly.p
         expect(mine.band, `${key} band`).not.toBeNull();
         const ps = g.map(toPosition);
         const peak = (z: [number, number]) =>
-          Math.max(...scanPrices(ps, displayStep(g)).filter((x) => x >= z[0] && x <= z[1]).map((x) => bookPnl(ps, x)));
+          Math.max(
+            ...scanPrices(ps, displayStep(g))
+              .filter((x) => x >= z[0] && x <= z[1])
+              .map((x) => bookPnl(ps, x)),
+          );
         expect(peak(mine.band!), `${key} band tie`).toBeCloseTo(peak(other.band!), 2);
       }
     }
@@ -386,7 +390,10 @@ describe.skipIf(!available)("the console's flies payoff mirror agrees with fly.p
   it("book P&L is the plain sum of its positions", () => {
     const s = rows[0]!.center;
     const ps = rows.map(toPosition);
-    expect(bookPnl(ps, s)).toBeCloseTo(ps.reduce((a, p) => a + positionPnl(p, s), 0), 6);
+    expect(bookPnl(ps, s)).toBeCloseTo(
+      ps.reduce((a, p) => a + positionPnl(p, s), 0),
+      6,
+    );
   });
 });
 

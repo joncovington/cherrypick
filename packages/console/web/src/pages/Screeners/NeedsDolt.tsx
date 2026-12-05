@@ -29,7 +29,8 @@ export function NeedsDolt({ slide, label, children }: { slide: string; label: st
               setup. It downloads three free public datasets from DoltHub, several GB, which can take an hour.
             </li>
             <li>
-              Or, with Dolt already installed and the clones in place, record it: <code>python packages/orchestrator/run.py capabilities --detect --write</code>.
+              Or, with Dolt already installed and the clones in place, record it:{" "}
+              <code>python packages/orchestrator/run.py capabilities --detect --write</code>.
             </li>
             <li>The tab fills after the next evening&apos;s technicals run.</li>
           </ol>
@@ -43,7 +44,11 @@ export function NeedsDolt({ slide, label, children }: { slide: string; label: st
         </>
       ) : (
         <p className="muted">
-          Turn it back on from <Link className="link" to="/config">Config</Link>, or set <code>technicals.enabled</code> in the suite config.
+          Turn it back on from{" "}
+          <Link className="link" to="/config">
+            Config
+          </Link>
+          , or set <code>technicals.enabled</code> in the suite config.
         </p>
       )}
     </section>

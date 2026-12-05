@@ -79,9 +79,7 @@ function ledger(spelling: string): ConsoleConfig {
     `INSERT INTO management_events (order_id, occurred_at, session_date, action, reason, executed, ${spelling})
      VALUES ('ord-2', ?, '2026-09-24', 'close', 'held_by_gate', 0, ?)`,
   ).run(opened + 3600, ARM);
-  db.prepare(
-    `INSERT INTO entry_reviews (scan_date, symbol, selected, ${spelling}) VALUES ('2026-09-23', 'AAPL', 1, ?)`,
-  ).run(ARM);
+  db.prepare(`INSERT INTO entry_reviews (scan_date, symbol, selected, ${spelling}) VALUES ('2026-09-23', 'AAPL', 1, ?)`).run(ARM);
   db.close();
   return config(tmp);
 }

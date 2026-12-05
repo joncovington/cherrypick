@@ -61,7 +61,12 @@ describe("the decisions tab", () => {
 
   it("orders on timing, size and the arm's name", () => {
     expect(JOURNAL_SORTS.map((s) => s.id)).toEqual(["time", "length", "arm"]);
-    const by = (id: string) => sortRows(rows, JOURNAL_SORTS.find((s) => s.id === id), false).map((r) => r.reason);
+    const by = (id: string) =>
+      sortRows(
+        rows,
+        JOURNAL_SORTS.find((s) => s.id === id),
+        false,
+      ).map((r) => r.reason);
     expect(by("time")).toEqual(["entered", "duplicate_structure", "ladder"]);
     expect(by("length")).toEqual(["ladder", "duplicate_structure", "entered"]);
     expect(by("arm")[0]).toBe("duplicate_structure");
@@ -78,7 +83,15 @@ const perf = {
   tiles: { trades: 20, netPnl: 120, winRatePct: 55, profitFactor: 1.2, feeDragPct: 40, completionRatePct: 70 },
   series: [],
   equity: [],
-  risk: { sharpe: null, sortino: null, calmar: null, recoveryFactor: null, sampleSize: 0, undersampledFlag: false, sharpeOverfitFlag: false },
+  risk: {
+    sharpe: null,
+    sortino: null,
+    calmar: null,
+    recoveryFactor: null,
+    sampleSize: 0,
+    undersampledFlag: false,
+    sharpeOverfitFlag: false,
+  },
   roll: null,
   completion: {
     leggedEntries: 20,
@@ -132,7 +145,19 @@ describe("the completion tab", () => {
       degraded: null,
     };
     const roll = { ...perf.completion, leggedEntries: 8 };
-    const lot = { entryMode: "debit_first", untracked: 0, overall: { n: 4, improved: 2, medianImprovementPts: 0.1, maxImprovementPts: 0.2, medianImprovementDollars: 5, totalImprovementDollars: 20 }, byGexBucket: {} };
+    const lot = {
+      entryMode: "debit_first",
+      untracked: 0,
+      overall: {
+        n: 4,
+        improved: 2,
+        medianImprovementPts: 0.1,
+        maxImprovementPts: 0.2,
+        medianImprovementDollars: 5,
+        totalImprovementDollars: 20,
+      },
+      byGexBucket: {},
+    };
     const out = completion({ liveVsPaper: lvp, roll, leftOnTable: lot });
     expect(out).toContain("live vs paper");
     expect(out).toContain("roll <span");
@@ -147,7 +172,13 @@ describe("the completion tab", () => {
 });
 
 describe("a card's lightbox value", () => {
-  const box = (id: string, tabs: string[]): FliesBox => ({ id, kicker: "k", title: id, tabs: tabs.map((t) => ({ id: t, label: t })), body: () => null });
+  const box = (id: string, tabs: string[]): FliesBox => ({
+    id,
+    kicker: "k",
+    title: id,
+    tabs: tabs.map((t) => ({ id: t, label: t })),
+    body: () => null,
+  });
   const boxes = [box("a", ["x", "y"]), box("a-long", ["z"]), box("b", ["x"])];
 
   it("names a box, and a tab of it", () => {

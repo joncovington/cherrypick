@@ -29,7 +29,17 @@ const CUTS = {
     {
       arm: "mine",
       today: {
-        trend: { bucket: "downtrend", readable: true, why: null, sessions: 10, trades: 10, netPnl: -50, avgPnl: -5, thin: false, fragile: false },
+        trend: {
+          bucket: "downtrend",
+          readable: true,
+          why: null,
+          sessions: 10,
+          trades: 10,
+          netPnl: -50,
+          avgPnl: -5,
+          thin: false,
+          fragile: false,
+        },
         vol: { bucket: "high", readable: false, why: "degenerate" },
       },
     },
@@ -45,7 +55,10 @@ const DATA: AutomationConditions = {
   name: "mine",
   error: null,
   cuts: CUTS,
-  labels: { SPX: { trend: "downtrend", vol: "high", through: "2026-11-20" }, QQQ: { status: "unmeasured", reason: "needs 60 bars, has 39" } },
+  labels: {
+    SPX: { trend: "downtrend", vol: "high", through: "2026-11-20" },
+    QQQ: { status: "unmeasured", reason: "needs 60 bars, has 39" },
+  },
 };
 
 describe("today's conditions on an automation's page", () => {
@@ -65,7 +78,13 @@ describe("today's conditions on an automation's page", () => {
     expect(out).toContain("downtrend");
     expect(out).toContain("-$50.00");
     expect(out).toContain("every session falls in one bucket");
-    const none = { ...DATA, cuts: { ...CUTS, arms: [{ arm: "mine", today: { trend: { bucket: "range", readable: false, why: "no_trades" } } }] } as unknown as RegimeCuts };
+    const none = {
+      ...DATA,
+      cuts: {
+        ...CUTS,
+        arms: [{ arm: "mine", today: { trend: { bucket: "range", readable: false, why: "no_trades" } } }],
+      } as unknown as RegimeCuts,
+    };
     expect(html(<ConditionsBody name="mine" data={none} />)).toContain("no trade in this bucket yet");
     expect(out).not.toContain("last reading");
   });

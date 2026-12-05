@@ -26,7 +26,9 @@ const OVERVIEW = {
   ok: true,
   license: { active: true, terminated_on: null, purge_by: null, days_left: null, overdue: false },
   windows: { design: ["2023-01-03", "2025-06-30"], holdout: ["2025-07-01", "2026-06-30"] },
-  stores: [{ symbol: "SPX", cadence: 60, file: "SPX-60s.db", complete: 3, span: ["2026-10-13", "2026-10-15"], refused: 0, refused_reasons: {} }],
+  stores: [
+    { symbol: "SPX", cadence: 60, file: "SPX-60s.db", complete: 3, span: ["2026-10-13", "2026-10-15"], refused: 0, refused_reasons: {} },
+  ],
   runs: [],
   trials: { flies: 1 },
 };
@@ -61,7 +63,12 @@ const QUEUE = {
       step: "fetch-chains",
       kind: "fetch-chains",
       output: null,
-      result: { log: "C:/logs/2.log", report: { complete: 40, refused: 1, stopped: true }, input: "C:/x/item17/requests.json", store: "backtest eod_chains.db" },
+      result: {
+        log: "C:/logs/2.log",
+        report: { complete: 40, refused: 1, stopped: true },
+        input: "C:/x/item17/requests.json",
+        store: "backtest eod_chains.db",
+      },
       args: { requests: "C:/x/item17/requests.json", workers: 3 },
       needs: "thetadata",
       not_before: null,
@@ -139,7 +146,12 @@ const STUDIES = {
             since: [{ on: "2026-11-01", what: "a fix", before_read: true }, { what: "no date" }],
             changed_files: ["packages/backtest/scripts/iwm_condor_item59.py", 7],
             package_since: [
-              { log: "packages/automations/src/cherrypick/automations/corrections.py", on: "2026-11-27", what: "half days", before_read: false },
+              {
+                log: "packages/automations/src/cherrypick/automations/corrections.py",
+                on: "2026-11-27",
+                what: "half days",
+                before_read: false,
+              },
               { on: "2026-11-28", what: "no log" },
             ],
           },
@@ -249,7 +261,11 @@ describe("the gate is open", () => {
   it("serves the full set's progress through the bridge", async () => {
     setBridgeCaller(() => features({ backtest_results: true }));
     const part = { done: 1, total: 4, refused: 0, share: 0.25 };
-    stubBacktest(() => ({ ok: true, json: { ok: true, planned: true, overall: part, by_part: {}, by_symbol: {}, from: "2020-01-02", through: "2026-11-16" }, error: null }));
+    stubBacktest(() => ({
+      ok: true,
+      json: { ok: true, planned: true, overall: part, by_part: {}, by_symbol: {}, from: "2020-01-02", through: "2026-11-16" },
+      error: null,
+    }));
     const r = await app.inject({ method: "GET", url: "/api/backtest/fullset" });
     expect(r.statusCode).toBe(200);
     expect(r.json().data.overall).toEqual(part);
@@ -364,7 +380,14 @@ describe("the gate is open", () => {
       ok: true,
       json: {
         ok: true,
-        runs: { [RUN_ID]: { module: "meic", window: "design", provisional: true, arms: { d10: { mean: -1.25, sessions: 3, trades: 3, path: [-2, "x", -3.75] } } } },
+        runs: {
+          [RUN_ID]: {
+            module: "meic",
+            window: "design",
+            provisional: true,
+            arms: { d10: { mean: -1.25, sessions: 3, trades: 3, path: [-2, "x", -3.75] } },
+          },
+        },
         missing: [other],
       },
       error: null,
@@ -423,7 +446,15 @@ describe("the gate is open", () => {
 
   it("serves one trade's path with every argument handed to the module, and its refusal as an error", async () => {
     setBridgeCaller(() => features({ backtest_results: true }));
-    const path = { run_id: RUN_ID, arm: "d16", session: "2024-01-02", position_id: "PAPER-d16-SPX-1", store: "SPX-60s.db", points: [], gaps: 0 };
+    const path = {
+      run_id: RUN_ID,
+      arm: "d16",
+      session: "2024-01-02",
+      position_id: "PAPER-d16-SPX-1",
+      store: "SPX-60s.db",
+      points: [],
+      gaps: 0,
+    };
     stubBacktest((req) =>
       req.kind === "path" && req.position === "PAPER-d16-SPX-1"
         ? { ok: true, json: { ok: true, ...path }, error: null }

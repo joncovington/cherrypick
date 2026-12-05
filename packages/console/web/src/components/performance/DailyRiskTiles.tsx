@@ -38,7 +38,13 @@ export function DailyRiskTiles({ risk, maxDrawdown }: { risk: DailyRisk | undefi
     <>
       <TileGrid count={6}>
         <Tile label="sharpe (daily, ann.)" value={ratio(risk?.sharpe ?? null)} tone={tone(risk?.sharpe ?? null)} n={n} nUnit="sessions" />
-        <Tile label="sortino (daily, ann.)" value={ratio(risk?.sortino ?? null)} tone={tone(risk?.sortino ?? null)} n={n} nUnit="sessions" />
+        <Tile
+          label="sortino (daily, ann.)"
+          value={ratio(risk?.sortino ?? null)}
+          tone={tone(risk?.sortino ?? null)}
+          n={n}
+          nUnit="sessions"
+        />
         <Tile label="calmar" value={ratio(risk?.calmar ?? null)} tone={tone(risk?.calmar ?? null)} />
         <Tile
           label="recovery factor"
@@ -81,7 +87,10 @@ export function dailyRiskNote(risk: DailyRisk | undefined) {
         </HelpWarn>
       )}
       <HelpSection title="The ratios">
-        <p>Annualised on 252 sessions from {n} of them, against a $100k drawing base the books do not trade. Recovery factor is net P&amp;L over the largest daily drawdown.</p>
+        <p>
+          Annualised on 252 sessions from {n} of them, against a $100k drawing base the books do not trade. Recovery factor is net P&amp;L
+          over the largest daily drawdown.
+        </p>
       </HelpSection>
     </>
   );

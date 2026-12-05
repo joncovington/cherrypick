@@ -212,8 +212,8 @@ const EDGE_HELP: CardHelpContent = {
     <>
       <HelpSection title="What it shows">
         <p>
-          Each strategy&apos;s net as a share of the capital it put at risk, a dot, and its 90% interval, the line. A dot right of zero
-          with its whole line right of zero is an edge this sample can show; a line across zero is not yet a read either way.
+          Each strategy&apos;s net as a share of the capital it put at risk, a dot, and its 90% interval, the line. A dot right of zero with
+          its whole line right of zero is an edge this sample can show; a line across zero is not yet a read either way.
         </p>
       </HelpSection>
       <HelpSection title="Why the interval counts reports">

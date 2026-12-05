@@ -87,9 +87,7 @@ describe("Bullet", () => {
   });
 
   it("places the value, the band and the comparison on one scale", () => {
-    const html = renderToString(
-      <Bullet min={0} max={100} value={68} band={[40, 60]} marker={71} />,
-    );
+    const html = renderToString(<Bullet min={0} max={100} value={68} band={[40, 60]} marker={71} />);
     expect(html).toContain("width:68%");
     expect(html).toContain("left:40%");
     expect(html).toContain("left:71%");
@@ -114,17 +112,13 @@ describe("DivergingBars", () => {
   });
 
   it("renders a null row as an em dash with no bar at all", () => {
-    const html = renderToString(
-      <DivergingBars rows={[{ label: "advised", value: null }]} format={(v) => String(v)} />,
-    );
+    const html = renderToString(<DivergingBars rows={[{ label: "advised", value: null }]} format={(v) => String(v)} />);
     expect(html).toContain("—");
     expect(html).not.toContain("signed-bar-fill");
   });
 
   it("leaves a measure whose sign is not a verdict untinted", () => {
-    const html = renderToString(
-      <DivergingBars rows={[{ label: "control", value: 17.7 }]} format={(v) => `${String(v)}%`} tone="none" />,
-    );
+    const html = renderToString(<DivergingBars rows={[{ label: "control", value: 17.7 }]} format={(v) => `${String(v)}%`} tone="none" />);
     expect(html).toContain("diverge-neutral");
     expect(html).not.toContain("pnl-pos");
   });

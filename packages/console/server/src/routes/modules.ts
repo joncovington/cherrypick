@@ -48,12 +48,7 @@ import {
   resolvePmccSession,
   readPmccCosts,
 } from "../readers/pmcc.js";
-import {
-  POSITION_ID,
-  readPmccTracker,
-  readPmccTrackerIndex,
-  readPmccWeekly,
-} from "../services/pmccTrackerBridge.js";
+import { POSITION_ID, readPmccTracker, readPmccTrackerIndex, readPmccWeekly } from "../services/pmccTrackerBridge.js";
 import { readCurve, readCurveHistory, readCurveMeta, resolveCurveSession } from "../readers/curve.js";
 import { readContangoMetrics, readCurveEquity, readPmccEquity } from "../services/navBridge.js";
 import { readContango, readContangoHistory } from "../readers/contango.js";
@@ -152,9 +147,7 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   });
 
   app.get("/api/meic", async (req) => readMeic(config, parseMode(req.query), parseMeicTradeQuery(req.query)));
-  app.get("/api/meic/analytics", async (req) =>
-    readMeicAnalytics(config, parseMode(req.query), parseMeicScope(req.query)),
-  );
+  app.get("/api/meic/analytics", async (req) => readMeicAnalytics(config, parseMode(req.query), parseMeicScope(req.query)));
   // `date` is not part of MeicScopeFilter (symbol/profile/era), so it is read on its own here --
   // null means "the latest session IN THE SCOPED ERA", which the reader resolves as every meic card
   // does. Only era is passed on: the divergence buckets pool every arm and symbol on purpose.
@@ -164,9 +157,7 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     const date = typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : null;
     return readMeicDivergence(config, parseMode(req.query), date, parseMeicScope(req.query).era);
   });
-  app.get("/api/meic/deep", async (req) =>
-    readMeicDeepAnalytics(config, parseMode(req.query), parseMeicScope(req.query)),
-  );
+  app.get("/api/meic/deep", async (req) => readMeicDeepAnalytics(config, parseMode(req.query), parseMeicScope(req.query)));
   // The summary slide's one read (readers/meic.ts, "The summary slide's one read"): every figure
   // the slide renders from one payload, so the cards cannot disagree. `range` is the toolbar's
   // day/week/month/year/all; `date` is the page's resolved session, which "day" scopes to.
@@ -177,7 +168,14 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     const rawPage = q["page"];
     // A page that is not a positive integer is the first page; the reader clamps the top.
     const entryPage = typeof rawPage === "string" && /^[1-9][0-9]*$/.test(rawPage) ? Number(rawPage) : undefined;
-    return readMeicSummary(config, parseMode(req.query), parseMeicScope(req.query), typeof q["range"] === "string" ? q["range"] : undefined, day, entryPage);
+    return readMeicSummary(
+      config,
+      parseMode(req.query),
+      parseMeicScope(req.query),
+      typeof q["range"] === "string" ? q["range"] : undefined,
+      day,
+      entryPage,
+    );
   });
   // Every other module's simplified-view summary: one mechanism, each module's own reader and
   // KPIs (readers/summary/). An unknown module is a 404, never an empty summary. The page header's
@@ -210,7 +208,13 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   app.get("/api/meic/forest", async (req) => {
     const f = parseFliesFilter(req.query);
     const fsym = (req.query as Record<string, unknown>)["fsym"];
-    return readMeicForest(config, parseMode(req.query), f.date, parseMeicScope(req.query), typeof fsym === "string" && fsym !== "" ? fsym : null);
+    return readMeicForest(
+      config,
+      parseMode(req.query),
+      f.date,
+      parseMeicScope(req.query),
+      typeof fsym === "string" && fsym !== "" ? fsym : null,
+    );
   });
   // Both take meic's resolved session when no date is asked for, not their own one-table
   // MAX(trade_date): on a no-trade day the attempts table and the trade log name different days
@@ -270,9 +274,7 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     return readEntryAttempts(config, "curve", "paper", f.date ?? resolveCurveSession(config));
   });
   app.get("/api/bwb/decisions", async (req) => readDecisions(config, "bwb", null, parseMode(req.query)));
-  app.get("/api/meic/loop", async (req) =>
-    readMeicLoopStatus(config, parseMode(req.query), parseMeicScope(req.query)),
-  );
+  app.get("/api/meic/loop", async (req) => readMeicLoopStatus(config, parseMode(req.query), parseMeicScope(req.query)));
   app.get("/api/meic/performance", async (req) => {
     const q = req.query as Record<string, unknown>;
     const gran = ["daily", "weekly", "monthly"].includes(String(q["granularity"])) ? String(q["granularity"]) : "daily";
@@ -301,16 +303,8 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     // "ALL", any declared era key, or null for the module's own evidence window. An unknown value
     // falls back to the default rather than pooling — widening is only ever a stated choice.
     const rawEra = query["era"];
-    const era =
-      rawEra === "ALL"
-        ? "ALL"
-        : typeof rawEra === "string" && ERAS.some((e) => e.key === rawEra)
-          ? rawEra
-          : null;
-    const symbol =
-      typeof query["symbol"] === "string" && query["symbol"] !== "" && query["symbol"].length <= 12
-        ? query["symbol"]
-        : null;
+    const era = rawEra === "ALL" ? "ALL" : typeof rawEra === "string" && ERAS.some((e) => e.key === rawEra) ? rawEra : null;
+    const symbol = typeof query["symbol"] === "string" && query["symbol"] !== "" && query["symbol"].length <= 12 ? query["symbol"] : null;
     return { arm, date, symbol, era };
   };
   app.get("/api/flies", async (req) =>
@@ -325,10 +319,7 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     const outcome = typeof q["outcome"] === "string" ? q["outcome"] : "all";
     return readFliesTradeLog(config, parseMode(req.query), {
       ...parsePage(req.query),
-      outcome:
-        outcome === "wins" || outcome === "losses" || outcome === "pinned" || outcome === "risk-free"
-          ? outcome
-          : "all",
+      outcome: outcome === "wins" || outcome === "losses" || outcome === "pinned" || outcome === "risk-free" ? outcome : "all",
       search: typeof q["search"] === "string" ? q["search"].slice(0, 60) : "",
       // The page-level arm selector, threaded through like `era` — the log used to ignore it.
       arm: parseFliesFilter(req.query).arm,
@@ -361,17 +352,13 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   app.get("/api/flies/costs", async (req) => readFliesCosts(config, parseMode(req.query), costsEra(req.query)));
   app.get("/api/meic/profiles", async (req) => readMeicProfileGuide(config, parseMode(req.query)));
 
-  app.get("/api/flies/analytics", async (req) =>
-    readFliesAnalytics(config, parseMode(req.query), parseFliesFilter(req.query)),
-  );
+  app.get("/api/flies/analytics", async (req) => readFliesAnalytics(config, parseMode(req.query), parseFliesFilter(req.query)));
   app.get("/api/flies/loop", async (req) => readFliesLoopStatus(config, parseMode(req.query)));
   app.get("/api/flies/meta", async (req) => readFliesMeta(config, parseMode(req.query), parseFliesFilter(req.query).era));
   app.get("/api/flies/history", async (req) =>
     readFliesHistory(config, parseMode(req.query), parseFliesFilter(req.query), parseDateRange(req.query)),
   );
-  app.get("/api/flies/voided", async (req) =>
-    readVoidedRows(config, parseMode(req.query), parseFliesFilter(req.query)),
-  );
+  app.get("/api/flies/voided", async (req) => readVoidedRows(config, parseMode(req.query), parseFliesFilter(req.query)));
   app.get("/api/flies/journal", async (req) => {
     const f = parseFliesFilter(req.query);
     return readFliesJournal(config, parseMode(req.query), f.date, f.arm);
@@ -488,9 +475,7 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     return readContangoHistory(config, { arm, range: parseDateRange(q) });
   });
   // contango's arms, buy-and-hold and expected path (`contango metrics`, core.metrics.nav).
-  app.get("/api/contango/metrics", async () =>
-    readContangoMetrics(path.join(config.paths.contangoDir, "paper_trades.db")),
-  );
+  app.get("/api/contango/metrics", async () => readContangoMetrics(path.join(config.paths.contangoDir, "paper_trades.db")));
   // weeklyput (item 57's unhedged put, paper). The ledger read, the settled puts, and the module's own
   // calendar and per-cycle derivation (`status`, `cycles`, `summary`): the page never re-derives them.
   app.get("/api/weeklyput", async () => readWeeklyput(config));
@@ -642,9 +627,7 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     ),
   );
   app.get("/api/earnings/upcoming", async () => readSymbolWatch(config));
-  app.get("/api/earnings/analytics", async (req) =>
-    readEarningsAnalytics(config, parseMode(req.query), parseEarningsEra(req.query)),
-  );
+  app.get("/api/earnings/analytics", async (req) => readEarningsAnalytics(config, parseMode(req.query), parseEarningsEra(req.query)));
   // The strategy verdict, from the module's own derivation (verdictBridge.ts). Era-default like
   // every other earnings surface; `flagged=1` keeps the rows the verdict's rule list excludes.
   app.get("/api/earnings/verdict", async (req) => {

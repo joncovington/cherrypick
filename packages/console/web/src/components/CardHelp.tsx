@@ -39,7 +39,17 @@ export function HelpSection({ title, children }: { title: string; children: Reac
   );
 }
 
-function HelpBox({ cardTitle, help, onClose, labelId }: { cardTitle: string; help: CardHelpContent; onClose: () => void; labelId: string }) {
+function HelpBox({
+  cardTitle,
+  help,
+  onClose,
+  labelId,
+}: {
+  cardTitle: string;
+  help: CardHelpContent;
+  onClose: () => void;
+  labelId: string;
+}) {
   return (
     <ModalShell wrap="help-wrap" scrim="help-scrim" className="help-box" labelledBy={labelId} onClose={onClose}>
       <div className="help-head">

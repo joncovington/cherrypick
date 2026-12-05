@@ -72,7 +72,10 @@ export function StatusBar() {
               {DXLINK_LABEL[dxlink] ?? dxlink}
             </span>
             {status.credentialScope === "read" && (
-              <span className="chip chip-warn" title="the suite credential's refresh token is read-only — broker dry-run validation is disabled; re-run credentials set with a trade-scoped token to enable it">
+              <span
+                className="chip chip-warn"
+                title="the suite credential's refresh token is read-only — broker dry-run validation is disabled; re-run credentials set with a trade-scoped token to enable it"
+              >
                 read-only credential
               </span>
             )}

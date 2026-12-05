@@ -63,7 +63,12 @@ export function argvFor(module: PerformanceModuleId, dbPath: string, start: stri
   return argv;
 }
 
-async function spawnCaller(module: PerformanceModuleId, dbPath: string, start: string | null, era: string | null): Promise<ExcursionsResult> {
+async function spawnCaller(
+  module: PerformanceModuleId,
+  dbPath: string,
+  start: string | null,
+  era: string | null,
+): Promise<ExcursionsResult> {
   const res = await spawnModuleCliAsync(argvFor(module, dbPath, start, era), UNAVAILABLE);
   if (!res.ok || res.json === null) return { ok: false, data: null, error: res.error };
   if (res.json["ok"] !== true) {

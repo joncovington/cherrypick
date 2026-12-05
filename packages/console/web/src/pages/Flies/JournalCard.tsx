@@ -87,8 +87,8 @@ export function journalHelp(rows: JournalRow[]): CardHelpContent {
       <>
         <HelpSection title="Bars">
           <p>
-            One lane for each arm and mode over the day&apos;s clock. A refusal that held all morning is one bar, as long as it held.
-            Green is an entry taken; red is refused, with the gate&apos;s reason.
+            One lane for each arm and mode over the day&apos;s clock. A refusal that held all morning is one bar, as long as it held. Green
+            is an entry taken; red is refused, with the gate&apos;s reason.
           </p>
         </HelpSection>
         <HelpSection title="Gates">
@@ -256,7 +256,9 @@ export function JournalBody({ rows, date, loading }: { rows: JournalRow[]; date:
           title={title}
           collapseKey="flies-journal"
           help={journalHelp(rows)}
-          controls={rows.length > 0 ? <FilterSortButton changed={changed} open={panel} onOpen={() => setPanel(!panel)} anchor={anchor} /> : null}
+          controls={
+            rows.length > 0 ? <FilterSortButton changed={changed} open={panel} onOpen={() => setPanel(!panel)} anchor={anchor} /> : null
+          }
         >
           {loading ? (
             <span className="skeleton skeleton-text" style={{ width: "50%" }} />
@@ -282,11 +284,22 @@ export function JournalBody({ rows, date, loading }: { rows: JournalRow[]; date:
               <FilterSortPanel open={panel} onClose={() => setPanel(false)} onReset={reset} anchor={anchor}>
                 <FilterGroup title="arm">
                   <div className="ldg-windows" role="group" aria-label="Arm">
-                    <button type="button" className={arm === null ? "ldg-win is-on" : "ldg-win"} aria-pressed={arm === null} onClick={() => setArm(null)}>
+                    <button
+                      type="button"
+                      className={arm === null ? "ldg-win is-on" : "ldg-win"}
+                      aria-pressed={arm === null}
+                      onClick={() => setArm(null)}
+                    >
                       all
                     </button>
                     {arms.map((a) => (
-                      <button key={a} type="button" className={arm === a ? "ldg-win is-on" : "ldg-win"} aria-pressed={arm === a} onClick={() => setArm(a)}>
+                      <button
+                        key={a}
+                        type="button"
+                        className={arm === a ? "ldg-win is-on" : "ldg-win"}
+                        aria-pressed={arm === a}
+                        onClick={() => setArm(a)}
+                      >
                         {a}
                       </button>
                     ))}
@@ -295,7 +308,13 @@ export function JournalBody({ rows, date, loading }: { rows: JournalRow[]; date:
                 <FilterGroup title="decision">
                   <div className="ldg-windows" role="group" aria-label="Decision">
                     {(["all", "taken", "refused"] as const).map((d) => (
-                      <button key={d} type="button" className={decision === d ? "ldg-win is-on" : "ldg-win"} aria-pressed={decision === d} onClick={() => setDecision(d)}>
+                      <button
+                        key={d}
+                        type="button"
+                        className={decision === d ? "ldg-win is-on" : "ldg-win"}
+                        aria-pressed={decision === d}
+                        onClick={() => setDecision(d)}
+                      >
                         {d}
                       </button>
                     ))}

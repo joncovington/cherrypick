@@ -147,9 +147,13 @@ describe("a session the loop worked through but took nothing", () => {
       center REAL, underlying_price REAL
     );`);
     // The loop ran on a later day than any position exists for.
-    db.prepare(
-      "INSERT INTO fly_iterations (trade_date, iteration_ts, arm, center, underlying_price) VALUES (?,?,?,?,?)",
-    ).run(BARREN, `${BARREN}T10:00:00-04:00`, "gex", 5000, 5001);
+    db.prepare("INSERT INTO fly_iterations (trade_date, iteration_ts, arm, center, underlying_price) VALUES (?,?,?,?,?)").run(
+      BARREN,
+      `${BARREN}T10:00:00-04:00`,
+      "gex",
+      5000,
+      5001,
+    );
     db.close();
     barrenConfig = { paths: { fliesDir } } as unknown as ConsoleConfig;
   });
@@ -197,7 +201,10 @@ describe("when the day resolver itself fails", () => {
 
   it("scopes to nothing rather than widening to the whole era", () => {
     const payload = readFlies(configFor(brokenStore()), "paper", {
-      arm: null, date: null, symbol: null, era: "ALL",
+      arm: null,
+      date: null,
+      symbol: null,
+      era: "ALL",
     });
 
     // The books table is readable and holds two sessions. A failed resolve must NOT hand them all
@@ -207,7 +214,10 @@ describe("when the day resolver itself fails", () => {
 
   it("still honours an EXPLICIT date, which needs no resolving", () => {
     const payload = readFlies(configFor(brokenStore()), "paper", {
-      arm: null, date: "2026-08-25", symbol: null, era: "ALL",
+      arm: null,
+      date: "2026-08-25",
+      symbol: null,
+      era: "ALL",
     });
 
     expect(payload.books.rows).toHaveLength(1);
@@ -216,7 +226,10 @@ describe("when the day resolver itself fails", () => {
   it("a store that is simply absent still resolves to null, not to the sentinel", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "flies-none-"));
     const payload = readFlies(configFor(dir), "paper", {
-      arm: null, date: null, symbol: null, era: "ALL",
+      arm: null,
+      date: null,
+      symbol: null,
+      era: "ALL",
     });
     expect(payload.books.rows).toHaveLength(0);
   });

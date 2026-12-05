@@ -68,7 +68,14 @@ describe("Suggest variants", () => {
   });
 
   it("lists a licensed batch only while licensed results may be shown", async () => {
-    const list = { ok: true, tasks: [], batches: [{ name: ID, licensed: true }, { name: "variants-mine-2611281400", licensed: false }] } as BridgeResult;
+    const list = {
+      ok: true,
+      tasks: [],
+      batches: [
+        { name: ID, licensed: true },
+        { name: "variants-mine-2611281400", licensed: false },
+      ],
+    } as BridgeResult;
     fakeBridge({ automation_variant_batches: list, features: features(false) });
     const shut = (await get("/api/automations/builder/variant-batches?name=mine")).json();
     expect(shut.batches.map((b: { name: string }) => b.name)).toEqual(["variants-mine-2611281400"]);
@@ -86,7 +93,11 @@ describe("Suggest variants", () => {
 
 describe("Declare and the held-out test of a variant", () => {
   it("are asked for by name, batch and variant once the batch is readable", async () => {
-    fakeBridge({ automation_variant_batch: BATCH(false), automation_variant_declare: { ok: true, variant: "v2" }, features: features(false) });
+    fakeBridge({
+      automation_variant_batch: BATCH(false),
+      automation_variant_declare: { ok: true, variant: "v2" },
+      features: features(false),
+    });
     const res = await post("/api/automations/builder/variant-declare", { name: "mine", id: ID, variant: "v2" });
     expect(res.statusCode).toBe(200);
     expect(seen.filter((r) => r.op !== "features")).toEqual([

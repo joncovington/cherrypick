@@ -27,7 +27,11 @@ function fakeBridge(response: BridgeResult) {
 const post = (url: string, payload: unknown, headers: Record<string, string> = {}) =>
   app.inject({ method: "POST", url, payload, headers: { host: "127.0.0.1:5070", "x-csrf-token": CSRF_TOKEN, ...headers } });
 
-const CHANGE = { groups: { default: { enabled: false } }, members: { "gld-call-spread-1dte": "gold" }, switches: { "iron-fly-1000": true } };
+const CHANGE = {
+  groups: { default: { enabled: false } },
+  members: { "gld-call-spread-1dte": "gold" },
+  switches: { "iron-fly-1000": true },
+};
 
 beforeAll(async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "console-groups-edit-"));
@@ -58,7 +62,15 @@ describe("the groups check and save", () => {
     fakeBridge({ ok: true, problems: [], moves: { "gld-call-spread-1dte": "gold" }, block: {}, cautions: ["its record moves with it"] });
     const res = await post("/api/automations/groups/check", CHANGE);
     expect(seen).toEqual([{ op: "automation_groups_check", ...CHANGE }]);
-    expect(res.json()).toEqual({ ok: true, problems: [], moves: { "gld-call-spread-1dte": "gold" }, switches: {}, notes: [], cautions: ["its record moves with it"], after: null });
+    expect(res.json()).toEqual({
+      ok: true,
+      problems: [],
+      moves: { "gld-call-spread-1dte": "gold" },
+      switches: {},
+      notes: [],
+      cautions: ["its record moves with it"],
+      after: null,
+    });
   });
 
   it("saves only the groups, the moves and the switches, never a start from the page", async () => {
@@ -83,7 +95,12 @@ describe("the groups check and save", () => {
   });
 
   it("passes the module's problems back as a 422", async () => {
-    fakeBridge({ ok: false, code: "invalid", error: "too much", problems: ["groups.default.shares: 120 percent in all, more than 100"] } as unknown as BridgeResult);
+    fakeBridge({
+      ok: false,
+      code: "invalid",
+      error: "too much",
+      problems: ["groups.default.shares: 120 percent in all, more than 100"],
+    } as unknown as BridgeResult);
     const res = await post("/api/automations/groups/save", CHANGE);
     expect(res.statusCode).toBe(422);
     expect(res.json()).toMatchObject({ problems: ["groups.default.shares: 120 percent in all, more than 100"] });

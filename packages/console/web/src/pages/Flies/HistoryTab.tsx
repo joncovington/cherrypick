@@ -5,11 +5,30 @@ import { useFliesTradeLog, fliesQuery, type FliesFilter, type FliesTradeLogRow, 
 import { useColumnLayout, type ColumnDef } from "../../components/table/columns";
 import { ColumnsMenu } from "../../components/table/ColumnsMenu";
 import { DateRangeBar, useUrlDateRange } from "../../components/table/DateRange";
-import { Card, DataCard, PnlCell, SkeletonRows, SortTh, fmtMoney, fmtNum, sortRows, useSort, type SortHeader } from "../../components/DataTable";
+import {
+  Card,
+  DataCard,
+  PnlCell,
+  SkeletonRows,
+  SortTh,
+  fmtMoney,
+  fmtNum,
+  sortRows,
+  useSort,
+  type SortHeader,
+} from "../../components/DataTable";
 import { Pager, usePage } from "../../components/ScopeBar";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
 import { ListViewContext, ViewSwitch, useViewChoice, type ListView } from "../../components/ViewSwitch";
-import { FilterGroup, FilterSortButton, FilterSortPanel, FilterSummary, SortSection, type SortChoice, type SortOption } from "../../components/FilterSort";
+import {
+  FilterGroup,
+  FilterSortButton,
+  FilterSortPanel,
+  FilterSummary,
+  SortSection,
+  type SortChoice,
+  type SortOption,
+} from "../../components/FilterSort";
 import { CardLightbox, LightboxFrame, useOpenParam } from "../Backtest/CardLightbox";
 import { TradeCard, TradeCards, type TradeCardModel } from "../Live/TradeCard";
 import { ChoiceGroup, FliesLayout } from "./FliesFilter";
@@ -99,14 +118,20 @@ function SummaryRows<T extends Summary>({
             <td>
               {String(r[label])}
               {thin && (
-                <span className="muted" style={{ fontSize: 10, marginLeft: 4 }} title={`Fewer than ${thinBelow} sessions — same-day trades share a regime, so this is a handful of independent observations however many trades it holds.`}>
+                <span
+                  className="muted"
+                  style={{ fontSize: 10, marginLeft: 4 }}
+                  title={`Fewer than ${thinBelow} sessions — same-day trades share a regime, so this is a handful of independent observations however many trades it holds.`}
+                >
                   thin
                 </span>
               )}
             </td>
             <td>{r.trades}</td>
             <td className={thin ? "muted" : undefined}>{r.sessions}</td>
-            <td><PnlCell v={r.netPnl} /></td>
+            <td>
+              <PnlCell v={r.netPnl} />
+            </td>
             <td>{r.winRatePct !== null ? `${r.winRatePct.toFixed(0)}%` : "—"}</td>
             <td>{r.avgPnl !== null ? fmtMoney(r.avgPnl) : "—"}</td>
             <td>{r.profitFactor !== null ? r.profitFactor.toFixed(2) : "—"}</td>
@@ -183,26 +208,34 @@ export function FliesCalendar({
   }
   return (
     <div style={{ display: "flex", gap: 4, overflowX: "auto", paddingBottom: 4 }}>
-      {[...weeks.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([week, cells]) => (
-        <div key={week} style={{ display: "grid", gridTemplateRows: "repeat(5, 18px)", gap: 4 }}>
-          {[0, 1, 2, 3, 4].map((wd) => {
-            const cell = cells.find((c) => c.weekday === wd);
-            if (cell === undefined)
-              return <div key={wd} style={{ width: 18, height: 18, background: "var(--track)", borderRadius: 3 }} />;
-            const alpha = 0.2 + 0.8 * (Math.abs(cell.netPnl) / maxAbs);
-            const color = `color-mix(in srgb, var(${cell.netPnl >= 0 ? "--pos" : "--neg"}) ${Math.round(alpha * 100)}%, transparent)`;
-            return (
-              <div
-                key={wd}
-                role={onPick !== undefined ? "button" : undefined}
-                title={`${cell.date}: ${fmtMoney(cell.netPnl)} (${cell.trades} positions)${onPick !== undefined ? " — click to replay" : ""}`}
-                onClick={() => onPick?.(cell.date)}
-                style={{ width: 18, height: 18, background: color, borderRadius: 3, cursor: onPick !== undefined ? "pointer" : "default" }}
-              />
-            );
-          })}
-        </div>
-      ))}
+      {[...weeks.entries()]
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([week, cells]) => (
+          <div key={week} style={{ display: "grid", gridTemplateRows: "repeat(5, 18px)", gap: 4 }}>
+            {[0, 1, 2, 3, 4].map((wd) => {
+              const cell = cells.find((c) => c.weekday === wd);
+              if (cell === undefined)
+                return <div key={wd} style={{ width: 18, height: 18, background: "var(--track)", borderRadius: 3 }} />;
+              const alpha = 0.2 + 0.8 * (Math.abs(cell.netPnl) / maxAbs);
+              const color = `color-mix(in srgb, var(${cell.netPnl >= 0 ? "--pos" : "--neg"}) ${Math.round(alpha * 100)}%, transparent)`;
+              return (
+                <div
+                  key={wd}
+                  role={onPick !== undefined ? "button" : undefined}
+                  title={`${cell.date}: ${fmtMoney(cell.netPnl)} (${cell.trades} positions)${onPick !== undefined ? " — click to replay" : ""}`}
+                  onClick={() => onPick?.(cell.date)}
+                  style={{
+                    width: 18,
+                    height: 18,
+                    background: color,
+                    borderRadius: 3,
+                    cursor: onPick !== undefined ? "pointer" : "default",
+                  }}
+                />
+              );
+            })}
+          </div>
+        ))}
     </div>
   );
 }
@@ -278,9 +311,7 @@ const TRADE_LOG_COLUMNS: ColumnDef<FliesTradeLogRow>[] = [
     kind: "money",
     className: "muted",
     render: (r) => (
-      <span title={r.settlementFees === null ? "the fee total: its settlement share was not recorded" : undefined}>
-        {fmtMoney(r.fees)}
-      </span>
+      <span title={r.settlementFees === null ? "the fee total: its settlement share was not recorded" : undefined}>{fmtMoney(r.fees)}</span>
     ),
   },
   {
@@ -312,8 +343,22 @@ const TRADE_LOG_COLUMNS: ColumnDef<FliesTradeLogRow>[] = [
  * the server, so a sort of the fetched page alone would rank one page and call it the history.
  */
 const TRADE_LOG_SORTS: readonly string[] = [
-  "date", "time", "sym", "arm", "mode", "centre", "qty", "price", "latency",
-  "entry", "exit", "gross", "fees", "settle", "slip", "net",
+  "date",
+  "time",
+  "sym",
+  "arm",
+  "mode",
+  "centre",
+  "qty",
+  "price",
+  "latency",
+  "entry",
+  "exit",
+  "gross",
+  "fees",
+  "settle",
+  "slip",
+  "net",
 ];
 
 /* ---------------------------------------------------------------- help */
@@ -322,7 +367,10 @@ export const CALENDAR_HELP: CardHelpContent = {
   title: "Calendar",
   body: (
     <HelpSection title="Settled days">
-      <p>One square a settled day, in a column a week, Monday at the top; its depth is the day's net against the largest in view. Open a day to replay it on the session tab.</p>
+      <p>
+        One square a settled day, in a column a week, Monday at the top; its depth is the day's net against the largest in view. Open a day
+        to replay it on the session tab.
+      </p>
     </HelpSection>
   ),
 };
@@ -339,7 +387,9 @@ export const BY_ARM_HELP: CardHelpContent = {
         </p>
       </HelpWarn>
       <HelpSection title="What is counted">
-        <p>Legged entries only, over settled days. Sessions sit beside trades everywhere, because the session is the unit of independence.</p>
+        <p>
+          Legged entries only, over settled days. Sessions sit beside trades everywhere, because the session is the unit of independence.
+        </p>
       </HelpSection>
     </>
   ),
@@ -391,11 +441,7 @@ export function logModel(r: FliesTradeLogRow): TradeCardModel {
     label: `entry ${fmtCash(r.entryCash)} · exit ${fmtCash(r.exitCash)} · gross ${fmtMoney(r.gross)}`,
     open: { date: `${r.tradeDate.slice(5)} ${clockTime(r.entryTime)}`, price: fmtPrice(r.price) },
     legs: [],
-    after: [
-      `fees ${fmtMoney(r.fees)}`,
-      `settlement ${r.settlementFees === null ? "n/r" : fmtMoney(r.settlementFees)}`,
-      `slippage ${slip}`,
-    ],
+    after: [`fees ${fmtMoney(r.fees)}`, `settlement ${r.settlementFees === null ? "n/r" : fmtMoney(r.settlementFees)}`, `slippage ${slip}`],
     foot: [`entry mode: ${r.entryMode ?? "—"}`, r.latencyMin !== null ? `completed in ${r.latencyMin.toFixed(0)}m` : (r.window ?? "—")],
   };
 }
@@ -565,7 +611,13 @@ function TradeLogCard({
         )}
         {logTotal > 0 && (
           <div className="card-footer">
-            <Pager offset={logQuery.data?.offset ?? page.offset} limit={logQuery.data?.limit ?? page.limit} total={logTotal} onOffset={setOffset} onLimit={setLimit} />
+            <Pager
+              offset={logQuery.data?.offset ?? page.offset}
+              limit={logQuery.data?.limit ?? page.limit}
+              total={logTotal}
+              onOffset={setOffset}
+              onLimit={setLimit}
+            />
           </div>
         )}
       </Card>
@@ -574,16 +626,31 @@ function TradeLogCard({
           sorts={LOG_SORTS}
           choice={choice}
           fallback="date"
-          onChange={(c) => setSort(c.id === "date" && !c.reversed ? undefined : c.id, (LOG_DIR[c.id] === "desc") !== c.reversed ? "desc" : "asc")}
+          onChange={(c) =>
+            setSort(c.id === "date" && !c.reversed ? undefined : c.id, (LOG_DIR[c.id] === "desc") !== c.reversed ? "desc" : "asc")
+          }
         />
         <FilterGroup title="outcome">
           <ChoiceGroup label="outcome filter" value={outcome} options={OUTCOMES.map((o) => ({ id: o, label: o }))} onChange={setOutcome} />
         </FilterGroup>
         <FilterGroup title="columns" note="the table's; cards ignore them">
-          <ColumnsMenu defs={TRADE_LOG_COLUMNS} layout={cols.layout} onChange={cols.setLayout} onReset={cols.reset} isDefault={cols.isDefault} />
+          <ColumnsMenu
+            defs={TRADE_LOG_COLUMNS}
+            layout={cols.layout}
+            onChange={cols.setLayout}
+            onReset={cols.reset}
+            isDefault={cols.isDefault}
+          />
         </FilterGroup>
         <FilterGroup title="search" note="symbol, arm, mode">
-          <input className="text-input" placeholder="search…" aria-label="search the trade log" value={search} onChange={(e) => setSearch(e.target.value)} style={{ textTransform: "none" }} />
+          <input
+            className="text-input"
+            placeholder="search…"
+            aria-label="search the trade log"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            style={{ textTransform: "none" }}
+          />
         </FilterGroup>
       </FilterSortPanel>
     </>
@@ -599,15 +666,7 @@ const ACROSS = [
   { id: "completion", label: "completion by hour" },
 ] as const;
 
-export function HistoryTab({
-  mode,
-  filter,
-  onReplayDay,
-}: {
-  mode: TradingMode;
-  filter: FliesFilter;
-  onReplayDay: (date: string) => void;
-}) {
+export function HistoryTab({ mode, filter, onReplayDay }: { mode: TradingMode; filter: FliesFilter; onReplayDay: (date: string) => void }) {
   // `date` is dropped on purpose: this tab answers questions ACROSS sessions, so pinning the day
   // selected on the Today tab would empty it.
   // The date range is in the page address and bounds the WHOLE tab (2026-09-25): the summaries
@@ -671,14 +730,22 @@ export function HistoryTab({
   const acrossBody = (tab: (typeof ACROSS)[number]["id"]) => {
     if (tab === "mode")
       return (
-        <DataCard title="By entry mode" headers={SUMMARY_HEADERS} sort={modeSort} loading={isLoading} rowCount={data?.byEntryMode.length ?? 0}>
+        <DataCard
+          title="By entry mode"
+          headers={SUMMARY_HEADERS}
+          sort={modeSort}
+          loading={isLoading}
+          rowCount={data?.byEntryMode.length ?? 0}
+        >
           <SummaryRows rows={sortRows(data?.byEntryMode ?? [], modeSort, SUMMARY_SORTS)} label="entryMode" thinBelow={thin} />
         </DataCard>
       );
     if (tab === "hour")
       return (
         <>
-          <p className="muted" style={{ margin: "0 0 0.5rem" }}>Deliberately unranked: the order is the clock.</p>
+          <p className="muted" style={{ margin: "0 0 0.5rem" }}>
+            Deliberately unranked: the order is the clock.
+          </p>
           <DataCard title="By entry hour" headers={headers} loading={isLoading} rowCount={data?.byEntryHour.length ?? 0}>
             <SummaryRows rows={data?.byEntryHour} label="hour" thinBelow={thin} />
           </DataCard>
@@ -686,17 +753,32 @@ export function HistoryTab({
       );
     if (tab === "fee")
       return (
-        <DataCard title="Fee drag by arm" headers={FEE_DRAG_HEADERS} sort={feeSort} loading={isLoading} rowCount={data?.feeDrag.length ?? 0}>
+        <DataCard
+          title="Fee drag by arm"
+          headers={FEE_DRAG_HEADERS}
+          sort={feeSort}
+          loading={isLoading}
+          rowCount={data?.feeDrag.length ?? 0}
+        >
           {sortRows(data?.feeDrag ?? [], feeSort, FEE_DRAG_SORTS).map((r) => (
             <tr key={r.arm}>
               <td>{r.arm}</td>
               <td title="premium collected: each credit fly's entry credit, whole position">{fmtMoney(r.premium)}</td>
               <td>{fmtMoney(r.grossPnl)}</td>
-              <td className="pnl-neg" title={r.settlementFees === null ? "trading fees, with settlement left in on the trades that never recorded the split" : "trading fees: commissions and exchange fees"}>
+              <td
+                className="pnl-neg"
+                title={
+                  r.settlementFees === null
+                    ? "trading fees, with settlement left in on the trades that never recorded the split"
+                    : "trading fees: commissions and exchange fees"
+                }
+              >
                 {fmtMoney(r.fees)}
               </td>
               <td className="muted">{r.settlementFees === null ? "n/r" : fmtMoney(r.settlementFees)}</td>
-              <td><PnlCell v={r.netPnl} /></td>
+              <td>
+                <PnlCell v={r.netPnl} />
+              </td>
               <td className="muted">{r.feeDragPct !== null ? `${r.feeDragPct.toFixed(1)}%` : "—"}</td>
             </tr>
           ))}
@@ -719,7 +801,9 @@ export function HistoryTab({
                 <SkeletonRows n={3} cols={hourColumns.length + 1} />
               ) : armRows.length === 0 ? (
                 <tr>
-                  <td colSpan={hourColumns.length + 1} className="muted">no rows</td>
+                  <td colSpan={hourColumns.length + 1} className="muted">
+                    no rows
+                  </td>
                 </tr>
               ) : (
                 armRows.map(([arm, byHour]) => (
@@ -727,8 +811,20 @@ export function HistoryTab({
                     <td>{arm}</td>
                     {hourColumns.map((h) => {
                       const c = byHour.get(h);
-                      if (c === undefined || c.trades === 0) return <td key={h} className="muted">—</td>;
-                      const cls = c.completionPct === null ? undefined : c.completionPct >= 70 ? "pnl-pos" : c.completionPct < 55 ? "pnl-neg" : undefined;
+                      if (c === undefined || c.trades === 0)
+                        return (
+                          <td key={h} className="muted">
+                            —
+                          </td>
+                        );
+                      const cls =
+                        c.completionPct === null
+                          ? undefined
+                          : c.completionPct >= 70
+                            ? "pnl-pos"
+                            : c.completionPct < 55
+                              ? "pnl-neg"
+                              : undefined;
                       return (
                         <td key={h} className={cls} title={`${c.trades} trades, ${c.completed} completed`}>
                           {c.completionPct !== null ? `${c.completionPct.toFixed(0)}%` : "—"}
@@ -760,7 +856,11 @@ export function HistoryTab({
       </div>
       <Section concept="hist" tag="calendar" question="How did each day go?">
         <Card title="daily P&L calendar" className="fl-w6" help={CALENDAR_HELP}>
-          {isLoading ? <span className="skeleton skeleton-text" style={{ width: "40%" }} /> : <FliesCalendar days={data?.dailyPnl ?? []} onPick={onReplayDay} />}
+          {isLoading ? (
+            <span className="skeleton skeleton-text" style={{ width: "40%" }} />
+          ) : (
+            <FliesCalendar days={data?.dailyPnl ?? []} onPick={onReplayDay} />
+          )}
         </Card>
         <Card title="by arm" className="fl-w6" help={BY_ARM_HELP} flag={thin !== null ? "thin rows dimmed" : undefined}>
           <div className="table-scroll">
@@ -777,7 +877,11 @@ export function HistoryTab({
                 </tr>
               </thead>
               <tbody>
-                {isLoading ? <SkeletonRows n={4} cols={7} /> : <SummaryRows rows={sortRows(data?.byArm ?? [], armSort, SUMMARY_SORTS)} label="arm" thinBelow={thin} />}
+                {isLoading ? (
+                  <SkeletonRows n={4} cols={7} />
+                ) : (
+                  <SummaryRows rows={sortRows(data?.byArm ?? [], armSort, SUMMARY_SORTS)} label="arm" thinBelow={thin} />
+                )}
               </tbody>
             </table>
           </div>

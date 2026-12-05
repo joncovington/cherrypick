@@ -151,7 +151,9 @@ export function offReason(id: string, f: Features): OffReason | null {
   if (isTradingModuleId(id)) {
     const m = f.modules[id];
     if (m !== undefined && m.configured && m.missing.length > 0) {
-      return { reason: `It is switched on, but needs ${m.missing.map((c) => CAPABILITY_LABEL[c] ?? c).join(" and ")}, which this machine does not have.` };
+      return {
+        reason: `It is switched on, but needs ${m.missing.map((c) => CAPABILITY_LABEL[c] ?? c).join(" and ")}, which this machine does not have.`,
+      };
     }
     return { reason: "It is switched off in the suite config." };
   }
@@ -168,7 +170,14 @@ export function offReason(id: string, f: Features): OffReason | null {
  * screeners and was told it needed a vendor).
  */
 // credit-spreads (2026-10-24): its setups are walked over the history store, which Dolt fills.
-export const SCREENERS_NEED_DOLT: ReadonlySet<string> = new Set(["earnings", "earnings-record", "board", "skate", "credit-spreads", "valuation"]);
+export const SCREENERS_NEED_DOLT: ReadonlySet<string> = new Set([
+  "earnings",
+  "earnings-record",
+  "board",
+  "skate",
+  "credit-spreads",
+  "valuation",
+]);
 
 /** Why a Dolt-backed Screeners tab has nothing to show, or null when it does (or when that is
  *  unknown: loading or a failed bridge shows the tab, as every rule here does). */

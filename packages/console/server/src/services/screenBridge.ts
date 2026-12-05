@@ -62,8 +62,7 @@ export interface ScreenMetricsResult {
   error: string | null;
 }
 
-const UNAVAILABLE =
-  "screening metrics unavailable — the earnings package must be installed (pip install -e packages/earnings)";
+const UNAVAILABLE = "screening metrics unavailable — the earnings package must be installed (pip install -e packages/earnings)";
 
 async function spawnCaller(mode: "paper" | "live", since: string | null): Promise<ScreenMetricsResult> {
   const argv = ["-m", "cherrypick.earnings.screen_report", "--json", "--mode", mode, "--limit", "25"];
@@ -86,11 +85,7 @@ export function setScreenCaller(fn?: Caller): void {
 const TTL_MS = 120_000;
 const cache = new AsyncMemo<ScreenMetricsResult>();
 
-export function readScreenMetrics(
-  mode: "paper" | "live",
-  since: string | null,
-  now = Date.now(),
-): Promise<ScreenMetricsResult> {
+export function readScreenMetrics(mode: "paper" | "live", since: string | null, now = Date.now()): Promise<ScreenMetricsResult> {
   return cache.get(`${mode}|${since ?? ""}`, TTL_MS, now, () => caller(mode, since));
 }
 

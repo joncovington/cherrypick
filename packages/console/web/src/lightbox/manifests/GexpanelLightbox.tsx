@@ -133,10 +133,10 @@ function FlowSection({ flow }: { flow: FlowLayer | undefined }) {
         </table>
       )}
       <p className="muted gexp-foot">
-        Excluded {fmtInt(c.excluded)} contracts: {fmtInt(c.excludedBy.spread_leg)} spread legs (a multi-leg order prints each
-        leg), {fmtInt(c.excludedBy.extended_hours)} extended hours, {fmtInt(c.excludedBy.not_traded + c.excludedBy.invalid)}{" "}
-        cancelled or invalid. A customer&apos;s net buy of either right is taken to leave the dealer that much shorter; an
-        initiating buyer may be closing, not opening.
+        Excluded {fmtInt(c.excluded)} contracts: {fmtInt(c.excludedBy.spread_leg)} spread legs (a multi-leg order prints each leg),{" "}
+        {fmtInt(c.excludedBy.extended_hours)} extended hours, {fmtInt(c.excludedBy.not_traded + c.excludedBy.invalid)} cancelled or invalid.
+        A customer&apos;s net buy of either right is taken to leave the dealer that much shorter; an initiating buyer may be closing, not
+        opening.
       </p>
     </>
   );
@@ -160,14 +160,22 @@ const fmtRatio = (v: number | null) => (v === null ? "—" : v >= 10 ? ">10x" : 
 const fmtBand = (b: Band | null | undefined) => (b == null ? "—" : `±${b.move.toFixed(2)}  ${b.low.toFixed(2)} – ${b.high.toFixed(2)}`);
 
 function WallRows({ walls, side }: { walls: PanelWall[]; side: "call" | "put" }) {
-  if (walls.length === 0) return <p className="muted gexp-empty">no {side} wall {side === "call" ? "above" : "below"} spot</p>;
+  if (walls.length === 0)
+    return (
+      <p className="muted gexp-empty">
+        no {side} wall {side === "call" ? "above" : "below"} spot
+      </p>
+    );
   const tone = side === "call" ? "pnl-pos" : "pnl-neg";
   return (
     <table className="gexp-walls">
       <tbody>
         {walls.map((w, i) => (
           <tr key={w.strike}>
-            <td className={`gexp-tag ${tone}`}>{side === "call" ? "CW" : "PW"}{i + 1}</td>
+            <td className={`gexp-tag ${tone}`}>
+              {side === "call" ? "CW" : "PW"}
+              {i + 1}
+            </td>
             <td className="gexp-strike">{w.strike.toFixed(2)}</td>
             <td className="gexp-bar">
               <span className={tone} style={{ width: `${Math.min(100, w.share * 100 * 3)}%` }} />
@@ -175,7 +183,9 @@ function WallRows({ walls, side }: { walls: PanelWall[]; side: "call" | "put" })
             <td className={tone}>{fmtPct(w.share)}</td>
             <td className="muted">{fmtInt(w.oi)} OI</td>
             <td className={tone}>{fmtGexDollars(w.gex)}</td>
-            <td className="gexp-volchip" title="the side's volume today over its open interest">vol {fmtRatio(w.volOi)}</td>
+            <td className="gexp-volchip" title="the side's volume today over its open interest">
+              vol {fmtRatio(w.volOi)}
+            </td>
           </tr>
         ))}
       </tbody>
@@ -195,8 +205,12 @@ function Row({ label, value, tone, title }: { label: string; value: string; tone
 /** The chart's levels: walls, zero gamma, magnet, max pain, both 1-sigma moves and the 0.85 band. */
 function levelsOf(p: GexPanelPayload, basis: Basis): Level[] {
   const out: Level[] = [];
-  p.walls?.[basis].call.forEach((w, i) => out.push({ price: w.strike, title: `CW${i + 1}`, token: "--pos", style: i === 0 ? "solid" : "dashed" }));
-  p.walls?.[basis].put.forEach((w, i) => out.push({ price: w.strike, title: `PW${i + 1}`, token: "--neg", style: i === 0 ? "solid" : "dashed" }));
+  p.walls?.[basis].call.forEach((w, i) =>
+    out.push({ price: w.strike, title: `CW${i + 1}`, token: "--pos", style: i === 0 ? "solid" : "dashed" }),
+  );
+  p.walls?.[basis].put.forEach((w, i) =>
+    out.push({ price: w.strike, title: `PW${i + 1}`, token: "--neg", style: i === 0 ? "solid" : "dashed" }),
+  );
   if (p.zeroGamma != null) out.push({ price: p.zeroGamma, title: "ZG", token: "--chart-special", style: "solid" });
   if (p.flow?.status === "ok" && p.flow.zeroGammaFlow != null) {
     out.push({ price: p.flow.zeroGammaFlow, title: "ZG+flow", token: "--chart-special", style: "dashed" });
@@ -264,21 +278,36 @@ function Panel({ p, basis, setBasis }: { p: GexPanelPayload; basis: Basis; setBa
 
       <div className="mode-toggle gexp-basis" role="group" aria-label="wall basis">
         {(["volume", "oi"] as const).map((b) => (
-          <button key={b} type="button" className={basis === b ? "mode-btn active" : "mode-btn"} aria-pressed={basis === b} title={BASIS_TITLE[b]} onClick={() => setBasis(b)}>
+          <button
+            key={b}
+            type="button"
+            className={basis === b ? "mode-btn active" : "mode-btn"}
+            aria-pressed={basis === b}
+            title={BASIS_TITLE[b]}
+            onClick={() => setBasis(b)}
+          >
             walls by {b === "oi" ? "OI" : "volume"}
           </button>
         ))}
       </div>
       <GexOiNote />
-      <h3 className="gexp-section pnl-pos" title={`ranked by call gamma (call gamma x call ${by}): the call wall, not the net wall`}>call walls (above spot)</h3>
+      <h3 className="gexp-section pnl-pos" title={`ranked by call gamma (call gamma x call ${by}): the call wall, not the net wall`}>
+        call walls (above spot)
+      </h3>
       <WallRows walls={walls?.call ?? []} side="call" />
-      <h3 className="gexp-section pnl-neg" title={`ranked by put gamma (put gamma x put ${by}): the put wall, not the net wall`}>put walls (below spot)</h3>
+      <h3 className="gexp-section pnl-neg" title={`ranked by put gamma (put gamma x put ${by}): the put wall, not the net wall`}>
+        put walls (below spot)
+      </h3>
       <WallRows walls={walls?.put ?? []} side="put" />
 
       <div className="gexp-grid gexp-levels">
         <Row
           label="zero gamma"
-          value={p.zeroGamma != null ? `${p.zeroGamma.toFixed(2)} (${(spot - p.zeroGamma >= 0 ? "+" : "") + (spot - p.zeroGamma).toFixed(2)})` : "—"}
+          value={
+            p.zeroGamma != null
+              ? `${p.zeroGamma.toFixed(2)} (${(spot - p.zeroGamma >= 0 ? "+" : "") + (spot - p.zeroGamma).toFixed(2)})`
+              : "—"
+          }
           title="nearest strike where per-strike net GEX changes sign, as on the GEX page"
         />
         <Row
@@ -299,7 +328,11 @@ function Panel({ p, basis, setBasis }: { p: GexPanelPayload; basis: Basis; setBa
               : "; open interest beyond them could still shift it")
           }
         />
-        <Row label="ATM IV" value={p.atmIv != null ? fmtPct(p.atmIv) : "—"} title="mean of call and put IV, interpolated to spot between the strikes either side" />
+        <Row
+          label="ATM IV"
+          value={p.atmIv != null ? fmtPct(p.atmIv) : "—"}
+          title="mean of call and put IV, interpolated to spot between the strikes either side"
+        />
       </div>
       <div className="gexp-moves">
         <Row
@@ -321,9 +354,9 @@ function Panel({ p, basis, setBasis }: { p: GexPanelPayload; basis: Basis; setBa
       </div>
       <FlowSection flow={p.flow} />
       <p className="muted gexp-foot">
-        Broker data only. Open interest as the broker reports it (once a day), with today&apos;s volume beside each wall; the moves
-        follow each quote and the clock to expiry, and show nothing once the chain has expired. No depth feed here, so the copied
-        panel&apos;s DOM rows are left out. Untested: display only.
+        Broker data only. Open interest as the broker reports it (once a day), with today&apos;s volume beside each wall; the moves follow
+        each quote and the clock to expiry, and show nothing once the chain has expired. No depth feed here, so the copied panel&apos;s DOM
+        rows are left out. Untested: display only.
       </p>
     </section>
   );
@@ -386,8 +419,8 @@ export function GexpanelLightbox({ slide }: { slide: string }) {
               </div>
               {showProfile && (
                 <p className="muted" style={{ fontSize: "0.85em", margin: "4px 0 0" }}>
-                  Amber: POC (today, solid), pPOC (prior, dotted), nPOC (untested, dashed). Blue dotted: the prior
-                  session&apos;s value area. Display only; the panel compares nothing.
+                  Amber: POC (today, solid), pPOC (prior, dotted), nPOC (untested, dashed). Blue dotted: the prior session&apos;s value
+                  area. Display only; the panel compares nothing.
                 </p>
               )}
               {(p.spotHistory?.length ?? 0) > 1 ? (

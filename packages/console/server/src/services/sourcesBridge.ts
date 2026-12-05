@@ -31,7 +31,19 @@ export interface CoverageRequest {
 export type SourcesRequestKind = { kind: "list" } | { kind: "coverage"; req: CoverageRequest };
 
 export function coverageArgv(req: CoverageRequest): string[] {
-  const argv = ["-m", "cherrypick.core.sources", "coverage", "--field", req.field, "--symbol", req.symbol, "--from", req.start, "--to", req.end];
+  const argv = [
+    "-m",
+    "cherrypick.core.sources",
+    "coverage",
+    "--field",
+    req.field,
+    "--symbol",
+    req.symbol,
+    "--from",
+    req.start,
+    "--to",
+    req.end,
+  ];
   if (req.cadence !== undefined) argv.push("--cadence", req.cadence);
   if (req.expiry !== undefined) argv.push("--expiry", req.expiry);
   if (req.licensed) argv.push("--licensed");

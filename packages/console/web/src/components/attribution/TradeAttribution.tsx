@@ -13,7 +13,8 @@ import {
   pct,
   quarterRows,
   rowAddsUp,
-  toneOf, tileTone,
+  toneOf,
+  tileTone,
 } from "../../lib/attribution";
 import { Card } from "../DataTable";
 import { Tile } from "../performance/Tile";
@@ -39,7 +40,9 @@ export function TradeAttributionView({ result }: { result: AttributionTradeResul
   if (!result.read) {
     return (
       <p className="ga-line">
-        <span className={`chip ${result.paperOnly === true ? "chip-warn" : ""}`}>{result.paperOnly === true ? "paper only for now" : (result.reason ?? "not read for this module")}</span>{" "}
+        <span className={`chip ${result.paperOnly === true ? "chip-warn" : ""}`}>
+          {result.paperOnly === true ? "paper only for now" : (result.reason ?? "not read for this module")}
+        </span>{" "}
         <span className="muted">
           {result.paperOnly === true
             ? "With the header on Live, the attribution is read from the paper ledger only, and nothing is drawn."
@@ -69,7 +72,8 @@ function Boxes({ trade }: { trade: AttributionTrade }) {
           <b>Residual over the bound.</b> {fmtCashGrouped(trade.residual)} of the {fmtCashGrouped(trade.marked)} marked is residual
           {cause !== null && (
             <>
-              , {fmtCashGrouped(cause.residual)} of it in the step {clockOf(cause.t0)} to {clockOf(cause.t1)}: {causeWords(cause.reason, trade.reasons)}
+              , {fmtCashGrouped(cause.residual)} of it in the step {clockOf(cause.t0)} to {clockOf(cause.t1)}:{" "}
+              {causeWords(cause.reason, trade.reasons)}
             </>
           )}
           .
@@ -78,9 +82,14 @@ function Boxes({ trade }: { trade: AttributionTrade }) {
       {thin && (
         <p className="ga-warn" role="note">
           <b>The recorded quotes cover {pct(trade.coverage ?? 0, 1)} of the time this trade was held.</b>{" "}
-          {words !== null && <>The marked path covers {words}, quotes {clockOf(trade.firstMark)} to {clockOf(trade.lastMark)} ({String(trade.samples)} samples). </>}
-          The figures above describe that stretch, not the whole trade. The ledger&apos;s gross is {fmtCashGrouped(trade.gross)}: {fmtCashGrouped(trade.marked)} on the path and{" "}
-          {fmtCashGrouped(trade.unmarked)} off it.
+          {words !== null && (
+            <>
+              The marked path covers {words}, quotes {clockOf(trade.firstMark)} to {clockOf(trade.lastMark)} ({String(trade.samples)}{" "}
+              samples).{" "}
+            </>
+          )}
+          The figures above describe that stretch, not the whole trade. The ledger&apos;s gross is {fmtCashGrouped(trade.gross)}:{" "}
+          {fmtCashGrouped(trade.marked)} on the path and {fmtCashGrouped(trade.unmarked)} off it.
         </p>
       )}
     </>
@@ -120,7 +129,11 @@ function TradeCard({ trade }: { trade: AttributionTrade }) {
           </span>
           <span>
             clock <b>{trade.clock.clock === "trading" ? "trading minutes" : trade.clock.clock}</b>
-            {trade.clock.overnightFraction !== null && <>, night {String(trade.clock.overnightFraction)} · non-trading day {String(trade.clock.nonTradingDayFraction)}</>}
+            {trade.clock.overnightFraction !== null && (
+              <>
+                , night {String(trade.clock.overnightFraction)} · non-trading day {String(trade.clock.nonTradingDayFraction)}
+              </>
+            )}
           </span>
           <span>
             steps across a close <b>{crossing === 0 ? "none" : String(crossing)}</b>
@@ -128,10 +141,30 @@ function TradeCard({ trade }: { trade: AttributionTrade }) {
         </p>
         <Boxes trade={trade} />
         <TileGrid count={4}>
-          <Tile label="theta + vega" value={fmtCashGrouped(trade.thetaVega)} tone={tileTone(trade.thetaVega)} note="one figure: the part the clock does not move" />
-          <Tile label="marked path" value={fmtCashGrouped(trade.marked)} tone={tileTone(trade.marked)} note={`${String(Math.max(0, trade.samples - 1))} steps, quote to quote`} />
-          <Tile label="off the path" value={fmtCashGrouped(trade.unmarked)} tone={tileTone(trade.unmarked)} note="not on any recorded quote" />
-          <Tile label="net, after fees" value={fmtCashGrouped(trade.net)} tone={tileTone(trade.net)} note={`gross ${fmtCashGrouped(trade.gross)}`} />
+          <Tile
+            label="theta + vega"
+            value={fmtCashGrouped(trade.thetaVega)}
+            tone={tileTone(trade.thetaVega)}
+            note="one figure: the part the clock does not move"
+          />
+          <Tile
+            label="marked path"
+            value={fmtCashGrouped(trade.marked)}
+            tone={tileTone(trade.marked)}
+            note={`${String(Math.max(0, trade.samples - 1))} steps, quote to quote`}
+          />
+          <Tile
+            label="off the path"
+            value={fmtCashGrouped(trade.unmarked)}
+            tone={tileTone(trade.unmarked)}
+            note="not on any recorded quote"
+          />
+          <Tile
+            label="net, after fees"
+            value={fmtCashGrouped(trade.net)}
+            tone={tileTone(trade.net)}
+            note={`gross ${fmtCashGrouped(trade.gross)}`}
+          />
         </TileGrid>
         <Ladder money={trade} />
         {!reconciles && (

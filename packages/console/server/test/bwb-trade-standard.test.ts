@@ -133,8 +133,7 @@ describe("bwb's completed positions", () => {
 
 describe("bwb's history date range", () => {
   // Every closed fixture position closed on 2026-09-22; the range bounds the CLOSE.
-  const ranged = (from: string | null, to: string | null) =>
-    readBwbHistory(config, { arm: null, symbol: null, range: { from, to } });
+  const ranged = (from: string | null, to: string | null) => readBwbHistory(config, { arm: null, symbol: null, range: { from, to } });
 
   it("keeps the positions that closed inside it, totals included", () => {
     expect(ranged("2026-09-22", "2026-09-22").total).toBe(history().total);

@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
-import type { ManageAccount, ManageAttention, ManageAttentionItem, ManagePayoff, ManageTrade, ManageWheel, ManageWheelCheck, ManageWheelCycle } from "@console/shared";
+import type {
+  ManageAccount,
+  ManageAttention,
+  ManageAttentionItem,
+  ManagePayoff,
+  ManageTrade,
+  ManageWheel,
+  ManageWheelCheck,
+  ManageWheelCycle,
+} from "@console/shared";
 import { CYCLE_TABS, CycleBody, cycleKey, cyclesIn, NO_WHEEL, WheelCards, outsideLegs, wheelHolding } from "../src/pages/Live/WheelCards";
 import { writePref } from "../src/lib/prefs";
 import { scoped } from "../src/pages/Live/AttentionCard";
@@ -142,7 +151,13 @@ function trade(over: Partial<ManageTrade> = {}): ManageTrade {
     replaces: [],
     roll: null,
     fired: [
-      { rule: "wheel.tested", action: "ROLL_OR_CLOSE", confidence: 50, reason: "the 2026-11-20 50P is tested (50 at or through the strike)", legs: null },
+      {
+        rule: "wheel.tested",
+        action: "ROLL_OR_CLOSE",
+        confidence: 50,
+        reason: "the 2026-11-20 50P is tested (50 at or through the strike)",
+        legs: null,
+      },
       { rule: "credit.time_exit", action: "REVIEW", confidence: 75, reason: "not a wheel rule", legs: null },
     ],
     legs: [],
@@ -178,7 +193,17 @@ function trade(over: Partial<ManageTrade> = {}): ManageTrade {
               net: 0.6,
               expiration: "2026-12-18",
               legs: ["BTC 1 2026-11-20 50P @ 1.20", "STO 1 2026-12-18 47P @ 1.80 (quoted 1.70/1.90)"],
-              check: { verdict: "ok", credit: 60, maxLossBefore: 4850, maxLossAfter: 4490, shapeBefore: "naked put", shapeAfter: "naked put", problems: [], notes: [], after: [] },
+              check: {
+                verdict: "ok",
+                credit: 60,
+                maxLossBefore: 4850,
+                maxLossAfter: 4490,
+                shapeBefore: "naked put",
+                shapeAfter: "naked put",
+                problems: [],
+                notes: [],
+                after: [],
+              },
               checkError: null,
             },
             netZeroWhy: null,
@@ -194,7 +219,17 @@ function trade(over: Partial<ManageTrade> = {}): ManageTrade {
 }
 
 function wheel(over: Partial<ManageWheel> = {}): ManageWheel {
-  return { cycles: [cycle()], flagged: [], outside: {}, leftOut: [], names: null, bandsDay: null, bandsMissing: "the snapshot carries no skate bands", error: null, ...over };
+  return {
+    cycles: [cycle()],
+    flagged: [],
+    outside: {},
+    leftOut: [],
+    names: null,
+    bandsDay: null,
+    bandsMissing: "the snapshot carries no skate bands",
+    error: null,
+    ...over,
+  };
 }
 
 function account(w: ManageWheel | null, trades: ManageTrade[] = [trade()]): ManageAccount {
@@ -221,7 +256,9 @@ function everything(a: ManageAccount): string {
       <WheelCards a={a} />
     </MemoryRouter>,
   );
-  const boxes = (a.wheel?.cycles ?? []).flatMap((c) => CYCLE_TABS.map((t) => renderToString(<CycleBody c={c} trades={a.trades} tab={t.id} />)));
+  const boxes = (a.wheel?.cycles ?? []).flatMap((c) =>
+    CYCLE_TABS.map((t) => renderToString(<CycleBody c={c} trades={a.trades} tab={t.id} />)),
+  );
   return [page, ...boxes].join("\n");
 }
 
@@ -276,10 +313,24 @@ describe("the wheel tab", () => {
   });
 
   it("an unreconciled cycle lists its problems and shows no wheel rule", () => {
-    const c = cycle({ status: "unreconciled", reconciled: false, problems: ["a close the history never saw opened", "an unmatched delivery"] });
+    const c = cycle({
+      status: "unreconciled",
+      reconciled: false,
+      problems: ["a close the history never saw opened", "an unmatched delivery"],
+    });
     const t = trade({
       fired: [{ rule: "wheel_data", action: "REVIEW", confidence: null, reason: "the wheel cycle does not reconcile", legs: null }],
-      wheel: [{ underlying: "XYZ", start: "2026-10-01", status: "unreconciled", problems: c.problems, takeProfit: null, rolls: null, nextLeg: null }],
+      wheel: [
+        {
+          underlying: "XYZ",
+          start: "2026-10-01",
+          status: "unreconciled",
+          problems: c.problems,
+          takeProfit: null,
+          rolls: null,
+          nextLeg: null,
+        },
+      ],
     });
     const out = render(account(wheel({ cycles: [c] }), [t]));
     expect(out).toContain("unreconciled");
@@ -456,7 +507,9 @@ describe("the wheel tab, laid out by question", () => {
   it("puts needs a look first, then each cycle, with the payoff last", () => {
     const a = account(wheel({ names: ["XYZ"] }));
     a.attention = { nearPct: 0.03, expiringDays: 7, items: [nearItem()], expiring: [] };
-    a.payoff = { names: [{ underlying: "XYZ", pnlNow: 5, breakevens: [49], grid: [], curves: [], legs: [], spot: 50, iv: null, model: null } as never] };
+    a.payoff = {
+      names: [{ underlying: "XYZ", pnlNow: 5, breakevens: [49], grid: [], curves: [], legs: [], spot: 50, iv: null, model: null } as never],
+    };
     const out = text(page(a));
     expect(out.indexOf("needs a look")).toBeLessThan(out.indexOf("each cycle"));
     expect(out.indexOf("each cycle")).toBeLessThan(out.indexOf("what if"));

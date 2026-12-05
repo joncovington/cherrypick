@@ -66,7 +66,13 @@ describe("DayDetail", () => {
 });
 
 describe("CalendarView", () => {
-  const data: PnlCalendarResult = { mode: "paper", from: "2026-08-21", note: null, days: rows, failures: [{ module: "curve", error: "x" }] };
+  const data: PnlCalendarResult = {
+    mode: "paper",
+    from: "2026-08-21",
+    note: null,
+    days: rows,
+    failures: [{ module: "curve", error: "x" }],
+  };
 
   it("says which window it shows, and names a module that failed", () => {
     const html = text(<CalendarView data={data} visible={() => true} />);

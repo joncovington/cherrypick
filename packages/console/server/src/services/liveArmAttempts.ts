@@ -107,7 +107,10 @@ export interface SupervisorJob {
 /** The supervisor's registry row for a job, from `state/supervisor-jobs.json`; null when there is none. */
 export function readJob(config: ConsoleConfig, id: string): SupervisorJob | null {
   try {
-    const reg = JSON.parse(fs.readFileSync(path.join(config.paths.cherrypick, "state", "supervisor-jobs.json"), "utf-8")) as Record<string, unknown>;
+    const reg = JSON.parse(fs.readFileSync(path.join(config.paths.cherrypick, "state", "supervisor-jobs.json"), "utf-8")) as Record<
+      string,
+      unknown
+    >;
     const jobs = reg["jobs"];
     const row = typeof jobs === "object" && jobs !== null ? (jobs as Record<string, unknown>)[id] : undefined;
     if (typeof row !== "object" || row === null) return null;
@@ -129,7 +132,12 @@ const needsSupervisor = (loop: ArmableLoop): boolean => loop === "meic";
 const JOB_OF: Record<ArmableLoop, string | null> = { meic: "meic-live", ladder: null };
 
 /** Open an attempt, or hand back the one already running for this loop. */
-export function beginAttempt(config: ConsoleConfig, loop: ArmableLoop, session: string, armedAlready: boolean): { attempt: ArmAttempt; started: boolean } {
+export function beginAttempt(
+  config: ConsoleConfig,
+  loop: ArmableLoop,
+  session: string,
+  armedAlready: boolean,
+): { attempt: ArmAttempt; started: boolean } {
   const running = activeAttempt(config, loop);
   if (running !== null) return { attempt: running, started: false };
   const at = deps.now().toISOString();
@@ -169,13 +177,7 @@ export async function runAttempt(config: ConsoleConfig, a: ArmAttempt): Promise<
       // not a refusal: say what a fresh status finds, since nothing is known.
       if (out.failed) {
         const now = await readArmedToday(a.loop);
-        failWith(
-          config,
-          a,
-          out.error ?? "the arm command did not answer",
-          [],
-          now.ok ? now.armed : null,
-        );
+        failWith(config, a, out.error ?? "the arm command did not answer", [], now.ok ? now.armed : null);
         return;
       }
       failWith(config, a, out.error ?? "the module refused", out.blockers, false);
@@ -236,9 +238,22 @@ export async function recoverAttempts(config: ConsoleConfig): Promise<void> {
   for (const a of load(config).filter((x) => x.state === "running")) {
     const now = await readArmedToday(a.loop);
     if (now.ok && now.armed) {
-      update(config, a, { state: "done", step: "done", finishedAt: deps.now().toISOString(), recordWritten: true, armedToday: true, message: `${a.loop} reads as armed for ${now.session}; the console restarted while it was arming, so the supervisor check was not run.` });
+      update(config, a, {
+        state: "done",
+        step: "done",
+        finishedAt: deps.now().toISOString(),
+        recordWritten: true,
+        armedToday: true,
+        message: `${a.loop} reads as armed for ${now.session}; the console restarted while it was arming, so the supervisor check was not run.`,
+      });
     } else {
-      failWith(config, a, `The console restarted while ${a.loop} was arming. ${now.ok ? `${a.loop} does not read as armed.` : "Its status could not be read."} Nothing was run again.`, [], now.ok ? now.armed : null);
+      failWith(
+        config,
+        a,
+        `The console restarted while ${a.loop} was arming. ${now.ok ? `${a.loop} does not read as armed.` : "Its status could not be read."} Nothing was run again.`,
+        [],
+        now.ok ? now.armed : null,
+      );
     }
   }
 }

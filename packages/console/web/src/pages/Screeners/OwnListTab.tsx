@@ -86,7 +86,8 @@ const FAIR_STATE: Record<string, string> = {
  *  shared with the credit-spread tab. */
 export function fairText(fair: FairValueFields | null | undefined): string {
   if (fair === null || fair === undefined) return "no fair value";
-  if (fair.fairState !== "valued" || fair.fairGap === null || fair.fairValue === null) return FAIR_STATE[fair.fairState ?? "unbuilt"] ?? "no fair value";
+  if (fair.fairState !== "valued" || fair.fairGap === null || fair.fairValue === null)
+    return FAIR_STATE[fair.fairState ?? "unbuilt"] ?? "no fair value";
   return `vs fair ${signedPct(fair.fairGap)}${fair.fairFlags.length > 0 ? " †" : ""}`;
 }
 
@@ -111,7 +112,13 @@ export function incomeModel(r: IncomeListRow, calls: boolean, farthest: number):
   const right = calls ? "C" : "P";
   const dist = Math.abs(r.distanceFraction);
   const price = r.working === null ? "—" : `${fmtGrouped(r.working)} cr`;
-  const q = [r.bid === null && r.ask === null ? "" : `${r.bid === null ? "—" : fmtGrouped(r.bid)} / ${r.ask === null ? "—" : fmtGrouped(r.ask)}`, `Δ ${Math.abs(r.delta).toFixed(2)}`, r.openInterest === null ? "" : `OI ${r.openInterest.toLocaleString("en-US")}`].filter(Boolean).join(" · ");
+  const q = [
+    r.bid === null && r.ask === null ? "" : `${r.bid === null ? "—" : fmtGrouped(r.bid)} / ${r.ask === null ? "—" : fmtGrouped(r.ask)}`,
+    `Δ ${Math.abs(r.delta).toFixed(2)}`,
+    r.openInterest === null ? "" : `OI ${r.openInterest.toLocaleString("en-US")}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const fund = r.type !== null && r.type !== "Stock";
   return {
     key: r.symbol,
@@ -133,7 +140,10 @@ export function incomeModel(r: IncomeListRow, calls: boolean, farthest: number):
         ) : null}
         {r.passes === null ? <span className="chip">unquoted</span> : null}
         {r.leveraged ? (
-          <span className="chip" title="A daily-reset fund (the declared leveraged, inverse and volatility list): it decays and gaps in ways its delta does not price">
+          <span
+            className="chip"
+            title="A daily-reset fund (the declared leveraged, inverse and volatility list): it decays and gaps in ways its delta does not price"
+          >
             {r.leveraged}
           </span>
         ) : null}
@@ -150,7 +160,9 @@ export function incomeModel(r: IncomeListRow, calls: boolean, farthest: number):
     barTitle: "how far the strike sits from the share price, against the farthest on this list",
     label: `distance ${signedPct(r.distanceFraction)} to the strike`,
     open: { date: "proposed", price },
-    legs: [{ buy: false, text: `1 ${r.expiry} ${r.strike}${right}${r.working === null ? "" : ` @ ${fmtGrouped(r.working)}`}`, quote: q || null }],
+    legs: [
+      { buy: false, text: `1 ${r.expiry} ${r.strike}${right}${r.working === null ? "" : ` @ ${fmtGrouped(r.working)}`}`, quote: q || null },
+    ],
     after: [`annual ${fmtFrac(r.annualFraction, 1)}`, `IV ${fmtFrac(r.iv, 0)}`, `return ${fmtFrac(r.returnFraction, 2)}`],
     foot: [calls ? `${earningsText(r)} · ${exDividendText(r)}` : earningsText(r), fairText(r.fair)],
   };
@@ -257,17 +269,20 @@ export function incomeHelp(list: IncomeList, calls: boolean, dropped: [string, n
             {calls
               ? "The call nearest 16 delta above the price, on the monthly 30-45 days out (else the cycle monthly), for shares you hold."
               : "The put nearest 16 delta below the price, on the cycle monthly (45-60 days out, else 30-60)."}{" "}
-            Priced from the afternoon reading at the working price: re-quote before sending. The return is yield, not edge, and the cards are
-            in symbol order on purpose.
+            Priced from the afternoon reading at the working price: re-quote before sending. The return is yield, not edge, and the cards
+            are in symbol order on purpose.
           </p>
         </HelpSection>
         <HelpSection title="Counting what is hidden">
-          <p>Each hidden name is counted once, under the first filter it fails, in the order the filters sit: liquid trade, earnings, fit, premium floor.</p>
+          <p>
+            Each hidden name is counted once, under the first filter it fails, in the order the filters sit: liquid trade, earnings, fit,
+            premium floor.
+          </p>
         </HelpSection>
         <HelpSection title="The skate line">
           <p>
-            Under a name the same session's skate run has a strike for: that band's strike on its best expiry, the bid per day, how often past
-            days stayed clear of it against the implied rate, and the run's own markers (passes or soft miss, both sides). It is not a
+            Under a name the same session's skate run has a strike for: that band's strike on its best expiry, the bid per day, how often
+            past days stayed clear of it against the implied rate, and the run's own markers (passes or soft miss, both sides). It is not a
             tested edge either, and it changes nothing about the list's trade, filters or order. The Skate tab has the rest: the names the
             list does not carry, its own filters and the forward record. Choose the band, or turn the line off, under filter &amp; sort.
           </p>
@@ -296,7 +311,8 @@ export function skateCaption(
   // A refetch that failed after a good read keeps that read's lines, so the caption keeps them too.
   if (payload === undefined) return isError ? "the skate run could not be read" : "reading the skate run…";
   // The server answers another day's run when the list's session has none: name only this session's.
-  if (payload.status === "unreadable" && payload.day === day) return `the skate run for ${day} would not parse${payload.problem ? ` (${payload.problem})` : ""}`;
+  if (payload.status === "unreadable" && payload.day === day)
+    return `the skate run for ${day} would not parse${payload.problem ? ` (${payload.problem})` : ""}`;
   if (sameSessionRun(payload, day) === null) return `no skate run for ${day}, so no skate lines`;
   const incomplete = payload.complete === false ? `, incomplete${payload.problem ? ` (${payload.problem})` : ""}` : "";
   return `skate lines from the ${day} run ${payload.run ?? ""}${incomplete} · ${counts.pick} shown with a skate strike, ${counts.none} measured with none passing`;
@@ -326,8 +342,15 @@ export function OwnListTab({ list, tabs }: { list: IncomeList; tabs?: ReactNode 
   // Covered calls: manage judges a call unfit only for want of an uncovered 100-share lot, so when
   // every row is unfit the account holds none, and the empty list should say that plainly.
   const noLotHeld = list === "covered-calls" && all.length > 0 && all.every((r) => r.fit === false);
-  const sorted = sortRows(shown, INCOME_LIST_SORTS.find((s) => s.id === sort.id), sort.reversed);
-  const { page, setOffset, setLimit } = usePage([list, data?.day, allTrades, allEarnings, allFit, hideLeveraged, minPremium, q, sort.id, sort.reversed], 48);
+  const sorted = sortRows(
+    shown,
+    INCOME_LIST_SORTS.find((s) => s.id === sort.id),
+    sort.reversed,
+  );
+  const { page, setOffset, setLimit } = usePage(
+    [list, data?.day, allTrades, allEarnings, allFit, hideLeveraged, minPremium, q, sort.id, sort.reversed],
+    48,
+  );
   const rows = sorted.slice(page.offset, page.offset + page.limit);
   const calls = list === "covered-calls";
   const lens = lensBand !== null && skateRun !== null ? skateLens(skateRun.rows, calls ? "C" : "P", lensBand) : null;
@@ -342,7 +365,14 @@ export function OwnListTab({ list, tabs }: { list: IncomeList; tabs?: ReactNode 
 
   const sortChanged = sort.id !== "symbol" || sort.reversed;
   const changed =
-    (sortChanged ? 1 : 0) + (allTrades ? 1 : 0) + (allEarnings ? 1 : 0) + (data?.fitBasis && allFit ? 1 : 0) + (minPremium !== defaultFloor(list) ? 1 : 0) + (hideLeveraged ? 1 : 0) + (q !== "" ? 1 : 0) + (lensBand !== "fixed" ? 1 : 0);
+    (sortChanged ? 1 : 0) +
+    (allTrades ? 1 : 0) +
+    (allEarnings ? 1 : 0) +
+    (data?.fitBasis && allFit ? 1 : 0) +
+    (minPremium !== defaultFloor(list) ? 1 : 0) +
+    (hideLeveraged ? 1 : 0) +
+    (q !== "" ? 1 : 0) +
+    (lensBand !== "fixed" ? 1 : 0);
   const reset = () => {
     void setSort({ id: "symbol", reversed: false });
     void writePref(`minPremium.${list}`, undefined);
@@ -358,7 +388,9 @@ export function OwnListTab({ list, tabs }: { list: IncomeList; tabs?: ReactNode 
           title={TITLE[list].toLowerCase()}
           help={incomeHelp(list, calls, dropped)}
           flag={FLAG[list]}
-          extra={data ? <SessionSelect days={data.days} day={data.day} latest={latest} label="Session" onChange={(d) => set("day", d)} /> : null}
+          extra={
+            data ? <SessionSelect days={data.days} day={data.day} latest={latest} label="Session" onChange={(d) => set("day", d)} /> : null
+          }
           tabs={tabs}
           view={{ value: view, onChange: setView }}
           filter={{
@@ -455,7 +487,9 @@ export function OwnListTab({ list, tabs }: { list: IncomeList; tabs?: ReactNode 
           {data?.day && (
             <p className="muted pf-caption" style={{ marginTop: 0 }}>
               session {data.day}
-              {data.chainTakenAt ? ` · quoted ${new Date(data.chainTakenAt).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" })} ET` : ""}
+              {data.chainTakenAt
+                ? ` · quoted ${new Date(data.chainTakenAt).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" })} ET`
+                : ""}
               {lensBand === null ? null : <> · {skateCaption(skate.data, skate.isError, data.day, lensCounts)}</>}
             </p>
           )}
@@ -473,8 +507,8 @@ export function OwnListTab({ list, tabs }: { list: IncomeList; tabs?: ReactNode 
           {isLoading && <p className="muted">Reading the list…</p>}
           {data && data.day === null && (
             <p className="muted">
-              No list built yet: the afternoon chains are read at 14:45 ET on a trading day (market_report.income) and the list is
-              built from them at 15:10.
+              No list built yet: the afternoon chains are read at 14:45 ET on a trading day (market_report.income) and the list is built
+              from them at 15:10.
             </p>
           )}
           <TradeCards
@@ -482,11 +516,22 @@ export function OwnListTab({ list, tabs }: { list: IncomeList; tabs?: ReactNode 
               const m = incomeModel(r, calls, farthest);
               const read = lens?.get(r.symbol);
               if (read === undefined || lensBand === null) return m;
-              return { ...m, note: <SkateNote lens={read} band={lensBand} day={data?.day ?? null} />, detail: <SkateOtherBand lens={read} band={lensBand} /> };
+              return {
+                ...m,
+                note: <SkateNote lens={read} band={lensBand} day={data?.day ?? null} />,
+                detail: <SkateOtherBand lens={read} band={lensBand} />,
+              };
             })}
           />
           {shown.length > PAGE_SIZES[0] && (
-            <Pager offset={page.offset} limit={page.limit} total={shown.length} pageSizes={PAGE_SIZES} onOffset={setOffset} onLimit={setLimit} />
+            <Pager
+              offset={page.offset}
+              limit={page.limit}
+              total={shown.length}
+              pageSizes={PAGE_SIZES}
+              onOffset={setOffset}
+              onLimit={setLimit}
+            />
           )}
           {data && data.day !== null && all.length > 0 && shown.length === 0 && !(noLotHeld && !allFit) && (
             <p className="muted">Nothing matches these filters.</p>

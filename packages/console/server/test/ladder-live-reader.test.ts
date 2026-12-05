@@ -32,7 +32,15 @@ afterEach(() => closePooledDbs());
 describe("the live ledger's state", () => {
   it("is absent, not an error, where the live loop has never run", () => {
     const p = readLadderLive(config, NOW);
-    expect(p).toMatchObject({ ledger: "absent", ledgerError: null, openLots: [], closedLots: [], orders: [], journal: [], lastIteration: null });
+    expect(p).toMatchObject({
+      ledger: "absent",
+      ledgerError: null,
+      openLots: [],
+      closedLots: [],
+      orders: [],
+      journal: [],
+      lastIteration: null,
+    });
     expect(p.closedTotals).toMatchObject({ positions: 0, net: 0 });
     expect(p.orphans).toEqual({ at: null, count: 0 });
   });
@@ -68,7 +76,10 @@ describe("the live ledger's state", () => {
   });
 
   it("reads the orphan sweep and nothing else from the sweep's file", () => {
-    fs.writeFileSync(path.join(dir, "live_orphans.json"), JSON.stringify({ at: "2026-10-15T13:00:00-04:00", orphans: [{ order_id: 7 }, { order_id: 8 }] }));
+    fs.writeFileSync(
+      path.join(dir, "live_orphans.json"),
+      JSON.stringify({ at: "2026-10-15T13:00:00-04:00", orphans: [{ order_id: 7 }, { order_id: 8 }] }),
+    );
     expect(readLadderLive(config, NOW).orphans).toEqual({ at: "2026-10-15T13:00:00-04:00", count: 2 });
   });
 });
@@ -78,7 +89,14 @@ describe("open and sold live lots", () => {
     populatedLiveLedger(dir).close();
     const p = readLadderLive(config, NOW);
     const [recent, old] = p.openLots; // newest buy first
-    expect(recent).toMatchObject({ positionId: "session:TQQQ:2026-10-15:1", symbol: "TQQQ", quantity: 20, entryValue: -1000, daysHeld: 0, hospital: false });
+    expect(recent).toMatchObject({
+      positionId: "session:TQQQ:2026-10-15:1",
+      symbol: "TQQQ",
+      quantity: 20,
+      entryValue: -1000,
+      daysHeld: 0,
+      hospital: false,
+    });
     expect(recent!.sell).toEqual({ side: "sell", state: "working", limit: 52, tif: "GTC_EXT", final: false });
     expect(old).toMatchObject({ symbol: "SOXL", daysHeld: 25, hospital: true, sell: null });
   });
@@ -92,7 +110,15 @@ describe("open and sold live lots", () => {
       expect(r.grossPnl! - r.fees! - r.settlementFees! - r.slippage!).toBeCloseTo(r.netPnl!, 2);
       expect(r.buyFees! + r.sellFees!).toBeCloseTo(r.fees!, 2);
     }
-    expect(p.closedLots[0]).toMatchObject({ entryCash: -960, exitCash: 998.4, grossPnl: 38.4, fees: 0.07, netPnl: 38.33, feesSource: "broker", exitKind: "closed" });
+    expect(p.closedLots[0]).toMatchObject({
+      entryCash: -960,
+      exitCash: 998.4,
+      grossPnl: 38.4,
+      fees: 0.07,
+      netPnl: 38.33,
+      feesSource: "broker",
+      exitKind: "closed",
+    });
     expect(p.closedLots[1]).toMatchObject({ feesSource: "modeled" });
   });
 
@@ -100,7 +126,10 @@ describe("open and sold live lots", () => {
     populatedLiveLedger(dir).close();
     const p = readLadderLive(config, NOW);
     expect(p.closedTotals).toEqual({ positions: 2, gross: 56.4, fees: 0.11, settlementFees: 0, slippage: 0, net: 56.29 });
-    expect(p.closedTotals.gross - p.closedTotals.fees - p.closedTotals.settlementFees - p.closedTotals.slippage).toBeCloseTo(p.closedTotals.net, 2);
+    expect(p.closedTotals.gross - p.closedTotals.fees - p.closedTotals.settlementFees - p.closedTotals.slippage).toBeCloseTo(
+      p.closedTotals.net,
+      2,
+    );
     expect(p.feesBySource).toEqual({ modeled: 1, broker: 1, unrecorded: 0 });
   });
 
@@ -148,7 +177,14 @@ describe("accounts stay masked", () => {
   it("masks the account in an order carrying one the module forgot to mask", () => {
     const db = emptyLiveLedger(dir);
     openLot(db, "session:TQQQ:2026-10-15:7", { account: "99887766" });
-    insert(db, "ladder_orders", { client_id: "ldr.b.TQQQ.20261015.7", side: "buy", symbol: "TQQQ", shares: 1, limit_price: 1, account: "99887766" });
+    insert(db, "ladder_orders", {
+      client_id: "ldr.b.TQQQ.20261015.7",
+      side: "buy",
+      symbol: "TQQQ",
+      shares: 1,
+      limit_price: 1,
+      account: "99887766",
+    });
     db.close();
     const p = readLadderLive(config, NOW);
     expect(JSON.stringify(p)).not.toContain("99887766");

@@ -35,8 +35,7 @@ const PUT: ManageIntentAsk = {
   scope: "trade",
 };
 
-const trade = (ask: ManageIntentAsk | null): ManageTrade =>
-  ({ tradeId: "XYZ-261001-1", intentAsk: ask }) as unknown as ManageTrade;
+const trade = (ask: ManageIntentAsk | null): ManageTrade => ({ tradeId: "XYZ-261001-1", intentAsk: ask }) as unknown as ManageTrade;
 
 const html = (ask: ManageIntentAsk | null) =>
   renderToString(
@@ -106,7 +105,12 @@ describe("the Intent tab", () => {
   });
 
   it("does not send a put to Config while the name's intent is for another trade on it", () => {
-    const h = html({ ...PUT, scope: "name", key: "positions.XYZ.intent", note: "the name's intent 'pmcc' is for another trade on XYZ, not this put" });
+    const h = html({
+      ...PUT,
+      scope: "name",
+      key: "positions.XYZ.intent",
+      note: "the name's intent 'pmcc' is for another trade on XYZ, not this put",
+    });
     expect(h).not.toContain("/config/rules");
     expect(text(h)).toContain("wait for a stable ID");
   });

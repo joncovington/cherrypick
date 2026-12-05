@@ -1,3 +1,5 @@
 # Format-only commits — skip in git blame (git config blame.ignoreRevsFile .git-blame-ignore-revs)
 # style: ruff format across every package (2026-07-29)
 c91473d506380cbf14c2c870367da0900d0e6025
+# style: prettier across the console scripts at 140 columns (2026-12-05)
+4de448a5366db222d72c89307c12321ab153bcd2

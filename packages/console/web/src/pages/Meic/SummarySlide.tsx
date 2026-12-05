@@ -37,7 +37,19 @@ import type { MeicScope } from "./MeicTables";
 import { StatusLine } from "../../components/summary/ModuleSummary";
 import { etToday } from "../../components/table/DateRange";
 import { SortTh, sortRows, useSort } from "../../components/DataTable";
-import { RANGES, type Range, fmtUsd, sessionLabel, TsCard, TsEmpty, Gauge, NetHero, FaceSwitch, useFace, WinRateArcs as KitWinRateArcs } from "../../components/summary/kit";
+import {
+  RANGES,
+  type Range,
+  fmtUsd,
+  sessionLabel,
+  TsCard,
+  TsEmpty,
+  Gauge,
+  NetHero,
+  FaceSwitch,
+  useFace,
+  WinRateArcs as KitWinRateArcs,
+} from "../../components/summary/kit";
 
 export interface MeicSummaryProps {
   /** The page's mode (the PaperLiveBadge toggle) and scope, from the manifest header. Defaults
@@ -69,18 +81,32 @@ function NetCard({ s }: { s: MeicSummarySlice }) {
     <TsCard title="net p&l" aside={<span className="ts-muted">{label}</span>}>
       <NetHero net={hero.net} trades={hero.trades} shape={hero.shape} />
       <dl className="ts-kv">
-        <div><dt>gross captured</dt><dd className="ts-pos">{fmtUsd(hero.gross)}</dd></div>
-        <div><dt>fees</dt><dd className="ts-neg">−{fmtUsd(hero.fees).slice(1)}</dd></div>
+        <div>
+          <dt>gross captured</dt>
+          <dd className="ts-pos">{fmtUsd(hero.gross)}</dd>
+        </div>
+        <div>
+          <dt>fees</dt>
+          <dd className="ts-neg">−{fmtUsd(hero.fees).slice(1)}</dd>
+        </div>
         <div>
           <dt>settlement</dt>
           {hero.settlement === null ? (
-            <dd className="ts-muted" title="a settled trade in this window never recorded its settlement split; it is inside fees">n/r</dd>
+            <dd className="ts-muted" title="a settled trade in this window never recorded its settlement split; it is inside fees">
+              n/r
+            </dd>
           ) : (
             <dd className="ts-neg">−{fmtUsd(hero.settlement).slice(1)}</dd>
           )}
         </div>
-        <div><dt>open risk</dt><dd>{fmtUsd(hero.openRisk)}</dd></div>
-        <div><dt>fee drag</dt><dd>{drag === null ? "n/r" : `${(drag * 100).toFixed(1)}%`}</dd></div>
+        <div>
+          <dt>open risk</dt>
+          <dd>{fmtUsd(hero.openRisk)}</dd>
+        </div>
+        <div>
+          <dt>fee drag</dt>
+          <dd>{drag === null ? "n/r" : `${(drag * 100).toFixed(1)}%`}</dd>
+        </div>
       </dl>
     </TsCard>
   );
@@ -129,7 +155,17 @@ function ReturnOnRiskGauge({ s }: { s: MeicSummarySlice }) {
 
 function WinRateArcs({ s }: { s: MeicSummarySlice }) {
   const { hero } = s;
-  return <KitWinRateArcs daysWon={hero.daysWon} days={hero.daysWon + hero.daysLost} wins={hero.wins} trades={hero.trades} avgWin={hero.shape?.avgWin ?? null} avgLoss={hero.shape?.avgLoss ?? null} shape={hero.shape ?? null} />;
+  return (
+    <KitWinRateArcs
+      daysWon={hero.daysWon}
+      days={hero.daysWon + hero.daysLost}
+      wins={hero.wins}
+      trades={hero.trades}
+      avgWin={hero.shape?.avgWin ?? null}
+      avgLoss={hero.shape?.avgLoss ?? null}
+      shape={hero.shape ?? null}
+    />
+  );
 }
 
 /* ---------------------------------------------------------------------------
@@ -169,8 +205,8 @@ function BySide({ s }: { s: MeicSummarySlice }) {
         </div>
       ))}
       <div className="ts-side-sub">
-        fee bar {p.breakevenBarPct === null ? "n/r" : `${p.breakevenBarPct.toFixed(1)}%`} of credit — avg fee over avg credit
-        sold, the module's breakeven identity
+        fee bar {p.breakevenBarPct === null ? "n/r" : `${p.breakevenBarPct.toFixed(1)}%`} of credit — avg fee over avg credit sold, the
+        module's breakeven identity
       </div>
     </TsCard>
   );
@@ -279,26 +315,33 @@ function EntriesTable({ s, page, onPage }: { s: MeicSummarySlice; page: number; 
       }
     >
       <div className="table-scroll">
-      <table className="ts-table">
-        <thead>
-          <tr><th>time</th><th>arm</th><th>sym</th><th className="num">credit</th><th>structure</th><th className="num">net</th></tr>
-        </thead>
-        <tbody>
-          {s.entries.rows.map((e, i) => (
-            <tr key={`p${s.entries.page}-${e.time ?? "?"}-${e.arm}-${i}`}>
-              <td>{e.time ?? "—"}</td>
-              <td>{e.arm}</td>
-              <td>{e.symbol}</td>
-              <td className="num ts-pos">{fmtUsd(e.credit)}</td>
-              <td className="ts-muted">{e.structure}</td>
-              <td className="num">
-                <span className={e.net >= 0 ? "ts-pos" : "ts-neg"}>{fmtUsd(e.net)}</span>
-                {e.provisional && <span className="ts-badge ts-badge-warn">provisional</span>}
-              </td>
+        <table className="ts-table">
+          <thead>
+            <tr>
+              <th>time</th>
+              <th>arm</th>
+              <th>sym</th>
+              <th className="num">credit</th>
+              <th>structure</th>
+              <th className="num">net</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {s.entries.rows.map((e, i) => (
+              <tr key={`p${s.entries.page}-${e.time ?? "?"}-${e.arm}-${i}`}>
+                <td>{e.time ?? "—"}</td>
+                <td>{e.arm}</td>
+                <td>{e.symbol}</td>
+                <td className="num ts-pos">{fmtUsd(e.credit)}</td>
+                <td className="ts-muted">{e.structure}</td>
+                <td className="num">
+                  <span className={e.net >= 0 ? "ts-pos" : "ts-neg"}>{fmtUsd(e.net)}</span>
+                  {e.provisional && <span className="ts-badge ts-badge-warn">provisional</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </TsCard>
   );
@@ -321,7 +364,7 @@ function Evaluations({ s }: { s: MeicSummarySlice }) {
   const passPct = (ev.filled / ev.evaluated) * 100;
   const m = ev.market;
   const marketBits = [
-    m.gexNegPct !== null ? `GEX− ${(m.gexNegPct).toFixed(0)}% of refusals` : null,
+    m.gexNegPct !== null ? `GEX− ${m.gexNegPct.toFixed(0)}% of refusals` : null,
     m.medianIvRank !== null ? `median IV rank ${m.medianIvRank.toFixed(2)}` : null,
     m.quality !== null ? `session quality ${m.quality}` : null,
   ].filter((x) => x !== null);
@@ -351,7 +394,9 @@ function Evaluations({ s }: { s: MeicSummarySlice }) {
           </div>
         ))}
       </div>
-      <p className="ts-muted ts-market">{marketBits.length > 0 ? `at refusal: ${marketBits.join(" · ")}` : "at refusal: no context recorded"}</p>
+      <p className="ts-muted ts-market">
+        {marketBits.length > 0 ? `at refusal: ${marketBits.join(" · ")}` : "at refusal: no context recorded"}
+      </p>
     </TsCard>
   );
 }
@@ -409,7 +454,7 @@ function ByWeekday({ s, windowLabel }: { s: MeicSummarySlice; windowLabel: strin
               <div className="ts-wday-label">
                 <span className="ts-wday-day">{r.bucket}</span>
                 <span className="ts-wday-pill">{r.trades}</span>
-                <span className={`ts-wday-pill ${r.winPct === null ? "" : r.winPct >= 50 ? "ts-wday-win" : "ts-wday-lose"}`}> 
+                <span className={`ts-wday-pill ${r.winPct === null ? "" : r.winPct >= 50 ? "ts-wday-win" : "ts-wday-lose"}`}>
                   {r.winPct === null ? "n/r" : `${Math.round(r.winPct)}%`}
                 </span>
               </div>
@@ -430,15 +475,7 @@ function ByWeekday({ s, windowLabel }: { s: MeicSummarySlice; windowLabel: strin
  * which is why the range label travels with the numbers.
  * ------------------------------------------------------------------------- */
 
-function SignalBreakdown({
-  title,
-  rows,
-  windowLabel,
-}: {
-  title: string;
-  rows: MeicSummarySlice["delta"];
-  windowLabel: string;
-}) {
+function SignalBreakdown({ title, rows, windowLabel }: { title: string; rows: MeicSummarySlice["delta"]; windowLabel: string }) {
   const [face, , setFace] = useFace(`breakdown:${title}`, PER_FACES);
   if (rows.length === 0) return <TsEmpty what={title} />;
   const valueOf = (r: (typeof rows)[number]) => (r.avgNet === null ? null : face === "total" ? r.avgNet * r.trades : r.avgNet);
@@ -498,32 +535,32 @@ function ByArm({ s }: { s: MeicSummarySlice }) {
   return (
     <TsCard title="by arm" aside={<span className="ts-muted">every arm — the comparison card does not narrow</span>}>
       <div className="table-scroll">
-      <table className="ts-table">
-        <thead>
-          <tr>
-            <SortTh label="arm" k="arm" sort={sort} />
-            <SortTh label="sym" k="sym" sort={sort} />
-            <SortTh label="eval" k="eval" sort={sort} className="num" />
-            <SortTh label="filled" k="filled" sort={sort} className="num" />
-            <th>dominant refusal</th>
-            <SortTh label="net" k="net" sort={sort} className="num" />
-          </tr>
-        </thead>
-        <tbody>
-          {arms.map((a) => (
-            <tr key={`${a.arm}|${a.symbol}`}>
-              <td>{a.arm}</td>
-              <td>{a.symbol}</td>
-              <td className="num">{a.evaluated.toLocaleString("en-US")}</td>
-              <td className="num">{a.filled}</td>
-              <td className="ts-muted">{a.dominant === null ? "—" : a.dominant.replace(/_/g, " ")}</td>
-              <td className="num">
-                <span className={a.net >= 0 ? "ts-pos" : "ts-neg"}>{fmtUsd(a.net)}</span>
-              </td>
+        <table className="ts-table">
+          <thead>
+            <tr>
+              <SortTh label="arm" k="arm" sort={sort} />
+              <SortTh label="sym" k="sym" sort={sort} />
+              <SortTh label="eval" k="eval" sort={sort} className="num" />
+              <SortTh label="filled" k="filled" sort={sort} className="num" />
+              <th>dominant refusal</th>
+              <SortTh label="net" k="net" sort={sort} className="num" />
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {arms.map((a) => (
+              <tr key={`${a.arm}|${a.symbol}`}>
+                <td>{a.arm}</td>
+                <td>{a.symbol}</td>
+                <td className="num">{a.evaluated.toLocaleString("en-US")}</td>
+                <td className="num">{a.filled}</td>
+                <td className="ts-muted">{a.dominant === null ? "—" : a.dominant.replace(/_/g, " ")}</td>
+                <td className="num">
+                  <span className={a.net >= 0 ? "ts-pos" : "ts-neg"}>{fmtUsd(a.net)}</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </TsCard>
   );
@@ -576,14 +613,24 @@ function Toolbar({
         ))}
       </div>
       <div className="ts-daynav">
-        <button aria-label="previous day" disabled={!canStepDay || range !== "day"} onClick={() => onDayStep(-1)} title={range !== "day" ? "day stepping applies to the day range" : undefined}>
+        <button
+          aria-label="previous day"
+          disabled={!canStepDay || range !== "day"}
+          onClick={() => onDayStep(-1)}
+          title={range !== "day" ? "day stepping applies to the day range" : undefined}
+        >
           ‹
         </button>
         <span>
           {label} <span className="ts-muted">· {entriesFilled} settled</span>
           {openTrades > 0 && <span className="ts-muted"> · {openSuffix(openTrades, windowEnd)}</span>}
         </span>
-        <button aria-label="next day" disabled={!canStepDay || range !== "day"} onClick={() => onDayStep(1)} title={range !== "day" ? "day stepping applies to the day range" : undefined}>
+        <button
+          aria-label="next day"
+          disabled={!canStepDay || range !== "day"}
+          onClick={() => onDayStep(1)}
+          title={range !== "day" ? "day stepping applies to the day range" : undefined}
+        >
           ›
         </button>
       </div>
@@ -666,54 +713,54 @@ export function MeicSummary({ mode, scope, day, onDayStep, canStepDay, today }: 
           or — worse — a wall of zeros. */}
       {s === null && <p className="ts-empty">no rows in this window</p>}
       {s !== null && (
-      <>
-      <StatusLine module="meic" mode={mode} lastTraded={lastTraded} />
-      {/* Rows group by the question they answer: money; the trade as built and how it ended
+        <>
+          <StatusLine module="meic" mode={mode} lastTraded={lastTraded} />
+          {/* Rows group by the question they answer: money; the trade as built and how it ended
           (leg outcomes + the two geometry cards beside it); the gate's ledger and the arms; when
           we trade (the day's clock beside the era's week); then the ledger itself. */}
-      <div className="ts-row ts-row-4">
-        <NetCard s={s} />
-        <CaptureGauge s={s} />
-        <ReturnOnRiskGauge s={s} />
-        <WinRateArcs s={s} />
-      </div>
-      {oneDay(s) ? (
-        // One session's split by wing, delta or weekday is one day's noise (and one weekday): those read
-        // over the whole era, on the sessions tab and each arm's page.
-        <div className="ts-row">
-          <BySide s={s} />
-          <p className="muted ts-oneday">
-            By wing width, short-call delta and weekday read over the whole era, on the <Link to="/meic/sessions">sessions</Link> tab and
-            each arm&apos;s page; widen the window above to see them here.
-          </p>
-        </div>
-      ) : (
-        <div className="ts-row ts-row-3">
-          <BySide s={s} />
-          <SignalBreakdown title="by wing width" rows={s.wing} windowLabel={s.window.label} />
-          <SignalBreakdown title="by short-call delta" rows={s.delta} windowLabel={s.window.label} />
-        </div>
-      )}
-      <div className="ts-row ts-row-2">
-        <Evaluations s={s} />
-        <ByArm s={s} />
-      </div>
-      {oneDay(s) ? (
-        <div className="ts-row">
-          <ByEntryTime s={s} />
-        </div>
-      ) : (
-        <div className="ts-row ts-row-2">
-          <ByEntryTime s={s} />
-          <ByWeekday s={s} windowLabel={s.window.label} />
-        </div>
-      )}
-      {/* Entries is full width UNDER the signal blocks — the window's entries are a long row of
+          <div className="ts-row ts-row-4">
+            <NetCard s={s} />
+            <CaptureGauge s={s} />
+            <ReturnOnRiskGauge s={s} />
+            <WinRateArcs s={s} />
+          </div>
+          {oneDay(s) ? (
+            // One session's split by wing, delta or weekday is one day's noise (and one weekday): those read
+            // over the whole era, on the sessions tab and each arm's page.
+            <div className="ts-row">
+              <BySide s={s} />
+              <p className="muted ts-oneday">
+                By wing width, short-call delta and weekday read over the whole era, on the <Link to="/meic/sessions">sessions</Link> tab
+                and each arm&apos;s page; widen the window above to see them here.
+              </p>
+            </div>
+          ) : (
+            <div className="ts-row ts-row-3">
+              <BySide s={s} />
+              <SignalBreakdown title="by wing width" rows={s.wing} windowLabel={s.window.label} />
+              <SignalBreakdown title="by short-call delta" rows={s.delta} windowLabel={s.window.label} />
+            </div>
+          )}
+          <div className="ts-row ts-row-2">
+            <Evaluations s={s} />
+            <ByArm s={s} />
+          </div>
+          {oneDay(s) ? (
+            <div className="ts-row">
+              <ByEntryTime s={s} />
+            </div>
+          ) : (
+            <div className="ts-row ts-row-2">
+              <ByEntryTime s={s} />
+              <ByWeekday s={s} windowLabel={s.window.label} />
+            </div>
+          )}
+          {/* Entries is full width UNDER the signal blocks — the window's entries are a long row of
           data that a third of a grid cell would cramp. */}
-      <div className="ts-row">
-        <EntriesTable s={s} page={page} onPage={setPage} />
-      </div>
-      </>
+          <div className="ts-row">
+            <EntriesTable s={s} page={page} onPage={setPage} />
+          </div>
+        </>
       )}
     </div>
   );

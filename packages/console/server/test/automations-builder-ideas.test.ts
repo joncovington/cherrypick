@@ -62,7 +62,14 @@ describe("Find ideas", () => {
   });
 
   it("lists a licensed search only while licensed results may be shown", async () => {
-    const list = { ok: true, tasks: [], searches: [{ name: ID, licensed: true }, { name: "ideas-mine-2611171000", licensed: false }] } as BridgeResult;
+    const list = {
+      ok: true,
+      tasks: [],
+      searches: [
+        { name: ID, licensed: true },
+        { name: "ideas-mine-2611171000", licensed: false },
+      ],
+    } as BridgeResult;
     fakeBridge({ automation_idea_searches: list, features: features(false) });
     const shut = (await get("/api/automations/builder/ideas?name=mine")).json();
     expect(shut.searches.map((s: { name: string }) => s.name)).toEqual(["ideas-mine-2611171000"]);
@@ -90,7 +97,11 @@ describe("Declare and the held-out test", () => {
   });
 
   it("never spends a withheld licensed search's held-out part", async () => {
-    fakeBridge({ automation_idea_search: SEARCH(true), automation_idea_holdout: { ok: true, verdict: "passed" }, features: features(false) });
+    fakeBridge({
+      automation_idea_search: SEARCH(true),
+      automation_idea_holdout: { ok: true, verdict: "passed" },
+      features: features(false),
+    });
     const res = await post("/api/automations/builder/idea-holdout", { name: "mine", id: ID, idea: IDEA });
     expect(res.statusCode).toBe(403);
     expect(seen.map((r) => r.op)).not.toContain("automation_idea_holdout");

@@ -2,7 +2,15 @@ import { describe, it, expect, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { AutomationsEntryRow, AutomationsHistoryRow, AutomationsLeg, AutomationsLine, AutomationsPayload, AutomationsPerformance, AutomationsPosition } from "@console/shared";
+import type {
+  AutomationsEntryRow,
+  AutomationsHistoryRow,
+  AutomationsLeg,
+  AutomationsLine,
+  AutomationsPayload,
+  AutomationsPerformance,
+  AutomationsPosition,
+} from "@console/shared";
 
 vi.mock("../src/lib/prefs", () => ({
   useBoolPref: () => false,
@@ -12,7 +20,8 @@ vi.mock("../src/lib/prefs", () => ({
   getPref: () => undefined,
 }));
 
-const { AutomationsToday, AutomationsPositions, AutomationsPerformancePage, AutomationsCosts, AutomationsHelp } = await import("../src/pages/Automations/AutomationsPages");
+const { AutomationsToday, AutomationsPositions, AutomationsPerformancePage, AutomationsCosts, AutomationsHelp } =
+  await import("../src/pages/Automations/AutomationsPages");
 const { closedModel, dailyCurve, openModel, shapeWords } = await import("../src/pages/Automations/automationsModels");
 const { AUTOMATIONS_SLIDES, NAV_DECL, resolveSlide } = await import("../src/lightbox/navGroups");
 const { isModuleVisible } = await import("../src/lib/visibility");
@@ -86,8 +95,18 @@ const payload = (over: Partial<AutomationsPayload> = {}): AutomationsPayload => 
   positions: [position()],
   today: [
     row({ arm: "alpha", outcome: "entered", positionId: "alpha:2026-11-13" }),
-    row({ arm: "beta", outcome: "pending", refusal: "gate:gex_ratio", gate: { reason: "gate:gex_ratio", check: "gex_ratio", value: "1.8", occurrences: 7 } }),
-    row({ arm: ARM, outcome: "missed", refusal: "gate:sd_change", gate: { reason: "gate:sd_change", check: "sd_change", value: "0.31", occurrences: 4 } }),
+    row({
+      arm: "beta",
+      outcome: "pending",
+      refusal: "gate:gex_ratio",
+      gate: { reason: "gate:gex_ratio", check: "gex_ratio", value: "1.8", occurrences: 7 },
+    }),
+    row({
+      arm: ARM,
+      outcome: "missed",
+      refusal: "gate:sd_change",
+      gate: { reason: "gate:sd_change", check: "sd_change", value: "0.31", occurrences: 4 },
+    }),
   ],
   measurementBreaks: [],
   lastIteration: null,
@@ -117,7 +136,19 @@ const perf: AutomationsPerformance = {
     alpha: line({ net: 76, gross: 100, fees: 7.8, settlement: 1.2, slippage: 15, drawdown: 127.6 }),
     [ARM]: line({ net: -25.3, gross: 0, fees: 7.8, settlement: 1.5, slippage: 16, drawdown: 131.9 }),
   },
-  combined: line({ net: 50.7, gross: 100, fees: 15.6, settlement: 2.7, slippage: 31, drawdown: 259.5, curve: [{ x: "2026-11-04", y: -25.2 }, { x: "2026-11-04", y: -157.1 }, { x: "2026-11-05", y: 50.7 }] }),
+  combined: line({
+    net: 50.7,
+    gross: 100,
+    fees: 15.6,
+    settlement: 2.7,
+    slippage: 31,
+    drawdown: 259.5,
+    curve: [
+      { x: "2026-11-04", y: -25.2 },
+      { x: "2026-11-04", y: -157.1 },
+      { x: "2026-11-05", y: 50.7 },
+    ],
+  }),
 };
 
 const closed = (over: Partial<AutomationsHistoryRow> = {}): AutomationsHistoryRow => ({
@@ -197,7 +228,10 @@ describe("automations' models", () => {
   });
 
   it("keeps one point a session on the chart, the last of the day", () => {
-    expect(dailyCurve(perf.combined)).toEqual([{ x: "2026-11-04", y: -157.1 }, { x: "2026-11-05", y: 50.7 }]);
+    expect(dailyCurve(perf.combined)).toEqual([
+      { x: "2026-11-04", y: -157.1 },
+      { x: "2026-11-05", y: 50.7 },
+    ]);
   });
 
   it("puts an open structure's unrealised on its card and every leg in its chain", () => {
@@ -219,7 +253,20 @@ describe("automations' models", () => {
 
 describe("automations' place in the console", () => {
   it("has a tab for each page the spec names", () => {
-    expect(AUTOMATIONS_SLIDES.map((s) => s.id)).toEqual(["summary", "builder", "groups", "positions", "history", "decisions", "entries", "backtest", "performance", "costs", "changes", "guide"]);
+    expect(AUTOMATIONS_SLIDES.map((s) => s.id)).toEqual([
+      "summary",
+      "builder",
+      "groups",
+      "positions",
+      "history",
+      "decisions",
+      "entries",
+      "backtest",
+      "performance",
+      "costs",
+      "changes",
+      "guide",
+    ]);
   });
 
   it("has no analysis tab: each automation's page holds it, and the old address reaches performance", () => {
@@ -228,7 +275,13 @@ describe("automations' place in the console", () => {
   });
 
   it("is hidden when the suite says its module is off, shown when unknown", () => {
-    const off = { ok: true, capabilities: {}, modules: { automations: { configured: false, enabled: false, missing: [] } }, services: {}, features: {} } as never;
+    const off = {
+      ok: true,
+      capabilities: {},
+      modules: { automations: { configured: false, enabled: false, missing: [] } },
+      services: {},
+      features: {},
+    } as never;
     expect(isModuleVisible("automations", off)).toBe(false);
     expect(isModuleVisible("automations", undefined)).toBe(true);
   });

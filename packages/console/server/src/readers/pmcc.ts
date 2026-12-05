@@ -98,34 +98,141 @@ const KNOWN_COLUMNS: Record<string, string[]> = {
   pmcc_positions: [
     // The advisor stamps (2026-09-16/17, missing here until 2026-09-25, so every ledger reported
     // them as drift) and the settlement part of `fees` (2026-09-25).
-    "experiment_id", "advice_base", "settlement_fees",
-    "id", "position_id", "symbol", "arm", "entry_session", "quantity", "long_expiration", "long_strike",
-    "short_expiration", "short_strike", "entry_time", "entry_spot", "long_entry_mid", "short_entry_mid",
-    "net_debit", "entry_cost", "entry_slippage", "entry_short_dte", "entry_long_dte", "entry_total_premium",
-    "entry_short_intrinsic", "entry_short_tv", "entry_net_tv", "entry_long_extrinsic", "entry_profit_pct",
-    "entry_weekly_yield_pct", "entry_downside_protection_pct", "entry_breakeven", "entry_buffer_to_breakeven_pct",
-    "entry_long_delta", "entry_short_delta", "entry_long_iv", "entry_short_iv", "long_selected_by",
-    "keltner_mid", "keltner_atr", "keltner_days", "keltner_distance_atr", "keltner_bounce_atr",
-    "keltner_prev_close_gap", "advice_params", "roll_count", "exposure_ticks", "status", "exit_reason",
-    "closed_at", "closed_session", "exit_value", "exit_cost", "exit_slippage", "settlement_spot",
-    "itm_settlements", "gross_pnl", "fees", "created_at", "updated_at", "era",
+    "experiment_id",
+    "advice_base",
+    "settlement_fees",
+    "id",
+    "position_id",
+    "symbol",
+    "arm",
+    "entry_session",
+    "quantity",
+    "long_expiration",
+    "long_strike",
+    "short_expiration",
+    "short_strike",
+    "entry_time",
+    "entry_spot",
+    "long_entry_mid",
+    "short_entry_mid",
+    "net_debit",
+    "entry_cost",
+    "entry_slippage",
+    "entry_short_dte",
+    "entry_long_dte",
+    "entry_total_premium",
+    "entry_short_intrinsic",
+    "entry_short_tv",
+    "entry_net_tv",
+    "entry_long_extrinsic",
+    "entry_profit_pct",
+    "entry_weekly_yield_pct",
+    "entry_downside_protection_pct",
+    "entry_breakeven",
+    "entry_buffer_to_breakeven_pct",
+    "entry_long_delta",
+    "entry_short_delta",
+    "entry_long_iv",
+    "entry_short_iv",
+    "long_selected_by",
+    "keltner_mid",
+    "keltner_atr",
+    "keltner_days",
+    "keltner_distance_atr",
+    "keltner_bounce_atr",
+    "keltner_prev_close_gap",
+    "advice_params",
+    "roll_count",
+    "exposure_ticks",
+    "status",
+    "exit_reason",
+    "closed_at",
+    "closed_session",
+    "exit_value",
+    "exit_cost",
+    "exit_slippage",
+    "settlement_spot",
+    "itm_settlements",
+    "gross_pnl",
+    "fees",
+    "created_at",
+    "updated_at",
+    "era",
   ],
   pmcc_legs: [
-    "id", "position_id", "leg_role", "occ_symbol", "streamer_symbol", "expiration", "strike", "option_type",
-    "action", "quantity", "entry_bid", "entry_ask", "entry_mid", "entry_iv", "entry_delta", "status",
-    "close_kind", "closed_at", "close_bid", "close_ask", "close_value", "created_at", "updated_at",
+    "id",
+    "position_id",
+    "leg_role",
+    "occ_symbol",
+    "streamer_symbol",
+    "expiration",
+    "strike",
+    "option_type",
+    "action",
+    "quantity",
+    "entry_bid",
+    "entry_ask",
+    "entry_mid",
+    "entry_iv",
+    "entry_delta",
+    "status",
+    "close_kind",
+    "closed_at",
+    "close_bid",
+    "close_ask",
+    "close_value",
+    "created_at",
+    "updated_at",
     // Per-leg ticket facts (2026-10-04): a leg's own spot, timing and share of its ticket's cost.
-    "opened_at", "opened_session", "entry_spot", "entry_cost", "entry_slippage", "close_spot",
-    "close_cost", "close_slippage", "close_reason",
+    "opened_at",
+    "opened_session",
+    "entry_spot",
+    "entry_cost",
+    "entry_slippage",
+    "close_spot",
+    "close_cost",
+    "close_slippage",
+    "close_reason",
   ],
   pmcc_marks: [
-    "id", "position_id", "leg_role", "marked_at", "session_date", "bid", "ask", "mid", "delta", "iv", "vega",
-    "spot", "short_tv", "assignment_exposed", "quote_age_s", "usable", "refusal",
+    "id",
+    "position_id",
+    "leg_role",
+    "marked_at",
+    "session_date",
+    "bid",
+    "ask",
+    "mid",
+    "delta",
+    "iv",
+    "vega",
+    "spot",
+    "short_tv",
+    "assignment_exposed",
+    "quote_age_s",
+    "usable",
+    "refusal",
   ],
   pmcc_assignments: [
-    "id", "position_id", "leg_role", "symbol", "assigned_session", "assigned_at", "direction", "shares",
-    "basis", "strike", "option_type", "status", "disposed_session", "disposed_at", "disposal_price",
-    "share_pnl", "fees", "created_at", "updated_at",
+    "id",
+    "position_id",
+    "leg_role",
+    "symbol",
+    "assigned_session",
+    "assigned_at",
+    "direction",
+    "shares",
+    "basis",
+    "strike",
+    "option_type",
+    "status",
+    "disposed_session",
+    "disposed_at",
+    "disposal_price",
+    "share_pnl",
+    "fees",
+    "created_at",
+    "updated_at",
   ],
 };
 
@@ -178,9 +285,7 @@ function loadParams(config: ConsoleConfig): PmccParams {
       exDates: Array.isArray(b["ex_dates"]) ? b["ex_dates"].filter((d): d is string => typeof d === "string") : [],
     };
   }
-  const symbols = Array.isArray(doc?.["symbols"])
-    ? doc["symbols"].filter((s): s is string => typeof s === "string")
-    : [];
+  const symbols = Array.isArray(doc?.["symbols"]) ? doc["symbols"].filter((s): s is string => typeof s === "string") : [];
   const settlementStyleBlock = obj(doc?.["settlement_style"]);
   const settlementStyle: Record<string, string> = {};
   for (const [symbol, style] of Object.entries(settlementStyleBlock)) {
@@ -193,11 +298,7 @@ function loadParams(config: ConsoleConfig): PmccParams {
   // overlay, read per-position rather than here.
   const tvManagedExitRaw = defaults["tv_managed_exit"];
   const tvManagedExit =
-    typeof tvManagedExitRaw === "boolean"
-      ? tvManagedExitRaw
-      : typeof tvManagedExitRaw === "number"
-        ? tvManagedExitRaw !== 0
-        : null;
+    typeof tvManagedExitRaw === "boolean" ? tvManagedExitRaw : typeof tvManagedExitRaw === "number" ? tvManagedExitRaw !== 0 : null;
   return {
     tvCloseThreshold: num(defaults["tv_close_threshold"]),
     tvManagedExit,
@@ -226,9 +327,7 @@ export function pmccSymbols(config: ConsoleConfig): string[] {
  * rather than the last day the module RAN, and those differ exactly when the page matters most.
  */
 function latestSession(db: DatabaseHandle): string | null {
-  const fromLoop = db
-    .prepare<[], { d: string | null }>("SELECT MAX(session_date) AS d FROM pmcc_loop_iterations")
-    .get()?.d;
+  const fromLoop = db.prepare<[], { d: string | null }>("SELECT MAX(session_date) AS d FROM pmcc_loop_iterations").get()?.d;
   if (fromLoop != null) return fromLoop;
   return db.prepare<[], { d: string | null }>("SELECT MAX(entry_session) AS d FROM pmcc_positions").get()?.d ?? null;
 }
@@ -314,9 +413,8 @@ function entrySpreadByPosition(db: DatabaseHandle, ids: string[] | null): Map<st
   const sql =
     "SELECT position_id, entry_bid, entry_ask, entry_mid FROM pmcc_legs" +
     (ids === null ? "" : ` WHERE position_id IN (${ids.map(() => "?").join(", ")})`);
-  const rows = ids === null
-    ? db.prepare<[], Record<string, unknown>>(sql).all()
-    : db.prepare<string[], Record<string, unknown>>(sql).all(...ids);
+  const rows =
+    ids === null ? db.prepare<[], Record<string, unknown>>(sql).all() : db.prepare<string[], Record<string, unknown>>(sql).all(...ids);
   for (const r of rows) {
     const bid = num(r["entry_bid"]);
     const ask = num(r["entry_ask"]);
@@ -350,9 +448,7 @@ function readOpenPositions(db: DatabaseHandle): PmccOpenPosition[] {
       ORDER BY marked_at DESC LIMIT 1`,
   );
   return db
-    .prepare<[], Record<string, unknown>>(
-      "SELECT * FROM pmcc_positions WHERE status != 'closed' ORDER BY symbol, arm",
-    )
+    .prepare<[], Record<string, unknown>>("SELECT * FROM pmcc_positions WHERE status != 'closed' ORDER BY symbol, arm")
     .all()
     .map((p) => {
       const positionId = str(p["position_id"]) ?? "";
@@ -369,10 +465,7 @@ function readOpenPositions(db: DatabaseHandle): PmccOpenPosition[] {
         shortExpiration: str(p["short_expiration"]),
         entrySpot: num(p["entry_spot"]),
         netDebit: num(p["net_debit"]),
-        entryCash:
-          num(p["net_debit"]) === null
-            ? null
-            : Math.round(-Number(p["net_debit"]) * 100 * (num(p["quantity"]) ?? 1) * 100) / 100,
+        entryCash: num(p["net_debit"]) === null ? null : Math.round(-Number(p["net_debit"]) * 100 * (num(p["quantity"]) ?? 1) * 100) / 100,
         quantity: num(p["quantity"]),
         entryNetTv: num(p["entry_net_tv"]),
         entryWeeklyYieldPct: num(p["entry_weekly_yield_pct"]),
@@ -410,9 +503,7 @@ function readBooks(db: DatabaseHandle, era: string, registry: Set<string> | null
               SUM(roll_count) AS rolls
          FROM pmcc_positions WHERE status = 'closed'${scoped ? ` AND COALESCE(era, '${UNSTAMPED_ERA}') = ?` : ""}
         GROUP BY arm, symbol ORDER BY arm, symbol`;
-  const rows = scoped
-    ? db.prepare<[string], Record<string, unknown>>(sql).all(era)
-    : db.prepare<[], Record<string, unknown>>(sql).all();
+  const rows = scoped ? db.prepare<[string], Record<string, unknown>>(sql).all(era) : db.prepare<[], Record<string, unknown>>(sql).all();
   return rows.map((r) => {
     const n = Number(r["n"] ?? 0);
     const wins = num(r["wins"]);
@@ -548,61 +639,59 @@ export function readPmcc(config: ConsoleConfig, era: string | null = null): Pmcc
 
     const exposureRows = [...exposureByPosition(db).values()];
 
-    const attempts = session === null
-      ? []
-      : db
-          .prepare<[string], Record<string, unknown>>(
-            `SELECT symbol, arm, outcome, COUNT(*) AS n,
+    const attempts =
+      session === null
+        ? []
+        : db
+            .prepare<[string], Record<string, unknown>>(
+              `SELECT symbol, arm, outcome, COUNT(*) AS n,
                     MAX(block_detail) AS block_detail, MAX(best_yield) AS best_yield
                FROM pmcc_entry_attempts WHERE trade_date = ?
               GROUP BY symbol, arm, outcome ORDER BY symbol, arm, n DESC`,
-          )
-          .all(session)
-          .map((r) => ({
-            symbol: str(r["symbol"]) ?? "",
-            arm: str(r["arm"]) ?? "",
-            outcome: str(r["outcome"]) ?? "",
-            n: Number(r["n"] ?? 0),
-            blockDetail: str(r["block_detail"]),
-            bestYield: num(r["best_yield"]),
-          }));
+            )
+            .all(session)
+            .map((r) => ({
+              symbol: str(r["symbol"]) ?? "",
+              arm: str(r["arm"]) ?? "",
+              outcome: str(r["outcome"]) ?? "",
+              n: Number(r["n"] ?? 0),
+              blockDetail: str(r["block_detail"]),
+              bestYield: num(r["best_yield"]),
+            }));
 
     // pmcc_management_events carries no symbol of its own -- it is keyed on position_id, so the
     // symbol comes from a join to pmcc_positions. A position removed from config still has rows
     // here, which is exactly the "closed a symbol that's no longer configured" case the join must
     // not silently drop -- hence the LEFT JOIN rather than an inner one.
-    const events = session === null
-      ? []
-      : db
-          .prepare<[string], Record<string, unknown>>(
-            `SELECT p.symbol AS symbol, e.action AS action, e.reason AS reason, e.executed AS executed,
+    const events =
+      session === null
+        ? []
+        : db
+            .prepare<[string], Record<string, unknown>>(
+              `SELECT p.symbol AS symbol, e.action AS action, e.reason AS reason, e.executed AS executed,
                     e.gate AS gate, COUNT(*) AS n
                FROM pmcc_management_events e
                LEFT JOIN pmcc_positions p ON p.position_id = e.position_id
               WHERE e.session_date = ?
               GROUP BY p.symbol, e.action, e.reason, e.executed, e.gate ORDER BY n DESC`,
-          )
-          .all(session)
-          .map((r) => ({
-            symbol: str(r["symbol"]),
-            action: str(r["action"]) ?? "",
-            reason: str(r["reason"]) ?? "",
-            executed: r["executed"] === 1,
-            gate: str(r["gate"]),
-            n: Number(r["n"] ?? 0),
-          }));
+            )
+            .all(session)
+            .map((r) => ({
+              symbol: str(r["symbol"]),
+              action: str(r["action"]) ?? "",
+              reason: str(r["reason"]) ?? "",
+              executed: r["executed"] === 1,
+              gate: str(r["gate"]),
+              n: Number(r["n"] ?? 0),
+            }));
 
     const iteration = db
-      .prepare<[], Record<string, unknown>>(
-        "SELECT ran_at, phase, status FROM pmcc_loop_iterations ORDER BY ran_at DESC LIMIT 1",
-      )
+      .prepare<[], Record<string, unknown>>("SELECT ran_at, phase, status FROM pmcc_loop_iterations ORDER BY ran_at DESC LIMIT 1")
       .get();
     const ranAt = iteration === undefined ? null : num(iteration["ran_at"]);
 
     const breaks = db
-      .prepare<[], Record<string, unknown>>(
-        "SELECT break_date, key, note FROM measurement_breaks ORDER BY break_date DESC",
-      )
+      .prepare<[], Record<string, unknown>>("SELECT break_date, key, note FROM measurement_breaks ORDER BY break_date DESC")
       .all()
       .map((r) => ({ date: str(r["break_date"]) ?? "", key: str(r["key"]) ?? "", note: str(r["note"]) }));
 
@@ -698,11 +787,7 @@ export const PMCC_HISTORY_SORTS: SortAccessors<PmccCycleRow> = {
  * having happened. It carries a null net until disposal, and the page badges it rather than
  * pretending the number is late.
  */
-export function readPmccHistory(
-  config: ConsoleConfig,
-  filter: PmccHistoryFilter,
-  page: PageRequest = FIRST_PAGE,
-): PmccHistory {
+export function readPmccHistory(config: ConsoleConfig, filter: PmccHistoryFilter, page: PageRequest = FIRST_PAGE): PmccHistory {
   const clauses = ["status IN ('closed', 'short_settled')"];
   const params: string[] = [];
   if (filter.arm !== null) {
@@ -873,7 +958,9 @@ export function readPmccHistory(
 }
 
 /** Open (undisposed) delivered-share rows — the shares the module is currently short over a weekend. */
-export function readPmccAssignments(config: ConsoleConfig): Array<PmccAssignment & { positionId: string; symbol: string; assignedSession: string }> {
+export function readPmccAssignments(
+  config: ConsoleConfig,
+): Array<PmccAssignment & { positionId: string; symbol: string; assignedSession: string }> {
   return withReadOnlyDb(dbPath(config), [], (db) =>
     db
       .prepare<[], Record<string, unknown>>(
@@ -916,7 +1003,6 @@ export function readPmccMeta(config: ConsoleConfig): PmccMeta {
     };
   });
 }
-
 
 /**
  * pmcc's costs page: each arm's closed positions in the money layout, judged against the premium

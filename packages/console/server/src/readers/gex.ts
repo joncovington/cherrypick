@@ -105,17 +105,11 @@ export function readGex(config: ConsoleConfig, recentPage: PageRequest = FIRST_P
       // Measured against the FRESHEST series rather than a calendar, so this needs no holiday table
       // to be right: if every other close reached today and one sits a year back, that is
       // unambiguous however the trading days fall.
-      const freshest = series.reduce<string | null>(
-        (a, b) => (b.latest !== null && (a === null || b.latest > a) ? b.latest : a),
-        null,
-      );
+      const freshest = series.reduce<string | null>((a, b) => (b.latest !== null && (a === null || b.latest > a) ? b.latest : a), null);
       const closeSeries = series
         .map((r) => ({
           ...r,
-          daysBehind:
-            freshest === null || r.latest === null
-              ? 0
-              : Math.round((Date.parse(freshest) - Date.parse(r.latest)) / 86_400_000),
+          daysBehind: freshest === null || r.latest === null ? 0 : Math.round((Date.parse(freshest) - Date.parse(r.latest)) / 86_400_000),
         }))
         .sort((a, b) => b.daysBehind - a.daysBehind || a.symbol.localeCompare(b.symbol));
       return {

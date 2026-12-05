@@ -3,15 +3,7 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import type { ManageIntentAsk, ManageTrade } from "@console/shared";
 import { IntentStrip } from "../src/pages/Live/IntentStrip";
-import {
-  IDLE,
-  answerTrade,
-  finished,
-  restoreTo,
-  starting,
-  saveFailure,
-  saveIntent,
-} from "../src/pages/Live/stripAnswer";
+import { IDLE, answerTrade, finished, restoreTo, starting, saveFailure, saveIntent } from "../src/pages/Live/stripAnswer";
 
 /**
  * The strip on a position that asks what the trade is for (manage's `intent_ask`). The guards: it shows
@@ -50,8 +42,7 @@ const DIAGONAL: ManageIntentAsk = {
   scope: "contract",
 };
 
-const trade = (ask: ManageIntentAsk | null): ManageTrade =>
-  ({ tradeId: "XYZ-261001-1", intentAsk: ask }) as unknown as ManageTrade;
+const trade = (ask: ManageIntentAsk | null): ManageTrade => ({ tradeId: "XYZ-261001-1", intentAsk: ask }) as unknown as ManageTrade;
 
 function html(ask: ManageIntentAsk | null): string {
   return renderToString(
@@ -96,7 +87,12 @@ describe("the strip", () => {
   });
 
   it("does not send a put to Config while the name's intent is for another trade on it", () => {
-    const h = html({ ...PUT, scope: "name", key: "positions.XYZ.intent", note: "the name's intent 'pmcc' is for another trade on XYZ, not this put" });
+    const h = html({
+      ...PUT,
+      scope: "name",
+      key: "positions.XYZ.intent",
+      note: "the name's intent 'pmcc' is for another trade on XYZ, not this put",
+    });
     expect(h).not.toContain("/config/rules");
     expect(text(h)).toContain("wait for a stable ID");
   });
@@ -112,9 +108,7 @@ describe("what is written", () => {
     expect(answerTrade(DIAGONAL)).toBe("XYZ 280121C00040000");
     // The scope decides, whatever the key looks like: a name's answer is never written as a trade's.
     expect(answerTrade({ ...PUT, scope: "name" })).toBeNull();
-    expect(
-      answerTrade({ ...PUT, scope: "name", key: "positions.XYZ.intent" }),
-    ).toBeNull();
+    expect(answerTrade({ ...PUT, scope: "name", key: "positions.XYZ.intent" })).toBeNull();
     expect(answerTrade({ ...PUT, key: "positions.XYZ.intent" })).toBeNull();
   });
 
@@ -125,29 +119,16 @@ describe("what is written", () => {
 
   it("sends the trade key and the intent and nothing else, and returns what it replaced", async () => {
     const sent: unknown[] = [];
-    const r = await saveIntent(
-      "XYZ-261001-1",
-      "wheel",
-      async (url, method, body) => {
-        sent.push([url, method, body]);
-        return { intent: "wheel", previous: null };
-      },
-    );
-    expect(sent).toEqual([
-      [
-        "/api/config/intent",
-        "POST",
-        { trade: "XYZ-261001-1", intent: "wheel" },
-      ],
-    ]);
+    const r = await saveIntent("XYZ-261001-1", "wheel", async (url, method, body) => {
+      sent.push([url, method, body]);
+      return { intent: "wheel", previous: null };
+    });
+    expect(sent).toEqual([["/api/config/intent", "POST", { trade: "XYZ-261001-1", intent: "wheel" }]]);
     expect(r).toEqual({ ok: true, intent: "wheel", previous: null });
   });
 
   it("says why a save failed, by what the route answered", async () => {
-    const fail = (m: string) =>
-      saveIntent("XYZ-261001-1", "wheel", async () =>
-        Promise.reject(new Error(m)),
-      );
+    const fail = (m: string) => saveIntent("XYZ-261001-1", "wheel", async () => Promise.reject(new Error(m)));
     expect(await fail("/api/config/intent: HTTP 409")).toEqual({
       ok: false,
       why: saveFailure("HTTP 409"),
@@ -188,9 +169,7 @@ describe("the strip's state", () => {
   });
 
   it("returns to the open question once Undo clears the intent", () => {
-    expect(
-      finished(starting(saved), { ok: true, intent: null, previous: "wheel" }),
-    ).toEqual(IDLE);
+    expect(finished(starting(saved), { ok: true, intent: null, previous: "wheel" })).toEqual(IDLE);
   });
 
   it("says why a first save failed and offers the answers again", () => {
@@ -210,8 +189,6 @@ describe("a malformed ask", () => {
   it("shows nothing where the key cannot be written, but still points a name to Config", () => {
     expect(html({ ...PUT, key: "" })).toBe("");
     expect(html({ ...DIAGONAL, key: "trades..intent" })).toBe("");
-    expect(
-      html({ ...PUT, scope: "name", key: "positions.XYZ.intent" }),
-    ).toContain("Config");
+    expect(html({ ...PUT, scope: "name", key: "positions.XYZ.intent" })).toContain("Config");
   });
 });

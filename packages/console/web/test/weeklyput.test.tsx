@@ -20,9 +20,15 @@ vi.mock("../src/lib/prefs", () => ({
   getPref: () => undefined,
 }));
 
-const { WeeklyputArms, WeeklyputToday, WeeklyputCycles: CyclesPage, WeeklyputPerformance, WeeklyputCosts, WeeklyputHelp, WeeklyputPositions } = await import(
-  "../src/pages/Weeklyput/WeeklyputPages"
-);
+const {
+  WeeklyputArms,
+  WeeklyputToday,
+  WeeklyputCycles: CyclesPage,
+  WeeklyputPerformance,
+  WeeklyputCosts,
+  WeeklyputHelp,
+  WeeklyputPositions,
+} = await import("../src/pages/Weeklyput/WeeklyputPages");
 const { cumulativeBp, cycleRows, distanceToStrike, pickCycle, putModel } = await import("../src/pages/Weeklyput/weeklyputModels");
 const { WEEKLYPUT_SLIDES } = await import("../src/lightbox/navGroups");
 const { isModuleVisible } = await import("../src/lib/visibility");
@@ -102,7 +108,10 @@ const payload = (over: Partial<WeeklyputPayload> = {}): WeeklyputPayload => ({
   session: "2026-11-13",
   dbPresent: true,
   positions: [put()],
-  entries: [entry({ symbol: "QQQ", outcome: "entered", positionId: "unhedged:QQQ:2026-11-20" }), entry({ symbol: "IWM", outcome: "missed", refusal: "delta_not_bracketed" })],
+  entries: [
+    entry({ symbol: "QQQ", outcome: "entered", positionId: "unhedged:QQQ:2026-11-20" }),
+    entry({ symbol: "IWM", outcome: "missed", refusal: "delta_not_bracketed" }),
+  ],
   measurementBreaks: [],
   lastIteration: null,
   ...over,
@@ -122,7 +131,9 @@ const cycle = (over: Partial<WeeklyputCycle>): WeeklyputCycle => ({
 
 describe("weeklyput's tabs", () => {
   it("say the module has not run when there is no store", () => {
-    expect(html(<WeeklyputToday data={{ ...payload(), dbPresent: false }} status={undefined} loading={false} />)).toContain("has not run on this machine");
+    expect(html(<WeeklyputToday data={{ ...payload(), dbPresent: false }} status={undefined} loading={false} />)).toContain(
+      "has not run on this machine",
+    );
   });
 
   it("show today's state, each name's row for the cycle and the open puts", () => {
@@ -155,7 +166,9 @@ describe("weeklyput's tabs", () => {
   });
 
   it("says the module's calendar could not be read rather than guessing", () => {
-    const out = html(<WeeklyputToday data={payload()} status={{ ...status(), ok: false, error: "weeklyput read unavailable — boom" }} loading={false} />);
+    const out = html(
+      <WeeklyputToday data={payload()} status={{ ...status(), ok: false, error: "weeklyput read unavailable — boom" }} loading={false} />,
+    );
     expect(out).toContain("weeklyput read unavailable — boom");
     expect(out).toContain("could not be read");
   });
@@ -167,7 +180,21 @@ describe("weeklyput's tabs", () => {
       cycles: [
         cycle({
           names: {
-            SPX: { status: "closed", strike: 6350, entryDelta: 0.1, entryValue: 184, exitValue: 0, grossPnl: 184, fees: 0.65, settlement: 0, slippage: 5, netPnl: 178.35, netBp: 2.7, exitReason: "expired", assignmentExposed: false },
+            SPX: {
+              status: "closed",
+              strike: 6350,
+              entryDelta: 0.1,
+              entryValue: 184,
+              exitValue: 0,
+              grossPnl: 184,
+              fees: 0.65,
+              settlement: 0,
+              slippage: 5,
+              netPnl: 178.35,
+              netBp: 2.7,
+              exitReason: "expired",
+              assignmentExposed: false,
+            },
           },
           unentered: { IWM: { outcome: "missed", refusal: "delta_not_bracketed" } },
           cycleNetBp: 2.7,
@@ -190,7 +217,11 @@ describe("weeklyput's tabs", () => {
       error: null,
       arms: {
         unhedged: {
-          cycles: 3, meanBp: 4.2, stdevBp: 1.1, positiveShare: 0.667, worst: { expiration: "2026-11-06", cycleNetBp: -10.6 },
+          cycles: 3,
+          meanBp: 4.2,
+          stdevBp: 1.1,
+          positiveShare: 0.667,
+          worst: { expiration: "2026-11-06", cycleNetBp: -10.6 },
           byName: { SPX: { trades: 3, meanBp: 5 } },
           money: { entryValue: 500, exitValue: -100, fees: 3, settlement: 2, slippage: 9, grossPnl: 400, netPnl: 386, feeDrag: 0.01 },
           missed: 1,
@@ -211,7 +242,12 @@ describe("weeklyput's tabs", () => {
       error: null,
       arms: {
         unhedged: {
-          cycles: 1, meanBp: 1, stdevBp: null, positiveShare: 1, worst: null, byName: {},
+          cycles: 1,
+          meanBp: 1,
+          stdevBp: null,
+          positiveShare: 1,
+          worst: null,
+          byName: {},
           money: { entryValue: 200, exitValue: 0, fees: 2, settlement: 6, slippage: 9, grossPnl: 200, netPnl: 183, feeDrag: 0.04 },
           missed: 0,
         },
@@ -227,7 +263,8 @@ describe("weeklyput's tabs", () => {
 
   it("explains the rule, item 46 to item 69, and what paper adds, with no study figure", () => {
     const out = html(<WeeklyputHelp status={status()} />);
-    for (const w of ["item 46", "item 57", "item 69", "delta_not_bracketed", "posted close", "assignment", "missed"]) expect(out.toLowerCase()).toContain(w);
+    for (const w of ["item 46", "item 57", "item 69", "delta_not_bracketed", "posted close", "assignment", "missed"])
+      expect(out.toLowerCase()).toContain(w);
     expect(out).not.toMatch(/\d+(\.\d+)?\s?%\s?(win|positive)/i);
   });
 
@@ -242,7 +279,10 @@ describe("weeklyput's tabs", () => {
 
 describe("weeklyput's models", () => {
   it("picks today's entry cycle, else the held one, else the next", () => {
-    const entries = [entry({ expiration: "2026-11-20", entrySession: "2026-11-13" }), entry({ expiration: "2026-11-06", entrySession: "2026-10-30" })];
+    const entries = [
+      entry({ expiration: "2026-11-20", entrySession: "2026-11-13" }),
+      entry({ expiration: "2026-11-06", entrySession: "2026-10-30" }),
+    ];
     expect(pickCycle(status(), entries)).toBe("2026-11-20");
     expect(pickCycle(status({ entryToday: null, date: "2026-11-16" }), entries)).toBe("2026-11-20");
     expect(pickCycle(status({ entryToday: null, date: "2026-11-23", nextCycle: "2026-12-04" }), entries)).toBe("2026-12-04");
@@ -251,7 +291,11 @@ describe("weeklyput's models", () => {
 
   it("gives every declared name a row, 'none' where the register has no row yet", () => {
     const rows = cycleRows("2026-11-20", ["SPX", "QQQ", "IWM"], payload().entries, payload().positions);
-    expect(rows.map((r) => [r.symbol, r.outcome])).toEqual([["SPX", "none"], ["QQQ", "entered"], ["IWM", "missed"]]);
+    expect(rows.map((r) => [r.symbol, r.outcome])).toEqual([
+      ["SPX", "none"],
+      ["QQQ", "entered"],
+      ["IWM", "missed"],
+    ]);
     expect(rows[1]!.position?.strike).toBe(500);
   });
 
@@ -267,12 +311,28 @@ describe("weeklyput's models", () => {
       cycle({ expiration: "2026-11-06", cycleNetBp: 5 }),
       cycle({ expiration: "2026-11-20", finished: false, cycleNetBp: null }),
     ]);
-    expect(pts).toEqual([{ x: "2026-11-06", y: 5 }, { x: "2026-11-13", y: 2 }]);
+    expect(pts).toEqual([
+      { x: "2026-11-06", y: 5 },
+      { x: "2026-11-13", y: 2 },
+    ]);
   });
 
   it("states a settled put's exit and its three costs apart", () => {
     const m = putModel(
-      put({ status: "closed", exitReason: "assigned", exitValue: -240, grossPnl: -150, fees: 0.65, settlement: 2, slippage: 3, netPnl: -155.65, netBp: -23.9, settlePrice: 487, settleSession: "2026-11-23", mark: null }),
+      put({
+        status: "closed",
+        exitReason: "assigned",
+        exitValue: -240,
+        grossPnl: -150,
+        fees: 0.65,
+        settlement: 2,
+        slippage: 3,
+        netPnl: -155.65,
+        netBp: -23.9,
+        settlePrice: 487,
+        settleSession: "2026-11-23",
+        mark: null,
+      }),
     );
     expect(m.cash).toBe(-155.65);
     expect(m.after.join(" ")).toContain("assigned");
@@ -282,7 +342,16 @@ describe("weeklyput's models", () => {
 
   it("draws a spread as two legs at its net credit, and the naked put as one", () => {
     const m = putModel(
-      put({ strike: 661, entryMid: 0.71, entryValue: 55, entryNetPrice: 0.55, longStrike: 652, longMid: 0.16, longDelta: -0.031, capital: 845 }),
+      put({
+        strike: 661,
+        entryMid: 0.71,
+        entryValue: 55,
+        entryNetPrice: 0.55,
+        longStrike: 652,
+        longMid: 0.16,
+        longDelta: -0.031,
+        capital: 845,
+      }),
     );
     expect(m.side.join(" ")).toContain("holds $845.00");
     expect(m.shape).toContain("put credit spread");
@@ -300,7 +369,13 @@ describe("weeklyput's place in the console", () => {
       ok: true,
       error: null,
       groups: [
-        { tag: "spread", reading: { sessions: 3, sample: 12, net_pnl: 140, worst_session: null }, sessionNets: [], tradeNets: [], standing: { kind: "trading", since: null } },
+        {
+          tag: "spread",
+          reading: { sessions: 3, sample: 12, net_pnl: 140, worst_session: null },
+          sessionNets: [],
+          tradeNets: [],
+          standing: { kind: "trading", since: null },
+        },
       ],
     });
     const listed = renderToString(
@@ -315,11 +390,27 @@ describe("weeklyput's place in the console", () => {
   });
 
   it("has a tab for each page the spec names", () => {
-    expect(WEEKLYPUT_SLIDES.map((s) => s.id)).toEqual(["summary", "cycles", "positions", "history", "decisions", "performance", "costs", "changes", "guide"]);
+    expect(WEEKLYPUT_SLIDES.map((s) => s.id)).toEqual([
+      "summary",
+      "cycles",
+      "positions",
+      "history",
+      "decisions",
+      "performance",
+      "costs",
+      "changes",
+      "guide",
+    ]);
   });
 
   it("is hidden when the suite says its module is off, shown when unknown", () => {
-    const off = { ok: true, capabilities: {}, modules: { weeklyput: { configured: false, enabled: false, missing: [] } }, services: {}, features: {} } as never;
+    const off = {
+      ok: true,
+      capabilities: {},
+      modules: { weeklyput: { configured: false, enabled: false, missing: [] } },
+      services: {},
+      features: {},
+    } as never;
     expect(isModuleVisible("weeklyput", off)).toBe(false);
     expect(isModuleVisible("weeklyput", undefined)).toBe(true);
   });

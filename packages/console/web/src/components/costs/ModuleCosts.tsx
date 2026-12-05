@@ -32,8 +32,7 @@ export function ModuleCosts({
 }) {
   const costs = useModuleCosts(module, mode, era);
   // The page's arm picker, applied to what was read: the totals CostsView sums are that arm's.
-  const picked = <T extends { arm: string }>(rows: T[] | undefined): T[] =>
-    (rows ?? []).filter((r) => matchesArm(r.arm, arm));
+  const picked = <T extends { arm: string }>(rows: T[] | undefined): T[] => (rows ?? []).filter((r) => matchesArm(r.arm, arm));
   return (
     <CostsView
       arms={picked(costs.data?.arms)}

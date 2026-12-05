@@ -10,7 +10,9 @@ const DOC = {
   era_start: "2026-11-03",
   start: "2026-11-21",
   min_sessions: 10,
-  sessions: [{ session: "2026-11-27", weekday: "Friday", close: "13:00", early_close: true, closed_before: ["2026-11-26"], gates: [], unknown: [] }],
+  sessions: [
+    { session: "2026-11-27", weekday: "Friday", close: "13:00", early_close: true, closed_before: ["2026-11-26"], gates: [], unknown: [] },
+  ],
   gates: [{ label: "EarlyClose", name: "Half day", effect: "x", depends_on: null }],
   value_gates: [],
   records: [],

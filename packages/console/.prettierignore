@@ -1,0 +1,4 @@
+# Built or installed output: never formatted.
+node_modules/
+dist/
+coverage/

@@ -98,9 +98,7 @@ export function readOccupancy(
     const file = mode === "live" ? "meic_trades.db" : "paper_trades.db";
     const dbPath = path.join(config.paths.meicDir, file);
     return withReadOnlyDb<OccupancyPayload>(dbPath, empty, (db) => {
-      const dayRow = day
-        ? { d: day }
-        : db.prepare<[], { d: string }>("SELECT MAX(trade_date) AS d FROM ic_trades").get();
+      const dayRow = day ? { d: day } : db.prepare<[], { d: string }>("SELECT MAX(trade_date) AS d FROM ic_trades").get();
       const tradeDate = dayRow?.d ?? null;
       if (tradeDate === null) return empty;
       const armColumn = icArm(db); // the registry arm on the live ledger, `arm` or `risk_profile` on paper
@@ -149,9 +147,7 @@ export function readOccupancy(
   const file = mode === "live" ? "live_trades.db" : "paper_trades.db";
   const dbPath = path.join(config.paths.fliesDir, file);
   return withReadOnlyDb<OccupancyPayload>(dbPath, empty, (db) => {
-    const dayRow = day
-      ? { d: day }
-      : db.prepare<[], { d: string }>("SELECT MAX(trade_date) AS d FROM fly_positions").get();
+    const dayRow = day ? { d: day } : db.prepare<[], { d: string }>("SELECT MAX(trade_date) AS d FROM fly_positions").get();
     const tradeDate = dayRow?.d ?? null;
     if (tradeDate === null) return empty;
     // The WHOLE day, not just what is open: flies complete rather than close, so

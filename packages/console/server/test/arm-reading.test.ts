@@ -14,7 +14,9 @@ const READING = { state: "inside", reference: { trades: 778 }, paper: { trades: 
 
 function features(results: boolean) {
   invalidateFeatures();
-  setBridgeCaller(() => ({ ok: true, capabilities: {}, modules: {}, services: {}, features: { backtest_results: results } }) as unknown as BridgeResult);
+  setBridgeCaller(
+    () => ({ ok: true, capabilities: {}, modules: {}, services: {}, features: { backtest_results: results } }) as unknown as BridgeResult,
+  );
 }
 
 function cli(json: Record<string, unknown>) {

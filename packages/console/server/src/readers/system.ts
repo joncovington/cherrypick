@@ -167,7 +167,10 @@ function readRestartRequests(config: ConsoleConfig): SystemSupervisorPayload["re
   });
 }
 
-function readJobs(config: ConsoleConfig, holds: Set<string>): {
+function readJobs(
+  config: ConsoleConfig,
+  holds: Set<string>,
+): {
   jobs: SupervisorJob[];
   writtenAt: string | null;
   deriveErrors: Record<string, string>;
@@ -287,8 +290,7 @@ export function moduleIds(config: ConsoleConfig): Array<{ id: string; enabled: b
   const cfg = readJson(config.paths.orchestratorConfig) ?? {};
   const raw = cfg["modules"];
   const out: Array<{ id: string; enabled: boolean; kind: string | null }> = [];
-  const push = (id: string, m: Record<string, unknown>) =>
-    out.push({ id, enabled: m["enabled"] === true, kind: str(m["kind"]) });
+  const push = (id: string, m: Record<string, unknown>) => out.push({ id, enabled: m["enabled"] === true, kind: str(m["kind"]) });
   if (Array.isArray(raw)) for (const m of raw as Array<Record<string, unknown>>) push(String(m["id"] ?? m["name"] ?? "?"), m);
   else if (raw && typeof raw === "object") for (const [k, v] of Object.entries(raw)) push(k, (v ?? {}) as Record<string, unknown>);
   return out;
@@ -345,9 +347,7 @@ export function readSystemModules(config: ConsoleConfig): SystemModulesPayload {
       liveEnabled: gates.get(id)?.liveEnabled ?? null,
       livePath: gates.get(id)?.livePath ?? LIVE_PATH_MODULES.includes(id),
       armedToday: armedToday(config, id).armed,
-      jobs: jobs
-        .filter((j) => j.id === id || j.id.startsWith(`${id}-`))
-        .map((j) => ({ id: j.id, state: j.state, level: j.level })),
+      jobs: jobs.filter((j) => j.id === id || j.id.startsWith(`${id}-`)).map((j) => ({ id: j.id, state: j.state, level: j.level })),
       // The module writes its heartbeat in one of two formats (ISO or epoch text); the mtime is
       // the same instant either way and needs no parser per module.
       heartbeatAgeSeconds: mtimeAge(state(config, `${id}.heartbeat`)),
@@ -360,9 +360,7 @@ export function readSystemModules(config: ConsoleConfig): SystemModulesPayload {
               ageSeconds: reqAge,
             }
           : null,
-      findings: wd.findings
-        .filter((f) => f.key.startsWith(`${id}.`))
-        .map((f) => ({ key: f.key, status: f.status, message: f.message })),
+      findings: wd.findings.filter((f) => f.key.startsWith(`${id}.`)).map((f) => ({ key: f.key, status: f.status, message: f.message })),
     };
   });
   return { modules };
@@ -421,7 +419,9 @@ export function readSystemHealth(config: ConsoleConfig): SystemHealthPayload {
     lines:
       attention.length === 0
         ? [`${String(sup.jobs.filter((j) => j.runningPid !== null).length)} running now`]
-        : attention.slice(0, 3).map((j) => `${j.id}: ${j.state}${j.lastExitCode !== null && j.lastExitCode !== 0 ? ` (exit ${String(j.lastExitCode)})` : ""}`),
+        : attention
+            .slice(0, 3)
+            .map((j) => `${j.id}: ${j.state}${j.lastExitCode !== null && j.lastExitCode !== 0 ? ` (exit ${String(j.lastExitCode)})` : ""}`),
     source: "supervisor job registry",
   });
 
@@ -431,10 +431,7 @@ export function readSystemHealth(config: ConsoleConfig): SystemHealthPayload {
     label: "Anchor task",
     level: findingLevel(anchor?.status),
     value: anchor?.message ?? "no watchdog report",
-    lines: [
-      "the OS task that relaunches the supervisor every 2 min",
-      `probe failures: ${String(sup.anchor.probeFailures ?? "n/r")}`,
-    ],
+    lines: ["the OS task that relaunches the supervisor every 2 min", `probe failures: ${String(sup.anchor.probeFailures ?? "n/r")}`],
     source: "watchdog supervisor.anchor",
   });
 

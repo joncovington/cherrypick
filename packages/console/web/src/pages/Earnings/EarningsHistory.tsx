@@ -70,7 +70,14 @@ const COLUMNS: ColumnDef<EarningsTradeRow>[] = [
     className: "muted",
     render: (r) => fmtMoney(r.slippage),
   },
-  { id: "net", header: "net", title: "gross − fees − settlement − slippage", kind: "money", pinned: true, render: (r) => <PnlCell v={r.net} /> },
+  {
+    id: "net",
+    header: "net",
+    title: "gross − fees − settlement − slippage",
+    kind: "money",
+    pinned: true,
+    render: (r) => <PnlCell v={r.net} />,
+  },
 ];
 
 /**
@@ -79,7 +86,19 @@ const COLUMNS: ColumnDef<EarningsTradeRow>[] = [
  * paged on the server, so a browser sort of one page would rank that page and call it the history.
  */
 export const HISTORY_SORTS: readonly string[] = [
-  "opened", "closed", "sym", "strategy", "qty", "price", "entry", "exit", "gross", "fees", "settle", "slip", "net",
+  "opened",
+  "closed",
+  "sym",
+  "strategy",
+  "qty",
+  "price",
+  "entry",
+  "exit",
+  "gross",
+  "fees",
+  "settle",
+  "slip",
+  "net",
 ];
 
 export function EarningsHistory({
@@ -133,8 +152,8 @@ export function EarningsHistory({
                 className="chip"
                 title="Over every closed trade matching these filters, both books — not just this page. Gross − fees − settlement − slippage = net: earnings charges slippage as a cost."
               >
-                net <PnlCell v={t.net} /> · gross {fmtMoney(t.gross)} · fees {fmtMoney(t.fees)} · settlement{" "}
-                {fmtMoney(t.settlementFees)} · slippage {fmtMoney(t.slippage)}
+                net <PnlCell v={t.net} /> · gross {fmtMoney(t.gross)} · fees {fmtMoney(t.fees)} · settlement {fmtMoney(t.settlementFees)} ·
+                slippage {fmtMoney(t.slippage)}
               </span>
             )}
             <Pager

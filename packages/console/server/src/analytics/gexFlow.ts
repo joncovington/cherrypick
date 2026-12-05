@@ -126,6 +126,11 @@ export function flowAdjusted(
     const oiNet = dollarGamma(s.gamma, s.call_oi, multiplier, spot) - dollarGamma(s.gamma, s.put_oi, multiplier, spot);
     const flowGex = -dollarGamma(s.gamma, netBought.get(s.strike) ?? 0, multiplier, spot);
     // `+ 0` folds -0 into 0, as Python's round() does.
-    return { strike: s.strike, net_gex: Math.round(oiNet) + 0, flow_gex: Math.round(flowGex) + 0, net_gex_flow: Math.round(oiNet + flowGex) + 0 };
+    return {
+      strike: s.strike,
+      net_gex: Math.round(oiNet) + 0,
+      flow_gex: Math.round(flowGex) + 0,
+      net_gex_flow: Math.round(oiNet + flowGex) + 0,
+    };
   });
 }

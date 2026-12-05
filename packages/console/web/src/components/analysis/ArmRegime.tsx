@@ -23,7 +23,11 @@ import { BoxOpen, FliesBoxHost, type FliesBox } from "../../pages/Flies/FliesBox
 
 export function RegimeSummary({ payload, tag }: { payload: RegimeCutsPayload; tag: string }) {
   if (payload.status === "absent") {
-    return <p className="muted" style={{ fontSize: 11 }}>no nightly regime cut on this machine yet</p>;
+    return (
+      <p className="muted" style={{ fontSize: 11 }}>
+        no nightly regime cut on this machine yet
+      </p>
+    );
   }
   if (payload.status === "failed") {
     return (
@@ -45,12 +49,14 @@ export function RegimeSummary({ payload, tag }: { payload: RegimeCutsPayload; ta
   return (
     <>
       <p className="muted" style={{ fontSize: 11 }}>
-        a different window from the rest of this card: the nightly cut of {cuts.session ?? "—"}, over this arm's own
-        era from {arm.eraStart ?? "its first session"} ({String(arm.sessions)} sessions)
+        a different window from the rest of this card: the nightly cut of {cuts.session ?? "—"}, over this arm's own era from{" "}
+        {arm.eraStart ?? "its first session"} ({String(arm.sessions)} sessions)
         {stale !== null && ` — older than the ledger, which has ${stale.latestSession}`}
       </p>
       {dims.length === 0 ? (
-        <p className="muted" style={{ fontSize: 11 }}>no regime dimension was cut for this arm</p>
+        <p className="muted" style={{ fontSize: 11 }}>
+          no regime dimension was cut for this arm
+        </p>
       ) : (
         <div className="table-scroll">
           <table className="data-table">
@@ -115,8 +121,8 @@ function RegimeLine({ payload, tag }: { payload: RegimeCutsPayload; tag: string 
   const buckets = dims.reduce((n, d) => n + d.buckets.length, 0);
   return (
     <p className="muted" style={{ fontSize: 12, margin: 0 }}>
-      nightly cut of {payload.cuts.session ?? "—"}: {String(dims.length)} dimension{dims.length === 1 ? "" : "s"}, {String(buckets)}{" "}
-      bucket{buckets === 1 ? "" : "s"} over {String(arm.sessions)} sessions
+      nightly cut of {payload.cuts.session ?? "—"}: {String(dims.length)} dimension{dims.length === 1 ? "" : "s"}, {String(buckets)} bucket
+      {buckets === 1 ? "" : "s"} over {String(arm.sessions)} sessions
       {payload.stale !== null && ` — older than the ledger, which has ${payload.stale.latestSession}`}
     </p>
   );
@@ -128,16 +134,15 @@ const REGIME_HELP: CardHelpContent = {
     <>
       <HelpWarn title="A different window">
         <p>
-          The nightly cut is scoped to the arm&apos;s own era (its latest measurement break) as of the session it was cut. The
-          other cards for this arm read the suite&apos;s evidence window live. The buckets box names the cut&apos;s window and
-          session every time.
+          The nightly cut is scoped to the arm&apos;s own era (its latest measurement break) as of the session it was cut. The other cards
+          for this arm read the suite&apos;s evidence window live. The buckets box names the cut&apos;s window and session every time.
         </p>
       </HelpWarn>
       <HelpSection title="What is shown">
         <p>
-          Each dimension&apos;s single buckets, from the module&apos;s nightly regime-cuts artifact and never recomputed here.
-          The cross-tabs, paired tests and multiplicity live on the regime tab. The writer&apos;s thin and fragile stamps pass
-          through unchanged, and a thin or fragile cell carries no tone.
+          Each dimension&apos;s single buckets, from the module&apos;s nightly regime-cuts artifact and never recomputed here. The
+          cross-tabs, paired tests and multiplicity live on the regime tab. The writer&apos;s thin and fragile stamps pass through
+          unchanged, and a thin or fragile cell carries no tone.
         </p>
       </HelpSection>
     </>
@@ -165,7 +170,11 @@ export function ArmRegime({ module, tag }: { module: RegimeCutsModule; tag: stri
         <RegimeLine payload={data} tag={tag} />
       )}
       <div className="pf-mores pf-push">
-        {hasBuckets && <BoxOpen lb={lb} id={box.id}>buckets</BoxOpen>}
+        {hasBuckets && (
+          <BoxOpen lb={lb} id={box.id}>
+            buckets
+          </BoxOpen>
+        )}
         <Link className="pf-more" to={`/${module}/regime${search}`}>
           full regime cuts <span aria-hidden="true">›</span>
         </Link>

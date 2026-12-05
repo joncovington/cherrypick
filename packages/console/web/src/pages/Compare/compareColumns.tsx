@@ -42,20 +42,35 @@ export function fmtInterval(ci: [number, number] | null | undefined): string {
   return ci === null || ci === undefined ? "—" : `[${fmtCash(ci[0])}, ${fmtCash(ci[1])}]`;
 }
 
-const dash = (v: number | null | undefined, f: (n: number) => string): string =>
-  v === null || v === undefined ? "—" : f(v);
+const dash = (v: number | null | undefined, f: (n: number) => string): string => (v === null || v === undefined ? "—" : f(v));
 
 export function compareColumns(costsNote: string, levelPct: string): CompareColumn[] {
   const own: CompareColumn[] = [
     {
-      id: "control", secondary: true,
+      id: "control",
+      secondary: true,
       header: "control",
       title: "the arm this one is paired against: control in the module, <prefix>:control for a <prefix>:<arm>; none for history",
       sort: (a) => a.control,
       render: (a) => (a.control === null ? <span className="muted">—</span> : a.control),
     },
-    { id: "trades", header: "trades", title: "closed trades in scope", sort: (a) => a.trades, render: (a) => fmtCount(a.trades), num: true },
-    { id: "sessions", secondary: true, header: "sessions", title: "sessions with at least one closed trade in scope", sort: (a) => a.sessions, render: (a) => fmtCount(a.sessions), num: true },
+    {
+      id: "trades",
+      header: "trades",
+      title: "closed trades in scope",
+      sort: (a) => a.trades,
+      render: (a) => fmtCount(a.trades),
+      num: true,
+    },
+    {
+      id: "sessions",
+      secondary: true,
+      header: "sessions",
+      title: "sessions with at least one closed trade in scope",
+      sort: (a) => a.sessions,
+      render: (a) => fmtCount(a.sessions),
+      num: true,
+    },
     {
       id: "gross",
       header: "gross",
@@ -72,9 +87,17 @@ export function compareColumns(costsNote: string, levelPct: string): CompareColu
       render: (a) => <span className="muted">{fmtMoney(a.costs)}</span>,
       num: true,
     },
-    { id: "net", header: "net", title: "gross − costs: the P&L, whole-position dollars", sort: (a) => a.net, render: (a) => <SignedCash v={a.net} />, num: true },
     {
-      id: "win", secondary: true,
+      id: "net",
+      header: "net",
+      title: "gross − costs: the P&L, whole-position dollars",
+      sort: (a) => a.net,
+      render: (a) => <SignedCash v={a.net} />,
+      num: true,
+    },
+    {
+      id: "win",
+      secondary: true,
       header: "win rate",
       title: "share of closed trades whose net was above zero",
       sort: (a) => a.win_rate,
@@ -82,7 +105,8 @@ export function compareColumns(costsNote: string, levelPct: string): CompareColu
       num: true,
     },
     {
-      id: "dd", secondary: true,
+      id: "dd",
+      secondary: true,
       header: "max dd",
       title: "maximum drawdown: the largest peak-to-trough fall of the per-SESSION net equity path, in dollars (sessions, not trades)",
       sort: (a) => a.max_drawdown,
@@ -90,7 +114,8 @@ export function compareColumns(costsNote: string, levelPct: string): CompareColu
       num: true,
     },
     {
-      id: "mean", secondary: true,
+      id: "mean",
+      secondary: true,
       header: "mean / session",
       title: `mean net per session, with its ${levelPct} session-bootstrap interval beneath`,
       sort: (a) => a.mean_session_net,
@@ -103,7 +128,8 @@ export function compareColumns(costsNote: string, levelPct: string): CompareColu
       num: true,
     },
     {
-      id: "per_entry", secondary: true,
+      id: "per_entry",
+      secondary: true,
       header: "net / entry",
       title: "net ÷ closed trades: what one entry made, so arms of different size read on one footing; beneath, entries per session",
       sort: (a) => a.net_per_entry ?? null,
@@ -134,9 +160,11 @@ export function compareColumns(costsNote: string, levelPct: string): CompareColu
       num: true,
     },
     {
-      id: "more", secondary: true,
+      id: "more",
+      secondary: true,
       header: "sessions until",
-      title: "further sessions until the arm's own interval would exclude zero, IF the observed mean and spread held — a projection, not a forecast; 0 when it already does",
+      title:
+        "further sessions until the arm's own interval would exclude zero, IF the observed mean and spread held — a projection, not a forecast; 0 when it already does",
       sort: (a) => a.sessions_to_exclude_zero,
       render: (a) => fmtCount(a.sessions_to_exclude_zero),
       num: true,
@@ -144,7 +172,8 @@ export function compareColumns(costsNote: string, levelPct: string): CompareColu
     {
       id: "vs_sessions",
       header: "paired",
-      title: "sessions both this arm and its control closed, inside the overlap of their windows (multi-day structures pair on the entry session)",
+      title:
+        "sessions both this arm and its control closed, inside the overlap of their windows (multi-day structures pair on the entry session)",
       sort: (a) => a.vs_control?.sessions ?? null,
       render: (a) => fmtCount(a.vs_control?.sessions ?? null),
       num: true,
@@ -165,7 +194,8 @@ export function compareColumns(costsNote: string, levelPct: string): CompareColu
       group: "vs",
     },
     {
-      id: "vs_per_entry", secondary: true,
+      id: "vs_per_entry",
+      secondary: true,
       header: "diff / entry",
       title: `mean of (arm − control) net PER ENTRY per paired session, dollars, with its ${levelPct} session-bootstrap interval beneath: the dollar difference with the books' size taken out (a capped arm beside a 270-entry control reads as size in dollars)`,
       sort: (a) => a.vs_control?.per_entry?.mean_diff ?? null,
@@ -179,7 +209,8 @@ export function compareColumns(costsNote: string, levelPct: string): CompareColu
       group: "vs",
     },
     {
-      id: "vs_per_risk", secondary: true,
+      id: "vs_per_risk",
+      secondary: true,
       header: "diff / $100 risk",
       title: `mean of (arm − control) net per $100 of recorded capital at risk per paired session, with its ${levelPct} session-bootstrap interval beneath; — where either ledger records no capital`,
       sort: (a) => a.vs_control?.per_100_risk?.mean_diff ?? null,
@@ -202,9 +233,11 @@ export function compareColumns(costsNote: string, levelPct: string): CompareColu
       group: "vs",
     },
     {
-      id: "vs_p", secondary: true,
+      id: "vs_p",
+      secondary: true,
       header: "sign test",
-      title: "exact two-sided binomial sign test p over the paired sessions, ties dropped; beneath, sessions the arm did better / the control did better",
+      title:
+        "exact two-sided binomial sign test p over the paired sessions, ties dropped; beneath, sessions the arm did better / the control did better",
       sort: (a) => a.vs_control?.sign_test_p ?? null,
       render: (a) => {
         const vs = a.vs_control;
@@ -223,21 +256,28 @@ export function compareColumns(costsNote: string, levelPct: string): CompareColu
       group: "vs",
     },
     {
-      id: "vs_more", secondary: true,
+      id: "vs_more",
+      secondary: true,
       header: "sessions until",
-      title: "further paired sessions until the difference's interval would exclude zero, IF the observed mean and spread held — a projection, not a forecast; 0 when it already does",
+      title:
+        "further paired sessions until the difference's interval would exclude zero, IF the observed mean and spread held — a projection, not a forecast; 0 when it already does",
       sort: (a) => a.vs_control?.sessions_to_exclude_zero ?? null,
       render: (a) => fmtCount(a.vs_control?.sessions_to_exclude_zero ?? null),
       num: true,
       group: "vs",
     },
     {
-      id: "vs_unpaired", secondary: true,
+      id: "vs_unpaired",
+      secondary: true,
       header: "arm / ctl only",
       title: "sessions only the arm closed / only the control closed: counted, never filled with zero, and not in the paired figures",
       sort: (a) => (a.vs_control === null ? null : a.vs_control.arm_only_sessions + a.vs_control.control_only_sessions),
       render: (a) =>
-        a.vs_control === null ? <span className="muted">—</span> : `${String(a.vs_control.arm_only_sessions)} / ${String(a.vs_control.control_only_sessions)}`,
+        a.vs_control === null ? (
+          <span className="muted">—</span>
+        ) : (
+          `${String(a.vs_control.arm_only_sessions)} / ${String(a.vs_control.control_only_sessions)}`
+        ),
       num: true,
       group: "vs",
     },
@@ -278,7 +318,8 @@ export function riskColumns(): RiskColumn[] {
     {
       id: "risk_from",
       header: "read from",
-      title: "the window core.analysis reads this arm over: its era where its module's breaks name one, else the suite window; beneath, its sessions there",
+      title:
+        "the window core.analysis reads this arm over: its era where its module's breaks name one, else the suite window; beneath, its sessions there",
       sort: (r) => r.window?.start ?? null,
       render: (r) => (
         <>
@@ -299,7 +340,8 @@ export function riskColumns(): RiskColumn[] {
       num: true,
     },
     {
-      id: "risk_net_peak", secondary: true,
+      id: "risk_net_peak",
+      secondary: true,
       header: "net / largest peak",
       title: "the arm's net over the risk window, divided by its largest peak risk",
       sort: (r) => r.netOverLargestPeak,
@@ -307,7 +349,8 @@ export function riskColumns(): RiskColumn[] {
       num: true,
     },
     {
-      id: "risk_dd_peak", secondary: true,
+      id: "risk_dd_peak",
+      secondary: true,
       header: "drawdown / peak",
       title: "the risk window's maximum drawdown over the arm's largest peak risk; beneath, that drawdown",
       sort: (r) => r.drawdownOverPeak,
@@ -320,7 +363,8 @@ export function riskColumns(): RiskColumn[] {
       num: true,
     },
     {
-      id: "risk_blocks", secondary: true,
+      id: "risk_blocks",
+      secondary: true,
       header: "blocks 95th",
       title: "the 95th-percentile drawdown with the risk window's sessions reordered in blocks of five; a dash under 20 sessions",
       sort: (r) => r.stressBlocks,
@@ -328,7 +372,8 @@ export function riskColumns(): RiskColumn[] {
       num: true,
     },
     {
-      id: "risk_top10", secondary: true,
+      id: "risk_top10",
+      secondary: true,
       header: "without top 10%",
       title: "the risk window's net without its best tenth of trades; 'sign flips' when that turns its sign",
       sort: (r) => r.withoutTop10,
@@ -341,13 +386,15 @@ export function riskColumns(): RiskColumn[] {
       num: true,
     },
     {
-      id: "risk_run", secondary: true,
+      id: "risk_run",
+      secondary: true,
       header: "run",
       title: "the current run of winning or losing sessions",
       render: (r) => fmtRun(r.currentRun),
     },
     {
-      id: "risk_breakeven", secondary: true,
+      id: "risk_breakeven",
+      secondary: true,
       header: "slippage breakeven",
       title: "the multiple of the modelled slippage at which the risk window's net reaches zero; a dash where it is not positive",
       sort: (r) => r.breakevenMultiple,

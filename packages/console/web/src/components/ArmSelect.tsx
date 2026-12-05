@@ -67,8 +67,7 @@ export function ArmSelect({
               : `${hidden} retired ${hidden === 1 ? "arm is" : "arms are"} hidden. Tick to list them.`
           }
         >
-          <input type="checkbox" checked={showRetired} onChange={(e) => void writePref(SHOW_RETIRED_ARMS_PREF, e.target.checked)} />{" "}
-          retired
+          <input type="checkbox" checked={showRetired} onChange={(e) => void writePref(SHOW_RETIRED_ARMS_PREF, e.target.checked)} /> retired
         </label>
       )}
     </>

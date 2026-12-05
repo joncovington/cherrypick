@@ -30,9 +30,22 @@ const DDL = `
   );`;
 
 type Row = [
-  id: string, date: string, time: string, symbol: string, arm: string, mode: string, kind: string,
-  qty: number, net: number, gross: number | null, fees: number | null, settle: number | null,
-  floor: number | null, pnl: number | null, status: string, voidReason: string | null,
+  id: string,
+  date: string,
+  time: string,
+  symbol: string,
+  arm: string,
+  mode: string,
+  kind: string,
+  qty: number,
+  net: number,
+  gross: number | null,
+  fees: number | null,
+  settle: number | null,
+  floor: number | null,
+  pnl: number | null,
+  status: string,
+  voidReason: string | null,
 ];
 
 function seed(file: string, rows: Row[]): void {
@@ -67,9 +80,7 @@ const PAPER: Row[] = [
   ["p9", "2026-07-30", "10:30", "XSP", "control", "legged", "fly", 1, 0.2, 1000, 0, 0, 10, 1000, "settled", null],
 ];
 
-const LIVE: Row[] = [
-  ["l1", "2026-10-15", "11:00", "SPX", "control", "legged", "fly", 1, 0.25, 25, 6.89, 0, 3.11, 18.11, "settled", null],
-];
+const LIVE: Row[] = [["l1", "2026-10-15", "11:00", "SPX", "control", "legged", "fly", 1, 0.25, 25, 6.89, 0, 3.11, 18.11, "settled", null]];
 
 function cfg(tmp: string): ConsoleConfig {
   return {
@@ -108,8 +119,12 @@ beforeAll(() => {
   emptyConfig = cfg(fs.mkdtempSync(path.join(os.tmpdir(), "console-summary-flies-empty-")));
 });
 
-const summary = (range: string | undefined, day: string | null, mode: "paper" | "live" = "paper", scope: { arm?: string | null; symbol?: string | null; era?: string | null } = {}) =>
-  readFliesSummary(config, { mode, range, day, ...scope });
+const summary = (
+  range: string | undefined,
+  day: string | null,
+  mode: "paper" | "live" = "paper",
+  scope: { arm?: string | null; symbol?: string | null; era?: string | null } = {},
+) => readFliesSummary(config, { mode, range, day, ...scope });
 const log = (from: string, to: string) => readFliesTradeLog(config, "paper", { ...NO_TRADE_LOG_QUERY, from, to }).totals;
 const cost = (s: ReturnType<typeof summary>, label: string) => s.hero.costs.find((c) => c.label === label)?.amount;
 

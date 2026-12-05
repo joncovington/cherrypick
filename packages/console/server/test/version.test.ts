@@ -37,7 +37,16 @@ function release(tag: string) {
   const calls: string[] = [];
   const fetcher = async (url: string) => {
     calls.push(url);
-    return { ok: true, status: 200, json: async () => ({ tag_name: tag, name: `${tag} — a name`, html_url: `https://example.test/${tag}`, published_at: "2026-11-09T00:00:00Z" }) };
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        tag_name: tag,
+        name: `${tag} — a name`,
+        html_url: `https://example.test/${tag}`,
+        published_at: "2026-11-09T00:00:00Z",
+      }),
+    };
   };
   return { calls, fetcher };
 }

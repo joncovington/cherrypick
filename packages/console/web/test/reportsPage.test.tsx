@@ -30,7 +30,16 @@ const PACK_BASE = {
   factVersion: 2,
   generatedAt: "2026-08-17T12:20:00+00:00",
   readings: {
-    spx: { value: 7798.99, basis: "prior", session: "2026-08-14", asOf: null, source: "stream_cache:SPX", label: "S&P 500 (SPX)", priorClose: 7744.6, priorChangePct: 0.7 },
+    spx: {
+      value: 7798.99,
+      basis: "prior",
+      session: "2026-08-14",
+      asOf: null,
+      source: "stream_cache:SPX",
+      label: "S&P 500 (SPX)",
+      priorClose: 7744.6,
+      priorChangePct: 0.7,
+    },
   },
   levels: null,
   sectors: null,
@@ -183,7 +192,14 @@ function future(label: string, value: number | null) {
 }
 
 const PROXIES = {
-  wti_proxy: { value: 71.04, basis: "prior", session: "2026-08-14", asOf: null, source: "stream_cache:USO", label: "WTI crude (ETF proxy)" },
+  wti_proxy: {
+    value: 71.04,
+    basis: "prior",
+    session: "2026-08-14",
+    asOf: null,
+    source: "stream_cache:USO",
+    label: "WTI crude (ETF proxy)",
+  },
   gold_proxy: { value: 243.18, basis: "prior", session: "2026-08-14", asOf: null, source: "stream_cache:GLD", label: "Gold (ETF proxy)" },
 };
 
@@ -351,7 +367,12 @@ describe("the morning report's tabs", () => {
   it("the Brief's tiles are buttons that open their detail", () => {
     setMorning(DEPLOYMENT);
     const html = renderMorning();
-    for (const label of ["Open the pre-market detail", "Open the gamma levels", "Open the vol term structure", "Open the expected move and yields"]) {
+    for (const label of [
+      "Open the pre-market detail",
+      "Open the gamma levels",
+      "Open the vol term structure",
+      "Open the expected move and yields",
+    ]) {
       expect(html).toContain(`aria-label="${label}"`);
     }
   });
@@ -386,7 +407,15 @@ describe("the suite review's summary table", () => {
     arms: [],
     ...over,
   });
-  const arm = (name: string, net: number) => ({ arm: name, closed: 1, net, wins: net > 0 ? 1 : 0, capitalAtRisk: null, onMaxRisk: null, centredBy: null });
+  const arm = (name: string, net: number) => ({
+    arm: name,
+    closed: 1,
+    net,
+    wins: net > 0 ? 1 : 0,
+    capitalAtRisk: null,
+    onMaxRisk: null,
+    centredBy: null,
+  });
 
   function withReview(modules: unknown[], status = "final"): string {
     review = {
@@ -403,7 +432,13 @@ describe("the suite review's summary table", () => {
 
   it("one row a module that traded, the first open with its top three arms, the idle ones on one line", () => {
     const html = withReview([
-      module({ module: "meic", closed: 5, net: 120, wins: 3, arms: [arm("w15", 90), arm("w20", 60), arm("ctl", -10), arm("pm", -20), arm("late", 0)] }),
+      module({
+        module: "meic",
+        closed: 5,
+        net: 120,
+        wins: 3,
+        arms: [arm("w15", 90), arm("w20", 60), arm("ctl", -10), arm("pm", -20), arm("late", 0)],
+      }),
       module({ module: "earnings", closed: 2, net: -40, wins: 1, arms: [arm("a", -40), arm("b", 0)] }),
       module({ module: "contango" }),
       module({ module: "flies", loopTicked: false }),
@@ -422,7 +457,9 @@ describe("the suite review's summary table", () => {
   });
 
   it("an attention line names its module as a link to that row", () => {
-    const html = withReview([module({ module: "bwb", closed: 3, net: 5, wins: 2, suspectedBreak: { ratio: 0.12, trades: 3, trailingMedian: 25 } })]);
+    const html = withReview([
+      module({ module: "bwb", closed: 3, net: 5, wins: 2, suspectedBreak: { ratio: 0.12, trades: 3, trailingMedian: 25 } }),
+    ]);
     expect(html).toContain(`class="rv-jump">bwb</button>`);
     expect(html).toContain("looks like a regime change with no journaled break");
   });
@@ -441,7 +478,10 @@ describe("the suite review's summary table", () => {
   });
 
   it("no suite total: the table has no total row", () => {
-    const html = withReview([module({ module: "meic", closed: 1, net: 10, wins: 1 }), module({ module: "earnings", closed: 1, net: 20, wins: 1 })]);
+    const html = withReview([
+      module({ module: "meic", closed: 1, net: 10, wins: 1 }),
+      module({ module: "earnings", closed: 1, net: 20, wins: 1 }),
+    ]);
     expect(html).not.toMatch(/>\s*total\s*</i);
     expect(html).not.toContain("30.00");
   });

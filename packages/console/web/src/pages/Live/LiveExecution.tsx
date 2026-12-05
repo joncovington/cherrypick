@@ -74,9 +74,15 @@ export function ExecutionBody({ m }: { m: ExecutionModule }) {
               <th className="num">Net</th>
               <th className="num">Trades</th>
               <th className="num">Orders</th>
-              <th className="num" title="filled ÷ (filled + missed)">Fill rate</th>
-              <th className="num" title="fill − mid at submit, whole position; + is better than the model">Slip vs mid</th>
-              <th className="num" title="mean, as a share of the structure's width">Slip % width</th>
+              <th className="num" title="filled ÷ (filled + missed)">
+                Fill rate
+              </th>
+              <th className="num" title="fill − mid at submit, whole position; + is better than the model">
+                Slip vs mid
+              </th>
+              <th className="num" title="mean, as a share of the structure's width">
+                Slip % width
+              </th>
               <th className="num">Min to fill</th>
               <th>Overrides</th>
             </tr>
@@ -86,7 +92,10 @@ export function ExecutionBody({ m }: { m: ExecutionModule }) {
               <tr key={w.week}>
                 <td>{w.week}</td>
                 <td className={tone(w.net)}>{fmtUsd(w.net)}</td>
-                <td className="num" title={w.unpriced ? `${w.unpriced} more closed with no recorded net, left out of the week's net` : undefined}>
+                <td
+                  className="num"
+                  title={w.unpriced ? `${w.unpriced} more closed with no recorded net, left out of the week's net` : undefined}
+                >
                   {tradesCell(w)}
                 </td>
                 <td className="num">{w.orders}</td>

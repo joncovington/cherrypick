@@ -10,7 +10,10 @@ describe("navBridge normalisation", () => {
         control: {
           starting_capital: 10000,
           reading: { basis: "daily", days: 3, max_drawdown: -0.02, min_track_record_days: null, monthly: { "2026-10": 0.01 } },
-          series: [["2026-10-06", 9998.0], ["2026-10-07", 10100.5]],
+          series: [
+            ["2026-10-06", 9998.0],
+            ["2026-10-07", 10100.5],
+          ],
           expected: [["2026-10-06", 10000.0]],
           expected_reading: { basis: "daily", days: 0 },
           tracking: -0.0012,
@@ -30,7 +33,13 @@ describe("navBridge normalisation", () => {
 
   it("maps a curve equity response", () => {
     const out = normalizeCurve({
-      arms: { control: { series: [["2026-09-02", 1.02]], carried: 2, reading: { basis: "daily", days: 1, worst_day: 0, drawdown_span: { longest: 0, open: 0 } } } },
+      arms: {
+        control: {
+          series: [["2026-09-02", 1.02]],
+          carried: 2,
+          reading: { basis: "daily", days: 1, worst_day: 0, drawdown_span: { longest: 0, open: 0 } },
+        },
+      },
     });
     expect(out.arms["control"]!.carried).toBe(2);
     expect(out.arms["control"]!.reading.worstDay).toBe(0);

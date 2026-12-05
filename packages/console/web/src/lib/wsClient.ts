@@ -1,12 +1,4 @@
-import type {
-  CandleBar,
-  CandleMessage,
-  CandlePeriod,
-  ClientMessage,
-  ServerMessage,
-  QuoteTick,
-  MarketDataState,
-} from "@console/shared";
+import type { CandleBar, CandleMessage, CandlePeriod, ClientMessage, ServerMessage, QuoteTick, MarketDataState } from "@console/shared";
 
 export interface QuoteState {
   bid?: number;

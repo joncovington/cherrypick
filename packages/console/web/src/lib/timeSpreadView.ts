@@ -57,7 +57,14 @@ export function joinAccount(structures: TimeSpreadStructure[], account: ManageTi
     const l = legs(s);
     const hit = byLabel.get(key(s)) ?? (l !== null ? byLegs.get(l) : undefined);
     if (!hit) {
-      return { s, state: unlisted ? "stopped-unlisted" : "absent", units: null, binding: null, heldName: s.heldName, heldSector: s.heldSector };
+      return {
+        s,
+        state: unlisted ? "stopped-unlisted" : "absent",
+        units: null,
+        binding: null,
+        heldName: s.heldName,
+        heldSector: s.heldSector,
+      };
     }
     const { row, fits } = hit;
     return {

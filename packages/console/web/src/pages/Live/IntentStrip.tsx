@@ -2,13 +2,7 @@ import { Link } from "react-router-dom";
 import type { ManageIntentAsk, ManageTrade } from "@console/shared";
 import { ACTION_LABEL } from "./manageParts";
 import { useIntentAnswer } from "./intentAnswers";
-import {
-  HELD_FOR_ID,
-  QUESTION,
-  answerTrade,
-  intentLabel,
-  restoreTo,
-} from "./stripAnswer";
+import { HELD_FOR_ID, QUESTION, answerTrade, intentLabel, restoreTo } from "./stripAnswer";
 
 /**
  * The question a position asks about its intent: shown only while manage asks it (`intentAsk.asked`), one
@@ -63,15 +57,7 @@ const NO_ASK: ManageIntentAsk = {
 /** The question with its answers. Its state (saved, with Undo) lasts until manage re-evaluates: the ask
  * still reads open on the next poll, and once the answer is read the question is gone. Nothing refetches
  * on a save, as the evaluation cannot change before manage runs again. */
-function AnswerStrip({
-  t,
-  ask,
-  trade,
-}: {
-  t: ManageTrade;
-  ask: ManageIntentAsk;
-  trade: string;
-}) {
+function AnswerStrip({ t, ask, trade }: { t: ManageTrade; ask: ManageIntentAsk; trade: string }) {
   const [state, send] = useIntentAnswer(trade, ask);
 
   const failed = state.why ? (
@@ -83,22 +69,12 @@ function AnswerStrip({
   if (state.saved) {
     const back = restoreTo(state.saved.previous, ask.options);
     return (
-      <div
-        className="int-strip is-saved"
-        role="status"
-        aria-label={`Intent for ${t.tradeId}`}
-      >
+      <div className="int-strip is-saved" role="status" aria-label={`Intent for ${t.tradeId}`}>
         <span>
-          Answered: <strong>{intentLabel(state.saved.intent)}</strong>. manage
-          reads it at its next evaluation.
+          Answered: <strong>{intentLabel(state.saved.intent)}</strong>. manage reads it at its next evaluation.
         </span>
         {back !== undefined ? (
-          <button
-            type="button"
-            className="btn btn-quiet"
-            disabled={state.busy}
-            onClick={() => void send(back)}
-          >
+          <button type="button" className="btn btn-quiet" disabled={state.busy} onClick={() => void send(back)}>
             Undo
           </button>
         ) : null}
@@ -108,32 +84,16 @@ function AnswerStrip({
   }
 
   return (
-    <div
-      className="int-strip"
-      role="group"
-      aria-label={`Intent for ${t.tradeId}`}
-    >
+    <div className="int-strip" role="group" aria-label={`Intent for ${t.tradeId}`}>
       <span className="int-strip-q">{QUESTION[ask.kind]}</span>
       <span className="int-strip-opts">
         {ask.options.map((opt) => {
           const v = ask.verdicts[opt];
           return (
-            <button
-              key={opt}
-              type="button"
-              className="btn int-strip-opt"
-              disabled={state.busy}
-              onClick={() => void send(opt)}
-            >
+            <button key={opt} type="button" className="btn int-strip-opt" disabled={state.busy} onClick={() => void send(opt)}>
               <span>{intentLabel(opt)}</span>
-              {v?.action ? (
-                <span className="int-strip-verdict">
-                  {ACTION_LABEL[v.action] ?? v.action.toLowerCase()}
-                </span>
-              ) : null}
-              {ask.suggested === opt ? (
-                <span className="chip int-strip-suggested">suggested</span>
-              ) : null}
+              {v?.action ? <span className="int-strip-verdict">{ACTION_LABEL[v.action] ?? v.action.toLowerCase()}</span> : null}
+              {ask.suggested === opt ? <span className="chip int-strip-suggested">suggested</span> : null}
             </button>
           );
         })}

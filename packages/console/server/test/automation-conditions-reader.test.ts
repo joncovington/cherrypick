@@ -21,10 +21,23 @@ const DOC = {
       trades: 20,
       net_pnl: 50,
       dimensions: {
-        trend: { sessions: 20, buckets: [{ bucket: "downtrend", sessions: 10, trades: 10, net_pnl: -50, avg_pnl: -5, thin: false, fragile: false }] },
+        trend: {
+          sessions: 20,
+          buckets: [{ bucket: "downtrend", sessions: 10, trades: 10, net_pnl: -50, avg_pnl: -5, thin: false, fragile: false }],
+        },
       },
       today: {
-        trend: { bucket: "downtrend", readable: true, why: null, sessions: 10, trades: 10, net_pnl: -50, avg_pnl: -5, thin: false, fragile: false },
+        trend: {
+          bucket: "downtrend",
+          readable: true,
+          why: null,
+          sessions: 10,
+          trades: 10,
+          net_pnl: -50,
+          avg_pnl: -5,
+          thin: false,
+          fragile: false,
+        },
         vol: { bucket: "high", readable: false, why: "degenerate" },
       },
     },
@@ -34,7 +47,10 @@ const DOC = {
     session: "2026-11-23",
     at: "2026-11-23",
     buckets: { trend: "downtrend", vol: "high" },
-    labels: { SPX: { trend: "downtrend", vol: "high", atr_percentile: 0.99, through: "2026-11-20" }, QQQ: { status: "unmeasured", reason: "needs 60 bars, has 39" } },
+    labels: {
+      SPX: { trend: "downtrend", vol: "high", atr_percentile: 0.99, through: "2026-11-20" },
+      QQQ: { status: "unmeasured", reason: "needs 60 bars, has 39" },
+    },
   },
 };
 

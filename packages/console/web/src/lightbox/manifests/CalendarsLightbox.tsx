@@ -41,15 +41,18 @@ export function CalendarsLightbox({ slide }: { slide: string }) {
   const armPage = useParams()["name"] ?? null;
   const { data, isLoading, isError, dataUpdatedAt } = useCalendars();
   const { data: policies } = useCalendarsPolicies();
-  const loopState =
-    data?.today.lastIteration == null ? "no-data" : data.today.lastIteration.ageSeconds < 900 ? "live" : "idle";
+  const loopState = data?.today.lastIteration == null ? "no-data" : data.today.lastIteration.ageSeconds < 900 ? "live" : "idle";
   const thisWeekIds = new Set((data?.currentWeek.positions ?? []).map((p) => p.positionId));
   const carriedOver = (data?.openPositions ?? []).filter((p) => !thisWeekIds.has(p.positionId));
   // A store the module has never produced has nothing to say on any page; the session page says why.
   const absent = data !== undefined && !data.dbPresent;
 
   const slides: Array<SlideDef & { id: CalendarsSlideId }> = [
-    { id: "summary", label: CALENDARS_LABEL.summary, render: () => <ModuleSummary module="calendars" mode={"paper"} today={<CalendarsSession data={data} loading={isLoading} />} /> },
+    {
+      id: "summary",
+      label: CALENDARS_LABEL.summary,
+      render: () => <ModuleSummary module="calendars" mode={"paper"} today={<CalendarsSession data={data} loading={isLoading} />} />,
+    },
     {
       id: "plan",
       label: CALENDARS_LABEL.plan,
@@ -69,31 +72,31 @@ export function CalendarsLightbox({ slide }: { slide: string }) {
       label: CALENDARS_LABEL.decisions,
       render: () => (
         <div className="pf-layout">
-        <Section concept="live" tag="today" question="Why did today go the way it did?">
-        <DataCard
-          title="decisions today"
-          help={DECISIONS_HELP}
-          headers={["arm", "reason", "occurrences", "last"]}
-          loading={isLoading}
-          isError={isError}
-          rowCount={data?.today.decisions.length ?? 0}
-          numFrom={2}
-          empty="the journal recorded nothing on this session"
-          updatedAt={dataUpdatedAt}
-        >
-          {data?.today.decisions.map((d) => (
-            <tr key={`${d.arm}-${d.reason}-${String(d.accepted)}`}>
-              <td className="mono">{d.arm}</td>
-              <td>
-                <span className="mono">{d.reason}</span>
-                {d.accepted && <span className="chip chip-ok integrity-chip">accepted</span>}
-              </td>
-              <td>{d.occurrences.toLocaleString()}</td>
-              <td className="mono muted">{d.lastTs?.slice(11, 16) ?? "—"}</td>
-            </tr>
-          ))}
-        </DataCard>
-        </Section>
+          <Section concept="live" tag="today" question="Why did today go the way it did?">
+            <DataCard
+              title="decisions today"
+              help={DECISIONS_HELP}
+              headers={["arm", "reason", "occurrences", "last"]}
+              loading={isLoading}
+              isError={isError}
+              rowCount={data?.today.decisions.length ?? 0}
+              numFrom={2}
+              empty="the journal recorded nothing on this session"
+              updatedAt={dataUpdatedAt}
+            >
+              {data?.today.decisions.map((d) => (
+                <tr key={`${d.arm}-${d.reason}-${String(d.accepted)}`}>
+                  <td className="mono">{d.arm}</td>
+                  <td>
+                    <span className="mono">{d.reason}</span>
+                    {d.accepted && <span className="chip chip-ok integrity-chip">accepted</span>}
+                  </td>
+                  <td>{d.occurrences.toLocaleString()}</td>
+                  <td className="mono muted">{d.lastTs?.slice(11, 16) ?? "—"}</td>
+                </tr>
+              ))}
+            </DataCard>
+          </Section>
         </div>
       ),
     },
@@ -134,7 +137,12 @@ export function CalendarsLightbox({ slide }: { slide: string }) {
           </Section>
           {carriedOver.length > 0 && (
             <Section concept="room" tag="carried" question="What is still open from earlier weeks?">
-              <PositionsCard title="open trades carried from earlier weeks" positions={carriedOver} emptyText="nothing carried" updatedAt={dataUpdatedAt} />
+              <PositionsCard
+                title="open trades carried from earlier weeks"
+                positions={carriedOver}
+                emptyText="nothing carried"
+                updatedAt={dataUpdatedAt}
+              />
             </Section>
           )}
         </div>

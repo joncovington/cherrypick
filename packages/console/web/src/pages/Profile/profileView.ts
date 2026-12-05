@@ -1,12 +1,5 @@
 import type { CandleBar, ProfileBarsPayload } from "@console/shared";
-import {
-  buildComposite,
-  buildProfile,
-  rowSizeFor,
-  sessionDates,
-  type MarketComposite,
-  type MarketProfile,
-} from "../../lib/marketProfile";
+import { buildComposite, buildProfile, rowSizeFor, sessionDates, type MarketComposite, type MarketProfile } from "../../lib/marketProfile";
 
 /**
  * What the chart's sessions panel draws, from the recorded bars: every session's profile and a composite of the
@@ -34,11 +27,7 @@ export interface ProfileView {
  * minutes of the same time. The live series is 15-minute; every 15-minute bar also starts on the
  * recorded 5-minute grid, so one bar width serves both.
  */
-export function buildView(
-  payload: ProfileBarsPayload,
-  compositeSessions: number,
-  liveBars: readonly CandleBar[] = [],
-): ProfileView | null {
+export function buildView(payload: ProfileBarsPayload, compositeSessions: number, liveBars: readonly CandleBar[] = []): ProfileView | null {
   const recorded = payload.available ? payload.bars : [];
   const lastRecorded = recorded.at(-1)?.t ?? -Infinity;
   const newestRecorded = payload.available ? (payload.sessions.at(-1) ?? "") : "";
@@ -49,9 +38,7 @@ export function buildView(
   const sessions = [...(payload.available ? payload.sessions : []), ...live];
   const rowSize = rowSizeFor(payload.symbol, bars[0]!.c);
   const opts = { rowSize, barSeconds: payload.barSeconds };
-  const profiles = sessions
-    .map((session) => buildProfile(bars, { ...opts, session }))
-    .filter((p): p is MarketProfile => p !== null);
+  const profiles = sessions.map((session) => buildProfile(bars, { ...opts, session })).filter((p): p is MarketProfile => p !== null);
   if (profiles.length === 0) return null;
   const composite = compositeSessions > 0 ? buildComposite(bars, { ...opts, sessions: sessions.slice(-compositeSessions) }) : null;
   const rowPrices = profiles.flatMap((p) => [p.rows[0]!.price, p.rows.at(-1)!.price]);

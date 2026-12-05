@@ -36,10 +36,7 @@ interface Headline {
     era: string;
     open_positions: number;
     open_capital_at_risk: number;
-    arms: Record<
-      string,
-      { trades: number; sessions: number; gross_pnl: number | null; fees: number | null; net_pnl: number | null }
-    >;
+    arms: Record<string, { trades: number; sessions: number; gross_pnl: number | null; fees: number | null; net_pnl: number | null }>;
   };
 }
 
@@ -67,8 +64,7 @@ if (!available) {
   console.warn("meic-mirror: skipped — no paper ledger or `python run.py headline` unavailable");
 }
 
-const consoleProfiles = () =>
-  readMeicPerformance(loadConfig(), "paper", "session", null, null, "ALL").arms;
+const consoleProfiles = () => readMeicPerformance(loadConfig(), "paper", "session", null, null, "ALL").arms;
 
 // Real-ledger reads plus a Python subprocess per test: under the suite's parallel load they outrun
 // vitest's 5 s default (seen 2026-10-16), the same allowance meic-summary-reconcile takes.

@@ -43,8 +43,14 @@ describe("brokerSummary", () => {
           trade({ tradeId: "BBB", action: "REVIEW", reason: "net debit is over the width" }),
           trade({ tradeId: "CCC" }),
           trade({ tradeId: "DDD", nearestShortDte: 3 }),
-          trade({ tradeId: "EEE", earnings: { date: "2026-11-05", days: 6, timeOfDay: "AMC", beforeNearestShortExpiry: true } as ManageTrade["earnings"] }),
-          trade({ tradeId: "FFF", earnings: { date: "2026-12-20", days: 51, timeOfDay: null, beforeNearestShortExpiry: false } as ManageTrade["earnings"] }),
+          trade({
+            tradeId: "EEE",
+            earnings: { date: "2026-11-05", days: 6, timeOfDay: "AMC", beforeNearestShortExpiry: true } as ManageTrade["earnings"],
+          }),
+          trade({
+            tradeId: "FFF",
+            earnings: { date: "2026-12-20", days: 51, timeOfDay: null, beforeNearestShortExpiry: false } as ManageTrade["earnings"],
+          }),
         ],
         4,
       ),
@@ -63,7 +69,10 @@ describe("brokerSummary", () => {
             trade({ tradeId: "LEG", action: "CLOSE_LEGS" }),
           ],
         },
-        { account: "margin ****2222", trades: [trade({ tradeId: "ROL", action: "ROLL_FOR_CREDIT" }), trade({ tradeId: "CL2", action: "CLOSE" })] },
+        {
+          account: "margin ****2222",
+          trades: [trade({ tradeId: "ROL", action: "ROLL_FOR_CREDIT" }), trade({ tradeId: "CL2", action: "CLOSE" })],
+        },
       ),
     );
     // roll for credit ranks above close in manage's own order, so the roll leads, though it is in the second account

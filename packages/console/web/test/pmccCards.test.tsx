@@ -107,7 +107,15 @@ function position(over: Partial<ManagePmccPosition> = {}): ManagePmccPosition {
       assumes: "the long exercised to deliver the shares; selling it instead also keeps its time value",
     },
     shorts: [
-      { symbol: "XYZ 260515C00055000", leg: "2026-05-15 55C", sold: "2026-04-01", soldPrice: 1.5, cash: 150, fees: -1.1, status: "expiration" },
+      {
+        symbol: "XYZ 260515C00055000",
+        leg: "2026-05-15 55C",
+        sold: "2026-04-01",
+        soldPrice: 1.5,
+        cash: 150,
+        fees: -1.1,
+        status: "expiration",
+      },
       { symbol: "XYZ 261120C00045000", leg: "2026-11-20 45C", sold: "2026-09-25", soldPrice: 6, cash: 600, fees: -1.1, status: "open" },
     ],
     orders: ["1", "2"],
@@ -128,7 +136,17 @@ function position(over: Partial<ManagePmccPosition> = {}): ManagePmccPosition {
           closePrice: 0.8,
           net: 0,
           legs: ["BTC 1 2026-11-20 45C @ 0.80", "STO 1 2026-12-18 48C @ 0.80 (quoted 0.75/0.85)"],
-          check: { verdict: "ok", credit: 0, maxLossBefore: 762, maxLossAfter: 762, shapeBefore: "diagonal", shapeAfter: "diagonal", problems: [], notes: [], after: [] },
+          check: {
+            verdict: "ok",
+            credit: 0,
+            maxLossBefore: 762,
+            maxLossAfter: 762,
+            shapeBefore: "diagonal",
+            shapeAfter: "diagonal",
+            problems: [],
+            notes: [],
+            after: [],
+          },
           checkError: null,
         },
       ],
@@ -173,7 +191,13 @@ function trade(over: Partial<ManageTrade> = {}): ManageTrade {
     replaces: [],
     roll: null,
     fired: [
-      { rule: "pmcc.width", action: "ROLL_OR_CLOSE", confidence: 65, reason: "the 2026-11-20 45C is 5 over the 2028-01-21 40C: an assignment there loses $262", legs: null },
+      {
+        rule: "pmcc.width",
+        action: "ROLL_OR_CLOSE",
+        confidence: 65,
+        reason: "the 2026-11-20 45C is 5 over the 2028-01-21 40C: an assignment there loses $262",
+        legs: null,
+      },
       { rule: "credit.take_profit", action: "TAKE_PROFIT", confidence: 70, reason: "not a PMCC rule", legs: null },
     ],
     legs: [],
@@ -228,7 +252,9 @@ function everything(a: ManageAccount): string {
       <PmccCards a={a} />
     </MemoryRouter>,
   );
-  const boxes = (a.pmcc?.positions ?? []).flatMap((p) => pmccTabs(p).map((t) => renderToString(<PmccBody p={p} trades={a.trades} tab={t.id} />)));
+  const boxes = (a.pmcc?.positions ?? []).flatMap((p) =>
+    pmccTabs(p).map((t) => renderToString(<PmccBody p={p} trades={a.trades} tab={t.id} />)),
+  );
   return [page, ...boxes].join("\n");
 }
 
@@ -249,7 +275,10 @@ describe("the pmcc tab", () => {
       evidence: [],
       note: null,
     };
-    const a = { ...account(view({ positions: [position()] })), attention: { nearPct: 0.03, expiringDays: 7, items: [], expiring: [], intent: [asked] } };
+    const a = {
+      ...account(view({ positions: [position()] })),
+      attention: { nearPct: 0.03, expiringDays: 7, items: [], expiring: [], intent: [asked] },
+    };
     const out = render(a);
     expect(out).toContain("Which diagonals ask if they are a PMCC?");
     const below = out.search(/Which PMCC needs action\?|Is each PMCC healthy\?/);
@@ -314,7 +343,7 @@ describe("the pmcc tab", () => {
     expect(twoOrderRollWords(position())).toBeNull();
     const maybe = position({ possibleRoll: { symbol: "XYZ 270115C00038000", leg: "2027-01-15 38C", closed: "2026-03-30" } });
     const words =
-      'possibly rolled in two orders: the 2027-01-15 38C was sold on 2026-03-30 and nothing links it to this long, ' +
+      "possibly rolled in two orders: the 2027-01-15 38C was sold on 2026-03-30 and nothing links it to this long, " +
       'so its cash is left out of the cost above. If it was a roll, set trades "XYZ 280121C00040000": ' +
       '{"continues": "XYZ 270115C00038000"} in manage\'s config.';
     expect(twoOrderRollWords(maybe)).toBe(words);
@@ -342,7 +371,11 @@ describe("the pmcc tab", () => {
       recognition: "unknown",
       recognizedBy: "delta at entry unknown (no close for 2026-04-01 in the snapshot)",
     });
-    const diagonal = position({ recognized: false, recognition: "diagonal", recognizedBy: "entered at 0.40 delta (under 0.70): a diagonal" });
+    const diagonal = position({
+      recognized: false,
+      recognition: "diagonal",
+      recognizedBy: "entered at 0.40 delta (under 0.70): a diagonal",
+    });
     const out = render(account(view({ positions: [position(), diagonal, unknown] })));
     expect(out).toContain("XYZ · PMCC");
     expect(out).toContain("XYZ · PMCC? not yet decided");
@@ -377,7 +410,9 @@ describe("the pmcc tab", () => {
     fromClose.long = {
       ...fromClose.long,
       deltaAtEntry: 0.82,
-      entryFills: [{ ...base, close: 50, date: "2026-04-01", delta: 0.82, basis: "close", gapSeconds: null, deltaLow: null, deltaHigh: null }],
+      entryFills: [
+        { ...base, close: 50, date: "2026-04-01", delta: 0.82, basis: "close", gapSeconds: null, deltaLow: null, deltaHigh: null },
+      ],
     };
     expect(entryWords(fromClose)).toBe("0.82 (from the 2026-04-01 close)");
     // An evaluation written before the record: the bare figure, never a guessed source.
@@ -408,7 +443,11 @@ describe("the pmcc tab", () => {
     });
     expect(render(account(view({ positions: [pmcc] })))).toContain("the long roll the long leg");
 
-    const diagonal = position({ recognized: false, recognition: "diagonal", recognizedBy: "entered at 0.40 delta (under 0.70): a diagonal" });
+    const diagonal = position({
+      recognized: false,
+      recognition: "diagonal",
+      recognizedBy: "entered at 0.40 delta (under 0.70): a diagonal",
+    });
     diagonal.long = { ...diagonal.long, roll: due };
     expect(rollWords(diagonal).chipClass).toBe("chip muted");
     const out = render(account(view({ positions: [diagonal] })));
@@ -423,7 +462,9 @@ describe("the pmcc tab", () => {
   it("an unreconciled PMCC lists its problems and shows no rule", () => {
     const p = position({ reconciled: false, problems: ["the long's opening predates the history"], rolls: null });
     p.width = { ...p.width, basis: "open_legs", pnlIfAssignedNet: null };
-    const t = trade({ fired: [{ rule: "pmcc_data", action: "REVIEW", confidence: null, reason: "the PMCC's orders do not reconcile", legs: null }] });
+    const t = trade({
+      fired: [{ rule: "pmcc_data", action: "REVIEW", confidence: null, reason: "the PMCC's orders do not reconcile", legs: null }],
+    });
     const out = render(account(view({ positions: [p] }), [t]));
     expect(out).toContain("unreconciled");
     expect(out).toContain("the long's opening predates the history");
@@ -449,7 +490,12 @@ describe("the pmcc tab", () => {
     // short with plenty of time value, flagged as exposed.
     const q = position();
     q.width = { ...q.width, width: 10, netCostPerShare: 2, passes: false };
-    q.short = { ...q.short, intrinsic: 0, extrinsic: 3, assignment: { ...q.short.assignment, exposed: true, why: "in the money over the ex-date" } };
+    q.short = {
+      ...q.short,
+      intrinsic: 0,
+      extrinsic: 3,
+      assignment: { ...q.short.assignment, exposed: true, why: "in the money over the ex-date" },
+    };
     const out2 = render(account(view({ positions: [q] })));
     expect(out2).toMatch(/width check fails /);
     expect(out2).toMatch(/ exposed in the money over the ex-date/);
@@ -581,7 +627,9 @@ describe("the pmcc tab, what needs action", () => {
   });
 
   it("only a PMCC rule counts: another rule's action on the trade does not put the PMCC in the first section", () => {
-    const other = trade({ fired: [{ rule: "credit.take_profit", action: "TAKE_PROFIT", confidence: 70, reason: "not a PMCC rule", legs: null }] });
+    const other = trade({
+      fired: [{ rule: "credit.take_profit", action: "TAKE_PROFIT", confidence: 70, reason: "not a PMCC rule", legs: null }],
+    });
     expect(pmccActions(position(), [other])).toEqual([]);
     expect(pmccActions(position({ recognized: false }), [trade()])).toEqual([]);
     expect(pmccActions(position(), [trade()]).map((x) => x.f.rule)).toEqual(["pmcc.width"]);
@@ -613,8 +661,20 @@ describe("the pmcc tab, what needs action", () => {
 });
 
 describe("the pmcc tab holds PMCCs; time spreads go to positions", () => {
-  const calendar = position({ underlying: "CAL", recognized: false, recognition: "diagonal", structure: "calendar", recognizedBy: "entered at 0.40 delta (under 0.70): a diagonal" });
-  const diagonal = position({ underlying: "DIA", recognized: false, recognition: "diagonal", structure: "diagonal", recognizedBy: "entered at 0.45 delta (under 0.70): a diagonal" });
+  const calendar = position({
+    underlying: "CAL",
+    recognized: false,
+    recognition: "diagonal",
+    structure: "calendar",
+    recognizedBy: "entered at 0.40 delta (under 0.70): a diagonal",
+  });
+  const diagonal = position({
+    underlying: "DIA",
+    recognized: false,
+    recognition: "diagonal",
+    structure: "diagonal",
+    recognizedBy: "entered at 0.45 delta (under 0.70): a diagonal",
+  });
   const undecided = position({ underlying: "UND", recognized: false, recognition: "unknown", recognizedBy: "delta at entry unknown" });
 
   it("keeps PMCCs and undecided ones, and names the rest by structure", () => {

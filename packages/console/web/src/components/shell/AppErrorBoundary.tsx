@@ -42,8 +42,8 @@ export class AppErrorBoundary extends Component<Props, State> {
         <h2>The console failed to render</h2>
         <p className="pnl-neg">{error.message}</p>
         <p className="muted">
-          This was outside any single page (the header, status bar or a shell hook), so the whole console
-          stopped. Reloading starts it again; the browser's developer console has the stack.
+          This was outside any single page (the header, status bar or a shell hook), so the whole console stopped. Reloading starts it
+          again; the browser's developer console has the stack.
         </p>
         <button type="button" className="btn" onClick={() => window.location.reload()}>
           Reload

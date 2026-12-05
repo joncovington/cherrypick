@@ -16,7 +16,11 @@ import { Gauge } from "../src/components/summary/kit";
  * questions, and a gauge keeps its figure and caption while its method sits behind the ?.
  */
 
-const text = (html: string) => html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const text = (html: string) =>
+  html
+    .replace(/<!-- -->/g, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ");
 
 function wrap(node: React.ReactNode, url = "/") {
   return renderToString(
@@ -27,7 +31,13 @@ function wrap(node: React.ReactNode, url = "/") {
 }
 
 const rows = (n: number) =>
-  Array.from({ length: n }, (_, i) => ({ name: `arm-${String(i + 1)}`, trades: 10 - i, winPct: 50, avgNet: 10 * (i + 1), net: 100 * (i + 1) }));
+  Array.from({ length: n }, (_, i) => ({
+    name: `arm-${String(i + 1)}`,
+    trades: 10 - i,
+    winPct: 50,
+    avgNet: 10 * (i + 1),
+    net: 100 * (i + 1),
+  }));
 
 describe("a breakdown card", () => {
   it("shows a preview of a long table and leaves the rest to its lightbox", () => {
@@ -49,7 +59,12 @@ describe("a breakdown card", () => {
 
   it("orders on size and name, and its net order follows the face", () => {
     const r = rows(4);
-    const by = (id: string, face: "per trade" | "total") => sortRows(r, bucketSorts(face).find((s) => s.id === id), false).map((x) => x.name);
+    const by = (id: string, face: "per trade" | "total") =>
+      sortRows(
+        r,
+        bucketSorts(face).find((s) => s.id === id),
+        false,
+      ).map((x) => x.name);
     expect(by("read", "total")).toEqual(["arm-1", "arm-2", "arm-3", "arm-4"]);
     expect(by("size", "total")).toEqual(["arm-1", "arm-2", "arm-3", "arm-4"]);
     expect(by("net", "total")).toEqual(["arm-4", "arm-3", "arm-2", "arm-1"]);
@@ -71,12 +86,34 @@ describe("a gauge", () => {
 });
 
 function arm(name: string, over: Partial<ArmRailEntry>): ArmRailEntry {
-  return { arm: name, attempts: 0, fills: 0, sessionsSeen: 1, sessionsWithFills: 0, resolvedToday: null, doubleStoppedToday: null, refusals: {}, lastRefusal: null, lastAttemptTs: null, lastFillTs: null, ...over };
+  return {
+    arm: name,
+    attempts: 0,
+    fills: 0,
+    sessionsSeen: 1,
+    sessionsWithFills: 0,
+    resolvedToday: null,
+    doubleStoppedToday: null,
+    refusals: {},
+    lastRefusal: null,
+    lastAttemptTs: null,
+    lastFillTs: null,
+    ...over,
+  };
 }
 
 describe("the arm cards' orderings", () => {
-  const arms = [arm("b", { fills: 1, attempts: 50 }), arm("a", { fills: 3, attempts: 10, lastFillTs: "2026-11-06T10:00:00" }), arm("c", { fills: 2, attempts: 90, lastFillTs: "2026-11-06T12:00:00" })];
-  const by = (id: string) => sortRows(arms, ARM_SORTS.find((s) => s.id === id), false).map((x) => x.arm);
+  const arms = [
+    arm("b", { fills: 1, attempts: 50 }),
+    arm("a", { fills: 3, attempts: 10, lastFillTs: "2026-11-06T10:00:00" }),
+    arm("c", { fills: 2, attempts: 90, lastFillTs: "2026-11-06T12:00:00" }),
+  ];
+  const by = (id: string) =>
+    sortRows(
+      arms,
+      ARM_SORTS.find((s) => s.id === id),
+      false,
+    ).map((x) => x.arm);
   it("sorts on name, size and timing, never on a return", () => {
     expect(by("read")).toEqual(["b", "a", "c"]);
     expect(by("name")).toEqual(["a", "b", "c"]);
@@ -92,7 +129,10 @@ describe("the occupancy card", () => {
     { arm: "x", right: "P" as const, strike: 4950, sign: 1, count: 1 },
     { arm: "y", right: "C" as const, strike: 5100, sign: -1, count: 1 },
   ];
-  const blocked = new Map([["x|5000", 4], ["x|4950", 1]]);
+  const blocked = new Map([
+    ["x|5000", 4],
+    ["x|4950", 1],
+  ]);
   it("sums each arm's longs, shorts and the entries its strikes refused", () => {
     expect(occupancyRows(legs, blocked)).toEqual([
       { arm: "x", longs: 1, shorts: 2, strikes: 2, ringed: 2, refused: 5 },
@@ -101,7 +141,12 @@ describe("the occupancy card", () => {
   });
   it("orders by name, contracts held and entries refused", () => {
     const r = occupancyRows(legs, blocked);
-    const by = (id: string) => sortRows(r, OCCUPANCY_SORTS.find((s) => s.id === id), false).map((x) => x.arm);
+    const by = (id: string) =>
+      sortRows(
+        r,
+        OCCUPANCY_SORTS.find((s) => s.id === id),
+        false,
+      ).map((x) => x.arm);
     expect(by("name")).toEqual(["x", "y"]);
     expect(by("held")).toEqual(["x", "y"]);
     expect(by("refused")).toEqual(["x", "y"]);

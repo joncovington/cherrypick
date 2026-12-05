@@ -1,0 +1,2 @@
+# requirePragma (.prettierrc.json) does not hold prettier off JSON: this does.
+*.json

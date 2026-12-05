@@ -31,13 +31,16 @@ const HELP = {
       </HelpSection>
       <HelpSection title="Why it can be locked">
         <p>
-          The arm can change only when the loop is flat and settled (not armed today, no position, no working order, nothing unsettled), and only to an
-          arm that has a paper twin, because live is read per arm and an arm with no twin is measured against nothing. The orchestrator decides, and
-          says why in words.
+          The arm can change only when the loop is flat and settled (not armed today, no position, no working order, nothing unsettled), and
+          only to an arm that has a paper twin, because live is read per arm and an arm with no twin is measured against nothing. The
+          orchestrator decides, and says why in words.
         </p>
       </HelpSection>
       <HelpWarn title="Kill criteria are per arm">
-        <p>The live kill criteria are derived and written for one arm and symbol. After a change, check the loop&apos;s status for the new arm before arming.</p>
+        <p>
+          The live kill criteria are derived and written for one arm and symbol. After a change, check the loop&apos;s status for the new
+          arm before arming.
+        </p>
       </HelpWarn>
       <GuideLink to="/help/going-live#the-locks-in-the-order-they-stand" />
     </>
@@ -74,7 +77,15 @@ export function LoopRow({ loop, initialPicked = null }: { loop: LiveArmLoop; ini
   };
   const save = () => {
     if (choice === undefined) return;
-    set.mutate({ arm: choice.arm, confirm: CONFIRMATION }, { onSuccess: () => { setPicked(null); setTyped(""); } });
+    set.mutate(
+      { arm: choice.arm, confirm: CONFIRMATION },
+      {
+        onSuccess: () => {
+          setPicked(null);
+          setTyped("");
+        },
+      },
+    );
   };
   const fail = set.error instanceof ConfigError ? set.error : null;
   const inputId = `arm-${loop.loop.replace(/[^a-z0-9]/gi, "-")}`;
@@ -103,7 +114,9 @@ export function LoopRow({ loop, initialPicked = null }: { loop: LiveArmLoop; ini
                 set.reset();
               }}
             >
-              {loop.current !== null && !loop.arms.some((a) => a.arm === loop.current) && <option value={loop.current}>{loop.current} (current, no paper twin)</option>}
+              {loop.current !== null && !loop.arms.some((a) => a.arm === loop.current) && (
+                <option value={loop.current}>{loop.current} (current, no paper twin)</option>
+              )}
               {loop.arms.map((a) => (
                 <option key={a.arm} value={a.arm}>
                   {a.arm}
@@ -143,8 +156,9 @@ export function LoopRow({ loop, initialPicked = null }: { loop: LiveArmLoop; ini
             Change {loop.label} from {loop.current ?? "the top level"} to {choice.arm}?
           </strong>
           <p className="muted">
-            It takes effect at the next arming and arms nothing. Live results are read per arm, and {choice.arm} is measured against its paper twin{" "}
-            <span className="mono">{choice.twin}</span>. The kill criteria are per arm: check the loop&apos;s status for {choice.arm} before arming.
+            It takes effect at the next arming and arms nothing. Live results are read per arm, and {choice.arm} is measured against its
+            paper twin <span className="mono">{choice.twin}</span>. The kill criteria are per arm: check the loop&apos;s status for{" "}
+            {choice.arm} before arming.
           </p>
           {(() => {
             const changes = settingChanges(current, choice);
@@ -201,8 +215,17 @@ export function LiveArmCard({ updatedAt }: { updatedAt?: number }) {
   if (d === undefined) return <p className="muted">loading the live loops…</p>;
   if (d.loops.length === 0) return <p className="muted">No live loop is configured on this machine.</p>;
   return (
-    <Card title="live arms" className="lv-12" collapseKey="config-live-arm" updatedAt={updatedAt ?? q.dataUpdatedAt} help={HELP} flag="takes effect at the next arming">
-      {d.bridge === "unavailable" && <StateLine tone="warn">The orchestrator could not be reached, so nothing here can be changed: {d.error}</StateLine>}
+    <Card
+      title="live arms"
+      className="lv-12"
+      collapseKey="config-live-arm"
+      updatedAt={updatedAt ?? q.dataUpdatedAt}
+      help={HELP}
+      flag="takes effect at the next arming"
+    >
+      {d.bridge === "unavailable" && (
+        <StateLine tone="warn">The orchestrator could not be reached, so nothing here can be changed: {d.error}</StateLine>
+      )}
       <div className="la-rows">
         {d.loops.map((l) => (
           <LoopRow key={l.loop} loop={l} />

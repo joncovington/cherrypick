@@ -17,8 +17,7 @@ import { spawnModuleCliAsync } from "./moduleCli.js";
  * pattern as `metricsBridge.ts`/`screenBridge.ts`; field names stay the bridge's, verbatim.
  */
 
-const UNAVAILABLE =
-  "arm comparison unavailable — cherrypick-core must be installed with its compare module (pip install -e packages/core)";
+const UNAVAILABLE = "arm comparison unavailable — cherrypick-core must be installed with its compare module (pip install -e packages/core)";
 
 /** The document's schema this page reads. A newer one is refused rather than half-rendered. */
 const SCHEMA = 1;
@@ -48,10 +47,7 @@ export function shapeCompare(json: Record<string, unknown> | null, error: string
 }
 
 async function spawnCaller(scope: CompareScope, session: string): Promise<CompareResult> {
-  const res = await spawnModuleCliAsync(
-    ["-m", "cherrypick.core.compare", "--json", "--scope", scope, "--session", session],
-    UNAVAILABLE,
-  );
+  const res = await spawnModuleCliAsync(["-m", "cherrypick.core.compare", "--json", "--scope", scope, "--session", session], UNAVAILABLE);
   // The CLI's own `{"ok": false, "error": ...}` exits 1; the spawner carries that reason into
   // `error` from stdout, so a refusal and a missing interpreter both arrive here as `res.error`.
   if (!res.ok || res.json === null) return { ok: false, data: null, error: res.error };
@@ -79,14 +75,19 @@ export function nySession(now: Date = new Date()): string {
 export function compareStores(config: ConsoleConfig): string[] {
   const p = config.paths;
   const dir: Record<ChangesModule, string> = {
-    automations: p.automationsDir, bwb: p.bwbDir, calendars: p.calendarsDir, contango: p.contangoDir,
-    curve: p.curveDir, earnings: p.earningsDir, flies: p.fliesDir, ladder: p.ladderDir, meic: p.meicDir,
-    pmcc: p.pmccDir, weeklyput: p.weeklyputDir,
+    automations: p.automationsDir,
+    bwb: p.bwbDir,
+    calendars: p.calendarsDir,
+    contango: p.contangoDir,
+    curve: p.curveDir,
+    earnings: p.earningsDir,
+    flies: p.fliesDir,
+    ladder: p.ladderDir,
+    meic: p.meicDir,
+    pmcc: p.pmccDir,
+    weeklyput: p.weeklyputDir,
   };
-  return [
-    ...CHANGES_MODULES.map((m) => path.join(dir[m], "paper_trades.db")),
-    ...CHANGES_MODULES.map((m) => registryFile(config, m)),
-  ];
+  return [...CHANGES_MODULES.map((m) => path.join(dir[m], "paper_trades.db")), ...CHANGES_MODULES.map((m) => registryFile(config, m))];
 }
 
 /**
@@ -95,11 +96,7 @@ export function compareStores(config: ConsoleConfig): string[] {
  * later day can bound a different era. A failure is memoised too, until a store moves or the day
  * turns -- a missing interpreter does not fix itself between polls.
  */
-export async function readCompare(
-  config: ConsoleConfig,
-  scope: CompareScope,
-  session: string = nySession(),
-): Promise<ComparePayload> {
+export async function readCompare(config: ConsoleConfig, scope: CompareScope, session: string = nySession()): Promise<ComparePayload> {
   const result = await memoOnStoreAsync(compareStores(config), `compare:${scope}:${session}`, () => caller(scope, session));
   return { ...result, scope };
 }

@@ -169,7 +169,10 @@ function render(url = "/screeners/time-spreads"): string {
 }
 
 const text = (html: string) => html.replace(/<!-- -->/g, "").replace(/&#x27;/g, "'");
-const plain = (html: string) => text(html).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const plain = (html: string) =>
+  text(html)
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ");
 
 /** The names on the page, in order: each card's aria-label starts with its symbol and its label. */
 const labels = (html: string) => [...html.matchAll(/aria-label="([A-Z]{3}): ([^"]+)"/g)].map((m) => `${m[1]} ${m[2]}`);

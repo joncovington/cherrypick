@@ -48,12 +48,26 @@ function gate(g: unknown): LadderLiveGate[] {
   const r = obj(g);
   const name = str(r["name"]);
   if (name === null || typeof r["ok"] !== "boolean") return [];
-  return [{ name, ok: r["ok"], reason: typeof r["reason"] === "string" ? r["reason"] : "", blocks: r["blocks"] === "new_buys" ? "new_buys" : "all" }];
+  return [
+    {
+      name,
+      ok: r["ok"],
+      reason: typeof r["reason"] === "string" ? r["reason"] : "",
+      blocks: r["blocks"] === "new_buys" ? "new_buys" : "all",
+    },
+  ];
 }
 
 function intent(i: unknown): LadderLiveIntent {
   const r = obj(i);
-  return { what: str(r["what"]) ?? "", reason: str(r["reason"]), lot: str(r["lot"]), shares: num(r["shares"]), limit: num(r["limit"]), tif: str(r["tif"]) };
+  return {
+    what: str(r["what"]) ?? "",
+    reason: str(r["reason"]),
+    lot: str(r["lot"]),
+    shares: num(r["shares"]),
+    limit: num(r["limit"]),
+    tif: str(r["tif"]),
+  };
 }
 
 /** `live_tick.read_checks`: `{}` before the loop has ticked, which is no checks and not an empty clean bill. */
@@ -73,10 +87,17 @@ export function normaliseChecks(raw: unknown): LadderLiveChecks | null {
       status: str(obj(f)["status"]),
       suspectedSplit: str(obj(f)["suspected_split"]),
     })),
-    blocked: Object.entries(obj(positions["blocked"])).map(([fund, reason]) => ({ fund, reason: typeof reason === "string" ? reason : "" })),
+    blocked: Object.entries(obj(positions["blocked"])).map(([fund, reason]) => ({
+      fund,
+      reason: typeof reason === "string" ? reason : "",
+    })),
     splitsDeclared: list(splits["declared"]).map((s) => {
       const r = obj(s);
-      return { fund: str(r["fund"]) ?? "", exDate: str(r["ex_date"]) ?? "", ratio: `${String(num(r["to"]) ?? "?")}:${String(num(r["per"]) ?? "?")}` };
+      return {
+        fund: str(r["fund"]) ?? "",
+        exDate: str(r["ex_date"]) ?? "",
+        ratio: `${String(num(r["to"]) ?? "?")}:${String(num(r["per"]) ?? "?")}`,
+      };
     }),
     splitProblems: strings(splits["problems"]),
     intents: list(c["intents"]).map(intent),

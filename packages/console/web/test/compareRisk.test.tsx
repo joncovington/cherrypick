@@ -8,12 +8,24 @@ const text = (node: React.ReactElement) => renderToString(<MemoryRouter>{node}</
 
 function row(over: Partial<ArmRiskRow>): ArmRiskRow {
   return {
-    module: "flies", tag: "control",
+    module: "flies",
+    tag: "control",
     window: { scope: "arm_era", start: "2026-10-05", break: null, reason: "the module's latest book-wide break" },
-    trades: 83, sessions: 9, net: -2890.62, peakRisk: 2162.85, netOverLargestPeak: -1.3365, maxDrawdown: 3379.47,
-    drawdownOverPeak: 1.5625, stressBlocks: null, stressWithheld: "9 sessions, fewer than 20", withoutTop10: -6000,
-    top10SignFlips: false, currentRun: { kind: "loss", length: 3 }, breakevenMultiple: null, ...over,
-  };  // fmt: skip
+    trades: 83,
+    sessions: 9,
+    net: -2890.62,
+    peakRisk: 2162.85,
+    netOverLargestPeak: -1.3365,
+    maxDrawdown: 3379.47,
+    drawdownOverPeak: 1.5625,
+    stressBlocks: null,
+    stressWithheld: "9 sessions, fewer than 20",
+    withoutTop10: -6000,
+    top10SignFlips: false,
+    currentRun: { kind: "loss", length: 3 },
+    breakevenMultiple: null,
+    ...over,
+  }; // fmt: skip
 }
 
 const data: ArmsRiskResult = {

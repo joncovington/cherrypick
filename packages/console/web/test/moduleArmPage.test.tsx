@@ -27,7 +27,10 @@ describe("an arm's page in calendars and contango", () => {
   });
 
   it("knows a control by what is read against it, a weekday's control included", () => {
-    const rows = [{ arm: "friday:path", against: "friday:control" }, { arm: "path", against: "control" }] as never;
+    const rows = [
+      { arm: "friday:path", against: "friday:control" },
+      { arm: "path", against: "control" },
+    ] as never;
     expect(isControl("friday:control", rows)).toBe(true);
     expect(isControl("control", rows)).toBe(true);
     expect(isControl("path", rows)).toBe(false);
@@ -55,7 +58,9 @@ describe("an arm's page in calendars and contango", () => {
   });
 
   it("leads back to the tab that lists the arms", () => {
-    const out = html(<ModuleArmPage module="earnings" name="strat_test:iron_fly" back={{ to: "/earnings/performance", label: "performance" }} />);
+    const out = html(
+      <ModuleArmPage module="earnings" name="strat_test:iron_fly" back={{ to: "/earnings/performance", label: "performance" }} />,
+    );
     expect(out).toContain('<a href="/earnings/performance">performance</a> / <b>strat_test:iron_fly</b>');
   });
 

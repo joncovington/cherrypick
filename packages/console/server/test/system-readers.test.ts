@@ -106,7 +106,10 @@ describe("health", () => {
     const { config, root } = home();
     write(root, "state/supervisor-jobs.json", {
       written_at: NOW_ISO(),
-      jobs: { "report-edition": { kind: "daily", enabled: true, last_exit_code: 1, consecutive_failures: 1 }, fine: { kind: "interval", enabled: true, last_exit_code: 0 } },
+      jobs: {
+        "report-edition": { kind: "daily", enabled: true, last_exit_code: 1, consecutive_failures: 1 },
+        fine: { kind: "interval", enabled: true, last_exit_code: 0 },
+      },
     });
     const jobs = readSystemHealth(config).checks.find((c) => c.key === "jobs")!;
     expect(jobs.level).toBe("warn");

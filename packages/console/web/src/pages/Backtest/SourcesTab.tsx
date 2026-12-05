@@ -180,7 +180,14 @@ function CoverageAnswer({ doc }: { doc: SourceCoverage }) {
 }
 
 function CoverageCard() {
-  const [form, setForm] = useState<CoverageForm>(() => ({ field: "closes", symbol: "SPY", from: "2019-01-02", to: new Date().toISOString().slice(0, 10), cadence: "", expiry: "" }));
+  const [form, setForm] = useState<CoverageForm>(() => ({
+    field: "closes",
+    symbol: "SPY",
+    from: "2019-01-02",
+    to: new Date().toISOString().slice(0, 10),
+    cadence: "",
+    expiry: "",
+  }));
   const [answer, setAnswer] = useState<BridgedResult<SourceCoverage> | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof CoverageForm) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });

@@ -27,7 +27,9 @@ const { MeicSummary, openSuffix } = await import("../src/pages/Meic/SummarySlide
 const { etToday } = await import("../src/components/table/DateRange");
 
 const html = (node: React.ReactElement) =>
-  renderToString(node).replace(/<!--\s*-->/g, "").replace(/&#x27;/g, "'");
+  renderToString(node)
+    .replace(/<!--\s*-->/g, "")
+    .replace(/&#x27;/g, "'");
 
 /** The page's TEXT as a reader sees it — tags stripped, for assertions that span inline elements.
  *  Takes the RENDERED string (from html() or render()), not an element. */
@@ -35,11 +37,7 @@ const text = (page: string) => page.replace(/<[^>]+>/g, "");
 
 /** The slide reads ?range= off the URL now — render inside a router with the URL stated. */
 function render(url: string, node: React.ReactElement): string {
-  return html(
-    <MemoryRouter initialEntries={[url]}>
-      {node}
-    </MemoryRouter>,
-  );
+  return html(<MemoryRouter initialEntries={[url]}>{node}</MemoryRouter>);
 }
 
 const PROPS = {
@@ -258,7 +256,7 @@ describe("MeicSummary (trade summary, the one-read slide)", () => {
     const withPages = { ...slice(), entries: { ...slice().entries, pages: 3, page: 2 } };
     useMeicSummaryMock.mockReturnValueOnce({ data: withPages, isLoading: false, isError: false, error: null });
     const page = render("/?page=2", <MeicSummary {...PROPS} />);
-    expect(page).toContain('page 2 of 3');
+    expect(page).toContain("page 2 of 3");
     expect(page).toContain('aria-label="previous page"');
     expect(page).toContain('aria-label="next page"');
     // The clamp: ?page=9 comes back as the reader's clamped page 3 of 3, next arrow off
@@ -266,7 +264,7 @@ describe("MeicSummary (trade summary, the one-read slide)", () => {
     const clamped = { ...slice(), entries: { ...slice().entries, pages: 3, page: 3 } };
     useMeicSummaryMock.mockReturnValueOnce({ data: clamped, isLoading: false, isError: false, error: null });
     const last = render("/?page=9", <MeicSummary {...PROPS} />);
-    expect(last).toContain('page 3 of 3');
+    expect(last).toContain("page 3 of 3");
     expect(last).toContain('aria-label="next page" disabled=""');
   });
 

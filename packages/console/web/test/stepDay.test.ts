@@ -45,8 +45,6 @@ describe("stepDay", () => {
   });
 
   it("deduplicates a list that carries a day more than once (per-symbol summary rows)", () => {
-    expect(stepDay(["2026-11-05", "2026-11-05", "2026-11-04"], "2026-11-05", SESSION, -1)).toBe(
-      "2026-11-04",
-    );
+    expect(stepDay(["2026-11-05", "2026-11-05", "2026-11-04"], "2026-11-05", SESSION, -1)).toBe("2026-11-04");
   });
 });

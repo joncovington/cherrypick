@@ -3,7 +3,17 @@ import { renderToString } from "react-dom/server";
 import type { ManageTrade } from "@console/shared";
 import { MemoryRouter } from "react-router-dom";
 import { TradeDetail } from "../src/pages/Live/ManagePage";
-import { PositionCard, PositionCards, SpotLine, chainLegs, chainSteps, idChips, initialTradeTab, sessionClose, sortByPnl } from "../src/pages/Live/PositionCards";
+import {
+  PositionCard,
+  PositionCards,
+  SpotLine,
+  chainLegs,
+  chainSteps,
+  idChips,
+  initialTradeTab,
+  sessionClose,
+  sortByPnl,
+} from "../src/pages/Live/PositionCards";
 
 /**
  * The held-for-call chip and "waits for call" are packages/manage's `earnings_trade` verdict, read and
@@ -117,7 +127,10 @@ describe("the positions cards", () => {
     fees: -1.8,
     value: -88,
     chain: {
-      orders: [order("2026-10-02", "open", 210, 2.1, "cr", ["STO 1 IWM 215P"]), order("2026-10-24", "roll", 65, 0.65, "cr", ["BTC 1 IWM 215P", "STO 1 IWM 210P"])],
+      orders: [
+        order("2026-10-02", "open", 210, 2.1, "cr", ["STO 1 IWM 215P"]),
+        order("2026-10-24", "roll", 65, 0.65, "cr", ["BTC 1 IWM 215P", "STO 1 IWM 210P"]),
+      ],
       cash: 275,
       fees: -1.8,
       rolls: 1,
@@ -139,7 +152,9 @@ describe("the positions cards", () => {
     const live = renderToString(<SpotLine q={{ last: 51.5, prevClose: 50, source: "dxlink", direction: "up", ts: 1 }} evaluated={49} />);
     expect(text(live)).toBe("51.50 +1.50 +3.00%");
     expect(live).toContain('class="pnl-pos"');
-    expect(text(renderToString(<SpotLine q={{ last: 48, prevClose: 50, source: "dxlink", direction: "down", ts: 1 }} evaluated={49} />))).toBe("48.00 −2.00 −4.00%");
+    expect(
+      text(renderToString(<SpotLine q={{ last: 48, prevClose: 50, source: "dxlink", direction: "down", ts: 1 }} evaluated={49} />)),
+    ).toBe("48.00 −2.00 −4.00%");
     // A cached price (the live feed down) shows no change between numbers from two sources.
     const cached = renderToString(<SpotLine q={{ last: 51.5, prevClose: 50, source: "cache", direction: null, ts: 1 }} evaluated={49} />);
     expect(text(cached)).toBe("49.00");
@@ -157,8 +172,18 @@ describe("the positions cards", () => {
     // 17:00 ET on the 4th, after the close: today's bar is the session just ended.
     expect(sessionClose(bars, new Date("2026-11-04T22:00:00Z"))?.date).toBe("2026-11-04");
     // 08:00 ET on the 4th: the 4th's pre-market bar is not a session; the 3rd is.
-    expect(sessionClose(bars, new Date("2026-11-04T13:00:00Z"))).toEqual({ date: "2026-11-03", close: 100, change: 2, changePct: (2 / 98) * 100 });
-    expect(sessionClose([day("2026-11-04", 102.5)], new Date("2026-11-05T06:30:00Z"))).toEqual({ date: "2026-11-04", close: 102.5, change: null, changePct: null });
+    expect(sessionClose(bars, new Date("2026-11-04T13:00:00Z"))).toEqual({
+      date: "2026-11-03",
+      close: 100,
+      change: 2,
+      changePct: (2 / 98) * 100,
+    });
+    expect(sessionClose([day("2026-11-04", 102.5)], new Date("2026-11-05T06:30:00Z"))).toEqual({
+      date: "2026-11-04",
+      close: 102.5,
+      change: null,
+      changePct: null,
+    });
     expect(sessionClose([], new Date())).toBeNull();
     // The closed line wins over a live after-hours price, and says it is the close.
     const live = { last: 101, prevClose: 102.5, source: "dxlink" as const, direction: "down" as const, ts: 1 };
@@ -187,7 +212,18 @@ describe("the positions cards", () => {
   });
 
   it("stops the running total at an order whose cash is unknown, and falls back to the opening with no chain", () => {
-    const gap = trade({ chain: { orders: [order("2026-10-01", "open", 100, 1, "cr", []), order("2026-10-05", "roll", null, 0.2, "cr", []), order("2026-10-09", "roll", 30, 0.3, "cr", [])], cash: null, fees: null, rolls: 2 } });
+    const gap = trade({
+      chain: {
+        orders: [
+          order("2026-10-01", "open", 100, 1, "cr", []),
+          order("2026-10-05", "roll", null, 0.2, "cr", []),
+          order("2026-10-09", "roll", 30, 0.3, "cr", []),
+        ],
+        cash: null,
+        fees: null,
+        rolls: 2,
+      },
+    });
     expect(chainSteps(gap).map((x) => x.total)).toEqual([100, null, null]);
     const legsOnly = trade({ basis: "open_legs", chain: null, opening: { net: 120, netPrice: 1.2, netSide: "cr" } });
     expect(chainSteps(legsOnly)).toHaveLength(1);
@@ -195,7 +231,9 @@ describe("the positions cards", () => {
   });
 
   it("shows P&L net of fees, never the gross where fees were not read, and marks a losing card red", () => {
-    const loss = renderToString(<PositionCard t={trade({ action: "CLOSE", pnlGross: -57, pnlNet: -59.6, fees: -2.6 })} onOpen={() => undefined} />);
+    const loss = renderToString(
+      <PositionCard t={trade({ action: "CLOSE", pnlGross: -57, pnlNet: -59.6, fees: -2.6 })} onOpen={() => undefined} />,
+    );
     expect(text(loss)).toContain("-$59.60");
     expect(loss).toContain("pos-card is-neg");
     expect(loss).toContain("pnl-neg");

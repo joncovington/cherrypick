@@ -12,12 +12,7 @@ import { useLiveLoopsInUse } from "./useLiveToday";
 function isEditable(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
-  return (
-    tag === "INPUT" ||
-    tag === "SELECT" ||
-    tag === "TEXTAREA" ||
-    target.isContentEditable
-  );
+  return tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || target.isContentEditable;
 }
 
 /**
@@ -40,12 +35,11 @@ export function useKeyboardNav() {
       const seg = location.pathname.split("/")[1] ?? "";
       const module = isModuleId(seg) ? seg : null;
       const rawSlide = location.pathname.split("/")[2] ?? "";
-      const visible = module === null ? [] : (NAV_DECL[module]?.slides ?? []).filter((s) => isSlideVisible(module, s.id, features, liveInUse));
+      const visible =
+        module === null ? [] : (NAV_DECL[module]?.slides ?? []).filter((s) => isSlideVisible(module, s.id, features, liveInUse));
       const view = readViewMode();
       const slide =
-        module === null || visible.length === 0
-          ? null
-          : resolveSlide(module, rawSlide, visible, viewSlides(module, visible, view));
+        module === null || visible.length === 0 ? null : resolveSlide(module, rawSlide, visible, viewSlides(module, visible, view));
       // j/k step through the tabs the rail lists in this view, the current one always included.
       const slides = module === null ? [] : viewSlides(module, visible, view, slide).map((s) => s.id);
 

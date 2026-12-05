@@ -120,6 +120,7 @@ for t in $TARGETS; do
         console)
             cd "$ROOT/packages/console"
             step console-install pnpm install --frozen-lockfile
+            step console-format pnpm format:check
             step console-build pnpm build
             step console-test pnpm test
             step console-guard-mutants node tools/guard-mutants.mjs

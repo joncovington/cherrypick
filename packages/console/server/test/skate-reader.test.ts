@@ -127,7 +127,13 @@ describe("readSkate", () => {
     fs.mkdirSync(path.join(tmp, "market-report", "screener-greeks", "skate", "chains"), { recursive: true });
     expect(skateDays(config)).toEqual(["2026-10-19"]);
     const p = readSkate(config);
-    expect(p).toMatchObject({ status: "ok", day: "2026-10-19", run: "1505", runs: ["1505", "1200"], measuredAt: "2026-10-19T19:05:01+00:00" });
+    expect(p).toMatchObject({
+      status: "ok",
+      day: "2026-10-19",
+      run: "1505",
+      runs: ["1505", "1200"],
+      measuredAt: "2026-10-19T19:05:01+00:00",
+    });
     expect(readSkate(config, "2026-10-18")).toMatchObject({ day: "2026-10-19" });
   });
 
@@ -145,7 +151,14 @@ describe("readSkate", () => {
     });
     expect(p.rows.map((r) => `${r.symbol}${r.side}`)).toEqual(["AAAC", "BBBP"]);
     const aaa = p.rows[0]!;
-    expect(aaa.bands.fixed.best).toEqual({ expiry: "2026-11-20", strike: 110, perDayBid: 3.75, skate: 0.9, monthly: "2026-11-20", vsMonthly: 1.0 });
+    expect(aaa.bands.fixed.best).toEqual({
+      expiry: "2026-11-20",
+      strike: 110,
+      perDayBid: 3.75,
+      skate: 0.9,
+      monthly: "2026-11-20",
+      vsMonthly: 1.0,
+    });
     // The pick, not the closer listed ahead of it, nor the other band's leg on the same strike.
     expect(aaa.bands.fixed.pick).toMatchObject({ role: "pick", strike: 110, gap: 0.04, hard: true, impliedSkate: 0.86, skateRecent: 0.85 });
     expect(aaa.bands.fixed.pick!.quote).toEqual({ bid: 1.2, ask: 1.3, volume: 40, openInterest: 900 });
@@ -167,13 +180,21 @@ describe("readSkate", () => {
       rows: [
         {
           ...RUN.rows[0],
-          legs: [leg({ fee_open: 1.14, net_premium_bid: 118.86, net_yield_bid: 0.1189, history_windows: 1514, history_windows_recent: 740 })],
+          legs: [
+            leg({ fee_open: 1.14, net_premium_bid: 118.86, net_yield_bid: 0.1189, history_windows: 1514, history_windows_recent: 740 }),
+          ],
         },
       ],
     };
     write("2026-10-19", "1505.json", withFees);
     const pick = readSkate(config).rows[0]!.bands.fixed.pick;
-    expect(pick).toMatchObject({ feeOpen: 1.14, netPremiumBid: 118.86, netYieldBid: 0.1189, historyWindows: 1514, historyWindowsRecent: 740 });
+    expect(pick).toMatchObject({
+      feeOpen: 1.14,
+      netPremiumBid: 118.86,
+      netYieldBid: 0.1189,
+      historyWindows: 1514,
+      historyWindowsRecent: 740,
+    });
   });
 
   it("says an unreadable run is unreadable, never an empty screen", () => {

@@ -13,14 +13,61 @@ import { HelpTab } from "../src/pages/Calendars/HelpTab";
  */
 
 const position = {
-  positionId: "c1", weekOf: "2026-11-02", entrySession: "2026-11-02", arm: "control", side: "put", symbol: "XYZ", structure: "dc_4_7",
-  frontExpiration: "2026-11-06", backExpiration: "2026-11-09", strike: 100, quantity: 2, entryDebit: 1.5, entryCash: -300, entrySpot: 101,
-  entryEm: 3, entryEmPct: 0.03, entryFrontIv: 0.2, entryBackIv: 0.22, entryTermStructure: 1.1, status: "open", exitReason: null,
-  closedSession: null, settlementSpot: null, itmSettlements: null, grossPnl: null, fees: null, netPnl: null, unrealisedGross: 20, unrealisedNet: 15,
+  positionId: "c1",
+  weekOf: "2026-11-02",
+  entrySession: "2026-11-02",
+  arm: "control",
+  side: "put",
+  symbol: "XYZ",
+  structure: "dc_4_7",
+  frontExpiration: "2026-11-06",
+  backExpiration: "2026-11-09",
+  strike: 100,
+  quantity: 2,
+  entryDebit: 1.5,
+  entryCash: -300,
+  entrySpot: 101,
+  entryEm: 3,
+  entryEmPct: 0.03,
+  entryFrontIv: 0.2,
+  entryBackIv: 0.22,
+  entryTermStructure: 1.1,
+  status: "open",
+  exitReason: null,
+  closedSession: null,
+  settlementSpot: null,
+  itmSettlements: null,
+  grossPnl: null,
+  fees: null,
+  netPnl: null,
+  unrealisedGross: 20,
+  unrealisedNet: 15,
   feesToDate: 5,
   legs: [
-    { legRole: "front", occSymbol: "x", expiration: "2026-11-06", strike: 100, optionType: "put", action: "Sell to Open", entryMid: 1, status: "open", closeKind: null, closeValue: null },
-    { legRole: "back", occSymbol: "y", expiration: "2026-11-09", strike: 100, optionType: "put", action: "Buy to Open", entryMid: 2.5, status: "open", closeKind: null, closeValue: null },
+    {
+      legRole: "front",
+      occSymbol: "x",
+      expiration: "2026-11-06",
+      strike: 100,
+      optionType: "put",
+      action: "Sell to Open",
+      entryMid: 1,
+      status: "open",
+      closeKind: null,
+      closeValue: null,
+    },
+    {
+      legRole: "back",
+      occSymbol: "y",
+      expiration: "2026-11-09",
+      strike: 100,
+      optionType: "put",
+      action: "Buy to Open",
+      entryMid: 2.5,
+      status: "open",
+      closeKind: null,
+      closeValue: null,
+    },
   ],
 } as unknown as CalendarsPosition;
 
@@ -57,7 +104,9 @@ describe("calendars structures", () => {
 describe("calendars help tab", () => {
   it("asks its questions in order and keeps the text", () => {
     const html = renderToString(<HelpTab data={undefined} />).replace(/<!-- -->/g, "");
-    const at = ["What is this module?", "How should the numbers be read?", "What does it run on?", "Where does the data come from?"].map((q) => html.indexOf(q));
+    const at = ["What is this module?", "How should the numbers be read?", "What does it run on?", "Where does the data come from?"].map(
+      (q) => html.indexOf(q),
+    );
     expect(at.every((i) => i >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(html).toContain("unconditional and mechanical");

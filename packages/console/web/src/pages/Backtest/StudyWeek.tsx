@@ -45,7 +45,8 @@ export function WeekSummary({
   return (
     <section className="study-callout study-week">
       <strong>
-        Since {d.since}: {d.studies.length} {d.studies.length === 1 ? "study" : "studies"} moved, {judged} {judged === 1 ? "rule" : "rules"} judged
+        Since {d.since}: {d.studies.length} {d.studies.length === 1 ? "study" : "studies"} moved, {judged} {judged === 1 ? "rule" : "rules"}{" "}
+        judged
       </strong>
       <div className="history-controls">
         <span className="chip chip-ok">{d.totals.pass} passed</span>
@@ -67,7 +68,9 @@ export function WeekSummary({
           . Open one and read its Report tab for what to do next.
         </p>
       ) : null}
-      <p className="muted">Counts are the result files' own words, read in the declared order; the register's outcome decides where it has one.</p>
+      <p className="muted">
+        Counts are the result files' own words, read in the declared order; the register's outcome decides where it has one.
+      </p>
     </section>
   );
 }

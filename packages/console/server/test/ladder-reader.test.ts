@@ -30,29 +30,160 @@ beforeAll(() => {
   fs.mkdirSync(dir);
   const db = new Database(path.join(dir, "paper_trades.db"));
   db.exec(SCHEMA);
-  const ins = db.prepare(`INSERT INTO ladder_positions (${COLS}) VALUES (${COLS.split(",").map(() => "?").join(",")})`);
+  const ins = db.prepare(
+    `INSERT INTO ladder_positions (${COLS}) VALUES (${COLS.split(",")
+      .map(() => "?")
+      .join(",")})`,
+  );
   // Sold in two days: 20 x 40.00 = -800 in, 20 x 41.60 = 832 out, gross 32, fees 0.05, net 31.95.
-  ins.run("session:TQQQ:2026-11-12:1", "session", "TQQQ", "session", "fixed", 20, 43, 40, 40, "2026-11-12", "2026-11-12T10:00:00-05:00",
-    "closed", 41.6, "gain", 40.5, "2026-11-13T11:00:00-05:00", 41.6, "2026-11-14", "2026-11-14T09:30:00-05:00", "target_gain", 2,
-    -800, 832, 32, 0.05, 0, 0, 31.95, 3.99);
+  ins.run(
+    "session:TQQQ:2026-11-12:1",
+    "session",
+    "TQQQ",
+    "session",
+    "fixed",
+    20,
+    43,
+    40,
+    40,
+    "2026-11-12",
+    "2026-11-12T10:00:00-05:00",
+    "closed",
+    41.6,
+    "gain",
+    40.5,
+    "2026-11-13T11:00:00-05:00",
+    41.6,
+    "2026-11-14",
+    "2026-11-14T09:30:00-05:00",
+    "target_gain",
+    2,
+    -800,
+    832,
+    32,
+    0.05,
+    0,
+    0,
+    31.95,
+    3.99,
+  );
   // A second sale a week later, newer.
-  ins.run("chain:SOXL:2026-11-16:1", "chain", "SOXL", "chain", "fixed", 10, 50, 46.5, 46.5, "2026-11-16", "2026-11-16T09:45:00-05:00",
-    "closed", 48.36, "gain", 47, "2026-11-18T10:00:00-05:00", 48.4, "2026-11-18", "2026-11-18T10:30:00-05:00", "target_gain", 2,
-    -465, 484, 19, 0.04, 0, 0, 18.96, 4.08);
+  ins.run(
+    "chain:SOXL:2026-11-16:1",
+    "chain",
+    "SOXL",
+    "chain",
+    "fixed",
+    10,
+    50,
+    46.5,
+    46.5,
+    "2026-11-16",
+    "2026-11-16T09:45:00-05:00",
+    "closed",
+    48.36,
+    "gain",
+    47,
+    "2026-11-18T10:00:00-05:00",
+    48.4,
+    "2026-11-18",
+    "2026-11-18T10:30:00-05:00",
+    "target_gain",
+    2,
+    -465,
+    484,
+    19,
+    0.04,
+    0,
+    0,
+    18.96,
+    4.08,
+  );
   // Open, bought yesterday, marked.
-  ins.run("once:TQQQ:2026-11-19:1", "once", "TQQQ", "once", "fixed", 20, 50, 46.5, 46.5, "2026-11-19", "2026-11-19T16:01:31-05:00",
-    "open", 48.36, "gain", 46.1, "2026-11-19T19:59:46-05:00", null, null, null, null, null, -930, null, null, null, null, null, null, null);
+  ins.run(
+    "once:TQQQ:2026-11-19:1",
+    "once",
+    "TQQQ",
+    "once",
+    "fixed",
+    20,
+    50,
+    46.5,
+    46.5,
+    "2026-11-19",
+    "2026-11-19T16:01:31-05:00",
+    "open",
+    48.36,
+    "gain",
+    46.1,
+    "2026-11-19T19:59:46-05:00",
+    null,
+    null,
+    null,
+    null,
+    null,
+    -930,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+  );
   // Open past the group's 18 days, never marked.
-  ins.run("decay:SOXL:2026-10-20:1", "decay", "SOXL", "once", "decay", 10, 60, 55.8, 55.8, "2026-10-20", "2026-10-20T10:00:00-04:00",
-    "open", 55.8, "breakeven", null, null, null, null, null, null, null, -558, null, null, null, null, null, null, null);
+  ins.run(
+    "decay:SOXL:2026-10-20:1",
+    "decay",
+    "SOXL",
+    "once",
+    "decay",
+    10,
+    60,
+    55.8,
+    55.8,
+    "2026-10-20",
+    "2026-10-20T10:00:00-04:00",
+    "open",
+    55.8,
+    "breakeven",
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    -558,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+  );
   db.prepare("INSERT INTO ladder_decisions (trade_date, arm, symbol, mode, reason, accepted, occurrences) VALUES (?,?,?,?,?,?,?)").run(
-    "2026-11-20", "chain", "SOXL", "paper", "above_level", 0, 12,
+    "2026-11-20",
+    "chain",
+    "SOXL",
+    "paper",
+    "above_level",
+    0,
+    12,
   );
   db.prepare("INSERT INTO ladder_loop_iterations (ran_at, session_date, phase, status) VALUES (?,?,?,?)").run(
-    NOW.getTime() / 1000 - 90, "2026-11-20", "session", "ok",
+    NOW.getTime() / 1000 - 90,
+    "2026-11-20",
+    "session",
+    "ok",
   );
   db.prepare("INSERT INTO measurement_breaks (break_date, key, old_value, new_value, note) VALUES (?,?,?,?,?)").run(
-    "2026-11-13", "arms", "3", "4", "session arm added",
+    "2026-11-13",
+    "arms",
+    "3",
+    "4",
+    "session arm added",
   );
   db.close();
   config = { paths: { ladderDir: dir } } as unknown as ConsoleConfig;
@@ -133,7 +264,12 @@ describe("the arms", () => {
     fs.mkdirSync(path.join(home, "config"));
     fs.writeFileSync(
       path.join(home, "config", "ladder.json"),
-      JSON.stringify({ arms: { "session-decay": { _summary: "a fifth arm", entry: "session", target: "decay", enabled: true }, once: { entry: "once", target: "fixed", enabled: false } } }),
+      JSON.stringify({
+        arms: {
+          "session-decay": { _summary: "a fifth arm", entry: "session", target: "decay", enabled: true },
+          once: { entry: "once", target: "fixed", enabled: false },
+        },
+      }),
     );
     const p = readLadder({ paths: { ladderDir: config.paths.ladderDir, cherrypick: home } } as unknown as ConsoleConfig, NOW);
     expect(p.arms.slice(0, 2)).toEqual([

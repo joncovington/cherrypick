@@ -6,7 +6,8 @@
 type Size = Record<string, unknown>;
 
 /** Plain dollars for a sentence: no sign, thousands commas, cents only when there are some. */
-const money = (v: number): string => `$${v.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 })}`;
+const money = (v: number): string =>
+  `$${v.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 })}`;
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 

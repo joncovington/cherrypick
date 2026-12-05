@@ -163,7 +163,9 @@ function StackBar({ values, labels }: { values: (number | null)[]; labels: strin
   return (
     <span className="external-stack" role="img" aria-label={said} title={said}>
       {widths.map((w, i) =>
-        w > 0 ? <span key={i} className={`external-stack-seg external-stack-${String(i + 1)}`} style={{ width: `${String(w)}px` }} /> : null,
+        w > 0 ? (
+          <span key={i} className={`external-stack-seg external-stack-${String(i + 1)}`} style={{ width: `${String(w)}px` }} />
+        ) : null,
       )}
     </span>
   );
@@ -181,15 +183,7 @@ function Freshness({ report }: { report: ExternalReport }) {
 
 const toneClass = (tone: ExternalTone | null): string => (tone === null ? "" : ` external-tone-${tone}`);
 
-function Cell({
-  col,
-  cell,
-  bar,
-}: {
-  col: ColumnSpec;
-  cell: ExternalCell;
-  bar: BarScale | undefined;
-}) {
+function Cell({ col, cell, bar }: { col: ColumnSpec; cell: ExternalCell; bar: BarScale | undefined }) {
   if (col.stack !== null) {
     return Array.isArray(cell) ? <StackBar values={cell} labels={col.stack} /> : <>{"—"}</>;
   }
@@ -201,9 +195,7 @@ function Cell({
         <span className={`external-marker external-marker-${parts.marker}${toneClass(parts.tone)}`} aria-hidden="true" />
       )}
       {text}
-      {parts.suffix !== null && (
-        <span className={`external-suffix${toneClass(parts.suffix.tone ?? "muted")}`}> {parts.suffix.text}</span>
-      )}
+      {parts.suffix !== null && <span className={`external-suffix${toneClass(parts.suffix.tone ?? "muted")}`}> {parts.suffix.text}</span>}
       {bar !== undefined && typeof parts.value === "number" ? <Bar value={parts.value} scale={bar} /> : null}
     </>
   );
@@ -358,8 +350,8 @@ function Overview({ reports, invalid }: { reports: ExternalReport[]; invalid: Ex
       <div className="external-empty">
         <h2>External reports</h2>
         <p>
-          Nothing here yet. A report is a small JSON file your own script writes to{" "}
-          <code>data/external/&lt;id&gt;.json</code> in the suite home; this page draws each one.
+          Nothing here yet. A report is a small JSON file your own script writes to <code>data/external/&lt;id&gt;.json</code> in the suite
+          home; this page draws each one.
         </p>
         <p className="muted">
           See <code>docs/guide/external-reports.md</code> for the format, an example script and how to schedule it.
@@ -446,8 +438,8 @@ export function ExternalReportsPage() {
         <div className="external-missing">
           <h2>No such report</h2>
           <p>
-            There is no report called <code>{reportId}</code> in <code>data/external/</code>. It may have been
-            removed, or its script has not run yet.
+            There is no report called <code>{reportId}</code> in <code>data/external/</code>. It may have been removed, or its script has
+            not run yet.
           </p>
           <p>
             <Link to={BASE}>Back to the overview</Link>

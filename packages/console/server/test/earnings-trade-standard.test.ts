@@ -128,7 +128,10 @@ describe("earnings' history date range", () => {
     const expected = (await history()).trades.rows.filter((x) => x.closedAt?.slice(0, 10) === day);
     expect(r.trades.rows.map((x) => x.orderId).sort()).toEqual(expected.map((x) => x.orderId).sort());
     expect(r.totals.trades).toBe(expected.length);
-    expect(r.totals.net).toBeCloseTo(expected.reduce((n, x) => n + (x.net ?? 0), 0), 2);
+    expect(r.totals.net).toBeCloseTo(
+      expected.reduce((n, x) => n + (x.net ?? 0), 0),
+      2,
+    );
   });
 
   it("leaves the open positions alone", async () => {

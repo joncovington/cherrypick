@@ -11,11 +11,30 @@ import { LiveCaptureCell, LiveMarksContext, LivePnlCell, LiveStatus, liveMarks }
  */
 
 function trade(over: Partial<ManageLiveTrade> = {}): ManageLiveTrade {
-  return { tradeId: "GLW", value: -240, pnlGross: 560, pnlNet: 556, capture: 0.7, atTakeProfit: true, atStop: false, legsQuoted: 3, legsTotal: 3, ...over };
+  return {
+    tradeId: "GLW",
+    value: -240,
+    pnlGross: 560,
+    pnlNet: 556,
+    capture: 0.7,
+    atTakeProfit: true,
+    atStop: false,
+    legsQuoted: 3,
+    legsTotal: 3,
+    ...over,
+  };
 }
 
 function payload(trades: ManageLiveTrade[]): ManageLivePayload {
-  return { session: "2026-10-22", oldestQuoteAt: Date.now() - 4000, maxAgeSeconds: 120, closedMarks: false, trades, accounts: [], spots: {} };
+  return {
+    session: "2026-10-22",
+    oldestQuoteAt: Date.now() - 4000,
+    maxAgeSeconds: 120,
+    closedMarks: false,
+    trades,
+    accounts: [],
+    spots: {},
+  };
 }
 
 function render(p: ManageLivePayload | null, el: ReactElement): string {
@@ -42,7 +61,10 @@ describe("live marks", () => {
   });
 
   it("dashes a part-quoted trade and says why", () => {
-    const html = render(payload([trade({ value: null, pnlGross: null, pnlNet: null, capture: null, atTakeProfit: false, legsQuoted: 1 })]), <LivePnlCell id="GLW" />);
+    const html = render(
+      payload([trade({ value: null, pnlGross: null, pnlNet: null, capture: null, atTakeProfit: false, legsQuoted: 1 })]),
+      <LivePnlCell id="GLW" />,
+    );
     expect(html).toContain("—");
     expect(html).toContain("1 of 3 legs have a fresh quote");
   });
@@ -55,7 +77,15 @@ describe("live marks", () => {
 
 describe("the live status lines", () => {
   const acct = (account: string, legsMarked: number): ManageLiveAccount => ({
-    account, bwd: null, theta: null, legsWithGreeks: 4, legsTotal: 4, legsMarked, dayPl: legsMarked === 4 ? 10 : null, netLiqEstimate: null, legsLeftOut: 0,
+    account,
+    bwd: null,
+    theta: null,
+    legsWithGreeks: 4,
+    legsTotal: 4,
+    legsMarked,
+    dayPl: legsMarked === 4 ? 10 : null,
+    netLiqEstimate: null,
+    legsLeftOut: 0,
   });
   const status = (p: ManageLivePayload, props: { accounts?: string[] | null; day?: boolean }) =>
     renderToString(
@@ -69,7 +99,9 @@ describe("the live status lines", () => {
   });
 
   it("names the trades without a live mark, and says when the marks are closing marks", () => {
-    expect(status(payload([trade(), trade({ tradeId: "X", pnlGross: null })]), { day: false })).toContain("1 of 2 trades without a live mark");
+    expect(status(payload([trade(), trade({ tradeId: "X", pnlGross: null })]), { day: false })).toContain(
+      "1 of 2 trades without a live mark",
+    );
     expect(status({ ...payload([trade()]), closedMarks: true }, { day: false })).toContain("closing marks");
   });
 

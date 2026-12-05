@@ -14,13 +14,13 @@ export function CurvePerformance({ data }: { data: CurvePayload | undefined }) {
   return (
     <div className="pf-layout">
       <Section concept="stand" tag="marked" question="What is the book worth each day, with open spreads at their marks?">
-      <MarkedEquitySection
-        equity={equity.data}
-        loading={equity.isLoading}
-        regimeRows={(data?.regimeSeries ?? []).filter((r) => r.usable)}
-        collapsePrefix="curve-perf"
-        note="Dollars from zero, after every cost: each closed cycle's net on its close session, each open spread at that session's last usable mark less its entry costs. A session with no usable mark carries the last one and is counted."
-      />
+        <MarkedEquitySection
+          equity={equity.data}
+          loading={equity.isLoading}
+          regimeRows={(data?.regimeSeries ?? []).filter((r) => r.usable)}
+          collapsePrefix="curve-perf"
+          note="Dollars from zero, after every cost: each closed cycle's net on its close session, each open spread at that session's last usable mark less its entry costs. A session with no usable mark carries the last one and is counted."
+        />
       </Section>
       <PerformanceSlide module="curve" />
     </div>

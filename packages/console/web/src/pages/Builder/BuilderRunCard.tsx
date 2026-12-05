@@ -38,7 +38,12 @@ export function clock(v: string | number | null): string {
 /** A trade's legs in the suite's order chain, one per line: "STO 1 2026-12-18 585P". */
 export function legChain(t: BuilderRunTrade): string {
   return t.legs
-    .map((g) => `${Number(g.side) < 0 ? "STO" : "BTO"} ${t.quantity ?? 1} ${t.expiry ?? ""} ${g.strike ?? ""}${String(g.right ?? "").slice(0, 1).toUpperCase()}`)
+    .map(
+      (g) =>
+        `${Number(g.side) < 0 ? "STO" : "BTO"} ${t.quantity ?? 1} ${t.expiry ?? ""} ${g.strike ?? ""}${String(g.right ?? "")
+          .slice(0, 1)
+          .toUpperCase()}`,
+    )
     .join("\n");
 }
 
@@ -130,8 +135,8 @@ export function ExploreRunsList({
       <div className="builder-runs-count">
         <span className="num">{data.runs.length}</span>
         <span className="muted">
-          version{data.runs.length === 1 ? "" : "s"} tried on this data. Explore runs are not trials, so a study declared later
-          should name how many versions were looked at first.
+          version{data.runs.length === 1 ? "" : "s"} tried on this data. Explore runs are not trials, so a study declared later should name
+          how many versions were looked at first.
         </span>
       </div>
       {live.map((t) => (
@@ -326,7 +331,9 @@ export function RobustnessView({ r }: { r: BuilderRunRobustness }) {
         <div className="builder-robustness-item" data-read="best-sessions">
           <h5>Best {best.k} days</h5>
           {"insufficient" in best ? (
-            <p className="muted">Too few sessions ({best.n}) to set the best {best.k} apart.</p>
+            <p className="muted">
+              Too few sessions ({best.n}) to set the best {best.k} apart.
+            </p>
           ) : (
             <>
               <p className="num">
@@ -386,8 +393,8 @@ export function RobustnessView({ r }: { r: BuilderRunRobustness }) {
                 actual {fmtMoney(-dd.actual)} · p95 {fmtMoney(-(dd.drawdown_reduce ?? 0))} · p99 {fmtMoney(-(dd.drawdown_block ?? 0))}
               </p>
               <p className="muted">
-                The same trades in {dd.resamples} reshuffled orders (week-long blocks), {dd.horizon} trades each. Longest losing
-                streak p95 {dd.streak_reduce}, p99 {dd.streak_block}. Not a forecast or a floor.
+                The same trades in {dd.resamples} reshuffled orders (week-long blocks), {dd.horizon} trades each. Longest losing streak p95{" "}
+                {dd.streak_reduce}, p99 {dd.streak_block}. Not a forecast or a floor.
               </p>
             </>
           )}
@@ -443,7 +450,9 @@ export function RunCardView({ card }: { card: BuilderRunCard }) {
       </div>
       {card.entries?.warning && <p className="builder-run-warning">Few entries: {card.entries.warning}.</p>}
       {card.preflight?.went_on && (
-        <p className="builder-run-warning">Replayed past the pre-flight, which found the store cannot price most entries: {card.preflight.refused.join("; ")}.</p>
+        <p className="builder-run-warning">
+          Replayed past the pre-flight, which found the store cannot price most entries: {card.preflight.refused.join("; ")}.
+        </p>
       )}
       <p className="muted">
         {card.run} · source <span className="num">{card.source}</span>
@@ -489,7 +498,13 @@ export function RunCardView({ card }: { card: BuilderRunCard }) {
         {card.curve.length === 0 ? (
           <p className="muted">No closed trades.</p>
         ) : (
-          <svg viewBox={`0 0 ${W} ${H + DD_H + 16}`} width="100%" role="img" aria-label="Cumulative net P&L by closed trade, gross above it, drawdown beneath" className="builder-run-chart">
+          <svg
+            viewBox={`0 0 ${W} ${H + DD_H + 16}`}
+            width="100%"
+            role="img"
+            aria-label="Cumulative net P&L by closed trade, gross above it, drawdown beneath"
+            className="builder-run-chart"
+          >
             <line x1="0" x2={W} y1={p.zero} y2={p.zero} className="builder-chart-zero" />
             {gross && <path d={p.gross} className="builder-chart-gross" fill="none" />}
             <path d={p.net} className="builder-chart-net" fill="none" />
@@ -611,8 +626,8 @@ export function RunCardView({ card }: { card: BuilderRunCard }) {
           </button>
         </div>
         <p className="muted">
-          The change is read from the automation each run stored. Declaring is a study declaration made outside the page, before any
-          holdout is read.
+          The change is read from the automation each run stored. Declaring is a study declaration made outside the page, before any holdout
+          is read.
         </p>
         {log && (
           <div className="table-scroll">

@@ -28,8 +28,7 @@ import { spawnModuleCliAsync } from "./moduleCli.js";
  * policy table can only change when a week completes.
  */
 
-const UNAVAILABLE =
-  "calendars analytics unavailable — the calendars package must be installed (pip install -e packages/calendars)";
+const UNAVAILABLE = "calendars analytics unavailable — the calendars package must be installed (pip install -e packages/calendars)";
 
 interface Spawned {
   ok: boolean;

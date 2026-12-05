@@ -26,13 +26,11 @@ const POLICIES: Record<string, string> = {
   "sl-25": "close the whole structure the first tick it is down 25% of the entry debit.",
   "sl-50": "close the whole structure the first tick it is down 50% of the entry debit.",
   "sl-100": "close the whole structure the first tick it is down the full entry debit.",
-  "touch-close-side":
-    "close only the side whose short strike spot has touched. The one per-side rule in the grid; the other side runs on.",
+  "touch-close-side": "close only the side whose short strike spot has touched. The one per-side rule in the grid; the other side runs on.",
   "time-thu-close": "close everything in Thursday's exit window, a day before the shorts expire.",
   "time-fri-noon": "close everything from Friday noon rather than waiting for the bell.",
   "expiry-longs-fri": "let the shorts cash-settle or deliver, and sell the longs at Friday's close.",
-  "expiry-longs-mon":
-    "let the shorts settle and ride the longs to their own Monday expiration morning — the path arm's own shape.",
+  "expiry-longs-mon": "let the shorts settle and ride the longs to their own Monday expiration morning — the path arm's own shape.",
 };
 
 /** The table's method behind a ?, with the module's granularity caveat as the amber flag when it states one. */
@@ -85,8 +83,9 @@ const GRID_HELP: CardHelpContent = {
       <HelpSection title="Rules that never trigger">
         <p>
           Every whole-structure policy that never triggers falls through to the control terminal, which closes everything in the Friday exit
-          window, so a rule that never fires reports control&rsquo;s result rather than nothing. <span className="mono">touch-close-side</span>{" "}
-          is the one per-side rule; the expiry policies instead let the shorts settle and differ only in when the longs go.
+          window, so a rule that never fires reports control&rsquo;s result rather than nothing.{" "}
+          <span className="mono">touch-close-side</span> is the one per-side rule; the expiry policies instead let the shorts settle and
+          differ only in when the longs go.
         </p>
       </HelpSection>
     </>
@@ -112,9 +111,9 @@ export function PoliciesTab() {
         {data !== undefined && data.error === null && data.weeksConsidered === 0 && (
           <Card title="no completed weeks" collapseKey="cal-policies-empty" className="view-fade lv-12" help={help} flag={flag}>
             <p className="muted">
-              The derivation runs over weeks whose <span className="mono">path</span> positions have all closed.
-              None have yet, so there is no table — and a ranking over zero weeks would be worse than none. The
-              first entry to reach its Monday disposition fills this in.
+              The derivation runs over weeks whose <span className="mono">path</span> positions have all closed. None have yet, so there is
+              no table — and a ranking over zero weeks would be worse than none. The first entry to reach its Monday disposition fills this
+              in.
             </p>
           </Card>
         )}

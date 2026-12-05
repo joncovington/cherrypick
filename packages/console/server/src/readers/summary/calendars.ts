@@ -140,18 +140,14 @@ export function readCalendarsSummary(config: ConsoleConfig, q: SummaryQuery): Mo
     (db) => {
       const symbols = new Map<string, string>();
       for (const r of db
-        .prepare<[], Record<string, unknown>>(
-          "SELECT week_of, arm, MIN(symbol) AS symbol FROM dc_positions GROUP BY week_of, arm",
-        )
+        .prepare<[], Record<string, unknown>>("SELECT week_of, arm, MIN(symbol) AS symbol FROM dc_positions GROUP BY week_of, arm")
         .all()) {
         symbols.set(rowKey(str(r["week_of"]) ?? "", str(r["arm"]) ?? ""), str(r["symbol"]) ?? "");
       }
       let attempts: Array<{ weekOf: string; outcome: string }> = [];
       try {
         attempts = db
-          .prepare<[], Record<string, unknown>>(
-            "SELECT DISTINCT week_of, outcome FROM dc_entry_attempts",
-          )
+          .prepare<[], Record<string, unknown>>("SELECT DISTINCT week_of, outcome FROM dc_entry_attempts")
           .all()
           .map((r) => ({ weekOf: str(r["week_of"]) ?? "", outcome: str(r["outcome"]) ?? "" }));
       } catch {
@@ -170,30 +166,31 @@ export function readCalendarsSummary(config: ConsoleConfig, q: SummaryQuery): Mo
   const window = summaryWindow(q.range, resolvedDay);
   const session = sessionNeighbours(allSessions, resolvedDay);
 
-  const trades: CalendarsTrade[] = scopeTrades(settledAll
-    .filter((r) => inWindow(r.weekOf, window))
-    .map((r): CalendarsTrade => ({
-      session: r.weekOf,
-      arm: r.arm,
-      gross: r.grossPnl ?? 0,
-      fees: r.fees,
-      settlement: r.settlementFees,
-      slippage: r.slippage,
-      net: r.netPnl ?? 0,
-      structure: r.structure,
-      exitKind: r.exitKind,
-      debitPaid: r.entryCash === null ? null : round2(-r.entryCash),
-      symbol: extra.symbols.get(rowKey(r.weekOf, r.arm)) ?? null,
-    })), q);
+  const trades: CalendarsTrade[] = scopeTrades(
+    settledAll
+      .filter((r) => inWindow(r.weekOf, window))
+      .map((r): CalendarsTrade => ({
+        session: r.weekOf,
+        arm: r.arm,
+        gross: r.grossPnl ?? 0,
+        fees: r.fees,
+        settlement: r.settlementFees,
+        slippage: r.slippage,
+        net: r.netPnl ?? 0,
+        structure: r.structure,
+        exitKind: r.exitKind,
+        debitPaid: r.entryCash === null ? null : round2(-r.entryCash),
+        symbol: extra.symbols.get(rowKey(r.weekOf, r.arm)) ?? null,
+      })),
+    q,
+  );
   const inScope = all.filter((r) => inWindow(r.weekOf, window));
   const open = inScope.filter((r) => !finished(r)).length;
 
   const hero = heroOf(trades, true, open, (t) => t.debitPaid);
   const debitRecorded = trades.filter((t) => t.debitPaid !== null);
   const debitPaid =
-    trades.length > 0 && debitRecorded.length === trades.length
-      ? round2(trades.reduce((s, t) => s + (t.debitPaid ?? 0), 0))
-      : null;
+    trades.length > 0 && debitRecorded.length === trades.length ? round2(trades.reduce((s, t) => s + (t.debitPaid ?? 0), 0)) : null;
   hero.basis = debitPaid === null ? null : { label: "debit paid", amount: debitPaid };
 
   // ---- weeks traded vs skipped: a skipped week is one the entry plan ran for and no arm entered ----
@@ -207,14 +204,11 @@ export function readCalendarsSummary(config: ConsoleConfig, q: SummaryQuery): Mo
   }
   const exDivSkips = [...skippedWeeks.values()].filter((s) => s.has("ex_dividend_week")).length;
   const otherSkips = skippedWeeks.size - exDivSkips;
-  const otherReasons = [
-    ...new Set([...skippedWeeks.values()].filter((s) => !s.has("ex_dividend_week")).flatMap((s) => [...s])),
-  ].sort();
+  const otherReasons = [...new Set([...skippedWeeks.values()].filter((s) => !s.has("ex_dividend_week")).flatMap((s) => [...s]))].sort();
   const skipNote =
     skippedWeeks.size === 0
       ? "weeks the entry plan ran but no arm took a position"
-      : `${exDivSkips} ex-dividend (skipped by design)` +
-        (otherSkips > 0 ? `; ${otherSkips} other: ${otherReasons.join(", ")}` : "");
+      : `${exDivSkips} ex-dividend (skipped by design)` + (otherSkips > 0 ? `; ${otherSkips} other: ${otherReasons.join(", ")}` : "");
 
   const armsInScope = new Set(inScope.map((r) => r.arm));
   const assigned = trades.filter((t) => t.exitKind === "assigned").length;
@@ -274,9 +268,7 @@ export function readCalendarsSummary(config: ConsoleConfig, q: SummaryQuery): Mo
             ? "no finished double calendars in this window"
             : `n/r: ${debitRecorded.length}/${trades.length} rows recorded their debit`,
       dollars:
-        debitPaid === null || debitPaid === 0
-          ? null
-          : { amount: hero.net, of: debitPaid, ofLabel: "debit paid", worst: worstNet(trades) },
+        debitPaid === null || debitPaid === 0 ? null : { amount: hero.net, of: debitPaid, ofLabel: "debit paid", worst: worstNet(trades) },
     },
   ];
 

@@ -18,12 +18,15 @@ const HISTORY_HELP: CardHelpContent = {
     <>
       <HelpSection title="The money">
         <p>
-          Entry and exit are signed whole-position cash, then how the position ended, gross, every cost, and net: gross − fees −
-          settlement − slippage = net. bwb prices fills at mid and charges slippage as a cost, so it is subtracted.
+          Entry and exit are signed whole-position cash, then how the position ended, gross, every cost, and net: gross − fees − settlement
+          − slippage = net. bwb prices fills at mid and charges slippage as a cost, so it is subtracted.
         </p>
       </HelpSection>
       <HelpSection title="The add-on">
-        <p>The add-on columns are blank when its trigger never fired. The add-on&apos;s credit and strikes are shown apart from the fly&apos;s.</p>
+        <p>
+          The add-on columns are blank when its trigger never fired. The add-on&apos;s credit and strikes are shown apart from the
+          fly&apos;s.
+        </p>
       </HelpSection>
     </>
   ),
@@ -149,7 +152,14 @@ const COLUMNS: ColumnDef<BwbCycleRow>[] = [
     className: "muted",
     render: (r) => fmtMoney(r.slippage),
   },
-  { id: "net", header: "net", title: "gross − fees − settlement − slippage", kind: "money", pinned: true, render: (r) => <PnlCell v={r.netPnl} /> },
+  {
+    id: "net",
+    header: "net",
+    title: "gross − fees − settlement − slippage",
+    kind: "money",
+    pinned: true,
+    render: (r) => <PnlCell v={r.netPnl} />,
+  },
 ];
 
 /**
@@ -172,57 +182,51 @@ export function HistoryTab({ mode = "paper" }: { mode?: TradingMode }) {
   return (
     <div className="pf-layout">
       <Section concept="hist" question="How has each arm done?">
-      <HistoryTable
-        table="bwb-history"
-        title="completed positions"
-        help={HISTORY_HELP}
-        defs={COLUMNS}
-        sort={page}
-        onSort={toggleSort}
-        serverSorts={BWB_HISTORY_SORTS}
-        rows={data?.rows ?? []}
-        rowKey={(r) => r.positionId}
-        loading={isLoading}
-        isError={isError}
-        busy={isPlaceholderData}
-        empty={
-          from !== null || to !== null
-            ? "no position closed in this date range"
-            : data?.mode === "live"
-              ? "no live trades yet -- the live pilot has not completed a position"
-              : "no completed positions yet -- results fill in as the daily ladder settles at expiry"
-        }
-        updatedAt={data === undefined ? undefined : Date.now()}
-        dateBasis="closed"
-        filters={
-          <>
-            <ArmSelect module="bwb" value={arm} options={meta.data?.arms} onChange={setBook} />
-            <ScopeSelect
-              label="symbol filter"
-              value={symbol}
-              options={meta.data?.symbols}
-              onChange={setSymbol}
-              allLabel="all symbols"
-            />
-          </>
-        }
-        footer={
-          data !== undefined && (
+        <HistoryTable
+          table="bwb-history"
+          title="completed positions"
+          help={HISTORY_HELP}
+          defs={COLUMNS}
+          sort={page}
+          onSort={toggleSort}
+          serverSorts={BWB_HISTORY_SORTS}
+          rows={data?.rows ?? []}
+          rowKey={(r) => r.positionId}
+          loading={isLoading}
+          isError={isError}
+          busy={isPlaceholderData}
+          empty={
+            from !== null || to !== null
+              ? "no position closed in this date range"
+              : data?.mode === "live"
+                ? "no live trades yet -- the live pilot has not completed a position"
+                : "no completed positions yet -- results fill in as the daily ladder settles at expiry"
+          }
+          updatedAt={data === undefined ? undefined : Date.now()}
+          dateBasis="closed"
+          filters={
             <>
-              {t !== null && (
-                <span
-                  className="chip"
-                  title="Over every completed position matching these filters — not just this page. Gross − fees − settlement − slippage = net: bwb charges slippage as a cost."
-                >
-                  net <PnlCell v={t.net} /> · gross {fmtMoney(t.gross)} · fees {fmtMoney(t.fees)} · settlement{" "}
-                  {fmtMoney(t.settlementFees)} · slippage {fmtMoney(t.slippage)}
-                </span>
-              )}
-              <Pager offset={data.offset} limit={data.limit} total={data.total} onOffset={setOffset} onLimit={setLimit} />
+              <ArmSelect module="bwb" value={arm} options={meta.data?.arms} onChange={setBook} />
+              <ScopeSelect label="symbol filter" value={symbol} options={meta.data?.symbols} onChange={setSymbol} allLabel="all symbols" />
             </>
-          )
-        }
-      />
+          }
+          footer={
+            data !== undefined && (
+              <>
+                {t !== null && (
+                  <span
+                    className="chip"
+                    title="Over every completed position matching these filters — not just this page. Gross − fees − settlement − slippage = net: bwb charges slippage as a cost."
+                  >
+                    net <PnlCell v={t.net} /> · gross {fmtMoney(t.gross)} · fees {fmtMoney(t.fees)} · settlement{" "}
+                    {fmtMoney(t.settlementFees)} · slippage {fmtMoney(t.slippage)}
+                  </span>
+                )}
+                <Pager offset={data.offset} limit={data.limit} total={data.total} onOffset={setOffset} onLimit={setLimit} />
+              </>
+            )
+          }
+        />
       </Section>
     </div>
   );

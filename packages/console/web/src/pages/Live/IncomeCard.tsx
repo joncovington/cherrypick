@@ -174,9 +174,9 @@ function WaitingCards({ c, capDollars }: { c: ManageCandidates; capDollars: numb
         waiting for room: {c.waitingTotal} stopped only by buying power, the theta ceiling or the expiry's concentration
       </div>
       <p className="muted pf-caption" style={{ marginTop: 0 }}>
-        buying power used {fmtFrac(c.bpUsedPct, 0)} · cap {fmtFrac(c.bpCapPct, 0)} at today's VIX{warn}. Each is sized as if the book had room;
-        the chip is where taking it today would leave you. Close positions to make the room, or take one knowing it runs
-        the book past its cap.
+        buying power used {fmtFrac(c.bpUsedPct, 0)} · cap {fmtFrac(c.bpCapPct, 0)} at today's VIX{warn}. Each is sized as if the book had
+        room; the chip is where taking it today would leave you. Close positions to make the room, or take one knowing it runs the book past
+        its cap.
       </p>
       <TradeCards
         models={c.waiting.map((w) => {
@@ -261,8 +261,8 @@ function ExEarningsToggle({ c, on, set }: { c: ManageCandidates; on: boolean; se
     : (ex.error ?? "no ex-earnings list");
   return (
     <label className="muted lbl" title={title}>
-      <input type="checkbox" checked={on && ex.list !== null} disabled={ex.list === null} onChange={(e) => set(e.target.checked)} />{" "}
-      ex earnings buying power
+      <input type="checkbox" checked={on && ex.list !== null} disabled={ex.list === null} onChange={(e) => set(e.target.checked)} /> ex
+      earnings buying power
     </label>
   );
 }
@@ -333,20 +333,23 @@ function IncomeBody({ l, netLiq, captions = true }: { l: IncomeList; netLiq: num
       ) : (
         <>
           {captions ? (
-          <>
-          <p className="muted pf-caption" style={{ marginTop: 0 }}>
-            from our own universe ({c.names ?? "—"} tradable names) on the cycle monthly, priced at mid from the {c.sourceSession ?? "—"}{" "}
-            afternoon quotes: re-quote before sending · sized for {BASIS[c.accountBasis ?? ""] ?? "an account of unknown kind"}
-            {excluded ? ` · left out: ${excluded}` : ""}
-            {listed !== whole && ex ? ` · ex earnings: ${fmtMoney(ex.dollars)} of buying power treated as free (${ex.trades.join(", ")})` : ""}
-          </p>
-          <p className="muted pf-caption" style={{ marginTop: 0 }}>
-            <strong>No tested edge.</strong> The 2026-10 credit-spread studies found no short strike, direction signal or exit
-            that earns after costs; a put spread short near 0.20 delta, long near 0.10, held to expiry was the least bad, and
-            closing at half the credit did worse than holding. Listed by symbol, never ranked. Call spreads are off: short
-            delta comes from the hedge when the book needs it.
-          </p>
-          </>
+            <>
+              <p className="muted pf-caption" style={{ marginTop: 0 }}>
+                from our own universe ({c.names ?? "—"} tradable names) on the cycle monthly, priced at mid from the{" "}
+                {c.sourceSession ?? "—"} afternoon quotes: re-quote before sending · sized for{" "}
+                {BASIS[c.accountBasis ?? ""] ?? "an account of unknown kind"}
+                {excluded ? ` · left out: ${excluded}` : ""}
+                {listed !== whole && ex
+                  ? ` · ex earnings: ${fmtMoney(ex.dollars)} of buying power treated as free (${ex.trades.join(", ")})`
+                  : ""}
+              </p>
+              <p className="muted pf-caption" style={{ marginTop: 0 }}>
+                <strong>No tested edge.</strong> The 2026-10 credit-spread studies found no short strike, direction signal or exit that
+                earns after costs; a put spread short near 0.20 delta, long near 0.10, held to expiry was the least bad, and closing at half
+                the credit did worse than holding. Listed by symbol, never ranked. Call spreads are off: short delta comes from the hedge
+                when the book needs it.
+              </p>
+            </>
           ) : listed !== whole && ex ? (
             <p className="muted pf-caption" style={{ marginTop: 0 }}>
               ex earnings: {fmtMoney(ex.dollars)} of buying power treated as free ({ex.trades.join(", ")})
@@ -362,19 +365,21 @@ function IncomeBody({ l, netLiq, captions = true }: { l: IncomeList; netLiq: num
             </p>
           )}
           {c.fitsTotal > c.fits.length && (
-            <p className="muted pf-caption">the first {c.fits.length} of {c.fitsTotal} that fit, by symbol</p>
+            <p className="muted pf-caption">
+              the first {c.fits.length} of {c.fitsTotal} that fit, by symbol
+            </p>
           )}
           <WaitingCards c={c} capDollars={perTradeCap(c.caps, netLiq)} />
           <TooBig rows={c.tooBig} total={c.tooBigTotal} />
         </>
       )}
       {captions ? (
-      <p className="muted pf-caption">
-        caps: one trade's risk{capPct(c.caps?.perTradeRiskPct)} of net liq · a short put's strike
-        {capPct(c.caps?.notionalPerNamePct)} of net liq ({c.accountBasis === "cash" ? "cash" : "margin"}) · buying power under
-        the VIX cap · delta in band · theta under its ceiling · no name over{capPct(c.caps?.maxNameThetaShare) || " its share"} of
-        the theta the account may carry. Retail heuristics, modelled at mid: nothing here is placed.
-      </p>
+        <p className="muted pf-caption">
+          caps: one trade's risk{capPct(c.caps?.perTradeRiskPct)} of net liq · a short put's strike
+          {capPct(c.caps?.notionalPerNamePct)} of net liq ({c.accountBasis === "cash" ? "cash" : "margin"}) · buying power under the VIX cap
+          · delta in band · theta under its ceiling · no name over{capPct(c.caps?.maxNameThetaShare) || " its share"} of the theta the
+          account may carry. Retail heuristics, modelled at mid: nothing here is placed.
+        </p>
       ) : null}
     </>
   );
@@ -409,9 +414,12 @@ export function AddingTradesCard({ c, t, netLiq }: { c: ManageCandidates | null;
   const income = onIncome && l ? sortedIncome(l, incomeSort) : null;
   const spreads = !onIncome && t ? sortedSpreads(t, spreadSort) : null;
   const floorDefault = defaultFloor("live-income");
-  const changed = onIncome && l
-    ? (incomeSort.id !== "symbol" || incomeSort.reversed ? 1 : 0) + (l.minPremium !== floorDefault ? 1 : 0) + (l.exOn ? 1 : 0)
-    : spreadSort.id !== "ratio" || spreadSort.reversed ? 1 : 0;
+  const changed =
+    onIncome && l
+      ? (incomeSort.id !== "symbol" || incomeSort.reversed ? 1 : 0) + (l.minPremium !== floorDefault ? 1 : 0) + (l.exOn ? 1 : 0)
+      : spreadSort.id !== "ratio" || spreadSort.reversed
+        ? 1
+        : 0;
   const reset = () => {
     if (onIncome && l) {
       setIncomeSort({ id: "symbol", reversed: false });
@@ -444,23 +452,27 @@ export function AddingTradesCard({ c, t, netLiq }: { c: ManageCandidates | null;
       }
     >
       <ListViewContext.Provider value={view}>
-      {onIncome && l && income ? (
-        <>
-          <FilterSummary
-            parts={[l.minPremium === 0 ? "any premium" : `≥ $${l.minPremium.toLocaleString()}`, sortWords(INCOME_SORTS, incomeSort), ...(l.exOn ? ["ex earnings"] : [])]}
-            note={l.hidden > 0 ? `${l.hidden} hidden by the floor` : "none hidden"}
-            changed={changed}
-            onOpen={() => setPanel(true)}
-            onReset={reset}
-          />
-          <IncomeBody l={income} netLiq={netLiq} captions={false} />
-        </>
-      ) : spreads ? (
-        <>
-          <FilterSummary parts={[sortWords(SPREAD_SORTS, spreadSort)]} changed={changed} onOpen={() => setPanel(true)} onReset={reset} />
-          <TimeSpreadsBody t={spreads} capDollars={perTradeCap(c?.caps, netLiq)} captions={false} />
-        </>
-      ) : null}
+        {onIncome && l && income ? (
+          <>
+            <FilterSummary
+              parts={[
+                l.minPremium === 0 ? "any premium" : `≥ $${l.minPremium.toLocaleString()}`,
+                sortWords(INCOME_SORTS, incomeSort),
+                ...(l.exOn ? ["ex earnings"] : []),
+              ]}
+              note={l.hidden > 0 ? `${l.hidden} hidden by the floor` : "none hidden"}
+              changed={changed}
+              onOpen={() => setPanel(true)}
+              onReset={reset}
+            />
+            <IncomeBody l={income} netLiq={netLiq} captions={false} />
+          </>
+        ) : spreads ? (
+          <>
+            <FilterSummary parts={[sortWords(SPREAD_SORTS, spreadSort)]} changed={changed} onOpen={() => setPanel(true)} onReset={reset} />
+            <TimeSpreadsBody t={spreads} capDollars={perTradeCap(c?.caps, netLiq)} captions={false} />
+          </>
+        ) : null}
       </ListViewContext.Provider>
       <FilterSortPanel open={panel} onClose={() => setPanel(false)} onReset={reset} anchor={anchor}>
         {onIncome && l ? (
@@ -520,7 +532,12 @@ export const SPREAD_SORTS: SortOption<TimeSpreadStructure>[] = [
   { id: "symbol", label: "symbol", hint: "A to Z", key: (s) => s.underlying },
   { id: "front", label: "front expiry", hint: "soonest first", key: (s) => s.front },
   { id: "debit", label: "debit", hint: "smallest first", key: (s) => s.debitMid },
-  { id: "maxloss", label: "max loss", hint: "largest risk first", key: (s) => (s.maxLoss === null ? null : -Math.abs(s.maxLoss) * (s.units ?? 1)) },
+  {
+    id: "maxloss",
+    label: "max loss",
+    hint: "largest risk first",
+    key: (s) => (s.maxLoss === null ? null : -Math.abs(s.maxLoss) * (s.units ?? 1)),
+  },
 ];
 
 function sortedIncome(l: IncomeList, ch: SortChoice): IncomeList {
@@ -570,8 +587,8 @@ export function incomeHelp(c: ManageCandidates): CardHelpContent {
         ) : null}
         <HelpSection title="Caps">
           <p>
-            One trade's risk{capPct(c.caps?.perTradeRiskPct)} of net liq, a short put's strike{capPct(c.caps?.notionalPerNamePct)} of net liq,
-            buying power under the VIX cap, delta in band, theta under its ceiling, and no name over
+            One trade's risk{capPct(c.caps?.perTradeRiskPct)} of net liq, a short put's strike{capPct(c.caps?.notionalPerNamePct)} of net
+            liq, buying power under the VIX cap, delta in band, theta under its ceiling, and no name over
             {capPct(c.caps?.maxNameThetaShare) || " its share"} of the theta the account may carry. Retail heuristics, modelled at mid:
             nothing here is placed.
           </p>

@@ -59,8 +59,7 @@ export function factorsSum(m: Pick<AttributionMoney, FactorKey>): number {
  *  marked + off the path = gross, gross - fees - settlement = net. A settlement the ledger does not
  *  record is not subtracted (the fee total holds it). Null where a figure is not recorded. */
 export function ladderAddsUp(m: AttributionMoney): { marked: boolean; gross: boolean; net: boolean | null } {
-  const net =
-    m.fees === null || m.net === null ? null : cents(m.gross) - cents(m.fees) - cents(m.settlement ?? 0) === cents(m.net);
+  const net = m.fees === null || m.net === null ? null : cents(m.gross) - cents(m.fees) - cents(m.settlement ?? 0) === cents(m.net);
   return {
     marked: cents(factorsSum(m)) === cents(m.marked),
     gross: cents(m.marked) + cents(m.unmarked) === cents(m.gross),

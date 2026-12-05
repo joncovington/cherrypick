@@ -428,11 +428,26 @@ export class MarketDataService extends EventEmitter {
       // Summary only. Its `prevDayClosePrice` is the prior session's close (a future's settle);
       // the same event's `dayClosePrice` is today's, unset until the close, and never read here.
       const prevClose = numField("prevDayClosePrice");
-      if (bid !== undefined) { tick.bid = bid; has = true; }
-      if (ask !== undefined) { tick.ask = ask; has = true; }
-      if (last !== undefined) { tick.last = last; has = true; }
-      if (vol !== undefined) { tick.dayVolume = vol; has = true; }
-      if (prevClose !== undefined) { tick.prevClose = prevClose; has = true; }
+      if (bid !== undefined) {
+        tick.bid = bid;
+        has = true;
+      }
+      if (ask !== undefined) {
+        tick.ask = ask;
+        has = true;
+      }
+      if (last !== undefined) {
+        tick.last = last;
+        has = true;
+      }
+      if (vol !== undefined) {
+        tick.dayVolume = vol;
+        has = true;
+      }
+      if (prevClose !== undefined) {
+        tick.prevClose = prevClose;
+        has = true;
+      }
       if (has) {
         this.lastFeedEventAt = tick.ts;
         // Bounded merge-memory; a full reset is fine — it refills from flow.

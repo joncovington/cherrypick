@@ -45,11 +45,28 @@ const lot = (over: Partial<LadderOpenLot> = {}): LadderOpenLot => ({
 });
 
 const payload = (over: Partial<LadderPayload> = {}): LadderPayload => ({
-  arms: [{ arm: "chain", summary: "chain summary text", entry: "chain", target: "fixed", enabled: true }, { arm: "session-decay", summary: "fifth arm text", entry: "session", target: "decay", enabled: true }],
+  arms: [
+    { arm: "chain", summary: "chain summary text", entry: "chain", target: "fixed", enabled: true },
+    { arm: "session-decay", summary: "fifth arm text", entry: "session", target: "decay", enabled: true },
+  ],
   session: "2026-11-20",
   dbPresent: true,
   today: "2026-11-20",
-  openLots: [lot(), lot({ positionId: "decay:SOXL:2026-10-20:1", arm: "decay", symbol: "SOXL", buySession: "2026-10-20", daysHeld: 31, hospital: true, targetStage: "breakeven", lastBid: null, valueAtBid: null, unrealisedAtBid: null })],
+  openLots: [
+    lot(),
+    lot({
+      positionId: "decay:SOXL:2026-10-20:1",
+      arm: "decay",
+      symbol: "SOXL",
+      buySession: "2026-10-20",
+      daysHeld: 31,
+      hospital: true,
+      targetStage: "breakeven",
+      lastBid: null,
+      valueAtBid: null,
+      unrealisedAtBid: null,
+    }),
+  ],
   measurementBreaks: [],
   lastIteration: { ranAt: 1, phase: "session", status: "ok", ageSeconds: 42 },
   ...over,
@@ -67,15 +84,48 @@ const status = (over: Partial<LadderStatus> = {}): LadderStatus => ({
 });
 
 const arm = (over: Partial<LadderArmSummary> = {}): LadderArmSummary => ({
-  lots: 8, closed: 6, open: 2, netPnl: 262.99, grossPnl: 263.38, fees: 0.39, unrealisedAtBid: -62.05, soldWithin18d: 6, inHospital: 0,
-  medianHoldDays: 1, longestClosedHoldDays: 3, oldestOpenDays: 0, symbols: ["SOXL", "TQQQ"], ...over,
+  lots: 8,
+  closed: 6,
+  open: 2,
+  netPnl: 262.99,
+  grossPnl: 263.38,
+  fees: 0.39,
+  unrealisedAtBid: -62.05,
+  soldWithin18d: 6,
+  inHospital: 0,
+  medianHoldDays: 1,
+  longestClosedHoldDays: 3,
+  oldestOpenDays: 0,
+  symbols: ["SOXL", "TQQQ"],
+  ...over,
 });
 
 const sold: LadderHistoryRow = {
-  positionId: "session:TQQQ:2026-11-12:1", arm: "session", symbol: "TQQQ", buySession: "2026-11-12", buyTime: "2026-11-12T10:00:00-05:00",
-  buyPrice: 40, buyLevel: 40.5, refClose: 43, sellSession: "2026-11-14", sellTime: "2026-11-14T09:30:00-05:00", sellPrice: 41.6,
-  targetPrice: 41.6, exitReason: "target_gain", holdDays: 2, netPct: 3.99, quantity: 20, price: -40, entryCash: -800, exitCash: 832,
-  exitKind: "closed", grossPnl: 32, fees: 0.05, settlementFees: 0, slippage: 0, netPnl: 31.95,
+  positionId: "session:TQQQ:2026-11-12:1",
+  arm: "session",
+  symbol: "TQQQ",
+  buySession: "2026-11-12",
+  buyTime: "2026-11-12T10:00:00-05:00",
+  buyPrice: 40,
+  buyLevel: 40.5,
+  refClose: 43,
+  sellSession: "2026-11-14",
+  sellTime: "2026-11-14T09:30:00-05:00",
+  sellPrice: 41.6,
+  targetPrice: 41.6,
+  exitReason: "target_gain",
+  holdDays: 2,
+  netPct: 3.99,
+  quantity: 20,
+  price: -40,
+  entryCash: -800,
+  exitCash: 832,
+  exitKind: "closed",
+  grossPnl: 32,
+  fees: 0.05,
+  settlementFees: 0,
+  slippage: 0,
+  netPnl: 31.95,
 };
 
 describe("ladder's today tab", () => {
@@ -110,7 +160,11 @@ describe("ladder's open lots", () => {
 });
 
 describe("ladder's arms tab", () => {
-  const summary = (): LadderSummary => ({ ok: true, error: null, arms: { chain: arm(), session: arm({ netPnl: -10, unrealisedAtBid: 4, inHospital: 2 }) } });
+  const summary = (): LadderSummary => ({
+    ok: true,
+    error: null,
+    arms: { chain: arm(), session: arm({ netPnl: -10, unrealisedAtBid: 4, inHospital: 2 }) },
+  });
 
   it("shows realised and unrealised and the two together, in the module's order", () => {
     const out = html(<LadderArms summary={summary()} status={status()} />);
@@ -129,7 +183,9 @@ describe("ladder's arms tab", () => {
   });
 
   it("says the module's summary could not be read", () => {
-    expect(html(<LadderArms summary={{ ok: false, error: "ladder read unavailable — boom", arms: {} }} status={undefined} />)).toContain("ladder read unavailable — boom");
+    expect(html(<LadderArms summary={{ ok: false, error: "ladder read unavailable — boom", arms: {} }} status={undefined} />)).toContain(
+      "ladder read unavailable — boom",
+    );
   });
 });
 
@@ -172,11 +228,27 @@ describe("ladder's models", () => {
 
 describe("ladder's place in the console", () => {
   it("has a tab for each page the spec names", () => {
-    expect(LADDER_SLIDES.map((s) => s.id)).toEqual(["summary", "positions", "history", "arms", "decisions", "performance", "costs", "changes", "guide"]);
+    expect(LADDER_SLIDES.map((s) => s.id)).toEqual([
+      "summary",
+      "positions",
+      "history",
+      "arms",
+      "decisions",
+      "performance",
+      "costs",
+      "changes",
+      "guide",
+    ]);
   });
 
   it("is hidden when the suite says its module is off, shown when unknown", () => {
-    const off = { ok: true, capabilities: {}, modules: { ladder: { configured: false, enabled: false, missing: [] } }, services: {}, features: {} } as never;
+    const off = {
+      ok: true,
+      capabilities: {},
+      modules: { ladder: { configured: false, enabled: false, missing: [] } },
+      services: {},
+      features: {},
+    } as never;
     expect(isModuleVisible("ladder", off)).toBe(false);
     expect(isModuleVisible("ladder", undefined)).toBe(true);
   });

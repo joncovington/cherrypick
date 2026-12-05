@@ -2,12 +2,24 @@ import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import type { ArmAnalysis, Breakdowns, CapitalReading, DrawdownEpisode, ExecutionReading } from "@console/shared";
-import { ArmCard, BreakdownTables, CapitalTiles, EpisodesTable, ExecutionTable, WindowLine } from "../src/components/analysis/AnalysisSlide";
+import {
+  ArmCard,
+  BreakdownTables,
+  CapitalTiles,
+  EpisodesTable,
+  ExecutionTable,
+  WindowLine,
+} from "../src/components/analysis/AnalysisSlide";
 
 const text = (node: React.ReactElement) => renderToString(node).replace(/<!--\s*-->/g, "");
 
 /** An arm card reads the URL for its open lightbox, so it renders inside a router. */
-const card = (a: ArmAnalysis) => text(<MemoryRouter><ArmCard module="flies" tag="control" a={a} updatedAt={0} /></MemoryRouter>);
+const card = (a: ArmAnalysis) =>
+  text(
+    <MemoryRouter>
+      <ArmCard module="flies" tag="control" a={a} updatedAt={0} />
+    </MemoryRouter>,
+  );
 
 const episode = (over: Partial<DrawdownEpisode> = {}): DrawdownEpisode => ({
   peak_session: "2026-10-01",
@@ -80,7 +92,15 @@ describe("ArmCard", () => {
 
   it("draws days held as its own card, flagged as set by the exits, and none for a same-day book", () => {
     const row = (bucket: string, net: number, thin: boolean) => ({
-      bucket, trades: 6, sessions: thin ? 2 : 6, net, win_rate: net > 0 ? 0.8 : 0.3, avg_net: net / 6, best: 50, worst: -90, thin,
+      bucket,
+      trades: 6,
+      sessions: thin ? 2 : 6,
+      net,
+      win_rate: net > 0 ? 0.8 : 0.3,
+      avg_net: net / 6,
+      best: 50,
+      worst: -90,
+      thin,
     }); // fmt: skip
     const held = { min_sessions: 5, skipped: 3, rows: [row("1-6 days", 240, false), row("21+ days", -310, true)] };
     const html = card(arm({ held }));
@@ -245,9 +265,16 @@ describe("ExecutionTable", () => {
 
 function breakdowns(): Breakdowns {
   const row = (bucket: string, sessions: number, net: number) => ({
-    bucket, trades: sessions * 7, sessions, net, win_rate: 0.75, avg_net: net / (sessions * 7), best: 120, worst: -90,
+    bucket,
+    trades: sessions * 7,
+    sessions,
+    net,
+    win_rate: 0.75,
+    avg_net: net / (sessions * 7),
+    best: 120,
+    worst: -90,
     thin: sessions < 5,
-  });  // fmt: skip
+  }); // fmt: skip
   return {
     min_sessions: 5,
     weekday: { rows: [row("Mon", 7, 300.35), row("Fri", 9, -1202.66)], skipped: 0 },

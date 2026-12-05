@@ -40,7 +40,11 @@ export function ArmStrip({ module, g, until = null }: { module: PerformanceModul
       ? { value: "none", tone: "dim" as const, note: "nothing held past the close" }
       : m.open_n === 0
         ? { value: "none", tone: "dim" as const, note: "nothing held" }
-        : { value: fmtCash(m.open), tone: tone(m.open), note: `${plural(m.open_n, unit)} held · ${m.at} ${m.as_of?.slice(11, 16) ?? ""}`.trim() };
+        : {
+            value: fmtCash(m.open),
+            tone: tone(m.open),
+            note: `${plural(m.open_n, unit)} held · ${m.at} ${m.as_of?.slice(11, 16) ?? ""}`.trim(),
+          };
   const markedNet = m === undefined ? closedNet : m.marked;
   const fall =
     m === undefined
@@ -50,9 +54,19 @@ export function ArmStrip({ module, g, until = null }: { module: PerformanceModul
         : { value: m.deepest.depth, note: `marked · ${when(m.deepest.at)}, from ${fmtCash(m.deepest.high)}` };
   return (
     <TileGrid count={5} style={{ marginBottom: 12, paddingBottom: 12, borderBottom: "1px solid var(--border)" }}>
-      <Tile label="closed net" value={fmtCash(closedNet)} tone={tone(closedNet)} note={sample === null ? undefined : `${plural(sample, unit)} · after every cost`} />
+      <Tile
+        label="closed net"
+        value={fmtCash(closedNet)}
+        tone={tone(closedNet)}
+        note={sample === null ? undefined : `${plural(sample, unit)} · after every cost`}
+      />
       <Tile label="open, marked" value={open.value} tone={open.tone} note={open.note} />
-      <Tile label="marked net" value={fmtCash(markedNet)} tone={tone(markedNet)} note={m === undefined ? "closed: nothing open" : "closed + open, before closing costs"} />
+      <Tile
+        label="marked net"
+        value={fmtCash(markedNet)}
+        tone={tone(markedNet)}
+        note={m === undefined ? "closed: nothing open" : "closed + open, before closing costs"}
+      />
       <Tile
         label="deepest below its high"
         value={fall.value === null ? "—" : fall.value === 0 ? "$0.00" : fmtCash(fall.value)}

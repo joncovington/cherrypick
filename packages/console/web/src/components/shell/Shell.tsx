@@ -67,7 +67,11 @@ export function Shell() {
   // Likewise: the chords (`g o`, `1`–`9`, `j`/`k`) work from every page.
   useKeyboardNav();
   return (
-    <div className={dense ? (railExpanded ? "shell dense" : "shell dense shell-rail-collapsed") : railExpanded ? "shell" : "shell shell-rail-collapsed"}>
+    <div
+      className={
+        dense ? (railExpanded ? "shell dense" : "shell dense shell-rail-collapsed") : railExpanded ? "shell" : "shell shell-rail-collapsed"
+      }
+    >
       {/* The grid's first column is the rail, spanning the header and content rows: its right
           border is one unbroken vertical from the top of the window to the status bar, and the
           brand block lives in the rail's head, inside that line. The top bar sits beside it in

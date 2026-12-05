@@ -49,7 +49,15 @@ describe("the group read", () => {
       error: null,
       json: {
         ok: true,
-        groups: [{ name: "g", members: ["a", "b"], line: LINE, risk: { peak: 1600, session: "2026-11-06", cap: 2000, of_cap: 0.8 }, together: null }],
+        groups: [
+          {
+            name: "g",
+            members: ["a", "b"],
+            line: LINE,
+            risk: { peak: 1600, session: "2026-11-06", cap: 2000, of_cap: 0.8 },
+            together: null,
+          },
+        ],
         ungrouped: { members: ["c"], line: { ...LINE, net: 999 } },
       },
     }));

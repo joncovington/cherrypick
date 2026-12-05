@@ -26,7 +26,17 @@ export function setArmReadingCaller(fn?: Caller): void {
 }
 
 export async function readArmReading(module: string, arm: string, now: number = Date.now()): Promise<ArmBacktestReading> {
-  const empty: ArmBacktestReading = { module, arm, unit: "session", matches: [], chosen: null, paper_from: null, withheld: false, error: null, reading: null };
+  const empty: ArmBacktestReading = {
+    module,
+    arm,
+    unit: "session",
+    matches: [],
+    chosen: null,
+    paper_from: null,
+    withheld: false,
+    error: null,
+    reading: null,
+  };
   const res = await memo.get(`${module}|${arm}`, TTL_MS, now, () => caller(module, arm));
   if (!res.ok || res.json === null) return { ...empty, error: res.ok ? "the arm's backtest read gave nothing" : res.error };
   const j = res.json;

@@ -18,7 +18,17 @@ describe("bookFloor's worst places", () => {
       fly("put", 7690),
       fly("put", 7705),
       fly("call", 7700),
-      { kind: "short_vertical", side: "call", center: 7685, wingWidth: 5, farWidth: null, net: 2.55, quantity: 1, fees: 3.44, status: "open" } as FlyPosition,
+      {
+        kind: "short_vertical",
+        side: "call",
+        center: 7685,
+        wingWidth: 5,
+        farWidth: null,
+        net: 2.55,
+        quantity: 1,
+        fees: 3.44,
+        status: "open",
+      } as FlyPosition,
     ];
     const f = bookFloor(book);
     const places = f.worstPlaces.map((w) => [Math.round(w.lo), Math.round(w.hi), w.tail]);
@@ -32,8 +42,16 @@ describe("bookFloor's worst places", () => {
 describe("a settled row read at a hypothetical price", () => {
   // The 14:05 call spread: settled at 7704.13 with $10 of expiry fees folded into its $13.44.
   const settled = {
-    kind: "short_vertical", side: "call", center: 7685, wingWidth: 5, farWidth: null, net: 2.55, quantity: 1,
-    fees: 13.44, status: "settled", settlementPrice: 7704.13,
+    kind: "short_vertical",
+    side: "call",
+    center: 7685,
+    wingWidth: 5,
+    farWidth: null,
+    net: 2.55,
+    quantity: 1,
+    fees: 13.44,
+    status: "settled",
+    settlementPrice: 7704.13,
   } as FlyPosition;
 
   it("reproduces its recorded P&L at its own settlement price", () => {
@@ -47,4 +65,3 @@ describe("a settled row read at a hypothetical price", () => {
     expect(positionPnl({ ...settled, settlementPrice: null }, 7680)).toBeCloseTo(255 - 13.44, 2);
   });
 });
-

@@ -1,11 +1,5 @@
 import { describe, it, expect, afterEach } from "vitest";
-import {
-  argvFor,
-  normalize,
-  readExcursions,
-  resetExcursionsCache,
-  setExcursionsCaller,
-} from "../src/services/excursionsBridge.js";
+import { argvFor, normalize, readExcursions, resetExcursionsCache, setExcursionsCaller } from "../src/services/excursionsBridge.js";
 
 /**
  * MAE/MFE per closed position, for every module through `core.excursions list`. What these pin: the
@@ -19,12 +13,26 @@ afterEach(() => {
   resetExcursionsCache();
 });
 
-const EMPTY = { positions: [], maeDistribution: { median: null, n: 0 }, mfeDistribution: { median: null, n: 0 }, notPriced: {}, notPricedByTag: {} };
+const EMPTY = {
+  positions: [],
+  maeDistribution: { median: null, n: 0 },
+  mfeDistribution: { median: null, n: 0 },
+  notPriced: {},
+  notPricedByTag: {},
+};
 
 describe("the excursions bridge", () => {
   it("asks core for the module's schema over the window, era only when there is one", () => {
     expect(argvFor("earnings", "/db/e.db", "2026-08-21", null)).toEqual([
-      "-m", "cherrypick.core.excursions", "list", "--db", "/db/e.db", "--schema", "earnings", "--start", "2026-08-21",
+      "-m",
+      "cherrypick.core.excursions",
+      "list",
+      "--db",
+      "/db/e.db",
+      "--schema",
+      "earnings",
+      "--start",
+      "2026-08-21",
     ]);
     expect(argvFor("pmcc", "/db/p.db", null, "shield").slice(-4)).toEqual(["--schema", "pmcc", "--era", "shield"]);
   });
@@ -58,7 +66,13 @@ describe("the excursions bridge", () => {
     expect(out.ok).toBe(true);
     expect(asked).toEqual(["meic"]);
     expect(argvFor("meic", "/db/meic.db", null, null)).toEqual([
-      "-m", "cherrypick.core.excursions", "list", "--db", "/db/meic.db", "--schema", "meic_ic",
+      "-m",
+      "cherrypick.core.excursions",
+      "list",
+      "--db",
+      "/db/meic.db",
+      "--schema",
+      "meic_ic",
     ]);
   });
 

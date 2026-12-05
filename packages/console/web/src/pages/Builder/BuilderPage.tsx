@@ -1,9 +1,31 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import type { BuilderAutomation, BuilderBlock, BuilderDraftResult, BuilderSchema, BuilderSuggestion, BuilderToday, BuilderWindow } from "@console/shared";
+import type {
+  BuilderAutomation,
+  BuilderBlock,
+  BuilderDraftResult,
+  BuilderSchema,
+  BuilderSuggestion,
+  BuilderToday,
+  BuilderWindow,
+} from "@console/shared";
 import { changedParts, replaceKey } from "./replaceDiff";
-import { builderBacktest, builderDraft, builderReference, builderSave, builderToday, fullSetAdd, fullSetPlan, useAutomationsBuilder, useAutomationsPerformance, useBuilderRuns, useBuilderSchema, type FullSetAdded, type FullSetPlan } from "../../lib/api";
+import {
+  builderBacktest,
+  builderDraft,
+  builderReference,
+  builderSave,
+  builderToday,
+  fullSetAdd,
+  fullSetPlan,
+  useAutomationsBuilder,
+  useAutomationsPerformance,
+  useBuilderRuns,
+  useBuilderSchema,
+  type FullSetAdded,
+  type FullSetPlan,
+} from "../../lib/api";
 import { BuilderForm, type OpenSections, type Preset, type Spec, type Strategy } from "./BuilderForm";
 import { Coverage } from "./builderTips";
 import { Marked } from "./sentence";
@@ -101,13 +123,18 @@ export function AddToFullSet({ name, symbol, s }: { name: string; symbol: string
   if (done) {
     return (
       <div className="builder-suggestion" data-fullset="added">
-        {sym} is added to the full set from {done.from} to {done.through}: {done.tasks.length} fetches queued on the
-        vendor's queue.{" "}
-        {done.run ? `This automation's backtest runs when they finish (task ${String(done.run.task)}).` : `Its backtest was not queued: ${done.run_error ?? "unknown"}.`}
+        {sym} is added to the full set from {done.from} to {done.through}: {done.tasks.length} fetches queued on the vendor's queue.{" "}
+        {done.run
+          ? `This automation's backtest runs when they finish (task ${String(done.run.task)}).`
+          : `Its backtest was not queued: ${done.run_error ?? "unknown"}.`}
       </div>
     );
   }
-  const total = plan ? Object.entries(plan.requests).filter(([k]) => k !== "sessions").reduce((a, [, v]) => a + v, 0) : 0;
+  const total = plan
+    ? Object.entries(plan.requests)
+        .filter(([k]) => k !== "sessions")
+        .reduce((a, [, v]) => a + v, 0)
+    : 0;
   return (
     <div className="builder-suggestion" data-fullset={plan ? "planned" : "offer"}>
       {plan === null ? (
@@ -120,14 +147,24 @@ export function AddToFullSet({ name, symbol, s }: { name: string; symbol: string
       ) : (
         <>
           Adding {sym} fetches {plan.from} to {plan.through}: {total.toLocaleString()} requests over {plan.requests["sessions"] ?? 0}{" "}
-          sessions, {plan.concurrent ?? 1} at a time on the vendor's queue, then this automation's backtest. The data and the result
-          are licensed.
+          sessions, {plan.concurrent ?? 1} at a time on the vendor's queue, then this automation's backtest. The data and the result are
+          licensed.
           {plan.within_cap ? (
             <div>
-              <button type="button" className="btn" disabled={busy} onClick={() => run(() => fullSetAdd(name, sym), (v) => {
-                setDone(v);
-                void qc.invalidateQueries({ queryKey: ["automations-builder-runs", name] });
-              })}>
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={() =>
+                  run(
+                    () => fullSetAdd(name, sym),
+                    (v) => {
+                      setDone(v);
+                      void qc.invalidateQueries({ queryKey: ["automations-builder-runs", name] });
+                    },
+                  )
+                }
+              >
                 {busy ? "Adding…" : "Add and backtest"}
               </button>{" "}
               <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => setPlan(null)}>
@@ -141,7 +178,11 @@ export function AddToFullSet({ name, symbol, s }: { name: string; symbol: string
           )}
         </>
       )}
-      {error && <div className="muted" role="alert">{error}</div>}
+      {error && (
+        <div className="muted" role="alert">
+          {error}
+        </div>
+      )}
     </div>
   );
 }
@@ -202,7 +243,8 @@ function ReplaceNote({ name, replaces }: { name: string; replaces: Replaces }) {
   return (
     <div className="b-replace">
       <p>
-        {name} is already saved. Saving replaces it{replaces.wasOn ? ", and it is switched on now: it will be off afterwards" : ""}. Its trades and runs stay with the name.
+        {name} is already saved. Saving replaces it{replaces.wasOn ? ", and it is switched on now: it will be off afterwards" : ""}. Its
+        trades and runs stay with the name.
       </p>
       {replaces.changes.length > 0 ? (
         <ul>
@@ -274,7 +316,11 @@ function TodayPanel({ name, spec, dirty }: { name: string; spec: Spec | null; di
         </button>
         <span className="muted">{dirty ? "the edit as it stands" : "as saved"}</span>
       </div>
-      {t ? <TodayView t={t} /> : <p className="muted">The engine's checks for this automation on today's stream cache, as paper would read them.</p>}
+      {t ? (
+        <TodayView t={t} />
+      ) : (
+        <p className="muted">The engine's checks for this automation on today's stream cache, as paper would read them.</p>
+      )}
     </>
   );
 }
@@ -339,7 +385,13 @@ export function ActionRow({
             <label className="builder-lbl" htmlFor="builder-window">
               over
             </label>
-            <select id="builder-window" className="builder-input" value={chosen ?? ""} disabled={busy} onChange={(e) => onChoose(e.currentTarget.value)}>
+            <select
+              id="builder-window"
+              className="builder-input"
+              value={chosen ?? ""}
+              disabled={busy}
+              onChange={(e) => onChoose(e.currentTarget.value)}
+            >
               {windows.map((w) => (
                 <option key={w.key} value={w.key}>
                   {windowLabel(w)}
@@ -356,7 +408,12 @@ export function ActionRow({
           Explore run
         </button>
         <span className="builder-actions-gap" />
-        <button type="button" className="btn" disabled title="A study declaration (RULE, CHAIN, the register row) is written and reviewed outside the page">
+        <button
+          type="button"
+          className="btn"
+          disabled
+          title="A study declaration (RULE, CHAIN, the register row) is written and reviewed outside the page"
+        >
           Declare…
         </button>
         <button type="button" className="btn" disabled title="Turning an automation on is a hand edit or its group's switch">
@@ -371,12 +428,12 @@ export function ActionRow({
         </p>
       )}
       <p className="muted">
-        Explore run queues the saved automation over the window you pick, each a span one of our stores holds for every block
-        (the vendor&apos;s only where it reaches further back than ours). It is descriptive, never a trial or a verdict, and moves no label.
-        Read an automation at one contract first: whether the trade works, before how its sizing behaves. A one-contract run is never
-        pinned as the reference or read for a budget. Before it replays, a pre-flight reads a few sessions for whether the store can price
-        it, and stops a run it cannot. Declare is a study declaration made and reviewed
-        outside the page. Promote turns the automation on, which stays a hand edit or its group's switch.
+        Explore run queues the saved automation over the window you pick, each a span one of our stores holds for every block (the
+        vendor&apos;s only where it reaches further back than ours). It is descriptive, never a trial or a verdict, and moves no label. Read
+        an automation at one contract first: whether the trade works, before how its sizing behaves. A one-contract run is never pinned as
+        the reference or read for a budget. Before it replays, a pre-flight reads a few sessions for whether the store can price it, and
+        stops a run it cannot. Declare is a study declaration made and reviewed outside the page. Promote turns the automation on, which
+        stays a hand edit or its group's switch.
       </p>
     </div>
   );
@@ -428,7 +485,9 @@ export function Workspace({
   const [open, setOpen] = useState<OpenSections>(() => firstOpen(mode));
   const [strategy, setStrategy] = useState<Strategy | null>(null);
   // A new automation's entry is the page's starting point, not the person's: a preset replaces it unasked.
-  const [preset, setPreset] = useState<Preset | null>(mode.kind === "new" ? { name: "custom", entry: JSON.stringify(NEW_SPEC["entry"]), gates: [] } : null);
+  const [preset, setPreset] = useState<Preset | null>(
+    mode.kind === "new" ? { name: "custom", entry: JSON.stringify(NEW_SPEC["entry"]), gates: [] } : null,
+  );
   const [today, setToday] = useState(false);
   const windows = mode.kind === "saved" ? (a?.suggestion?.windows ?? []) : [];
   const [windowKey, setWindowKey] = useState<string | null>(null);
@@ -486,8 +545,12 @@ export function Workspace({
     if (r.problems && r.problems.length > 0) return { fail: { kind: "error", text: "Not saved as it stands:", problems: r.problems } };
     if (r.new === true) return { r, replaces: null };
     const saved = r.new === false ? await builderDraft(name) : null;
-    if (!saved?.ok || !saved.automation) return { fail: { kind: "error", text: `Could not read the saved ${name} to compare, so nothing was changed.` } };
-    return { r, replaces: { changes: changedParts(editableSpec(saved.automation), editableSpec(s)), wasOn: saved.automation["enabled"] === true } };
+    if (!saved?.ok || !saved.automation)
+      return { fail: { kind: "error", text: `Could not read the saved ${name} to compare, so nothing was changed.` } };
+    return {
+      r,
+      replaces: { changes: changedParts(editableSpec(saved.automation), editableSpec(s)), wasOn: saved.automation["enabled"] === true },
+    };
   };
 
   const check = async () => {
@@ -549,7 +612,10 @@ export function Workspace({
     if (!r.ok) setOutcome({ kind: "error", text: `Not queued: ${r.error}` });
     else {
       const how = [r.one_contract ? "at one contract" : null, r.go_on ? "past the pre-flight" : null].filter(Boolean).join(", ");
-      setOutcome({ kind: "queued", text: `Queued ${r.run} (task ${r.task ?? "?"}), ${r.window?.[0]} to ${r.window?.[1]}${how ? `, ${how}` : ""}.` });
+      setOutcome({
+        kind: "queued",
+        text: `Queued ${r.run} (task ${r.task ?? "?"}), ${r.window?.[0]} to ${r.window?.[1]}${how ? `, ${how}` : ""}.`,
+      });
       void qc.invalidateQueries({ queryKey: ["automations-builder-runs", name] });
     }
   };
@@ -563,7 +629,14 @@ export function Workspace({
     <>
       <div className="b-top">
         <div className="b-name">
-          <input id="builder-name" className="ctl b-name-input" aria-label="Automation name" value={name} disabled={mode.kind === "saved"} onChange={(e) => setName(e.target.value)} />
+          <input
+            id="builder-name"
+            className="ctl b-name-input"
+            aria-label="Automation name"
+            value={name}
+            disabled={mode.kind === "saved"}
+            onChange={(e) => setName(e.target.value)}
+          />
           <span className="chip">{mode.kind === "saved" ? (a?.enabled ? "on" : "off") : "draft · off"}</span>
           {a?.group && mode.kind === "saved" && <span className="chip">group {a.group}</span>}
           {mode.kind === "saved" && <span className="chip">start {a?.start || "not set"}</span>}
@@ -584,8 +657,8 @@ export function Workspace({
       </div>
       {readOnly && (
         <p className="builder-readonly" role="note">
-          A saved automation is read-only here. For a similar one, copy it as new: the copy opens under its own name, and this one stays as it was
-          backtested.
+          A saved automation is read-only here. For a similar one, copy it as new: the copy opens under its own name, and this one stays as
+          it was backtested.
           {onCopy && (
             <button type="button" className="btn" onClick={onCopy}>
               Copy as new
@@ -791,7 +864,13 @@ export function BuilderPage() {
   // The page opens on nothing: no automation is chosen for you, and no form shows until one is.
   const current: Mode | null = mode;
   const a = current?.kind === "saved" ? (data.automations.find((x) => x.name === current.name) ?? null) : null;
-  const key = !current ? "" : current.kind === "saved" ? `saved:${current.name}` : current.kind === "copy" ? `copy:${current.from}` : `new:${current.n}`;
+  const key = !current
+    ? ""
+    : current.kind === "saved"
+      ? `saved:${current.name}`
+      : current.kind === "copy"
+        ? `copy:${current.from}`
+        : `new:${current.n}`;
   return (
     <div className="builder-page">
       <div className="builder-picker">
@@ -808,7 +887,9 @@ export function BuilderPage() {
           }}
         >
           {current?.kind !== "saved" && (
-            <option value="">{!current ? "choose an automation…" : current.kind === "copy" ? `a copy of ${current.from}` : "a new automation"}</option>
+            <option value="">
+              {!current ? "choose an automation…" : current.kind === "copy" ? `a copy of ${current.from}` : "a new automation"}
+            </option>
           )}
           {data.automations.map((x) => (
             <option key={x.name} value={x.name}>
@@ -819,7 +900,12 @@ export function BuilderPage() {
         <button type="button" className="btn" onClick={() => setMode({ kind: "new", n: (current?.kind === "new" ? current.n : 0) + 1 })}>
           New
         </button>
-        <button type="button" className="btn" disabled={current?.kind !== "saved"} onClick={() => current?.kind === "saved" && setMode({ kind: "copy", from: current.name })}>
+        <button
+          type="button"
+          className="btn"
+          disabled={current?.kind !== "saved"}
+          onClick={() => current?.kind === "saved" && setMode({ kind: "copy", from: current.name })}
+        >
           Copy as new
         </button>
       </div>

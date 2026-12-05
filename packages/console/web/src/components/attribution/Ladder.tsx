@@ -70,7 +70,10 @@ export function Ladder({
       {plain("off the path", money.unmarked, { note: "fills against the mid, a stop's fill, settlement, anything after the last quote" })}
       {plain("gross", money.gross, { sub: true })}
       {money.slippageInGross !== null &&
-        plain("of which slippage", asCost(money.slippageInGross), { className: "ga-measure", note: "conceded in the fills, already inside gross: a measure, not subtracted again" })}
+        plain("of which slippage", asCost(money.slippageInGross), {
+          className: "ga-measure",
+          note: "conceded in the fills, already inside gross: a measure, not subtracted again",
+        })}
       {plain("fees", asCost(money.fees))}
       <div className="ga-row" key="settlement">
         <span className="ga-lbl">

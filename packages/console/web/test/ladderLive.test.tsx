@@ -43,7 +43,17 @@ const html = (el: React.ReactElement) =>
     </QueryClientProvider>,
   ).replace(/<!--\s*-->/g, "");
 
-const GATE_NAMES = ["live.enabled", "live.gate0_confirmed", "modules.ladder.enabled", "arm.record", "account.designated", "halt.flag", "live.arm", "live.symbols", "live.limits"];
+const GATE_NAMES = [
+  "live.enabled",
+  "live.gate0_confirmed",
+  "modules.ladder.enabled",
+  "arm.record",
+  "account.designated",
+  "halt.flag",
+  "live.arm",
+  "live.symbols",
+  "live.limits",
+];
 
 const status = (over: Partial<LadderLiveStatus> = {}): LadderLiveStatus => ({
   ok: true,
@@ -79,18 +89,55 @@ const status = (over: Partial<LadderLiveStatus> = {}): LadderLiveStatus => ({
 });
 
 const open = (over: Partial<LadderLiveOpenLot> = {}): LadderLiveOpenLot => ({
-  positionId: "session:TQQQ:2026-11-20:1", arm: "session", symbol: "TQQQ", quantity: 20, buyPrice: 50, buySession: "2026-11-20",
-  buyTime: "2026-11-20T09:05:00-05:00", entryValue: -1000, targetPrice: 52, targetStage: "gain", daysHeld: 0, hospital: false,
-  account: "****4242", buyFees: 0.02, feesSource: "modeled", sell: { side: "sell", state: "working", limit: 52, tif: "GTC_EXT", final: false },
+  positionId: "session:TQQQ:2026-11-20:1",
+  arm: "session",
+  symbol: "TQQQ",
+  quantity: 20,
+  buyPrice: 50,
+  buySession: "2026-11-20",
+  buyTime: "2026-11-20T09:05:00-05:00",
+  entryValue: -1000,
+  targetPrice: 52,
+  targetStage: "gain",
+  daysHeld: 0,
+  hospital: false,
+  account: "****4242",
+  buyFees: 0.02,
+  feesSource: "modeled",
+  sell: { side: "sell", state: "working", limit: 52, tif: "GTC_EXT", final: false },
   ...over,
 });
 
 const sold: LadderLiveClosedLot = {
-  positionId: "session:TQQQ:2026-11-19:1", arm: "session", symbol: "TQQQ", buySession: "2026-11-19", buyTime: "2026-11-19T09:10:00-05:00",
-  buyPrice: 48, buyLevel: 48, refClose: 51, sellSession: "2026-11-20", sellTime: "2026-11-20T10:30:00-05:00", sellPrice: 49.92,
-  targetPrice: 49.92, exitReason: "target_gain", holdDays: 1, netPct: 3.99, quantity: 20, price: -48, entryCash: -960, exitCash: 998.4,
-  exitKind: "closed", grossPnl: 38.4, fees: 0.07, settlementFees: 0, slippage: 0, netPnl: 38.33, account: "****4242", buyFees: 0.02,
-  sellFees: 0.05, feesSource: "broker",
+  positionId: "session:TQQQ:2026-11-19:1",
+  arm: "session",
+  symbol: "TQQQ",
+  buySession: "2026-11-19",
+  buyTime: "2026-11-19T09:10:00-05:00",
+  buyPrice: 48,
+  buyLevel: 48,
+  refClose: 51,
+  sellSession: "2026-11-20",
+  sellTime: "2026-11-20T10:30:00-05:00",
+  sellPrice: 49.92,
+  targetPrice: 49.92,
+  exitReason: "target_gain",
+  holdDays: 1,
+  netPct: 3.99,
+  quantity: 20,
+  price: -48,
+  entryCash: -960,
+  exitCash: 998.4,
+  exitKind: "closed",
+  grossPnl: 38.4,
+  fees: 0.07,
+  settlementFees: 0,
+  slippage: 0,
+  netPnl: 38.33,
+  account: "****4242",
+  buyFees: 0.02,
+  sellFees: 0.05,
+  feesSource: "broker",
 };
 
 const payload = (over: Partial<LadderLivePayload> = {}): LadderLivePayload => ({
@@ -102,9 +149,40 @@ const payload = (over: Partial<LadderLivePayload> = {}): LadderLivePayload => ({
   closedTotals: { positions: 1, gross: 38.4, fees: 0.07, settlementFees: 0, slippage: 0, net: 38.33 },
   feesBySource: { modeled: 0, broker: 1, unrecorded: 0 },
   orders: [
-    { clientId: "ldr.s.TQQQ.20261120.1", side: "sell", symbol: "TQQQ", lotId: "session:TQQQ:2026-11-20:1", shares: 20, limit: 52, tif: "GTC_EXT", state: "working", final: false, account: "****4242", placedSession: "2026-11-20", endedSession: null, filledShares: null, fillPrice: null, fees: null, feesSource: null, adopted: false },
+    {
+      clientId: "ldr.s.TQQQ.20261120.1",
+      side: "sell",
+      symbol: "TQQQ",
+      lotId: "session:TQQQ:2026-11-20:1",
+      shares: 20,
+      limit: 52,
+      tif: "GTC_EXT",
+      state: "working",
+      final: false,
+      account: "****4242",
+      placedSession: "2026-11-20",
+      endedSession: null,
+      filledShares: null,
+      fillPrice: null,
+      fees: null,
+      feesSource: null,
+      adopted: false,
+    },
   ],
-  journal: [{ id: 1, tradeDate: "2026-11-20", arm: "session", symbol: "TQQQ", mode: "alert", reason: "lot_past_days session:SOXL:2026-10-20:1", occurrences: 2, firstTs: null, lastTs: null, detail: null }],
+  journal: [
+    {
+      id: 1,
+      tradeDate: "2026-11-20",
+      arm: "session",
+      symbol: "TQQQ",
+      mode: "alert",
+      reason: "lot_past_days session:SOXL:2026-10-20:1",
+      occurrences: 2,
+      firstTs: null,
+      lastTs: null,
+      detail: null,
+    },
+  ],
   orphans: { at: null, count: 0 },
   lastIteration: { ranAt: 1, phase: "session", status: "ok", ageSeconds: 42 },
   ...over,
@@ -148,7 +226,11 @@ describe("LIVE and dry-run are told apart", () => {
     const chrome = ["btn btn-quiet collapse-toggle collapse-toggle-open", "btn btn-quiet collapse-toggle", "help-q", "mode-btn", "th-sort"];
     const classes = [...out.matchAll(/<button[^>]*class="([^"]*)"/g)].map((m) => m[1]!.trim());
     expect(classes.length).toBeGreaterThan(0);
-    for (const c of classes) expect(chrome.some((k) => c.startsWith(k)), `a button of class "${c}"`).toBe(true);
+    for (const c of classes)
+      expect(
+        chrome.some((k) => c.startsWith(k)),
+        `a button of class "${c}"`,
+      ).toBe(true);
     expect(out).not.toContain("<input");
     expect(out).not.toContain("<form");
   });
@@ -172,7 +254,21 @@ describe("the state, the gates and the checks", () => {
   });
 
   it("is neither ready nor not ready when the status could not be read", () => {
-    const out = html(<LadderLive live={payload()} status={status({ ok: false, error: "ladder live status unavailable", mode: null, ready: null, gates: [], unmetGates: [], checks: null, account: null })} />);
+    const out = html(
+      <LadderLive
+        live={payload()}
+        status={status({
+          ok: false,
+          error: "ladder live status unavailable",
+          mode: null,
+          ready: null,
+          gates: [],
+          unmetGates: [],
+          checks: null,
+          account: null,
+        })}
+      />,
+    );
     expect(out).toContain("ladder live status unavailable");
     expect(out).toContain("status unavailable");
     expect(out).toContain("Mode unknown.");
@@ -181,7 +277,12 @@ describe("the state, the gates and the checks", () => {
   });
 
   it("flags held submissions and orphans", () => {
-    const out = html(<LadderLive live={payload({ orphans: { at: "2026-11-20T11:00:00-05:00", count: 2 } })} status={status({ held: { unresolved: ["ldr.b.TQQQ.20261120.1"], unrecorded: 1 } })} />);
+    const out = html(
+      <LadderLive
+        live={payload({ orphans: { at: "2026-11-20T11:00:00-05:00", count: 2 } })}
+        status={status({ held: { unresolved: ["ldr.b.TQQQ.20261120.1"], unrecorded: 1 } })}
+      />,
+    );
     expect(out).toContain("an uncertain submit is held");
     expect(out).toContain("last sweep 2026-11-20T11:00:00-05:00");
   });
@@ -189,7 +290,12 @@ describe("the state, the gates and the checks", () => {
 
 describe("the live ledger", () => {
   it("is an honest empty state, not an error, where there is none", () => {
-    const out = html(<LadderLive live={payload({ ledger: "absent", openLots: [], closedLots: [], orders: [], journal: [], lastIteration: null })} status={status()} />);
+    const out = html(
+      <LadderLive
+        live={payload({ ledger: "absent", openLots: [], closedLots: [], orders: [], journal: [], lastIteration: null })}
+        status={status()}
+      />,
+    );
     expect(out).toContain("No live ledger on this machine yet.");
     expect(out).not.toContain("could not be read");
     expect(out).not.toContain("open live lots");
@@ -292,7 +398,8 @@ describe("the tabs with no live read", () => {
 
   it("leaves the tabs that have a live read, and help, as they are", () => {
     const shown = liveModeSlides(slides);
-    for (const id of ["summary", "positions", "history", "guide"]) expect(html(shown.find((s) => s.id === id)!.render()), id).toContain("PAPER FIGURES");
+    for (const id of ["summary", "positions", "history", "guide"])
+      expect(html(shown.find((s) => s.id === id)!.render()), id).toContain("PAPER FIGURES");
   });
 
   it("is one line", () => {

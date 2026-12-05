@@ -119,8 +119,7 @@ export function StatTile({
   /** A spark, a bullet — whatever gives the number its shape. */
   children?: ReactNode;
 }) {
-  const toneClass =
-    value === null ? "" : tone === "pos" ? " pnl-pos" : tone === "neg" ? " pnl-neg" : tone === "dim" ? " muted" : "";
+  const toneClass = value === null ? "" : tone === "pos" ? " pnl-pos" : tone === "neg" ? " pnl-neg" : tone === "dim" ? " muted" : "";
   return (
     <GridCard label={label} span={span} h={h} foot={foot} to={to} toLabel={toLabel}>
       <div className="stat-big" title={title}>

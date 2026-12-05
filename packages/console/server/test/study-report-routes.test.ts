@@ -67,7 +67,17 @@ const DIGEST = {
   ok: true,
   since: "2026-11-02",
   studies: [
-    { id: 7, study: "item7", title: "t", status: "declared", outcome: null, finished: "2026-11-06T10:00:00", tally: { pass: 1, fail: 2, no_verdict: 0 }, provisional: true, failed_steps: [] },
+    {
+      id: 7,
+      study: "item7",
+      title: "t",
+      status: "declared",
+      outcome: null,
+      finished: "2026-11-06T10:00:00",
+      tally: { pass: 1, fail: 2, no_verdict: 0 },
+      provisional: true,
+      failed_steps: [],
+    },
     { id: 8, title: "no slug" },
   ],
   totals: { pass: 1, fail: 2, no_verdict: 0 },
@@ -107,7 +117,11 @@ describe("study report routes", () => {
   ] as const) {
     it(`asks the orchestrator, which decides, when ${name}, and passes its withheld refusal on`, async () => {
       setBridgeCaller(() => f);
-      stub(() => ({ ok: true, json: { ok: false, error: "withheld: this study's figures come from the vendor's licensed data" }, error: null }));
+      stub(() => ({
+        ok: true,
+        json: { ok: false, error: "withheld: this study's figures come from the vendor's licensed data" },
+        error: null,
+      }));
       const a = await app.inject({ method: "GET", url: "/api/backtest/studies/item7/report" });
       expect(a.statusCode).toBe(200);
       expect(a.json()).toMatchObject({ ok: false, data: null });
@@ -154,7 +168,11 @@ describe("study report routes", () => {
 
   it("serves the digest renamed and passes an orchestrator refusal through", async () => {
     setBridgeCaller(() => features({ backtest_results: true }));
-    stub((req) => ("since" in req ? { ok: true, json: DIGEST, error: null } : { ok: true, json: { ok: false, error: "no register row for study item9" }, error: null }));
+    stub((req) =>
+      "since" in req
+        ? { ok: true, json: DIGEST, error: null }
+        : { ok: true, json: { ok: false, error: "no register row for study item9" }, error: null },
+    );
     const d = (await app.inject({ method: "GET", url: "/api/backtest/studies/digest?since=2026-11-02" })).json().data;
     expect(d.studies).toHaveLength(1);
     expect(d.studies[0].tally).toEqual({ pass: 1, fail: 2, noVerdict: 0 });

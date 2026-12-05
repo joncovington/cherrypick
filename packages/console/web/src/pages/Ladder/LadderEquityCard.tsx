@@ -109,7 +109,8 @@ export function geometry(points: LadderEquityPoint[], d: Domain, size: Size = SM
   return { x, y, realised, marked: marked.trim(), under, over };
 }
 
-const fmtTick = (v: number): string => (v === 0 ? "$0" : `${v < 0 ? "−" : ""}$${Math.abs(v) >= 1000 ? `${(Math.abs(v) / 1000).toFixed(1)}k` : String(Math.round(Math.abs(v)))}`);
+const fmtTick = (v: number): string =>
+  v === 0 ? "$0" : `${v < 0 ? "−" : ""}$${Math.abs(v) >= 1000 ? `${(Math.abs(v) / 1000).toFixed(1)}k` : String(Math.round(Math.abs(v)))}`;
 
 function readout(p: LadderEquityPoint): string[] {
   return [
@@ -137,7 +138,17 @@ function endLabels(yMarked: number | null, yReal: number): { m: number | null; r
   return yMarked <= yReal ? { m: mid - 6, r: mid + 6 } : { m: mid + 6, r: mid - 6 };
 }
 
-export function EquityPanel({ arm, points, domain, size = SMALL }: { arm: string; points: LadderEquityPoint[]; domain: Domain; size?: Size }) {
+export function EquityPanel({
+  arm,
+  points,
+  domain,
+  size = SMALL,
+}: {
+  arm: string;
+  points: LadderEquityPoint[];
+  domain: Domain;
+  size?: Size;
+}) {
   const [hover, setHover] = useState<number | null>(null);
   const { w: W, h: H } = size;
   const g = geometry(points, domain, size);
@@ -157,7 +168,12 @@ export function EquityPanel({ arm, points, domain, size = SMALL }: { arm: string
   return (
     <figure className="ldr-eq-panel" data-arm={arm}>
       <figcaption className="ldr-eq-title">{arm}</figcaption>
-      <svg viewBox={`0 0 ${String(W)} ${String(H)}`} role="img" aria-label={`${arm}: realized and marked net by session`} className="ldr-eq-svg">
+      <svg
+        viewBox={`0 0 ${String(W)} ${String(H)}`}
+        role="img"
+        aria-label={`${arm}: realized and marked net by session`}
+        className="ldr-eq-svg"
+      >
         {ticks(domain).map((v) => (
           <g key={v}>
             <line x1={M.l} x2={W - M.r} y1={g.y(v)} y2={g.y(v)} className={v === 0 ? "ldr-eq-zero" : "ldr-eq-grid"} />
@@ -221,7 +237,15 @@ export function EquityPanel({ arm, points, domain, size = SMALL }: { arm: string
             />
           </>
         )}
-        <rect x={M.l} y={M.t} width={W - M.l - M.r} height={H - M.t - M.b} fill="transparent" onMouseMove={move} onMouseLeave={() => setHover(null)} />
+        <rect
+          x={M.l}
+          y={M.t}
+          width={W - M.l - M.r}
+          height={H - M.t - M.b}
+          fill="transparent"
+          onMouseMove={move}
+          onMouseLeave={() => setHover(null)}
+        />
       </svg>
     </figure>
   );
@@ -236,7 +260,15 @@ export function equityOrder(decl: Array<{ arm: string }> | undefined, equity: La
 
 /** The card. `arm` is the header's picker: null draws every arm on one shared scale, an arm draws
  *  that arm alone, wide, on its own scale. */
-export function LadderEquityCard({ equity, order, arm = null }: { equity: LadderEquity | undefined; order: string[]; arm?: string | null }) {
+export function LadderEquityCard({
+  equity,
+  order,
+  arm = null,
+}: {
+  equity: LadderEquity | undefined;
+  order: string[];
+  arm?: string | null;
+}) {
   const arms = equity?.ok ? order.filter((a) => (arm === null || a === arm) && (equity.arms[a]?.length ?? 0) > 0) : [];
   const domain = sharedDomain(Object.fromEntries(arms.map((a) => [a, equity!.arms[a]!])));
   const gaps = arms.reduce((n, a) => n + equity!.arms[a]!.filter((p) => p.marked === null).length, 0);
@@ -252,20 +284,21 @@ export function LadderEquityCard({ equity, order, arm = null }: { equity: Ladder
           <>
             <HelpWarn title="Read the solid line">
               <p>
-                Every sale is at a target and nothing is ever stopped out, so the realized line can only climb while the lots still held fall. What an arm
-                is worth is the marked line.
+                Every sale is at a target and nothing is ever stopped out, so the realized line can only climb while the lots still held
+                fall. What an arm is worth is the marked line.
               </p>
             </HelpWarn>
             <HelpSection title="The lines">
               <p>
-                Realized (dashed) is the net of the lots sold by each session&apos;s close. Marked (solid) adds the lots still open, each valued at what
-                selling it at that session&apos;s last bid would net, both fills&apos; fees included. The shading between them is the open lots: red where
-                they are under water, green where they are ahead. The latest session is marked at its latest tick, so it moves while the session runs.
+                Realized (dashed) is the net of the lots sold by each session&apos;s close. Marked (solid) adds the lots still open, each
+                valued at what selling it at that session&apos;s last bid would net, both fills&apos; fees included. The shading between
+                them is the open lots: red where they are under water, green where they are ahead. The latest session is marked at its
+                latest tick, so it moves while the session runs.
               </p>
               <p>
-                Each arm keeps its own book, so the panels are alternatives side by side, never added together. They share one scale. The arm picker in
-                the header draws one arm alone, on its own scale. A session where an open lot&apos;s fund had no bid breaks the solid line: no price is
-                carried forward.
+                Each arm keeps its own book, so the panels are alternatives side by side, never added together. They share one scale. The
+                arm picker in the header draws one arm alone, on its own scale. A session where an open lot&apos;s fund had no bid breaks
+                the solid line: no price is carried forward.
               </p>
             </HelpSection>
             <HelpSection title="Paper only">
@@ -308,7 +341,11 @@ export function LadderEquityCard({ equity, order, arm = null }: { equity: Ladder
               <EquityPanel key={arm} arm={arm} points={equity.arms[arm]!} domain={domain} size={WIDE} />
             </div>
           )}
-          {gaps > 0 && <p className="muted">{gaps === 1 ? "One session has" : `${String(gaps)} arm-sessions have`} no mark: the solid line breaks there.</p>}
+          {gaps > 0 && (
+            <p className="muted">
+              {gaps === 1 ? "One session has" : `${String(gaps)} arm-sessions have`} no mark: the solid line breaks there.
+            </p>
+          )}
         </>
       )}
     </Card>

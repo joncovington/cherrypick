@@ -1,9 +1,4 @@
-import type {
-  WeeklyputCycle,
-  WeeklyputEntryRow,
-  WeeklyputPosition,
-  WeeklyputStatus,
-} from "@console/shared";
+import type { WeeklyputCycle, WeeklyputEntryRow, WeeklyputPosition, WeeklyputStatus } from "@console/shared";
 import { fmtCash, fmtPctSigned } from "../../lib/format";
 import { fmtStrike } from "../../lib/optionFormat";
 import type { TradeCardModel } from "../Live/TradeCard";
@@ -148,7 +143,10 @@ export function putModel(p: WeeklyputPosition): TradeCardModel {
     <>
       <span className="chip">open</span>
       {exposed ? (
-        <span className="chip chip-warn" title="in the money with little time value left: early assignment is measured here, never modelled">
+        <span
+          className="chip chip-warn"
+          title="in the money with little time value left: early assignment is measured here, never modelled"
+        >
           assignment-exposed
         </span>
       ) : null}
@@ -170,7 +168,9 @@ export function putModel(p: WeeklyputPosition): TradeCardModel {
     side: open
       ? [
           `${price} at mid${q > 1 ? ` × ${q}` : ""}`,
-          spread && p.capital != null ? `holds ${fmtCash(p.capital).replace(/^\+/, "")} · entered ${p.entrySession}` : `entered ${p.entrySession}`,
+          spread && p.capital != null
+            ? `holds ${fmtCash(p.capital).replace(/^\+/, "")} · entered ${p.entrySession}`
+            : `entered ${p.entrySession}`,
         ]
       : [`net ${p.netBp === null ? "—" : fmtBp(p.netBp)}`, `settled ${p.settleSession ?? "—"}`],
     bar: null,
@@ -181,9 +181,21 @@ export function putModel(p: WeeklyputPosition): TradeCardModel {
       : `posted close ${p.settlePrice === null ? "—" : p.settlePrice.toFixed(2)} against ${spread ? `the ${strikeLabel(p.strike, p.longStrike)} strikes` : `a ${p.strike} strike`}`,
     open: { date: p.entrySession, price },
     legs: [
-      { buy: false, tag: "STO", text: `${q} ${p.expiration} ${p.strike}P${mid === null ? "" : ` @ ${mid.toFixed(2)}`}`, quote: quote || null },
+      {
+        buy: false,
+        tag: "STO",
+        text: `${q} ${p.expiration} ${p.strike}P${mid === null ? "" : ` @ ${mid.toFixed(2)}`}`,
+        quote: quote || null,
+      },
       ...(spread
-        ? [{ buy: true, tag: "BTO", text: `${q} ${p.expiration} ${p.longStrike}P${p.longMid == null ? "" : ` @ ${p.longMid.toFixed(2)}`}`, quote: null }]
+        ? [
+            {
+              buy: true,
+              tag: "BTO",
+              text: `${q} ${p.expiration} ${p.longStrike}P${p.longMid == null ? "" : ` @ ${p.longMid.toFixed(2)}`}`,
+              quote: null,
+            },
+          ]
         : []),
     ],
     after: open

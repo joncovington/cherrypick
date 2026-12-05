@@ -71,7 +71,17 @@ describe("a row's state", () => {
   it("is declare, then test, then tested; untestable and failed say why", () => {
     expect(rowState(row())).toBe("declare");
     expect(rowState(row({ declaration: { status: "declared" } }))).toBe("test");
-    const read = { idea: "vix:above:3", at: "t", use: 1, sessions: 85, skipped: 21, skipped_mean: -90, uplift: 1890, ci: [-130, -50] as [number, number], verdict: "passed" as const };
+    const read = {
+      idea: "vix:above:3",
+      at: "t",
+      use: 1,
+      sessions: 85,
+      skipped: 21,
+      skipped_mean: -90,
+      uplift: 1890,
+      ci: [-130, -50] as [number, number],
+      verdict: "passed" as const,
+    };
     expect(rowState(row({ declaration: {}, held_out_read: read }))).toBe("tested");
     expect(rowState(row({ held_out: { planned_sessions: 4, mde: 300, testable: false } }))).toBe("untestable");
     const lone = row({ survives: false, gates: { ...PASS, plateau: false, beats_menu: false } });
@@ -82,7 +92,11 @@ describe("a row's state", () => {
 
 describe("the idea search view", () => {
   it("says how many were tried, that the later part was not read, and offers Declare on a survivor", () => {
-    const out = html(<IdeaSearchView search={search([row(), row({ id: "weekday:bin:0", idea: "skip a Mon", survives: false, gates: { ...PASS, loses: false } })])} />);
+    const out = html(
+      <IdeaSearchView
+        search={search([row(), row({ id: "weekday:bin:0", idea: "skip a Mon", survives: false, gates: { ...PASS, loses: false } })])}
+      />,
+    );
     expect(out).toContain("147 filters tried on 165 sessions before 2026-07-18");
     expect(out).toContain("The later 85 sessions were not read");
     expect(out).toContain("Holm keeps 1, BH keeps 1 of the 147");
@@ -107,7 +121,17 @@ describe("the idea search view", () => {
     expect(out).toContain("Test once on held-out");
     expect(out).toContain("Register row draft");
     expect(out).toContain("on the sessions from 2026-07-18");
-    const read = { idea: "vix:above:3", at: "t", use: 1, sessions: 85, skipped: 21, skipped_mean: -90, uplift: 1890, ci: [-130, -50] as [number, number], verdict: "failed" as const };
+    const read = {
+      idea: "vix:above:3",
+      at: "t",
+      use: 1,
+      sessions: 85,
+      skipped: 21,
+      skipped_mean: -90,
+      uplift: 1890,
+      ci: [-130, -50] as [number, number],
+      verdict: "failed" as const,
+    };
     const tested = html(<IdeaSearchView search={search([{ ...declared, held_out_read: read }])} />);
     expect(tested).toContain("Held-out: failed");
     expect(tested).not.toContain("Test once on held-out");

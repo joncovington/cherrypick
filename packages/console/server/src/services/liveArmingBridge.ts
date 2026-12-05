@@ -130,12 +130,26 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is
 
 export function shapeOutcome(res: RunResult): CommandOutcome {
   if (res.failure !== null) {
-    return { ok: false, failed: true, doc: null, error: redactAccounts(`the command could not be run: ${res.failure}`), blockers: [], warning: null };
+    return {
+      ok: false,
+      failed: true,
+      doc: null,
+      error: redactAccounts(`the command could not be run: ${res.failure}`),
+      blockers: [],
+      warning: null,
+    };
   }
   const doc = parseCommandJson(res.stdout);
   if (doc === null) {
     const tail = res.stderr.trim().split(/\r?\n/).pop() ?? "";
-    return { ok: false, failed: true, doc: null, error: redactAccounts(`no readable answer from the command (exit ${String(res.status)})${tail ? `: ${tail}` : ""}`), blockers: [], warning: null };
+    return {
+      ok: false,
+      failed: true,
+      doc: null,
+      error: redactAccounts(`no readable answer from the command (exit ${String(res.status)})${tail ? `: ${tail}` : ""}`),
+      blockers: [],
+      warning: null,
+    };
   }
   const ok = doc["ok"] === true && res.status === 0;
   const unmet = strings(doc["unmet_gates"]);
@@ -194,7 +208,8 @@ export function setAccountProbe(fn?: AccountProbe): void {
 
 // ------------------------------------------------------------------------------ the readout
 
-const usd = (v: unknown): string => (typeof v === "number" && Number.isFinite(v) ? `$${Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 2 })}` : "not set");
+const usd = (v: unknown): string =>
+  typeof v === "number" && Number.isFinite(v) ? `$${Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 2 })}` : "not set";
 const text = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
@@ -269,15 +284,29 @@ async function meicReadout(res: SpawnedJson, disclaimer: string | null): Promise
             : "not reported by this build of the loop",
     },
     { label: "entry window", value: window[0] && window[1] ? `${window[0]} to ${window[1]} ET` : "not set" },
-    { label: "max new condors a day", value: cap === null ? "no count cap (sized by buying power alone)" : cap === undefined ? "1" : String(cap) },
+    {
+      label: "max new condors a day",
+      value: cap === null ? "no count cap (sized by buying power alone)" : cap === undefined ? "1" : String(cap),
+    },
     { label: "open buying power cap", value: usd(d["max_open_bp_dollars"]) },
     {
       label: "per-side stops",
-      value: perSide ? `on · at ${String(d["stop_trigger_ratio"] ?? "?")} × credit` : "off · every condor is held to settlement; the worst case is its width less its credit",
+      value: perSide
+        ? `on · at ${String(d["stop_trigger_ratio"] ?? "?")} × credit`
+        : "off · every condor is held to settlement; the worst case is its width less its credit",
     },
     { label: "self-disarms", value: `${text(d["disarm_time"]) ?? "17:00"} ET` },
-    { label: "daily loss breaker", value: loss === null ? "NOT SET: with stops off it is the only intraday brake besides the halt flag" : `stops entries at −${usd(loss)} gross` },
-    { label: "today so far", value: `${open === null ? "?" : String(open)} open · ${String(pending)} working · ${String(num(d["entries_today"]) ?? 0)} entries${d["session_settled"] === true ? " · session settled" : ""}` },
+    {
+      label: "daily loss breaker",
+      value:
+        loss === null
+          ? "NOT SET: with stops off it is the only intraday brake besides the halt flag"
+          : `stops entries at −${usd(loss)} gross`,
+    },
+    {
+      label: "today so far",
+      value: `${open === null ? "?" : String(open)} open · ${String(pending)} working · ${String(num(d["entries_today"]) ?? 0)} entries${d["session_settled"] === true ? " · session settled" : ""}`,
+    },
     { label: "supervisor", value: supervisor ? "running" : "NOT running: nothing would tick" },
     { label: "halt flag", value: halted ? "SET" : "clear" },
   ];
@@ -310,7 +339,12 @@ function ladderReadout(res: SpawnedJson, disclaimer: string | null): Readout {
   const live = s.mode === "live";
   const facts: LiveArmFact[] = [
     { label: "account", value: s.account ?? "no designated account" },
-    { label: "mode", value: live ? "LIVE: places and cancels real orders" : "dry-run: reads the broker and journals what it would send; places and cancels nothing" },
+    {
+      label: "mode",
+      value: live
+        ? "LIVE: places and cancels real orders"
+        : "dry-run: reads the broker and journals what it would send; places and cancels nothing",
+    },
     ...s.gates.map((g) => ({ label: g.name, value: `${g.ok ? "ok" : "FAILING"} · ${g.reason}` })),
     { label: "halt flag", value: s.haltFlag === true ? "SET" : "clear" },
   ];
@@ -348,7 +382,18 @@ function finish(loop: ArmableLoop, core: Core): Readout {
       disclaimer: core.disclaimer === null ? null : sha(core.disclaimer),
     }),
   );
-  return { hash, readout: { ok: true, error: null, loop, ...core, blockers: core.blockers.map(redactAccounts), warnings: core.warnings.map(redactAccounts), dialogId: null } };
+  return {
+    hash,
+    readout: {
+      ok: true,
+      error: null,
+      loop,
+      ...core,
+      blockers: core.blockers.map(redactAccounts),
+      warnings: core.warnings.map(redactAccounts),
+      dialogId: null,
+    },
+  };
 }
 
 /**

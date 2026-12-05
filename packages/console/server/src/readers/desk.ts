@@ -1,5 +1,13 @@
 import path from "node:path";
-import type { DeskPayload, DeskLiveness, DeskExposureRow, DeskEntriesRow, DeskEvidenceRow, DeskEodRow, SuiteFeatures } from "@console/shared";
+import type {
+  DeskPayload,
+  DeskLiveness,
+  DeskExposureRow,
+  DeskEntriesRow,
+  DeskEvidenceRow,
+  DeskEodRow,
+  SuiteFeatures,
+} from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { withReadOnlyDb, readJson } from "./db.js";
 import { streamerFreshness } from "./streamcache.js";
@@ -65,8 +73,7 @@ function liveness(
   ageSeconds: number | null,
   cadenceSeconds: number | null,
 ): DeskLiveness {
-  const overBy =
-    ageSeconds !== null && cadenceSeconds !== null && ageSeconds > cadenceSeconds ? ageSeconds - cadenceSeconds : null;
+  const overBy = ageSeconds !== null && cadenceSeconds !== null && ageSeconds > cadenceSeconds ? ageSeconds - cadenceSeconds : null;
   return { id, label, kind, ageSeconds, cadenceSeconds, overBy };
 }
 
@@ -109,9 +116,12 @@ function entryCounts(c: AttemptCounts): { filled: number; refused: number; noFil
 }
 
 /** For rows that are already one per entry decision (calendars, bwb) -- never a thinned timeline. */
-function countOutcomes(
-  rows: Array<{ outcome: string; blockDetail?: string | null }>,
-): { filled: number; refused: number; noFill: number; topRefusal: string | null } {
+function countOutcomes(rows: Array<{ outcome: string; blockDetail?: string | null }>): {
+  filled: number;
+  refused: number;
+  noFill: number;
+  topRefusal: string | null;
+} {
   let filled = 0;
   let noFill = 0;
   const refusalCounts: Record<string, number> = {};
@@ -180,13 +190,7 @@ export async function readDesk(config: ConsoleConfig, features?: SuiteFeatures):
     liveness("meic", "meic", "loop", meicLoop.ageSeconds, moduleCadenceSeconds(orch, "meic")),
     liveness("flies", "flies", "loop", fliesLoop.ageSeconds, moduleCadenceSeconds(orch, "flies")),
     liveness("earnings", "earnings", "loop", earningsLoop.ageSeconds, moduleCadenceSeconds(orch, "earnings")),
-    liveness(
-      "calendars",
-      "calendars",
-      "loop",
-      calendars.today.lastIteration?.ageSeconds ?? null,
-      moduleCadenceSeconds(orch, "calendars"),
-    ),
+    liveness("calendars", "calendars", "loop", calendars.today.lastIteration?.ageSeconds ?? null, moduleCadenceSeconds(orch, "calendars")),
     liveness("pmcc", "pmcc", "loop", pmcc.today.lastIteration?.ageSeconds ?? null, moduleCadenceSeconds(orch, "pmcc")),
     liveness("curve", "curve", "loop", curve.today.lastIteration?.ageSeconds ?? null, moduleCadenceSeconds(orch, "curve")),
     liveness("bwb", "bwb", "loop", bwb.today.lastIteration?.ageSeconds ?? null, moduleCadenceSeconds(orch, "bwb")),
@@ -284,9 +288,7 @@ export async function readDesk(config: ConsoleConfig, features?: SuiteFeatures):
   const pmccCounts = entryCounts(readAttemptCounts(config, "pmcc", "paper", resolvePmccSession(config)));
   const curveCounts = entryCounts(readAttemptCounts(config, "curve", "paper", resolveCurveSession(config)));
   const calendarsCounts = countOutcomes(readCalendarsEntryAttempts(config, null).rows);
-  const bwbCounts = countOutcomes(
-    bwb.entryAttemptsToday.map((a: { outcome: string }) => ({ outcome: a.outcome, blockDetail: null })),
-  );
+  const bwbCounts = countOutcomes(bwb.entryAttemptsToday.map((a: { outcome: string }) => ({ outcome: a.outcome, blockDetail: null })));
   // earnings screens candidate SYMBOLS rather than evaluating entry ticks on an already-chosen
   // structure, so "filled/refused/no fill" maps onto its own vocabulary rather than the shared
   // attempts-timeline shape: filled = opened, refused = rejected (screened out), no fill = accepted
@@ -354,10 +356,7 @@ export async function readDesk(config: ConsoleConfig, features?: SuiteFeatures):
     const lastBreakDate = b?.date ? b.date : null;
     const scoped = b && b.armScoped > 0 ? ` (+${b.armScoped} arm-scoped break${b.armScoped === 1 ? "" : "s"} since the era began)` : "";
     const lastBreakReason = b ? `${b.note ?? ""}${scoped}` || null : null;
-    const sessionsSince =
-      lastBreakDate !== null
-        ? suite.daily.filter((d) => mod in d.byModule && d.session > lastBreakDate).length
-        : null;
+    const sessionsSince = lastBreakDate !== null ? suite.daily.filter((d) => mod in d.byModule && d.session > lastBreakDate).length : null;
     return { module: mod, lastBreakDate, lastBreakReason, sessionsSince };
   });
 
@@ -372,7 +371,7 @@ export async function readDesk(config: ConsoleConfig, features?: SuiteFeatures):
     if (fact.net === null) eodRows.push({ module: mod, net: null, closed: fact.closed, netPerTrade: null });
   }
 
-  const keep = <T,>(rows: T[], idOf: (r: T) => string): T[] => onlyEnabled(rows, idOf, features);
+  const keep = <T>(rows: T[], idOf: (r: T) => string): T[] => onlyEnabled(rows, idOf, features);
   return {
     mode: "paper",
     liveness: keep(livenessRows, (r) => r.id),

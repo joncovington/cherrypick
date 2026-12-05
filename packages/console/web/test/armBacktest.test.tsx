@@ -10,8 +10,23 @@ const html = (el: React.ReactElement) =>
     .replace(/ data-discover="true"/g, "");
 
 const MATCH = { run: "r-design", run_arm: "n1", window: "design", first: "2022-05-16", last: "2025-06-30", sessions: 778 };
-const BAND = Array.from({ length: 25 }, (_, i) => ({ k: i + 1, p10: -400 * Math.sqrt(i + 1), p50: 30 * (i + 1), p90: 400 * Math.sqrt(i + 1) }));
-const BASE: ArmBacktestReading = { module: "meic", arm: "pm1400-n1", unit: "session", matches: [], chosen: null, paper_from: null, withheld: false, error: null, reading: null };
+const BAND = Array.from({ length: 25 }, (_, i) => ({
+  k: i + 1,
+  p10: -400 * Math.sqrt(i + 1),
+  p50: 30 * (i + 1),
+  p90: 400 * Math.sqrt(i + 1),
+}));
+const BASE: ArmBacktestReading = {
+  module: "meic",
+  arm: "pm1400-n1",
+  unit: "session",
+  matches: [],
+  chosen: null,
+  paper_from: null,
+  withheld: false,
+  error: null,
+  reading: null,
+};
 
 const FULL: ArmBacktestReading = {
   ...BASE,
@@ -21,7 +36,19 @@ const FULL: ArmBacktestReading = {
   reading: {
     state: "inside",
     licensed: true,
-    reference: { run: "r-design", automation: "pm1400-n1", symbol: null, first: null, last: null, trades: 778, sessions: 778, insufficient: false, mean: 30, percentiles: { p10: -300, p25: -50, p50: 40, p75: 120, p90: 260 }, band: BAND },
+    reference: {
+      run: "r-design",
+      automation: "pm1400-n1",
+      symbol: null,
+      first: null,
+      last: null,
+      trades: 778,
+      sessions: 778,
+      insufficient: false,
+      mean: 30,
+      percentiles: { p10: -300, p25: -50, p50: 40, p75: 120, p90: 260 },
+      band: BAND,
+    },
     paper: {
       trades: 2,
       rows: [

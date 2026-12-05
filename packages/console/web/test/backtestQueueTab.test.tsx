@@ -133,9 +133,27 @@ describe("the research queue tab: the footer", () => {
 describe("the research queue tab: two lanes", () => {
   const script = { kind: "script", needs: "", args: { path: "packages/backtest/scripts/x.py" } };
   const tasks = () => [
-    task({ id: 377, study: "item90", step: "study", name: "item90/study", ...script, lane: "local", status: "running", startedAt: "2026-11-16T23:45:24", waits: null }),
+    task({
+      id: 377,
+      study: "item90",
+      step: "study",
+      name: "item90/study",
+      ...script,
+      lane: "local",
+      status: "running",
+      startedAt: "2026-11-16T23:45:24",
+      waits: null,
+    }),
     task({ id: 390, study: "fullset", step: "probe", name: "fullset/probe", lane: "vendor", waits: "ready", position: 1 }),
-    task({ id: 391, study: "fullset", step: "zero-spx", name: "fullset/zero-spx", lane: "vendor", waits: "waits for fullset/probe", position: 2 }),
+    task({
+      id: 391,
+      study: "fullset",
+      step: "zero-spx",
+      name: "fullset/zero-spx",
+      lane: "vendor",
+      waits: "waits for fullset/probe",
+      position: 2,
+    }),
     task({ id: 378, study: "item91", step: "plan", name: "item91/plan", ...script, lane: "local", waits: "ready", position: 1 }),
   ];
 
@@ -163,7 +181,9 @@ describe("the research queue tab: two lanes", () => {
 
   it("draws the vendor lane alone when only a fetch runs, and two local tasks side by side in a lane twice as wide", () => {
     const idle = tasks().filter((t) => t.status !== "running");
-    const fetching = render(queue([...idle.filter((t) => t.id !== 390), { ...idle.find((t) => t.id === 390)!, status: "running", waits: null }]));
+    const fetching = render(
+      queue([...idle.filter((t) => t.id !== 390), { ...idle.find((t) => t.id === 390)!, status: "running", waits: null }]),
+    );
     expect(fetching).toMatch(/data-lane="vendor"[\s\S]*?data-task="390"/);
     expect(fetching).not.toContain('data-lane="local"');
     const running = tasks().find((t) => t.status === "running")!;
@@ -308,7 +328,15 @@ describe("the research queue tab: sections", () => {
   });
 
   it("shows a run started by hand under Now with its meter, and a finished one under Recent", () => {
-    const html = render(queue([], [byHand({ origin: "hand" }), byHand({ file: "x-1", job: "meic-replay-check", state: "done", fraction: 1, line: "sessions 4/4 days" })]));
+    const html = render(
+      queue(
+        [],
+        [
+          byHand({ origin: "hand" }),
+          byHand({ file: "x-1", job: "meic-replay-check", state: "done", fraction: 1, line: "sessions 4/4 days" }),
+        ],
+      ),
+    );
     expect(html).toContain("backtest-run-meic");
     expect(html).toContain("Started by hand");
     expect(html).toContain("30.0% · sessions 3/10 days");
@@ -316,7 +344,12 @@ describe("the research queue tab: sections", () => {
   });
 
   it("names a scheduled run by its job, never as started by hand (2026-12-02: the nightly fetch read so)", () => {
-    const nightly = byHand({ file: "backtest-fetch-sessions-11288", job: "backtest-fetch-sessions", origin: "scheduled", scheduledJob: "backtest-fetch" });
+    const nightly = byHand({
+      file: "backtest-fetch-sessions-11288",
+      job: "backtest-fetch-sessions",
+      origin: "scheduled",
+      scheduledJob: "backtest-fetch",
+    });
     const html = render(queue([], [nightly]));
     expect(html).toContain("Scheduled · backtest-fetch");
     expect(html).not.toContain("Started by hand");
@@ -337,7 +370,14 @@ describe("the research queue tab: rows", () => {
       runs: 2,
       startedAt: "2026-10-27T09:00:00",
       finishedAt: "2026-10-27T09:30:00",
-      result: { log: "C:\\logs\\3.log", report: { complete: 40, refused: 1 }, input: "C:\\r\\requests.json", store: null, output: null, outputExists: null },
+      result: {
+        log: "C:\\logs\\3.log",
+        report: { complete: 40, refused: 1 },
+        input: "C:\\r\\requests.json",
+        store: null,
+        output: null,
+        outputExists: null,
+      },
     });
     const html = renderToString(<TaskDetail t={failed} withLog={false} />).replace(/<!-- -->/g, "");
     expect(html).toContain('<span class="pnl-neg">1</span>');
@@ -351,7 +391,14 @@ describe("the research queue tab: rows", () => {
       status: "done",
       waits: null,
       finishedAt: "2026-10-27T10:00:00",
-      result: { log: "C:\\logs\\1.log", report: { complete: 40, refused: 1, stopped: false }, input: "C:\\r\\requests.json", store: "x", output: null, outputExists: null },
+      result: {
+        log: "C:\\logs\\1.log",
+        report: { complete: 40, refused: 1, stopped: false },
+        input: "C:\\r\\requests.json",
+        store: "x",
+        output: null,
+        outputExists: null,
+      },
     });
     expect(resultLine(done)).toBe("40 complete, 1 refused · from requests.json · 1.log");
     // The collapsed row shows names, never paths (a failed row is the finished one this tab shows).
@@ -375,7 +422,18 @@ describe("the research queue tab: rows", () => {
     expect(render(queue([missing]))).toMatch(/pnl-neg[^>]*>item17-report\.md \(missing\)/);
     // The lightbox's result tab names the output, marked missing, and the log by name.
     const item = queueItems(queue([missing]), NOW)[0]!;
-    const box = wrap(<QueueDialogBody item={item} tab="result" onTab={() => undefined} nowMs={NOW} position="1 of 1" onPrev={() => undefined} onNext={() => undefined} onClose={() => undefined} />);
+    const box = wrap(
+      <QueueDialogBody
+        item={item}
+        tab="result"
+        onTab={() => undefined}
+        nowMs={NOW}
+        position="1 of 1"
+        onPrev={() => undefined}
+        onNext={() => undefined}
+        onClose={() => undefined}
+      />,
+    );
     expect(box).toContain("item17-report.md (missing)");
     expect(box).toContain("4.log");
     expect(box).not.toContain("C:\\out");
@@ -423,7 +481,19 @@ describe("the research queue tab: naming a study", () => {
     expect(html).toContain('class="study-tile-slug">item43<');
     // The lightbox names it in full, the slug as a tag.
     const item = queueItems(queue([done({ study: "item43", step: "study-design" })]), NOW)[0]!;
-    const box = wrap(<QueueDialogBody item={item} tab="overview" onTab={() => undefined} studies={studies} nowMs={NOW} position="1 of 1" onPrev={() => undefined} onNext={() => undefined} onClose={() => undefined} />);
+    const box = wrap(
+      <QueueDialogBody
+        item={item}
+        tab="overview"
+        onTab={() => undefined}
+        studies={studies}
+        nowMs={NOW}
+        position="1 of 1"
+        onPrev={() => undefined}
+        onNext={() => undefined}
+        onClose={() => undefined}
+      />,
+    );
     expect(box).toContain("<strong>The wing width of MEIC&#x27;s live rule</strong>");
     expect(box).toContain('class="chip muted queue-slug">item43<');
   });
@@ -472,7 +542,10 @@ describe("the research queue tab: helpers", () => {
   });
 
   it("opens a card from the URL, and steps through every card in layout order", () => {
-    const q = queue([task({ id: 9, status: "running", startedAt: "2026-10-27T11:00:00", waits: null }), task({ id: 4, waits: "ready" })], [byHand({})]);
+    const q = queue(
+      [task({ id: 9, status: "running", startedAt: "2026-10-27T11:00:00", waits: null }), task({ id: 4, waits: "ready" })],
+      [byHand({})],
+    );
     expect(queueItems(q, NOW).map((i) => i.key)).toEqual(["9", "hand:backtest-run-meic-77", "4"]);
   });
 

@@ -18,8 +18,7 @@ import { CoverageLine, IntegrityAlerts } from "../../components/IntegrityParts";
 export function IntegrityStrip({ data, updatedAt }: { data: PmccPayload | undefined; updatedAt?: number }) {
   const integrity = data?.integrity;
   const exposure = integrity?.exposure;
-  const exposedShare =
-    exposure !== undefined && exposure.markedTicks > 0 ? (exposure.exposedTicks / exposure.markedTicks) * 100 : null;
+  const exposedShare = exposure !== undefined && exposure.markedTicks > 0 ? (exposure.exposedTicks / exposure.markedTicks) * 100 : null;
   const dividendsDue = integrity?.dividends.filter((d) => d.refreshDue) ?? [];
   const coverage = integrity?.markCoverage;
   const drift = integrity?.schemaDrift ?? [];
@@ -33,32 +32,28 @@ export function IntegrityStrip({ data, updatedAt }: { data: PmccPayload | undefi
     <Card title="measurement integrity" collapseKey="pmcc-integrity" updatedAt={updatedAt} className="view-fade">
       <div className="pmcc-integrity">
         <div className="integrity-integrity-banner">
-          <strong>Paper net is an upper bound{physicalSymbols.length > 0 ? "" : " where a symbol is physical-settlement"}.</strong>{" "}
-          This module sells ITM calls by design, and on a physical-settlement symbol
-          {physicalSymbols.length > 0 && <> ({physicalSymbols.join(", ")})</>} a short call with near-zero extrinsic
-          can be assigned any day. Early assignment is <em>measured, never modelled</em>, for those symbols:{" "}
+          <strong>Paper net is an upper bound{physicalSymbols.length > 0 ? "" : " where a symbol is physical-settlement"}.</strong> This
+          module sells ITM calls by design, and on a physical-settlement symbol
+          {physicalSymbols.length > 0 && <> ({physicalSymbols.join(", ")})</>} a short call with near-zero extrinsic can be assigned any
+          day. Early assignment is <em>measured, never modelled</em>, for those symbols:{" "}
           {exposure === undefined || exposure.markedTicks === 0 ? (
             <span className="muted">no usable short marks recorded yet, so there is nothing to bound.</span>
           ) : exposure.positionsWithExposure === 0 ? (
-            <>
-              no position has yet marked under the exposure threshold across{" "}
-              {exposure.markedTicks.toLocaleString()} usable short marks.
-            </>
+            <>no position has yet marked under the exposure threshold across {exposure.markedTicks.toLocaleString()} usable short marks.</>
           ) : (
             <>
               <span className="integrity-warn">
                 {exposure.positionsWithExposure} position{exposure.positionsWithExposure === 1 ? "" : "s"}
               </span>{" "}
-              carried exposed marks — {exposure.exposedTicks.toLocaleString()} of{" "}
-              {exposure.markedTicks.toLocaleString()} usable short marks ({fmtPct(exposedShare, 1)}) sat under the
-              flag. That share bounds what the unmodelled mechanism could have touched.
+              carried exposed marks — {exposure.exposedTicks.toLocaleString()} of {exposure.markedTicks.toLocaleString()} usable short marks
+              ({fmtPct(exposedShare, 1)}) sat under the flag. That share bounds what the unmodelled mechanism could have touched.
             </>
           )}
           {cashSymbols.length > 0 && (
             <>
               {" "}
-              <span className="mono">{cashSymbols.join(", ")}</span> {cashSymbols.length === 1 ? "is" : "are"}{" "}
-              European, cash-settled: no early-exercise risk exists, so the exposure telemetry above is exempt for
+              <span className="mono">{cashSymbols.join(", ")}</span> {cashSymbols.length === 1 ? "is" : "are"} European, cash-settled: no
+              early-exercise risk exists, so the exposure telemetry above is exempt for
               {cashSymbols.length === 1 ? " it" : " them"} and its net carries no such upper-bound caveat.
             </>
           )}
@@ -75,7 +70,10 @@ export function IntegrityStrip({ data, updatedAt }: { data: PmccPayload | undefi
                   <li key={d.symbol}>
                     <span className="integrity-sym">{d.symbol}</span>{" "}
                     {d.declaredThrough === null ? (
-                      <span className="integrity-warn" title="A span the calendar cannot answer for is refused outright (dividend_calendar_lapsed).">
+                      <span
+                        className="integrity-warn"
+                        title="A span the calendar cannot answer for is refused outright (dividend_calendar_lapsed)."
+                      >
                         undeclared — entries refused
                       </span>
                     ) : (
@@ -90,7 +88,10 @@ export function IntegrityStrip({ data, updatedAt }: { data: PmccPayload | undefi
                           </span>
                         )}
                         {d.exDates.length > 0 && (
-                          <span className="muted"> · {d.exDates.length} ex-date{d.exDates.length === 1 ? "" : "s"}</span>
+                          <span className="muted">
+                            {" "}
+                            · {d.exDates.length} ex-date{d.exDates.length === 1 ? "" : "s"}
+                          </span>
                         )}
                       </>
                     )}
@@ -100,9 +101,9 @@ export function IntegrityStrip({ data, updatedAt }: { data: PmccPayload | undefi
             )}
             {dividendsDue.length > 0 && (
               <p className="integrity-note">
-                Refresh from the issuer's distribution schedule ({dividendsDue.map((d) => d.symbol).join(", ")})
-                before the next entry spans it. Cash-settled symbols carry no ex-dividend check and never appear
-                here — the check only runs for physical-settlement symbols.
+                Refresh from the issuer's distribution schedule ({dividendsDue.map((d) => d.symbol).join(", ")}) before the next entry spans
+                it. Cash-settled symbols carry no ex-dividend check and never appear here — the check only runs for physical-settlement
+                symbols.
               </p>
             )}
           </section>

@@ -18,16 +18,16 @@ const HELP: CardHelpContent = {
     <>
       <HelpSection title="Which reading">
         <p>
-          Each underlying&apos;s daily bars up to the last full session: its trend (price against a rising or falling average, confirmed by higher
-          or lower highs and lows) and its volatility (its average true range against its own past year, high or low). Today&apos;s own bar is never
-          read, and each past trade is labelled the same way from the bars before the session it entered.
+          Each underlying&apos;s daily bars up to the last full session: its trend (price against a rising or falling average, confirmed by
+          higher or lower highs and lows) and its volatility (its average true range against its own past year, high or low). Today&apos;s
+          own bar is never read, and each past trade is labelled the same way from the bars before the session it entered.
         </p>
       </HelpSection>
       <HelpSection title="The automation in that bucket">
         <p>
-          Its net, sessions and mean trade among the trades it entered in the same kind of market, over the module&apos;s current era. A figure shows
-          only where the cut can carry it: a dimension with too few sessions, one where every session falls in one bucket, and a bucket with too few
-          sessions of its own are named with the reason. Context for the day, not a forecast and not a verdict.
+          Its net, sessions and mean trade among the trades it entered in the same kind of market, over the module&apos;s current era. A
+          figure shows only where the cut can carry it: a dimension with too few sessions, one where every session falls in one bucket, and
+          a bucket with too few sessions of its own are named with the reason. Context for the day, not a forecast and not a verdict.
         </p>
       </HelpSection>
     </>

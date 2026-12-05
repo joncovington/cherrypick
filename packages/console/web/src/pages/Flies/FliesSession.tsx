@@ -105,7 +105,15 @@ export function FliesTile({
 }
 
 /** Net on the session, after fees. */
-export function NetTodayTile({ today, label = "net today", to = "/flies/history" }: { today: Today | undefined; label?: string; to?: string }) {
+export function NetTodayTile({
+  today,
+  label = "net today",
+  to = "/flies/history",
+}: {
+  today: Today | undefined;
+  label?: string;
+  to?: string;
+}) {
   return (
     <FliesTile
       title={label}
@@ -216,7 +224,6 @@ export function FliesSession({
   const peak = today?.dailyPeakRisk ?? null;
   const openRisk = today !== undefined && today.open > 0 ? Math.abs(today.maxPossibleLoss) : null;
 
-
   // The live pilot on this session. `arm` is the pilot's CURRENT arm record, so it only speaks for
   // this session when its date is this session's.
   const lv = live.data;
@@ -245,7 +252,11 @@ export function FliesSession({
               : [
                   peak.at !== null ? `peak at ${peak.at.slice(11, 16)} ET` : "no position could lose",
                   `${peak.source ?? "source not recorded"}`,
-                  openRisk !== null ? `${fmtMoney(openRisk)} still at risk now` : today.open === 0 && today.positions > 0 ? "settled · until the next session" : null,
+                  openRisk !== null
+                    ? `${fmtMoney(openRisk)} still at risk now`
+                    : today.open === 0 && today.positions > 0
+                      ? "settled · until the next session"
+                      : null,
                   `${String(today.riskFree)} of ${String(today.positions)} risk-free`,
                 ]
                   .filter((x): x is string => x !== null)
@@ -261,7 +272,11 @@ export function FliesSession({
           value={armRows.length === 0 ? null : String(fills)}
           to="/flies/attempts"
           toLabel="attempts"
-          foot={armRows.length === 0 ? "no attempts recorded on this session" : `from ${tries.toLocaleString()} evaluations over ${String(armRows.length)} arms`}
+          foot={
+            armRows.length === 0
+              ? "no attempts recorded on this session"
+              : `from ${tries.toLocaleString()} evaluations over ${String(armRows.length)} arms`
+          }
         />
 
         <FliesTile
@@ -310,7 +325,11 @@ export function FliesSession({
             lv === undefined
               ? "—"
               : `${
-                  armedHere ? `armed · ${lv.arm.arm ?? "—"} ${lv.arm.symbol ?? ""}` : liveTrades > 0 ? "traded this session" : "not armed for this session"
+                  armedHere
+                    ? `armed · ${lv.arm.arm ?? "—"} ${lv.arm.symbol ?? ""}`
+                    : liveTrades > 0
+                      ? "traded this session"
+                      : "not armed for this session"
                 } · ${String(liveTrades)} live trade${liveTrades === 1 ? "" : "s"}`
           }
         />
@@ -342,7 +361,9 @@ export function FliesSession({
             format={fmtMoney}
             emptyText={loading ? "reading…" : "nothing settled on this session yet"}
           />
-          <p className="muted fl-state">{a === undefined ? (loading ? "reading…" : "—") : `${String(a.byArm.reduce((n, r) => n + r.trades, 0))} trades · net of fees`}</p>
+          <p className="muted fl-state">
+            {a === undefined ? (loading ? "reading…" : "—") : `${String(a.byArm.reduce((n, r) => n + r.trades, 0))} trades · net of fees`}
+          </p>
           <div className="pf-mores pf-push">
             <TabLink to="/flies/positions">positions</TabLink>
           </div>

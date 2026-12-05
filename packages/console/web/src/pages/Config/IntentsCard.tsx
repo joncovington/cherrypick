@@ -158,24 +158,25 @@ export function IntentsCard({ model, updatedAt }: { model: ConfigModelPayload | 
           <>
             <HelpSection title="What an intent does">
               <p>
-                wheel: a tested short put may be assigned, so it is not stopped or closed as breached. not a wheel: the put keeps its stop, and the
-                wheel tab stops asking. pmcc and diagonal decide whether a call diagonal is read as a PMCC. Any other word is a label shown on the
-                trade.
+                wheel: a tested short put may be assigned, so it is not stopped or closed as breached. not a wheel: the put keeps its stop,
+                and the wheel tab stops asking. pmcc and diagonal decide whether a call diagonal is read as a PMCC. Any other word is a
+                label shown on the trade.
               </p>
             </HelpSection>
             <HelpSection title="A trade, or a name">
               <p>
-                An intent is a fact about one trade, so it is answered on the trade itself (Live › positions: the question under its card, or its
-                intent tab) and never touches another trade on the same name. The trades with an intent are listed here, and an entry can be cleared (one left by a closed trade, say). A name&apos;s
-                intent counts only for the trades it can describe: wheel and not a wheel for a naked short put, pmcc and diagonal for a trade with a
-                call in it. A trade&apos;s own intent is read over its name&apos;s. A name&apos;s intent is edited here.
+                An intent is a fact about one trade, so it is answered on the trade itself (Live › positions: the question under its card,
+                or its intent tab) and never touches another trade on the same name. The trades with an intent are listed here, and an entry
+                can be cleared (one left by a closed trade, say). A name&apos;s intent counts only for the trades it can describe: wheel and
+                not a wheel for a naked short put, pmcc and diagonal for a trade with a call in it. A trade&apos;s own intent is read over
+                its name&apos;s. A name&apos;s intent is edited here.
               </p>
             </HelpSection>
             <HelpSection title="Where it is kept">
               <p>
                 <code>trades.&lt;TRADE&gt;.intent</code> and <code>positions.&lt;NAME&gt;.intent</code> in{" "}
-                <code>~/.cherrypick/config/manage.json</code>. A trade&apos;s is written the moment it is answered on the position, with a backup of
-                the file; a name&apos;s waits here until you save.
+                <code>~/.cherrypick/config/manage.json</code>. A trade&apos;s is written the moment it is answered on the position, with a
+                backup of the file; a name&apos;s waits here until you save.
               </p>
             </HelpSection>
           </>
@@ -188,7 +189,9 @@ export function IntentsCard({ model, updatedAt }: { model: ConfigModelPayload | 
         <>
           <div className="cfg-fields">
             {rows.length === 0 && trades.length === 0 && <p className="muted">No name or trade has an intent yet.</p>}
-            {saved === null && <p className="muted">manage.json has no positions block, so a name&apos;s intent cannot be added from here.</p>}
+            {saved === null && (
+              <p className="muted">manage.json has no positions block, so a name&apos;s intent cannot be added from here.</p>
+            )}
             {rows.map((sym) => (
               <IntentRow
                 key={sym}

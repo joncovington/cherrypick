@@ -19,7 +19,10 @@ export const READINESS_HELP: CardHelpContent = {
   body: (
     <>
       <HelpSection title="Ready to arm">
-        <p>Every check the arm needs: the gate, the broker session, the stream and the ledger. Blockers are red, warnings amber. The verdict is the module&apos;s own.</p>
+        <p>
+          Every check the arm needs: the gate, the broker session, the stream and the ledger. Blockers are red, warnings amber. The verdict
+          is the module&apos;s own.
+        </p>
       </HelpSection>
       <HelpSection title="Halt flag">
         <p>It blocks new condors only: fills are still confirmed and open condors still stopped and closed. Clearing it arms nothing.</p>

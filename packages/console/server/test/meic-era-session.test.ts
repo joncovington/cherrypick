@@ -31,9 +31,7 @@ beforeAll(async () => {
        wing_width, net_credit, quantity, pnl, fees, underlying_price_entry, created_at, updated_at)
      VALUES (?, 'SPX', ?, 'expired', 'armA', ?, 5950, 6050, 5, 1.2, 1, 100, 5, 6000, ?, ?)`,
   );
-  const att = db.prepare(
-    "INSERT INTO entry_attempts (ts, trade_date, arm, symbol, outcome) VALUES ('10:00', ?, 'armA', 'SPX', 'filled')",
-  );
+  const att = db.prepare("INSERT INTO entry_attempts (ts, trade_date, arm, symbol, outcome) VALUES ('10:00', ?, 'armA', 'SPX', 'filled')");
   for (const [day, era] of [
     [ADVISOR_DAY, "advisor"],
     [SAMPLE_DAY, "sample"],

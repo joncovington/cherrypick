@@ -82,7 +82,10 @@ function premiumHelp(premiumNote: string, slippageInGross: boolean): CardHelpCon
     body: (
       <>
         <HelpSection title="Fee drag">
-          <p>Trading fees ÷ premium collected, over the closed positions of every arm. Settlement and slippage sit beside it, never inside it.</p>
+          <p>
+            Trading fees ÷ premium collected, over the closed positions of every arm. Settlement and slippage sit beside it, never inside
+            it.
+          </p>
         </HelpSection>
         <HelpSection title={slippageInGross ? "Slippage ÷ premium" : "All costs ÷ premium"}>
           <p>
@@ -176,7 +179,12 @@ export function CostsView({
       <Section concept="income" tag="costs" question="Where did the premium go?">
         <Card title="premium and costs" className="lv-12" collapseKey="costs-premium" help={premiumHelp(premiumNote, slippageInGross)}>
           <TileGrid count={4}>
-            <Tile label="fee drag" value={cycles === 0 ? "—" : fmtPct(feeDragPct(fees, premium), 1)} tone="dim" title="trading fees ÷ premium collected, closed positions" />
+            <Tile
+              label="fee drag"
+              value={cycles === 0 ? "—" : fmtPct(feeDragPct(fees, premium), 1)}
+              tone="dim"
+              title="trading fees ÷ premium collected, closed positions"
+            />
             {slippageInGross ? (
               <Tile
                 label="slippage ÷ premium"
@@ -185,9 +193,20 @@ export function CostsView({
                 title="conceded inside gross by the modelled fill -- a measure, not subtracted again"
               />
             ) : (
-              <Tile label="all costs ÷ premium" value={cycles === 0 ? "—" : fmtPct(share(allCosts, premium), 1)} tone="dim" title="fees + settlement + slippage, each its own column below" />
+              <Tile
+                label="all costs ÷ premium"
+                value={cycles === 0 ? "—" : fmtPct(share(allCosts, premium), 1)}
+                tone="dim"
+                title="fees + settlement + slippage, each its own column below"
+              />
             )}
-            <Tile label="cost per position" value={cycles === 0 ? "—" : fmtMoney(allCosts / cycles)} tone="dim" n={cycles} nUnit="closed positions" />
+            <Tile
+              label="cost per position"
+              value={cycles === 0 ? "—" : fmtMoney(allCosts / cycles)}
+              tone="dim"
+              n={cycles}
+              nUnit="closed positions"
+            />
             <Tile label="premium collected" value={cycles === 0 ? "—" : fmtMoney(premium)} tone="dim" title={premiumNote} />
           </TileGrid>
         </Card>

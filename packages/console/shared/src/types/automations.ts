@@ -551,7 +551,10 @@ export interface BuilderRunCloses {
 export interface BuilderPreflightReport {
   arm: string;
   sessions: string[];
-  checks: Record<string, { passed: number; failed: number; unread: number; fail_share: number | null; reasons: Record<string, number>; failed_on: string[] }>;
+  checks: Record<
+    string,
+    { passed: number; failed: number; unread: number; fail_share: number | null; reasons: Record<string, number>; failed_on: string[] }
+  >;
   refuse: string[];
 }
 
@@ -1238,9 +1241,21 @@ export interface AutomationsGroupUnit {
   against_allocation: { net: number | null; drawdown: number | null; since?: string | null; changes?: string[] } | null;
   /** The most risk held at once (session grain, an upper bound) and its share of the cap. */
   risk: { peak: number; session: string; cap: number | null; of_cap: number | null } | null;
-  member_risk: Array<{ name: string; share: number | null; peak: number | null; session: string | null; limit: number | null; of_limit: number | null }>;
+  member_risk: Array<{
+    name: string;
+    share: number | null;
+    peak: number | null;
+    session: string | null;
+    limit: number | null;
+    of_limit: number | null;
+  }>;
   /** Sessions missed with the group's cap or a member's share as the last reason. */
-  refused: { cap: number; share: number; unknown: number; latest: Array<{ session: string; automation: string; by: "cap" | "share" | "unknown" }> };
+  refused: {
+    cap: number;
+    share: number;
+    unknown: number;
+    latest: Array<{ session: string; automation: string; by: "cap" | "share" | "unknown" }>;
+  };
   together: {
     pairs: GroupPair[];
     effective_members: number | null;
@@ -1310,4 +1325,3 @@ export interface AutomationConditions {
   cuts: RegimeCuts | null;
   labels: Record<string, ConditionsLabel>;
 }
-

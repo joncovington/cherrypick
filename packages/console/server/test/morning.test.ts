@@ -35,9 +35,29 @@ function minimalPack(session: string): Record<string, unknown> {
         prior_close: 7744.62,
         prior_change_pct: 0.7,
       },
-      vix: { value: null, basis: null, session: null, as_of: null, source: "stream_cache:VIX", label: "VIX", prior_close: null, prior_change_pct: null },
+      vix: {
+        value: null,
+        basis: null,
+        session: null,
+        as_of: null,
+        source: "stream_cache:VIX",
+        label: "VIX",
+        prior_close: null,
+        prior_change_pct: null,
+      },
     },
-    levels: { symbol: "SPX", reference_price: 7798.99, reference_basis: "live", zero_gamma: 7750, call_wall: 7850, put_wall: 7700, net_gex: null, session, as_of: null, source: "gex.gex_regime_history" },
+    levels: {
+      symbol: "SPX",
+      reference_price: 7798.99,
+      reference_basis: "live",
+      zero_gamma: 7750,
+      call_wall: 7850,
+      put_wall: 7700,
+      net_gex: null,
+      session,
+      as_of: null,
+      source: "gex.gex_regime_history",
+    },
     sectors: {
       board: [
         { symbol: "XLK", sector: "Technology", change_pct: 1.2, close: 240.1, session },
@@ -52,7 +72,14 @@ function minimalPack(session: string): Record<string, unknown> {
       { id: "calm_tape", label: "Calm tape", status: "unknown", value: null, threshold: null, detail: "VVIX unmeasured" },
     ],
     phase: { phase: "yellow", reason: "one gate unmeasured", gates_total: 5, gates_measured: 4, gates_met: 3 },
-    calendar: { is_fomc_day: false, next_fomc: "2026-09-16", fomc_year_known: true, is_triple_witching: false, is_quarterly_expiry: false, next_trading_day: "2026-08-18" },
+    calendar: {
+      is_fomc_day: false,
+      next_fomc: "2026-09-16",
+      fomc_year_known: true,
+      is_triple_witching: false,
+      is_quarterly_expiry: false,
+      next_trading_day: "2026-08-18",
+    },
   };
 }
 
@@ -118,7 +145,14 @@ describe("null is never zero", () => {
 
   it("gate verdicts and the phase come from the pack, unfamiliar statuses read as unknown", () => {
     const pack = minimalPack("2026-08-17");
-    (pack["gates"] as Record<string, unknown>[]).push({ id: "spot_vs_flip", label: "Spot vs flip", status: "surprise", value: 1, threshold: 0, detail: "" });
+    (pack["gates"] as Record<string, unknown>[]).push({
+      id: "spot_vs_flip",
+      label: "Spot vs flip",
+      status: "surprise",
+      value: 1,
+      threshold: 0,
+      detail: "",
+    });
     writePack("2026-08-17", pack);
     const current = readMorning(config).current;
     expect(current?.phase).toMatchObject({ phase: "yellow", gatesMet: 3, gatesMeasured: 4 });
@@ -133,7 +167,15 @@ describe("the deployment block", () => {
 
   const fullBlock = {
     signals: [
-      { id: "vix_level", label: "VIX percentile", status: "measured", score: 82.4, value: 14.2, weight: 0.25, detail: "14.2 at the 18th percentile" },
+      {
+        id: "vix_level",
+        label: "VIX percentile",
+        status: "measured",
+        score: 82.4,
+        value: 14.2,
+        weight: 0.25,
+        detail: "14.2 at the 18th percentile",
+      },
       { id: "credit", label: "Credit proxy", status: "unknown", score: null, value: null, weight: 0.15, detail: "too little history" },
     ],
     signals_measured: 4,
@@ -162,7 +204,10 @@ describe("the deployment block", () => {
   });
 
   it("an unfamiliar signal status reads as unknown, never as measured", () => {
-    const block = { ...fullBlock, signals: [{ id: "vix_level", label: "VIX", status: "probably", score: 90, value: 1, weight: 0.25, detail: "" }] };
+    const block = {
+      ...fullBlock,
+      signals: [{ id: "vix_level", label: "VIX", status: "probably", score: 90, value: 1, weight: 0.25, detail: "" }],
+    };
     writePack("2026-08-17", withDeployment("2026-08-17", block));
     expect(readMorning(config).current?.deployment?.signals[0].status).toBe("unknown");
   });
@@ -233,9 +278,19 @@ describe("fact version 4 blocks", () => {
     pack["premarket"] = {
       futures: {
         es: {
-          value: 7774.25, basis: "prior", session: "2026-09-27", as_of: null, source: "stream_cache:/ESZ26:XCME",
-          label: "S&P 500 e-mini (/ES)", prior_close: 7774.25, prior_change_pct: -0.4, product: "ES",
-          prior_settle: 7805.75, prior_settle_session: "2026-09-25", change_vs_prior_close_pct: null, change_reason: "no_live_print",
+          value: 7774.25,
+          basis: "prior",
+          session: "2026-09-27",
+          as_of: null,
+          source: "stream_cache:/ESZ26:XCME",
+          label: "S&P 500 e-mini (/ES)",
+          prior_close: 7774.25,
+          prior_change_pct: -0.4,
+          product: "ES",
+          prior_settle: 7805.75,
+          prior_settle_session: "2026-09-25",
+          change_vs_prior_close_pct: null,
+          change_reason: "no_live_print",
         },
       },
       indexes: { ndx: { value: 30608.13, basis: "prior", session: "2026-09-25", label: "Nasdaq-100 (NDX)" } },
@@ -248,12 +303,27 @@ describe("fact version 4 blocks", () => {
       vix_minus_realized: 2.76,
     };
     pack["yields"] = {
-      session: "2026-09-25", source: "treasury_par_curve", yields: { "2y": 4.81, "10y": 5.17 },
-      change_bp: { "2y": -6, "10y": null }, spread_2s10s_bp: 36, spread_3m10y_bp: 93, reason: null,
+      session: "2026-09-25",
+      source: "treasury_par_curve",
+      yields: { "2y": 4.81, "10y": 5.17 },
+      change_bp: { "2y": -6, "10y": null },
+      spread_2s10s_bp: 36,
+      spread_3m10y_bp: 93,
+      reason: null,
     };
     pack["vol_regime"] = {
-      curve: [], slope: {}, percentiles: { vxn: { value: 20.87, samples: 252, percentile: 23, reason: null, source: "cboe_file_prior_close" } },
-      risk_reversal_25d_30d: { session: "2026-09-25", target_dte: 30, call_25d_iv_pct: 11.18, put_25d_iv_pct: 14.67, rr_vol_pts: -3.49, expirations: [{ expiration: "2026-10-23", dte: 28 }], source: "cboe_delayed_spx_chain" },
+      curve: [],
+      slope: {},
+      percentiles: { vxn: { value: 20.87, samples: 252, percentile: 23, reason: null, source: "cboe_file_prior_close" } },
+      risk_reversal_25d_30d: {
+        session: "2026-09-25",
+        target_dte: 30,
+        call_25d_iv_pct: 11.18,
+        put_25d_iv_pct: 14.67,
+        rr_vol_pts: -3.49,
+        expirations: [{ expiration: "2026-10-23", dte: 28 }],
+        source: "cboe_delayed_spx_chain",
+      },
     };
     (pack["calendar"] as Record<string, unknown>)["releases"] = [
       { name: "Gross Domestic Product", date: "2026-09-30", time_et: "08:30", source: "BEA", today: false },
@@ -261,8 +331,29 @@ describe("fact version 4 blocks", () => {
     ];
     (pack["calendar"] as Record<string, unknown>)["earnings"] = {
       rows: [
-        { symbol: "MU", date: "2026-09-30", when: "After market close", expiration: "2026-10-02", spot: 1082.28, strike: 1082.5, straddle: 93.38, expected_move: 79.37, expected_move_pct: 7.33, reason: null },
-        { symbol: "X", date: "2026-10-01", when: null, expiration: "2026-10-02", spot: 10, strike: null, expected_move: null, expected_move_pct: null, reason: "straddle not two-sided" },
+        {
+          symbol: "MU",
+          date: "2026-09-30",
+          when: "After market close",
+          expiration: "2026-10-02",
+          spot: 1082.28,
+          strike: 1082.5,
+          straddle: 93.38,
+          expected_move: 79.37,
+          expected_move_pct: 7.33,
+          reason: null,
+        },
+        {
+          symbol: "X",
+          date: "2026-10-01",
+          when: null,
+          expiration: "2026-10-02",
+          spot: 10,
+          strike: null,
+          expected_move: null,
+          expected_move_pct: null,
+          reason: "straddle not two-sided",
+        },
       ],
       as_of: "2026-09-27T22:40:00+00:00",
       reason: null,
@@ -305,19 +396,38 @@ describe("fact version 4 blocks", () => {
 
 describe("the hot-options block", () => {
   const row = {
-    symbol: "NVDA", rank: 4, contracts: 3048386, calls: 1988159, puts: 1060227, put_call: 0.53,
-    customer_side_pct: 46.9, avg_contracts: null, relative_volume: null,
+    symbol: "NVDA",
+    rank: 4,
+    contracts: 3048386,
+    calls: 1988159,
+    puts: 1060227,
+    put_call: 0.53,
+    customer_side_pct: 46.9,
+    avg_contracts: null,
+    relative_volume: null,
   };
 
   it("passes the ranking through in the pack's order, and an unmeasured ratio stays null", () => {
     const pack = minimalPack("2026-10-02");
     pack["fact_version"] = 5;
     pack["hot_options"] = {
-      session: "2026-09-30", lag_sessions: 1, listings_as_of: "2026-10-01", total_contracts: 66773828,
-      total_put_call: 0.77, underlyings: 4354, baseline_sessions: 3,
-      indexes: [{ symbol: "VIX", rank: null, contracts: 0 }, { ...row, symbol: "SPY", rank: 1 }],
-      equities: [row], funds: [], unclassified: ["XSP"], classification: "nasdaq_trader_directory",
-      record_only: true, reason: null,
+      session: "2026-09-30",
+      lag_sessions: 1,
+      listings_as_of: "2026-10-01",
+      total_contracts: 66773828,
+      total_put_call: 0.77,
+      underlyings: 4354,
+      baseline_sessions: 3,
+      indexes: [
+        { symbol: "VIX", rank: null, contracts: 0 },
+        { ...row, symbol: "SPY", rank: 1 },
+      ],
+      equities: [row],
+      funds: [],
+      unclassified: ["XSP"],
+      classification: "nasdaq_trader_directory",
+      record_only: true,
+      reason: null,
     };
     writePack("2026-10-02", pack);
     const h = readMorning(config).current?.hotOptions;
@@ -329,7 +439,14 @@ describe("the hot-options block", () => {
 
   it("no directory keeps equities null, distinct from an empty list", () => {
     const pack = minimalPack("2026-10-02");
-    pack["hot_options"] = { session: "2026-09-30", indexes: [], equities: null, funds: null, classification: "no_listings_file", reason: null };
+    pack["hot_options"] = {
+      session: "2026-09-30",
+      indexes: [],
+      equities: null,
+      funds: null,
+      classification: "no_listings_file",
+      reason: null,
+    };
     writePack("2026-10-02", pack);
     expect(readMorning(config).current?.hotOptions).toMatchObject({ equities: null, funds: null, classification: "no_listings_file" });
   });
@@ -353,11 +470,27 @@ describe("the market profile block", () => {
       reason: null,
       symbols: {
         SPX: {
-          session: "2026-11-13", basis: "prior", row_size: 2.5, periods: "ABCDEFGHIJKLM", poc: 7557.5, val: 7512.5,
-          vah: 7560.0, ib_low: 7499.4, ib_high: 7621.78, high: 7621.78, low: 7499.4, close: 7560.87, poor_high: false,
-          poor_low: false, tail_high: 21, tail_low: 2, single_prints: 0, volume_poc: null,
+          session: "2026-11-13",
+          basis: "prior",
+          row_size: 2.5,
+          periods: "ABCDEFGHIJKLM",
+          poc: 7557.5,
+          val: 7512.5,
+          vah: 7560.0,
+          ib_low: 7499.4,
+          ib_high: 7621.78,
+          high: 7621.78,
+          low: 7499.4,
+          close: 7560.87,
+          poor_high: false,
+          poor_low: false,
+          tail_high: 21,
+          tail_low: 2,
+          single_prints: 0,
+          volume_poc: null,
           untested_pocs: [{ session: "2026-10-28", poc: 7735.0 }, { session: "bad" }],
-          untested_through: "2026-11-13", reason: null,
+          untested_through: "2026-11-13",
+          reason: null,
         },
         NDX: { session: null, reason: "no_session_recorded" },
       },
@@ -365,8 +498,15 @@ describe("the market profile block", () => {
     writePack("2026-11-16", pack);
     const p = readMorning(config).current?.profile;
     expect(p?.symbols["SPX"]).toMatchObject({
-      session: "2026-11-13", poc: 7557.5, val: 7512.5, vah: 7560, ibLow: 7499.4, tailHigh: 21, poorHigh: false,
-      volumePoc: null, untestedThrough: "2026-11-13",
+      session: "2026-11-13",
+      poc: 7557.5,
+      val: 7512.5,
+      vah: 7560,
+      ibLow: 7499.4,
+      tailHigh: 21,
+      poorHigh: false,
+      volumePoc: null,
+      untestedThrough: "2026-11-13",
     });
     // a malformed entry is dropped, never shown as a level
     expect(p?.symbols["SPX"]?.untestedPocs).toEqual([{ session: "2026-10-28", poc: 7735 }]);
@@ -385,7 +525,11 @@ describe("the technicals report", () => {
     fs.writeFileSync(
       path.join(tmp, "technicals", `report-${session}.json`),
       JSON.stringify({
-        ok: true, report_version: 1, session, universe: 445, rules: { stage: "fit" },
+        ok: true,
+        report_version: 1,
+        session,
+        universe: 445,
+        rules: { stage: "fit" },
         breadth: [{ session, leaders: 37, laggards: 203, net: -166, bullish_share: 0.154 }],
         stages: [
           { sector: "Technology", net: 3, leaders: [{ symbol: "MSFT", stage: "confirmed" }], laggards: [] },
@@ -393,8 +537,21 @@ describe("the technicals report", () => {
         ],
         rotation: { leading: ["IGV"], none: ["XLK"] },
         signals: { CciDipInBullishTrend: ["DELL"] },
-        leaders: [{ symbol: "MRNA", sector: "Healthcare", rank: 10, return_6m_pct: 301.3, trend_short: "Bullish", trend_long: "Bullish", stage: "leader/confirmed" }],
-        movers: { gainers: [{ symbol: "TSEM", change_pct: 6.07, close: 150.1, volume_ratio: 1.08 }], losers: [{ symbol: "ZS", change_pct: -10.06, volume_ratio: null }] },
+        leaders: [
+          {
+            symbol: "MRNA",
+            sector: "Healthcare",
+            rank: 10,
+            return_6m_pct: 301.3,
+            trend_short: "Bullish",
+            trend_long: "Bullish",
+            stage: "leader/confirmed",
+          },
+        ],
+        movers: {
+          gainers: [{ symbol: "TSEM", change_pct: 6.07, close: 150.1, volume_ratio: 1.08 }],
+          losers: [{ symbol: "ZS", change_pct: -10.06, volume_ratio: null }],
+        },
         ...extra,
       }),
     );

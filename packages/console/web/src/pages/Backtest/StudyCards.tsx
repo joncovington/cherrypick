@@ -175,7 +175,9 @@ export function VersionNote({ v }: { v: StudyVersion }) {
           </li>
         ))}
       </ul>
-      {n === 0 ? null : <span className="muted"> {n === 1 ? "one correction" : `${n} corrections`} since: rerun for the current replay</span>}
+      {n === 0 ? null : (
+        <span className="muted"> {n === 1 ? "one correction" : `${n} corrections`} since: rerun for the current replay</span>
+      )}
     </>
   );
 }
@@ -242,7 +244,13 @@ export function tileModel(row: StudyRow): TileModel {
   const running = row.tasks.find((t) => t.status === "running");
   const queued = row.tasks.find((t) => t.status === "queued");
   const kind: TileKind =
-    row.group === "in_progress" ? "running" : row.group === "declared" ? "declared" : row.group === "observation" ? "observation" : "verdict";
+    row.group === "in_progress"
+      ? "running"
+      : row.group === "declared"
+        ? "declared"
+        : row.group === "observation"
+          ? "observation"
+          : "verdict";
   const provisional = row.provisional;
   const meta = [
     newest?.window && /^(design|holdout)$/.test(newest.window) ? newest.window : null,
@@ -654,7 +662,13 @@ function RunFigures({ row }: { row: StudyRow }) {
   const open = useBacktestResultsOn();
   const { data, isLoading, isError, error } = useRun(result?.runId ?? null, { capital: null });
   if (result === null) {
-    return <p className="muted">{row.group === "declared" ? "Declared, not run yet." : "No result file here names a run the backtest runner wrote, so there are no figures to show."}</p>;
+    return (
+      <p className="muted">
+        {row.group === "declared"
+          ? "Declared, not run yet."
+          : "No result file here names a run the backtest runner wrote, so there are no figures to show."}
+      </p>
+    );
   }
   let body: ReactNode;
   if (!open) body = <Withheld />;
@@ -672,8 +686,8 @@ function RunFigures({ row }: { row: StudyRow }) {
   return (
     <>
       <p className="muted study-section-note">
-        From the {resultLabel(result)} run <Link to={`/backtest/runs?run=${result.runId ?? ""}`}>{result.runId}</Link>
-        . Net of fees, whole-position dollars.
+        From the {resultLabel(result)} run <Link to={`/backtest/runs?run=${result.runId ?? ""}`}>{result.runId}</Link>. Net of fees,
+        whole-position dollars.
       </p>
       {body}
     </>
@@ -773,7 +787,11 @@ export function studyChain(row: StudyRow): ChainStep[] {
     {
       key: "code",
       label: "Script and tests",
-      detail: files.length ? files.map(fileName).join(" · ") : row.legacy ? "before the register: not recorded" : "not named in the register",
+      detail: files.length
+        ? files.map(fileName).join(" · ")
+        : row.legacy
+          ? "before the register: not recorded"
+          : "not named in the register",
       state: row.scripts.length ? "done" : row.legacy ? "none" : "missing",
       links: files.map((p) => ({ text: fileName(p), href: `${REPO_BLOB}${p}` })),
     },
@@ -787,7 +805,9 @@ export function studyChain(row: StudyRow): ChainStep[] {
     {
       key: "results",
       label: "Results",
-      detail: present.length ? present.map((r) => `${resultLabel(r)}${r.verdicts?.length ? ` ${r.verdicts.map((v) => v.verdict).join("/")}` : ""}`).join(" · ") : "none yet",
+      detail: present.length
+        ? present.map((r) => `${resultLabel(r)}${r.verdicts?.length ? ` ${r.verdicts.map((v) => v.verdict).join("/")}` : ""}`).join(" · ")
+        : "none yet",
       state: present.length ? "done" : "pending",
       links: [],
     },
@@ -1007,7 +1027,9 @@ export function StudyDialogBody({
       title={row.title}
       chips={
         <>
-          <span className={verdictChip(VERDICT_STATUSES.includes(row.status) ? statusWord(row.status) : null)}>{statusWord(row.status)}</span>
+          <span className={verdictChip(VERDICT_STATUSES.includes(row.status) ? statusWord(row.status) : null)}>
+            {statusWord(row.status)}
+          </span>
           <Verdicts row={row} />
           <Link to={studyHref(row.study)} className="study-dialog-link" title="This study's link">
             ?study={row.study}
@@ -1031,14 +1053,33 @@ export function StudyDialogBody({
   );
 }
 
-function StudyDialog({ rows, index, onStep, onClose }: { rows: StudyRow[]; index: number; onStep: (to: number) => void; onClose: () => void }) {
+function StudyDialog({
+  rows,
+  index,
+  onStep,
+  onClose,
+}: {
+  rows: StudyRow[];
+  index: number;
+  onStep: (to: number) => void;
+  onClose: () => void;
+}) {
   const [tab, setTab] = useState<DialogTab>("overview");
   const row = rows[index];
   if (row === undefined) return null;
   return (
     <CardLightbox count={rows.length} index={index} onStep={onStep} onClose={onClose}>
       {(nav) => (
-        <StudyDialogBody row={row} tab={tab} onTab={setTab} position={nav.position} nowMs={etNowMs()} onPrev={nav.prev} onNext={nav.next} onClose={onClose} />
+        <StudyDialogBody
+          row={row}
+          tab={tab}
+          onTab={setTab}
+          position={nav.position}
+          nowMs={etNowMs()}
+          onPrev={nav.prev}
+          onNext={nav.next}
+          onClose={onClose}
+        />
       )}
     </CardLightbox>
   );
@@ -1068,14 +1109,25 @@ export function GroupChips({
   const count = (g: StudyGroup) => board.rows.filter((r) => r.group === g).length;
   return (
     <div className="history-controls study-chips" role="group" aria-label="Show studies">
-      <button type="button" className={group === null && !week ? "chip chip-ok" : "chip"} aria-pressed={group === null && !week} onClick={() => onPick(null)}>
+      <button
+        type="button"
+        className={group === null && !week ? "chip chip-ok" : "chip"}
+        aria-pressed={group === null && !week}
+        onClick={() => onPick(null)}
+      >
         All {board.rows.length}
       </button>
       <button type="button" className={week ? "chip chip-ok" : "chip"} aria-pressed={week} onClick={() => onPick(WEEK)}>
         This week
       </button>
       {GROUP_ORDER.filter((g) => count(g) > 0).map((g) => (
-        <button key={g} type="button" className={group === g ? "chip chip-ok" : "chip"} aria-pressed={group === g} onClick={() => onPick(g)}>
+        <button
+          key={g}
+          type="button"
+          className={group === g ? "chip chip-ok" : "chip"}
+          aria-pressed={group === g}
+          onClick={() => onPick(g)}
+        >
           {GROUP_WORD[g]} {count(g)}
         </button>
       ))}
@@ -1129,7 +1181,9 @@ export function StudyTiles({
   };
   return (
     <div className="study-tiles">
-      {hero ? <StudyTile key={hero.study} row={hero} nowMs={nowMs} hero figures={figuresOf(hero)} onOpen={() => onOpen(hero.study)} /> : null}
+      {hero ? (
+        <StudyTile key={hero.study} row={hero} nowMs={nowMs} hero figures={figuresOf(hero)} onOpen={() => onOpen(hero.study)} />
+      ) : null}
       {rows
         .filter((r) => r !== hero)
         .map((r) => (

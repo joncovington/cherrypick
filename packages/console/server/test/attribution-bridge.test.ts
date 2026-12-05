@@ -34,15 +34,36 @@ const SRC = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(
 const read = (rel: string) => fs.readFileSync(path.join(SRC, rel), "utf-8");
 
 const money = {
-  theta: 96.94, vega: -12.62, delta: -170.49, gamma: -98.94, vanna_charm: 2.73, residual: -0.12,
-  marked: -182.5, unmarked: -15.0, gross: -197.5, fees: 8.33, settlement: 0.0, net: -205.83,
-  theta_vega: 84.32, crossing_theta_vega: 0.0, slippage_in_gross: 5.0,
+  theta: 96.94,
+  vega: -12.62,
+  delta: -170.49,
+  gamma: -98.94,
+  vanna_charm: 2.73,
+  residual: -0.12,
+  marked: -182.5,
+  unmarked: -15.0,
+  gross: -197.5,
+  fees: 8.33,
+  settlement: 0.0,
+  net: -205.83,
+  theta_vega: 84.32,
+  crossing_theta_vega: 0.0,
+  slippage_in_gross: 5.0,
 }; // fmt: skip
 
 const totals = (extra: Record<string, unknown> = {}) => ({
-  ...money, trades: 2, not_priced_yet: 41, over_bound: 1, settlement_not_recorded: 0, low_coverage: 1,
-  unpriced_leg_steps: 3, sessions: 2, first_session: "2026-11-24", last_session: "2026-12-03",
-  not_read: { "no quote history": 1 }, ...extra,
+  ...money,
+  trades: 2,
+  not_priced_yet: 41,
+  over_bound: 1,
+  settlement_not_recorded: 0,
+  low_coverage: 1,
+  unpriced_leg_steps: 3,
+  sessions: 2,
+  first_session: "2026-11-24",
+  last_session: "2026-12-03",
+  not_read: { "no quote history": 1 },
+  ...extra,
 }); // fmt: skip
 
 const LIST = {
@@ -57,7 +78,15 @@ const LIST = {
   stored: { store: "x", priced_at: "2026-12-03T18:30:00" },
   arms: { control: totals(), wide: totals({ trades: 0, not_priced_yet: 5 }) },
   over_bound: [
-    { position_id: "P1", arm: "control", session: "2026-12-03", entry_time: "2026-12-03T14:47:00-05:00", residual: 87.39, marked: -80, cause: { t0: "a", t1: "b", residual: 87.39, reason: "at_intrinsic" } },
+    {
+      position_id: "P1",
+      arm: "control",
+      session: "2026-12-03",
+      entry_time: "2026-12-03T14:47:00-05:00",
+      residual: 87.39,
+      marked: -80,
+      cause: { t0: "a", t1: "b", residual: 87.39, reason: "at_intrinsic" },
+    },
     { position_id: "P2", arm: "wide", session: "2026-12-02", entry_time: null, residual: 30, marked: 1, cause: null },
   ],
   rows: [],
@@ -65,14 +94,30 @@ const LIST = {
 
 describe("the attribution bridge asks, and reads, only", () => {
   it("builds `list` and `read` arguments and no others, with no store and no write verb", () => {
-    const argvs = [argvList("/db/p.db", "meic_ic", "2026-08-21", null), argvRead("/db/p.db", "meic_ic", "P1", true), argvRead("/db/p.db", "meic_ic", "P1", false)];
+    const argvs = [
+      argvList("/db/p.db", "meic_ic", "2026-08-21", null),
+      argvRead("/db/p.db", "meic_ic", "P1", true),
+      argvRead("/db/p.db", "meic_ic", "P1", false),
+    ];
     for (const argv of argvs) {
       expect(argv.slice(0, 3)).toEqual(["-m", "cherrypick.core.attribution", argv[2]]);
       expect(["list", "read"]).toContain(argv[2]);
       expect(argv).not.toContain("price");
       expect(argv).not.toContain("--store");
     }
-    expect(argvs[0]).toEqual(["-m", "cherrypick.core.attribution", "list", "--db", "/db/p.db", "--schema", "meic_ic", "--limit", "0", "--start", "2026-08-21"]);
+    expect(argvs[0]).toEqual([
+      "-m",
+      "cherrypick.core.attribution",
+      "list",
+      "--db",
+      "/db/p.db",
+      "--schema",
+      "meic_ic",
+      "--limit",
+      "0",
+      "--start",
+      "2026-08-21",
+    ]);
     expect(argvs[1]!.slice(-3)).toEqual(["--position-id", "P1", "--steps"]);
     expect(argvs[2]).not.toContain("--steps");
   });
@@ -80,7 +125,18 @@ describe("the attribution bridge asks, and reads, only", () => {
   it("holds no path to an order, and no way to ask core to write its store", () => {
     for (const file of ["services/attributionBridge.ts", "readers/attribution.ts"]) {
       const text = read(file);
-      for (const word of ["createOrder", "createComplexOrder", "replaceOrder", "cancelOrder", "postOrderDryRun", "--store", "--arm", "--confirm", "livearm", "orchestrator"]) {
+      for (const word of [
+        "createOrder",
+        "createComplexOrder",
+        "replaceOrder",
+        "cancelOrder",
+        "postOrderDryRun",
+        "--store",
+        "--arm",
+        "--confirm",
+        "livearm",
+        "orchestrator",
+      ]) {
         expect(text.includes(word), `${file} names ${word}`).toBe(false);
       }
       // `price` is core's writing verb; the only place it may appear is a sentence saying it is not asked
@@ -106,7 +162,15 @@ describe("normalising core's answer", () => {
   it("lists only the arm's own over-bound trades, each with its cause and its entry", () => {
     const arm = normalizeArm(LIST, "control", { from: null, to: null });
     expect(arm.overBound).toEqual([
-      { positionId: "P1", arm: "control", session: "2026-12-03", entryTime: "2026-12-03T14:47:00-05:00", residual: 87.39, marked: -80, cause: { t0: "a", t1: "b", residual: 87.39, reason: "at_intrinsic" } },
+      {
+        positionId: "P1",
+        arm: "control",
+        session: "2026-12-03",
+        entryTime: "2026-12-03T14:47:00-05:00",
+        residual: 87.39,
+        marked: -80,
+        cause: { t0: "a", t1: "b", residual: 87.39, reason: "at_intrinsic" },
+      },
     ]);
     expect(normalizeArm(LIST, "wide", { from: null, to: null }).overBound[0]!.cause).toBeNull();
   });
@@ -135,7 +199,23 @@ describe("normalising core's answer", () => {
       over_bound: true,
       over_bound_cause: { t0: "a", t1: "b", residual: 5, reason: "quote_gap" },
       exits: [{ side: "put", time: "2026-11-24T14:56:28-05:00", reason: "per_side_stop" }],
-      steps: [{ t0: "a", t1: "b", theta: 1, vega: 2, delta: 3, gamma: 4, vanna_charm: 5, residual: 6, net: 21, theta_vega: 3, crosses_close: false, unpriced_legs: 1, at_intrinsic_legs: 0 }],
+      steps: [
+        {
+          t0: "a",
+          t1: "b",
+          theta: 1,
+          vega: 2,
+          delta: 3,
+          gamma: 4,
+          vanna_charm: 5,
+          residual: 6,
+          net: 21,
+          theta_vega: 3,
+          crosses_close: false,
+          unpriced_legs: 1,
+          at_intrinsic_legs: 0,
+        },
+      ],
     });
     expect(t.coverage).toBe(0.9835);
     expect(t.overBoundCause?.reason).toBe("quote_gap");
@@ -189,7 +269,13 @@ describe("reading through the callers", () => {
 
   it("answers a trade core cannot read with core's reason, and keeps a failure out of the cache", async () => {
     setAttributionCallers(undefined, () => Promise.resolve({ ok: true, attributed: false, reason: "no quote history" }));
-    expect(await readAttributionTrade("/db/p.db", "meic_ic", "X")).toMatchObject({ ok: true, read: true, attributed: false, reason: "no quote history", trade: null });
+    expect(await readAttributionTrade("/db/p.db", "meic_ic", "X")).toMatchObject({
+      ok: true,
+      read: true,
+      attributed: false,
+      reason: "no quote history",
+      trade: null,
+    });
     let asked = 0;
     setAttributionCallers(undefined, () => {
       asked += 1;
@@ -217,13 +303,31 @@ describe("GET /api/attribution", () => {
     const config = {
       port: 0,
       paths: {
-        cherrypick: tmp, streamCacheDb: "", watchdogLast: "", orchestratorConfig: path.join(tmp, "config.json"), consoleData: "",
-        meicDir: path.join(tmp, "meic"), fliesDir: path.join(tmp, "flies"), earningsDir: path.join(tmp, "earnings"),
-        calendarsDir: path.join(tmp, "calendars"), pmccDir: path.join(tmp, "pmcc"), curveDir: path.join(tmp, "curve"),
-        bwbDir: path.join(tmp, "bwb"), contangoDir: path.join(tmp, "contango"), automationsDir: path.join(tmp, "automations"),
-        weeklyputDir: path.join(tmp, "weeklyput"), ladderDir: path.join(tmp, "ladder"),
-        gexDir: "", reviewDir: "", manageDir: "", overviewDir: "", meicRiskConfig: "", fliesConfig: "",
-        pmccConfigCandidates: [], calendarsConfigCandidates: [], curveConfigCandidates: [],
+        cherrypick: tmp,
+        streamCacheDb: "",
+        watchdogLast: "",
+        orchestratorConfig: path.join(tmp, "config.json"),
+        consoleData: "",
+        meicDir: path.join(tmp, "meic"),
+        fliesDir: path.join(tmp, "flies"),
+        earningsDir: path.join(tmp, "earnings"),
+        calendarsDir: path.join(tmp, "calendars"),
+        pmccDir: path.join(tmp, "pmcc"),
+        curveDir: path.join(tmp, "curve"),
+        bwbDir: path.join(tmp, "bwb"),
+        contangoDir: path.join(tmp, "contango"),
+        automationsDir: path.join(tmp, "automations"),
+        weeklyputDir: path.join(tmp, "weeklyput"),
+        ladderDir: path.join(tmp, "ladder"),
+        gexDir: "",
+        reviewDir: "",
+        manageDir: "",
+        overviewDir: "",
+        meicRiskConfig: "",
+        fliesConfig: "",
+        pmccConfigCandidates: [],
+        calendarsConfigCandidates: [],
+        curveConfigCandidates: [],
       },
     } as unknown as ConsoleConfig; // fmt: skip
     app = Fastify();

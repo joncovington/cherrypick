@@ -38,5 +38,7 @@ export function grouped(table: Record<string, BuilderEntryPreset>): Array<[strin
  *  strategy: Custom legs suit nothing in particular. */
 export function presetSuits(p: BuilderEntryPreset, strategy: { name: string; settings: Record<string, string | number> } | null): boolean {
   if (!strategy) return false;
-  return (p.fits ?? []).some((f) => f.strategy === strategy.name && Object.entries(f).every(([k, v]) => k === "strategy" || strategy.settings[k] === v));
+  return (p.fits ?? []).some(
+    (f) => f.strategy === strategy.name && Object.entries(f).every(([k, v]) => k === "strategy" || strategy.settings[k] === v),
+  );
 }

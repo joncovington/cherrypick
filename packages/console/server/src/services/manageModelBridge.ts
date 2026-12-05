@@ -54,11 +54,7 @@ function refused(error: string): ManageModelResult {
 /** An account key as manage writes it, `<login>-<last4>`: a login slug and four digits. */
 const ACCOUNT_KEY = /^[a-z0-9][a-z0-9-]{0,31}-\d{4}$/;
 
-export async function readManageModel(
-  underlying: string,
-  legs: string[],
-  accountKey: string | null = null,
-): Promise<ManageModelResult> {
+export async function readManageModel(underlying: string, legs: string[], accountKey: string | null = null): Promise<ManageModelResult> {
   const name = underlying.toUpperCase();
   if (!UNDERLYING.test(name)) return refused("the underlying must be a ticker");
   if (legs.length === 0) return refused("no leg to model");
@@ -67,15 +63,7 @@ export async function readManageModel(
   if (bad !== undefined) return refused(`cannot read leg "${bad}"; expected like "-1 2026-12-18 46P @ 1.05"`);
   if (accountKey !== null && !ACCOUNT_KEY.test(accountKey)) return refused("the account must be like margin-1234");
   const account = accountKey !== null ? ["--account", accountKey] : [];
-  const res = await caller([
-    "-m",
-    "cherrypick.manage",
-    "model",
-    "--underlying",
-    name,
-    ...legs.flatMap((l) => ["--leg", l]),
-    ...account,
-  ]);
+  const res = await caller(["-m", "cherrypick.manage", "model", "--underlying", name, ...legs.flatMap((l) => ["--leg", l]), ...account]);
   if (!res.ok || res.json === null) return refused(res.error ?? UNAVAILABLE);
   const out = camelise(res.json) as Partial<ManageModelResult>;
   if (out.ok !== true) return refused(typeof out.error === "string" ? out.error : UNAVAILABLE);

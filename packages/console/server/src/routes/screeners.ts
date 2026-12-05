@@ -24,14 +24,12 @@ import { readValuation } from "../readers/valuation.js";
 export function registerScreenerRoutes(app: FastifyInstance, config: ConsoleConfig): void {
   // The time-spread scanner's file (scripts/fetch_time_spreads.py): no tested edge, ordered by the
   // untested front/back IV ratio.
-  app.get<{ Querystring: { day?: string } }>(
-    "/api/screeners/time-spreads",
-    async (req): Promise<TimeSpreadsPayload> => readTimeSpreads(config, req.query.day ?? null),
+  app.get<{ Querystring: { day?: string } }>("/api/screeners/time-spreads", async (req): Promise<TimeSpreadsPayload> =>
+    readTimeSpreads(config, req.query.day ?? null),
   );
   // The fair-value file (technicals valuation): one DCF estimate a name a session; tested 2018-26, no edge.
-  app.get<{ Querystring: { day?: string } }>(
-    "/api/screeners/valuation",
-    async (req): Promise<ValuationPayload> => readValuation(config, req.query.day ?? null),
+  app.get<{ Querystring: { day?: string } }>("/api/screeners/valuation", async (req): Promise<ValuationPayload> =>
+    readValuation(config, req.query.day ?? null),
   );
   // Our own lists (technicals income-lists). The vendor's saved lists are no longer served: its
   // subscription ended 2026-10-24.
@@ -47,19 +45,16 @@ export function registerScreenerRoutes(app: FastifyInstance, config: ConsoleConf
       return readIncomeList(config, which, req.query.day ?? null);
     },
   );
-  app.get<{ Querystring: { day?: string } }>(
-    "/api/screeners/board",
-    async (req): Promise<SignalBoardPayload> => readSignalBoard(config, req.query.day ?? null),
+  app.get<{ Querystring: { day?: string } }>("/api/screeners/board", async (req): Promise<SignalBoardPayload> =>
+    readSignalBoard(config, req.query.day ?? null),
   );
-  app.get<{ Querystring: { day?: string } }>(
-    "/api/screeners/skate",
-    async (req): Promise<SkatePayload> => readSkate(config, req.query.day ?? null),
+  app.get<{ Querystring: { day?: string } }>("/api/screeners/skate", async (req): Promise<SkatePayload> =>
+    readSkate(config, req.query.day ?? null),
   );
   // The forward record: one file for the whole screen, not a session's.
   app.get("/api/screeners/skate/record", async (): Promise<SkateRecordPayload> => readSkateRecord(config));
   app.get("/api/screeners/earnings-record", async (): Promise<EarningsRecordPayload> => readEarningsRecord(config));
-  app.get<{ Querystring: { day?: string } }>(
-    "/api/screeners/earnings",
-    async (req): Promise<EarningsCalendarPayload> => readEarningsCalendar(config, req.query.day ?? null),
+  app.get<{ Querystring: { day?: string } }>("/api/screeners/earnings", async (req): Promise<EarningsCalendarPayload> =>
+    readEarningsCalendar(config, req.query.day ?? null),
   );
 }

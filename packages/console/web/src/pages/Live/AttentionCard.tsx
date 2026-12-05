@@ -111,8 +111,8 @@ export function NearStrikeCard({
           <>
             <HelpSection title="Which shorts">
               <p>
-                A short{of} within {fmtFrac(a.nearPct, 0)} of its strike, breached (in the money), or likely exercised early. Worst first, as
-                manage orders them.
+                A short{of} within {fmtFrac(a.nearPct, 0)} of its strike, breached (in the money), or likely exercised early. Worst first,
+                as manage orders them.
               </p>
             </HelpSection>
             <HelpSection title="The meter">
@@ -162,7 +162,9 @@ export function ExpiringCard({
         title: "Expiring",
         body: (
           <HelpSection title="Which legs">
-            <p>Legs{of} whose expiry falls in the next {a.expiringDays ?? "?"} days, with their distance from the strike.</p>
+            <p>
+              Legs{of} whose expiry falls in the next {a.expiringDays ?? "?"} days, with their distance from the strike.
+            </p>
           </HelpSection>
         ),
       }}
@@ -233,15 +235,7 @@ function callWords(r: ManageCostCallRow): string {
  * of the stock's price (a public webinar's "rest a sell order for about 2%"). Manage decides; this draws
  * it and places nothing. A name with no quote says "no quote" and why, never "doesn't pay".
  */
-export function CostCallCard({
-  a,
-  scope = null,
-  hideEmpty = false,
-}: {
-  a: ManageAttention;
-  scope?: string[] | null;
-  hideEmpty?: boolean;
-}) {
+export function CostCallCard({ a, scope = null, hideEmpty = false }: { a: ManageAttention; scope?: string[] | null; hideEmpty?: boolean }) {
   const rows = costCallRows(a, scope);
   if (rows.length === 0 && hideEmpty) return null;
   const bar = a.costCall?.minBidPct ?? null;
@@ -257,7 +251,8 @@ export function CostCallCard({
               <p>
                 For each cycle holding shares an assignment delivered, with no call written: the lowest listed call at or above what the
                 shares have cost (the wheel basis), on the standard monthly 30 to 45 days out, else the nearest monthly up to 60. It is
-                flagged when that call's bid is at least {fmtFrac(bar, 0)} of the stock's price: what a resting sell order there would collect.
+                flagged when that call's bid is at least {fmtFrac(bar, 0)} of the stock's price: what a resting sell order there would
+                collect.
               </p>
             </HelpSection>
             <HelpSection title="What it does not do">

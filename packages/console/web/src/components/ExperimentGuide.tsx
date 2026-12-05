@@ -82,7 +82,10 @@ function EntryCard({ entry, unit }: { entry: ExperimentGuideEntry; unit: string 
           ) : entry.retired ? (
             // The server's reading: disabled, and either traded or dated retired (`_retired`). An arm
             // retired before it ever traded -- curve's hook -- is retired, not "never run".
-            <span className="chip" title={entry.positions > 0 ? "disabled, but it has sessions in the book" : "disabled and dated retired; it never traded"}>
+            <span
+              className="chip"
+              title={entry.positions > 0 ? "disabled, but it has sessions in the book" : "disabled and dated retired; it never traded"}
+            >
               retired
             </span>
           ) : (
@@ -97,8 +100,7 @@ function EntryCard({ entry, unit }: { entry: ExperimentGuideEntry; unit: string 
       <div className="arm-facts muted">
         {entry.positions > 0 ? (
           <>
-            {entry.positions.toLocaleString()} position{entry.positions === 1 ? "" : "s"} · {entry.firstSession} →{" "}
-            {entry.lastSession}
+            {entry.positions.toLocaleString()} position{entry.positions === 1 ? "" : "s"} · {entry.firstSession} → {entry.lastSession}
           </>
         ) : (
           <>no positions in this arm</>
@@ -109,9 +111,8 @@ function EntryCard({ entry, unit }: { entry: ExperimentGuideEntry; unit: string 
 
       {entry.removed ? (
         <p className="muted arm-diff-none">
-          Still in the ledger but no longer defined in the config, so there is nothing left to describe
-          it. It is listed here because the History tab will still show its rows, and a name you cannot
-          look up anywhere is worse than one marked as gone.
+          Still in the ledger but no longer defined in the config, so there is nothing left to describe it. It is listed here because the
+          History tab will still show its rows, and a name you cannot look up anywhere is worse than one marked as gone.
         </p>
       ) : (
         <div className="arm-diff">
@@ -128,24 +129,21 @@ function EntryCard({ entry, unit }: { entry: ExperimentGuideEntry; unit: string 
 
           {distinguishing.length === 0 ? (
             <p className="muted arm-diff-none">
-              Nothing further — every other setting it states is the shared base value or the value
-              most of its siblings use.
+              Nothing further — every other setting it states is the shared base value or the value most of its siblings use.
             </p>
           ) : (
             <div className="table-scroll">
-            <table className="data-table arm-diff-table">
-              <tbody>
-                {distinguishing.map((o) => (
-                  <tr key={o.key}>
-                    <td className="arm-diff-key">{o.key.replace(/_/g, " ")}</td>
-                    <td className="arm-diff-value">{fmtValue(o.value)}</td>
-                    <td className="arm-diff-was muted">
-                      {o.inDefaults ? `base ${fmtValue(o.fallback)}` : "no shared base value"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+              <table className="data-table arm-diff-table">
+                <tbody>
+                  {distinguishing.map((o) => (
+                    <tr key={o.key}>
+                      <td className="arm-diff-key">{o.key.replace(/_/g, " ")}</td>
+                      <td className="arm-diff-value">{fmtValue(o.value)}</td>
+                      <td className="arm-diff-was muted">{o.inDefaults ? `base ${fmtValue(o.fallback)}` : "no shared base value"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
 
@@ -155,17 +153,17 @@ function EntryCard({ entry, unit }: { entry: ExperimentGuideEntry; unit: string 
                 also states {common.length} setting{common.length === 1 ? "" : "s"} shared with its siblings
               </summary>
               <div className="table-scroll">
-              <table className="data-table arm-diff-table">
-                <tbody>
-                  {common.map((o) => (
-                    <tr key={o.key}>
-                      <td className="arm-diff-key">{o.key.replace(/_/g, " ")}</td>
-                      <td className="arm-diff-value">{fmtValue(o.value)}</td>
-                      <td className="arm-diff-was muted">{o.matchesDefault ? "the base value" : "as most do"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                <table className="data-table arm-diff-table">
+                  <tbody>
+                    {common.map((o) => (
+                      <tr key={o.key}>
+                        <td className="arm-diff-key">{o.key.replace(/_/g, " ")}</td>
+                        <td className="arm-diff-value">{fmtValue(o.value)}</td>
+                        <td className="arm-diff-was muted">{o.matchesDefault ? "the base value" : "as most do"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </details>
           )}
@@ -182,9 +180,9 @@ function EntryCard({ entry, unit }: { entry: ExperimentGuideEntry; unit: string 
 export function BookArmGuide({ module }: { module: "calendars" | "pmcc" | "curve" | "contango" | "bwb" }) {
   return (
     <ExperimentGuideView
-        url={`/api/arms/guide/${module}`}
-        mode="paper"
-        intro="Each arm is its own paper portfolio over the same market. The one line beside each name, its dates and its notes are the module's own config; what makes it different is derived from its settings against the shared defaults and its siblings."
+      url={`/api/arms/guide/${module}`}
+      mode="paper"
+      intro="Each arm is its own paper portfolio over the same market. The one line beside each name, its dates and its notes are the module's own config; what makes it different is derived from its settings against the shared defaults and its siblings."
     />
   );
 }
@@ -195,8 +193,8 @@ const BREAKS_HELP: CardHelpContent = {
     <>
       <HelpSection title="Why they matter">
         <p>
-          Sessions either side of these dates are not comparable. The module records them itself, so a comparison spanning one is a known-bad
-          reading rather than a surprise.
+          Sessions either side of these dates are not comparable. The module records them itself, so a comparison spanning one is a
+          known-bad reading rather than a surprise.
         </p>
       </HelpSection>
       <GuideLink to="/help/reading-results#measurement-boundaries-never-pool-across-one" />
@@ -211,8 +209,8 @@ export function ExperimentGuideView({ url, mode, intro }: { url: string; mode: T
   if (isError || data?.configMissing === true) {
     return (
       <p className="stale-note">
-        Could not read the module's config, so the definitions are unavailable. The numbers on the
-        other tabs come from the ledger and are unaffected.
+        Could not read the module's config, so the definitions are unavailable. The numbers on the other tabs come from the ledger and are
+        unaffected.
       </p>
     );
   }
@@ -267,7 +265,8 @@ export function ExperimentGuideView({ url, mode, intro }: { url: string; mode: T
           <p className="muted past-arms lv-12">
             {finished.length > 0 && (
               <>
-                Stopped: {finished.map((e, i) => (
+                Stopped:{" "}
+                {finished.map((e, i) => (
                   <span key={e.name} title={e.summary ?? undefined}>
                     {i > 0 ? ", " : ""}
                     {e.name}

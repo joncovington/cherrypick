@@ -29,9 +29,7 @@ interface ContractMap {
 
 function readMap(config: ConsoleConfig): ContractMap | null {
   try {
-    return JSON.parse(
-      fs.readFileSync(path.join(config.paths.cherrypick, "state", "futures_contracts.json"), "utf-8"),
-    ) as ContractMap;
+    return JSON.parse(fs.readFileSync(path.join(config.paths.cherrypick, "state", "futures_contracts.json"), "utf-8")) as ContractMap;
   } catch {
     return null;
   }
@@ -44,11 +42,7 @@ export function readFuturesTicker(config: ConsoleConfig, now: Date = new Date())
   const refreshedAt = typeof raw?.refreshed_at === "string" ? raw.refreshed_at : null;
   const refreshedMs = refreshedAt !== null ? Date.parse(refreshedAt) : NaN;
   const mapReason =
-    raw === null || Number.isNaN(refreshedMs)
-      ? "no_map"
-      : (now.getTime() - refreshedMs) / 86_400_000 > MAX_AGE_DAYS
-        ? "map_stale"
-        : null;
+    raw === null || Number.isNaN(refreshedMs) ? "no_map" : (now.getTime() - refreshedMs) / 86_400_000 > MAX_AGE_DAYS ? "map_stale" : null;
 
   const entries: FuturesTickerEntry[] = TICKER.map(({ product, name }) => {
     const row = raw?.contracts?.[product]?.[0];

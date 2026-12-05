@@ -25,7 +25,9 @@ function builder(reference: string | null) {
 
 function features(results: boolean) {
   invalidateFeatures();
-  setBridgeCaller(() => ({ ok: true, capabilities: {}, modules: {}, services: {}, features: { backtest_results: results } }) as unknown as BridgeResult);
+  setBridgeCaller(
+    () => ({ ok: true, capabilities: {}, modules: {}, services: {}, features: { backtest_results: results } }) as unknown as BridgeResult,
+  );
 }
 
 function backtest(licensed: boolean) {
@@ -80,7 +82,16 @@ describe("the entries read", () => {
     builder(RUN);
     features(true);
     backtest(false);
-    cli({ ok: true, name: "mine", first: "2026-11-16", last: "2026-11-17", paper: FUNNEL, run: { ...FUNNEL, rate: 0.7 }, causes: [], days: [] });
+    cli({
+      ok: true,
+      name: "mine",
+      first: "2026-11-16",
+      last: "2026-11-17",
+      paper: FUNNEL,
+      run: { ...FUNNEL, rate: 0.7 },
+      causes: [],
+      days: [],
+    });
     const out = await readAutomationEntriesFor("mine", 3);
     expect(argvs).toEqual([["--name", "mine", "--run-reasons", JSON.stringify(REASONS)]]);
     expect(out.reference).toEqual({ run: RUN, licensed: false, first: "2026-01-02", last: "2026-06-30", sessions: 100 });

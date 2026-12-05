@@ -42,6 +42,7 @@ export async function readTradeAttribution(
     return { ok: true, read: false, paperOnly: true, attributed: false, reason: PAPER_ONLY, error: null, trade: null };
   }
   const dbPath = moduleLedgerPath(config, module, mode);
-  if (dbPath === null) return { ok: false, read: false, attributed: false, reason: null, error: `${module} keeps no ${mode} ledger`, trade: null };
+  if (dbPath === null)
+    return { ok: false, read: false, attributed: false, reason: null, error: `${module} keeps no ${mode} ledger`, trade: null };
   return readAttributionTrade(dbPath, MODULE_SCHEMA[module], positionId);
 }

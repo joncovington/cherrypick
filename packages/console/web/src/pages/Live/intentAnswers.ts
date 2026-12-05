@@ -1,14 +1,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 import type { ManageIntentAsk, ManageTrade } from "@console/shared";
 import { mutateJson } from "../../lib/api";
-import {
-  IDLE,
-  answerTrade,
-  finished,
-  saveIntent,
-  starting,
-  type StripState,
-} from "./stripAnswer";
+import { IDLE, answerTrade, finished, saveIntent, starting, type StripState } from "./stripAnswer";
 
 /**
  * What the console has saved for each trade's intent, shared by every place that asks (the card's strip
@@ -57,8 +50,7 @@ export function pruneIntentAnswers(trades: ManageTrade[]): void {
   for (const t of trades) {
     const key = t.intentAsk ? answerTrade(t.intentAsk) : null;
     const e = key === null ? undefined : entries.get(key);
-    if (key !== null && e && t.intentAsk && e.stamp !== stampOf(t.intentAsk))
-      entries.delete(key);
+    if (key !== null && e && t.intentAsk && e.stamp !== stampOf(t.intentAsk)) entries.delete(key);
   }
 }
 
@@ -68,18 +60,12 @@ function subscribe(cb: () => void): () => void {
 }
 
 /** The saved state for this trade's ask, and the one function that writes an answer. */
-export function useIntentAnswer(
-  trade: string,
-  ask: ManageIntentAsk,
-): [StripState, (intent: string | null) => Promise<void>] {
+export function useIntentAnswer(trade: string, ask: ManageIntentAsk): [StripState, (intent: string | null) => Promise<void>] {
   const state = useSyncExternalStore(
     subscribe,
     () => savedFor(trade, ask),
     () => IDLE,
   );
-  const send = useCallback(
-    (intent: string | null) => answer(trade, ask, intent, mutateJson),
-    [trade, ask],
-  );
+  const send = useCallback((intent: string | null) => answer(trade, ask, intent, mutateJson), [trade, ask]);
   return [state, send];
 }

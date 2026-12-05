@@ -76,8 +76,13 @@ describe("one automation's page", () => {
   });
 
   it("reads the rule, the record and the decisions, in that order, and changes nothing", () => {
-    const out = html(<AutomationRecordPage name="iron-condor-1345" />, client(VIEW, { "iron-condor-1345": line({ trades: 9, wins: 7, net: 128, drawdown: 388 }) }));
-    expect(out).toContain('<a href="/automations/groups">groups</a> / <a href="/automations/groups?group=default">default</a> / <b>iron-condor-1345</b>');
+    const out = html(
+      <AutomationRecordPage name="iron-condor-1345" />,
+      client(VIEW, { "iron-condor-1345": line({ trades: 9, wins: 7, net: 128, drawdown: 388 }) }),
+    );
+    expect(out).toContain(
+      '<a href="/automations/groups">groups</a> / <a href="/automations/groups?group=default">default</a> / <b>iron-condor-1345</b>',
+    );
     const rule = out.indexOf('id="automation-rule"');
     const record = out.indexOf('id="automation-record"');
     const decisions = out.indexOf('id="automation-decisions"');
@@ -139,7 +144,18 @@ describe("one automation's page", () => {
           sessionNets: [],
           tradeNets: [],
           standing: { kind: "retired", since: "2026-11-21" },
-          underwater: { series: [["2026-11-19", 0], ["2026-11-20", -42.5]], current: -42.5, max: -42.5, typical: -42.5, recovery_days: null, episodes: 1, closed: 0 },
+          underwater: {
+            series: [
+              ["2026-11-19", 0],
+              ["2026-11-20", -42.5],
+            ],
+            current: -42.5,
+            max: -42.5,
+            typical: -42.5,
+            recovery_days: null,
+            episodes: 1,
+            closed: 0,
+          },
         },
       ],
     } as unknown as ModulePerformanceResult);
@@ -156,7 +172,9 @@ describe("one automation's page", () => {
   it("says where it stands with no drawdown card while the automation has no session", () => {
     const c = client();
     c.setQueryData(["performance", "automations", "current", "paper"], {
-      groups: [{ tag: "iron-condor-1345", reading: {}, sessionNets: [], tradeNets: [], standing: { kind: "retired", since: "2026-11-21" } }],
+      groups: [
+        { tag: "iron-condor-1345", reading: {}, sessionNets: [], tradeNets: [], standing: { kind: "retired", since: "2026-11-21" } },
+      ],
     } as unknown as ModulePerformanceResult);
     const out = html(<AutomationRecordPage name="iron-condor-1345" />, c);
     expect(out).toContain("retired 2026-11-21");
@@ -167,7 +185,9 @@ describe("one automation's page", () => {
     const out = html(<AutomationRecordPage name="iron-condor-1345" />, client());
     expect(out).not.toContain("drawdown by session");
     expect(out).not.toContain('class="arm-standing"');
-    expect(html(<DrawdownCard u={{ series: [], current: 0, max: 0, typical: 0, recovery_days: null, episodes: 0, closed: 0 }} />, client())).toBe("");
+    expect(
+      html(<DrawdownCard u={{ series: [], current: 0, max: 0, typical: 0, recovery_days: null, episodes: 0, closed: 0 }} />, client()),
+    ).toBe("");
   });
 
   it("says so when no automation has the name", () => {

@@ -20,10 +20,7 @@ setVerdictCaller(() => ({ ok: false, verdict: null, error: "stubbed" }));
 function fakeConfig(dataEpochDate: string | null): ConsoleConfig {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "console-analysis-test-"));
   const orchestratorConfig = path.join(home, "config.json");
-  fs.writeFileSync(
-    orchestratorConfig,
-    JSON.stringify(dataEpochDate ? { data_epoch: { date: dataEpochDate, note: "advisor era" } } : {}),
-  );
+  fs.writeFileSync(orchestratorConfig, JSON.stringify(dataEpochDate ? { data_epoch: { date: dataEpochDate, note: "advisor era" } } : {}));
   const data = path.join(home, "data");
   const dir = (m: string) => path.join(data, m);
   return {
@@ -42,7 +39,9 @@ function fakeConfig(dataEpochDate: string | null): ConsoleConfig {
       curveDir: dir("curve"),
       bwbDir: dir("bwb"),
       contangoDir: dir("contango"),
-      automationsDir: dir("automations"), weeklyputDir: dir("weeklyput"), ladderDir: dir("ladder"),
+      automationsDir: dir("automations"),
+      weeklyputDir: dir("weeklyput"),
+      ladderDir: dir("ladder"),
       gexDir: "",
       reviewDir: "",
       manageDir: "",

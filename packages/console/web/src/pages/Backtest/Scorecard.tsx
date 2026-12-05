@@ -6,7 +6,12 @@ import { fmtCash, fmtCount, fmtNum } from "../../lib/format";
  * study reports both carry `scorecard.scorecard`'s shape; the console prints it and decides nothing.
  */
 
-type Row = { label: string; title?: string; cell: (s: BacktestScorecardStats) => string; tone?: (s: BacktestScorecardStats) => string | undefined };
+type Row = {
+  label: string;
+  title?: string;
+  cell: (s: BacktestScorecardStats) => string;
+  tone?: (s: BacktestScorecardStats) => string | undefined;
+};
 
 function signed(v: number | null): string | undefined {
   return v === null || v === 0 ? undefined : v > 0 ? "pnl-pos" : "pnl-neg";
@@ -27,13 +32,23 @@ const ROWS: Row[] = [
     tone: (s) => signed(s.return_on_dd),
   },
   { label: "High P/L", title: "highest cumulative P/L reached", cell: (s) => fmtCash(s.high_pl), tone: (s) => signed(s.high_pl) },
-  { label: "Low P/L", title: "lowest cumulative P/L reached, from a start of zero", cell: (s) => fmtCash(s.low_pl), tone: (s) => signed(s.low_pl) },
+  {
+    label: "Low P/L",
+    title: "lowest cumulative P/L reached, from a start of zero",
+    cell: (s) => fmtCash(s.low_pl),
+    tone: (s) => signed(s.low_pl),
+  },
   {
     label: "Profit factor",
     title: "gross wins over gross losses",
-    cell: (s) => (s.profit_factor === null ? "n/a" : `${fmtNum(s.profit_factor)}${s.profit_factor_basis === "sessions" ? " (sessions)" : ""}`),
+    cell: (s) =>
+      s.profit_factor === null ? "n/a" : `${fmtNum(s.profit_factor)}${s.profit_factor_basis === "sessions" ? " (sessions)" : ""}`,
   },
-  { label: "Sharpe", title: "annualised from sessions; for reading, not the verdict (the deflated Sharpe decides)", cell: (s) => fmtNum(s.sharpe) },
+  {
+    label: "Sharpe",
+    title: "annualised from sessions; for reading, not the verdict (the deflated Sharpe decides)",
+    cell: (s) => fmtNum(s.sharpe),
+  },
   { label: "Sortino", title: "annualised from sessions, over downside deviation", cell: (s) => fmtNum(s.sortino) },
   { label: "Trades", cell: (s) => fmtCount(s.trades) },
   { label: "Sessions traded", cell: (s) => `${fmtCount(s.traded_sessions)} of ${fmtCount(s.sessions)}` },
@@ -82,7 +97,11 @@ export function Insights({ card }: { card: BacktestScorecard | undefined }) {
     <ul style={{ margin: "4px 0 8px", paddingLeft: 18 }}>
       {ordered.map((x) => (
         <li key={x.key} className={x.flag ? undefined : "muted"}>
-          {x.flag && <span className="chip chip-warn" style={{ marginRight: 6 }}>look</span>}
+          {x.flag && (
+            <span className="chip chip-warn" style={{ marginRight: 6 }}>
+              look
+            </span>
+          )}
           {x.text}
         </li>
       ))}

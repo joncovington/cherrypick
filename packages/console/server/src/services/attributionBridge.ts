@@ -100,7 +100,11 @@ function totals(raw: unknown): AttributionTotals {
 /** `list`'s JSON as one arm's attribution: that arm's totals and its over-bound trades. An arm with
  *  no row in the window has zero trades, and whatever was not priced yet is still counted. Exported
  *  for its tests. */
-export function normalizeArm(json: Record<string, unknown>, arm: string, window: { from: string | null; to: string | null }): AttributionArm {
+export function normalizeArm(
+  json: Record<string, unknown>,
+  arm: string,
+  window: { from: string | null; to: string | null },
+): AttributionArm {
   const bound = obj(json["residual_bound"]);
   const over: AttributionOverBound[] = (Array.isArray(json["over_bound"]) ? json["over_bound"] : [])
     .map(obj)

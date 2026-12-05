@@ -2,11 +2,29 @@ import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { BacktestOverview, BacktestRunReport, StudiesBoard, StudyGrid, StudyResult, StudyRow, StudyRunFigures, StudyRunSummaries } from "@console/shared";
+import type {
+  BacktestOverview,
+  BacktestRunReport,
+  StudiesBoard,
+  StudyGrid,
+  StudyResult,
+  StudyRow,
+  StudyRunFigures,
+  StudyRunSummaries,
+} from "@console/shared";
 import { RunPlainEnglish } from "../src/pages/Backtest/BacktestPage";
 import { neighbourhoodLine } from "../src/pages/Backtest/GridBars";
 import { StudyChip, etMs } from "../src/pages/Backtest/QueueTab";
-import { BacktestStudiesTab, StudyNotes, headline, windowsLine, notesHref, planUrl, resultLabel, resultsLine } from "../src/pages/Backtest/StudiesTab";
+import {
+  BacktestStudiesTab,
+  StudyNotes,
+  headline,
+  windowsLine,
+  notesHref,
+  planUrl,
+  resultLabel,
+  resultsLine,
+} from "../src/pages/Backtest/StudiesTab";
 import {
   type DialogTab,
   ArmFigures,
@@ -180,7 +198,9 @@ describe("studies tab", () => {
     expect(headline(BOARD)).toBe("4 studies: 1 in progress, 0 declared, 2 finished (1 failed, 1 no verdict), 1 observation.");
     // A study retired unrun is finished, counted by its own word.
     const withRetired = { ...BOARD, rows: [...BOARD.rows, row({ id: 11, study: "item11", status: "retired", results: [] })] };
-    expect(headline(withRetired)).toBe("5 studies: 1 in progress, 0 declared, 3 finished (1 failed, 1 no verdict, 1 retired), 1 observation.");
+    expect(headline(withRetired)).toBe(
+      "5 studies: 1 in progress, 0 declared, 3 finished (1 failed, 1 no verdict, 1 retired), 1 observation.",
+    );
   });
 
   it("tiles run in progress first, then finished, then observations; the decision waits for the lightbox", () => {
@@ -243,7 +263,16 @@ describe("studies tab", () => {
         { arm: "w25", verdict: "pass" },
       ],
       summary: "mixed",
-      version: { version: 2, current: 3, commit: null, stale: true, since: [{ on: "2026-10-30", what: "fees per leg", beforeRead: true }], changedFiles: [], packageSince: [], error: null },
+      version: {
+        version: 2,
+        current: 3,
+        commit: null,
+        stale: true,
+        since: [{ on: "2026-10-30", what: "fees per leg", beforeRead: true }],
+        changedFiles: [],
+        packageSince: [],
+        error: null,
+      },
     });
     const m = tileModel(row({ results: [stale], provisional: true }));
     expect(m.stale).toBe(true);
@@ -251,7 +280,16 @@ describe("studies tab", () => {
     // The mark is the register row's: a result file never sets it.
     expect(tileModel(row({ results: [stale] })).meta).toBe("holdout");
     expect(m.arms).toBe("2 pass · 1 fail");
-    expect(armsLine(result({ verdicts: [{ arm: "a", verdict: "fail" }, { arm: "b", verdict: "fail" }] }))).toBeNull();
+    expect(
+      armsLine(
+        result({
+          verdicts: [
+            { arm: "a", verdict: "fail" },
+            { arm: "b", verdict: "fail" },
+          ],
+        }),
+      ),
+    ).toBeNull();
     expect(armsLine(null)).toBeNull();
     const out = tiles([row({ results: [stale] })]);
     expect(out).toContain(">stale<");
@@ -339,7 +377,10 @@ describe("studies tab", () => {
   });
 
   it("takes its figures from the newest result file that names a run", () => {
-    const [design, holdout] = [result({ name: "d.json", runId: "20261001-000000-aaaaaa", modified: "2026-10-01T00:00:00" }), result({ name: "h.json", runId: "20261020-000000-bbbbbb", modified: "2026-10-20T00:00:00" })];
+    const [design, holdout] = [
+      result({ name: "d.json", runId: "20261001-000000-aaaaaa", modified: "2026-10-01T00:00:00" }),
+      result({ name: "h.json", runId: "20261020-000000-bbbbbb", modified: "2026-10-20T00:00:00" }),
+    ];
     expect(figuresRun(row({ results: [design, holdout] }))?.name).toBe("h.json");
     expect(figuresRun(row({ results: [design, { ...holdout, present: false }] }))?.name).toBe("d.json");
     expect(figuresRun(row({ results: [result({})] }))).toBeNull();
@@ -372,7 +413,10 @@ describe("studies tab", () => {
           d16: { spec_hash: "a", summary: { sessions: 10, mean: 12 }, trades: 10 },
           d20: { spec_hash: "b", summary: { sessions: 10, mean: 15 }, trades: 9 },
         },
-        cards: { ok: true, arms: { control: { equity: eq([0, 900, -800]) }, d16: { equity: eq([0, 5, 9]) }, d20: { equity: eq([0, 6, 12]) } } },
+        cards: {
+          ok: true,
+          arms: { control: { equity: eq([0, 900, -800]) }, d16: { equity: eq([0, 5, 9]) }, d20: { equity: eq([0, 6, 12]) } },
+        },
       }) as unknown as BacktestRunReport;
     // MEIC's sampling arm: hundreds of condors a session against one.
     const wide = report(2990);
@@ -397,7 +441,10 @@ describe("studies tab", () => {
 
   it("draws each arm's running net, control dashed, and says when the report has no path", () => {
     const eq = (cums: number[]) => cums.map((cum, i) => ({ session: `2026-01-0${String(i + 1)}`, net: 0, cum, drawdown: 0 }));
-    const report = { arms: {}, cards: { ok: true, arms: { control: { equity: eq([0, 1, 2]) }, d20: { equity: eq([0, -1, -3]) } } } } as unknown as BacktestRunReport;
+    const report = {
+      arms: {},
+      cards: { ok: true, arms: { control: { equity: eq([0, 1, 2]) }, d20: { equity: eq([0, -1, -3]) } } },
+    } as unknown as BacktestRunReport;
     const out = html(<EquityLines report={report} />);
     expect(out.match(/<polyline /g)).toHaveLength(2);
     expect(out).toContain('stroke-dasharray="6 4"');
@@ -445,7 +492,9 @@ describe("studies tab", () => {
     expect(out).toContain("<strong>close</strong>");
     expect(out).not.toContain("<script>");
     expect(out).toContain(`href="${studyHref("item23")}"`);
-    expect(html(<StudyNotes board={board} study="item23" resultName="gone.json" />).replace(/<!-- -->/g, "")).toContain("No gone.md for item23");
+    expect(html(<StudyNotes board={board} study="item23" resultName="gone.json" />).replace(/<!-- -->/g, "")).toContain(
+      "No gone.md for item23",
+    );
   });
 
   it("the studies card shows the windows and keeps its footer behind the ?", () => {
@@ -497,14 +546,19 @@ describe("links between the tabs", () => {
 
   it("shows each result file's verdict as the study wrote it, and marks one the register lacks", () => {
     const r = row({
-      results: [result({ name: "d.json", window: "design" }), result({ name: "h.json", window: "holdout", summary: "pass", verdicts: [{ arm: null, verdict: "pass" }] })],
+      results: [
+        result({ name: "d.json", window: "design" }),
+        result({ name: "h.json", window: "holdout", summary: "pass", verdicts: [{ arm: null, verdict: "pass" }] }),
+      ],
     });
     const out = html(<Verdicts row={r} />);
     expect(out).toContain('class="chip chip-missing verdict-fail"');
     expect(out).toContain(">design fail<");
     expect(out).toMatch(/class="chip chip-ok verdict-pass"[^>]*>holdout pass</);
     expect(out).not.toContain("not yet recorded");
-    expect(html(<Verdicts row={row({ results: [result({ window: "holdout", summary: "pass", source: "queue" })] })} />)).toContain("not yet recorded");
+    expect(html(<Verdicts row={row({ results: [result({ window: "holdout", summary: "pass", source: "queue" })] })} />)).toContain(
+      "not yet recorded",
+    );
   });
 
   it("labels a free-text window by its years, and a lone results.json by its verdict alone", () => {
@@ -555,7 +609,9 @@ describe("a stale result says why (#1082)", () => {
     expect(out).toContain("2026-11-27, automations: no entries on a half day");
   });
   it("puts the script's own correction first, then a package's, then a changed file", () => {
-    const own = html(<VersionNote v={{ ...base, current: 2, since: [{ on: "2026-11-14", what: "a fix", beforeRead: true }], packageSince: [halfDay] }} />);
+    const own = html(
+      <VersionNote v={{ ...base, current: 2, since: [{ on: "2026-11-14", what: "a fix", beforeRead: true }], packageSince: [halfDay] }} />,
+    );
     expect(own).toContain("now v2");
     expect(own).toContain("2026-11-27, automations: no entries on a half day");
     const pkg = html(<VersionNote v={{ ...base, packageSince: [halfDay], changedFiles: ["packages/x.py"] }} />);

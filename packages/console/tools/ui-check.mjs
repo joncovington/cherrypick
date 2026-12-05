@@ -116,7 +116,8 @@ async function answerFrom(page, file) {
     void req.respond({ status: 200, contentType: "application/json", body: JSON.stringify(hit) });
   });
   process.on("exit", () => {
-    if (refused.length > 0) console.log(`ui-check: refused ${refused.length} write(s) under the fixture: ${refused.slice(0, 3).join(", ")}`);
+    if (refused.length > 0)
+      console.log(`ui-check: refused ${refused.length} write(s) under the fixture: ${refused.slice(0, 3).join(", ")}`);
   });
 }
 
@@ -192,9 +193,7 @@ async function checkLinks(page) {
   const start = await page.evaluate(() => location.pathname + location.search);
   for (const { href, label } of links) {
     await page.click(`a[href="${href}"]`);
-    await page
-      .waitForFunction((h) => location.pathname + location.search === h, { timeout: 5000 }, href)
-      .catch(() => undefined);
+    await page.waitForFunction((h) => location.pathname + location.search === h, { timeout: 5000 }, href).catch(() => undefined);
     await new Promise((r) => setTimeout(r, 800));
     const state = await page.evaluate(() => ({
       at: location.pathname + location.search,
@@ -294,9 +293,7 @@ async function main() {
     // assertion against a card further down the page reports MISSING while the card is plainly
     // there. `textContent` is layout-independent and sees it, at the cost of also seeing text in
     // hidden elements. Matching either keeps a real absence detectable without inventing one.
-    const body = await page.evaluate(
-      () => `${document.body.innerText}\n${document.body.textContent}`,
-    );
+    const body = await page.evaluate(() => `${document.body.innerText}\n${document.body.textContent}`);
     const html = await page.content();
 
     if (args.dump !== undefined) {
@@ -311,9 +308,7 @@ async function main() {
         .waitForFunction(
           (want) =>
             [...document.querySelectorAll("section.gcard")].find(
-              (s) =>
-                (s.querySelector(".gcard-head")?.textContent ?? "").toLowerCase().includes(want) &&
-                s.querySelector("svg") !== null,
+              (s) => (s.querySelector(".gcard-head")?.textContent ?? "").toLowerCase().includes(want) && s.querySelector("svg") !== null,
             ),
           { timeout: args.timeout },
           args.card.toLowerCase(),
@@ -382,7 +377,10 @@ async function main() {
     // clean close, long enough for the post's 150 s limit to discard a capture that had already
     // succeeded, so the close gets a bound and the process is killed after it.
     const closed = await Promise.race([
-      browser.close().then(() => true, () => false),
+      browser.close().then(
+        () => true,
+        () => false,
+      ),
       new Promise((r) => setTimeout(() => r(false), CLOSE_GRACE_MS)),
     ]);
     if (!closed) killTree(browser.process()?.pid);

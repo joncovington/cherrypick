@@ -27,7 +27,10 @@ function tmpDb(name: string): string {
 
 const read = (p: string): string[] =>
   withReadOnlyDb<string[]>(p, [], (db) =>
-    db.prepare<[], { v: string }>("SELECT v FROM t ORDER BY id").all().map((r) => r.v),
+    db
+      .prepare<[], { v: string }>("SELECT v FROM t ORDER BY id")
+      .all()
+      .map((r) => r.v),
   );
 
 afterEach(() => {

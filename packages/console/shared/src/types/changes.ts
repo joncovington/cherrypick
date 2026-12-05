@@ -4,7 +4,19 @@
 // the module's registry does not hold is history and no change. Snake case as core prints it.
 
 /** The modules `core.compare` reads, and so the modules with a changes list. */
-export const CHANGES_MODULES = ["automations", "bwb", "calendars", "contango", "curve", "earnings", "flies", "ladder", "meic", "pmcc", "weeklyput"] as const;
+export const CHANGES_MODULES = [
+  "automations",
+  "bwb",
+  "calendars",
+  "contango",
+  "curve",
+  "earnings",
+  "flies",
+  "ladder",
+  "meic",
+  "pmcc",
+  "weeklyput",
+] as const;
 export type ChangesModule = (typeof CHANGES_MODULES)[number];
 
 export function isChangesModule(v: string): v is ChangesModule {

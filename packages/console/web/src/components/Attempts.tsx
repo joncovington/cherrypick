@@ -125,12 +125,7 @@ export function attemptsQuery(mode: TradingMode, date: string | null, scope: Att
 /** Exported for OccupancyMap, which needs the same day's timeline to derive which strikes
     refused an entry -- sharing this hook (rather than a second near-identical query on the
     same endpoint) means one interval, one in-flight request, one type. */
-export function useAttempts(
-  module: AttemptsModule,
-  mode: TradingMode,
-  date: string | null,
-  scope: AttemptsScope = NO_ATTEMPTS_SCOPE,
-) {
+export function useAttempts(module: AttemptsModule, mode: TradingMode, date: string | null, scope: AttemptsScope = NO_ATTEMPTS_SCOPE) {
   return useQuery<AttemptsPayload>({
     queryKey: ["attempts", module, mode, date, scope.arm, scope.symbol, scope.era],
     queryFn: async () => {
@@ -151,7 +146,6 @@ function useNow(active: boolean): number {
   return now;
 }
 
-
 function fmtGap(seconds: number): string {
   if (seconds < 0) return "0s";
   if (seconds < 60) return `${Math.floor(seconds)}s`;
@@ -159,7 +153,6 @@ function fmtGap(seconds: number): string {
   if (m < 60) return `${m}m ${Math.floor(seconds % 60)}s`;
   return `${Math.floor(m / 60)}h ${m % 60}m`;
 }
-
 
 /**
  * How long until this arm may enter again, derived from the LEDGER rather than
@@ -192,10 +185,15 @@ export const ARM_SORTS: SortOption<ArmRailEntry>[] = [
   { id: "name", label: "name", hint: "A to Z", key: (a) => a.arm },
   { id: "entries", label: "entries", hint: "most first", key: (a) => -a.fills },
   { id: "tries", label: "opportunities", hint: "most first", key: (a) => -a.attempts },
-  { id: "lastfill", label: "last fill", hint: "latest first", key: (a) => {
-    const at = parseSuiteTs(a.lastFillTs);
-    return at === null ? null : -at;
-  } },
+  {
+    id: "lastfill",
+    label: "last fill",
+    hint: "latest first",
+    key: (a) => {
+      const at = parseSuiteTs(a.lastFillTs);
+      return at === null ? null : -at;
+    },
+  },
 ];
 
 /** The ? of the arm cards: what a card says, where "next entry in" comes from, and any measurement breaks. */
@@ -231,14 +229,14 @@ function armRailHelp(module: AttemptsModule, mode: TradingMode, breaks: Array<{ 
         </HelpSection>
         <HelpSection title="Next entry in">
           <p>
-            Counted from the arm&apos;s latest cadence refusal, which recorded how long it still had to wait; it is not read from config. An arm
-            not held by cadence says what holds it, or that it is eligible.
+            Counted from the arm&apos;s latest cadence refusal, which recorded how long it still had to wait; it is not read from config. An
+            arm not held by cadence says what holds it, or that it is eligible.
           </p>
         </HelpSection>
         <HelpSection title="Opportunities">
           <p>
-            Entries are shown against every evaluation, with the rule that took the rest: that ratio is the experiment, since every arm sees the same
-            market with the same money. The bar splits the refusals by rule.
+            Entries are shown against every evaluation, with the rule that took the rest: that ratio is the experiment, since every arm sees
+            the same market with the same money. The bar splits the refusals by rule.
           </p>
         </HelpSection>
         <GuideLink to="/help/experimenting-with-arms#reading-an-arm" />
@@ -291,163 +289,170 @@ export function ArmRail({
       // A cadence change or an arm added mid-session makes this day non-poolable with its
       // neighbours, and a reader comparing arms has no other way to know: the flag says so on the card.
       flag={breaks.length > 0 ? `measurement break${breaks.length === 1 ? "" : "s"}` : undefined}
-      controls={arms.length > 0 ? <FilterSortButton changed={changed} open={panel} onOpen={() => setPanel(!panel)} anchor={anchor} /> : null}
+      controls={
+        arms.length > 0 ? <FilterSortButton changed={changed} open={panel} onOpen={() => setPanel(!panel)} anchor={anchor} /> : null
+      }
     >
       {isLoading ? (
         <span className="skeleton skeleton-text" style={{ width: "60%" }} />
       ) : arms.length === 0 ? (
-        <p className="muted">
-          no entry attempts recorded for this day — the loop may not have reached its entry window yet
-        </p>
+        <p className="muted">no entry attempts recorded for this day — the loop may not have reached its entry window yet</p>
       ) : (
         <>
-        <FilterSummary
-          parts={[quietOnly ? "arms with no entry yet" : "every arm", `by ${option?.label ?? sort.id}${sort.reversed ? ", reversed" : ""}`]}
-          note={`${String(shown.length)} of ${String(arms.length)} arms`}
-          changed={changed}
-          onOpen={() => setPanel(true)}
-          onReset={reset}
-        />
-        <FilterSortPanel open={panel} onClose={() => setPanel(false)} onReset={reset} anchor={anchor}>
-          <FilterGroup title="show">
-            <FilterSwitch label="no entry yet" description="only arms that have not taken an entry this day" on={quietOnly} onChange={setQuietOnly} />
-          </FilterGroup>
-          <SortSection sorts={ARM_SORTS} choice={sort} fallback="read" onChange={setSort} />
-        </FilterSortPanel>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(min(230px, 100%), 1fr))",
-            gap: "0.6rem",
-          }}
-        >
-          {shown.map((a) => {
-            const remaining = cadenceRemaining(data?.timeline ?? [], a.arm, now);
-            const lastFill = parseSuiteTs(a.lastFillTs);
-            const refusals = Object.entries(a.refusals).sort((x, y) => y[1] - x[1]);
-            return (
-              <div
-                key={a.arm}
-                style={{
-                  border: "1px solid var(--border)",
-                  borderRadius: 6,
-                  padding: "0.55rem 0.65rem",
-                }}
-              >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                  <strong>{a.arm}</strong>
-                  <span className={a.fills > 0 ? "pnl-pos" : "muted"} style={{ fontSize: 12 }}>
-                    {a.fills} {a.fills === 1 ? "entry" : "entries"}
-                  </span>
-                </div>
-
-                <div style={{ fontSize: 12, marginTop: "0.35rem" }}>
-                  {remaining !== null ? (
-                    <span style={{ color: COLOR_OF["cadence_blocked"] }}>
-                      next entry in <strong>{fmtGap(remaining)}</strong>
+          <FilterSummary
+            parts={[
+              quietOnly ? "arms with no entry yet" : "every arm",
+              `by ${option?.label ?? sort.id}${sort.reversed ? ", reversed" : ""}`,
+            ]}
+            note={`${String(shown.length)} of ${String(arms.length)} arms`}
+            changed={changed}
+            onOpen={() => setPanel(true)}
+            onReset={reset}
+          />
+          <FilterSortPanel open={panel} onClose={() => setPanel(false)} onReset={reset} anchor={anchor}>
+            <FilterGroup title="show">
+              <FilterSwitch
+                label="no entry yet"
+                description="only arms that have not taken an entry this day"
+                on={quietOnly}
+                onChange={setQuietOnly}
+              />
+            </FilterGroup>
+            <SortSection sorts={ARM_SORTS} choice={sort} fallback="read" onChange={setSort} />
+          </FilterSortPanel>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fill, minmax(min(230px, 100%), 1fr))",
+              gap: "0.6rem",
+            }}
+          >
+            {shown.map((a) => {
+              const remaining = cadenceRemaining(data?.timeline ?? [], a.arm, now);
+              const lastFill = parseSuiteTs(a.lastFillTs);
+              const refusals = Object.entries(a.refusals).sort((x, y) => y[1] - x[1]);
+              return (
+                <div
+                  key={a.arm}
+                  style={{
+                    border: "1px solid var(--border)",
+                    borderRadius: 6,
+                    padding: "0.55rem 0.65rem",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+                    <strong>{a.arm}</strong>
+                    <span className={a.fills > 0 ? "pnl-pos" : "muted"} style={{ fontSize: 12 }}>
+                      {a.fills} {a.fills === 1 ? "entry" : "entries"}
                     </span>
-                  ) : a.lastRefusal !== null ? (
-                    <span className="muted">
-                      held by <strong>{a.lastRefusal}</strong>
-                    </span>
-                  ) : (
-                    <span className="pnl-pos">eligible</span>
-                  )}
-                </div>
+                  </div>
 
-                {/* Fills per OPPORTUNITY, not fills alone. With every arm on unbounded capital and
+                  <div style={{ fontSize: 12, marginTop: "0.35rem" }}>
+                    {remaining !== null ? (
+                      <span style={{ color: COLOR_OF["cadence_blocked"] }}>
+                        next entry in <strong>{fmtGap(remaining)}</strong>
+                      </span>
+                    ) : a.lastRefusal !== null ? (
+                      <span className="muted">
+                        held by <strong>{a.lastRefusal}</strong>
+                      </span>
+                    ) : (
+                      <span className="pnl-pos">eligible</span>
+                    )}
+                  </div>
+
+                  {/* Fills per OPPORTUNITY, not fills alone. With every arm on unbounded capital and
                     the same market, this ratio and the rule that consumed the rest IS the
                     experiment: on 2026-08-11 control took 9 of 1,505 and the binding rule was the
                     duplicate check, not the cadence everyone assumed. */}
-                <div className="muted" style={{ fontSize: 11, marginTop: "0.25rem" }}>
-                  {a.fills} of {a.attempts.toLocaleString()} opportunities
-                  {a.attempts > 0 && ` · ${((a.fills / a.attempts) * 100).toFixed(1)}%`}
-                </div>
-
-                <div className="muted" style={{ fontSize: 11, marginTop: "0.15rem" }}>
-                  {lastFill !== null
-                    ? `last fill ${etClock(a.lastFillTs)} · ${fmtGap((now - lastFill) / 1000)} ago`
-                    : "no fill yet today"}
-                </div>
-
-                {/* The count that would have stopped a debrief calling a two-position arm a
-                    validated thesis. On the card, not in a tooltip. */}
-                {a.fills > 0 && a.fills < 5 && (
-                  <div style={{ fontSize: 11, marginTop: "0.15rem", color: COLOR_OF["no_fill"] }}>
-                    {a.fills} {a.fills === 1 ? "entry" : "entries"} — too few to read
+                  <div className="muted" style={{ fontSize: 11, marginTop: "0.25rem" }}>
+                    {a.fills} of {a.attempts.toLocaleString()} opportunities
+                    {a.attempts > 0 && ` · ${((a.fills / a.attempts) * 100).toFixed(1)}%`}
                   </div>
-                )}
 
-                {/* An arm evaluating every tick and never filling is the failure this rail exists to
+                  <div className="muted" style={{ fontSize: 11, marginTop: "0.15rem" }}>
+                    {lastFill !== null
+                      ? `last fill ${etClock(a.lastFillTs)} · ${fmtGap((now - lastFill) / 1000)} ago`
+                      : "no fill yet today"}
+                  </div>
+
+                  {/* The count that would have stopped a debrief calling a two-position arm a
+                    validated thesis. On the card, not in a tooltip. */}
+                  {a.fills > 0 && a.fills < 5 && (
+                    <div style={{ fontSize: 11, marginTop: "0.15rem", color: COLOR_OF["no_fill"] }}>
+                      {a.fills} {a.fills === 1 ? "entry" : "entries"} — too few to read
+                    </div>
+                  )}
+
+                  {/* An arm evaluating every tick and never filling is the failure this rail exists to
                     catch, and one day cannot show it — today looks identical to "quiet this
                     morning". Escalates to a warning once it has sat out more than one session. */}
-                {a.sessionsWithFills === 0 && a.sessionsSeen > 0 && (
-                  <div
-                    style={{
-                      fontSize: 11,
-                      marginTop: "0.15rem",
-                      color: a.sessionsSeen > 1 ? COLOR_OF["gate_blocked"] : undefined,
-                    }}
-                    className={a.sessionsSeen > 1 ? undefined : "muted"}
-                    title="Enabled and evaluating, but it has never taken an entry. Check the dominant refusal — a gate may be holding it out permanently rather than situationally."
-                  >
-                    no entries in {a.sessionsSeen} {a.sessionsSeen === 1 ? "session" : "sessions"}
-                  </div>
-                )}
-                {a.sessionsWithFills > 0 && a.sessionsWithFills < a.sessionsSeen && (
-                  <div className="muted" style={{ fontSize: 11, marginTop: "0.15rem" }}>
-                    traded {a.sessionsWithFills} of {a.sessionsSeen} sessions
-                  </div>
-                )}
+                  {a.sessionsWithFills === 0 && a.sessionsSeen > 0 && (
+                    <div
+                      style={{
+                        fontSize: 11,
+                        marginTop: "0.15rem",
+                        color: a.sessionsSeen > 1 ? COLOR_OF["gate_blocked"] : undefined,
+                      }}
+                      className={a.sessionsSeen > 1 ? undefined : "muted"}
+                      title="Enabled and evaluating, but it has never taken an entry. Check the dominant refusal — a gate may be holding it out permanently rather than situationally."
+                    >
+                      no entries in {a.sessionsSeen} {a.sessionsSeen === 1 ? "session" : "sessions"}
+                    </div>
+                  )}
+                  {a.sessionsWithFills > 0 && a.sessionsWithFills < a.sessionsSeen && (
+                    <div className="muted" style={{ fontSize: 11, marginTop: "0.15rem" }}>
+                      traded {a.sessionsWithFills} of {a.sessionsSeen} sessions
+                    </div>
+                  )}
 
-                {/* Double stops: price crossed BOTH short strikes in one session, so both sides were
+                  {/* Double stops: price crossed BOTH short strikes in one session, so both sides were
                     paid to close and nothing was collected. A single-side stop is the design working
                     and averages about -$15; a double averages -$149, and 4.5% of the sample era's
                     trades carry 47% of every stop-related dollar lost. The most direct read on
                     whether an arm's stop policy is working, and it was buried in deep analytics. */}
-                {a.doubleStoppedToday !== null && (a.resolvedToday ?? 0) > 0 && (
-                  <div
-                    style={{ fontSize: 11, marginTop: "0.15rem" }}
-                    className={a.doubleStoppedToday === 0 ? "muted" : undefined}
-                    title="Both short sides stopped in the same session — the whipsaw case, and the only outcome that can lose multiples of the credit."
-                  >
-                    <span style={a.doubleStoppedToday > 0 ? { color: COLOR_OF["gate_blocked"] } : undefined}>
-                      {a.doubleStoppedToday} double-stopped
-                    </span>{" "}
-                    of {a.resolvedToday} resolved
-                    {a.doubleStoppedToday > 0 &&
-                      ` · ${((a.doubleStoppedToday / (a.resolvedToday || 1)) * 100).toFixed(1)}%`}
-                  </div>
-                )}
+                  {a.doubleStoppedToday !== null && (a.resolvedToday ?? 0) > 0 && (
+                    <div
+                      style={{ fontSize: 11, marginTop: "0.15rem" }}
+                      className={a.doubleStoppedToday === 0 ? "muted" : undefined}
+                      title="Both short sides stopped in the same session — the whipsaw case, and the only outcome that can lose multiples of the credit."
+                    >
+                      <span style={a.doubleStoppedToday > 0 ? { color: COLOR_OF["gate_blocked"] } : undefined}>
+                        {a.doubleStoppedToday} double-stopped
+                      </span>{" "}
+                      of {a.resolvedToday} resolved
+                      {a.doubleStoppedToday > 0 && ` · ${((a.doubleStoppedToday / (a.resolvedToday || 1)) * 100).toFixed(1)}%`}
+                    </div>
+                  )}
 
-                {/* Refusals as a proportion bar: which rule is actually doing the
+                  {/* Refusals as a proportion bar: which rule is actually doing the
                     work on this arm today, at a glance and without a table. */}
-                {refusals.length > 0 && (
-                  <>
-                    <div style={{ display: "flex", height: 5, marginTop: "0.4rem", borderRadius: 3, overflow: "hidden" }}>
-                      {refusals.map(([outcome, n]) => (
-                        <span
-                          key={outcome}
-                          title={`${LABEL_OF[outcome] ?? outcome}: ${n}`}
-                          style={{
-                            width: `${(n / (a.attempts - a.fills || 1)) * 100}%`,
-                            background: COLOR_OF[outcome] ?? "var(--text-dim)",
-                          }}
-                        />
-                      ))}
-                    </div>
-                    <div className="muted" style={{ fontSize: 11, marginTop: "0.3rem" }}>
-                      {refusals
-                        .slice(0, 3)
-                        .map(([outcome, n]) => `${LABEL_OF[outcome] ?? outcome} ${n}`)
-                        .join(" · ")}
-                    </div>
-                  </>
-                )}
-              </div>
-            );
-          })}
-        </div>
+                  {refusals.length > 0 && (
+                    <>
+                      <div style={{ display: "flex", height: 5, marginTop: "0.4rem", borderRadius: 3, overflow: "hidden" }}>
+                        {refusals.map(([outcome, n]) => (
+                          <span
+                            key={outcome}
+                            title={`${LABEL_OF[outcome] ?? outcome}: ${n}`}
+                            style={{
+                              width: `${(n / (a.attempts - a.fills || 1)) * 100}%`,
+                              background: COLOR_OF[outcome] ?? "var(--text-dim)",
+                            }}
+                          />
+                        ))}
+                      </div>
+                      <div className="muted" style={{ fontSize: 11, marginTop: "0.3rem" }}>
+                        {refusals
+                          .slice(0, 3)
+                          .map(([outcome, n]) => `${LABEL_OF[outcome] ?? outcome} ${n}`)
+                          .join(" · ")}
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </>
       )}
     </Card>
@@ -475,14 +480,14 @@ const TIMELINE_HELP: CardHelpContent = {
     <>
       <HelpSection title="What a mark is">
         <p>
-          Every evaluated opportunity, filled or refused, one lane per arm across the regular session in Eastern time. A wide mark is a fill, painted
-          over the refusals that follow it; a thin one is a refusal, coloured by the rule that stopped it.
+          Every evaluated opportunity, filled or refused, one lane per arm across the regular session in Eastern time. A wide mark is a
+          fill, painted over the refusals that follow it; a thin one is a refusal, coloured by the rule that stopped it.
         </p>
       </HelpSection>
       <HelpSection title="Why it is drawn this way">
         <p>
-          The axis is the whole session, so a lane that stops half way reads as an arm that stopped, not a chart that ran out. Hover a mark for the
-          reason, the blocking strike and any wait still to run.
+          The axis is the whole session, so a lane that stops half way reads as an arm that stopped, not a chart that ran out. Hover a mark
+          for the reason, the blocking strike and any wait still to run.
         </p>
       </HelpSection>
     </>
@@ -535,8 +540,7 @@ export function AttemptTimeline({
   const width = 1150;
   const pad = { l: 92, r: 12, t: 18, b: 24 };
   const height = pad.t + pad.b + Math.max(arms.length, 1) * LANE_H;
-  const X = (min: number) =>
-    pad.l + ((min - SESSION_START_MIN) / (SESSION_END_MIN - SESSION_START_MIN)) * (width - pad.l - pad.r);
+  const X = (min: number) => pad.l + ((min - SESSION_START_MIN) / (SESSION_END_MIN - SESSION_START_MIN)) * (width - pad.l - pad.r);
 
   // Hour gridlines, plus the 6-minute ticks the cadence is measured in — light
   // enough to read as texture rather than as data.
@@ -548,7 +552,9 @@ export function AttemptTimeline({
       title={`Entry attempts${data?.tradeDate != null ? ` (${data.tradeDate})` : ""}`}
       collapseKey={`attempt-timeline-${module}`}
       help={TIMELINE_HELP}
-      controls={allRows.length > 0 ? <FilterSortButton changed={changed} open={panel} onOpen={() => setPanel(!panel)} anchor={anchor} /> : null}
+      controls={
+        allRows.length > 0 ? <FilterSortButton changed={changed} open={panel} onOpen={() => setPanel(!panel)} anchor={anchor} /> : null
+      }
     >
       {isLoading ? (
         <span className="skeleton skeleton-text" style={{ width: "60%" }} />
@@ -557,7 +563,11 @@ export function AttemptTimeline({
       ) : (
         <>
           <FilterSummary
-            parts={[armOnly ?? "every arm", marks === "fills" ? "fills only" : "every attempt", `by ${option?.label ?? sort.id}${sort.reversed ? ", reversed" : ""}`]}
+            parts={[
+              armOnly ?? "every arm",
+              marks === "fills" ? "fills only" : "every attempt",
+              `by ${option?.label ?? sort.id}${sort.reversed ? ", reversed" : ""}`,
+            ]}
             note={`${String(rows.length)} of ${String(allRows.length)} marks`}
             changed={changed}
             onOpen={() => setPanel(true)}
@@ -566,11 +576,22 @@ export function AttemptTimeline({
           <FilterSortPanel open={panel} onClose={() => setPanel(false)} onReset={reset} anchor={anchor}>
             <FilterGroup title="arm">
               <div className="ldg-windows" role="group" aria-label="Arm">
-                <button type="button" className={armOnly === null ? "ldg-win is-on" : "ldg-win"} aria-pressed={armOnly === null} onClick={() => setArmOnly(null)}>
+                <button
+                  type="button"
+                  className={armOnly === null ? "ldg-win is-on" : "ldg-win"}
+                  aria-pressed={armOnly === null}
+                  onClick={() => setArmOnly(null)}
+                >
                   all
                 </button>
                 {everyArm.map((a) => (
-                  <button key={a.arm} type="button" className={armOnly === a.arm ? "ldg-win is-on" : "ldg-win"} aria-pressed={armOnly === a.arm} onClick={() => setArmOnly(a.arm)}>
+                  <button
+                    key={a.arm}
+                    type="button"
+                    className={armOnly === a.arm ? "ldg-win is-on" : "ldg-win"}
+                    aria-pressed={armOnly === a.arm}
+                    onClick={() => setArmOnly(a.arm)}
+                  >
                     {a.arm}
                   </button>
                 ))}
@@ -611,14 +632,7 @@ export function AttemptTimeline({
                   <text x={pad.l - 8} y={y + LANE_H / 2 + 3} fontSize={11} fill={AXIS_MUTED} textAnchor="end">
                     {arm}
                   </text>
-                  <line
-                    x1={pad.l}
-                    x2={width - pad.r}
-                    y1={y + LANE_H / 2}
-                    y2={y + LANE_H / 2}
-                    stroke="var(--chart-grid)"
-                    strokeWidth={1}
-                  />
+                  <line x1={pad.l} x2={width - pad.r} y1={y + LANE_H / 2} y2={y + LANE_H / 2} stroke="var(--chart-grid)" strokeWidth={1} />
                   {rows
                     .filter((r) => r.arm === arm)
                     // Fills last, so they paint OVER the refusals rather than under them. SVG draws
@@ -663,9 +677,7 @@ export function AttemptTimeline({
               ? `${etClock(hover.ts)} ${hover.arm} — ${LABEL_OF[hover.outcome] ?? hover.outcome}` +
                 (hover.blockDetail !== null ? ` (${hover.blockDetail})` : "") +
                 (hover.blockingStrike !== null ? ` at ${hover.blockingStrike}` : "") +
-                (hover.secondsUntilCadenceClear !== null
-                  ? `, ${Math.round(hover.secondsUntilCadenceClear)}s still to wait`
-                  : "") +
+                (hover.secondsUntilCadenceClear !== null ? `, ${Math.round(hover.secondsUntilCadenceClear)}s still to wait` : "") +
                 (hover.spot !== null ? ` · spot ${hover.spot.toFixed(2)}` : "")
               : "hover a mark for the reason"}
           </p>

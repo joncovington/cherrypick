@@ -30,9 +30,7 @@ function ledger(withBookPeak: boolean): Database.Database {
   db.exec("CREATE TABLE fly_live_marks (trade_date TEXT, iteration_ts TEXT, open_margin REAL)");
   db.exec("INSERT INTO fly_live_marks VALUES ('2026-09-25', '2026-09-25T10:30:47-04:00', 298.44)");
   db.exec("INSERT INTO fly_live_marks VALUES ('2026-09-26', '2026-09-26T10:30:00-04:00', 310.00)");
-  db.exec(
-    `CREATE TABLE fly_books (trade_date TEXT, arm TEXT, status TEXT${withBookPeak ? ", peak_risk REAL, peak_risk_at TEXT" : ""})`,
-  );
+  db.exec(`CREATE TABLE fly_books (trade_date TEXT, arm TEXT, status TEXT${withBookPeak ? ", peak_risk REAL, peak_risk_at TEXT" : ""})`);
   if (withBookPeak) {
     // 09-25 is booked for control; 09-26 only for another arm, which control must never borrow.
     db.exec("INSERT INTO fly_books VALUES ('2026-09-25', 'control', 'settled', 293.44, '2026-09-25T10:30:47-04:00')");

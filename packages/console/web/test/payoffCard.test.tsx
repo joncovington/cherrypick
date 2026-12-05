@@ -79,10 +79,7 @@ describe("the chart's geometry", () => {
     expect(g.lo).toBe(-700);
     expect(g.hi).toBe(120);
     // A curve all above zero still puts zero on the chart.
-    const up = chartGeometry(
-      name({ curves: [{ label: "at expiry", date: "", days: 1, expiry: true, pnl: [10, 20, 30, 40, 50] }] }),
-      [0],
-    );
+    const up = chartGeometry(name({ curves: [{ label: "at expiry", date: "", days: 1, expiry: true, pnl: [10, 20, 30, 40, 50] }] }), [0]);
     expect(up.lo).toBe(0);
     expect(up.path([10, 20, 30, 40, 50]).split("L").length).toBe(5);
   });

@@ -14,13 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
-import type {
-  SystemArtifact,
-  SystemDataPayload,
-  SystemEnvironmentPayload,
-  SystemProcessAge,
-  SystemStore,
-} from "@console/shared";
+import type { SystemArtifact, SystemDataPayload, SystemEnvironmentPayload, SystemProcessAge, SystemStore } from "@console/shared";
 import { suitePython } from "@console/shared/paths";
 import { REPO_ROOT, type ConsoleConfig } from "../config.js";
 import { listReaderFailures, readJson } from "./db.js";
@@ -89,12 +83,20 @@ function readArtifacts(config: ConsoleConfig): SystemArtifact[] {
   const fut = readJson(st("futures_contracts.json"));
   const contracts = (fut?.["contracts"] ?? {}) as Record<string, unknown>;
   out.push(
-    artifact("futures", "Futures contract map", str(fut?.["refreshed_at"]), fut !== null, `${String(Object.keys(contracts).length)} products`),
+    artifact(
+      "futures",
+      "Futures contract map",
+      str(fut?.["refreshed_at"]),
+      fut !== null,
+      `${String(Object.keys(contracts).length)} products`,
+    ),
   );
 
   const dolt = readJson(st("dolt_data.json"));
   const dbs = (dolt?.["databases"] ?? {}) as Record<string, Record<string, unknown>>;
-  const failed = Object.entries(dbs).filter(([, d]) => d["ok"] !== true).map(([k]) => k);
+  const failed = Object.entries(dbs)
+    .filter(([, d]) => d["ok"] !== true)
+    .map(([k]) => k);
   out.push(
     artifact(
       "dolt",
@@ -114,7 +116,9 @@ function readArtifacts(config: ConsoleConfig): SystemArtifact[] {
       "Morning pack",
       mtimeIso(st("morning.last.json")),
       morning === null ? null : morning["ok"] === true,
-      morning === null ? "never run" : `session ${String(morning["session"] ?? "?")} · phase ${String(morning["phase"] ?? "?")}${morning["error"] ? ` · ${String(morning["error"])}` : ""}`,
+      morning === null
+        ? "never run"
+        : `session ${String(morning["session"] ?? "?")} · phase ${String(morning["phase"] ?? "?")}${morning["error"] ? ` · ${String(morning["error"])}` : ""}`,
     ),
   );
 
@@ -125,7 +129,9 @@ function readArtifacts(config: ConsoleConfig): SystemArtifact[] {
       "End-of-day review",
       mtimeIso(st("review.last.json")),
       review === null ? null : review["ok"] === true,
-      review === null ? "never run" : `session ${String(review["session"] ?? "?")} · ${String(review["status"] ?? review["pass"] ?? "?")}${review["error"] ? ` · ${String(review["error"])}` : ""}`,
+      review === null
+        ? "never run"
+        : `session ${String(review["session"] ?? "?")} · ${String(review["status"] ?? review["pass"] ?? "?")}${review["error"] ? ` · ${String(review["error"])}` : ""}`,
     ),
   );
 
@@ -133,8 +139,7 @@ function readArtifacts(config: ConsoleConfig): SystemArtifact[] {
     const db = new Database(path.join(home, "data", "technicals", "eod.db"), { readonly: true, fileMustExist: true });
     try {
       const row = db.prepare("SELECT landed_at, through, symbols, bars FROM landings ORDER BY landed_at DESC LIMIT 1").get() as
-        | { landed_at: number; through: string | null; symbols: number | null; bars: number | null }
-        | undefined;
+        { landed_at: number; through: string | null; symbols: number | null; bars: number | null } | undefined;
       out.push(
         artifact(
           "technicals",
@@ -261,9 +266,9 @@ function readStream(config: ConsoleConfig): SystemDataPayload["stream"] {
   try {
     db = new Database(p, { readonly: true, fileMustExist: true });
     db.pragma("busy_timeout = 2000");
-    const s = db.prepare("SELECT pid, connected_since, last_event_at, subscribed_symbols, reconnect_count FROM stream_status WHERE id = 1").get() as
-      | Record<string, unknown>
-      | undefined;
+    const s = db
+      .prepare("SELECT pid, connected_since, last_event_at, subscribed_symbols, reconnect_count FROM stream_status WHERE id = 1")
+      .get() as Record<string, unknown> | undefined;
     const tables: NonNullable<SystemDataPayload["stream"]>["tables"] = [];
     for (const t of ["stream_quotes", "stream_trades", "stream_greeks", "stream_chain", "stream_summary", "stream_oi"]) {
       try {
@@ -337,10 +342,19 @@ async function pythonInfo(): Promise<Python> {
   if (pythonCache !== null && Date.now() - pythonCache.at < 3_600_000) return pythonCache.value;
   let value: Python;
   try {
-    const j = JSON.parse(await run(suitePython(), ["-c", PY_SCRIPT])) as { version: string; executable: string; packages: Record<string, string | null> };
+    const j = JSON.parse(await run(suitePython(), ["-c", PY_SCRIPT])) as {
+      version: string;
+      executable: string;
+      packages: Record<string, string | null>;
+    };
     value = { version: j.version, executable: j.executable, packages: j.packages, error: null };
   } catch (err) {
-    value = { version: null, executable: null, packages: {}, error: err instanceof Error ? err.message.split("\n")[0] ?? "failed" : "failed" };
+    value = {
+      version: null,
+      executable: null,
+      packages: {},
+      error: err instanceof Error ? (err.message.split("\n")[0] ?? "failed") : "failed",
+    };
   }
   pythonCache = { at: Date.now(), value };
   return value;
@@ -366,9 +380,7 @@ const TEST_PATH = /(^|\/)(tests?|__tests__)\//;
 async function newestSourceChange(paths: string[]): Promise<{ at: string; file: string } | null> {
   let files: string[];
   try {
-    files = (await run("git", ["ls-files", "--", ...paths]))
-      .split("\n")
-      .filter((f) => SOURCE_FILE.test(f) && !TEST_PATH.test(f));
+    files = (await run("git", ["ls-files", "--", ...paths])).split("\n").filter((f) => SOURCE_FILE.test(f) && !TEST_PATH.test(f));
   } catch {
     return null;
   }
@@ -402,7 +414,9 @@ async function processAges(config: ConsoleConfig, consoleBuiltAt: string | null)
   for (const [id, row] of Object.entries((reg?.["jobs"] ?? {}) as Record<string, Record<string, unknown>>)) {
     if (typeof row["running_pid"] !== "number" || id === "console") continue;
     const pkg = id.split("-")[0] ?? id;
-    const pkgs = fs.existsSync(path.join(REPO_ROOT, "packages", pkg)) ? [`packages/${pkg}`, "packages/core"] : ["packages/orchestrator", "packages/core"];
+    const pkgs = fs.existsSync(path.join(REPO_ROOT, "packages", pkg))
+      ? [`packages/${pkg}`, "packages/core"]
+      : ["packages/orchestrator", "packages/core"];
     specs.push({ name: id, startedAt: epoch(row["pid_started_at"]), packages: pkgs });
   }
 
@@ -468,9 +482,16 @@ async function gitInfo(config: ConsoleConfig, consoleBuiltAt: string | null): Pr
     };
   } catch (err) {
     git = {
-      branch: null, head: null, headSubject: null, headAt: null, dirtyFiles: null,
-      upstream: null, ahead: null, behind: null, lastFetchAt: null,
-      error: err instanceof Error ? err.message.split("\n")[0] ?? "git failed" : "git failed",
+      branch: null,
+      head: null,
+      headSubject: null,
+      headAt: null,
+      dirtyFiles: null,
+      upstream: null,
+      ahead: null,
+      behind: null,
+      lastFetchAt: null,
+      error: err instanceof Error ? (err.message.split("\n")[0] ?? "git failed") : "git failed",
     };
   }
   const processes = git.error === null ? await processAges(config, consoleBuiltAt) : [];
@@ -488,7 +509,10 @@ function feedLag(config: ConsoleConfig): SystemEnvironmentPayload["feedLag"] {
     const rows = db
       .prepare("SELECT symbol, updated_at, event_at FROM stream_trades WHERE symbol LIKE '/%' AND event_at IS NOT NULL AND updated_at > ?")
       .all(Date.now() / 1000 - 300) as Array<{ symbol: string; updated_at: number; event_at: number }>;
-    const lags = rows.map((r) => (r.updated_at - r.event_at) * 1000).filter((l) => l > -60_000 && l < 60_000).sort((a, b) => a - b);
+    const lags = rows
+      .map((r) => (r.updated_at - r.event_at) * 1000)
+      .filter((l) => l > -60_000 && l < 60_000)
+      .sort((a, b) => a - b);
     if (lags.length === 0) return { medianMs: null, samples: 0, symbol: null };
     return { medianMs: Math.round(lags[Math.floor(lags.length / 2)]!), samples: lags.length, symbol: "futures" };
   } catch {

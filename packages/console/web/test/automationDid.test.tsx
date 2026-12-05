@@ -53,7 +53,9 @@ describe("what it did", () => {
   it("shows the premium as gross, each cost its own row, then net, from the line as served", () => {
     const out = html(<PremiumCard line={LINE} />);
     const text = out.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-    expect(text).toContain("gross +$420.00 fees -$180.00 settlement -$12.00 slippage -$100.00 the model net P&amp;L $128.00 · $14.22 a trade");
+    expect(text).toContain(
+      "gross +$420.00 fees -$180.00 settlement -$12.00 slippage -$100.00 the model net P&amp;L $128.00 · $14.22 a trade",
+    );
   });
 
   it("says why there is no exits table", () => {

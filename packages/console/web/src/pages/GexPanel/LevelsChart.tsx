@@ -1,5 +1,13 @@
 import { useEffect, useRef } from "react";
-import { createChart, LineSeries, LineStyle, type IChartApi, type ISeriesApi, type IPriceLine, type UTCTimestamp } from "lightweight-charts";
+import {
+  createChart,
+  LineSeries,
+  LineStyle,
+  type IChartApi,
+  type ISeriesApi,
+  type IPriceLine,
+  type UTCTimestamp,
+} from "lightweight-charts";
 import { canvasPalette, hexOf } from "../../components/chart/cssvars";
 
 export interface Level {
@@ -54,7 +62,13 @@ export function LevelsChart({
       rightPriceScale: { borderColor: pal.gridMid },
       // ~1,500 samples a session: the default 0.5 px minimum spacing cannot fit the day in a card, and
       // the fitted day stays fitted when the card resizes.
-      timeScale: { borderColor: pal.gridMid, timeVisible: true, minBarSpacing: 0.01, lockVisibleTimeRangeOnResize: true, tickMarkFormatter: (t: number) => etClock(t) },
+      timeScale: {
+        borderColor: pal.gridMid,
+        timeVisible: true,
+        minBarSpacing: 0.01,
+        lockVisibleTimeRangeOnResize: true,
+        tickMarkFormatter: (t: number) => etClock(t),
+      },
       localization: { timeFormatter: (t: number) => `${etClock(t)} ET`, priceFormatter: (v: number) => v.toFixed(2) },
     });
     const line = chart.addSeries(LineSeries, {
@@ -65,7 +79,12 @@ export function LevelsChart({
         const r = rangeRef.current;
         const b = base();
         if (r === null) return b;
-        return { priceRange: { minValue: Math.min(r.min, b?.priceRange.minValue ?? r.min), maxValue: Math.max(r.max, b?.priceRange.maxValue ?? r.max) } };
+        return {
+          priceRange: {
+            minValue: Math.min(r.min, b?.priceRange.minValue ?? r.min),
+            maxValue: Math.max(r.max, b?.priceRange.maxValue ?? r.max),
+          },
+        };
       },
     });
     chartRef.current = chart;

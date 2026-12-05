@@ -26,7 +26,9 @@ const WINDOW_FILL: Record<string, string> = { design: "var(--chart-special)", ho
 const OTHER_FILLS = ["var(--chart-neutral)", "var(--warn)", "var(--pos)"];
 
 export function windowFill(windows: string[], w: string): string {
-  return WINDOW_FILL[w] ?? OTHER_FILLS[windows.filter((x) => !(x in WINDOW_FILL)).indexOf(w) % OTHER_FILLS.length] ?? "var(--chart-neutral)";
+  return (
+    WINDOW_FILL[w] ?? OTHER_FILLS[windows.filter((x) => !(x in WINDOW_FILL)).indexOf(w) % OTHER_FILLS.length] ?? "var(--chart-neutral)"
+  );
 }
 
 /** The value an arm shows on a measure, as the orchestrator stated it (return on buying power as a %). */
@@ -110,7 +112,15 @@ export function ArmBars({
                 if (v === null) return null;
                 const x = Math.min(xOf(v), xOf(0));
                 return (
-                  <rect key={w} x={x} y={y0 + k * ROW_H} width={Math.max(1, Math.abs(xOf(v) - xOf(0)))} height={ROW_H - 2} rx={2} fill={windowFill(windows, w)}>
+                  <rect
+                    key={w}
+                    x={x}
+                    y={y0 + k * ROW_H}
+                    width={Math.max(1, Math.abs(xOf(v) - xOf(0)))}
+                    height={ROW_H - 2}
+                    rx={2}
+                    fill={windowFill(windows, w)}
+                  >
                     <title>{`${a} · ${w}: ${fmt(v)}`}</title>
                   </rect>
                 );
@@ -122,7 +132,16 @@ export function ArmBars({
         {refs
           .filter((r) => r !== 0)
           .map((r) => (
-            <line key={r} x1={xOf(r)} x2={xOf(r)} y1={PAD.top} y2={height - PAD.bottom} stroke="currentColor" strokeOpacity={0.5} strokeDasharray="4 4" />
+            <line
+              key={r}
+              x1={xOf(r)}
+              x2={xOf(r)}
+              y1={PAD.top}
+              y2={height - PAD.bottom}
+              stroke="currentColor"
+              strokeOpacity={0.5}
+              strokeDasharray="4 4"
+            />
           ))}
         <text x={PAD.left} y={height - 4} fontSize={10} fill="currentColor" opacity={0.7}>
           {fmt(lo)}
@@ -167,9 +186,23 @@ export function ReportBody({ report }: { report: StudyReport }) {
   const measure = report.measures.find((m) => m.key === picked) ?? report.measures[0] ?? null;
   const names = [...new Set(report.arms.map((a) => a.arm))];
   const find = (arm: string, w: string) => report.arms.find((a) => a.arm === arm && a.window === w);
-  const shown = measure ? names.filter((a) => report.windows.some((w) => { const r = find(a, w); return r !== undefined && measureValue(r, measure.key) !== null; })) : [];
+  const shown = measure
+    ? names.filter((a) =>
+        report.windows.some((w) => {
+          const r = find(a, w);
+          return r !== undefined && measureValue(r, measure.key) !== null;
+        }),
+      )
+    : [];
   const tKey = measure?.t ?? null;
-  const hasT = tKey !== null && shown.some((a) => report.windows.some((w) => { const r = find(a, w); return r !== undefined && measureT(r, tKey) !== null; }));
+  const hasT =
+    tKey !== null &&
+    shown.some((a) =>
+      report.windows.some((w) => {
+        const r = find(a, w);
+        return r !== undefined && measureT(r, tKey) !== null;
+      }),
+    );
   // Return on buying power: the baseline's own figure differs by window, so it is a row of its own.
   const withBase = measure?.key === "per_risk" && report.windows.some((w) => baselineRisk(report, w) !== null);
   const rows = withBase ? [BASELINE_ROW, ...shown] : shown;
@@ -197,7 +230,10 @@ export function ReportBody({ report }: { report: StudyReport }) {
           <ul className="study-advice">
             {report.advice.map((a, i) => (
               <li key={i}>
-                <span className={a.kind === "ruleset" || a.kind === "new_study" ? "chip chip-ok" : "chip chip-warn"}>{ADVICE_WORD[a.kind]}</span> {inline(a.text)}
+                <span className={a.kind === "ruleset" || a.kind === "new_study" ? "chip chip-ok" : "chip chip-warn"}>
+                  {ADVICE_WORD[a.kind]}
+                </span>{" "}
+                {inline(a.text)}
                 <div className="muted">{`Why: ${a.why}.`}</div>
               </li>
             ))}
@@ -209,7 +245,10 @@ export function ReportBody({ report }: { report: StudyReport }) {
       {report.gates.length > 0 ? (
         <section>
           <h4>Gates in this study</h4>
-          <p className="muted">A gate is a yes/no check run just before a trade opens. If it says no, the rule sits out. Gated arms have it on, ungated arms don't.</p>
+          <p className="muted">
+            A gate is a yes/no check run just before a trade opens. If it says no, the rule sits out. Gated arms have it on, ungated arms
+            don't.
+          </p>
           <dl className="study-gates">
             {report.gates.map((g) => (
               <div key={g.key}>
@@ -226,7 +265,13 @@ export function ReportBody({ report }: { report: StudyReport }) {
           <h4>Every arm, by window</h4>
           <div className="history-controls" role="group" aria-label="Measure">
             {report.measures.map((m) => (
-              <button key={m.key} type="button" className={m.key === measure.key ? "chip chip-ok" : "chip"} aria-pressed={m.key === measure.key} onClick={() => setPicked(m.key)}>
+              <button
+                key={m.key}
+                type="button"
+                className={m.key === measure.key ? "chip chip-ok" : "chip"}
+                aria-pressed={m.key === measure.key}
+                onClick={() => setPicked(m.key)}
+              >
                 {m.label}
               </button>
             ))}
@@ -237,8 +282,20 @@ export function ReportBody({ report }: { report: StudyReport }) {
           {hasT && tKey !== null ? (
             <>
               <div className="card-subhead">How strong is the evidence: t-statistic, dashed lines at ±2</div>
-              <ArmBars arms={shown} windows={report.windows} label={`t-statistic of ${measure.label}`} refs={[-2, 2]} values={(a, w) => { const r = find(a, w); return r ? measureT(r, tKey) : null; }} />
-              <p className="muted">Past +2, the average is unlikely to be luck on its own. A study testing many rules at once also corrects for that, so a rule can clear 2 here and still fail.</p>
+              <ArmBars
+                arms={shown}
+                windows={report.windows}
+                label={`t-statistic of ${measure.label}`}
+                refs={[-2, 2]}
+                values={(a, w) => {
+                  const r = find(a, w);
+                  return r ? measureT(r, tKey) : null;
+                }}
+              />
+              <p className="muted">
+                Past +2, the average is unlikely to be luck on its own. A study testing many rules at once also corrects for that, so a rule
+                can clear 2 here and still fail.
+              </p>
             </>
           ) : null}
         </section>
@@ -289,14 +346,18 @@ export function ReportBody({ report }: { report: StudyReport }) {
               ))}
             </tbody>
           </table>
-          <p className="muted">≈ net per trade worked out as net per session × sessions ÷ entries. Return on BP in brackets: the baseline's.</p>
+          <p className="muted">
+            ≈ net per trade worked out as net per session × sessions ÷ entries. Return on BP in brackets: the baseline's.
+          </p>
         </section>
       ) : null}
       <StudyScorecards arms={report.arms} />
-      {report.provisional ? <p className="muted">
-          Provisional: the register&apos;s outcome says why (an earlier study read this data, or the holdout was small), so read it as a strong hint
-          rather than a decision.
-        </p> : null}
+      {report.provisional ? (
+        <p className="muted">
+          Provisional: the register&apos;s outcome says why (an earlier study read this data, or the holdout was small), so read it as a
+          strong hint rather than a decision.
+        </p>
+      ) : null}
     </div>
   );
 }

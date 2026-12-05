@@ -59,8 +59,8 @@ export function LimitsBody({ limits }: { limits: ManageLimits }) {
   return (
     <>
       <p className="muted pf-caption" style={{ marginTop: 0 }}>
-        each measure beside the limit it is judged against; a blank limit in Config › Position rules › limits uses the guidance band or
-        the candidate cap
+        each measure beside the limit it is judged against; a blank limit in Config › Position rules › limits uses the guidance band or the
+        candidate cap
       </p>
       <ul className="lim-list">
         {limits.rows.map((r) => (

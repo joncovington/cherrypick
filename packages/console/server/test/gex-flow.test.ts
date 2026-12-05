@@ -40,8 +40,24 @@ function seeded(): Database.Database {
        aggressor, spread_leg, eth, valid_tick, kind) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   );
   CASES.prints.forEach((p, i) => {
-    insert.run("SPX", "D", "E", p["side"] === "call" ? 1 : 0, p["strike"], i, i, p["price"], p["size"], p["bid"],
-      p["ask"], p["aggressor"], p["spread_leg"], p["eth"], p["valid_tick"], p["kind"]);
+    insert.run(
+      "SPX",
+      "D",
+      "E",
+      p["side"] === "call" ? 1 : 0,
+      p["strike"],
+      i,
+      i,
+      p["price"],
+      p["size"],
+      p["bid"],
+      p["ask"],
+      p["aggressor"],
+      p["spread_leg"],
+      p["eth"],
+      p["valid_tick"],
+      p["kind"],
+    );
   });
   // Another session and another expiration, which must not be counted.
   insert.run("SPX", "OTHER", "E", 1, 100, 99, 0, 2, 50, 1.9, 2, "BUY", 0, 0, 1, "NEW");

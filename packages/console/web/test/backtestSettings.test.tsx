@@ -11,9 +11,9 @@ const base = { recorded: true as const, cadence: 60, fill_model: "meic-paper-mid
 
 describe("the settings strip", () => {
   it("reads a grid arm as the setting it changes from control", () => {
-    expect(
-      settingsLine("d20", { ...base, base: "control", differs: { short_delta_target: { arm: 0.2, base: 0.16 } } }),
-    ).toBe("d20: 60 s ticks · fill model meic-paper-mid-haircut · vs control: short_delta_target 0.2 (control 0.16)");
+    expect(settingsLine("d20", { ...base, base: "control", differs: { short_delta_target: { arm: 0.2, base: 0.16 } } })).toBe(
+      "d20: 60 s ticks · fill model meic-paper-mid-haircut · vs control: short_delta_target 0.2 (control 0.16)",
+    );
   });
 
   it("names control as the base and an arm with nothing changed as the same", () => {
@@ -25,7 +25,9 @@ describe("the settings strip", () => {
 
   it("says when settings were not recorded, shows an absent param as unset, and caps a long diff", () => {
     expect(settingsLine("old", { recorded: false })).toBe("old: settings not recorded for this run.");
-    expect(settingsLine("g", { ...base, base: "control", differs: { gate: { arm: "vix", base: null } } })).toContain("gate vix (control unset)");
+    expect(settingsLine("g", { ...base, base: "control", differs: { gate: { arm: "vix", base: null } } })).toContain(
+      "gate vix (control unset)",
+    );
     const many = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`p${String(i)}`, { arm: i, base: 0 }]));
     expect(settingsLine("wide", { ...base, base: "control", differs: many })).toMatch(/, \+3 more$/);
     expect(settingsLine("none", undefined)).toBeNull();

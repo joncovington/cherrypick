@@ -99,7 +99,11 @@ function chainStraddles(config: ConsoleConfig, symbol: string, expiration: strin
         const meta = JSON.parse(row.data_json) as Record<string, unknown>;
         const strike = Number(meta["strike_price"]);
         if (!Number.isFinite(strike)) continue;
-        const side = String(meta["option_type"] ?? "").toUpperCase().includes("C") ? "C" : "P";
+        const side = String(meta["option_type"] ?? "")
+          .toUpperCase()
+          .includes("C")
+          ? "C"
+          : "P";
         bySide.set(`${strike}|${side}`, row.streamer_symbol);
         strikes.add(strike);
       } catch {
@@ -165,7 +169,12 @@ function chainOi(config: ConsoleConfig, symbol: string, expiration: string): Str
       const strike = Number(meta["strike_price"]);
       if (!Number.isFinite(strike)) continue;
       const row = byStrike.get(strike) ?? { strike, call_oi: 0, put_oi: 0 };
-      if (String(meta["option_type"] ?? "").toUpperCase().includes("C")) row.call_oi = r.open_interest!;
+      if (
+        String(meta["option_type"] ?? "")
+          .toUpperCase()
+          .includes("C")
+      )
+        row.call_oi = r.open_interest!;
       else row.put_oi = r.open_interest!;
       byStrike.set(strike, row);
     }
@@ -211,18 +220,27 @@ export function buildGexPanel(config: ConsoleConfig, symbol: string, nowMs: numb
   const secondsToExpiry = etEpoch(expiration, "16:00") - asOf;
 
   // ATM IV at spot: the mean of each strike's call and put IV, between the strikes either side.
-  const ivPoints = series.filter((r) => r.call_iv > 0 && r.put_iv > 0).map((r) => ({ strike: r.strike, value: (r.call_iv + r.put_iv) / 200 }));
+  const ivPoints = series
+    .filter((r) => r.call_iv > 0 && r.put_iv > 0)
+    .map((r) => ({ strike: r.strike, value: (r.call_iv + r.put_iv) / 200 }));
   const iv = atSpot(ivPoints, spot);
   const ivMove = iv === null ? null : expectedMove(spot, iv, secondsToExpiry);
 
   const straddles = chainStraddles(config, symbol, expiration, live ? nowMs / 1000 - QUOTE_MAX_AGE_SECONDS : null);
-  const straddle = secondsToExpiry > 0 ? atSpot(straddles.map((s) => ({ strike: s.strike, value: s.mid })), spot) : null;
+  const straddle =
+    secondsToExpiry > 0
+      ? atSpot(
+          straddles.map((s) => ({ strike: s.strike, value: s.mid })),
+          spot,
+        )
+      : null;
   const used = bracket(straddles, spot);
   const sigma = band(spot, straddle === null ? null : straddleMove(straddle));
   const sigmaIv = band(spot, ivMove);
   const ruleOfThumb = band(spot, straddle === null ? null : STRADDLE_BAND * straddle);
   // The magnet's band: the straddle's 1 sigma, else IV's; the payload says which.
-  const [magnetBand, magnetBasis] = sigma !== null ? [sigma, "straddle" as const] : sigmaIv !== null ? [sigmaIv, "iv" as const] : [null, null];
+  const [magnetBand, magnetBasis] =
+    sigma !== null ? [sigma, "straddle" as const] : sigmaIv !== null ? [sigmaIv, "iv" as const] : [null, null];
   const m = magnetBand === null ? null : magnet(series, magnetBand.low, magnetBand.high);
 
   return {
@@ -246,10 +264,7 @@ export function buildGexPanel(config: ConsoleConfig, symbol: string, nowMs: numb
     oiCoverage: oiCoverage(oiRows),
     atmIv: iv,
     // The straddle at spot, from the strikes either side (`strikes`), and the older quote's time.
-    straddle:
-      straddle === null
-        ? null
-        : { mid: straddle, strikes: used.map((s) => s.strike), asOf: Math.min(...used.map((s) => s.asOf)) },
+    straddle: straddle === null ? null : { mid: straddle, strikes: used.map((s) => s.strike), asOf: Math.min(...used.map((s) => s.asOf)) },
     moves: { straddle: sigma, iv: sigmaIv, ruleOfThumb: ruleOfThumb === null ? null : { ...ruleOfThumb, factor: STRADDLE_BAND } },
     magnet: m === null ? null : { ...m, basis: magnetBasis },
     // The session the chain's prints belong to: the ET date of the reading.

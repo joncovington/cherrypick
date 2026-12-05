@@ -56,7 +56,9 @@ function dominantRefusal(r: ArmRailEntry | undefined): ArmTile["refusal"] {
  */
 export function armTiles(forest: ForestArm[], rail: ArmRailEntry[]): ArmTile[] {
   const names = [...forest.map((a) => a.arm), ...rail.map((r) => r.arm).filter((a) => !forest.some((f) => f.arm === a))];
-  const entered = Object.fromEntries(names.map((n) => [n, forest.find((f) => f.arm === n)?.outcome?.entered ?? rail.find((r) => r.arm === n)?.fills ?? null]));
+  const entered = Object.fromEntries(
+    names.map((n) => [n, forest.find((f) => f.arm === n)?.outcome?.entered ?? rail.find((r) => r.arm === n)?.fills ?? null]),
+  );
   const scaled = controlScaleOf(entered) !== null;
   const tiles = names.map((arm, i): ArmTile => {
     const f = forest.find((a) => a.arm === arm);
@@ -83,7 +85,17 @@ export function armTiles(forest: ForestArm[], rail: ArmRailEntry[]): ArmTile[] {
 }
 
 /** Payoff lines on one small chart: a shared y scale, zero dashed, spot marked. */
-function Payoff({ lines, prices, spot, tall }: { lines: Array<{ arm: string; colour: string; pnl: number[]; dashed?: boolean }>; prices: number[]; spot: number | null; tall?: boolean }) {
+function Payoff({
+  lines,
+  prices,
+  spot,
+  tall,
+}: {
+  lines: Array<{ arm: string; colour: string; pnl: number[]; dashed?: boolean }>;
+  prices: number[];
+  spot: number | null;
+  tall?: boolean;
+}) {
   const drawn = lines.filter((l) => l.pnl.length === prices.length && l.pnl.length > 1);
   if (drawn.length === 0 || prices.length < 2) return <div className="meic-arm-nochart muted">no book to draw</div>;
   const W = 200;
@@ -97,9 +109,16 @@ function Payoff({ lines, prices, spot, tall }: { lines: Array<{ arm: string; col
   const x = (p: number) => ((p - xMin) / (xMax - xMin || 1)) * W;
   const y = (v: number) => 2 + ((top - v) / span) * (H - 4);
   return (
-    <svg className={tall ? "meic-arm-payoff is-tall" : "meic-arm-payoff"} viewBox={`0 0 ${String(W)} ${String(H)}`} preserveAspectRatio="none" aria-hidden="true">
+    <svg
+      className={tall ? "meic-arm-payoff is-tall" : "meic-arm-payoff"}
+      viewBox={`0 0 ${String(W)} ${String(H)}`}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
       <line x1={0} x2={W} y1={y(0)} y2={y(0)} className="study-spark-zero" vectorEffect="non-scaling-stroke" />
-      {spot !== null && spot >= xMin && spot <= xMax ? <line x1={x(spot)} x2={x(spot)} y1={0} y2={H} className="meic-arm-spot" vectorEffect="non-scaling-stroke" /> : null}
+      {spot !== null && spot >= xMin && spot <= xMax ? (
+        <line x1={x(spot)} x2={x(spot)} y1={0} y2={H} className="meic-arm-spot" vectorEffect="non-scaling-stroke" />
+      ) : null}
       {drawn.map((l) => (
         <polyline
           key={l.arm}
@@ -124,7 +143,9 @@ function toneOf(v: number | null): string {
 }
 
 export function ArmTileView({ t, spot, to }: { t: ArmTile; spot: number | null; to: string }) {
-  const cls = ["study-tile", "meic-arm-tile", t.realised !== null && t.realised < 0 ? "is-neg" : "", t.otherScale ? "is-other-scale" : ""].filter(Boolean).join(" ");
+  const cls = ["study-tile", "meic-arm-tile", t.realised !== null && t.realised < 0 ? "is-neg" : "", t.otherScale ? "is-other-scale" : ""]
+    .filter(Boolean)
+    .join(" ");
   return (
     <Link to={to} className={cls} aria-label={`${t.arm}: realised ${money(t.realised)}`}>
       <span className="meic-arm-top">
@@ -133,7 +154,9 @@ export function ArmTileView({ t, spot, to }: { t: ArmTile; spot: number | null; 
       </span>
       <Payoff lines={[{ arm: t.arm, colour: t.colour, pnl: t.pnl, dashed: t.otherScale }]} prices={t.prices} spot={spot} />
       <span className="meic-arm-counts">
-        {t.otherScale ? `sampling arm · entered ${t.entered} · another scale` : `entered ${t.entered} · stopped ${t.stopped} · open ${t.open}`}
+        {t.otherScale
+          ? `sampling arm · entered ${t.entered} · another scale`
+          : `entered ${t.entered} · stopped ${t.stopped} · open ${t.open}`}
       </span>
       <span className="meic-arm-checks">
         <span className="meic-arm-checks-line">
@@ -186,8 +209,9 @@ function ArmBoard({ mode, scope, attemptsScope }: { mode: TradingMode; scope: Me
           <span className={`meic-arm-net ${toneOf(realised)}`}>{money(realised)}</span>
         </span>
         <span className="meic-arm-counts">
-          {book.reduce((n, t) => n + t.entered, 0)} condors over {book.length} arm{book.length === 1 ? "" : "s"} · {book.reduce((n, t) => n + t.open, 0)} open ·{" "}
-          {book.reduce((n, t) => n + t.stopped, 0)} stopped · realised{left ? `, ${left.arm} left out (another scale)` : ""} · payoff at {live ? "expiry" : "expiry, the day's book as entered"}
+          {book.reduce((n, t) => n + t.entered, 0)} condors over {book.length} arm{book.length === 1 ? "" : "s"} ·{" "}
+          {book.reduce((n, t) => n + t.open, 0)} open · {book.reduce((n, t) => n + t.stopped, 0)} stopped · realised
+          {left ? `, ${left.arm} left out (another scale)` : ""} · payoff at {live ? "expiry" : "expiry, the day's book as entered"}
         </span>
         <Payoff lines={book.map((t) => ({ arm: t.arm, colour: t.colour, pnl: t.pnl }))} prices={prices} spot={spot} tall />
         <span className="meic-arm-legend">

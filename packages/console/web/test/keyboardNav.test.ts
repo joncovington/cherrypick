@@ -4,11 +4,7 @@ import { reduceKey, CHORD_MS, type KeyState } from "../src/lib/keyboardNav";
 const IDLE: KeyState = { pendingG: null };
 const FLIES = ["session", "forest", "timeline", "openingrange"];
 
-function press(
-  state: KeyState,
-  key: string,
-  over: Partial<Parameters<typeof reduceKey>[1]> = {},
-) {
+function press(state: KeyState, key: string, over: Partial<Parameters<typeof reduceKey>[1]> = {}) {
   return reduceKey(state, {
     key,
     now: 1000,
@@ -91,7 +87,13 @@ describe("the module digits", () => {
   it("g u reaches Automations' Builder tab, and does nothing while automations is off", () => {
     const first = press(IDLE, "g");
     expect(press(first.state, "u", { now: 1100 }).action).toEqual({ kind: "navigate", to: "/automations/builder" });
-    const off = { ok: true as const, capabilities: {}, modules: { automations: { configured: false, enabled: false, missing: [] } }, services: {}, features: {} };
+    const off = {
+      ok: true as const,
+      capabilities: {},
+      modules: { automations: { configured: false, enabled: false, missing: [] } },
+      services: {},
+      features: {},
+    };
     expect(press(first.state, "u", { now: 1100, features: off as never }).action).toBeNull();
   });
 
@@ -99,7 +101,10 @@ describe("the module digits", () => {
     const off = { ok: true as const, capabilities: {}, modules: {}, services: {}, features: { backtest: false, backtest_results: false } };
     const first = press(IDLE, "g");
     expect(press(first.state, "b", { now: 1100 }).action).toEqual({ kind: "navigate", to: "/backtest" });
-    expect(press(first.state, "b", { now: 1100, features: { ok: false, error: "bridge down" } }).action).toEqual({ kind: "navigate", to: "/backtest" });
+    expect(press(first.state, "b", { now: 1100, features: { ok: false, error: "bridge down" } }).action).toEqual({
+      kind: "navigate",
+      to: "/backtest",
+    });
     expect(press(first.state, "b", { now: 1100, features: off }).action).toEqual({ kind: "navigate", to: "/backtest" });
   });
 

@@ -25,7 +25,9 @@ function builder(rows: Array<{ name: string; reference: string | null; forward?:
 
 function features(results: boolean) {
   invalidateFeatures();
-  setBridgeCaller(() => ({ ok: true, capabilities: {}, modules: {}, services: {}, features: { backtest_results: results } }) as unknown as BridgeResult);
+  setBridgeCaller(
+    () => ({ ok: true, capabilities: {}, modules: {}, services: {}, features: { backtest_results: results } }) as unknown as BridgeResult,
+  );
 }
 
 const ROW = (run: string, licensed: boolean) => ({

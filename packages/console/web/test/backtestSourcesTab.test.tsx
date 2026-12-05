@@ -48,7 +48,15 @@ const DOC: SourcesSummary = {
       symbols: 2339,
       first: "2019-02-09",
     }),
-    row({ name: "gex-profile", kind: "profile", state: "absent", reason: "no gex/gex_history.db on this machine", symbols: null, first: null, last: null }),
+    row({
+      name: "gex-profile",
+      kind: "profile",
+      state: "absent",
+      reason: "no gex/gex_history.db on this machine",
+      symbols: null,
+      first: null,
+      last: null,
+    }),
     row({ name: "vendor-oi", kind: "chain", licensed: true, symbols: null }),
   ],
 };
@@ -77,7 +85,9 @@ describe("Backtest → sources", () => {
   });
 
   it("names undeclared files and the vendor rows held back", () => {
-    const html = renderToString(<SourcesBody doc={{ ...DOC, undeclared: ["market-files/new.db"], withheld: 8, generated_at: null }} />).replace(/<!-- -->/g, "");
+    const html = renderToString(
+      <SourcesBody doc={{ ...DOC, undeclared: ["market-files/new.db"], withheld: 8, generated_at: null }} />,
+    ).replace(/<!-- -->/g, "");
     expect(html).toContain("Data files no source declares: market-files/new.db");
     expect(html).toContain("8 of the vendor&#x27;s sources are not listed");
     expect(html).toContain("no inventory has run yet");

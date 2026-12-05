@@ -47,15 +47,15 @@ export function TimeSpreadsBody({
       ) : (
         <>
           {captions ? (
-          <p className="muted pf-caption" style={{ marginTop: 0 }}>
-            <strong>No tested edge.</strong> {t.order ?? "ordered by the front/back IV ratio, untested"}. From the {t.sourceSession ?? "—"}{" "}
-            scan, modelled at mid: re-quote before sending · buying power after the trade at most{" "}
-            {t.bpCapPct === null ? "its cap" : `${Math.round(t.bpCapPct * 100)}%`} of net liq
-            {df?.bullishHeldBack
-              ? ` · the book's beta-weighted delta (${df.bookBwd?.toFixed(0) ?? "—"}) is over +${df.limit ?? "—"}: bullish structures held back`
-              : ""}
-            {dropped ? ` · left out: ${dropped}` : ""}
-          </p>
+            <p className="muted pf-caption" style={{ marginTop: 0 }}>
+              <strong>No tested edge.</strong> {t.order ?? "ordered by the front/back IV ratio, untested"}. From the{" "}
+              {t.sourceSession ?? "—"} scan, modelled at mid: re-quote before sending · buying power after the trade at most{" "}
+              {t.bpCapPct === null ? "its cap" : `${Math.round(t.bpCapPct * 100)}%`} of net liq
+              {df?.bullishHeldBack
+                ? ` · the book's beta-weighted delta (${df.bookBwd?.toFixed(0) ?? "—"}) is over +${df.limit ?? "—"}: bullish structures held back`
+                : ""}
+              {dropped ? ` · left out: ${dropped}` : ""}
+            </p>
           ) : df?.bullishHeldBack ? (
             <p className="muted pf-caption" style={{ marginTop: 0 }}>
               the book's beta-weighted delta ({df.bookBwd?.toFixed(0) ?? "—"}) is over +{df.limit ?? "—"}: bullish structures held back
@@ -68,7 +68,11 @@ export function TimeSpreadsBody({
           ) : (
             <TimeSpreadTable rows={t.fits} sized />
           )}
-          {t.fitsTotal > t.fits.length && <p className="muted pf-caption">the first {t.fits.length} of {t.fitsTotal} that fit</p>}
+          {t.fitsTotal > t.fits.length && (
+            <p className="muted pf-caption">
+              the first {t.fits.length} of {t.fitsTotal} that fit
+            </p>
+          )}
           {t.tooBig.length > 0 && (
             <>
               <p className="muted pf-caption">
@@ -89,8 +93,8 @@ export function TimeSpreadsBody({
       )}
       {captions ? (
         <p className="muted pf-caption">
-          caps: one trade's debit within the per-trade risk · buying power under this block's ceiling · delta in band. The theta caps
-          are the income candidates', not applied here. Nothing here is placed.
+          caps: one trade's debit within the per-trade risk · buying power under this block's ceiling · delta in band. The theta caps are
+          the income candidates', not applied here. Nothing here is placed.
         </p>
       ) : null}
     </>
@@ -108,9 +112,7 @@ export function timeSpreadsHelp(t: ManageTimeSpreads): CardHelpContent {
           <p>{t.order ?? "Ordered by the front/back IV ratio, an untested hypothesis"}.</p>
         </HelpWarn>
         <HelpSection title="Where they come from">
-          <p>
-            The {t.sourceSession ?? "—"} time-spread scan, modelled at mid at each leg's own IV. Re-quote before sending.
-          </p>
+          <p>The {t.sourceSession ?? "—"} time-spread scan, modelled at mid at each leg's own IV. Re-quote before sending.</p>
         </HelpSection>
         {dropped.length > 0 ? (
           <HelpSection title="Left out">

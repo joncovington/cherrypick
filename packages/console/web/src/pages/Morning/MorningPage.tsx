@@ -210,7 +210,9 @@ function DeploymentCard({ pack }: { pack: MorningPack }) {
   return (
     <Card
       className="lv-12"
-      title="Deployment score" flag="record-only" help={deploymentHelp(d)}
+      title="Deployment score"
+      flag="record-only"
+      help={deploymentHelp(d)}
       controls={
         <>
           {d.zone !== null && <span className="chip">{ZONE_LABEL[d.zone] ?? d.zone}</span>}
@@ -222,7 +224,6 @@ function DeploymentCard({ pack }: { pack: MorningPack }) {
         </>
       }
     >
-
       {d.score === null ? (
         <p className="muted">No score — {d.reason ?? "too few signals measured to blend one."}</p>
       ) : (
@@ -235,12 +236,8 @@ function DeploymentCard({ pack }: { pack: MorningPack }) {
           {d.signals.map((s) => (
             <div key={s.id} className="stat-tile">
               <span className="stat-label">{s.label ?? s.id}</span>
-              <span className={`stat-value ${measured(s) ? "" : "muted"}`}>
-                {measured(s) ? fmt(s.score, 0) : "—"}
-              </span>
-              <span className="stat-label muted">
-                {s.weight === null ? "" : `weight ${(s.weight * 100).toFixed(0)}%`}
-              </span>
+              <span className={`stat-value ${measured(s) ? "" : "muted"}`}>{measured(s) ? fmt(s.score, 0) : "—"}</span>
+              <span className="stat-label muted">{s.weight === null ? "" : `weight ${(s.weight * 100).toFixed(0)}%`}</span>
             </div>
           ))}
         </div>
@@ -248,27 +245,26 @@ function DeploymentCard({ pack }: { pack: MorningPack }) {
 
       {d.signals.length > 0 && (
         <div className="table-scroll">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Signal</th>
-              <th>Score</th>
-              <th>Detail</th>
-            </tr>
-          </thead>
-          <tbody>
-            {d.signals.map((s) => (
-              <tr key={s.id}>
-                <td>{s.label ?? s.id}</td>
-                <td className={measured(s) ? "" : "muted"}>{measured(s) ? fmt(s.score, 1) : "—"}</td>
-                <td className="muted">{s.detail ?? "—"}</td>
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Signal</th>
+                <th>Score</th>
+                <th>Detail</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {d.signals.map((s) => (
+                <tr key={s.id}>
+                  <td>{s.label ?? s.id}</td>
+                  <td className={measured(s) ? "" : "muted"}>{measured(s) ? fmt(s.score, 1) : "—"}</td>
+                  <td className="muted">{s.detail ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
-
     </Card>
   );
 }
@@ -290,8 +286,7 @@ function DeploymentCard({ pack }: { pack: MorningPack }) {
 // Not `var(--accent)`: that is the brand red, and red on a trading surface reads as loss or
 // alert. This card states a neutral fact and gates nothing, so it borrows the chart palette's
 // amber -- the same colour the reference panel this was modelled on used.
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July",
-  "August", "September", "October", "November", "December"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 const VOL_INK = SERIES_COLORS[2];
 
@@ -309,8 +304,7 @@ function VolCurve({ points }: { points: MorningVolCurvePoint[] }) {
   // Evenly spaced by POSITION, not by days: a linear time axis crushes 9D/30D/3M into the left edge
   // and makes the front of the curve — where event pricing actually shows up — unreadable.
   const X = (i: number) => m.l + (i / (measured.length - 1)) * (width - m.l - m.r);
-  const Y = (v: number) =>
-    m.t + ((hi + pad - v) / (hi - lo + 2 * pad || 1)) * (height - m.t - m.b);
+  const Y = (v: number) => m.t + ((hi + pad - v) / (hi - lo + 2 * pad || 1)) * (height - m.t - m.b);
   const path = measured.map((p, i) => `${i ? "L" : "M"}${X(i)},${Y(p.value as number)}`).join(" ");
   return (
     <svg viewBox={`0 0 ${width} ${height}`} className="chart vol-curve" role="img" aria-label="VIX term structure">
@@ -372,8 +366,8 @@ const VOL_HELP: CardHelpContent = {
   body: (
     <HelpSection title="Record-only">
       <p>
-        The shape is a fact about the curve, not an instruction about the session, and feeds no gate. A percentile the history cannot support
-        is shown as a refusal with its sample count, never as a blank or a zero.
+        The shape is a fact about the curve, not an instruction about the session, and feeds no gate. A percentile the history cannot
+        support is shown as a refusal with its sample count, never as a blank or a zero.
       </p>
     </HelpSection>
   ),
@@ -409,7 +403,6 @@ function VolRegimeBody({ v }: { v: MorningVolRegime }) {
   const season = v.seasonality;
   return (
     <>
-
       <VolCurve points={v.curve} />
 
       <div className="stats-grid">
@@ -421,9 +414,7 @@ function VolRegimeBody({ v }: { v: MorningVolRegime }) {
         <div className="stat-tile">
           <span className="stat-label">mid 30D→3M</span>
           <span className="stat-value">{signedPct(v.slope.mid30d3mPct)}</span>
-          <span className="stat-label muted">
-            {v.vixVix3mRatio === null ? "ratio —" : `VIX/VIX3M ${fmt(v.vixVix3mRatio, 3)}`}
-          </span>
+          <span className="stat-label muted">{v.vixVix3mRatio === null ? "ratio —" : `VIX/VIX3M ${fmt(v.vixVix3mRatio, 3)}`}</span>
         </div>
         <div className="stat-tile">
           <span className="stat-label">back 9D→1Y</span>
@@ -432,18 +423,14 @@ function VolRegimeBody({ v }: { v: MorningVolRegime }) {
         </div>
       </div>
 
-      {v.shape === null && (
-        <p className="muted">No regime label — {v.shapeReason ?? "the ratio could not be measured."}</p>
-      )}
+      {v.shape === null && <p className="muted">No regime label — {v.shapeReason ?? "the ratio could not be measured."}</p>}
 
       {v.riskReversal && (
         <div className="stats-grid">
           <div className="stat-tile">
             <span className="stat-label">25Δ risk reversal, {v.riskReversal.targetDte ?? 30}D</span>
             <span className="stat-value">
-              {v.riskReversal.rrVolPts === null
-                ? "—"
-                : `${v.riskReversal.rrVolPts > 0 ? "+" : ""}${fmt(v.riskReversal.rrVolPts, 2)} pts`}
+              {v.riskReversal.rrVolPts === null ? "—" : `${v.riskReversal.rrVolPts > 0 ? "+" : ""}${fmt(v.riskReversal.rrVolPts, 2)} pts`}
             </span>
             <span className="stat-label muted">call IV − put IV · SPX, close of {v.riskReversal.session ?? "—"}</span>
           </div>
@@ -546,30 +533,30 @@ function CalendarCard({ pack }: { pack: MorningPack }) {
             <p className="muted">None on file.</p>
           ) : (
             <div className="table-scroll">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Time (ET)</th>
-                  <th>Release</th>
-                  <th>Source</th>
-                </tr>
-              </thead>
-              <tbody>
-                {c.releases.map((r) => (
-                  <tr key={`${r.date}-${r.name}`}>
-                    <td>
-                      {r.date}
-                      {r.today && <span className="chip"> today</span>}
-                    </td>
-                    {/* FRED publishes dates without times; an em dash, never a guessed 08:30. */}
-                    <td className={r.timeEt === null ? "muted" : ""}>{r.timeEt ?? "—"}</td>
-                    <td>{r.name}</td>
-                    <td className="muted">{r.source ?? "—"}</td>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Time (ET)</th>
+                    <th>Release</th>
+                    <th>Source</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {c.releases.map((r) => (
+                    <tr key={`${r.date}-${r.name}`}>
+                      <td>
+                        {r.date}
+                        {r.today && <span className="chip"> today</span>}
+                      </td>
+                      {/* FRED publishes dates without times; an em dash, never a guessed 08:30. */}
+                      <td className={r.timeEt === null ? "muted" : ""}>{r.timeEt ?? "—"}</td>
+                      <td>{r.name}</td>
+                      <td className="muted">{r.source ?? "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </>
@@ -591,38 +578,38 @@ function CalendarCard({ pack }: { pack: MorningPack }) {
             <p className="muted">No announcements among the covered stocks.</p>
           ) : (
             <div className="table-scroll">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <SortTh label="Date" k="date" sort={earnSort} />
-                  <th>When</th>
-                  <SortTh label="Symbol" k="symbol" sort={earnSort} />
-                  <SortTh label="Implied move" k="move" sort={earnSort} title="sorts by the move as a percentage of spot" />
-                  <SortTh label="Expiration" k="expiration" sort={earnSort} />
-                  <SortTh label="Spot" k="spot" sort={earnSort} />
-                </tr>
-              </thead>
-              <tbody>
-                {earningsShown.map((r) => (
-                  <tr key={`${r.date}-${r.symbol}`}>
-                    <td>{r.date}</td>
-                    <td className="muted">
-                      {r.when === "Before market open" ? "before open" : r.when === "After market close" ? "after close" : "—"}
-                    </td>
-                    <td>{r.symbol}</td>
-                    {r.expectedMove === null ? (
-                      <td className="muted">not priced ({r.reason ?? "no reason recorded"})</td>
-                    ) : (
-                      <td>
-                        ±${fmt(r.expectedMove)} (±{fmt(r.expectedMovePct, 1)}%)
-                      </td>
-                    )}
-                    <td className="muted">{r.expiration ?? "—"}</td>
-                    <td>{fmt(r.spot)}</td>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <SortTh label="Date" k="date" sort={earnSort} />
+                    <th>When</th>
+                    <SortTh label="Symbol" k="symbol" sort={earnSort} />
+                    <SortTh label="Implied move" k="move" sort={earnSort} title="sorts by the move as a percentage of spot" />
+                    <SortTh label="Expiration" k="expiration" sort={earnSort} />
+                    <SortTh label="Spot" k="spot" sort={earnSort} />
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {earningsShown.map((r) => (
+                    <tr key={`${r.date}-${r.symbol}`}>
+                      <td>{r.date}</td>
+                      <td className="muted">
+                        {r.when === "Before market open" ? "before open" : r.when === "After market close" ? "after close" : "—"}
+                      </td>
+                      <td>{r.symbol}</td>
+                      {r.expectedMove === null ? (
+                        <td className="muted">not priced ({r.reason ?? "no reason recorded"})</td>
+                      ) : (
+                        <td>
+                          ±${fmt(r.expectedMove)} (±{fmt(r.expectedMovePct, 1)}%)
+                        </td>
+                      )}
+                      <td className="muted">{r.expiration ?? "—"}</td>
+                      <td>{fmt(r.spot)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </>
@@ -656,10 +643,7 @@ function PremarketCard({ pack }: { pack: MorningPack }) {
 }
 
 function premarketFutures(p: MorningPremarket): string[] {
-  return [
-    ...FUTURES_ORDER.filter((k) => p.futures[k] !== undefined),
-    ...Object.keys(p.futures).filter((k) => !FUTURES_ORDER.includes(k)),
-  ];
+  return [...FUTURES_ORDER.filter((k) => p.futures[k] !== undefined), ...Object.keys(p.futures).filter((k) => !FUTURES_ORDER.includes(k))];
 }
 
 function PremarketChips({ p }: { p: MorningPremarket }) {
@@ -673,7 +657,7 @@ function PremarketChips({ p }: { p: MorningPremarket }) {
 function PremarketBody({ p }: { p: MorningPremarket }) {
   const futures = premarketFutures(p);
   return (
-      <div className="table-scroll">
+    <div className="table-scroll">
       <table className="data-table">
         <thead>
           <tr>
@@ -718,7 +702,7 @@ function PremarketBody({ p }: { p: MorningPremarket }) {
           ))}
         </tbody>
       </table>
-      </div>
+    </div>
   );
 }
 
@@ -787,9 +771,7 @@ export function ProfileLevelsCard({ pack }: { pack: MorningPack }) {
                       {extremeLabel(s.poorHigh, s.tailHigh)} / {extremeLabel(s.poorLow, s.tailLow)}
                     </td>
                     <td>
-                      {s.untestedPocs.length === 0
-                        ? "none"
-                        : s.untestedPocs.map((u) => `${f(u.poc)} (${u.session.slice(5)})`).join(", ")}
+                      {s.untestedPocs.length === 0 ? "none" : s.untestedPocs.map((u) => `${f(u.poc)} (${u.session.slice(5)})`).join(", ")}
                     </td>
                   </tr>
                 ),
@@ -799,10 +781,9 @@ export function ProfileLevelsCard({ pack }: { pack: MorningPack }) {
         </div>
       )}
       <p className="muted" style={{ fontSize: "0.85em", marginTop: 6 }}>
-        The regular session (09:30–16:00 ET) from the profile-bars store. A poor high or low has two or more
-        TPOs at the extreme row; a tail is a run of single prints there. Untested POCs are earlier sessions'
-        points of control no trade has reached since, counted through the prior close (an overnight touch is
-        not seen here; the intraday chart sees it). Record-only.
+        The regular session (09:30–16:00 ET) from the profile-bars store. A poor high or low has two or more TPOs at the extreme row; a tail
+        is a run of single prints there. Untested POCs are earlier sessions' points of control no trade has reached since, counted through
+        the prior close (an overnight touch is not seen here; the intraday chart sees it). Record-only.
       </p>
     </Card>
   );
@@ -831,9 +812,7 @@ function MovesYieldsBody({ pack }: { pack: MorningPack }) {
         <div className="stats-grid">
           <div className="stat-tile">
             <span className="stat-label">SPX weekly expected move</span>
-            <span className="stat-value">
-              {m.weeklyExpectedMove.pct === null ? "—" : `±${fmt(m.weeklyExpectedMove.pct)}%`}
-            </span>
+            <span className="stat-value">{m.weeklyExpectedMove.pct === null ? "—" : `±${fmt(m.weeklyExpectedMove.pct)}%`}</span>
             <span className="stat-label muted">
               {m.weeklyExpectedMove.pct === null
                 ? (m.weeklyExpectedMove.reason ?? "unmeasured")
@@ -864,32 +843,32 @@ function MovesYieldsBody({ pack }: { pack: MorningPack }) {
         ) : (
           <>
             <div className="table-scroll">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Tenor</th>
-                  {tenors.map((t) => (
-                    <th key={t}>{t}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>Yield</td>
-                  {tenors.map((t) => (
-                    <td key={t}>{y.yields[t] === null || y.yields[t] === undefined ? "—" : `${fmt(y.yields[t])}%`}</td>
-                  ))}
-                </tr>
-                <tr>
-                  <td>Change</td>
-                  {tenors.map((t) => (
-                    <td key={t} className="muted">
-                      {bp(y.changeBp[t])}
-                    </td>
-                  ))}
-                </tr>
-              </tbody>
-            </table>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Tenor</th>
+                    {tenors.map((t) => (
+                      <th key={t}>{t}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Yield</td>
+                    {tenors.map((t) => (
+                      <td key={t}>{y.yields[t] === null || y.yields[t] === undefined ? "—" : `${fmt(y.yields[t])}%`}</td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td>Change</td>
+                    {tenors.map((t) => (
+                      <td key={t} className="muted">
+                        {bp(y.changeBp[t])}
+                      </td>
+                    ))}
+                  </tr>
+                </tbody>
+              </table>
             </div>
             <p className="muted">
               2s10s {bp(y.spread2s10sBp)} · 3m10y {bp(y.spread3m10yBp)} — Treasury par curve, the prior session.
@@ -906,13 +885,7 @@ function count(v: number | null | undefined): string {
 
 const HOT_TOP = 5;
 
-function HotRows({
-  title,
-  rows,
-}: {
-  title: string;
-  rows: MorningHotOptionsRow[];
-}) {
+function HotRows({ title, rows }: { title: string; rows: MorningHotOptionsRow[] }) {
   // The # is the pack's stored rank, so it travels with its row and sorting by it restores the ranking.
   const sort = useSort();
   const sorted = sortRows(rows, sort, {
@@ -939,38 +912,36 @@ function HotRows({
         )}
       </h3>
       <div className="table-scroll">
-      <table className="data-table">
-        <thead>
-          <tr>
-            <SortTh label="#" k="rank" sort={sort} />
-            <SortTh label="Underlying" k="symbol" sort={sort} />
-            <SortTh label="Contracts" k="contracts" sort={sort} />
-            <SortTh label="Calls" k="calls" sort={sort} />
-            <SortTh label="Puts" k="puts" sort={sort} />
-            <SortTh label="P/C" k="pc" sort={sort} />
-            <SortTh label="vs avg" k="rel" sort={sort} />
-            <SortTh label="Customer sides" k="customer" sort={sort} />
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((r) => (
-            <tr key={r.symbol}>
-              <td className="muted">{count(r.rank)}</td>
-              <td>
-                {r.symbol}
-              </td>
-              <td>{count(r.contracts)}</td>
-              <td>{count(r.calls)}</td>
-              <td>{count(r.puts)}</td>
-              <td>{fmt(r.putCall)}</td>
-              <td className={r.relativeVolume === null ? "muted" : ""}>
-                {r.relativeVolume === null ? "—" : `${fmt(r.relativeVolume)}x`}
-              </td>
-              <td className="muted">{r.customerSidePct === null ? "—" : `${fmt(r.customerSidePct, 1)}%`}</td>
+        <table className="data-table">
+          <thead>
+            <tr>
+              <SortTh label="#" k="rank" sort={sort} />
+              <SortTh label="Underlying" k="symbol" sort={sort} />
+              <SortTh label="Contracts" k="contracts" sort={sort} />
+              <SortTh label="Calls" k="calls" sort={sort} />
+              <SortTh label="Puts" k="puts" sort={sort} />
+              <SortTh label="P/C" k="pc" sort={sort} />
+              <SortTh label="vs avg" k="rel" sort={sort} />
+              <SortTh label="Customer sides" k="customer" sort={sort} />
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {shown.map((r) => (
+              <tr key={r.symbol}>
+                <td className="muted">{count(r.rank)}</td>
+                <td>{r.symbol}</td>
+                <td>{count(r.contracts)}</td>
+                <td>{count(r.calls)}</td>
+                <td>{count(r.puts)}</td>
+                <td>{fmt(r.putCall)}</td>
+                <td className={r.relativeVolume === null ? "muted" : ""}>
+                  {r.relativeVolume === null ? "—" : `${fmt(r.relativeVolume)}x`}
+                </td>
+                <td className="muted">{r.customerSidePct === null ? "—" : `${fmt(r.customerSidePct, 1)}%`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </>
   );
@@ -982,9 +953,7 @@ const HOT_HELP: CardHelpContent = {
   title: "Hot options",
   body: (
     <HelpSection title="Record-only">
-      <p>
-        OCC cleared volume ranked by contracts. “vs avg” is against the prior sessions the pack names. It feeds no gate and no sizing.
-      </p>
+      <p>OCC cleared volume ranked by contracts. “vs avg” is against the prior sessions the pack names. It feeds no gate and no sizing.</p>
     </HelpSection>
   ),
 };
@@ -994,12 +963,10 @@ function HotOptionsCard({ pack }: { pack: MorningPack }) {
   if (!h) return null;
   return (
     <Card
-      title="Hot options" flag="record-only" help={HOT_HELP}
-      controls={
-        <>
-          {h.session && <span className="card-asof">OCC cleared volume, {h.session}</span>}
-        </>
-      }
+      title="Hot options"
+      flag="record-only"
+      help={HOT_HELP}
+      controls={<>{h.session && <span className="card-asof">OCC cleared volume, {h.session}</span>}</>}
     >
       {h.reason !== null ? (
         <p className="muted">
@@ -1009,9 +976,11 @@ function HotOptionsCard({ pack }: { pack: MorningPack }) {
       ) : (
         <>
           <p className="muted">
-            {count(h.totalContracts)} contracts across {count(h.underlyings)} underlyings, put/call{" "}
-            {fmt(h.totalPutCall)}. “vs avg” is against {h.baselineSessions ?? 0} prior sessions.
-            {h.lagSessions ? ` ${h.lagSessions} session(s) behind the prior session — OCC publishes late in the evening, and the morning fetch had not landed it.` : ""}
+            {count(h.totalContracts)} contracts across {count(h.underlyings)} underlyings, put/call {fmt(h.totalPutCall)}. “vs avg” is
+            against {h.baselineSessions ?? 0} prior sessions.
+            {h.lagSessions
+              ? ` ${h.lagSessions} session(s) behind the prior session — OCC publishes late in the evening, and the morning fetch had not landed it.`
+              : ""}
           </p>
           <HotRows title="Indexes" rows={h.indexes} />
           {h.equities === null ? (
@@ -1020,9 +989,7 @@ function HotOptionsCard({ pack }: { pack: MorningPack }) {
             <>
               <HotRows title="Top single-name equities" rows={h.equities} />
               {h.funds && h.funds.length > 0 && <HotRows title="Top funds" rows={h.funds} />}
-              {h.unclassified.length > 0 && (
-                <p className="muted">Unclassified among the most active: {h.unclassified.join(", ")}.</p>
-              )}
+              {h.unclassified.length > 0 && <p className="muted">Unclassified among the most active: {h.unclassified.join(", ")}.</p>}
             </>
           )}
         </>
@@ -1202,7 +1169,17 @@ function detailBody(id: BriefDetail, p: MorningPack): ReactNode {
   return <MovesYieldsBody pack={p} />;
 }
 
-function BriefLightbox({ pack, open, onStep, onClose }: { pack: MorningPack; open: string; onStep: (id: string) => void; onClose: () => void }) {
+function BriefLightbox({
+  pack,
+  open,
+  onStep,
+  onClose,
+}: {
+  pack: MorningPack;
+  open: string;
+  onStep: (id: string) => void;
+  onClose: () => void;
+}) {
   const items = DETAILS.filter((d) => d.has(pack));
   const index = items.findIndex((d) => d.id === open);
   if (index < 0) return null;
@@ -1272,7 +1249,12 @@ export function MorningPage({ tabs }: { tabs?: ReactNode } = {}) {
     reset: () => setSession(undefined),
     children: (
       <FilterGroup title="session" note="the fact pack written before that open">
-        <select className="chip review-session-select" value={current?.session ?? ""} onChange={(e) => setSession(e.target.value)} aria-label="Session">
+        <select
+          className="chip review-session-select"
+          value={current?.session ?? ""}
+          onChange={(e) => setSession(e.target.value)}
+          aria-label="Session"
+        >
           {(data?.sessions ?? [])
             .slice()
             .reverse()

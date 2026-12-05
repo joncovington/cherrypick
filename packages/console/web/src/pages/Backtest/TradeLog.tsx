@@ -18,9 +18,7 @@ export type TradeFilter = "all" | "winners" | "losers";
 
 /** The rows to show: filtered by the sign of their net, then sorted. Pure. */
 export function arrangeTrades(trades: BacktestTrade[], sort: TradeSort, filter: TradeFilter): BacktestTrade[] {
-  const kept = trades.filter((t) =>
-    filter === "all" ? true : filter === "winners" ? (t.net_pnl ?? 0) > 0 : (t.net_pnl ?? 0) < 0,
-  );
+  const kept = trades.filter((t) => (filter === "all" ? true : filter === "winners" ? (t.net_pnl ?? 0) > 0 : (t.net_pnl ?? 0) < 0));
   if (sort === "closed") return kept;
   // A trade with no recorded net sorts last either way: it is unknown, not zero.
   const sign = sort === "net-desc" ? -1 : 1;

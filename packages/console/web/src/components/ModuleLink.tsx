@@ -28,17 +28,7 @@ export function ModuleCellLink({ id, children }: { id: string; children: ReactNo
   );
 }
 
-export function ModuleChipLink({
-  id,
-  className,
-  title,
-  children,
-}: {
-  id: string;
-  className: string;
-  title?: string;
-  children: ReactNode;
-}) {
+export function ModuleChipLink({ id, className, title, children }: { id: string; className: string; title?: string; children: ReactNode }) {
   return useLinkable(id) ? (
     <Link to={`/${id}`} className={className} title={title}>
       {children}

@@ -25,8 +25,26 @@ const trace: PnlTrace = {
     recorded: true,
     events: 4,
     runs: [
-      { action: "fire_addon", reason: "addon_credit_met", executed: false, gate: "spread_too_wide", count: 2, first: "2026-10-15T12:00:00-04:00", last: "2026-10-15T12:01:00-04:00", detail: { credit: 0.05 } },
-      { action: "fire_addon", reason: "addon_credit_met", executed: true, gate: null, count: 1, first: "2026-10-15T12:02:00-04:00", last: "2026-10-15T12:02:00-04:00", detail: { credit: 0.1 } },
+      {
+        action: "fire_addon",
+        reason: "addon_credit_met",
+        executed: false,
+        gate: "spread_too_wide",
+        count: 2,
+        first: "2026-10-15T12:00:00-04:00",
+        last: "2026-10-15T12:01:00-04:00",
+        detail: { credit: 0.05 },
+      },
+      {
+        action: "fire_addon",
+        reason: "addon_credit_met",
+        executed: true,
+        gate: null,
+        count: 1,
+        first: "2026-10-15T12:02:00-04:00",
+        last: "2026-10-15T12:02:00-04:00",
+        detail: { credit: 0.1 },
+      },
     ],
     runs_omitted: 75,
     executed: [],
@@ -36,7 +54,15 @@ const trace: PnlTrace = {
 describe("TraceView", () => {
   it("shows the entry runs, the fill, and how the fill was found", () => {
     const html = text(trace);
-    for (const s of ["3 attempts since the arm", "matched by session", "spread_too_wide", "×2", "10-15 10:30–10:31", "filled", "body_strike 7650"]) {
+    for (const s of [
+      "3 attempts since the arm",
+      "matched by session",
+      "spread_too_wide",
+      "×2",
+      "10-15 10:30–10:31",
+      "filled",
+      "body_strike 7650",
+    ]) {
       expect(html).toContain(s);
     }
   });
@@ -50,7 +76,12 @@ describe("TraceView", () => {
   });
 
   it("says why a part is missing rather than showing an empty table", () => {
-    const html = text({ ok: true, found: true, entry: { recorded: false, reason: "this module records no entry attempts" }, management: { recorded: false, reason: "this module keeps no per-position management events" } });
+    const html = text({
+      ok: true,
+      found: true,
+      entry: { recorded: false, reason: "this module records no entry attempts" },
+      management: { recorded: false, reason: "this module keeps no per-position management events" },
+    });
     expect(html).toContain("entry attempts: not recorded — this module records no entry attempts");
     expect(html).toContain("management: not recorded — this module keeps no per-position management events");
   });

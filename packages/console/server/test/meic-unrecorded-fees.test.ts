@@ -22,8 +22,28 @@ import { meicLoopState } from "../src/readers/liveToday.js";
 
 const SCHEMA = fs.readFileSync(path.join(__dirname, "fixtures", "meic-ledger-schema.sql"), "utf-8");
 
-const ROW6 = { net_credit: 0.38, put_credit: null, call_credit: null, quantity: 1, dollar_multiplier: 100, pnl: -2, fees: null, settlement_fees: 0, exit_reason: "stop_triggered" };
-const ROW7 = { net_credit: 0.43, put_credit: 0.14, call_credit: 0.215, quantity: 1, dollar_multiplier: 100, pnl: 4, fees: 4.96, settlement_fees: 0, exit_reason: "software_stop_triggered" };
+const ROW6 = {
+  net_credit: 0.38,
+  put_credit: null,
+  call_credit: null,
+  quantity: 1,
+  dollar_multiplier: 100,
+  pnl: -2,
+  fees: null,
+  settlement_fees: 0,
+  exit_reason: "stop_triggered",
+};
+const ROW7 = {
+  net_credit: 0.43,
+  put_credit: 0.14,
+  call_credit: 0.215,
+  quantity: 1,
+  dollar_multiplier: 100,
+  pnl: 4,
+  fees: 4.96,
+  settlement_fees: 0,
+  exit_reason: "software_stop_triggered",
+};
 
 describe("meicTradeCash on a row that never recorded its fees", () => {
   it("leaves fees and net n/r rather than charging $0", () => {
@@ -166,7 +186,10 @@ describe("the today tab's MEIC loop state", () => {
     const db = new Database(path.join(meicDir, "meic_trades.db"));
     db.exec(SCHEMA);
     db.prepare("INSERT INTO loop_log (loop_time, loop_date, action, created_at) VALUES (?, ?, ?, ?)").run(
-      "2026-07-08T15:00:00", "2026-07-08", "gate_block", "2026-07-08T15:00:00",
+      "2026-07-08T15:00:00",
+      "2026-07-08",
+      "gate_block",
+      "2026-07-08T15:00:00",
     );
     db.close();
     const liveCfg = { paths: { cherrypick: home, meicDir } } as unknown as ConsoleConfig;

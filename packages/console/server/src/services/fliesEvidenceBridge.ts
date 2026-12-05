@@ -1,10 +1,5 @@
 import path from "node:path";
-import type {
-  BridgedResult,
-  FliesGateSessions,
-  FliesLiveGap,
-  FliesSelectorSessions,
-} from "@console/shared";
+import type { BridgedResult, FliesGateSessions, FliesLiveGap, FliesSelectorSessions } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { AsyncMemo } from "./asyncMemo.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
@@ -29,8 +24,7 @@ import { spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
  * per verb: the numbers only move when a session settles, and the page polls.
  */
 
-const UNAVAILABLE =
-  "flies evidence unavailable — the flies package must be installed (pip install -e packages/flies)";
+const UNAVAILABLE = "flies evidence unavailable — the flies package must be installed (pip install -e packages/flies)";
 
 export type FliesEvidenceVerb = "live-gap" | "gate-sessions" | "selector-sessions";
 

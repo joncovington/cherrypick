@@ -15,12 +15,7 @@ export const STALE_TICK_MS = 2_000;
  * flashes only when it is live (`dxlink`), has a direction, arrives while the page is visible, is
  * fresh, and no flash started in the last `FLASH_MS` (one is already showing).
  */
-export function flashFor(input: {
-  q: QuoteState;
-  now: number;
-  lastFlashAt: number;
-  hidden: boolean;
-}): "up" | "down" | null {
+export function flashFor(input: { q: QuoteState; now: number; lastFlashAt: number; hidden: boolean }): "up" | "down" | null {
   const { q, now, lastFlashAt, hidden } = input;
   if (q.source !== "dxlink" || q.direction === null || hidden) return null;
   if (now - q.ts > STALE_TICK_MS) return null;

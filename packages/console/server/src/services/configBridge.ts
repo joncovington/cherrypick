@@ -77,19 +77,35 @@ export type BridgeRequest =
   | { op: "automation_today"; name: string; automation?: Record<string, unknown> }
   | { op: "automation_payoff"; name: string; automation?: Record<string, unknown> }
   | { op: "automation_strategy"; strategy: string; settings: Record<string, string | number | boolean> }
-  | { op: "automation_entry"; entry: string; settings: Record<string, string | number | boolean>; filters: Array<{ filter: string; settings: Record<string, string | number | boolean> }> }
+  | {
+      op: "automation_entry";
+      entry: string;
+      settings: Record<string, string | number | boolean>;
+      filters: Array<{ filter: string; settings: Record<string, string | number | boolean> }>;
+    }
   | { op: "automation_save"; name: string; automation: Record<string, unknown> }
   | { op: "automation_groups" }
-  | { op: "automation_groups_check"; groups: Record<string, unknown>; members: Record<string, string | null>; switches: Record<string, boolean>; starts?: Record<string, string> }
-  | { op: "automation_groups_save"; groups: Record<string, unknown>; members: Record<string, string | null>; switches: Record<string, boolean>; starts?: Record<string, string> }
+  | {
+      op: "automation_groups_check";
+      groups: Record<string, unknown>;
+      members: Record<string, string | null>;
+      switches: Record<string, boolean>;
+      starts?: Record<string, string>;
+    }
+  | {
+      op: "automation_groups_save";
+      groups: Record<string, unknown>;
+      members: Record<string, string | null>;
+      switches: Record<string, boolean>;
+      starts?: Record<string, string>;
+    }
   | { op: "automation_reference"; name: string; run: string | null }
   | { op: "automation_retire"; name: string; retired: boolean }
   | { op: "intent_set"; trade: string; intent: string | null; expected_mtime?: number }
   | { op: "fullset_plan"; symbol: string; from?: string }
   | { op: "fullset_add"; symbol: string; from?: string; run?: string };
 
-const UNAVAILABLE =
-  "config bridge unavailable — the orchestrator package must be installed (pip install -e packages/orchestrator)";
+const UNAVAILABLE = "config bridge unavailable — the orchestrator package must be installed (pip install -e packages/orchestrator)";
 
 const TIMEOUT_MS = 20_000;
 /** An addition to the full set asks the backtest planner twice, then the automations module (its run). */
@@ -101,8 +117,7 @@ const SLOW_OPS: Partial<Record<BridgeRequest["op"], number>> = { fullset_add: 90
  */
 function spawnCaller(req: BridgeRequest): Promise<BridgeResult> {
   return new Promise((resolve) => {
-    const unavailable = (detail: string): void =>
-      resolve({ ok: false, code: "unavailable", error: `${UNAVAILABLE} ${detail}` });
+    const unavailable = (detail: string): void => resolve({ ok: false, code: "unavailable", error: `${UNAVAILABLE} ${detail}` });
     let child;
     try {
       child = spawn(suitePython(), pythonArgv(["-m", "cherrypick.orchestrator.configcli"]), { windowsHide: true });

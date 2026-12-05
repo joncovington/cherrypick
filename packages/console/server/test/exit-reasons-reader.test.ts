@@ -50,12 +50,8 @@ describe("readExitReasons", () => {
     const { config, tmp } = tmpConfig();
     fs.mkdirSync(path.join(tmp, "curve"), { recursive: true });
     const db = new Database(path.join(tmp, "curve", "paper_trades.db"));
-    db.exec(
-      "CREATE TABLE curve_positions (position_id TEXT, arm TEXT, status TEXT, exit_reason TEXT, gross_pnl REAL, fees REAL)",
-    );
-    const ins = db.prepare(
-      "INSERT INTO curve_positions (position_id, arm, status, exit_reason, gross_pnl, fees) VALUES (?,?,?,?,?,?)",
-    );
+    db.exec("CREATE TABLE curve_positions (position_id TEXT, arm TEXT, status TEXT, exit_reason TEXT, gross_pnl REAL, fees REAL)");
+    const ins = db.prepare("INSERT INTO curve_positions (position_id, arm, status, exit_reason, gross_pnl, fees) VALUES (?,?,?,?,?,?)");
     ins.run("p1", "control", "closed", "profit_take", 40.0, 2.0);
     ins.run("p2", "control", "closed", "profit_take", 60.0, 2.0);
     ins.run("p3", "control", "closed", "close_dte", 10.0, 2.0);
@@ -76,12 +72,8 @@ describe("readExitReasons", () => {
     const { config, tmp } = tmpConfig();
     fs.mkdirSync(path.join(tmp, "curve"), { recursive: true });
     const db = new Database(path.join(tmp, "curve", "paper_trades.db"));
-    db.exec(
-      "CREATE TABLE curve_positions (position_id TEXT, arm TEXT, status TEXT, exit_reason TEXT, gross_pnl REAL, fees REAL)",
-    );
-    const ins = db.prepare(
-      "INSERT INTO curve_positions (position_id, arm, status, exit_reason, gross_pnl, fees) VALUES (?,?,?,?,?,?)",
-    );
+    db.exec("CREATE TABLE curve_positions (position_id TEXT, arm TEXT, status TEXT, exit_reason TEXT, gross_pnl REAL, fees REAL)");
+    const ins = db.prepare("INSERT INTO curve_positions (position_id, arm, status, exit_reason, gross_pnl, fees) VALUES (?,?,?,?,?,?)");
     ins.run("p1", "control", "closed", "expired", 30.0, 2.0); // a win
     ins.run("p2", "control", "closed", "expired", 1.0, 2.0); // gross up, net down: a loss
     ins.run("p3", "control", "closed", "expired", 2.0, 2.0); // net zero: a scratch, not a win
@@ -97,22 +89,14 @@ describe("readExitReasons", () => {
     const { config, tmp } = tmpConfig();
     fs.mkdirSync(path.join(tmp, "curve"), { recursive: true });
     const db = new Database(path.join(tmp, "curve", "paper_trades.db"));
-    db.exec(
-      "CREATE TABLE curve_positions (position_id TEXT, arm TEXT, status TEXT, exit_reason TEXT, gross_pnl REAL, fees REAL)",
-    );
-    db.exec(
-      "CREATE TABLE curve_management_events (position_id TEXT, action TEXT, reason TEXT, executed INTEGER, gate TEXT)",
-    );
+    db.exec("CREATE TABLE curve_positions (position_id TEXT, arm TEXT, status TEXT, exit_reason TEXT, gross_pnl REAL, fees REAL)");
+    db.exec("CREATE TABLE curve_management_events (position_id TEXT, action TEXT, reason TEXT, executed INTEGER, gate TEXT)");
     db.prepare("INSERT INTO curve_positions VALUES ('p1','control','open',NULL,NULL,NULL)").run();
     db.prepare("INSERT INTO curve_positions VALUES ('p2','noflip','open',NULL,NULL,NULL)").run();
     // Same action/reason/gate on both tags -- the only thing distinguishing the two rows this
     // reader must report is which BOOK the position belongs to, via the join.
-    db.prepare(
-      "INSERT INTO curve_management_events VALUES ('p1','close','profit_take',0,'spread_too_wide')",
-    ).run();
-    db.prepare(
-      "INSERT INTO curve_management_events VALUES ('p2','close','profit_take',0,'spread_too_wide')",
-    ).run();
+    db.prepare("INSERT INTO curve_management_events VALUES ('p1','close','profit_take',0,'spread_too_wide')").run();
+    db.prepare("INSERT INTO curve_management_events VALUES ('p2','close','profit_take',0,'spread_too_wide')").run();
     db.prepare("INSERT INTO curve_management_events VALUES ('p1','close','profit_take',1,NULL)").run(); // executed -- excluded
     db.close();
 
@@ -131,12 +115,8 @@ describe("readExitReasons", () => {
     const { config, tmp } = tmpConfig();
     fs.mkdirSync(path.join(tmp, "pmcc"), { recursive: true });
     const db = new Database(path.join(tmp, "pmcc", "paper_trades.db"));
-    db.exec(
-      "CREATE TABLE pmcc_positions (position_id TEXT, arm TEXT, status TEXT, exit_reason TEXT, gross_pnl REAL, fees REAL, era TEXT)",
-    );
-    db.exec(
-      "CREATE TABLE pmcc_management_events (position_id TEXT, action TEXT, reason TEXT, executed INTEGER, gate TEXT)",
-    );
+    db.exec("CREATE TABLE pmcc_positions (position_id TEXT, arm TEXT, status TEXT, exit_reason TEXT, gross_pnl REAL, fees REAL, era TEXT)");
+    db.exec("CREATE TABLE pmcc_management_events (position_id TEXT, action TEXT, reason TEXT, executed INTEGER, gate TEXT)");
     db.prepare("INSERT INTO pmcc_positions VALUES ('old','keltner','closed','time_exit',10,1,NULL)").run();
     db.prepare("INSERT INTO pmcc_positions VALUES ('r1','control','closed','time_exit',20,1,'redesign')").run();
     db.prepare("INSERT INTO pmcc_positions VALUES ('s1','shield','closed','short_rolled',30,1,'shield')").run();
@@ -184,12 +164,8 @@ describe("readExitReasons", () => {
     const { config, tmp } = tmpConfig();
     fs.mkdirSync(path.join(tmp, "meic"), { recursive: true });
     const db = new Database(path.join(tmp, "meic", "paper_trades.db"));
-    db.exec(
-      "CREATE TABLE ic_trades (risk_profile TEXT, exit_time TEXT, exit_reason TEXT, pnl REAL, fees REAL)",
-    );
-    db.prepare(
-      "INSERT INTO ic_trades VALUES ('control','2026-08-20T15:45:00','both_stopped',50.0,5.0)",
-    ).run();
+    db.exec("CREATE TABLE ic_trades (risk_profile TEXT, exit_time TEXT, exit_reason TEXT, pnl REAL, fees REAL)");
+    db.prepare("INSERT INTO ic_trades VALUES ('control','2026-08-20T15:45:00','both_stopped',50.0,5.0)").run();
     db.close();
 
     const out = readExitReasons(config, "meic");

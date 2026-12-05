@@ -91,9 +91,24 @@ CREATE TABLE fly_live_marks (id INTEGER PRIMARY KEY AUTOINCREMENT, iteration_ts 
 
 function fly(db: Database.Database, id: string, over: Record<string, unknown> = {}): void {
   insert(db, "fly_positions", {
-    position_id: id, book_id: `${DAY}:control:SPX`, trade_date: DAY, arm: "control", entry_mode: "legged",
-    symbol: "SPX", kind: "fly", side: "put", center: 6600, wing_width: 5, quantity: 1, net: 0.3, fees: 6.89,
-    floor_dollars: 23.11, risk_free: 1, entry_time: `${DAY}T10:31:00-04:00`, status: "settled", entry_fill_status: "filled",
+    position_id: id,
+    book_id: `${DAY}:control:SPX`,
+    trade_date: DAY,
+    arm: "control",
+    entry_mode: "legged",
+    symbol: "SPX",
+    kind: "fly",
+    side: "put",
+    center: 6600,
+    wing_width: 5,
+    quantity: 1,
+    net: 0.3,
+    fees: 6.89,
+    floor_dollars: 23.11,
+    risk_free: 1,
+    entry_time: `${DAY}T10:31:00-04:00`,
+    status: "settled",
+    entry_fill_status: "filled",
     ...over,
   });
 }
@@ -106,11 +121,34 @@ function fliesLedger(): Database.Database {
 
 // --------------------------------------------------------------------------- meic
 const MEIC_COLUMNS = [
-  "id INTEGER PRIMARY KEY", "trade_date TEXT", "entry_time TEXT", "symbol TEXT", "arm TEXT", "status TEXT",
-  "put_strike REAL", "call_strike REAL", "wing_width REAL", "quantity INTEGER", "net_credit REAL", "put_credit REAL",
-  "call_credit REAL", "put_stop_cost REAL", "call_stop_cost REAL", "put_stop_fill_status TEXT", "call_stop_fill_status TEXT",
-  "fill_confirmed_at TEXT", "pnl REAL", "fees REAL", "settlement_fees REAL", "exit_reason TEXT", "iv_rank_at_entry REAL",
-  "dollar_multiplier REAL", "slippage_dollars REAL", "put_settle_value REAL", "call_settle_value REAL", "ic_order_id TEXT",
+  "id INTEGER PRIMARY KEY",
+  "trade_date TEXT",
+  "entry_time TEXT",
+  "symbol TEXT",
+  "arm TEXT",
+  "status TEXT",
+  "put_strike REAL",
+  "call_strike REAL",
+  "wing_width REAL",
+  "quantity INTEGER",
+  "net_credit REAL",
+  "put_credit REAL",
+  "call_credit REAL",
+  "put_stop_cost REAL",
+  "call_stop_cost REAL",
+  "put_stop_fill_status TEXT",
+  "call_stop_fill_status TEXT",
+  "fill_confirmed_at TEXT",
+  "pnl REAL",
+  "fees REAL",
+  "settlement_fees REAL",
+  "exit_reason TEXT",
+  "iv_rank_at_entry REAL",
+  "dollar_multiplier REAL",
+  "slippage_dollars REAL",
+  "put_settle_value REAL",
+  "call_settle_value REAL",
+  "ic_order_id TEXT",
 ];
 
 const IC = { symbol: "XSP", arm: "live", put_strike: 660, call_strike: 672, wing_width: 2, quantity: 1, dollar_multiplier: 100 };
@@ -214,19 +252,58 @@ describe("readLiveToday", () => {
     fly(f, "f4", { kind: "short_vertical", net: 1.5, fees: 3, status: "open", floor_dollars: null, risk_free: 0 });
     // A working entry: not a position, not an entry.
     fly(f, "f5", { status: "open", entry_fill_status: "pending" });
-    insert(f, "fly_live_marks", { iteration_ts: `${DAY}T11:59:00-04:00`, trade_date: DAY, position_id: "f4", mark_pnl: -25, open_margin: 400 });
+    insert(f, "fly_live_marks", {
+      iteration_ts: `${DAY}T11:59:00-04:00`,
+      trade_date: DAY,
+      position_id: "f4",
+      mark_pnl: -25,
+      open_margin: 400,
+    });
     f.close();
 
     const m = meicLedger();
     // Resolved today, settlement recorded: gross 25, fees 2.6, settlement 5, net 17.4.
-    insert(m, "ic_trades", { ...IC, id: 1, ic_order_id: "O1", trade_date: DAY, status: "expired", net_credit: 0.25, put_credit: 0.1, call_credit: 0.15,
-      pnl: 25, fees: 7.6, settlement_fees: 5, exit_reason: "expired", put_settle_value: 0.4 });
+    insert(m, "ic_trades", {
+      ...IC,
+      id: 1,
+      ic_order_id: "O1",
+      trade_date: DAY,
+      status: "expired",
+      net_credit: 0.25,
+      put_credit: 0.1,
+      call_credit: 0.15,
+      pnl: 25,
+      fees: 7.6,
+      settlement_fees: 5,
+      exit_reason: "expired",
+      put_settle_value: 0.4,
+    });
     // Resolved yesterday: not today's.
-    insert(m, "ic_trades", { ...IC, id: 2, trade_date: "2026-10-14", status: "stopped", net_credit: 0.35, put_credit: 0.14,
-      call_credit: 0.21, pnl: -40, fees: 6.5, settlement_fees: 0, exit_reason: "stop_triggered" });
+    insert(m, "ic_trades", {
+      ...IC,
+      id: 2,
+      trade_date: "2026-10-14",
+      status: "stopped",
+      net_credit: 0.35,
+      put_credit: 0.14,
+      call_credit: 0.21,
+      pnl: -40,
+      fees: 6.5,
+      settlement_fees: 0,
+      exit_reason: "stop_triggered",
+    });
     // Open today, call side closing; and a working entry.
-    insert(m, "ic_trades", { ...IC, id: 3, ic_order_id: "O3", trade_date: DAY, status: "open", net_credit: 0.3, put_credit: 0.1, call_credit: 0.2,
-      call_stop_fill_status: "pending" });
+    insert(m, "ic_trades", {
+      ...IC,
+      id: 3,
+      ic_order_id: "O3",
+      trade_date: DAY,
+      status: "open",
+      net_credit: 0.3,
+      put_credit: 0.1,
+      call_credit: 0.2,
+      call_stop_fill_status: "pending",
+    });
     insert(m, "ic_trades", { ...IC, id: 4, trade_date: DAY, status: "pending", net_credit: 0.31 });
     attempt(m, "O1", "pm-200");
     attempt(m, "O3", "pm-200");
@@ -234,12 +311,35 @@ describe("readLiveToday", () => {
 
     const b = bwbLedger();
     // Closed today (7-DTE, entered last week): gross 85 − fees 4.64 = 80.36, settlement recorded 0.
-    insert(b, "bwb_positions", { position_id: "b1", symbol: "SPX", arm: "bounce", entry_session: "2026-10-08", closed_session: DAY,
-      status: "closed", exit_reason: "expired", entry_credit: 0.85, gross_pnl: 85, fees: 4.64, settlement_fees: 0, quantity: 1,
-      itm_settlements: 0, fees_source: "modeled" });
+    insert(b, "bwb_positions", {
+      position_id: "b1",
+      symbol: "SPX",
+      arm: "bounce",
+      entry_session: "2026-10-08",
+      closed_session: DAY,
+      status: "closed",
+      exit_reason: "expired",
+      entry_credit: 0.85,
+      gross_pnl: 85,
+      fees: 4.64,
+      settlement_fees: 0,
+      quantity: 1,
+      itm_settlements: 0,
+      fees_source: "modeled",
+    });
     // Open, entered today: $9.20 max loss per share is $920 worst case.
-    insert(b, "bwb_positions", { position_id: "b2", symbol: "SPX", arm: "bounce", entry_session: DAY, status: "open",
-      expiration: "2026-10-22", entry_credit: 0.8, entry_max_loss: 9.2, fees: 2.3, quantity: 1 });
+    insert(b, "bwb_positions", {
+      position_id: "b2",
+      symbol: "SPX",
+      arm: "bounce",
+      entry_session: DAY,
+      status: "open",
+      expiration: "2026-10-22",
+      entry_credit: 0.8,
+      entry_max_loss: 9.2,
+      fees: 2.3,
+      quantity: 1,
+    });
     insert(b, "bwb_marks", { position_id: "b2", session_date: DAY, close_cost: -0.5, spot: 6600, usable: 1, marked_at: 1760540000 });
     b.close();
 
@@ -248,7 +348,15 @@ describe("readLiveToday", () => {
 
     expect(flies).toMatchObject({ loop: "flies", ledger: "ok", to: "/live/flies", open: 1, working: 1, entriesToday: 3 });
     expect(flies!.arm).toMatchObject({ armed: true, stale: false, pastDisarm: false, liveEnabled: true, arm: "control", symbol: "SPX" });
-    expect(flies!.today).toMatchObject({ trades: 2, gross: 80, fees: 11, settlementFees: null, settlementRecorded: 5, settlementTrades: 1, net: 64 });
+    expect(flies!.today).toMatchObject({
+      trades: 2,
+      gross: 80,
+      fees: 11,
+      settlementFees: null,
+      settlementRecorded: 5,
+      settlementTrades: 1,
+      net: 64,
+    });
     // (1.5 − 5) × 100 − 3 − the assignment reserve: a loss, and at least the spread's own.
     expect(flies!.worstCase!).toBeLessThan(-353);
     expect(flies!.mark).toMatchObject({ value: -25, at: `${DAY}T11:59:00-04:00` });
@@ -298,7 +406,15 @@ describe("readLiveToday", () => {
     const p = readLiveToday(config, NOON);
     const ladder = p.loops.find((l) => l.loop === "ladder")!;
     expect(ladder).toMatchObject({ ledger: "ok", to: "/ladder/live", open: 2, working: 2, entriesToday: 1 });
-    expect(ladder.arm).toMatchObject({ armed: true, stale: false, disarmTime: "20:00", pastDisarm: false, liveEnabled: true, arm: "session", symbol: "TQQQ" });
+    expect(ladder.arm).toMatchObject({
+      armed: true,
+      stale: false,
+      disarmTime: "20:00",
+      pastDisarm: false,
+      liveEnabled: true,
+      arm: "session",
+      symbol: "TQQQ",
+    });
     // Shares carry no stop and can go to zero: the worst case is what the open lots cost.
     expect(ladder.worstCase).toBe(-1400);
     // The lot sold today, in the money layout: -960 + 998.40 = 38.40 gross, less 0.07 of fees.
@@ -324,13 +440,31 @@ describe("readLiveToday", () => {
   it("reads MEIC's day per arm and per symbol, the arm from the filled attempt, never the ledger's 'live' tag", () => {
     writeJson("config/meic.json", { enable_live_trading: true, live: { symbol: "XSP", arm: "pm-200" } });
     const m = meicLedger();
-    const resolved = { trade_date: DAY, status: "expired", net_credit: 0.25, put_credit: 0.1, call_credit: 0.15, settlement_fees: 1, exit_reason: "expired" };
+    const resolved = {
+      trade_date: DAY,
+      status: "expired",
+      net_credit: 0.25,
+      put_credit: 0.1,
+      call_credit: 0.15,
+      settlement_fees: 1,
+      exit_reason: "expired",
+    };
     insert(m, "ic_trades", { ...IC, ...resolved, id: 1, ic_order_id: "O1", symbol: "XSP", pnl: 30, fees: 3 });
     insert(m, "ic_trades", { ...IC, ...resolved, id: 2, ic_order_id: "O2", symbol: "XSP", pnl: -20, fees: 3 });
     insert(m, "ic_trades", { ...IC, ...resolved, id: 3, ic_order_id: "O3", symbol: "SPX", pnl: 10, fees: 3 });
     insert(m, "ic_trades", { ...IC, ...resolved, id: 4, symbol: "XSP", pnl: 5, fees: 3 });
     // A pair with only an open position still appears, with no resolved trade.
-    insert(m, "ic_trades", { ...IC, id: 5, trade_date: DAY, status: "open", ic_order_id: "O5", symbol: "XSP", net_credit: 0.3, put_credit: 0.1, call_credit: 0.2 });
+    insert(m, "ic_trades", {
+      ...IC,
+      id: 5,
+      trade_date: DAY,
+      status: "open",
+      ic_order_id: "O5",
+      symbol: "XSP",
+      net_credit: 0.3,
+      put_credit: 0.1,
+      call_credit: 0.2,
+    });
     // The ledger's own `arm` is 'live' on every row above; the arm each ran is its filled attempt's. Row 4 has none
     // (an older ledger, before attempts were journaled), so its arm is not recorded.
     attempt(m, "O1", "pm-200");
@@ -341,7 +475,13 @@ describe("readLiveToday", () => {
 
     const meic = readLiveToday(config, NOON).loops.find((l) => l.loop === "meic")!;
     // No arm recorded first, then arm then symbol: stable whatever order the ledger returns.
-    expect(meic.pairs.map((x) => `${x.arm ?? "top"}/${x.symbol}`)).toEqual(["top/XSP", "bp-5k/XSP", "control/XSP", "pm-200/SPX", "pm-200/XSP"]);
+    expect(meic.pairs.map((x) => `${x.arm ?? "top"}/${x.symbol}`)).toEqual([
+      "top/XSP",
+      "bp-5k/XSP",
+      "control/XSP",
+      "pm-200/SPX",
+      "pm-200/XSP",
+    ]);
     const by = (arm: string | null, symbol: string) => meic.pairs.find((x) => x.arm === arm && x.symbol === symbol)!;
     expect(by("pm-200", "XSP").today).toMatchObject({ trades: 1, gross: 30, net: 27 });
     expect(by("control", "XSP").today.net).toBe(-23);
@@ -468,7 +608,11 @@ describe("readLiveToday", () => {
       setMeicStatusCaller(() => ({ ok: true, json: { ok: true, arm_ready: READY }, error: null }));
       expect((await today())["meic"]).toBe("unknown");
       // The same for the ladder: a status without dry_run is the module's default reading, not its answer.
-      setLadderLiveCaller(() => ({ ok: true, json: { ok: true, ready: true, gates: [{ name: "arm.record", ok: true, reason: "ok", blocks: "all" }] }, error: null }));
+      setLadderLiveCaller(() => ({
+        ok: true,
+        json: { ok: true, ready: true, gates: [{ name: "arm.record", ok: true, reason: "ok", blocks: "all" }] },
+        error: null,
+      }));
       resetLadderLiveStatusCache();
       expect((await today())["ladder"]).toBe("unknown");
     });

@@ -47,9 +47,7 @@ export interface FactModule {
 export function readFactSet(config: ConsoleConfig, session: string): Record<string, FactModule> | null {
   let parsed: Record<string, unknown>;
   try {
-    parsed = JSON.parse(
-      fs.readFileSync(path.join(config.paths.reviewDir, `eod-${session}.json`), "utf-8"),
-    );
+    parsed = JSON.parse(fs.readFileSync(path.join(config.paths.reviewDir, `eod-${session}.json`), "utf-8"));
   } catch {
     return null;
   }

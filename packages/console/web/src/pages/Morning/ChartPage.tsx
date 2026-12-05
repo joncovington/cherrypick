@@ -229,8 +229,7 @@ function PriceChart({ c, shown, levels }: { c: TechnicalsChart; shown: Technical
     const titles: LevelTitle[] = [];
     // "Ours" draws our own swing levels; "all" those and our grid's high and low; "off" none. Never
     // the setup lines, which are what the arrows are read against.
-    const fromDate = (date: string | null) =>
-      date !== null && date > dates[0]! ? (dates.find((d) => d >= date) ?? dates[0]!) : dates[0]!;
+    const fromDate = (date: string | null) => (date !== null && date > dates[0]! ? (dates.find((d) => d >= date) ?? dates[0]!) : dates[0]!);
     const levelLine = (value: number, date: string | null, color: string, style: LineStyle, title: string) => {
       // From the level's own date to the last bar, so a recent level is a short line, not one across
       // the whole chart; kept out of the autoscale, as a price line would be.
@@ -256,7 +255,14 @@ function PriceChart({ c, shown, levels }: { c: TechnicalsChart; shown: Technical
         [c.grid.high, "grid high"],
         [c.grid.low, "grid low"],
       ] as const) {
-        candles.createPriceLine({ price, color: GRID_INK, lineWidth: 1, lineStyle: LineStyle.LargeDashed, axisLabelVisible: false, title: "" });
+        candles.createPriceLine({
+          price,
+          color: GRID_INK,
+          lineWidth: 1,
+          lineStyle: LineStyle.LargeDashed,
+          axisLabelVisible: false,
+          title: "",
+        });
         titles.push({ price, title, color: GRID_INK });
       }
     }
@@ -415,7 +421,12 @@ function SetupBar({
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
         <div className="mode-toggle" role="group" aria-label="setup" style={{ marginLeft: 0 }}>
           {families.map((s) => (
-            <button key={s.family} type="button" className={s.family === family ? "mode-btn active" : "mode-btn"} onClick={() => onPick(s.family)}>
+            <button
+              key={s.family}
+              type="button"
+              className={s.family === family ? "mode-btn active" : "mode-btn"}
+              onClick={() => onPick(s.family)}
+            >
               {s.name}
             </button>
           ))}
@@ -448,9 +459,9 @@ function SetupBar({
       ))}
       {c.volumeSource !== null && (
         <p className="muted" style={{ marginTop: 4 }}>
-          <strong>Volume is {c.volumeSource}'s.</strong> {c.symbol} has no volume of its own: it is calculated from its
-          member stocks, so nothing trades as {c.symbol}. The breakout setup's volume test reads {c.volumeSource}'s
-          volume for the same session, against {c.volumeSource}'s own 50-session average.
+          <strong>Volume is {c.volumeSource}'s.</strong> {c.symbol} has no volume of its own: it is calculated from its member stocks, so
+          nothing trades as {c.symbol}. The breakout setup's volume test reads {c.volumeSource}'s volume for the same session, against{" "}
+          {c.volumeSource}'s own 50-session average.
         </p>
       )}
     </div>
@@ -478,27 +489,27 @@ function SignalsCard({ c }: { c: TechnicalsChart }) {
         <p className="muted">No rule matched in the sessions drawn.</p>
       ) : (
         <div className="table-scroll">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Session</th>
-              <th>Rules</th>
-            </tr>
-          </thead>
-          <tbody>
-            {recent.map((s) => (
-              <tr key={s.date}>
-                <td>{s.date}</td>
-                <td>{s.rules.map((r) => RULE_LABEL[r] ?? r).join(", ")}</td>
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Session</th>
+                <th>Rules</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {recent.map((s) => (
+                <tr key={s.date}>
+                  <td>{s.date}</td>
+                  <td>{s.rules.map((r) => RULE_LABEL[r] ?? r).join(", ")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
       <p className="muted">
-        The vendor's scan rules as we reproduce them: a pattern, not a trade idea, so they are listed here and not
-        drawn. The chart's arrows are the selected setup's entries and exits.
+        The vendor's scan rules as we reproduce them: a pattern, not a trade idea, so they are listed here and not drawn. The chart's arrows
+        are the selected setup's entries and exits.
       </p>
     </Card>
   );
@@ -600,9 +611,9 @@ export function TechnicalsView({ symbol }: { symbol: string }) {
               {c.grid
                 ? `Grid over ${c.grid.window ?? 250} sessions: low ${fmt(c.grid.low)} (${c.grid.lowDate ?? "—"}), high ${fmt(c.grid.high)} (${c.grid.highDate ?? "—"}), step ${fmt(c.grid.step)}. `
                 : "Too few sessions for a grid. "}
-              Arrows: amber for a long (up where it opened, down where it closed), pale for a short (down
-              labelled "short" where it opened, up labelled "cover" where it closed); each exit is labelled
-              with what closed it. Middle pane: RSI 14 with 30, 50 and 70. Bottom: our short-term trend score (−4 to +4).
+              Arrows: amber for a long (up where it opened, down where it closed), pale for a short (down labelled "short" where it opened,
+              up labelled "cover" where it closed); each exit is labelled with what closed it. Middle pane: RSI 14 with 30, 50 and 70.
+              Bottom: our short-term trend score (−4 to +4).
             </p>
           </Card>
           <SignalsCard c={c} />

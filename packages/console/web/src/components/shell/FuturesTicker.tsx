@@ -73,15 +73,10 @@ export interface ChipState {
 
 /** What a chip shows for a quote. Pure, so the colour rule is testable without a socket. */
 export function chipState(q: QuoteState | undefined): ChipState {
-  const price =
-    q?.last ?? (q?.bid !== undefined && q?.ask !== undefined ? (q.bid + q.ask) / 2 : undefined);
+  const price = q?.last ?? (q?.bid !== undefined && q?.ask !== undefined ? (q.bid + q.ask) / 2 : undefined);
   const live = q?.source === "dxlink";
-  const change =
-    live && price !== undefined && q?.prevClose !== undefined ? price - q.prevClose : undefined;
-  const changePct =
-    change !== undefined && q?.prevClose !== undefined && q.prevClose !== 0
-      ? (change / q.prevClose) * 100
-      : undefined;
+  const change = live && price !== undefined && q?.prevClose !== undefined ? price - q.prevClose : undefined;
+  const changePct = change !== undefined && q?.prevClose !== undefined && q.prevClose !== 0 ? (change / q.prevClose) * 100 : undefined;
   const tone =
     q !== undefined && !live
       ? "futures-chip-cached"

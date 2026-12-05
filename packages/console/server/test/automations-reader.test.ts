@@ -65,11 +65,96 @@ const SPREAD = [
 ];
 
 const CLOSED: Pos[] = [
-  { id: "alpha:2026-11-02", arm: "alpha", symbol: "SPX", entry: "2026-11-02", exit: "2026-11-03", reason: "profit_target", entryValue: 150, exitValue: -40, gross: 110, fees: 2.6, settlement: 0, slippage: 5, net: 102.4, stress: 105.9, mid: 112.6, legs: IC },
-  { id: "alpha:2026-11-03", arm: "alpha", symbol: "SPX", entry: "2026-11-03", exit: "2026-11-04", reason: "touch", entryValue: 140, exitValue: -260, gross: -120, fees: 2.6, settlement: 0, slippage: 5, net: -127.6, stress: -124.1, mid: -117.4, legs: IC },
-  { id: "alpha:2026-11-04", arm: "alpha", symbol: "SPX", entry: "2026-11-04", exit: "2026-11-05", reason: "settlement", entryValue: 120, exitValue: -10, gross: 110, fees: 2.6, settlement: 1.2, slippage: 5, net: 101.2, stress: 104.7, mid: 111.4, legs: IC },
-  { id: `${ZZ}:2026-11-03`, arm: ZZ, symbol: "GLD", entry: "2026-11-03", exit: "2026-11-04", reason: "time", entryValue: -200, exitValue: 80, gross: -120, fees: 3.9, settlement: 0, slippage: 8, net: -131.9, stress: -128, mid: -124, legs: SPREAD },
-  { id: `${ZZ}:2026-11-04`, arm: ZZ, symbol: "GLD", entry: "2026-11-04", exit: "2026-11-05", reason: "settlement", entryValue: -210, exitValue: 330, gross: 120, fees: 3.9, settlement: 1.5, slippage: 8, net: 106.6, stress: 110.5, mid: 118.5, legs: SPREAD },
+  {
+    id: "alpha:2026-11-02",
+    arm: "alpha",
+    symbol: "SPX",
+    entry: "2026-11-02",
+    exit: "2026-11-03",
+    reason: "profit_target",
+    entryValue: 150,
+    exitValue: -40,
+    gross: 110,
+    fees: 2.6,
+    settlement: 0,
+    slippage: 5,
+    net: 102.4,
+    stress: 105.9,
+    mid: 112.6,
+    legs: IC,
+  },
+  {
+    id: "alpha:2026-11-03",
+    arm: "alpha",
+    symbol: "SPX",
+    entry: "2026-11-03",
+    exit: "2026-11-04",
+    reason: "touch",
+    entryValue: 140,
+    exitValue: -260,
+    gross: -120,
+    fees: 2.6,
+    settlement: 0,
+    slippage: 5,
+    net: -127.6,
+    stress: -124.1,
+    mid: -117.4,
+    legs: IC,
+  },
+  {
+    id: "alpha:2026-11-04",
+    arm: "alpha",
+    symbol: "SPX",
+    entry: "2026-11-04",
+    exit: "2026-11-05",
+    reason: "settlement",
+    entryValue: 120,
+    exitValue: -10,
+    gross: 110,
+    fees: 2.6,
+    settlement: 1.2,
+    slippage: 5,
+    net: 101.2,
+    stress: 104.7,
+    mid: 111.4,
+    legs: IC,
+  },
+  {
+    id: `${ZZ}:2026-11-03`,
+    arm: ZZ,
+    symbol: "GLD",
+    entry: "2026-11-03",
+    exit: "2026-11-04",
+    reason: "time",
+    entryValue: -200,
+    exitValue: 80,
+    gross: -120,
+    fees: 3.9,
+    settlement: 0,
+    slippage: 8,
+    net: -131.9,
+    stress: -128,
+    mid: -124,
+    legs: SPREAD,
+  },
+  {
+    id: `${ZZ}:2026-11-04`,
+    arm: ZZ,
+    symbol: "GLD",
+    entry: "2026-11-04",
+    exit: "2026-11-05",
+    reason: "settlement",
+    entryValue: -210,
+    exitValue: 330,
+    gross: 120,
+    fees: 3.9,
+    settlement: 1.5,
+    slippage: 8,
+    net: 106.6,
+    stress: 110.5,
+    mid: 118.5,
+    legs: SPREAD,
+  },
 ];
 
 beforeAll(() => {
@@ -89,29 +174,64 @@ beforeAll(() => {
   const leg = db.prepare("INSERT INTO automations_legs (position_id, leg_role, right, side, strike, status) VALUES (?,?,?,?,?,?)");
   for (const p of CLOSED) {
     pos.run({
-      id: p.id, arm: p.arm, symbol: p.symbol, entry: p.entry, exp: p.exit, entryValue: p.entryValue, entryJson: JSON.stringify({ legs: p.legs }),
-      status: "closed", reason: p.reason, exit: p.exit, exitValue: p.exitValue, gross: p.gross, fees: p.fees, settlement: p.settlement,
-      slippage: p.slippage, net: p.net, stress: p.stress, mid: p.mid,
+      id: p.id,
+      arm: p.arm,
+      symbol: p.symbol,
+      entry: p.entry,
+      exp: p.exit,
+      entryValue: p.entryValue,
+      entryJson: JSON.stringify({ legs: p.legs }),
+      status: "closed",
+      reason: p.reason,
+      exit: p.exit,
+      exitValue: p.exitValue,
+      gross: p.gross,
+      fees: p.fees,
+      settlement: p.settlement,
+      slippage: p.slippage,
+      net: p.net,
+      stress: p.stress,
+      mid: p.mid,
     });
     for (const l of p.legs) leg.run(p.id, l.name, l.right, l.side, l.strike, "closed");
   }
   // Open today, with leg rows; and a second open position with none (its legs come from the entry).
   const open = (id: string, arm: string, symbol: string, entryValue: number, legs: typeof IC) =>
     pos.run({
-      id, arm, symbol, entry: TODAY, exp: TODAY, entryValue, entryJson: JSON.stringify({ legs }), status: "open", reason: null, exit: null,
-      exitValue: null, gross: null, fees: null, settlement: null, slippage: null, net: null, stress: null, mid: null,
+      id,
+      arm,
+      symbol,
+      entry: TODAY,
+      exp: TODAY,
+      entryValue,
+      entryJson: JSON.stringify({ legs }),
+      status: "open",
+      reason: null,
+      exit: null,
+      exitValue: null,
+      gross: null,
+      fees: null,
+      settlement: null,
+      slippage: null,
+      net: null,
+      stress: null,
+      mid: null,
     });
   open(`alpha:${TODAY}`, "alpha", "SPX", 130, IC);
   for (const l of IC) leg.run(`alpha:${TODAY}`, l.name, l.right, l.side, l.strike, "open");
   open(`${ZZ}:${TODAY}`, ZZ, "GLD", -190, SPREAD);
 
-  const mark = db.prepare("INSERT INTO automations_marks (position_id, ts, session_date, usable, refusal, spot, mark_value) VALUES (?,?,?,?,?,?,?)");
+  const mark = db.prepare(
+    "INSERT INTO automations_marks (position_id, ts, session_date, usable, refusal, spot, mark_value) VALUES (?,?,?,?,?,?,?)",
+  );
   mark.run(`alpha:${TODAY}`, "2026-11-13T10:00:00", TODAY, 1, null, 6010, -60);
   mark.run(`alpha:${TODAY}`, "2026-11-13T10:30:00", TODAY, 1, null, 6020, -85);
   // A later refused mark carries a spot too, but the usable mark's own spot goes with its value.
   mark.run(`alpha:${TODAY}`, "2026-11-13T11:00:00", TODAY, 0, "no_fresh_quote", 6030, null);
 
-  const ent = db.prepare("INSERT INTO automations_entries (arm, symbol, entry_session, outcome, refusal, detail, position_id) VALUES (?,?,?,?,?,?,?)");
+  const ent = db.prepare(
+    "INSERT INTO automations_entries (arm, symbol, entry_session, outcome, refusal, detail, position_id) VALUES (?,?,?,?,?,?,?)",
+  );
   ent.run("alpha", "SPX", TODAY, "entered", null, null, `alpha:${TODAY}`);
   ent.run(ZZ, "GLD", TODAY, "missed", "gate:sd_change", JSON.stringify({ check: "sd_change", value: 0.31 }), null);
   // The register kept the reason but not its detail: the journal's row for that reason supplies it.
@@ -121,10 +241,48 @@ beforeAll(() => {
   const dec = db.prepare(
     "INSERT INTO automations_decisions (trade_date, arm, symbol, mode, reason, accepted, occurrences, first_ts, last_ts, detail) VALUES (?,?,?,?,?,?,?,?,?,?)",
   );
-  dec.run(TODAY, "alpha", "SPX", "entry", "enter", 1, 1, "2026-11-13T09:45:00", "2026-11-13T09:45:00", JSON.stringify({ legs: "-5900P", quantity: 1 }));
-  dec.run(TODAY, ZZ, "GLD", "entry", "gate:sd_change", 0, 4, "2026-11-13T09:40:00", "2026-11-13T09:44:00", JSON.stringify({ check: "sd_change", value: 0.31 }));
-  dec.run(TODAY, "beta", "SPX", "entry", "gate:gex_ratio", 0, 7, "2026-11-13T09:40:00", "2026-11-13T09:46:00", JSON.stringify({ check: "gex_ratio", value: 1.8 }));
-  db.prepare("INSERT INTO automations_loop_iterations (ran_at, session_date, phase, status) VALUES (?,?,?,?)").run(1_794_000_000, TODAY, "entry", "ok");
+  dec.run(
+    TODAY,
+    "alpha",
+    "SPX",
+    "entry",
+    "enter",
+    1,
+    1,
+    "2026-11-13T09:45:00",
+    "2026-11-13T09:45:00",
+    JSON.stringify({ legs: "-5900P", quantity: 1 }),
+  );
+  dec.run(
+    TODAY,
+    ZZ,
+    "GLD",
+    "entry",
+    "gate:sd_change",
+    0,
+    4,
+    "2026-11-13T09:40:00",
+    "2026-11-13T09:44:00",
+    JSON.stringify({ check: "sd_change", value: 0.31 }),
+  );
+  dec.run(
+    TODAY,
+    "beta",
+    "SPX",
+    "entry",
+    "gate:gex_ratio",
+    0,
+    7,
+    "2026-11-13T09:40:00",
+    "2026-11-13T09:46:00",
+    JSON.stringify({ check: "gex_ratio", value: 1.8 }),
+  );
+  db.prepare("INSERT INTO automations_loop_iterations (ran_at, session_date, phase, status) VALUES (?,?,?,?)").run(
+    1_794_000_000,
+    TODAY,
+    "entry",
+    "ok",
+  );
   db.close();
   config = { paths: { automationsDir: dir } } as unknown as ConsoleConfig;
 });
@@ -205,7 +363,9 @@ describe("automations' net and drawdown", () => {
     expect(c).toMatchObject({ trades: 5, net: 50.7, gross: 100, fees: 15.6, settlement: 2.7, slippage: 31, drawdown: 259.5 });
     expect(c.curve.map((p) => p.y)).toEqual([102.4, -25.2, -157.1, -55.9, 50.7]);
     // Neither arm's own fall is the combined one: the two losses land on the same day.
-    expect(c.drawdown).toBeGreaterThan(Math.max(readAutomationsPerformance(config).arms["alpha"]!.drawdown, readAutomationsPerformance(config).arms[ZZ]!.drawdown));
+    expect(c.drawdown).toBeGreaterThan(
+      Math.max(readAutomationsPerformance(config).arms["alpha"]!.drawdown, readAutomationsPerformance(config).arms[ZZ]!.drawdown),
+    );
   });
 
   it("shows the stress and mid nets beside the verdict net", () => {
@@ -222,7 +382,17 @@ describe("automations' net and drawdown", () => {
 
   it("sets floor-settled trades beside the whole net, each counted once, and leaves the whole net as it was", () => {
     const row = (net: number, floorSettled: boolean) => ({
-      arm: "a", entrySession: "2026-11-01", exitSession: "2026-11-02", net, gross: net, fees: 0, settlement: 0, slippage: 0, netStress: net, netMid: net, floorSettled,
+      arm: "a",
+      entrySession: "2026-11-01",
+      exitSession: "2026-11-02",
+      net,
+      gross: net,
+      fees: 0,
+      settlement: 0,
+      slippage: 0,
+      netStress: net,
+      netMid: net,
+      floorSettled,
     });
     const l = lineOf([row(100, false), row(-400, true), row(-20, false)]);
     expect([l.net, l.floorSettled, l.netPriced]).toEqual([-320, 1, 80]);
@@ -316,7 +486,11 @@ describe("automations' simplified summary", () => {
   });
 
   it("lists the arms the ledger names", () => {
-    expect(readAutomationsSummary(config, q).arms.map((a) => a.arm).sort()).toEqual(["alpha", ZZ]);
+    expect(
+      readAutomationsSummary(config, q)
+        .arms.map((a) => a.arm)
+        .sort(),
+    ).toEqual(["alpha", ZZ]);
   });
 
   it("says there is nothing yet where there is no ledger", () => {

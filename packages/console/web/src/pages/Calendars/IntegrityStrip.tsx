@@ -42,16 +42,14 @@ export function IntegrityStrip({
         <div className="integrity-integrity-banner">
           <strong>The policy table is only as good as its validation.</strong> The derivation re-runs the{" "}
           <span className="mono">control</span> policy over the control arm&rsquo;s own marks and the{" "}
-          <span className="mono">expiry-longs-mon</span> policy over the path arm&rsquo;s, and both must
-          reproduce those arms&rsquo; real recorded nets to the cent.{" "}
+          <span className="mono">expiry-longs-mon</span> policy over the path arm&rsquo;s, and both must reproduce those arms&rsquo; real
+          recorded nets to the cent.{" "}
           {policies === undefined ? (
             <span className="muted">Not read yet.</span>
           ) : policies.error !== null ? (
             <span className="integrity-err">The derivation could not be run — {policies.error}</span>
           ) : validation == null || validation.compared === 0 ? (
-            <span className="muted">
-              No completed week has been derived yet, so there is nothing to check and nothing to rank.
-            </span>
+            <span className="muted">No completed week has been derived yet, so there is nothing to check and nothing to rank.</span>
           ) : validation.ok ? (
             <>
               <span className="cal-ok">
@@ -62,8 +60,7 @@ export function IntegrityStrip({
           ) : (
             <span className="integrity-err">
               {validation.mismatches.length} of {validation.compared} checked week
-              {validation.compared === 1 ? "" : "s"} disagree with the arms. Do not read the ranking until
-              that is explained.
+              {validation.compared === 1 ? "" : "s"} disagree with the arms. Do not read the ranking until that is explained.
             </span>
           )}
         </div>
@@ -93,9 +90,9 @@ export function IntegrityStrip({
               </p>
             )}
             <p className="integrity-note">
-              A trigger is evaluated at the recorded cadence, so a threshold crossed and re-crossed between
-              ticks is invisible — the derived exit is the first <em>recorded</em> tick where it held. Changing
-              the cadence is a journaled measurement break, and derivations never pool across one.
+              A trigger is evaluated at the recorded cadence, so a threshold crossed and re-crossed between ticks is invisible — the derived
+              exit is the first <em>recorded</em> tick where it held. Changing the cadence is a journaled measurement break, and derivations
+              never pool across one.
             </p>
           </section>
 
@@ -118,8 +115,8 @@ export function IntegrityStrip({
               </>
             )}
             <p className="integrity-note">
-              A refused mark is still a row: a stalled feed and a quiet market must never look identical, and
-              a hole in the path makes a policy <span className="mono">derivable: false</span>, never zero.
+              A refused mark is still a row: a stalled feed and a quiet market must never look identical, and a hole in the path makes a
+              policy <span className="mono">derivable: false</span>, never zero.
             </p>
           </section>
 
@@ -167,8 +164,8 @@ export function IntegrityStrip({
               </ul>
             )}
             <p className="integrity-note">
-              Ex-dividend weeks are <em>skipped, not modelled</em> — roughly four a year, and they are exactly
-              the quarterly-expiration weeks. The pooled table therefore covers ordinary weeks only.
+              Ex-dividend weeks are <em>skipped, not modelled</em> — roughly four a year, and they are exactly the quarterly-expiration
+              weeks. The pooled table therefore covers ordinary weeks only.
             </p>
             {(dividendsDue.length > 0 || undeclared.length > 0) && (
               <p className="integrity-note integrity-warn">
@@ -188,10 +185,10 @@ export function IntegrityStrip({
               </p>
             )}
             <p className="integrity-note">
-              Under physical settlement an ITM short hands over shares that ride to the next session — over
-              the <em>weekend</em>, for a Friday short. A week does not close while its shares are
-              outstanding, and a <span className="mono">path</span> or <span className="mono">expiry-*</span>{" "}
-              drawdown is <strong>not</strong> bounded by the entry debit the way its capital figure is.
+              Under physical settlement an ITM short hands over shares that ride to the next session — over the <em>weekend</em>, for a
+              Friday short. A week does not close while its shares are outstanding, and a <span className="mono">path</span> or{" "}
+              <span className="mono">expiry-*</span> drawdown is <strong>not</strong> bounded by the entry debit the way its capital figure
+              is.
             </p>
           </section>
         </div>

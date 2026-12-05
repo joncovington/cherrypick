@@ -42,11 +42,16 @@ describe("an arm's strip", () => {
   });
 
   it("reads a 0DTE arm's fall by session and holds nothing open", () => {
-    const meic: ModulePerformanceGroup = { ...LADDER, strip: "by_session", marked: undefined, calendar: undefined, underwater: { series: [], current: 0, max: -260.5, typical: 0, recovery_days: null, closed: 0 } };
+    const meic: ModulePerformanceGroup = {
+      ...LADDER,
+      strip: "by_session",
+      marked: undefined,
+      calendar: undefined,
+      underwater: { series: [], current: 0, max: -260.5, typical: 0, recovery_days: null, closed: 0 },
+    };
     const out = html(<ArmStrip module="meic" g={meic} />);
     expect(out).toContain("nothing held past the close");
     expect(out).toContain("-$260.50");
     expect(out).toContain("closed, by session");
   });
-
 });

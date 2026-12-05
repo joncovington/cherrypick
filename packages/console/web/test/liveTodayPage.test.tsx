@@ -21,7 +21,17 @@ function loop(id: LiveTodayLoop["loop"], over: Partial<LiveTodayLoop> = {}): Liv
     to: `/live/${id}`,
     ledger: "ok",
     ledgerError: null,
-    arm: { armed: false, date: null, at: null, stale: false, disarmTime: "17:00", pastDisarm: false, liveEnabled: true, arm: null, symbol: "SPX" },
+    arm: {
+      armed: false,
+      date: null,
+      at: null,
+      stale: false,
+      disarmTime: "17:00",
+      pastDisarm: false,
+      liveEnabled: true,
+      arm: null,
+      symbol: "SPX",
+    },
     loopState: null,
     open: 0,
     working: 0,
@@ -29,7 +39,18 @@ function loop(id: LiveTodayLoop["loop"], over: Partial<LiveTodayLoop> = {}): Liv
     worstCase: null,
     worstCaseBasis: "",
     entriesToday: 0,
-    today: { trades: 0, gross: 0, fees: 0, settlementFees: 0, settlementRecorded: 0, settlementTrades: 0, net: 0, feesTrades: 0, netRecorded: 0, basis: "" },
+    today: {
+      trades: 0,
+      gross: 0,
+      fees: 0,
+      settlementFees: 0,
+      settlementRecorded: 0,
+      settlementTrades: 0,
+      net: 0,
+      feesTrades: 0,
+      netRecorded: 0,
+      basis: "",
+    },
     pairs: [],
     mark: null,
     breaker: { limit: null, figure: null, figureKind: "net", tripped: null, basis: "" },
@@ -50,7 +71,19 @@ function payload(over: Partial<LiveTodayPayload> = {}): LiveTodayPayload {
     halted: false,
     loops: [loop("flies"), loop("meic"), loop("bwb")],
     attention: [],
-    suite: { loops: 3, armed: [], net: 0, gross: 0, fees: 0, settlementFees: 0, trades: 0, summed: ["flies", "meic", "bwb"], excluded: [], feesUnrecorded: [], unrealised: { value: 0, at: null, summed: [], unmarked: [] } },
+    suite: {
+      loops: 3,
+      armed: [],
+      net: 0,
+      gross: 0,
+      fees: 0,
+      settlementFees: 0,
+      trades: 0,
+      summed: ["flies", "meic", "bwb"],
+      excluded: [],
+      feesUnrecorded: [],
+      unrealised: { value: 0, at: null, summed: [], unmarked: [] },
+    },
     hand: hand({ status: "none", reason: "no position evaluation today yet (newest 2026-10-14)" }),
     ...over,
   };
@@ -101,7 +134,16 @@ const HAND_IC: Partial<LiveTodayHand> = {
     },
   ],
   openLegs: [
-    { symbol: "SPXW  261015P04980000", right: "P", strike: 4980, quantity: -1, mid: 0.5, value: -50, markSource: "feed", markAgeSeconds: 1 },
+    {
+      symbol: "SPXW  261015P04980000",
+      right: "P",
+      strike: 4980,
+      quantity: -1,
+      mid: 0.5,
+      value: -50,
+      markSource: "feed",
+      markAgeSeconds: 1,
+    },
   ],
   loopFills: 6,
   cash: 220,
@@ -151,7 +193,13 @@ describe("LiveTodayView", () => {
     const tip = renderToString(<DryRunChip state="dry-run" />);
     expect(tip).not.toContain("live.dry_run"); // closed until pressed
     const open = renderToString(<DryRunTip />).replace(/&rsquo;|’/g, "'");
-    for (const s of ["sends nothing", "already holds is still managed", "By hand in the module", "never from the console", "Unknown means"]) {
+    for (const s of [
+      "sends nothing",
+      "already holds is still managed",
+      "By hand in the module",
+      "never from the console",
+      "Unknown means",
+    ]) {
       expect(open).toContain(s);
     }
   });
@@ -176,7 +224,9 @@ describe("LiveTodayView", () => {
 
   it("opens an attention item from the chip, and marks its loop's card", () => {
     const html = render(
-      payload({ attention: [{ loop: "meic", kind: "orphaned_orders", detail: "1 working broker order no live ledger knows", to: "/live/meic" }] }),
+      payload({
+        attention: [{ loop: "meic", kind: "orphaned_orders", detail: "1 working broker order no live ledger knows", to: "/live/meic" }],
+      }),
     ).replace(/<!-- -->/g, "");
     expect(html).toContain("att-chip"); // the chip is a button when there is something to open
     expect(html).toContain("needs attention · 1");
@@ -194,12 +244,34 @@ describe("LiveTodayView", () => {
 
   it("shows settlement never recorded as n/r, and an unsummed suite total as n/r", () => {
     const flies = loop("flies", {
-      today: { trades: 2, gross: 80, fees: 11, settlementFees: null, settlementRecorded: 5, settlementTrades: 1, net: 64, feesTrades: 2, netRecorded: 64, basis: "" },
+      today: {
+        trades: 2,
+        gross: 80,
+        fees: 11,
+        settlementFees: null,
+        settlementRecorded: 5,
+        settlementTrades: 1,
+        net: 64,
+        feesTrades: 2,
+        netRecorded: 64,
+        basis: "",
+      },
     });
     const html = render(
       payload({
         loops: [flies, loop("meic"), loop("bwb", { ledger: "failed", ledgerError: "boom", today: null })],
-        suite: { loops: 3, armed: [], net: null, gross: null, fees: null, settlementFees: null, trades: null, summed: [], excluded: [{ loop: "bwb", reason: "the live ledger could not be read" }], feesUnrecorded: [] },
+        suite: {
+          loops: 3,
+          armed: [],
+          net: null,
+          gross: null,
+          fees: null,
+          settlementFees: null,
+          trades: null,
+          summed: [],
+          excluded: [{ loop: "bwb", reason: "the live ledger could not be read" }],
+          feesUnrecorded: [],
+        },
       }),
     );
     // settlement and fees are the detail tab's fields (2026-11-04)
@@ -211,12 +283,34 @@ describe("LiveTodayView", () => {
   it("reads a trade's unrecorded fees as n/r, never gross less $0, and says why the suite net is n/r", () => {
     // Live row 6 (2026-06-29): gross −$2.00, fees never recorded.
     const meic = loop("meic", {
-      today: { trades: 2, gross: 2, fees: null, settlementFees: 0, settlementRecorded: 0, settlementTrades: 2, net: null, feesTrades: 1, netRecorded: -0.96, basis: "" },
+      today: {
+        trades: 2,
+        gross: 2,
+        fees: null,
+        settlementFees: 0,
+        settlementRecorded: 0,
+        settlementTrades: 2,
+        net: null,
+        feesTrades: 1,
+        netRecorded: -0.96,
+        basis: "",
+      },
     });
     const html = render(
       payload({
         loops: [loop("flies"), meic],
-        suite: { loops: 2, armed: [], net: null, gross: 2, fees: null, settlementFees: 0, trades: 2, summed: ["flies", "meic"], excluded: [], feesUnrecorded: ["meic"] },
+        suite: {
+          loops: 2,
+          armed: [],
+          net: null,
+          gross: 2,
+          fees: null,
+          settlementFees: 0,
+          trades: 2,
+          summed: ["flies", "meic"],
+          excluded: [],
+          feesUnrecorded: ["meic"],
+        },
       }),
     );
     expect(detailOf(meic)).toContain("n/r (1 of 2)");
@@ -265,8 +359,15 @@ describe("the loop cards and their detail", () => {
     expect(html).toContain("loss breaker");
     expect(html).toContain("no meic-live job");
     for (const h of ["gate · symbol", "entries", "resolved", "settlement", "working"]) expect(html).not.toContain(`>${h}<`);
-    const detail = labels(renderToString(<MemoryRouter><LoopDetail l={loop("meic")} attention={[]} /></MemoryRouter>));
-    for (const h of ["gate · symbol", "entries", "resolved", "gross", "fees", "settlement", "working", "net", "arm"]) expect(detail).toContain(h);
+    const detail = labels(
+      renderToString(
+        <MemoryRouter>
+          <LoopDetail l={loop("meic")} attention={[]} />
+        </MemoryRouter>,
+      ),
+    );
+    for (const h of ["gate · symbol", "entries", "resolved", "gross", "fees", "settlement", "working", "net", "arm"])
+      expect(detail).toContain(h);
   });
 
   it("shows `working` on the cards whenever a loop has an order working", () => {
@@ -281,8 +382,18 @@ describe("the loop cards and their detail", () => {
   });
 
   it("draws a loop's day by arm and symbol, one line each, and nothing where there is no pair", () => {
-    const money = (net: number | null, trades: number): LiveTodayLoop["today"] =>
-      ({ trades, gross: 10, fees: net === null ? null : 2, settlementFees: 0, settlementRecorded: 0, settlementTrades: trades, net, feesTrades: trades, netRecorded: 0, basis: "" });
+    const money = (net: number | null, trades: number): LiveTodayLoop["today"] => ({
+      trades,
+      gross: 10,
+      fees: net === null ? null : 2,
+      settlementFees: 0,
+      settlementRecorded: 0,
+      settlementTrades: trades,
+      net,
+      feesTrades: trades,
+      netRecorded: 0,
+      basis: "",
+    });
     const meic = loop("meic", {
       pairs: [
         { arm: null, symbol: "XSP", open: 0, today: money(8, 1) },
@@ -298,19 +409,45 @@ describe("the loop cards and their detail", () => {
     expect(html).toMatch(/pm-200 · XSP<\/span><span class="lt-pair-net muted">n\/r<\/span>/);
     expect(html).toMatch(/pm-200 · SPX<\/span><span class="lt-pair-net muted">—<\/span>/);
     expect(html).toContain("1 resolved · 1 open");
-    const detail = renderToString(<MemoryRouter><LoopDetail l={meic} attention={[]} /></MemoryRouter>).replace(/<!-- -->/g, "");
+    const detail = renderToString(
+      <MemoryRouter>
+        <LoopDetail l={meic} attention={[]} />
+      </MemoryRouter>,
+    ).replace(/<!-- -->/g, "");
     expect(detail).toContain("today by arm and symbol");
     // No pair, no list: a section with no data is hidden.
     expect(render(payload({ loops: [loop("meic")], hand: undefined }))).not.toContain("lt-pairs");
-    expect(renderToString(<MemoryRouter><LoopDetail l={loop("meic")} attention={[]} /></MemoryRouter>)).not.toContain("today by arm and symbol");
+    expect(
+      renderToString(
+        <MemoryRouter>
+          <LoopDetail l={loop("meic")} attention={[]} />
+        </MemoryRouter>,
+      ),
+    ).not.toContain("today by arm and symbol");
   });
 
   it("marks a losing loop's card red, and names what needs attention in its detail", () => {
-    const meic = loop("meic", { today: { trades: 1, gross: -50, fees: 2, settlementFees: 0, settlementRecorded: 0, settlementTrades: 1, net: -52, feesTrades: 1, netRecorded: -52, basis: "" } });
+    const meic = loop("meic", {
+      today: {
+        trades: 1,
+        gross: -50,
+        fees: 2,
+        settlementFees: 0,
+        settlementRecorded: 0,
+        settlementTrades: 1,
+        net: -52,
+        feesTrades: 1,
+        netRecorded: -52,
+        basis: "",
+      },
+    });
     expect(render(payload({ loops: [meic] }))).toContain("lt-loop is-neg");
     const detail = renderToString(
       <MemoryRouter>
-        <LoopDetail l={meic} attention={[{ loop: "meic", kind: "orphaned_orders", detail: "1 working broker order no live ledger knows", to: "/live/meic" }]} />
+        <LoopDetail
+          l={meic}
+          attention={[{ loop: "meic", kind: "orphaned_orders", detail: "1 working broker order no live ledger knows", to: "/live/meic" }]}
+        />
       </MemoryRouter>,
     );
     expect(detail.replace(/<!-- -->/g, "")).toContain("orphaned orders: 1 working broker order no live ledger knows");
@@ -320,18 +457,57 @@ describe("the loop cards and their detail", () => {
 /** A loop's orders today as chains, from its own live read. */
 describe("the loop order chains", () => {
   const meicOpen = {
-    id: 7, tradeDate: "2026-10-15", entryTime: "2026-10-15T10:05:00", symbol: "SPX", arm: "live", status: "open", working: false,
-    putStrike: 5800, callStrike: 5900, wingWidth: 25, quantity: 1, netCredit: 2.6, entryCash: 260,
-    putHeld: false, callHeld: true, putClosing: false, callClosing: false, fillConfirmedAt: null, overdue: false, mark: null,
+    id: 7,
+    tradeDate: "2026-10-15",
+    entryTime: "2026-10-15T10:05:00",
+    symbol: "SPX",
+    arm: "live",
+    status: "open",
+    working: false,
+    putStrike: 5800,
+    callStrike: 5900,
+    wingWidth: 25,
+    quantity: 1,
+    netCredit: 2.6,
+    entryCash: 260,
+    putHeld: false,
+    callHeld: true,
+    putClosing: false,
+    callClosing: false,
+    fillConfirmedAt: null,
+    overdue: false,
+    mark: null,
   };
   const meicDone = {
-    mode: "live" as const, id: 6, tradeDate: "2026-10-15", entryTime: "2026-10-15T09:45:00", symbol: "SPX", putStrike: 5795, callStrike: 5905,
-    wingWidth: 25, netCredit: 2.4, quantity: 1, status: "expired", entryCash: 240, exitCash: 0, exitKind: "expired" as const, gross: 240,
-    fees: 4, settlementFees: 0, slippage: null, net: 236, exitReason: "expired worthless", ivRankAtEntry: null,
+    mode: "live" as const,
+    id: 6,
+    tradeDate: "2026-10-15",
+    entryTime: "2026-10-15T09:45:00",
+    symbol: "SPX",
+    putStrike: 5795,
+    callStrike: 5905,
+    wingWidth: 25,
+    netCredit: 2.4,
+    quantity: 1,
+    status: "expired",
+    entryCash: 240,
+    exitCash: 0,
+    exitKind: "expired" as const,
+    gross: 240,
+    fees: 4,
+    settlementFees: 0,
+    slippage: null,
+    net: 236,
+    exitReason: "expired worthless",
+    ivRankAtEntry: null,
   };
 
   it("MEIC: an open condor with a stopped side, then today's resolved ones; yesterday's history is left out", () => {
-    const chains = meicChains({ session: "2026-10-15", open: [meicOpen], history: [meicDone, { ...meicDone, id: 5, tradeDate: "2026-10-14" }] } as unknown as LiveMeicPayload);
+    const chains = meicChains({
+      session: "2026-10-15",
+      open: [meicOpen],
+      history: [meicDone, { ...meicDone, id: 5, tradeDate: "2026-10-14" }],
+    } as unknown as LiveMeicPayload);
     expect(chains.map((c) => c.id)).toEqual(["meic-7", "meic-6"]);
     expect(chains[0]!.steps.map((x) => x.role)).toEqual(["open", "close"]);
     expect(chains[0]!.steps[0]!.what).toBe("5775/5800P · 5900/5925C");
@@ -341,9 +517,70 @@ describe("the loop order chains", () => {
   });
 
   it("bwb: the add-on joins the chain once it fired, and only today's closes are listed", () => {
-    const open = { positionId: "p1", symbol: "SPX", arm: "control", status: "open", bodyStrike: 5800, nearStrike: 5830, farStrike: 5780, expiration: "2026-10-31", entrySpot: null, entryCredit: 1.1, entryMaxLoss: null, quantity: 1, entryCash: 110, addOnCash: 45, peakAbsDelta: null, belowFlipSeen: false, armedAt: null, addonFiredAt: "2026-10-15T11:20:00", addonShortStrike: 5760, addonLongStrike: 5750, addonCredit: 0.45, currentCloseCost: null, currentSpot: null, entrySession: "2026-10-13", unrealisedGross: null, unrealisedNet: -30, feesToDate: 3 };
-    const closed = { positionId: "p0", symbol: "SPX", arm: "control", entrySession: "2026-10-10", closedSession: "2026-10-15", status: "closed", exitReason: "target", bodyStrike: 5700, nearStrike: 5730, farStrike: 5680, expiration: "2026-10-24", entrySpot: null, entryCredit: 1.0, armedAt: null, addonFiredAt: null, addonShortStrike: null, addonLongStrike: null, addonCredit: null, quantity: 1, entryCash: 100, addOnCash: null, exitCash: 120, exitKind: "closed" as const, grossPnl: 220, fees: 4, settlementFees: 0, slippage: 1, netPnl: 215 };
-    const chains = bwbChains([open] as never, [closed, { ...closed, positionId: "old", closedSession: "2026-10-14" }] as never, "2026-10-15");
+    const open = {
+      positionId: "p1",
+      symbol: "SPX",
+      arm: "control",
+      status: "open",
+      bodyStrike: 5800,
+      nearStrike: 5830,
+      farStrike: 5780,
+      expiration: "2026-10-31",
+      entrySpot: null,
+      entryCredit: 1.1,
+      entryMaxLoss: null,
+      quantity: 1,
+      entryCash: 110,
+      addOnCash: 45,
+      peakAbsDelta: null,
+      belowFlipSeen: false,
+      armedAt: null,
+      addonFiredAt: "2026-10-15T11:20:00",
+      addonShortStrike: 5760,
+      addonLongStrike: 5750,
+      addonCredit: 0.45,
+      currentCloseCost: null,
+      currentSpot: null,
+      entrySession: "2026-10-13",
+      unrealisedGross: null,
+      unrealisedNet: -30,
+      feesToDate: 3,
+    };
+    const closed = {
+      positionId: "p0",
+      symbol: "SPX",
+      arm: "control",
+      entrySession: "2026-10-10",
+      closedSession: "2026-10-15",
+      status: "closed",
+      exitReason: "target",
+      bodyStrike: 5700,
+      nearStrike: 5730,
+      farStrike: 5680,
+      expiration: "2026-10-24",
+      entrySpot: null,
+      entryCredit: 1.0,
+      armedAt: null,
+      addonFiredAt: null,
+      addonShortStrike: null,
+      addonLongStrike: null,
+      addonCredit: null,
+      quantity: 1,
+      entryCash: 100,
+      addOnCash: null,
+      exitCash: 120,
+      exitKind: "closed" as const,
+      grossPnl: 220,
+      fees: 4,
+      settlementFees: 0,
+      slippage: 1,
+      netPnl: 215,
+    };
+    const chains = bwbChains(
+      [open] as never,
+      [closed, { ...closed, positionId: "old", closedSession: "2026-10-14" }] as never,
+      "2026-10-15",
+    );
     expect(chains.map((c) => c.id)).toEqual(["bwb-p1", "bwb-p0"]);
     expect(chains[0]!.steps.map((x) => x.role)).toEqual(["open", "add"]);
     expect(chains[0]!.net).toBe(-30);
@@ -352,7 +589,12 @@ describe("the loop order chains", () => {
   });
 
   it("draws a resolved chain's net, red when it lost", () => {
-    const html = renderToString(<DayChains chains={[{ id: "x", title: "SPX iron condor", sub: "", steps: [], open: false, net: -40, netLabel: "net" }]} empty="none" />);
+    const html = renderToString(
+      <DayChains
+        chains={[{ id: "x", title: "SPX iron condor", sub: "", steps: [], open: false, net: -40, netLabel: "net" }]}
+        empty="none"
+      />,
+    );
     expect(html).toContain("lt-chain is-neg");
     expect(html).toContain("ended · net");
   });
@@ -414,7 +656,9 @@ describe("the hand row", () => {
       }),
     );
     expect(html).toContain("by hand ·");
-    expect(html).toMatch(/class="lv-state"[^>]*>2 expired legs still listed by the broker until it processes the expiry, not counted here \(2026-10-14: −1 4950P \+1 4940P\)/);
+    expect(html).toMatch(
+      /class="lv-state"[^>]*>2 expired legs still listed by the broker until it processes the expiry, not counted here \(2026-10-14: −1 4950P \+1 4940P\)/,
+    );
     expect(html).toMatch(/class="lv-state"[^>]*>the account history holds nothing older than today/);
     expect(html).not.toContain("is-bad");
   });
@@ -475,9 +719,15 @@ describe("the hand row", () => {
     });
     d.suite.unrealised = { value: 30, at: "2030-01-02T17:44:10.000Z", summed: ["flies", "meic"], unmarked: [] };
     const items = openAtMark(d);
-    expect(items.map((i) => [i.label, i.value])).toEqual([["flies", -20], ["meic", 50], ["by hand", 168]]);
+    expect(items.map((i) => [i.label, i.value])).toEqual([
+      ["flies", -20],
+      ["meic", 50],
+      ["by hand", 168],
+    ]);
     const html = render(d).replace(/<!-- -->/g, "");
-    expect(html).toMatch(/aria-label="open at mark"><span class="lt-open-lab">open at mark<\/span><span class="lt-open-total"[^>]*><span class="pnl-pos">\$30\.00/);
+    expect(html).toMatch(
+      /aria-label="open at mark"><span class="lt-open-lab">open at mark<\/span><span class="lt-open-total"[^>]*><span class="pnl-pos">\$30\.00/,
+    );
     expect(html).toMatch(/meic <span class="pnl-pos">\$50\.00/);
     // the hand trades' 168 is beside the total, never in it, and the realised total is untouched
     expect(html).not.toContain("$198.00");
@@ -493,7 +743,9 @@ describe("the hand row", () => {
   });
 
   it("says nothing is open when no loop holds anything and no hand leg is held", () => {
-    const d = payload({ loops: [loop("flies", { open: 0, mark: null }), loop("meic", { open: 0, mark: { value: null, at: null, basis: "x" } })] });
+    const d = payload({
+      loops: [loop("flies", { open: 0, mark: null }), loop("meic", { open: 0, mark: { value: null, at: null, basis: "x" } })],
+    });
     expect(openAtMark(d)).toEqual([]);
     expect(render(d)).toContain(">nothing open<");
   });

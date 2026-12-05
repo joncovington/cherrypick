@@ -23,9 +23,7 @@ export function MeasurementBreaks({ breaks }: { breaks: MeasurementBreak[] }) {
         {breaks.map((b) => (
           <li key={`${b.date}-${b.key}-${b.scope ?? ""}`}>
             {b.date} · <span className="mono">{b.key}</span>
-            {b.scope !== undefined && b.scope !== null && b.scope !== "*" && (
-              <span className="chip"> {b.scope}</span>
-            )}
+            {b.scope !== undefined && b.scope !== null && b.scope !== "*" && <span className="chip"> {b.scope}</span>}
             {b.note !== null && <span className="muted"> — {b.note}</span>}
           </li>
         ))}

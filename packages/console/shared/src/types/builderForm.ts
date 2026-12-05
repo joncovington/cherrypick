@@ -176,7 +176,10 @@ export interface BuilderStrategySetting {
 }
 
 export interface BuilderStrategySchema {
-  strategies: Record<string, { label: string; about: string; settings: string[]; available: boolean; why: string | null; defaults?: Record<string, string | number> }>;
+  strategies: Record<
+    string,
+    { label: string; about: string; settings: string[]; available: boolean; why: string | null; defaults?: Record<string, string | number> }
+  >;
   settings: Record<string, BuilderStrategySetting>;
   /** A sensible target for each way of placing the first strikes (delta 0.16, pct 2, sd 1, points 10). */
   target_defaults: Record<string, number>;

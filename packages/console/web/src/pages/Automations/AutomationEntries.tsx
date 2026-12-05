@@ -23,20 +23,20 @@ const HELP: CardHelpContent = {
     <>
       <HelpSection title="Due">
         <p>
-          A session the automation's weekdays asked it to trade, once its entry window has closed. A window still open today is pending and not
-          counted.
+          A session the automation's weekdays asked it to trade, once its entry window has closed. A window still open today is pending and
+          not counted.
         </p>
       </HelpSection>
       <HelpSection title="The steps">
         <p>
-          The decision runs in order: its data, its entry firing, its limits and the event calendar, its market gates, finding and pricing its
-          structure (with the gates that read the legs), and its size. A session that stopped at one step passed every step before it.
+          The decision runs in order: its data, its entry firing, its limits and the event calendar, its market gates, finding and pricing
+          its structure (with the gates that read the legs), and its size. A session that stopped at one step passed every step before it.
         </p>
       </HelpSection>
       <HelpSection title="The last try">
         <p>
-          A session is counted where its last try in the window stopped. One that passed the gates at 10:00 and found no price at 10:04 counts
-          at the structure, not the gates.
+          A session is counted where its last try in the window stopped. One that passed the gates at 10:00 and found no price at 10:04
+          counts at the structure, not the gates.
         </p>
       </HelpSection>
       <HelpSection title="The entries tab">
@@ -47,8 +47,8 @@ const HELP: CardHelpContent = {
       </HelpSection>
       <HelpSection title="Beside the run">
         <p>
-          The pinned run's sessions go through the same steps, by the driver's own last reason each session. A step where paper loses far more
-          sessions than the run did is where paper and the backtest part. Missing data is often the feed or the loop, not the rule.
+          The pinned run's sessions go through the same steps, by the driver's own last reason each session. A step where paper loses far
+          more sessions than the run did is where paper and the backtest part. Missing data is often the feed or the loop, not the rule.
         </p>
       </HelpSection>
     </>
@@ -82,7 +82,21 @@ function Bar({ share, kind }: { share: number | null; kind: "paper" | "run" }) {
   );
 }
 
-function FunnelRow({ label, count, share, runShare, run, end }: { label: string; count: number; share: number | null; runShare: number | null; run: boolean; end?: boolean }) {
+function FunnelRow({
+  label,
+  count,
+  share,
+  runShare,
+  run,
+  end,
+}: {
+  label: string;
+  count: number;
+  share: number | null;
+  runShare: number | null;
+  run: boolean;
+  end?: boolean;
+}) {
   return (
     <div className={end ? "ae-funnel-row ae-funnel-end" : "ae-funnel-row"} role="row">
       <span role="cell" className="ae-funnel-label">
@@ -153,8 +167,8 @@ export function EntriesBody({ name, data }: { name: string; data: AutomationEntr
     return (
       <Card title="how often it enters" collapseKey="automations-automation-funnel" className="lv-12" help={HELP}>
         <p className="muted">
-          No session has been due yet{paper.pending ? ` (${String(paper.pending)} window still open today)` : ""}. Its register starts with the
-          first session its start date and weekdays allow.
+          No session has been due yet{paper.pending ? ` (${String(paper.pending)} window still open today)` : ""}. Its register starts with
+          the first session its start date and weekdays allow.
         </p>
       </Card>
     );
@@ -178,7 +192,11 @@ export function EntriesBody({ name, data }: { name: string; data: AutomationEntr
         title="most lost at"
         value={loss === null ? "none" : STEP_WORDS[loss.step]}
         tone={loss === null ? "pos" : "dim"}
-        foot={loss === null ? "every due session entered" : `${String(loss.stopped)} sessions stopped there, ${fmtFrac(loss.share, 0)} of those due`}
+        foot={
+          loss === null
+            ? "every due session entered"
+            : `${String(loss.stopped)} sessions stopped there, ${fmtFrac(loss.share, 0)} of those due`
+        }
       />
       {data.withheld && (
         <FliesTile title="the run" value="withheld" tone="dim" foot="its pinned run is licensed, and licensed results are not shown now" />

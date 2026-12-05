@@ -66,7 +66,8 @@ export function WithOverview({ children }: { children: (d: BacktestOverview, upd
   let body: ReactNode;
   if (isLoading) body = <span className="skeleton skeleton-text" style={{ width: "40%" }} />;
   else if (isError) body = <p className="muted">{(error as Error).message}</p>;
-  else if (data === undefined || !data.ok || data.data === null) body = <p className="muted">{data?.error ?? "backtest read unavailable"}</p>;
+  else if (data === undefined || !data.ok || data.data === null)
+    body = <p className="muted">{data?.error ?? "backtest read unavailable"}</p>;
   else body = children(data.data, dataUpdatedAt);
   return (
     <>

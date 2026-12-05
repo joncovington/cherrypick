@@ -15,8 +15,7 @@ import { spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
 
 const UNAVAILABLE = "MEIC status unavailable — the meic package must be installed (pip install -e packages/meic)";
 
-const strings = (v: unknown): string[] | null =>
-  Array.isArray(v) && v.every((x) => typeof x === "string") ? (v as string[]) : null;
+const strings = (v: unknown): string[] | null => (Array.isArray(v) && v.every((x) => typeof x === "string") ? (v as string[]) : null);
 
 /** The module's `--status` document into the console's readiness, or a failure naming what is wrong. */
 export function shapeReadiness(res: SpawnedJson): LiveMeicReadiness {
@@ -65,9 +64,7 @@ const cache = new AsyncMemo<LiveMeicReadiness>();
 /** The verdict of one live account: main's (no login), or another broker login's. One memo each. */
 export function readMeicReadiness(now = Date.now(), login: string | null = null): Promise<LiveMeicReadiness> {
   const extra = login && login !== "main" ? login : null;
-  return cache.get(extra ? `status:${extra}` : "status", TTL_MS, now, async () =>
-    shapeReadiness(await (extra ? caller(extra) : caller())),
-  );
+  return cache.get(extra ? `status:${extra}` : "status", TTL_MS, now, async () => shapeReadiness(await (extra ? caller(extra) : caller())));
 }
 
 /** Drop the memoised readout. Tests only. */

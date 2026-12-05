@@ -1,4 +1,15 @@
-import type { CvarTail, MaeNetResult, RegimeNet, RollingEra, SessionRegime, GroupMoney, PnlTrade, SessionDay, Underwater, ArmMarked } from "@console/shared";
+import type {
+  CvarTail,
+  MaeNetResult,
+  RegimeNet,
+  RollingEra,
+  SessionRegime,
+  GroupMoney,
+  PnlTrade,
+  SessionDay,
+  Underwater,
+  ArmMarked,
+} from "@console/shared";
 import { spawnModuleCli, spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
 import { AsyncMemo } from "./asyncMemo.js";
 
@@ -55,8 +66,7 @@ export interface ModuleMetricsResult {
   error: string | null;
 }
 
-const UNAVAILABLE =
-  "calibration metrics unavailable — cherrypick-core must be installed (pip install -e packages/core)";
+const UNAVAILABLE = "calibration metrics unavailable — cherrypick-core must be installed (pip install -e packages/core)";
 
 function argvFor(dbPath: string, schema: string, start: string | null, end: string | null, era: string | null, regime = false): string[] {
   const argv = ["-m", "cherrypick.core.metrics", "read", "--db", dbPath, "--schema", schema];
@@ -123,7 +133,8 @@ let asyncCaller = spawnCallerAsync;
 /** Swap the subprocess out in tests (both paths). Pass nothing to restore the real ones. */
 export function setMetricsCaller(fn?: typeof spawnCaller): void {
   caller = fn ?? spawnCaller;
-  asyncCaller = fn === undefined ? spawnCallerAsync : (dbPath, schema, start, end, era) => Promise.resolve(fn(dbPath, schema, start, end, era));
+  asyncCaller =
+    fn === undefined ? spawnCallerAsync : (dbPath, schema, start, end, era) => Promise.resolve(fn(dbPath, schema, start, end, era));
 }
 
 // A calibration reading replays a whole ledger through ~20 metric functions, and the answer moves

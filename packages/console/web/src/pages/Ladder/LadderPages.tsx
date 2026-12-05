@@ -43,8 +43,8 @@ function absentCard() {
         <Card title="ladder" collapseKey="ladder-absent">
           <p className="muted">
             This module has not run on this machine: there is no paper store at{" "}
-            <span className="mono">~/.cherrypick/data/ladder/paper_trades.db</span> yet. It fills in after the first tick of the
-            paper loop, once the ladder is switched on in Config.
+            <span className="mono">~/.cherrypick/data/ladder/paper_trades.db</span> yet. It fills in after the first tick of the paper loop,
+            once the ladder is switched on in Config.
           </p>
         </Card>
       </Section>
@@ -107,14 +107,16 @@ export function LadderPositions({ data }: { data: LadderPayload | undefined }) {
               <>
                 <HelpSection title="Reading a row">
                   <p>
-                    A lot is shares bought at a limit under the previous close and waiting for its own target. Lot is shares times the price paid. Bid is the last
-                    bid the loop marked, and value at the bid is shares times that bid, whole position and before the fees on a sale. There is no stop.
+                    A lot is shares bought at a limit under the previous close and waiting for its own target. Lot is shares times the price
+                    paid. Bid is the last bid the loop marked, and value at the bid is shares times that bid, whole position and before the
+                    fees on a sale. There is no stop.
                   </p>
                 </HelpSection>
                 <HelpWarn title={`The hospital: past ${String(LADDER_HOSPITAL_DAYS)} days`}>
                   <p>
-                    The Discord group calls a lot that has not sold within {String(LADDER_HOSPITAL_DAYS)} days its trade hospital and writes covered calls on it
-                    until it recovers. Here it is only counted and flagged. Nothing acts on it: at under 100 shares a lot there is no call to write.
+                    The Discord group calls a lot that has not sold within {String(LADDER_HOSPITAL_DAYS)} days its trade hospital and writes
+                    covered calls on it until it recovers. Here it is only counted and flagged. Nothing acts on it: at under 100 shares a
+                    lot there is no call to write.
                   </p>
                 </HelpWarn>
               </>
@@ -135,7 +137,10 @@ export function LadderPositions({ data }: { data: LadderPayload | undefined }) {
                 {l.hospital ? (
                   <>
                     {" "}
-                    <span className="chip chip-warn" title={`held more than ${String(LADDER_HOSPITAL_DAYS)} days: the group's trade hospital`}>
+                    <span
+                      className="chip chip-warn"
+                      title={`held more than ${String(LADDER_HOSPITAL_DAYS)} days: the group's trade hospital`}
+                    >
                       hospital
                     </span>
                   </>
@@ -150,7 +155,10 @@ export function LadderPositions({ data }: { data: LadderPayload | undefined }) {
                 ) : (
                   <>
                     {fmtMoney(l.valueAtBid)}{" "}
-                    <span className={l.unrealisedAtBid !== null && l.unrealisedAtBid < 0 ? "pnl-neg" : "pnl-pos"} title="value at the bid less the cost">
+                    <span
+                      className={l.unrealisedAtBid !== null && l.unrealisedAtBid < 0 ? "pnl-neg" : "pnl-pos"}
+                      title="value at the bid less the cost"
+                    >
                       ({l.unrealisedAtBid === null ? "—" : fmtMoney(l.unrealisedAtBid)})
                     </span>
                   </>
@@ -317,7 +325,17 @@ export function LadderArms({
         <DataCard
           title="by arm"
           className="lv-12"
-          headers={["arm", "lots", "sold", "open", "realised net", "unrealised at the bid", "total", `sold within ${String(LADDER_HOSPITAL_DAYS)} d`, `open past ${String(LADDER_HOSPITAL_DAYS)} d`]}
+          headers={[
+            "arm",
+            "lots",
+            "sold",
+            "open",
+            "realised net",
+            "unrealised at the bid",
+            "total",
+            `sold within ${String(LADDER_HOSPITAL_DAYS)} d`,
+            `open past ${String(LADDER_HOSPITAL_DAYS)} d`,
+          ]}
           loading={summary === undefined}
           isError={summary !== undefined && !summary.ok}
           rowCount={arms.length}
@@ -329,16 +347,16 @@ export function LadderArms({
               <>
                 <HelpSection title="The figures">
                   <p>
-                    Each arm keeps its own book, so the rows are alternatives run side by side, not parts of one portfolio, and are not added together.
-                    Realised net is the sold lots after fees. Unrealised at the bid is the open lots valued at the last bid, before the fees on a sale.
-                    Total is the two together.
+                    Each arm keeps its own book, so the rows are alternatives run side by side, not parts of one portfolio, and are not
+                    added together. Realised net is the sold lots after fees. Unrealised at the bid is the open lots valued at the last bid,
+                    before the fees on a sale. Total is the two together.
                   </p>
                 </HelpSection>
                 <HelpSection title="In the group's terms">
                   <p>
-                    Sold within {String(LADDER_HOSPITAL_DAYS)} days and open past {String(LADDER_HOSPITAL_DAYS)} days are the group&apos;s own scoreboard. A
-                    lot sold under a no-stop rule is always a winner, so the win rate is always 100% and says nothing: how much is still open, and for how
-                    long, is the number to watch.
+                    Sold within {String(LADDER_HOSPITAL_DAYS)} days and open past {String(LADDER_HOSPITAL_DAYS)} days are the group&apos;s
+                    own scoreboard. A lot sold under a no-stop rule is always a winner, so the win rate is always 100% and says nothing: how
+                    much is still open, and for how long, is the number to watch.
                   </p>
                 </HelpSection>
               </>
@@ -350,7 +368,13 @@ export function LadderArms({
             const total = Math.round((a.netPnl + a.unrealisedAtBid) * 100) / 100;
             return (
               <tr key={arm}>
-                <td title={status?.arms[arm] === undefined ? undefined : `${status.arms[arm]!.entry} entry, ${status.arms[arm]!.target} target`}>{arm}</td>
+                <td
+                  title={
+                    status?.arms[arm] === undefined ? undefined : `${status.arms[arm]!.entry} entry, ${status.arms[arm]!.target} target`
+                  }
+                >
+                  {arm}
+                </td>
                 <td>{a.lots}</td>
                 <td>{a.closed}</td>
                 <td>{a.open}</td>
@@ -364,7 +388,10 @@ export function LadderArms({
                   <PnlCell v={total} />
                 </td>
                 <td>{a.soldWithin18d}</td>
-                <td className={a.inHospital > 0 ? "pnl-neg" : undefined} title={a.oldestOpenDays === null ? undefined : `oldest open lot: ${String(a.oldestOpenDays)} days`}>
+                <td
+                  className={a.inHospital > 0 ? "pnl-neg" : undefined}
+                  title={a.oldestOpenDays === null ? undefined : `oldest open lot: ${String(a.oldestOpenDays)} days`}
+                >
                   {a.inHospital}
                 </td>
               </tr>
@@ -395,26 +422,28 @@ export function LadderHelp({ status }: { status: LadderStatus | undefined }) {
         <Card title="not a tested edge" collapseKey="ladder-help-edge">
           <HelpWarn title="Every arm failed against random entry">
             <p>
-              This is a rule a Discord group trades by hand. It failed its test on daily bars and again on minute bars, and paper runs it anyway to watch it trade at real quotes.
-              A sold lot is always a winner under a rule with no stop, so a long run of green rows proves nothing: what counts is how much is still open, and
-              how long it has been open.
+              This is a rule a Discord group trades by hand. It failed its test on daily bars and again on minute bars, and paper runs it
+              anyway to watch it trade at real quotes. A sold lot is always a winner under a rule with no stop, so a long run of green rows
+              proves nothing: what counts is how much is still open, and how long it has been open.
             </p>
           </HelpWarn>
           <div className="pmcc-prose">
             <ol className="pmcc-rules">
               <li>
-                <strong>Item 26, on daily bars: failed every arm.</strong> A small edge over random entry, lots held for years in a long fall, and buy-and-hold
-                on the index funds beat it.
+                <strong>Item 26, on daily bars: failed every arm.</strong> A small edge over random entry, lots held for years in a long
+                fall, and buy-and-hold on the index funds beat it.
               </li>
               <li>
-                <strong>Item 27, the decay target: passed</strong>, as a fix for the long holds. It shortens the wait; it does not make the entry an edge.
+                <strong>Item 27, the decay target: passed</strong>, as a fix for the long holds. It shortens the wait; it does not make the
+                entry an edge.
               </li>
               <li>
-                <strong>Item 95, on minute bars (2016 to 2026): failed every arm</strong> against its random-entry control. The session arm missed only the
-                Holm correction across the four arms.
+                <strong>Item 95, on minute bars (2016 to 2026): failed every arm</strong> against its random-entry control. The session arm
+                missed only the Holm correction across the four arms.
               </li>
               <li>
-                <strong>Item 96, adding the overnight hours: a provisional pass</strong>, carried by the commodity and China funds, with no gain on TQQQ.
+                <strong>Item 96, adding the overnight hours: a provisional pass</strong>, carried by the commodity and China funds, with no
+                gain on TQQQ.
               </li>
             </ol>
           </div>
@@ -424,8 +453,9 @@ export function LadderHelp({ status }: { status: LadderStatus | undefined }) {
         <Card title="a lot at a time" collapseKey="ladder-help-rule">
           <div className="pmcc-prose">
             <p>
-              On each leveraged fund (TQQQ and SOXL) it buys a lot of whole shares when the price is 7% under a reference, and sells each lot on its own at 4%
-              over what that lot cost. No stop and no time limit. These pages are the paper book. The module also has a live path that ships in dry-run and off; the Live mode of this page only reads it, and arming is on the Live page.
+              On each leveraged fund (TQQQ and SOXL) it buys a lot of whole shares when the price is 7% under a reference, and sells each
+              lot on its own at 4% over what that lot cost. No stop and no time limit. These pages are the paper book. The module also has a
+              live path that ships in dry-run and off; the Live mode of this page only reads it, and arming is on the Live page.
             </p>
             <p>
               Each arm is one entry rule paired with one target rule, and each keeps its own book. The arms on this machine, each with the
@@ -433,12 +463,13 @@ export function LadderHelp({ status }: { status: LadderStatus | undefined }) {
             </p>
             <ol className="pmcc-rules">
               <li>
-                <strong>session</strong>: every session starts again from the previous close. The first lot is bought at 93% of it, the second at 93% of that
-                again, and so on, each level once per session even after its lot sells. This is the group&apos;s own rule.
+                <strong>session</strong>: every session starts again from the previous close. The first lot is bought at 93% of it, the
+                second at 93% of that again, and so on, each level once per session even after its lot sells. This is the group&apos;s own
+                rule.
               </li>
               <li>
-                <strong>chain</strong>: with no lot open, the first lot is 7% under the previous close; after that each further lot is 7% under the last lot
-                bought, in the same session or a later one. A sold lot does not move the anchor; an empty book resets it.
+                <strong>chain</strong>: with no lot open, the first lot is 7% under the previous close; after that each further lot is 7%
+                under the last lot bought, in the same session or a later one. A sold lot does not move the anchor; an empty book resets it.
               </li>
               <li>
                 <strong>once</strong>: at most one lot per session, 7% under the previous close.
@@ -450,13 +481,13 @@ export function LadderHelp({ status }: { status: LadderStatus | undefined }) {
                 <strong>fixed</strong>: +4% of the lot&apos;s cost.
               </li>
               <li>
-                <strong>decay</strong>: +4% for the first 30 days, then breakeven after the sale&apos;s fees from day 31, then 95% of cost from day 121
-                (calendar days from the buy session).
+                <strong>decay</strong>: +4% for the first 30 days, then breakeven after the sale&apos;s fees from day 31, then 95% of cost
+                from day 121 (calendar days from the buy session).
               </li>
             </ol>
             <p>
-              The reference is the previous session&apos;s posted close, never a last trade. A buy level rounds down to the cent and a target rounds up, so a
-              rounded limit never fills on worse terms than the rule&apos;s own number.
+              The reference is the previous session&apos;s posted close, never a last trade. A buy level rounds down to the cent and a
+              target rounds up, so a rounded limit never fills on worse terms than the rule&apos;s own number.
             </p>
           </div>
         </Card>
@@ -466,17 +497,18 @@ export function LadderHelp({ status }: { status: LadderStatus | undefined }) {
           <div className="pmcc-prose">
             <ol className="pmcc-rules">
               <li>
-                Each level is a resting limit read off one quote per minute. A buy fills when the ask is at or under its level, a sale when the bid is at or over
-                its target.
+                Each level is a resting limit read off one quote per minute. A buy fills when the ask is at or under its level, a sale when
+                the bid is at or over its target.
               </li>
               <li>
-                The fill is the limit when the price crossed it since the previous quote (the order was resting as the market moved through it), and the market
-                (the ask or the bid) when the market was already through it: a gap into the session, or an order placed under water.
+                The fill is the limit when the price crossed it since the previous quote (the order was resting as the market moved through
+                it), and the market (the ask or the bid) when the market was already through it: a gap into the session, or an order placed
+                under water.
               </li>
               <li>A touch shorter than one quote is missed. Slippage is zero by construction.</li>
               <li>
-                A lot can be bought and sold in the same session, and a sold lot frees its slot at once. Hours are {hours}, but the stream cache only holds quotes
-                while the streamer runs, so nothing fills overnight.
+                A lot can be bought and sold in the same session, and a sold lot frees its slot at once. Hours are {hours}, but the stream
+                cache only holds quotes while the streamer runs, so nothing fills overnight.
               </li>
             </ol>
           </div>
@@ -484,17 +516,17 @@ export function LadderHelp({ status }: { status: LadderStatus | undefined }) {
         <Card title="fees" collapseKey="ladder-help-fees">
           <div className="pmcc-prose">
             <p>
-              Tastytrade&apos;s 2026 stock schedule: no commission, a clearing fee of $0.0008 per share on the buy and on the sale, and on the sale only the SEC
-              fee and the FINRA trading activity fee. The money on every table adds up: entry plus exit is gross, and gross less fees, settlement and
-              slippage is net. Settlement and slippage are zero for shares.
+              Tastytrade&apos;s 2026 stock schedule: no commission, a clearing fee of $0.0008 per share on the buy and on the sale, and on
+              the sale only the SEC fee and the FINRA trading activity fee. The money on every table adds up: entry plus exit is gross, and
+              gross less fees, settlement and slippage is net. Settlement and slippage are zero for shares.
             </p>
           </div>
         </Card>
         <Card title="the hospital" collapseKey="ladder-help-hospital">
           <div className="pmcc-prose">
             <p>
-              The group&apos;s &quot;trade hospital&quot; is a lot not sold within {String(LADDER_HOSPITAL_DAYS)} days. Here it is counted and flagged, never
-              acted on: the group writes covered calls on those lots, and at under 100 shares a lot that is not possible.
+              The group&apos;s &quot;trade hospital&quot; is a lot not sold within {String(LADDER_HOSPITAL_DAYS)} days. Here it is counted
+              and flagged, never acted on: the group writes covered calls on those lots, and at under 100 shares a lot that is not possible.
             </p>
           </div>
         </Card>

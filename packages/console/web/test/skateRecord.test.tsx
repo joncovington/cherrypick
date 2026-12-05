@@ -33,8 +33,18 @@ const EARLY: SkateRecordPayload = {
   expiries: 0,
   decisionGrade: false,
   bands: {
-    fixed: band({ highGap: { n: 0, skated: 0, rate: null, implied: null, z: null }, belowZero: { n: 0, skated: 0, rate: null, implied: null, z: null }, zHighOverLow: null, tested: 0 }),
-    byExpiry: band({ highGap: { n: 0, skated: 0, rate: null, implied: null, z: null }, belowZero: { n: 0, skated: 0, rate: null, implied: null, z: null }, zHighOverLow: null, tested: 0 }),
+    fixed: band({
+      highGap: { n: 0, skated: 0, rate: null, implied: null, z: null },
+      belowZero: { n: 0, skated: 0, rate: null, implied: null, z: null },
+      zHighOverLow: null,
+      tested: 0,
+    }),
+    byExpiry: band({
+      highGap: { n: 0, skated: 0, rate: null, implied: null, z: null },
+      belowZero: { n: 0, skated: 0, rate: null, implied: null, z: null },
+      zHighOverLow: null,
+      tested: 0,
+    }),
   },
   test: TEST,
 };
@@ -55,11 +65,30 @@ function bandRow(html: string, id: string): string {
 
 describe("the forward record section", () => {
   it("says a missing record is missing and an unreadable one is a failed read, never zeros", () => {
-    const none = render({ ...EARLY, status: "none", recorded: null, settled: null, expiries: null, bands: { fixed: null, byExpiry: null }, test: null, added: {}, settledNow: null, writtenAt: null });
+    const none = render({
+      ...EARLY,
+      status: "none",
+      recorded: null,
+      settled: null,
+      expiries: null,
+      bands: { fixed: null, byExpiry: null },
+      test: null,
+      added: {},
+      settledNow: null,
+      writtenAt: null,
+    });
     expect(none).toContain("No forward record written yet");
     expect(none).not.toContain("rows recorded");
     expect(none).not.toContain("data-band");
-    const bad = render({ ...EARLY, status: "unreadable", recorded: null, settled: null, expiries: null, bands: { fixed: null, byExpiry: null }, test: null });
+    const bad = render({
+      ...EARLY,
+      status: "unreadable",
+      recorded: null,
+      settled: null,
+      expiries: null,
+      bands: { fixed: null, byExpiry: null },
+      test: null,
+    });
     expect(bad).toContain("could not be read");
     expect(bad).not.toContain("rows recorded");
     expect(render(undefined, { isError: true })).toContain("Could not read the forward record");
@@ -79,7 +108,12 @@ describe("the forward record section", () => {
   });
 
   it("carries no pass tone before decision-grade even when the numbers lead", () => {
-    const html = render({ ...EARLY, settled: 70, expiries: 7, bands: { fixed: band({ highGap: { n: 40, skated: 40, rate: 1, implied: 0.8, z: 3.2 }, zHighOverLow: 2.9 }), byExpiry: band() } });
+    const html = render({
+      ...EARLY,
+      settled: 70,
+      expiries: 7,
+      bands: { fixed: band({ highGap: { n: 40, skated: 40, rate: 1, implied: 0.8, z: 3.2 }, zHighOverLow: 2.9 }), byExpiry: band() },
+    });
     expect(html).toContain("not yet decision-grade (7 of 20 expiries)");
     expect(html).not.toContain("chip-ok");
     expect(bandRow(html, "fixed")).toContain("+3.20");
@@ -104,7 +138,9 @@ describe("the forward record section", () => {
     expect(html).toContain("decision-grade");
     expect(bandRow(html, "fixed")).toContain(">fail</span>");
     expect(bandRow(html, "fixed")).not.toContain("pass<");
-    expect(bandRow(html, "byExpiry")).toContain('chip chip-ok" title="The record&#x27;s verdict: the declared test passes on this band">pass</span>'.replace("&#x27;", "'"));
+    expect(bandRow(html, "byExpiry")).toContain(
+      'chip chip-ok" title="The record&#x27;s verdict: the declared test passes on this band">pass</span>'.replace("&#x27;", "'"),
+    );
   });
 
   it("does not treat the record's flag as something to work out from the expiry count", () => {
@@ -139,7 +175,19 @@ describe("the forward record section", () => {
   });
 
   it("draws each z as a neutral meter against the z the test needs, empty where the z is unknown", () => {
-    const html = render({ ...EARLY, settled: 70, expiries: 7, bands: { fixed: band({ highGap: { n: 40, skated: 40, rate: 1, implied: 0.8, z: 3.2 }, belowZero: { n: 0, skated: 0, rate: null, implied: null, z: null }, zHighOverLow: 0.8225 }), byExpiry: band() } });
+    const html = render({
+      ...EARLY,
+      settled: 70,
+      expiries: 7,
+      bands: {
+        fixed: band({
+          highGap: { n: 40, skated: 40, rate: 1, implied: 0.8, z: 3.2 },
+          belowZero: { n: 0, skated: 0, rate: null, implied: null, z: null },
+          zHighOverLow: 0.8225,
+        }),
+        byExpiry: band(),
+      },
+    });
     const fixed = bandRow(html, "fixed");
     expect(fixed).toContain('style="width:100%"'); // 3.2 is past the 1.645 the test needs: the meter is full
     expect(fixed).toContain('style="width:0%"'); // no z: empty, not a guess

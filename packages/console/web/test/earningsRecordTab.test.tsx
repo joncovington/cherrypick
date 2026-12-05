@@ -83,7 +83,14 @@ describe("the earnings record tab", () => {
     const html = render();
     expect(html).toContain("forward check");
     expect(html).toMatch(/class="help-flag"[^>]*>no edge in history</);
-    for (const cell of ["of 3 announcements", "of 2 with an expected move", "0.88", "of 2 strong reads", "+$130.30", "1 spreads · won 100% · RoR 43.1%"]) {
+    for (const cell of [
+      "of 3 announcements",
+      "of 2 with an expected move",
+      "0.88",
+      "of 2 strong reads",
+      "+$130.30",
+      "1 spreads · won 100% · RoR 43.1%",
+    ]) {
       expect(html).toContain(cell);
     }
     expect(html).toContain("priced within 7 days");
@@ -122,7 +129,12 @@ describe("the earnings record tab", () => {
       { ...base, symbol: "OLD", date: "2026-10-01", moveOverEm: 0.5, insideEm: true, directionRight: false, edge: "sb" },
       { ...base, symbol: "NEW", date: "2026-10-20", moveOverEm: 1.4, insideEm: false, directionRight: true, edge: "sbe" },
     ];
-    const by = (id: string, reversed = false) => sortRows(rows, JOURNAL_SORTS.find((s) => s.id === id), reversed).map((r) => r.symbol);
+    const by = (id: string, reversed = false) =>
+      sortRows(
+        rows,
+        JOURNAL_SORTS.find((s) => s.id === id),
+        reversed,
+      ).map((r) => r.symbol);
     expect(by("date")).toEqual(["NEW", "OLD"]);
     expect(by("date", true)).toEqual(["OLD", "NEW"]);
     expect(by("move")).toEqual(["NEW", "OLD"]);

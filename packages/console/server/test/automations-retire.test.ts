@@ -62,7 +62,12 @@ describe("retiring an automation", () => {
   });
 
   it("passes the module's problems back", async () => {
-    fakeBridge({ ok: false, error: "iron-fly-1000: already retired", code: "invalid", problems: ["iron-fly-1000: already retired"] } as unknown as BridgeResult);
+    fakeBridge({
+      ok: false,
+      error: "iron-fly-1000: already retired",
+      code: "invalid",
+      problems: ["iron-fly-1000: already retired"],
+    } as unknown as BridgeResult);
     const res = await post({ name: "iron-fly-1000", retired: true });
     expect(res.statusCode).toBe(422);
     expect(res.json()).toEqual({ error: "iron-fly-1000: already retired", code: "invalid", problems: ["iron-fly-1000: already retired"] });

@@ -1,5 +1,15 @@
 import { describe, it, expect } from "vitest";
-import { heldTogether, heroOf, overlapOf, rOf, shapeOf, t95, wilson95, worstNet, type SummaryTrade } from "../src/readers/summary/common.js";
+import {
+  heldTogether,
+  heroOf,
+  overlapOf,
+  rOf,
+  shapeOf,
+  t95,
+  wilson95,
+  worstNet,
+  type SummaryTrade,
+} from "../src/readers/summary/common.js";
 
 /**
  * The cards' second faces read the per-trade shape: median, average win and loss, the worst trade.
@@ -26,7 +36,15 @@ describe("shapeOf", () => {
   });
 
   it("rides on the hero over the same trades the totals sum", () => {
-    const trade = (net: number): SummaryTrade => ({ session: "2026-10-23", arm: "a", gross: net, fees: 0, settlement: 0, slippage: null, net });
+    const trade = (net: number): SummaryTrade => ({
+      session: "2026-10-23",
+      arm: "a",
+      gross: net,
+      fees: 0,
+      settlement: 0,
+      slippage: null,
+      net,
+    });
     const hero = heroOf([trade(40), trade(-10), trade(25)], false, 0);
     expect(hero.shape).toMatchObject({ median: 25, avgWin: 32.5, avgLoss: -10, worst: -10, n: 3, mean: 18.33 });
     expect(worstNet([trade(40), trade(-10)])).toBe(-10);
@@ -74,10 +92,22 @@ describe("shapeOf, uncertainty", () => {
 
 /** Results in R (B3): net over the trade's max loss, over the trades whose risk was recorded. */
 describe("rOf", () => {
-  const trade = (net: number): SummaryTrade => ({ session: "2026-10-23", arm: "a", gross: net, fees: 0, settlement: 0, slippage: null, net });
+  const trade = (net: number): SummaryTrade => ({
+    session: "2026-10-23",
+    arm: "a",
+    gross: net,
+    fees: 0,
+    settlement: 0,
+    slippage: null,
+    net,
+  });
   it("averages net over risk, skipping unrecorded or zero risk", () => {
     const ts = [trade(100), trade(-200), trade(50), trade(10)];
-    const risk = new Map([[ts[0], 400], [ts[1], 400], [ts[2], 0]]);
+    const risk = new Map([
+      [ts[0], 400],
+      [ts[1], 400],
+      [ts[2], 0],
+    ]);
     const r = rOf(ts, (t) => risk.get(t) ?? null);
     expect(r.rN).toBe(2);
     expect(r.meanR).toBe(-0.125);
@@ -100,7 +130,16 @@ describe("overlapOf", () => {
 });
 
 describe("heldTogether (B2, multi-day)", () => {
-  const span = (arm: string, entry: string, session: string): SummaryTrade => ({ session, entry, arm, gross: 1, fees: 0, settlement: 0, slippage: null, net: 1 });
+  const span = (arm: string, entry: string, session: string): SummaryTrade => ({
+    session,
+    entry,
+    arm,
+    gross: 1,
+    fees: 0,
+    settlement: 0,
+    slippage: null,
+    net: 1,
+  });
   it("counts trades held alongside another in the same arm, never across arms", () => {
     const ladder = [span("a", "2026-10-01", "2026-10-08"), span("a", "2026-10-05", "2026-10-15"), span("a", "2026-10-20", "2026-10-27")];
     expect(heldTogether(ladder)).toBe(2);

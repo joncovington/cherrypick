@@ -74,7 +74,11 @@ function spawnRequest(req: BacktestRequest): Promise<SpawnedJson> {
     return spawnModuleCliAsync(["-m", "cherrypick.backtest", "read", "group-budget", "--ids", req.pairs.join(",")], UNAVAILABLE, [0, 1]);
   }
   if (req.kind === "readings") {
-    return spawnModuleCliAsync(["-m", "cherrypick.backtest", "read", "automation-readings", "--ids", req.pairs.join(",")], UNAVAILABLE, [0, 1]);
+    return spawnModuleCliAsync(
+      ["-m", "cherrypick.backtest", "read", "automation-readings", "--ids", req.pairs.join(",")],
+      UNAVAILABLE,
+      [0, 1],
+    );
   }
   if (req.kind === "reading") {
     const args = ["-m", "cherrypick.backtest", "read", "automation-reading", "--name", req.name, "--id", req.run];

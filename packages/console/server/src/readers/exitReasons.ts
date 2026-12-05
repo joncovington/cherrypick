@@ -98,7 +98,8 @@ const SPECS: Partial<Record<ExitReasonsModule, Spec>> = {
   },
 };
 
-const NO_CONCEPT = "flies has no exit_reason column and no management-events table — 0DTE legs settle or stop, with no single exit-reason concept a multi-day structure has";
+const NO_CONCEPT =
+  "flies has no exit_reason column and no management-events table — 0DTE legs settle or stop, with no single exit-reason concept a multi-day structure has";
 const NO_LEDGER = (module: string, file: string) =>
   `${module} exit reasons unavailable — its ${file === "paper_trades.db" ? "paper" : "live"} ledger has no readable position table yet`;
 

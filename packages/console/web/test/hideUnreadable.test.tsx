@@ -17,7 +17,19 @@ const html = (el: React.ReactElement, client = new QueryClient()) =>
     .replace(/ data-discover="true"/g, "");
 
 function dim(sessions: number, underpowered: boolean, needed: number | null) {
-  return { coveragePct: 100, tagged: 10, untagged: 0, sessions, effectiveN: sessions, dailyScale: false, degenerate: false, underpowered, sessionsNeeded: needed, buckets: [], paired: [] };
+  return {
+    coveragePct: 100,
+    tagged: 10,
+    untagged: 0,
+    sessions,
+    effectiveN: sessions,
+    dailyScale: false,
+    degenerate: false,
+    underpowered,
+    sessionsNeeded: needed,
+    buckets: [],
+    paired: [],
+  };
 }
 
 const CUTS = {
@@ -48,7 +60,20 @@ describe("what cannot support a decision yet", () => {
 
   it("folds stopped and removed arms into one past-arms line, their cards behind a toggle", () => {
     const entry = (name: string, over: Partial<ExperimentGuideEntry>): ExperimentGuideEntry =>
-      ({ name, enabled: true, retired: false, removed: false, summary: null, since: null, retiredOn: null, notes: [], overrides: [], derived: [], firstSession: null, ...over }) as ExperimentGuideEntry;
+      ({
+        name,
+        enabled: true,
+        retired: false,
+        removed: false,
+        summary: null,
+        since: null,
+        retiredOn: null,
+        notes: [],
+        overrides: [],
+        derived: [],
+        firstSession: null,
+        ...over,
+      }) as ExperimentGuideEntry;
     const guide: ExperimentGuide = {
       module: "calendars",
       mode: "paper",

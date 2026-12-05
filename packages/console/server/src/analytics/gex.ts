@@ -157,8 +157,18 @@ export function computeGexProfile(
   defaultMultiplier = 100,
 ): { ok: true; series: GexStrikeRow[]; totals: GexTotals } | { ok: false; error: string } {
   interface Acc {
-    call_gamma: number; call_iv: number; call_oi: number; call_vol: number; call_gex: number; call_gex_vol: number;
-    put_gamma: number; put_iv: number; put_oi: number; put_vol: number; put_gex: number; put_gex_vol: number;
+    call_gamma: number;
+    call_iv: number;
+    call_oi: number;
+    call_vol: number;
+    call_gex: number;
+    call_gex_vol: number;
+    put_gamma: number;
+    put_iv: number;
+    put_oi: number;
+    put_vol: number;
+    put_gex: number;
+    put_gex_vol: number;
     mult: number;
   }
   const strikes = new Map<number, Acc>();
@@ -177,8 +187,19 @@ export function computeGexProfile(
     let d = strikes.get(strike);
     if (d === undefined) {
       d = {
-        call_gamma: 0, call_iv: 0, call_oi: 0, call_vol: 0, call_gex: 0, call_gex_vol: 0,
-        put_gamma: 0, put_iv: 0, put_oi: 0, put_vol: 0, put_gex: 0, put_gex_vol: 0, mult,
+        call_gamma: 0,
+        call_iv: 0,
+        call_oi: 0,
+        call_vol: 0,
+        call_gex: 0,
+        call_gex_vol: 0,
+        put_gamma: 0,
+        put_iv: 0,
+        put_oi: 0,
+        put_vol: 0,
+        put_gex: 0,
+        put_gex_vol: 0,
+        mult,
       };
       strikes.set(strike, d);
     }

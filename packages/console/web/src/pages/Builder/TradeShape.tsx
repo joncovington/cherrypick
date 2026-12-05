@@ -176,7 +176,13 @@ export function ShapeZoom({ s }: { s: BuilderSketch }) {
   const dialog = useRef<HTMLDialogElement>(null);
   return (
     <>
-      <button type="button" className="tshape-zoom" aria-label="Expand the trade's shape" title="Click to expand" onClick={() => dialog.current?.showModal()}>
+      <button
+        type="button"
+        className="tshape-zoom"
+        aria-label="Expand the trade's shape"
+        title="Click to expand"
+        onClick={() => dialog.current?.showModal()}
+      >
         <Shape s={s} note={false} />
       </button>
       <dialog ref={dialog} className="tshape-dialog" aria-label="The trade's shape" onClick={() => dialog.current?.close()}>
@@ -196,7 +202,12 @@ export function Shape({ s, note = true }: { s: BuilderSketch; note?: boolean }) 
   const rows = labelRows(s.ticks.map((t) => g.x(t.at)));
   return (
     <figure className="pay-figure tshape-figure">
-      <svg viewBox={`0 0 ${W} ${H}`} className="pay-svg" role="img" aria-label="The structure's shape at expiry, each leg named where it sits">
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="pay-svg"
+        role="img"
+        aria-label="The structure's shape at expiry, each leg named where it sits"
+      >
         <defs>
           <clipPath id={`${id}-up`}>
             <rect x={0} y={0} width={W} height={zero} />
@@ -224,7 +235,13 @@ export function Shape({ s, note = true }: { s: BuilderSketch; note?: boolean }) 
           </text>
         )}
         {s.ticks.map((t, i) => (
-          <text key={`t${t.at}`} x={g.x(t.at)} y={H - PAD.b + 18 + rows[i]! * 13} textAnchor="middle" className={t.at === 0 ? "pay-axis tshape-spot" : "pay-axis"}>
+          <text
+            key={`t${t.at}`}
+            x={g.x(t.at)}
+            y={H - PAD.b + 18 + rows[i]! * 13}
+            textAnchor="middle"
+            className={t.at === 0 ? "pay-axis tshape-spot" : "pay-axis"}
+          >
             {t.label}
           </text>
         ))}
@@ -236,7 +253,12 @@ export function Shape({ s, note = true }: { s: BuilderSketch; note?: boolean }) 
           return (
             <g key={`m${m.at}`}>
               <circle cx={x} cy={y} r={m.many ? 6 : 4.5} className={m.sold ? "tshape-sold" : "tshape-bought"} />
-              <text x={x} y={above ? y - 10 : y + 18} textAnchor={anchor} className={m.sold ? "tshape-leg is-sold" : "tshape-leg is-bought"}>
+              <text
+                x={x}
+                y={above ? y - 10 : y + 18}
+                textAnchor={anchor}
+                className={m.sold ? "tshape-leg is-sold" : "tshape-leg is-bought"}
+              >
                 {m.text}
               </text>
             </g>
@@ -336,7 +358,9 @@ export function TradeShapeView({ p, stale = false }: { p: BuilderPayoff; stale?:
     <div className={stale ? "tshape is-stale" : "tshape"} aria-busy={stale}>
       <div className="tshape-pair">
         <div>
-          <h5 className="builder-lbl">{p.sketch.modeled ? "the shape · at the near expiry, modeled" : "the shape · one structure at expiry"}</h5>
+          <h5 className="builder-lbl">
+            {p.sketch.modeled ? "the shape · at the near expiry, modeled" : "the shape · one structure at expiry"}
+          </h5>
           <Shape s={p.sketch} />
         </div>
         <div>
@@ -351,7 +375,9 @@ export function TradeShapeView({ p, stale = false }: { p: BuilderPayoff; stale?:
           )}
         </div>
       </div>
-      <p className="muted tshape-note">An example of where the rules land, not a trade. Its money is at the mid, before fees and slippage.</p>
+      <p className="muted tshape-note">
+        An example of where the rules land, not a trade. Its money is at the mid, before fees and slippage.
+      </p>
     </div>
   );
 }
