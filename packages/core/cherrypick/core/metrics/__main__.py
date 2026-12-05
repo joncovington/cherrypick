@@ -42,8 +42,10 @@ import sqlite3
 import sys
 from collections import defaultdict
 from datetime import date, timedelta
+from pathlib import Path
 
 from cherrypick.core import ledgers
+from cherrypick.core.excursions import armmarked
 from cherrypick.core.profiles import group_by_tag
 
 from . import (
@@ -69,6 +71,16 @@ def _records(args) -> tuple[list[dict] | None, dict | None]:
     for r in records:
         r["group_tag"] = r["arm"]
     return records, None
+
+
+def _marked_conn(db: str, schema: str):
+    """A read-only connection to the ledger where `schema` marks its arms whole, else None."""
+    if schema not in armmarked.ARM_MARKED:
+        return None
+    try:
+        return sqlite3.connect(f"{Path(db).resolve().as_uri()}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return None
 
 
 def _first_entry(group: list) -> str | None:
@@ -119,6 +131,7 @@ def cmd_read(args) -> dict:
 
     breaks, break_schema = _breaks(args.db)
     ran = ledgers.sessions_run(args.db, args.schema)
+    marks = _marked_conn(args.db, args.schema)
     as_of = max((r.get("session") or "" for r in records), default=None) or None
     next_day = (date.fromisoformat(as_of) + timedelta(days=1)).isoformat() if as_of else None
     # The market's trend per session costs a stream-cache read, and only the performance tab draws it.
@@ -144,6 +157,13 @@ def cmd_read(args) -> dict:
             "underwater": underwater(dated),
             # Each weekday from the arm's first entry: its net, or 0 where the loop ran and closed nothing.
             "calendar": session_calendar(dated, _first_entry(group), ran),
+            # Closed net, open at its mark, the two together and the deepest fall below their high,
+            # where the schema marks its arms whole (`core.excursions.arm_marked`).
+            **(
+                {"marked": m}
+                if marks is not None and (m := armmarked.arm_marked(marks, args.schema, arm, group))
+                else {}
+            ),
             **({"by_regime": net_by_label(dated, regime["labels"])} if regime is not None else {}),
             # An unrecorded net (n/r) is no trade's result; the reading's `unscored` counts it.
             "trade_nets": [round(r["net_pnl"], 2) for r in group if r.get("net_pnl") is not None],

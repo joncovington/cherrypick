@@ -655,7 +655,14 @@ or names no arm, the card says so. It has no analysis tab either, and `/weeklypu
 performance.
 
 **An arm's page** (`components/armpage/ModuleArmPage.tsx`) puts the arm's standing under the path
-back (`StandingLine`): its chip and what it means for the arm. Its cumulative card draws the drawdown
+back (`StandingLine`): its chip and what it means for the arm. Its record leads with a strip of five
+(`ArmStrip`): closed net, open at its mark, the two together (marked net, before closing costs), the
+deepest the two fell below their high, and its sessions (every session the loop ran, and how many had
+a close). The marked figures come from one replay (`core.excursions.armmarked`, ladder so far: each
+held lot at the fund's minute bid), so they reconcile. MEIC and flies hold nothing past the close, so
+open reads none and the fall is closed, by session. A module that holds positions and does not yet
+mark its arms whole draws no strip: a fall by session alone reads $0 for an arm that sank between
+closes. Under the strip the reading's tiles leave out its sample and net, which the strip carries. Its cumulative card draws the drawdown
 under the running net, on the same dates (`UnderwaterCard`, `core.analysis.underwater` through
 `core.metrics read`): the fall below the highest net so far per session, with the current, deepest
 and typical (median episode) falls and the mean calendar days from a high to a new one over the falls

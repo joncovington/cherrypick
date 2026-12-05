@@ -1549,9 +1549,28 @@ select.text-input {
   }
 }
 
-@container (min-width: 45rem) {
+/* Five tiles in a mid-width card: two columns, the fifth across both, so no half row is left. Ten
+   step 2 / 5. */
+@container (min-width: 27rem) {
   .stats-grid.tile-grid-5 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stats-grid.tile-grid-5 > :nth-child(5) {
+    grid-column: 1 / -1;
+  }
+}
+
+.stats-grid.tile-grid-10 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@container (min-width: 45rem) {
+  .stats-grid.tile-grid-5,
+  .stats-grid.tile-grid-10 {
     grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .stats-grid.tile-grid-5 > :nth-child(5) {
+    grid-column: auto;
   }
 }
 

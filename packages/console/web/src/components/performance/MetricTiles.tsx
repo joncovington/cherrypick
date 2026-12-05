@@ -89,7 +89,17 @@ export function payoffNote(breakeven: number | null): string | null {
  * book's risk depends on completion): Σ net over Σ session peak risk. Passed, it takes that tile's
  * place; every other module passes nothing and keeps return on capital.
  */
-export function MetricTiles({ reading, peakRisk }: { reading: Record<string, unknown>; peakRisk?: OnPeakRisk }) {
+export function MetricTiles({
+  reading,
+  peakRisk,
+  underStrip = false,
+}: {
+  reading: Record<string, unknown>;
+  peakRisk?: OnPeakRisk;
+  /** Drawn under the arm's strip (`ArmStrip`), which carries the closed net and its count: those two
+   *  tiles are left out, so each figure appears once, and the ten left step 2 / 5. */
+  underStrip?: boolean;
+}) {
   const sample = count(reading, "sample");
   const netPnl = num(reading, "net_pnl");
   const winRate = num(reading, "win_rate");
@@ -112,9 +122,9 @@ export function MetricTiles({ reading, peakRisk }: { reading: Record<string, unk
   // Win rate and profit factor carry no tone: green above 50% or above 1.0 would be a verdict
   // threshold chosen here (a 40% win rate can be the design), and a tone comes only from a sign.
   return (
-    <TileGrid count={12}>
-      <Tile label="sample" value={sample === null ? "—" : String(sample)} tone="dim" />
-      <Tile label="net P&L" value={fmtMoney(netPnl)} tone={tone(netPnl)} afterFees n={sample} />
+    <TileGrid count={underStrip ? 10 : 12}>
+      {!underStrip && <Tile label="sample" value={sample === null ? "—" : String(sample)} tone="dim" />}
+      {!underStrip && <Tile label="net P&L" value={fmtMoney(netPnl)} tone={tone(netPnl)} afterFees n={sample} />}
       <Tile
         label="win rate"
         value={fmtPct(pctFraction(winRate), 1)}

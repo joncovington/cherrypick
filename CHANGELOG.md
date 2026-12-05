@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### What's new
 
+- **An arm's record leads with a strip** (#1722): closed net, open at its mark, marked net, the deepest
+  it fell below its high and its sessions. Ladder's arms are marked from the minute bids, so the session
+  arm's fall reads -$1,484.98 (24 Nov high to 25 Nov 11:44), where by closes it read $0. MEIC and
+  flies hold nothing overnight and read their fall by session.
 - **An arm's page has a calendar of its sessions** (#1722). A row a weekday, a column a week from the arm's
   first entry, each cell the day's closed net and each week's net along the bottom. Sessions the loop ran
   and closed nothing read $0; holidays and early closes are marked. The metrics still count sessions
