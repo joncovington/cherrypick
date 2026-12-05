@@ -203,7 +203,9 @@ function shapeModule(name: string, raw: unknown): ReviewModule {
   const results = pooled ?? rec(m["results"]);
   const ret = rec(pooled === null ? m["return"] : pooled["return"]);
   const sample = rec(m["sample"]);
-  const rowSample = pooled === null ? sample : rec(pooled["sample"]);
+  // A set before v11 records no events for its arms alone (`sumArms` knows only the count), so its row
+  // takes the session's own: MEIC's arms trade the same symbols on the same session as the rest.
+  const rowSample = pooled === null ? sample : { ...sample, ...rec(pooled["sample"]) };
   const health = rec(m["health"]);
   const expected = rec(m["expected_vs_observed"]);
   const carried = rec(m["carried_overnight"]);

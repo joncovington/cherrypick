@@ -109,6 +109,8 @@ describe("the review row of a module that sets arms apart", () => {
     expect([m?.closed, m?.net, m?.capitalAtRisk]).toEqual([69, 7048.56, 38765.03]);
     expect(m?.onMaxRisk).toBeCloseTo(7048.56 / 38765.03, 9);
     expect(m?.setApart.map((l) => [l.group, l.arms, l.closed, l.net])).toEqual([["control", ["control"], 319, 54881.82]]);
+    // Its events are the session's, which the arm rows do not carry; its count is the arms'.
+    expect([m?.n, m?.events, m?.singleEvent]).toEqual([69, 1, true]);
     expect(era.netByModule["meic"]).toBeCloseTo(m?.net ?? 0, 9);
   });
 
