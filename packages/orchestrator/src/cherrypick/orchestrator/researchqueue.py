@@ -61,6 +61,11 @@ unreviewed code run by it. A kind builds its own argv from the row's arguments:
   itself (a cycle, which would otherwise wait forever); a held row raises one notification, once.
   Re-queuing the prerequisite releases it: the new row is the newest by that name.
 
+**A failure's standing** is read from the rows, never stored (`failure_state`): a failed or stopped
+row is resolved once a later row of its name finished, retrying while one is live, dismissed when
+set aside with a reason (`dismiss`, the one part that is stored), and otherwise open. `retry` queues
+the same job again through `add`.
+
 **Names** (2026-10-24): a row is `study/step`, both lowercase slugs checked on the way in. The study
 is its category (`item17`, `flow-tags`); the step is what it does there (`plan`, `fetch-chains`,
 `study`), defaulting to the kind. There is one live row per name, so the same fetch is never queued
@@ -866,6 +871,8 @@ ADDED_COLUMNS = (
     ("held_at", "TEXT"),
     ("priority", "INTEGER NOT NULL DEFAULT 0"),
     ("nudged_at", "TEXT"),
+    ("dismissed_at", "TEXT"),
+    ("dismissed_why", "TEXT"),
 )
 
 
@@ -1098,6 +1105,120 @@ def cancel(task_id: int, path: Path | None = None) -> dict:
                 "error": f"task {task_id} started just now; stop its process with `run.py stop`",
             }
     return {"ok": True, "id": task_id, "status": "cancelled"}
+
+
+#: The statuses a run ends in that someone may have to act on.
+FAILED = ("failed", "stopped")
+
+
+def failure_state(row: dict, table: Iterable[dict]) -> dict | None:
+    """Where a failed or stopped row stands, read from the rows and never stored; None for any other
+    row. A row's study and step are its name, which the queue keeps unique among live rows, so a later
+    row of the same name is the same job run again:
+
+    - `resolved`: a later run of the name finished. `by` is the newest such row.
+    - `dismissed`: set aside with a reason (`dismiss`) and not run since.
+    - `retrying`: its newest later row is queued or running. `by` is that row.
+    - `open`: none of those, so it still needs someone. `by` is a later run that failed too, if any.
+    """
+    if row.get("status") not in FAILED:
+        return None
+    later = [
+        r for r in table if r["id"] > row["id"] and r["study"] == row["study"] and r["step"] == row["step"]
+    ]
+    done = [r["id"] for r in later if r["status"] == "done"]
+    if done:
+        return {"state": "resolved", "by": max(done)}
+    newest = max(later, key=lambda r: r["id"], default=None)
+    if newest is not None and newest["status"] in LIVE:
+        return {"state": "retrying", "by": newest["id"]}
+    if row.get("dismissed_at") and newest is None:
+        return {"state": "dismissed", "by": None}
+    return {"state": "open", "by": newest["id"] if newest else None}
+
+
+def open_failures(table: list[dict]) -> list[dict]:
+    """The failed and stopped rows that still need someone, newest first: each name's newest failure
+    (`failure_state` open, with no later run that failed too), so a job that failed twice is one."""
+    out = [r for r in table if failure_state(r, table) == {"state": "open", "by": None}]
+    return sorted(out, key=lambda r: -r["id"])
+
+
+def _waiting_on(conn: sqlite3.Connection, row: dict) -> list[str]:
+    """The names of the queued rows whose prerequisite is `row`'s name, oldest first."""
+    found = conn.execute(
+        "SELECT study, step FROM tasks WHERE status = 'queued' AND after = ? ORDER BY id", (name(row),)
+    ).fetchall()
+    return [name(dict(r)) for r in found]
+
+
+def _failure(conn: sqlite3.Connection, task_id: int, verb: str) -> tuple[dict | None, dict | None]:
+    """Row `task_id` when `verb` may act on it, else the refusal: it must have failed or been stopped,
+    with no later run of its name finished or still live."""
+    r = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
+    if r is None:
+        return None, {"ok": False, "error": f"no task {task_id}"}
+    row = dict(r)
+    same = conn.execute(
+        "SELECT id, study, step, status FROM tasks WHERE study = ? AND step = ?", (row["study"], row["step"])
+    ).fetchall()
+    state = failure_state(row, [dict(x) for x in same])
+    if state is None:
+        return None, {
+            "ok": False,
+            "error": f"task {task_id} is {row['status']}; only a failed or stopped task is {verb}",
+        }
+    if state["state"] == "resolved":
+        return None, {"ok": False, "error": f"{name(row)} was finished since by task {state['by']}"}
+    if state["state"] == "retrying":
+        return None, {"ok": False, "error": f"{name(row)} is already live again as task {state['by']}"}
+    return row, None
+
+
+def retry(task_id: int, path: Path | None = None, **checks) -> dict:
+    """Queue a failed or stopped row's job again: a new row with the same name, kind, arguments,
+    output, prerequisite and priority, through `add` and so through every check a new row gets.
+    Its times are left behind, since a stop-by that has passed would keep the new row waiting for
+    good. Rows held behind the failure wait on the new row instead (`releases`), because a
+    prerequisite is read from the newest row of its name."""
+    with connect(path) as conn:
+        row, refusal = _failure(conn, task_id, "retried")
+        if refusal:
+            return refusal
+        releases = _waiting_on(conn, row)
+    try:
+        out = add(
+            row["study"],
+            row["kind"],
+            _row_args(row),
+            step=row["step"],
+            output=row["output"],
+            after=row["after"],
+            priority=row["priority"],
+            path=path,
+            **checks,
+        )
+    except (Refused, ValueError) as exc:
+        return {"ok": False, "error": str(exc)}
+    return {"ok": True, **out, "retry_of": task_id, "releases": releases}
+
+
+def dismiss(task_id: int, why: str | None, path: Path | None = None) -> dict:
+    """Set a failed or stopped row aside with the reason it needs no one. Its status stays what it
+    was: what happened is kept, and only who must act changes. A dismissed prerequisite still holds
+    the rows behind it, which `holds` names so they can be cancelled or pointed elsewhere."""
+    why = (why or "").strip()
+    if not why:
+        return {"ok": False, "error": "a dismissal needs its reason (--why)"}
+    with connect(path) as conn:
+        row, refusal = _failure(conn, task_id, "dismissed")
+        if refusal:
+            return refusal
+        conn.execute(
+            "UPDATE tasks SET dismissed_at = ?, dismissed_why = ? WHERE id = ?", (_now_iso(), why, task_id)
+        )
+        holds = _waiting_on(conn, row)
+    return {"ok": True, "id": task_id, "name": name(row), "status": row["status"], "why": why, "holds": holds}
 
 
 def session_held(state_dir: Path | None = None) -> bool:
