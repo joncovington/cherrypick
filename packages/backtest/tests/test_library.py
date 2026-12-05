@@ -314,3 +314,86 @@ def test_a_plan_the_ledger_could_not_count_is_never_written(world, monkeypatch):
         if paths.library_plans_dir().exists()
         else True
     )
+
+
+# --------------------------------------------------------------------------- screen: the queue's verb
+def test_screen_plans_on_the_suggested_window_then_replays(world, monkeypatch):
+    batch, seen = world
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, "own"))
+    code, out = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and out["planned"] is True, out
+    plan = json.loads(ls.plan_path(STAMP, "c1").read_text(encoding="utf-8"))
+    assert plan["source"] == "own" and plan["window"] == library.window(FIRST, LAST)
+    assert seen["days"] and max(seen["days"]) < plan["window"]["split"]
+
+
+def test_a_retried_screen_replays_its_own_plan_and_counts_nothing_twice(world, monkeypatch):
+    batch, _ = world
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, None))
+    real = ls.run_plan
+
+    def crash(path):
+        raise ls.exit_grid.Stop("the store went away", 2)
+
+    monkeypatch.setattr(ls, "run_plan", crash)
+    code, out = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 2 and "went away" in out["error"]
+    counted = library.count()
+    assert counted > 0, "the plan was counted before the replay"
+    monkeypatch.setattr(ls, "run_plan", real)
+    monkeypatch.setattr(ls, "suggested", lambda cand: pytest.fail("a retry asks for no new window"))
+    code, out = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and out["planned"] is False and library.count() == counted
+
+
+def test_a_candidate_our_data_does_not_cover_is_refused_and_never_counted(world, monkeypatch):
+    batch, seen = world
+    from cherrypick.automations import drafts
+
+    def uncovered(config, name, automation, today):
+        assert name == "scout-put-spread"
+        sug = {"window": [FIRST, LAST], "possible": False, "needs": [{"field": "intraday", "covered": False}]}
+        return {"ok": True, "problems": [], "view": {"suggestion": sug}}
+
+    monkeypatch.setattr(drafts, "draft", uncovered)
+    code, out = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 1 and "does not cover" in out["error"] and "intraday" in out["error"]
+    assert library.count() == 0 and not seen["days"]
+
+
+def test_the_suggested_window_and_store_are_the_modules(monkeypatch):
+    from cherrypick.automations import drafts
+
+    def covered(config, name, automation, today):
+        assert config == {}, "shipped defaults only, as the plan loads the arm"
+        needs = [{"field": "vix", "covered": True, "source": "cboe"},
+                 {"field": "chain", "covered": True, "source": "vendor-0dte"}]  # fmt: skip
+        return {"ok": True, "problems": [], "view": {"suggestion": {"window": [FIRST, LAST], "possible": True,
+                                                                    "needs": needs}}}  # fmt: skip
+
+    monkeypatch.setattr(drafts, "draft", covered)
+    assert ls.suggested(_batch()["candidates"][0]) == (FIRST, LAST, "vendor-0dte")
+
+
+def test_chains_covered_by_different_stores_are_refused(monkeypatch):
+    from cherrypick.automations import drafts
+
+    def split_stores(config, name, automation, today):
+        needs = [{"field": "chain", "covered": True, "source": "own"},
+                 {"field": "chain", "covered": True, "source": "vendor-0dte"}]  # fmt: skip
+        sug = {"window": [FIRST, LAST], "possible": True, "needs": needs}
+        return {"ok": True, "problems": [], "view": {"suggestion": sug}}
+
+    monkeypatch.setattr(drafts, "draft", split_stores)
+    with pytest.raises(ls.exit_grid.Stop, match="different stores"):
+        ls.suggested(_batch()["candidates"][0])
+
+
+def test_a_candidate_already_screened_answers_with_its_result_and_replays_nothing(world, monkeypatch):
+    batch, seen = world
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, None))
+    code, first = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and seen["days"]
+    seen["days"].clear()
+    code, again = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and again["already"] is True and again["path"] == first["path"] and not seen["days"]

@@ -4,19 +4,25 @@ its window only, every try counted in the library's ledger.
     python packages/backtest/scripts/library_screen.py plan --batch <scout batch> --candidate c1 \\
         --from 2024-01-02 --to 2026-12-03 [--source NAME]
     python packages/backtest/scripts/library_screen.py run --plan <plan path>
+    python packages/backtest/scripts/library_screen.py screen --batch <scout batch> --candidate c1
 
 The rules are `cherrypick.backtest.library`; this script checks, replays and writes:
 
 - **plan** reads the candidate from its sealed batch, resolves it as the module would load it (with no
   config of this machine's), runs the module's own check, names the grid's settings the check accepts,
   fixes the split and writes the plan (`library-<stamp>-<id>.plan.json`, no figure in it), then counts
-  every point of it in the library's ledger. It runs when the candidate is queued, so a run that never
-  finishes is still counted. A plan is write-once.
+  every point of it in the library's ledger before the plan is written, so a run that never finishes
+  is still counted. A plan is write-once.
 - **run** replays the plan's points in one pass of the driver over the design sessions only
   (`automation_backtest.prepare` and `replay_resumed`, the Builder backtest's own store choice and
   resume), refusing if any session reaches the split, and writes the result beside other licensed
   results when the store was the vendor's (`paths.library_dir`). Never into the repo. A licensed store
   is read only while the licence allows new work. A result is write-once.
+- **screen** is the two as the research queue runs them for one candidate (the orchestrator's
+  `library_queue`): its window and chain store from the automations module's own suggestion
+  (`drafts.draft` from shipped defaults only, which writes nothing; a candidate our data does not cover,
+  or whose chains need different stores, is refused and never counted), then `plan`, then `run`. A retry
+  keeps the plan an earlier attempt wrote, so it replays the same split and counts nothing twice.
 
 Progress is reported overall and per symbol by the replay itself (`automation_backtest.replay_resumed`).
 """
@@ -59,31 +65,47 @@ def resolved(cand: dict) -> dict:
         raise library.Refused(f"the module cannot load candidate {cand['id']}: {exc}") from exc
 
 
-def cmd_plan(args) -> int:
-    batch_path = Path(args.batch)
-    m = BATCH_FILE.match(batch_path.name)
+def the_batch(path: Path, cid: str) -> tuple[str, dict, dict]:
+    """(the batch's stamp, the batch, the candidate), refused where the file is not a scout batch or the
+    candidate is not in it as admitted."""
+    m = BATCH_FILE.match(path.name)
     if not m:
-        return exit_grid.fail(exit_grid.Stop("the batch is a scout batch file, scout-YYMMDDHHMM.json"))
+        raise exit_grid.Stop("the batch is a scout batch file, scout-YYMMDDHHMM.json")
     try:
-        batch = json.loads(batch_path.read_text(encoding="utf-8"))
-        cand = library.candidate(batch, args.candidate)
-        name = library.result_name(m.group(1), args.candidate)
-        win = library.window(args.start, args.end)
+        batch = json.loads(path.read_text(encoding="utf-8"))
+        return m.group(1), batch, library.candidate(batch, cid)
+    except (OSError, ValueError) as exc:  # library.Refused is a ValueError
+        raise exit_grid.Stop(f"the batch cannot be used: {exc}") from exc
+
+
+def plan_path(stamp: str, cid: str) -> Path:
+    return paths.library_plans_dir() / f"{library.result_name(stamp, cid)}.plan.json"
+
+
+def plan_candidate(batch_path: Path, cid: str, start: str, end: str, source: str | None) -> dict:
+    """Check one candidate, fix its split and grid, count its points in the ledger, then write its plan:
+    the answer `plan` prints. A plan is write-once."""
+    stamp, batch, cand = the_batch(batch_path, cid)
+    try:
+        win = library.window(start, end)
         arm = resolved(cand)
         if why := exit_grid.refusal(arm):
             raise library.Refused(f"the module's check refuses candidate {cand['id']}: {why}")
     except library.Refused as exc:
-        return exit_grid.fail(exit_grid.Stop(str(exc)))
+        raise exit_grid.Stop(str(exc)) from exc
+    out = plan_path(stamp, cid)
+    if out.exists():
+        raise exit_grid.Stop(f"{out.name} is planned already: a plan is write-once")
     grid, refused = exit_grid.checked(exitgrid.variants(arm))
     points = library.trials(cand["trade_sha256"], grid)
     plan = {
-        "name": name,
+        "name": library.result_name(stamp, cid),
         "kind": library.KIND_PLAN,
         "batch": ideafiles.home_path(batch_path),
         "batch_sha256": batch["sha256"],
         "candidate": {k: cand.get(k) for k in CANDIDATE_KEYS},
         "symbol": str(arm["symbol"]).upper(),
-        "source": args.source,
+        "source": source,
         "window": win,
         "arm": arm,
         "grid": {vid: {k: row[k] for k in ("axis", "value", "words")} for vid, row in grid.items()},
@@ -91,16 +113,35 @@ def cmd_plan(args) -> int:
         "points": points,
         "planned_at": _now(),
     }
-    out = paths.library_plans_dir() / f"{name}.plan.json"
-    if out.exists():
-        return exit_grid.fail(exit_grid.Stop(f"{out.name} is planned already: a plan is write-once"))
     # Counted before the plan is written: a plan on disk is always in the ledger.
-    added = library.record(m.group(1), args.candidate, points, win)
+    added = library.record(stamp, cid, points, win)
     plan["sha256"] = library.sealed(plan)
     jsonio.write_json_atomic(out, plan)
-    print(json.dumps({"ok": True, "plan": str(out), "name": name, "points": len(points), "added": added,
-                      "library_trials": library.count()}))  # fmt: skip
-    return 0
+    return {"ok": True, "plan": str(out), "name": plan["name"], "points": len(points), "added": added,
+            "library_trials": library.count()}  # fmt: skip
+
+
+def suggested(cand: dict) -> tuple[str, str, str | None]:
+    """The candidate's window and its chain's store, as the automations module suggests a backtest of
+    it (`drafts.draft`, which writes nothing), refused where our data does not cover one."""
+    from cherrypick.automations import drafts
+    from cherrypick.core.clock import now_et
+
+    # Shipped defaults only, as `resolved` loads the arm the plan replays: no config of this machine's.
+    check = drafts.draft({}, f"scout-{cand['name']}", cand["automation"], now_et().date())
+    if check.get("problems"):
+        raise exit_grid.Stop(f"the module's check refuses candidate {cand['id']}: {check['problems'][0]}")
+    sug = (check.get("view") or {}).get("suggestion")
+    if not sug:
+        raise exit_grid.Stop("the module suggests no backtest of it")
+    if not sug.get("possible"):
+        short = [str(n.get("field")) for n in sug.get("needs") or [] if not n.get("covered")]
+        raise exit_grid.Stop(f"our data does not cover a backtest of it ({', '.join(short) or 'a need'})")
+    stores = {n["source"] for n in sug.get("needs") or [] if n.get("field") == "chain" and n.get("source")}
+    if len(stores) > 1:
+        raise exit_grid.Stop(f"its chains are covered by different stores ({', '.join(sorted(stores))})")
+    source = next(iter(stores), None)
+    return sug["window"][0], sug["window"][1], source
 
 
 def the_plan(path: Path) -> tuple[dict, dict, dict]:
@@ -127,12 +168,10 @@ def the_plan(path: Path) -> tuple[dict, dict, dict]:
     return plan, base, grid
 
 
-def cmd_run(args) -> int:
+def run_plan(path: Path) -> dict:
+    """Replay a plan's points on the design sessions and write the result once: the answer `run` prints."""
     s = settings.load(None)
-    try:
-        plan, base, grid = the_plan(Path(args.plan))
-    except exit_grid.Stop as exc:
-        return exit_grid.fail(exc)
+    plan, base, grid = the_plan(path)
     win, symbol, name = plan["window"], plan["symbol"], plan["name"]
     # Each point once: its id, its automation and its words, the candidate as written first.
     points = [(library.BASE, base, "as published")]
@@ -146,16 +185,16 @@ def cmd_run(args) -> int:
             )  # fmt: skip
         except ab.Refused as exc:
             rep.finish("failed")
-            return exit_grid.fail(exit_grid.Stop(str(exc), 2))
+            raise exit_grid.Stop(str(exc), 2) from exc
         within = [d for d in h.sessions if win["first"] <= d <= win["design_last"]]
         sessions = library.design_only(within, win["split"])
         if sessions != within:
             rep.finish("failed")
-            return exit_grid.fail(exit_grid.Stop("a held-out session reached the replay"))
+            raise exit_grid.Stop("a held-out session reached the replay")
         out = paths.library_dir(source.licensed) / f"{name}.json"
         if out.exists():
             rep.finish("failed")
-            return exit_grid.fail(exit_grid.Stop(f"{out.name} is written already: a result is write-once"))
+            raise exit_grid.Stop(f"{out.name} is written already: a result is write-once")
         by_arm, rs = exit_grid.replay(
             chosen, h, sessions, vix_daily, volumes, symbol, rep, source=source, store=store, job=JOB,
             code=REPLAY_CODE,
@@ -175,7 +214,7 @@ def cmd_run(args) -> int:
         "kind": library.KIND_RESULT,
         "batch": plan["batch"],
         "batch_sha256": plan["batch_sha256"],
-        "plan": ideafiles.home_path(Path(args.plan)),
+        "plan": ideafiles.home_path(path),
         "candidate": plan["candidate"],
         "symbol": symbol,
         "source": source.name,
@@ -192,9 +231,48 @@ def cmd_run(args) -> int:
     }
     jsonio.write_json_atomic(out, result)
     rs.finish()
-    print(json.dumps({"ok": True, "path": str(out), "passes": [r["id"] for r in rows if r["passes"]],
-                      "library_trials": result["library_trials"]}))  # fmt: skip
+    return {"ok": True, "path": str(out), "passes": [r["id"] for r in rows if r["passes"]],
+            "library_trials": result["library_trials"]}  # fmt: skip
+
+
+def _answer(work) -> int:
+    """Print one verb's answer, or its refusal as the scripts answer one."""
+    try:
+        out = work()
+    except exit_grid.Stop as exc:
+        return exit_grid.fail(exc)
+    print(json.dumps(out))
     return 0
+
+
+def cmd_plan(args) -> int:
+    return _answer(
+        lambda: plan_candidate(Path(args.batch), args.candidate, args.start, args.end, args.source)
+    )
+
+
+def cmd_run(args) -> int:
+    return _answer(lambda: run_plan(Path(args.plan)))
+
+
+def screen(batch_path: Path, cid: str) -> dict:
+    """One candidate from batch to result, as the research queue runs it: its window from the module's
+    suggestion, its plan (kept from an earlier attempt, so a retry replays the same plan), its run. A
+    candidate already screened answers with its result and does nothing."""
+    stamp, _batch, cand = the_batch(batch_path, cid)
+    name = library.result_name(stamp, cid)
+    done = next((p for lic in (True, False) if (p := paths.library_dir(lic) / f"{name}.json").exists()), None)
+    if done is not None:
+        return {"ok": True, "path": str(done), "already": True}
+    path = plan_path(stamp, cid)
+    planned = None
+    if not path.exists():
+        planned = plan_candidate(batch_path, cid, *suggested(cand))
+    return {**run_plan(path), "planned": planned is not None}
+
+
+def cmd_screen(args) -> int:
+    return _answer(lambda: screen(Path(args.batch), args.candidate))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -210,6 +288,10 @@ def main(argv: list[str] | None = None) -> int:
     rn = sub.add_parser("run", help="replay a plan's points on the design sessions and write the result")
     rn.add_argument("--plan", required=True, help="the plan's path")
     rn.set_defaults(fn=cmd_run)
+    sc = sub.add_parser("screen", help="one candidate from batch to result: window, plan, run (the queue's)")
+    sc.add_argument("--batch", required=True, help="the scout batch file, scout-YYMMDDHHMM.json")
+    sc.add_argument("--candidate", required=True, help="the candidate's id in the batch: c1, c2, ..")
+    sc.set_defaults(fn=cmd_screen)
     args = ap.parse_args(argv)
     return args.fn(args)
 
