@@ -1134,6 +1134,12 @@ def rows(path: Path | None = None, *, study: str | None = None, limit: int = 200
     return [dict(r) for r in out]
 
 
+def studies(path: Path | None = None) -> set[str]:
+    """Every study that has a row, in any state."""
+    with connect(path) as conn:
+        return {row[0] for row in conn.execute("SELECT DISTINCT study FROM tasks")}
+
+
 def cancel(task_id: int, path: Path | None = None) -> dict:
     """Cancel a queued row. A running one is left alone: stop its process with `run.py stop`."""
     with connect(path) as conn:
@@ -1379,6 +1385,14 @@ def cancel_lapsed(conn: sqlite3.Connection, licence: Callable[[], dict | None]) 
     return done
 
 
+def notifier(cfg: dict[str, Any] | None) -> Callable[[str, str, str], Any]:
+    """`notify(level, title, msg)` to the suite's channels, as every research-queue notice goes."""
+    from cherrypick.notify.notifier import Notifier
+
+    n = Notifier((cfg or {}).get("notify"))
+    return lambda level, title, msg: n.notify(level, "research-queue", title, msg)
+
+
 def run_next(
     cfg: dict[str, Any] | None = None,
     *,
@@ -1400,10 +1414,7 @@ def run_next(
 
         is_trading_day = cal.is_trading_day
     if notify is None:
-        from cherrypick.notify.notifier import Notifier
-
-        notifier = Notifier((cfg or {}).get("notify"))
-        notify = lambda level, title, msg: notifier.notify(level, "research-queue", title, msg)  # noqa: E731
+        notify = notifier(cfg)
     window = blackout(cfg)
     conn = connect(path)
     try:

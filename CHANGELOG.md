@@ -41,6 +41,9 @@ beyond the latest release.
   messages and the daily "still held" reminder; a queue that cannot be read is said too.
   A fetch that fails because another writer held its store, or that fetched nothing, is queued once
   more by itself.
+- **A declared study queues itself** (#1766). Every five minutes the `research-auto-queue` job queues the
+  chain of each declared study from item 117 on whose card is whole and whose script is committed on
+  main, once. A study it cannot queue joins the list of research tasks that need someone, with why.
 - **A study says why it exists** (#1765). A new study declares a card in its `register-row` block:
   purpose, hypothesis, what we hope to find, and what changes if it passes and if it fails. A block
   without it is refused. `run.py study-card` shows a study's card, writes one for a study declared

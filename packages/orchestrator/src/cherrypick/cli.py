@@ -98,6 +98,9 @@ Subcommands:
                        --output (a script's conclusion file), --not-before / --stop-by (ET,
                        YYYY-MM-DDTHH:MM), --priority N (higher runs first; default 0).
                        Allow-listed kinds only.
+  queue-auto           Queue the chain of each declared study, from item 117 on, whose card is whole
+                       and whose script is committed on main here and has never been queued; say
+                       why any other could not be (the research-auto-queue job runs it).
   queue-list           The research queue's rows, newest first (--study narrows), why a queued one
                        waits, and where a finished one's result is.
   queue-cancel         Cancel a queued task (--task-id).
@@ -1960,6 +1963,19 @@ def cmd_queue_chain(args) -> None:
     _emit(out)
 
 
+def cmd_queue_auto(cfg, args) -> None:
+    """The research-auto-queue job: queue each due study's chain (orchestrator/studyautoqueue.py) and
+    record the ones it could not, for the watchdog's standing list."""
+    from datetime import datetime
+
+    from cherrypick.orchestrator import researchqueue as rq
+    from cherrypick.orchestrator import studyautoqueue
+
+    out = studyautoqueue.run(hypotheses.load(), notify=rq.notifier(cfg))
+    studyautoqueue.save(out, at=datetime.now(rq.ET).isoformat(timespec="seconds"))
+    _emit({"ok": True, **out})
+
+
 def cmd_queue_list(cfg, args) -> None:
     """The queue's rows, newest first, each queued one with why it waits now and its `position` in the
     order the runner would take them (`researchqueue.queue_order`)."""
@@ -2827,8 +2843,19 @@ def _board(cfg=None):
         forward = _forward_check_rows(cfg, enrolled=False) if cfg is not None else None
     except Exception:  # a ledger that cannot be read costs the line its count, never the board
         forward = None
+    from cherrypick.orchestrator import studyautoqueue
+
     out = hypotheses.board(
-        reg, queue, read, notes, version, _key, licence_ended=ended, forward=forward, has_script=has_script
+        reg,
+        queue,
+        read,
+        notes,
+        version,
+        _key,
+        licence_ended=ended,
+        forward=forward,
+        has_script=has_script,
+        unqueued={h["study"]: h["why"] for h in studyautoqueue.held()},
     )
     out["unregistered"] = hypotheses.unregistered(reg, set(out["unregistered"]) | _study_folders())
     return out, read
@@ -3156,6 +3183,7 @@ def build_parser() -> argparse.ArgumentParser:
             "settings",
             "queue-add",
             "queue-chain",
+            "queue-auto",
             "queue-list",
             "queue-cancel",
             "queue-dismiss",
@@ -3655,6 +3683,7 @@ def main() -> None:
         "settings": lambda: cmd_settings(cfg, args),
         "queue-add": lambda: cmd_queue_add(args),
         "queue-chain": lambda: cmd_queue_chain(args),
+        "queue-auto": lambda: cmd_queue_auto(cfg, args),
         "queue-list": lambda: cmd_queue_list(cfg, args),
         "queue-cancel": lambda: cmd_queue_cancel(args),
         "queue-dismiss": lambda: cmd_queue_dismiss(args),
