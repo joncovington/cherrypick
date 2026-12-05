@@ -278,7 +278,7 @@ def screen(batch_path: Path, cid: str) -> dict:
     if not path.exists():
         planned = plan_candidate(batch_path, cid, *suggested(cand))
     out = {**run_plan(path), "planned": planned is not None}
-    if placebo.is_signal(json.loads(path.read_text(encoding="utf-8")).get("arm") or {}):
+    if library.signal_entry(name):
         out["placebo"] = ab.queue_step(STUDY, DRIVER, ["placebo", "--result", name], f"{stamp}-{cid}-placebo")
     return out
 
@@ -286,7 +286,7 @@ def screen(batch_path: Path, cid: str) -> dict:
 def run_placebo(name: str) -> dict:
     """Replay result `name`'s candidate as published and each passing setting at random entry minutes
     on its design sessions, and write the placebo file once: the answer `placebo` prints."""
-    found = library._named(name)
+    found = library.named(name)
     if found is None:
         raise exit_grid.Stop(f"no library result {name!r}")
     path, doc = found

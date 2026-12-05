@@ -170,10 +170,20 @@ def count() -> int:
 
 
 # --------------------------------------------------------------------------- the read
+def design_trades(trades: Iterable[Mapping[str, Any]], split: str) -> list[Mapping[str, Any]]:
+    """The trades entered on a design session: before the split, never the held-out sessions."""
+    return [t for t in trades if str(t.get("session") or "")[:10] < split]
+
+
+def enough(trades: int, sessions: int) -> bool:
+    """The floor a point needs before it is read at all: `MIN_TRADES` over `MIN_SESSIONS`."""
+    return trades >= MIN_TRADES and sessions >= MIN_SESSIONS
+
+
 def read(trades: list[Mapping[str, Any]], split: str) -> dict[str, Any]:
     """One point's design read: trades and sessions entered before the split, the net after fees and
     slippage, the net at `STRESS` times those costs, and the provisional pass."""
-    design = [t for t in trades if str(t.get("session") or "")[:10] < split]
+    design = design_trades(trades, split)
     nets = exitgrid.session_nets(design)
     stressed = exitgrid.session_nets(design, stress=STRESS)
     row = {
@@ -188,12 +198,7 @@ def read(trades: list[Mapping[str, Any]], split: str) -> dict[str, Any]:
 
 def passes(row: Mapping[str, Any]) -> bool:
     """The design pass: enough trades and sessions, a positive net, still positive under cost stress."""
-    return (
-        row["trades"] >= MIN_TRADES
-        and row["sessions"] >= MIN_SESSIONS
-        and row["net"] > 0
-        and row["net_stressed"] > 0
-    )
+    return enough(row["trades"], row["sessions"]) and row["net"] > 0 and row["net_stressed"] > 0
 
 
 def declaration(result: Mapping[str, Any], row: Mapping[str, Any], *, result_path: str) -> dict[str, Any]:
@@ -248,8 +253,7 @@ RANKED, TOO_FEW = "ranked", "too few"
 
 def session_values(trades: list[Mapping[str, Any]], split: str) -> list[float]:
     """A point's net after fees and slippage, one value per design session it traded."""
-    design = [t for t in trades if str(t.get("session") or "")[:10] < split]
-    return list(exitgrid.session_nets(design).values())
+    return list(exitgrid.session_nets(design_trades(trades, split)).values())
 
 
 def ranks(points: Mapping[Any, Mapping[str, Any]], trials: int) -> dict[Any, dict[str, Any]]:
@@ -260,7 +264,7 @@ def ranks(points: Mapping[Any, Mapping[str, Any]], trials: int) -> dict[Any, dic
     out: dict[Any, dict[str, Any]] = {}
     for k, p in points.items():
         sr = sharpes[k]
-        if p["trades"] < MIN_TRADES or len(p["values"]) < MIN_SESSIONS:
+        if not enough(p["trades"], len(p["values"])):
             floor = f"{MIN_TRADES} over {MIN_SESSIONS}"
             why = f"{p['trades']} trades over {len(p['values'])} sessions, under {floor}"
             out[k] = {"read": TOO_FEW, "why": why, "sharpe": sr, "dsr": None}
@@ -280,7 +284,7 @@ def placebo_points(doc: Mapping[str, Any]) -> list[str]:
     return [r["id"] for r in doc.get("rows") or [] if r["id"] == BASE or r.get("passes")]
 
 
-def _placebo_of(path: Path, doc: Mapping[str, Any], signal: bool) -> dict[str, Any]:
+def _placebo_of(path: Path, doc: Mapping[str, Any]) -> dict[str, Any]:
     """Each point's "beats a random entry time?": its answer once the placebo file is written, "not
     run" before for each point it replays, none for a fixed-time entry or a point it does not."""
     try:
@@ -289,15 +293,15 @@ def _placebo_of(path: Path, doc: Mapping[str, Any], signal: bool) -> dict[str, A
         written = None
     if isinstance(written, dict) and written.get("kind") == placebo.KIND:
         return dict(written.get("arms") or {})
-    if not signal:
+    if not signal_entry(str(doc.get("name"))):
         return {}
     return {pid: {"question": placebo.QUESTION, "answer": placebo.NOT_RUN} for pid in placebo_points(doc)}
 
 
-def _signal(doc: Mapping[str, Any]) -> bool:
-    """Whether a result's candidate enters on a signal, read from its plan."""
+def signal_entry(name: str) -> bool:
+    """Whether result `name`'s candidate enters on a signal, read from its plan; False without one."""
     try:
-        plan = json.loads(plan_file(str(doc.get("name"))).read_text(encoding="utf-8"))
+        plan = json.loads(plan_file(name).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
     return placebo.is_signal(plan.get("arm") or {})
@@ -342,7 +346,7 @@ def results() -> dict[str, Any]:
     ranked = ranks(points, trials)
     rows = []
     for path, doc, licensed in docs:
-        beats = _placebo_of(path, doc, _signal(doc))
+        beats = _placebo_of(path, doc)
         rows.append({
             **{k: doc.get(k) for k in ("name", "batch", "symbol", "source", "window", "replayed",
                                        "library_trials", "generated_at")},
@@ -354,19 +358,18 @@ def results() -> dict[str, Any]:
             ],
             "declared": [d.get("point") for d in doc.get("declared") or []],
         })  # fmt: skip
-    order = sorted(
-        ((k, v) for k, v in ranked.items() if v["read"] == RANKED and v["dsr"] is not None),
-        key=lambda kv: kv[1]["dsr"],
+    ranking = sorted(
+        ({"result": k[0], "point": k[1], "dsr": v["dsr"]} for k, v in ranked.items() if v["dsr"] is not None),
+        key=lambda r: r["dsr"],
         reverse=True,
     )
-    ranking = [{"result": k[0], "point": k[1], "dsr": v["dsr"]} for k, v in order]
     return {"ok": True, "results": rows, "library_trials": trials, "ranking": ranking}
 
 
 RESULT_NAME = re.compile(rf"^{PREFIX}\d{{10}}-c[1-9][0-9]*$")
 
 
-def _named(rid: str) -> tuple[Path, dict[str, Any]] | None:
+def named(rid: str) -> tuple[Path, dict[str, Any]] | None:
     """One library result by its name, the licensed folder first: (path, document), or None."""
     if not (isinstance(rid, str) and RESULT_NAME.match(rid)):
         return None
@@ -384,7 +387,7 @@ def _named(rid: str) -> tuple[Path, dict[str, Any]] | None:
 def declare(rid: str, point: str, *, now: str) -> dict[str, Any]:
     """Draft one passing point's register row into its result, once. The row goes into the register by
     hand; its held-out test is a later replay of the sessions from the split."""
-    found = _named(rid)
+    found = named(rid)
     if found is None:
         return {"ok": False, "error": f"no library result {rid!r}"}
     path, doc = found
