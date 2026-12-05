@@ -17,6 +17,15 @@ function when(iso: string): string {
   return `${dayMonth(iso.slice(0, 10))} ${iso.slice(11, 16)}`;
 }
 
+/** A group's closed net and its sessions with a close, as its reading states them (the sessions
+ *  falling back to the days it has nets for). */
+export function armNetAndSessions(g: ModulePerformanceGroup): { net: number | null; sessions: number } {
+  return {
+    net: typeof g.reading["net_pnl"] === "number" ? g.reading["net_pnl"] : null,
+    sessions: typeof g.reading["sessions"] === "number" ? g.reading["sessions"] : g.sessionNets.length,
+  };
+}
+
 export function tone(v: number | null): "pos" | "neg" | "dim" {
   return v === null || v === 0 ? "dim" : v > 0 ? "pos" : "neg";
 }
@@ -43,8 +52,7 @@ export function ArmStrip({
 }) {
   const unit = recordUnit(module);
   const sample = typeof g.reading["sample"] === "number" ? g.reading["sample"] : null;
-  const closedNet = typeof g.reading["net_pnl"] === "number" ? g.reading["net_pnl"] : null;
-  const withClose = typeof g.reading["sessions"] === "number" ? g.reading["sessions"] : g.sessionNets.length;
+  const { net: closedNet, sessions: withClose } = armNetAndSessions(g);
   // Every session the loop ran, where its log says so (a quiet one is in the calendar); else the closes.
   const days = (g.calendar ?? []).filter((d) => until === null || d.date <= until);
   const sessions = days.some((d) => d.quiet === true)

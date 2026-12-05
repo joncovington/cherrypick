@@ -7345,6 +7345,97 @@ select.text-input {
   font-size: 22px;
 }
 
+/* The every-arm tile runs the full width above the arms' tiles (not a 2x2 block), so it never forces a
+   second column at 390; its payoff takes a height of its own, having no two-row cell to fill. */
+.study-tiles.meic-arm-tiles {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-auto-rows: auto;
+}
+.meic-arm-tiles .meic-arm-hero {
+  grid-column: 1 / -1;
+  grid-row: auto;
+  min-height: 0;
+}
+.meic-arm-tiles .meic-arm-hero .meic-arm-payoff.is-tall {
+  flex: none;
+  height: 200px;
+}
+
+.meic-arm-tile .meic-arm-top {
+  align-items: flex-start;
+}
+.meic-arm-tile .meic-arm-name {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.meic-arm-session {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  white-space: nowrap;
+}
+
+.meic-arm-label {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* An arm's last sessions with a close: a bar each, above zero green and below red, scaled within the tile. */
+.meic-arm-record {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.meic-arm-strip {
+  display: flex;
+  gap: 3px;
+  height: 44px;
+}
+.meic-arm-day {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.meic-arm-up,
+.meic-arm-down {
+  flex: 1;
+  display: flex;
+}
+.meic-arm-up {
+  align-items: flex-end;
+  border-bottom: 1px solid var(--border);
+}
+.meic-arm-down {
+  align-items: flex-start;
+}
+.meic-arm-up > span,
+.meic-arm-down > span {
+  width: 100%;
+}
+.meic-arm-up > span {
+  background: var(--pos);
+  border-radius: 2px 2px 0 0;
+}
+.meic-arm-down > span {
+  background: var(--neg);
+  border-radius: 0 0 2px 2px;
+}
+.meic-arm-record-foot {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.meic-arm-record-foot > :nth-child(2) {
+  flex: 1;
+  text-align: center;
+  white-space: normal;
+}
+
 .meic-arm-payoff {
   display: block;
   width: 100%;

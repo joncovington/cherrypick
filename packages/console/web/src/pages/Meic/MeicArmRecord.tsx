@@ -17,7 +17,7 @@ import { readingWords } from "../../components/changes/ChangesSlide";
 import { ArmBacktestSection } from "../../components/armpage/ArmBacktest";
 import { useOpenParam } from "../Backtest/CardLightbox";
 import { BoxOpen, FliesBoxHost } from "../Flies/FliesBoxes";
-import { ArmStrip, recordUnit } from "../../components/performance/ArmStrip";
+import { ArmStrip, armNetAndSessions, recordUnit } from "../../components/performance/ArmStrip";
 import { MetricTiles, statisticsLine } from "../../components/performance/MetricTiles";
 import { TradeNetHistogram } from "../../components/performance/TradeNetHistogram";
 import { CumulativeCard } from "../../components/performance/CumulativeCard";
@@ -51,7 +51,7 @@ const NEAR_WEEKS = 6;
  *  symbol, so the line says that rather than the header's picks. */
 export function readWindow(era: Pick<ModulePerformanceResult["era"], "from">, g: ModulePerformanceGroup, mode: TradingMode): string {
   const to = calendarUntil(g) ?? g.sessionNets.at(-1)?.[0] ?? null;
-  const n = typeof g.reading["sessions"] === "number" ? g.reading["sessions"] : g.sessionNets.length;
+  const n = armNetAndSessions(g).sessions;
   const from = era.from === null ? "read over all time" : `read from ${dayMonth(era.from)}, where the suite's evidence window opens,`;
   return `${from}${to === null ? "" : ` to ${dayMonth(to)}`} · ${plural(n, "session")} with a close · every symbol · ${mode}`;
 }

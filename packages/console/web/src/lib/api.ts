@@ -1269,8 +1269,15 @@ export function useModuleAnalysis(module: PerformanceModuleId, era: "current" | 
  * request (`GET /api/performance/:module`). `era="current"` (the default) bounds to the suite's own
  * data_epoch, matching every other era-scoped surface's default (`readers/meic.ts::CURRENT_ERA`,
  * ...); `era="ALL"` pools every session on file. */
-export function useModulePerformance(module: PerformanceModuleId, era: "current" | "ALL" = "current", mode: TradingMode = "paper") {
+export function useModulePerformance(
+  module: PerformanceModuleId,
+  era: "current" | "ALL" = "current",
+  mode: TradingMode = "paper",
+  /** False skips the read, for a page that has no use for it in its state. */
+  enabled = true,
+) {
   return useQuery<ModulePerformanceResult>({
+    enabled,
     queryKey: ["performance", module, era, mode],
     queryFn: () => getJson<ModulePerformanceResult>(`/api/performance/${module}?era=${era}&mode=${mode}`),
     refetchInterval: 60_000,
