@@ -112,9 +112,16 @@ def test_the_result_is_one_the_queue_can_record_and_the_generated_test_holds_it_
         ast.parse((repo / test).read_text(encoding="utf-8")), "test_the_result_is_one_the_queue_can_record"
     )
     said = ast.unparse(check)
-    assert (
-        "studyresult.problems(" in said and "studyresult.declared_rule(" in said and "m.result_doc(" in said
+    assert "studyresult.declared_rule(" in said and "m.result_doc(" in said
+    asserts = [ast.unparse(n) for n in ast.walk(check) if isinstance(n, ast.Assert)]
+    assert asserts == ["assert studyresult.problems(doc, rule) == []"]
+    # The document is that block, not the kit's bare one beside it.
+    built = next(
+        n
+        for n in ast.walk(doc)
+        if isinstance(n, ast.Assign) and any(ast.unparse(t) == "doc" for t in n.targets)
     )
+    assert "**block" in ast.unparse(built.value) and "evaluate" not in ast.unparse(built.value)
 
 
 def test_the_result_is_written_by_the_helper_so_a_smoke_is_always_marked(repo):
