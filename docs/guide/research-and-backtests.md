@@ -46,8 +46,9 @@ it is read after the PR lands, and never changes a row it already holds. A commi
 Once the PR is merged and the live checkout is on it, the study queues itself: every half hour the
 `research-auto-queue` job queues the chain of each declared study from item 117 on whose card is
 whole, whose first script is committed on main in the checkout and declares a `CHAIN`, and that has
-never been queued. A study it cannot queue is named on the list of research tasks that need someone
-and on the study's waiting-on line, with why. A study declared before item 117 is queued by hand with
+never been queued; a chain you cancel stays cancelled. A study it cannot queue is named on the list
+of research tasks that need someone and on the study's waiting-on line, with why. While the live
+checkout is off main, nothing queues itself, and the list says so once. A study declared before item 117 is queued by hand with
 `run.py queue-chain`.
 
 The block carries the study's **card**: its purpose, its hypothesis, what we hope to find, and what

@@ -971,14 +971,14 @@ def research_queue_settings(cfg: dict[str, Any]) -> dict[str, Any]:
         "local_slots": max(1, int(q.get("local_slots", 2))),
         "blackout_before_minutes": int(q.get("blackout_before_minutes", 15)),
         "blackout_after_minutes": int(q.get("blackout_after_minutes", 105)),
-        # The monthly forward retests of passed items (#1085): OFF by default, since each queues
-        # vendor fetches; `day` of the month and `at` (local) as the log archive takes them.
         # A declared study queues its own chain (#1766, `studyautoqueue`): on with the queue, every
         # `interval_minutes`; it only adds rows the queue's allow-list accepts.
         "auto_queue": {
             "enabled": bool(q.get("enabled", True)) and bool(aq.get("enabled", True)),
             "interval_minutes": max(1, int(aq.get("interval_minutes", 30))),
         },
+        # The monthly forward retests of passed items (#1085): OFF by default, since each queues
+        # vendor fetches; `day` of the month and `at` (local) as the log archive takes them.
         "forward_retests": {
             "enabled": bool(fr.get("enabled", False)),
             "day": int(fr.get("day", 2)),

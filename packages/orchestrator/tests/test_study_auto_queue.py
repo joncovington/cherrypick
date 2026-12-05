@@ -38,6 +38,11 @@ def repo(tmp_path):
     return root
 
 
+def _now() -> str:
+    """A pass's time: now, since an older record says nothing (`STALE`)."""
+    return aq.datetime.now(rq.ET).isoformat(timespec="seconds")
+
+
 def _row(n=N, **more):
     rel = f"packages/backtest/scripts/a_study_item{n}.py"
     return {"id": n, "study": f"item{n}", "title": f"Study {n}", "status": "declared", "card": CARD,
@@ -48,12 +53,13 @@ def _write(repo, row, body=CHAIN):
     (repo / row["scripts"][0]).write_text(body, encoding="utf-8")
 
 
-def _run(repo, tmp_path, reg, on_main=lambda root, rel: None, sent=None):
+def _run(repo, tmp_path, reg, on_main=lambda root, rel: None, sent=None, branch=lambda root: None):
     return aq.run(
         reg,
         path=tmp_path / "q.db",
         root=repo,
         check=on_main,
+        branch=branch,
         tracked=lambda root, p: True,
         results=lambda study: tmp_path / "res" / study,
         notify=lambda level, title, msg: (sent if sent is not None else []).append((level, title, msg)),
@@ -89,14 +95,15 @@ def test_what_is_never_considered(repo, tmp_path):
     assert rq.rows(tmp_path / "q.db") == []
 
 
-def test_a_cancelled_chain_is_not_a_queued_one(repo, tmp_path):
+def test_a_chain_someone_cancelled_stays_cancelled(repo, tmp_path):
     row = _row()
     _write(repo, row)
     rq.add(f"item{N}", "script", {"path": row["scripts"][0], "args": []}, step="old", path=tmp_path / "q.db",
            root=repo, tracked=lambda root, p: True)  # fmt: skip
     with rq.connect(tmp_path / "q.db") as conn:
         conn.execute("UPDATE tasks SET status = 'cancelled'")
-    assert _run(repo, tmp_path, {"hypotheses": [row]})["queued"][0]["study"] == f"item{N}"
+    assert _run(repo, tmp_path, {"hypotheses": [row]}) == {"queued": [], "held": []}
+    assert [r["status"] for r in rq.rows(tmp_path / "q.db")] == ["cancelled"]
 
 
 @pytest.mark.parametrize(
@@ -105,7 +112,6 @@ def test_a_cancelled_chain_is_not_a_queued_one(repo, tmp_path):
         ({"card": None}, CHAIN, None, "its card is not whole"),
         ({"card": {**CARD, "hope": ""}}, CHAIN, None, "its card is not whole"),
         ({}, None, None, "is not in this checkout"),
-        ({}, CHAIN, "the checkout is on branch x, not main", "the checkout is on branch x, not main"),
         ({}, '"""No chain."""\n', None, "declares no CHAIN"),
         ({}, 'CHAIN = ({"step": "s", "kind": "nope"},)\n', None, "refused"),
     ],
@@ -136,9 +142,10 @@ def test_a_pass_records_what_it_held_for_the_watchdog(repo, tmp_path, monkeypatc
     monkeypatch.setattr(aq, "state_path", lambda: tmp_path / "auto.json")
     row = _row()
     out = _run(repo, tmp_path, {"hypotheses": [row]})  # its script is missing
-    aq.save(out, at="2026-12-05T10:00:00")
+    at = _now()
+    aq.save(out, at=at)
     assert json.loads((tmp_path / "auto.json").read_text(encoding="utf-8")) == {
-        "at": "2026-12-05T10:00:00",
+        "at": at,
         "held": out["held"],
     }
     assert aq.held() == out["held"]
@@ -146,7 +153,7 @@ def test_a_pass_records_what_it_held_for_the_watchdog(repo, tmp_path, monkeypatc
     assert aq.held() == []
     good = {"study": "item9", "why": "w"}
     rows = [good, {"study": "item8"}, {"why": "w"}, "x"]
-    (tmp_path / "auto.json").write_text(json.dumps({"held": rows}), encoding="utf-8")
+    (tmp_path / "auto.json").write_text(json.dumps({"at": _now(), "held": rows}), encoding="utf-8")
     assert aq.held() == [good]
 
 
@@ -169,10 +176,11 @@ def test_on_main_wants_the_main_branch_and_the_file_as_committed(tmp_path):
     assert aq.on_main(root, "s.py") is None
     (root / "s.py").write_text("x = 2\n", encoding="utf-8")
     assert "changed in this checkout" in aq.on_main(root, "s.py")
+    assert aq.on_branch(root) is None
     git("checkout", "-q", "-b", "side")
-    assert aq.on_main(root, "s.py") == "the checkout is on branch side, not main"
+    assert aq.on_branch(root) == "the checkout is on branch side, not main"
     git("checkout", "-q", "--detach")
-    assert aq.on_main(root, "s.py") == "the checkout is not on a branch"
+    assert aq.on_branch(root) == "the checkout is not on a branch"
 
 
 # --------------------------------------------------------------------------- wiring
@@ -202,6 +210,7 @@ def test_the_verb_queues_saves_what_it_held_and_tells(repo, tmp_path, monkeypatc
 
     row = _row()
     register_rows([row])  # its script is not in the checkout the verb reads
+    monkeypatch.setattr(aq, "on_branch", lambda root: None)
     monkeypatch.setattr(aq, "state_path", lambda: tmp_path / "auto.json")
     monkeypatch.setattr(rq, "repo_root", lambda: repo)
     monkeypatch.setattr(rq, "db_path", lambda: tmp_path / "q.db")
@@ -226,11 +235,11 @@ def test_the_standing_list_names_a_study_that_could_not_queue_itself(tmp_path, m
     from cherrypick.orchestrator import watchdog as wd
 
     monkeypatch.setattr(aq, "state_path", lambda: tmp_path / "auto.json")
-    aq.save({"held": [{"study": f"item{N}", "why": "its card is not whole"}]}, at="2026-12-05T10:00:00")
+    aq.save({"held": [{"study": f"item{N}", "why": "its card is not whole"}]}, at=_now())
     (f,) = wd._research_queue_findings({"failed": [], "held": []})
     assert f.status == wd.WARN and f.members == (f"unqueued:item{N}",)
     assert f"item{N} not queued by itself: its card is not whole" in f.message
-    aq.save({"held": []}, at="2026-12-05T10:30:00")
+    aq.save({"held": []}, at=_now())
     assert wd._research_queue_findings({"failed": [], "held": []})[0].status == wd.OK
 
 
@@ -251,3 +260,65 @@ def test_the_board_says_why_a_study_was_not_queued(tmp_path, monkeypatch):
     row = {"id": N, "study": f"item{N}", "title": "t", "status": "declared", "scripts": ["s.py"]}
     out = hy.board({"hypotheses": [row]}, [], lambda path: (None, None), unqueued={f"item{N}": "why"})
     assert out["rows"][0]["waiting_on"]["line"] == "Not queued by itself: why."
+
+
+def test_a_checkout_off_main_pauses_the_pass_once_not_per_study(repo, tmp_path, monkeypatch):
+    rows = [_row(N), _row(N + 1)]
+    for r in rows:
+        _write(repo, r)
+    out = _run(
+        repo, tmp_path, {"hypotheses": rows}, branch=lambda root: "the checkout is on branch x, not main"
+    )
+    assert out == {"queued": [], "held": [], "paused": "the checkout is on branch x, not main"}
+    assert rq.rows(tmp_path / "q.db") == []
+    # Nothing due: nothing to pause.
+    assert "paused" not in _run(repo, tmp_path, {"hypotheses": []}, branch=lambda root: "off main")
+    from cherrypick.orchestrator import watchdog as wd
+
+    monkeypatch.setattr(aq, "state_path", lambda: tmp_path / "auto.json")
+    aq.save(out, at=_now())
+    (f,) = wd._research_queue_findings({"failed": [], "held": []})
+    assert f.members == ("unqueued:paused",)
+    assert "declared studies are not queued by themselves: the checkout is on branch x, not main" in f.message
+
+
+def test_one_study_that_breaks_the_pass_costs_only_itself(repo, tmp_path, monkeypatch):
+    bad, good = _row(N), _row(N + 1)
+    _write(repo, bad)
+    _write(repo, good)
+    real = studychain.queue_chain
+
+    def flaky(script, **kw):
+        if kw["study"] == f"item{N}":
+            raise KeyError("step")
+        return real(script, **kw)
+
+    monkeypatch.setattr(studychain, "queue_chain", flaky)
+    sent = []
+
+    def notify(*a):
+        sent.append(a)
+        raise OSError("the webhook is down")
+
+    out = aq.run({"hypotheses": [bad, good]}, path=tmp_path / "q.db", root=repo,
+                 check=lambda root, rel: None, branch=lambda root: None, tracked=lambda root, p: True,
+                 results=lambda study: tmp_path / "res" / study, notify=notify)  # fmt: skip
+    assert out["held"] == [{"study": f"item{N}", "why": "its chain could not be queued: KeyError: 'step'"}]
+    assert [q["study"] for q in out["queued"]] == [f"item{N + 1}"] and len(sent) == 1
+
+
+def test_a_held_study_queued_since_or_an_old_record_asks_for_no_one(tmp_path, monkeypatch):
+    monkeypatch.setattr(aq, "state_path", lambda: tmp_path / "auto.json")
+    db = tmp_path / "q.db"
+    monkeypatch.setattr(rq, "db_path", lambda: db)
+    monkeypatch.setattr(rq, "build_argv", lambda *a, **k: ["x"])
+    now = aq.datetime.now(rq.ET)
+    aq.save({"held": [{"study": "item9", "why": "w"}, {"study": "item8", "why": "w"}]}, at=now.isoformat())
+    rq.add("item9", "script", {}, step="study", path=db)
+    assert aq.held() == [{"study": "item8", "why": "w"}]
+    aq.save({"held": [{"study": "item8", "why": "w"}], "paused": "p"}, at=(now - aq.STALE).isoformat())
+    assert aq.held() == [] and aq.paused() is None
+
+
+def test_the_cutoff_is_its_own_number():
+    assert aq.AUTO_FROM == 117

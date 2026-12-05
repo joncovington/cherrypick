@@ -1134,6 +1134,12 @@ def rows(path: Path | None = None, *, study: str | None = None, limit: int = 200
     return [dict(r) for r in out]
 
 
+def studies(path: Path | None = None) -> set[str]:
+    """Every study that has a row, in any state."""
+    with connect(path) as conn:
+        return {row[0] for row in conn.execute("SELECT DISTINCT study FROM tasks")}
+
+
 def cancel(task_id: int, path: Path | None = None) -> dict:
     """Cancel a queued row. A running one is left alone: stop its process with `run.py stop`."""
     with connect(path) as conn:

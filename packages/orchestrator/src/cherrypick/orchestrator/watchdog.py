@@ -2828,6 +2828,9 @@ def _research_queue_findings(found: dict | None) -> list[Finding]:
         (f"unqueued:{h['study']}", f"{h['study']} not queued by itself: {h['why']}")
         for h in studyautoqueue.held()
     ]
+    why = studyautoqueue.paused()
+    if why:
+        rows.append(("unqueued:paused", f"declared studies are not queued by themselves: {why}"))
     if not rows:
         return [Finding("research.queue", OK, "Research queue", "nothing failed or held")]
     return [
