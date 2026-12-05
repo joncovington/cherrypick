@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import type { TimeSpreadStructure } from "@console/shared";
-import { fmtCash, fmtFrac } from "../lib/format";
+import { fmtCash, fmtFrac, fmtMoney } from "../lib/format";
 
 /**
  * The time-spread scanner's structures, for the Screeners tab and
@@ -15,7 +15,7 @@ export function per(v: number | null): string {
 }
 
 function px(v: number | null): string {
-  return v === null ? "none" : `$${v.toFixed(2)}`;
+  return v === null ? "none" : fmtMoney(v);
 }
 
 export function bandText(b: [number | null, number | null] | null): string {

@@ -16143,6 +16143,7 @@ a.ga-over-row:focus-visible {
 .sc-off .sc-v { color: var(--text-dim); font-size: 11px; font-family: inherit; }
 .sc-none { background: transparent; border-color: transparent; }
 .sc-half { color: var(--warn); margin-left: 4px; }
+.sc-partial { border: 1px dashed var(--warn); }
 .sc-t { font-family: var(--num-face); font-size: 12px; padding: 2px 8px; }
 .sc-t.pos { color: var(--pos); }
 .sc-t.neg { color: var(--neg); }

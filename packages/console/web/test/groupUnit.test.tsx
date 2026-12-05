@@ -62,9 +62,9 @@ const UNIT: AutomationsGroupUnit = {
 describe("a group as a unit", () => {
   it("reads its net, drawdown and risk against its allocation and cap, and what it refused", () => {
     const out = html(<GroupUnitBody g={UNIT} />);
-    expect(out).toContain("-2.0% of its $10000.00 allocation");
+    expect(out).toContain("-2.0% of its $10,000.00 allocation");
     expect(out).toContain("5.0% of its allocation");
-    expect(out).toContain("80.0% of its $2000.00 cap, on 2026-11-06");
+    expect(out).toContain("80.0% of its $2,000.00 cap, on 2026-11-06");
     expect(out).toContain("2 by the cap, 1 by a member&#x27;s share");
     // A member over its share is marked.
     expect(out).toContain('class="pnl-neg">$800.00 · 112.5%');

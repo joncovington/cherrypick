@@ -188,6 +188,7 @@ export async function readModulePerformance(
     ...(g.by_regime ? { byRegime: g.by_regime } : {}),
     ...(g.underwater ? { underwater: g.underwater } : {}),
     ...(g.calendar ? { calendar: g.calendar } : {}),
+    ...(g.loop_log !== undefined ? { loopLog: g.loop_log } : {}),
     ...(g.marked ? { marked: g.marked } : {}),
     ...(g.strip ? { strip: g.strip } : {}),
     standing: standings.get(tag)!,

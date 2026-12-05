@@ -54,7 +54,7 @@ describe("the live account line", () => {
   it("shows the day's P&L and the net liq estimate when every leg streams", () => {
     const out = text(renderToString(<LiveAccountLine a={account()} />));
     expect(out).toContain("day P&L +$390.00");
-    expect(out).toContain("net liq ≈ $10324.00");
+    expect(out).toContain("net liq ≈ $10,324.00");
     expect(out).toContain("all 4 legs streaming");
   });
 

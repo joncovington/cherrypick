@@ -33,6 +33,22 @@ export function calendarWeeks(days: SessionDay[]): Array<{ monday: string; cells
     }));
 }
 
+/** What a session's cell shows: its class, its figure and its title. */
+function shows(d: SessionDay): { cls: string; text: string; title: string } {
+  const { net, partial } = d;
+  const base =
+    net === undefined
+      ? partial === undefined
+        ? { cls: " sc-unknown", text: "—", title: "no record of this session" }
+        : { cls: "", text: "partial", title: "nothing closed" }
+      : d.quiet === true
+        ? { cls: " sc-quiet", text: "$0", title: "ran, closed nothing" }
+        : { cls: "", text: fmtCash(net), title: fmtCash(net) };
+  return partial === undefined
+    ? base
+    : { cls: `${base.cls} sc-partial`, text: base.text, title: `${base.title}; the loop was down ${partial.from}–${partial.to} ET` };
+}
+
 function Cell({ d, maxAbs }: { d: SessionDay | undefined; maxAbs: number }) {
   if (d === undefined) return <div className="sc-c sc-none" />;
   const day = String(Number(d.date.slice(8, 10)));
@@ -45,12 +61,7 @@ function Cell({ d, maxAbs }: { d: SessionDay | undefined; maxAbs: number }) {
     );
   }
   const { net } = d;
-  const [cls, text, title] =
-    net === undefined
-      ? [" sc-unknown", "—", "no record of this session"]
-      : d.quiet === true
-        ? [" sc-quiet", "$0", "ran, closed nothing"]
-        : ["", fmtCash(net), fmtCash(net)];
+  const { cls, text, title } = shows(d);
   const style =
     net === undefined || net === 0
       ? undefined
@@ -74,18 +85,29 @@ function Cell({ d, maxAbs }: { d: SessionDay | undefined; maxAbs: number }) {
 
 /**
  * An arm's sessions as a calendar: a row a weekday, a column a week, the week's net along the bottom.
- * A session that ran and closed nothing reads $0; a holiday reads closed; an early close carries ½.
+ * A session that ran and closed nothing reads $0; one the loop was down for part of has a dashed
+ * edge (and reads partial where it closed nothing); a holiday reads closed; an early close carries ½.
+ * `loopLog` false where the module keeps no log of its runs: a day with no close is then unknown.
  * Display only: the metrics count the sessions with a close (`core.analysis.session_calendar`).
  */
-export function SessionCalendar({ days: all, until = null }: { days: SessionDay[]; until?: string | null }) {
+export function SessionCalendar({
+  days: all,
+  until = null,
+  loopLog = true,
+}: {
+  days: SessionDay[];
+  until?: string | null;
+  loopLog?: boolean;
+}) {
   // An arm no longer trading ends at its last day: the loop log is the module's, not the arm's.
   const days = until === null ? all : all.filter((d) => d.date <= until);
   const weeks = calendarWeeks(days).slice(-MAX_WEEKS);
   if (weeks.length === 0) return <p className="muted">no sessions yet</p>;
   const shown = weeks.flatMap((w) => w.cells).filter((d): d is SessionDay => d !== undefined);
   const maxAbs = Math.max(...shown.map((d) => Math.abs(d.net ?? 0)), 1);
-  const ran = shown.filter((d) => d.net !== undefined).length;
+  const ran = shown.filter((d) => d.net !== undefined || d.partial !== undefined).length;
   const closed = shown.filter((d) => d.net !== undefined && d.quiet !== true).length;
+  const partial = shown.filter((d) => d.partial !== undefined).length;
   return (
     <>
       <div className="sc-wrap">
@@ -116,8 +138,11 @@ export function SessionCalendar({ days: all, until = null }: { days: SessionDay[
         </div>
       </div>
       <p className="muted sc-note">
-        {ran} sessions, {closed} with a close. Green for a gain and red for a loss, deeper the larger; $0 ran and closed nothing; closed: no
-        market; ½: closed early.
+        {loopLog ? `${String(ran)} sessions, ${String(closed)} with a close.` : `${String(closed)} sessions with a close.`} Green for a gain
+        and red for a loss, deeper the larger;{" "}
+        {loopLog ? "$0 ran and closed nothing" : "this module keeps no log of its loop's runs, so a session with no close reads —, not $0"};
+        closed: no market; ½: closed early.
+        {partial > 0 && ` Dashed: the loop was down for part of the session (${String(partial)}).`}
       </p>
     </>
   );

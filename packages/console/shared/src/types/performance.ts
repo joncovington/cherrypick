@@ -67,6 +67,9 @@ export interface ModulePerformanceGroup {
   underwater?: Underwater;
   /** Each weekday from the arm's first entry (`core.analysis.session_calendar`). Absent from an older core. */
   calendar?: SessionDay[];
+  /** Whether the module keeps a log of its loop's runs: without one a day with no close is unknown,
+   *  never quiet or partial. Absent from an older core. */
+  loopLog?: boolean;
   /** The arm marked whole (`core.excursions.armmarked`), where its module marks its arms. */
   marked?: ArmMarked;
   /** Which strip leads the arm's page (`core.metrics read`): marked where the arm is marked whole, by
@@ -93,11 +96,14 @@ export interface ArmMarked {
 }
 
 /** A weekday of an arm's calendar. `net` where it closed something, 0 with `quiet` where the loop ran
- *  and closed nothing; no `net` where nothing is known of it. Display only: metrics count closes. */
+ *  and closed nothing; no `net` where nothing is known of it. `partial` where the loop made no pass
+ *  for over half an hour of the regular session (`core.analysis.loop_gap`), the gap's ET from and to,
+ *  with or without a net, never quiet. Display only: metrics count closes. */
 export interface SessionDay {
   date: string;
   net?: number;
   quiet?: boolean;
+  partial?: { from: string; to: string };
   holiday?: boolean;
   early_close?: boolean;
 }

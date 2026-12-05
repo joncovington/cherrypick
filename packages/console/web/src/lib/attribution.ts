@@ -1,5 +1,6 @@
 import type { AttributionMoney, AttributionStep } from "@console/shared";
 import { etMinuteOfDay, parseSuiteTs } from "./etTime";
+import { fmtCash } from "./format";
 
 /**
  * The pure parts of the Greek attribution view (components/attribution/): money in the suite's
@@ -25,10 +26,7 @@ export const cents = (v: number): number => Math.round(v * 100);
 
 /** A signed cash figure in whole dollars with thousands grouped: `+$1,234.56`, `-$7.00`, `$0.00`. */
 export function fmtCashGrouped(v: number | null): string {
-  if (v === null) return "n/r";
-  if (v === 0) return "$0.00";
-  const body = Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return `${v > 0 ? "+" : "-"}$${body}`;
+  return v === null ? "n/r" : fmtCash(v);
 }
 
 /** A cost the ledger records positive (fees, settlement), as the signed cash flow it is: `-$8.33`. */

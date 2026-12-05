@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Card } from "../DataTable";
 import { HelpSection, type CardHelpContent } from "../CardHelp";
+import { dollars } from "../../lib/format";
 
 /**
  * The summary slides' shared visual kit, lifted from MEIC's summary (the pattern every module's
@@ -16,12 +17,12 @@ export type Range = (typeof RANGES)[number];
 /** `+$1,580.00`: signed, grouped, whole-position dollars. */
 export function fmtUsd(v: number): string {
   const sign = v < 0 ? "-" : "+";
-  return `${sign}$${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `${sign}$${dollars(v)}`;
 }
 
 /** An unsigned dollar figure (a cost, a capital base): `$1,580.00`. */
 export function fmtUsdPlain(v: number): string {
-  return `$${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `$${dollars(v)}`;
 }
 
 /** "Wednesday, October 7, 2026" for an ISO session. */

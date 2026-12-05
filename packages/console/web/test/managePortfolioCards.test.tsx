@@ -732,7 +732,7 @@ describe("IncomeCard", () => {
     });
     const html = render(<IncomeCard c={income({ fits: [put] })} />);
     expect(html).toContain("$251.07");
-    expect(html).not.toContain("$1067.00"); // never as risk, and no buying-power column (2026-10-21)
+    expect(html).not.toContain("$1,067.00"); // never as risk, and no buying-power column (2026-10-21)
   });
 
   it("states the caps the evaluation's ruleset set for this account, not fixed numbers", () => {

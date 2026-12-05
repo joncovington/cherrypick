@@ -673,8 +673,11 @@ of a flat zero. Under it, "Which days made money?" lays the arm's sessions out a
 (`SessionCalendar`, `core.analysis.session_calendar` through `core.metrics read`): a row a weekday, a
 column a week from the arm's first entry, each cell the day's closed net and each week's net along the
 bottom. A session the loop ran that closed nothing reads $0, a holiday reads closed, an early close
-carries ½, and a day with no record of a run (an outage, or a module that keeps no loop record, MEIC)
-reads a dash. It is display only: the metrics still count the sessions with a close. The analysis slide's first section on the page is "the run", so it does not repeat
+carries ½, and a day with no record of a run reads a dash. A session the loop made no pass in for over
+half an hour of the regular session (`core.analysis.loop_gap`, from the loop log's `ran_at`: the host
+down, the loop stopped) has a dashed edge, reads partial where it closed nothing and never $0, and
+says the gap in its title. A module that keeps no loop log (MEIC; `loopLog` false) cannot tell a quiet
+session from an unknown one, and the note under the calendar says so. It is display only: the metrics still count the sessions with a close. The analysis slide's first section on the page is "the run", so it does not repeat
 the reading's "the record".
 An automation's own page (`pages/Automations/AutomationRecord.tsx`) takes the same two pieces from
 the automations module's performance read: `StandingLine` under its path back, and the drawdown

@@ -55,7 +55,7 @@ describe("MetricTiles", () => {
     expect(html).toContain("77.0%");
     expect(html).toContain("break-even 91.0%"); // a fraction, scaled like win_rate
     expect(html).toContain("avg win $141.00");
-    expect(html).toContain("avg loss -$1421.00");
+    expect(html).toContain("avg loss -$1,421.00");
   });
 
   it("draws no break-even line when the reading has none, rather than a 0%", () => {

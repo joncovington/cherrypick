@@ -101,7 +101,7 @@ describe("the idea search view", () => {
     expect(out).toContain("The later 85 sessions were not read");
     expect(out).toContain("Holm keeps 1, BH keeps 1 of the 147");
     expect(out).toContain(">Declare</button>");
-    expect(out).toContain("$2100.00</span> after the search");
+    expect(out).toContain("$2,100.00</span> after the search");
     expect(out).toContain("the skipped days did not plainly lose");
     expect(out).not.toContain("held-out part has been used");
   });

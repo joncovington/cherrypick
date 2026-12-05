@@ -67,8 +67,8 @@ describe("the arm list as the analysis picker", () => {
   it("lists every arm with its net toned by sign, its deepest fall as a loss, and marks the picked one", () => {
     const rows = [pickerRow("control", a(1545.88), trading), pickerRow("range-high", a(-2795.66), trading)];
     const html = text(<ArmList rows={rows} worstHead="worst trade" picked="range-high" onPick={() => {}} />);
-    expect(html).toMatch(/al-net num pnl-pos">\$1545\.88/);
-    expect(html).toMatch(/al-net num pnl-neg">-\$2795\.66/);
+    expect(html).toMatch(/al-net num pnl-pos">\$1,545\.88/);
+    expect(html).toMatch(/al-net num pnl-neg">-\$2,795\.66/);
     expect(html).toMatch(/pnl-neg">-\$400\.00/);
     expect(html).toContain('aria-pressed="true" title="Show range-high');
     expect(html).toContain('aria-pressed="false" title="Show control');

@@ -45,4 +45,27 @@ describe("an arm no longer trading", () => {
     expect(cut).toContain("5 sessions, 4 with a close");
     expect(calendarWeeks([{ date: "2026-12-07" }])[0].net).toBeNull();
   });
+
+  it("dashes a session the loop was down for part of, with or without a close, and says when", () => {
+    const gap = { from: "09:54", to: "16:00" };
+    const days: SessionDay[] = [
+      { date: "2026-11-30", net: 0, quiet: true },
+      { date: "2026-12-01", partial: gap },
+      { date: "2026-12-02", net: -4533.14, partial: gap },
+    ];
+    const out = html(<SessionCalendar days={days} />);
+    expect(out.match(/sc-partial/g)).toHaveLength(2);
+    expect(out).toContain(">partial<");
+    expect(out).toContain("-$4,533.14");
+    expect(out).toContain("the loop was down 09:54–16:00 ET");
+    expect(out).toContain("3 sessions, 1 with a close");
+    expect(out).toContain("Dashed: the loop was down for part of the session (2).");
+  });
+
+  it("says a module without a log of its runs cannot tell a quiet session from an unknown one", () => {
+    const out = html(<SessionCalendar days={[{ date: "2026-11-30", net: 5 }, { date: "2026-12-01" }]} loopLog={false} />);
+    expect(out).toContain("1 sessions with a close");
+    expect(out).toContain("keeps no log of its loop&#x27;s runs");
+    expect(out).not.toContain("$0 ran and closed nothing");
+  });
 });

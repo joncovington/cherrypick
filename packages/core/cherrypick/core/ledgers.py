@@ -1392,20 +1392,28 @@ def holds_overnight(schema: str) -> bool:
     return OPEN_READERS.get(schema) is not _no_overnight
 
 
-def sessions_run(db_path: str, schema: str) -> list[str] | None:
-    """The sessions the schema's loop ran, from its loop log; None where it keeps none or it can't be read."""
+def sessions_run(db_path: str, schema: str) -> dict[str, list[float]] | None:
+    """The sessions the schema's loop ran, from its loop log, each with its passes in epoch seconds,
+    ascending (what `analysis.session_calendar` reads a cut-short session from). None where the schema
+    keeps no loop log or it can't be read."""
     table = LOOP_TABLES.get(schema)
     if table is None:
         return None
+    ticks: dict[str, list[float]] = {}
     try:
         conn = core_db.connect_ro(db_path, row_factory=None)
         try:
-            rows = conn.execute(f"SELECT DISTINCT session_date FROM {table} WHERE session_date IS NOT NULL")
-            return [r[0] for r in rows]
+            rows = conn.execute(
+                f"SELECT session_date, ran_at FROM {table} WHERE session_date IS NOT NULL"
+                " ORDER BY session_date, ran_at"
+            )
+            for session, ran_at in rows:
+                ticks.setdefault(session, []).append(ran_at)
         finally:
             conn.close()
     except sqlite3.Error:
         return None
+    return ticks
 
 
 # --------------------------------------------------------------------------- per-schema open readers

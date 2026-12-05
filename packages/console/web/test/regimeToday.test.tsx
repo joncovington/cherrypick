@@ -54,7 +54,7 @@ describe("today's conditions", () => {
 
   it("gives figures only where the cut can carry them, and the reason elsewhere", () => {
     const out = html(CUTS);
-    expect(out).toContain('<span class="pnl-neg">-$51318.32</span>');
+    expect(out).toContain('<span class="pnl-neg">-$51,318.32</span>');
     expect(out).toContain("fragile");
     expect(out).toContain("too few sessions for a regime claim yet");
     expect(out).toContain("too few sessions in this bucket to read");
