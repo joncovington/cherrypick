@@ -615,13 +615,22 @@ def test_a_session_fetch_that_fetched_another_symbol_fails(queue):
     assert sent == []
 
 
+def _ran_twice(db, out):
+    """A fetch's first pass and the one repeat it is given by itself (`repeat_pass`), ten minutes on."""
+    first, _ = _ran(db, out)
+    assert first["status"] == "queued" and "queued once more to ask again" in first["note"]
+    return _ran(db, out, now="2026-10-24T20:10")
+
+
 def test_a_fetch_that_fetched_nothing_it_was_asked_for_fails(queue, files):
     rq.add("item54", "fetch-chains", {"requests": str(files["req"])}, path=queue)
-    row, _ = _ran(queue, '{"asked": 40, "already": 0, "todo": 40, "complete": 0, "empty": 12, "refused": 28}')
+    row, _ = _ran_twice(
+        queue, '{"asked": 40, "already": 0, "todo": 40, "complete": 0, "empty": 12, "refused": 28}'
+    )
     assert row["status"] == "failed" and "nothing fetched" in row["note"]
     rq.add("item68", "fetch-sessions", {"store_tag": "wide", "from": "2024-01-02", "to": "2024-01-31",
            "dataset": "NDX"}, step="all-refused", path=queue)  # fmt: skip
-    row, _ = _ran(queue, '{"symbol": "NDX", "sessions": 21, "fetched": 0, "refused": 21, "skipped": 0}')
+    row, _ = _ran_twice(queue, '{"symbol": "NDX", "sessions": 21, "fetched": 0, "refused": 21, "skipped": 0}')
     assert row["status"] == "failed" and "nothing fetched" in row["note"]
 
 
@@ -656,7 +665,7 @@ def test_a_repeat_pass_refused_only_as_before_is_done_and_said_so(queue, files):
 )
 def test_a_repeat_pass_with_anything_but_settled_refusals_still_fails(queue, files, counts):
     rq.add("item57", "fetch-chain-paths", {"requests": str(files["req"])}, path=queue)
-    row, _ = _ran(queue, '{"asked": 4, "already": 2, "todo": 2, "complete": 0, ' + counts + "}")
+    row, _ = _ran_twice(queue, '{"asked": 4, "already": 2, "todo": 2, "complete": 0, ' + counts + "}")
     assert row["status"] == "failed" and "nothing fetched" in row["note"]
 
 
@@ -1145,3 +1154,64 @@ def test_an_older_queue_gains_the_lock_retry_count(tmp_path):
     con.close()
     with rq.connect(p) as conn:
         assert "lock_retries" in {r[1] for r in conn.execute("PRAGMA table_info(tasks)")}
+
+
+# --------------------------------------------------------------------------- a pass that fetched nothing
+REFUSED_ALL = (
+    '{"asked": 230, "already": 229, "todo": 1, "complete": 0, "empty": 0, "refused": 1, "settled": 0}'
+)
+REFUSED_AGAIN = (
+    '{"asked": 230, "already": 229, "todo": 1, "complete": 0, "empty": 0, "refused": 1, "settled": 1}'
+)
+
+
+def test_a_pass_that_fetched_nothing_is_run_once_more_by_itself(queue, files):
+    # Items 57 and 116: the last request was refused, the pass failed, and it took someone queuing
+    # it again for the vendor to give the same answer twice and the row to end done.
+    rq.add("item17", "fetch-chain-paths", {"requests": str(files["req"])}, step="fetch", path=queue)
+    row, sent = _ran(queue, REFUSED_ALL)
+    assert row["status"] == "queued" and row["finished_at"] is None and row["repeat_passes"] == 1
+    assert row["note"] == "nothing fetched: 1 of 1 requests empty or refused; queued once more to ask again"
+    assert row["not_before"] == "2026-10-24T20:10" and sent == []
+    # The same answer again: nothing is left the vendor will serve, and the row is done.
+    row, _ = _ran(queue, REFUSED_AGAIN, now="2026-10-24T20:10")
+    assert row["status"] == "done" and "nothing left the vendor will serve" in row["note"]
+
+
+def test_a_second_pass_that_fetched_nothing_fails_for_good(queue, files):
+    rq.add("item17", "fetch-chain-paths", {"requests": str(files["req"])}, step="fetch", path=queue)
+    _ran(queue, REFUSED_ALL)
+    row, _ = _ran(queue, REFUSED_ALL, now="2026-10-24T20:10")
+    assert row["status"] == "failed" and row["repeat_passes"] == 1
+    assert row["note"] == "nothing fetched: 1 of 1 requests empty or refused (asked twice)"
+
+
+def test_a_repeat_pass_is_for_a_fetch_that_fetched_nothing_and_no_other_failure():
+    row = {"kind": "fetch-chain-paths", "repeat_passes": 0}
+    assert rq.repeat_pass(row, "nothing fetched: 1 of 1 requests empty or refused", 0)
+    assert not rq.repeat_pass(row, "fetched SPX, not the row's dataset QQQ", 0)
+    assert not rq.repeat_pass(row, "exit 1: nothing fetched: the terminal is not running", 1)
+    assert not rq.repeat_pass(
+        {**row, "repeat_passes": 1}, "nothing fetched: 1 of 1 requests empty or refused", 0
+    )
+    assert not rq.repeat_pass(
+        {**row, "kind": "script"}, "nothing fetched: 1 of 1 requests empty or refused", 0
+    )
+
+
+def test_the_two_reasons_to_run_again_are_counted_apart(queue, files):
+    rq.add("item17", "fetch-chain-paths", {"requests": str(files["req"])}, step="fetch", path=queue)
+    _ran(queue, LOCKED, code=1)
+    row, _ = _ran(queue, REFUSED_ALL, now="2026-10-24T20:10")
+    assert row["status"] == "queued" and (row["lock_retries"], row["repeat_passes"]) == (1, 1)
+
+
+def test_an_older_queue_gains_the_repeat_pass_count(tmp_path):
+    import sqlite3
+
+    p = tmp_path / "old.db"
+    con = sqlite3.connect(p)
+    con.executescript(rq.SCHEMA.replace("    repeat_passes INTEGER NOT NULL DEFAULT 0,\n", ""))
+    con.close()
+    with rq.connect(p) as conn:
+        assert "repeat_passes" in {r[1] for r in conn.execute("PRAGMA table_info(tasks)")}

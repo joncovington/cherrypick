@@ -166,6 +166,12 @@ resumes where it stopped. A second lock fails it for good,
 as any other failure does at once. A script is never queued again by itself: it is not known to be
 safe to run twice.
 
+**A fetch that fetched nothing is asked once more.** A vendor fetch that ran to its end with
+requests to work through and fetched none of them goes back to `queued` the same way, once per row
+(`repeat_passes`), ten minutes on. The vendor's fixed answer is only known as fixed when it comes
+twice, so the second pass ends done when every request is refused again as before, and a passing
+fault is gone by then. A second pass that fetches nothing fails for good.
+
 **A row that did nothing is not done.** Exit 0 is not enough. A session fetch that reports a symbol
 other than its row's `dataset` has failed, and so has a fetch that had requests to work through and
 fetched none of them. A fetch with nothing left to do (a resume over a complete store) is done, and so is a repeat pass whose every request the vendor refused again with the fixed answer it gave before (`settled` in the report: `stream_removed`, `permission_denied` or `corrupt_data`, the same reason as last time), with a warning, since nothing is left it will serve. A
