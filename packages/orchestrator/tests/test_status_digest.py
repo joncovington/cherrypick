@@ -482,6 +482,42 @@ def test_a_new_close_carries_the_net_moved_since_the_last_post():
     assert snapshot["modules"]["meic"] == {"closed": 3, "net": 480.0}
 
 
+def _meic_v11(**overrides) -> dict:
+    """A v11 MEIC block: the whole ledger in `results`, the arms alone in `pooled`, control and the
+    advised arms in `set_apart` (#1738)."""
+    return module_block(
+        results={"closed": 10, "net": 1000.0, "wins": 9, "losses": 1},
+        pooled={"closed": 3, "net": 40.0, "wins": 2, "losses": 1},
+        set_apart={
+            "control": {"arms": ["control"], "closed": 5, "net": 760.0, "wins": 5, "losses": 0},
+            "advised": {"arms": ["advised:late"], "closed": 2, "net": 200.0, "wins": 2, "losses": 0},
+        },
+        **overrides,
+    )
+
+
+def test_meic_counts_its_arms_alone_with_the_groups_set_apart_beneath():
+    """#1779: the MEIC line is the pooled arms', as the review's row is; control and the advised arms
+    each read on a line of their own, never added into it."""
+    _, _, embed, snapshot = build(facts(meic=_meic_v11()))
+    paper = field(embed, "Paper")
+    assert "**meic** 4 entered · 3 closed 2W/1L +$40" in paper
+    assert "set apart: advised 2 closed 2W/0L +$200 · control 5 closed 5W/0L +$760" in paper
+    assert "+$1,000" not in paper
+    assert snapshot["modules"]["meic"] == {"closed": 3, "net": 40.0, "pooled": True}
+
+
+def test_a_whole_ledger_snapshot_is_no_baseline_for_the_arms():
+    """The post before the digest read the arms alone kept the whole ledger's count; the next one
+    shows no 'since last' against it rather than a made-up move."""
+    prev = {"session": "2026-09-01", "modules": {"meic": {"closed": 8, "net": 900.0}}}
+    _, _, embed, _ = build(facts(meic=_meic_v11()), prev=prev)
+    assert "since last" not in field(embed, "Paper")
+    prev["modules"]["meic"]["pooled"] = True
+    _, _, embed, _ = build(facts(meic=_meic_v11()), prev=prev)
+    assert "(-$860 since last)" in field(embed, "Paper")
+
+
 def test_unchanged_module_shows_no_delta():
     prev = {"session": "2026-09-01", "modules": {"meic": {"closed": 3, "net": 480.0, "entries": 4}}}
     _, _, embed, _ = build(facts(), prev=prev)
