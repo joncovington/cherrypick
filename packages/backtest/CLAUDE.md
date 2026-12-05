@@ -549,7 +549,7 @@ Compare's portfolio tab (any file under `results/` is listed as licensed).
 step of its own (`automation_backtest.py placebo --name <run>`): each signal-entered arm's structure,
 entered at minutes drawn from its own entries on every session (`placebo.RULE`: 20 draws, one seed),
 written once to `<run>.placebo.json` beside the result. The Builder's run queues it (`--queue-placebo`)
-when its result is written and an arm enters on a signal (`placebo.is_signal`: an opening-range break
+when its result is written and a signal-entered arm traded (`placebo.is_signal`: an opening-range break
 or a trigger that is not a fixed time). The answer (`placebo.answer`) is yes when the arm's mean net is
 above its placebo's per-session mean at t >= 2 and in each half of the run, no otherwise, too few under
 30 trades or 20 sessions, a placebo filled on under 20 sessions, or a half with nothing to read. Both

@@ -389,6 +389,10 @@ def stub_run(monkeypatch, tmp_path):
         seen["replayed"].append(arms)
         book = kw["book"]
         book.why.setdefault("a", ab.driver.Counter())["entered"] += 1
+        for n in arms if seen.get("trade") else ():
+            book.trades.append(
+                {"arm": n, "session": sessions[0], "entry_minute": 600, "net": {"verdict": 1.0}}
+            )
         return book
 
     monkeypatch.setattr(ab.preflight, "read_session", read)
@@ -441,6 +445,7 @@ ORB = {"kind": "orb", "minutes": 60, "direction": "above", "latest": "12:00", "s
 def test_a_run_queues_its_placebo_only_when_asked_and_an_arm_enters_on_a_signal(
     stub_run, monkeypatch, capsys
 ):
+    stub_run["trade"] = True
     added = []
     monkeypatch.setattr(ab, "queue_add", lambda *a, **k: added.append((a, k)) or {"id": 7})
     assert ab.main(_args("--queue-placebo")) == 0
@@ -551,6 +556,7 @@ def test_the_placebo_refuses_a_store_that_moved_since_the_run(placebo_run, capsy
 
 
 def test_a_run_of_signal_and_fixed_time_arms_queues_one_placebo(stub_run, monkeypatch):
+    stub_run["trade"] = True
     base = ab.ens_config.load_arms({})["a"]
     arms = {"a": {**base, "entry": ORB}, "b": {**base, "name": "b", "entry": {"kind": "time", "at": "10:00"}}}
     monkeypatch.setattr(ab.ens_config, "load_arms", lambda cfg: arms)
@@ -562,6 +568,7 @@ def test_a_run_of_signal_and_fixed_time_arms_queues_one_placebo(stub_run, monkey
 
 
 def test_a_queue_that_fails_costs_the_placebo_never_the_written_run(stub_run, monkeypatch, capsys, tmp_path):
+    stub_run["trade"] = True
     arm = {**ab.ens_config.load_arms({})["a"], "entry": ORB}
     monkeypatch.setattr(ab.ens_config, "load_arms", lambda cfg: {"a": arm})
 
@@ -595,3 +602,11 @@ def test_a_missing_run_or_a_moved_store_is_refused(placebo_run, capsys, monkeypa
     capsys.readouterr()
     assert ab.main(["placebo", "--name", "builder-a-2612041000"]) == 2
     assert "differ from the run's" in json.loads(capsys.readouterr().out)["error"]
+
+
+def test_a_signal_arm_that_never_traded_queues_no_placebo(stub_run, monkeypatch):
+    arm = {**ab.ens_config.load_arms({})["a"], "entry": ORB}
+    monkeypatch.setattr(ab.ens_config, "load_arms", lambda cfg: {"a": arm})
+    added = []
+    monkeypatch.setattr(ab, "queue_add", lambda *a, **k: added.append(a) or {"id": 3})
+    assert ab.main(_args("--queue-placebo")) == 0 and added == []

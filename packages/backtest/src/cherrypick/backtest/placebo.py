@@ -102,7 +102,8 @@ def plan(
     for name, ts in trades.items():
         pool: dict[str, list[int]] = {}
         for t in ts:
-            pool.setdefault(part_of(t["session"], split), []).append(t["entry_minute"])
+            if t.get("entry_minute") is not None:  # a trade written before the minute was kept draws nothing
+                pool.setdefault(part_of(t["session"], split), []).append(t["entry_minute"])
         out[name] = draw_minutes(sessions, {k: sorted(v) for k, v in pool.items()}, split, draws, rng)
     return out
 

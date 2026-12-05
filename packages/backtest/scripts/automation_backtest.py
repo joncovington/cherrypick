@@ -32,7 +32,7 @@ writes the result:
   costs several times the run: `placebo --name <run>` replays each signal-entered arm's structure at
   minutes drawn from its own entries, every session, and writes `<run>.placebo.json` beside the result,
   once. `run --queue-placebo` (the Builder's) queues that step on the research queue when the result is
-  written and an arm enters on a signal, so a run that fails leaves nothing waiting.
+  written and a signal-entered arm traded, so a run that fails leaves nothing waiting.
 - **The summary** carries, per automation, sessions entered against the sessions open to it (`entered`,
   `available`), and in `entries` how the rest were lost and a warning under the floor
   (`automations.entries.entry_share`), the net at each fill kind, the closes by
@@ -656,7 +656,7 @@ def cmd_run(args) -> int:
     rs.finish()
     summary = result["summary"]
     warnings = [f"{n}: {w}" for n, v in summary.items() if (w := v["entries"]["warning"])]
-    queued = queue_placebo(args.name, chosen) if args.queue_placebo else None
+    queued = queue_placebo(args.name, chosen, book.trades) if args.queue_placebo else None
     if queued and not queued["queued"]:
         warnings.append(f"the random-entry placebo was not queued: {queued['why']}")
     print(json.dumps({"ok": True, "path": str(out), "source": source.name, "trades": len(book.trades),
@@ -676,10 +676,11 @@ def queue_add(*args, **kwargs) -> dict:
     return researchqueue.add(*args, **kwargs)
 
 
-def queue_placebo(run: str, chosen: dict[str, dict]) -> dict | None:
-    """Queue run `run`'s placebo step when an arm enters on a signal: the queue row, or why not. None
-    when no arm does. Queued once the result is written, so a failed run leaves nothing waiting."""
-    if not any(placebo.is_signal(a) for a in chosen.values()):
+def queue_placebo(run: str, chosen: dict[str, dict], trades: list[dict]) -> dict | None:
+    """Queue run `run`'s placebo step when a signal-entered arm traded (`trades`): the queue row, or why
+    not. None when none did. Queued once the result is written, so a failed run leaves nothing waiting."""
+    traded = {t.get("arm") for t in trades}
+    if not any(placebo.is_signal(a) and n in traded for n, a in chosen.items()):
         return None
     step = f"{run.removeprefix(PLACEBO_STUDY + '-')}-placebo"
     try:
@@ -799,7 +800,7 @@ def main(argv: list[str] | None = None) -> int:
     rn.add_argument(
         "--queue-placebo",
         action="store_true",
-        help="once the result is written, queue its random-entry placebo when an arm enters on a signal",
+        help="once the result is written, queue its random-entry placebo when a signal-entered arm traded",
     )
     rn.set_defaults(fn=cmd_run)
     pl = sub.add_parser("placebo", help="replay a run's signal-entered arms at random entry minutes")
