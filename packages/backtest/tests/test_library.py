@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 from cherrypick.core import automationkey
 
-from cherrypick.backtest import ideafiles, library, paths
+from cherrypick.backtest import ideafiles, library, paths, placebo
 
 ROOT = Path(__file__).resolve().parents[3]
 ADVISOR_SCOUT = ROOT / "packages" / "advisor" / "src" / "cherrypick" / "advisor" / "scout.py"
@@ -156,7 +156,7 @@ def world(tmp_path, monkeypatch):
         seen["days"] += list(days)
         for name in chosen:
             book.trades.append({"arm": name, "session": days[0], "net": {"verdict": 3.0}, "fees": 1.0,
-                                "slippage": {"verdict": 0.0}})  # fmt: skip
+                                "slippage": {"verdict": 0.0}, "entry_minute": 600})  # fmt: skip
         return book
 
     monkeypatch.setattr(eg.ab, "prepare", prepare)
@@ -164,6 +164,9 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(ls.settings, "load", lambda _p: {})
     monkeypatch.setattr(eg.ens_config, "load_config", lambda: {})
     monkeypatch.setattr(eg.events, "load_calendar", lambda path=None: None)
+    monkeypatch.setattr(
+        eg.ab, "queue_add", lambda *a, **k: seen.setdefault("queued", []).append((a, k)) or {"id": 9}
+    )
     batch = tmp_path / f"scout-{STAMP}.json"
     batch.write_text(json.dumps(_batch()), encoding="utf-8")
     return batch, seen
@@ -325,6 +328,7 @@ def test_screen_plans_on_the_suggested_window_then_replays(world, monkeypatch):
     plan = json.loads(ls.plan_path(STAMP, "c1").read_text(encoding="utf-8"))
     assert plan["source"] == "own" and plan["window"] == library.window(FIRST, LAST)
     assert seen["days"] and max(seen["days"]) < plan["window"]["split"]
+    assert "placebo" not in out and "queued" not in seen, "a fixed-time candidate queues no placebo"
 
 
 def test_a_retried_screen_replays_its_own_plan_and_counts_nothing_twice(world, monkeypatch):
@@ -397,3 +401,200 @@ def test_a_candidate_already_screened_answers_with_its_result_and_replays_nothin
     seen["days"].clear()
     code, again = _main("screen", "--batch", str(batch), "--candidate", "c1")
     assert code == 0 and again["already"] is True and again["path"] == first["path"] and not seen["days"]
+
+
+# --------------------------------------------------------------------------- the rank and the placebo
+ORB = {"kind": "orb", "minutes": 60, "direction": "above", "latest": "12:00", "single_shot": True}
+SIGNAL = {**TRADE, "entry": ORB}
+
+
+def _signal_batch(batch):
+    cand = {**_batch()["candidates"][0], "automation": {**SIGNAL, "enabled": False},
+            "trade_sha256": automationkey.spec_sha(SIGNAL)}  # fmt: skip
+    doc = {"kind": library.KIND_BATCH, "candidates": [cand], "refused": []}
+    doc["sha256"] = library.sealed(doc)
+    batch.write_text(json.dumps(doc), encoding="utf-8")
+
+
+def _values(n, mean, spread=10.0):
+    return [mean + spread * ((i * 7) % 5 - 2) for i in range(n)]
+
+
+def test_the_corrected_rank_falls_as_the_library_tries_more():
+    """Shown to fail: ranking at a fixed trial count, or by the raw Sharpe."""
+    luck = {f"p{i}": {"trades": 60, "values": _values(60, 2.0 * (i % 3), 15.0)} for i in range(6)}
+    luck["best"] = {"trades": 60, "values": _values(60, 6.0)}
+    dsrs = [library.ranks(luck, trials)["best"]["dsr"] for trials in (1, 10, 100, 1000)]
+    assert all(a > b for a, b in zip(dsrs, dsrs[1:], strict=False)), dsrs
+    assert library.ranks(luck, 1)["best"]["read"] == library.RANKED
+
+
+def test_a_thin_point_reads_too_few_never_a_rank():
+    pts = {
+        "thin": {"trades": 29, "values": _values(29, 50.0)},
+        "crowded": {"trades": 30, "values": _values(10, 50.0)},
+        "enough": {"trades": 30, "values": _values(20, 50.0)},
+    }
+    out = library.ranks(pts, 14)
+    assert out["thin"]["read"] == out["crowded"]["read"] == library.TOO_FEW and out["thin"]["dsr"] is None
+    assert "29 trades over 29 sessions" in out["thin"]["why"]
+    assert out["enough"]["read"] == library.RANKED and out["enough"]["dsr"] is not None
+
+
+def test_results_rank_every_point_and_list_the_ranked_best_first(world):
+    batch, _seen = world
+    _, planned = _plan(batch)
+    _main("run", "--plan", planned["plan"])
+    out = library.results()
+    rows = out["results"][0]["rows"]
+    assert all(r["rank"]["read"] in (library.RANKED, library.TOO_FEW, library.NO_RANK) for r in rows)
+    dsrs = [p["dsr"] for p in out["ranking"]]
+    assert dsrs == sorted(dsrs, reverse=True)
+    assert all(r["placebo"] is None for r in rows), "a fixed-time candidate has no placebo"
+    seen_days = len(_seen["days"])
+    code, none = _main("placebo", "--result", library.result_name(STAMP, "c1"))
+    assert code == 0 and none["path"] is None, none
+    assert len(_seen["days"]) == seen_days, "a fixed-time candidate replays no placebo"
+    assert not list(paths.library_dir(False).glob(f"*{placebo.SUFFIX}")), "nor writes one"
+
+
+def test_a_signal_candidate_queues_its_placebo_and_it_replays_the_passing_points_once(world, monkeypatch):
+    """Shown to fail: a placebo replaying past the split, or over the points that did not pass."""
+    batch, seen = world
+    _signal_batch(batch)
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, "own"))
+    run, loser = eg.ab.driver.run, []
+
+    def one_setting_loses(chosen, history, days, *, book, **kw):
+        if len(chosen) > 1 and not loser:
+            loser.append(list(chosen)[-1])  # the last setting of the design replay; never the base
+        book = run(chosen, history, days, book=book, **kw)
+        for t in book.trades:
+            if loser and t["arm"] == loser[0]:
+                t["net"] = {"verdict": -3.0}
+        return book
+
+    monkeypatch.setattr(eg.ab.driver, "run", one_setting_loses)
+    code, out = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and out["placebo"] == {"queued": True, "task": 9}, out
+    (study, kind, spec), kw = seen["queued"][0]
+    name = library.result_name(STAMP, "c1")
+    assert (study, kw["step"], spec["args"]) == (
+        "library",
+        f"{STAMP}-c1-placebo",
+        ["placebo", "--result", name],
+    )
+    before = library.results()["results"][0]["rows"]
+    assert any(not r["passes"] for r in before if r["id"] != library.BASE), "a setting that did not pass"
+    assert {r["id"] for r in before if r["placebo"]} == {
+        r["id"] for r in before if r["id"] == library.BASE or r["passes"]
+    }
+    assert all(r["placebo"]["answer"] == placebo.NOT_RUN for r in before if r["placebo"])
+    seen["days"] = []
+    code, done = _main("placebo", "--result", name)
+    assert code == 0, done
+    split = library.window(FIRST, LAST)["split"]
+    assert seen["days"] and max(seen["days"]) < split
+    written = json.loads(Path(done["path"]).read_text(encoding="utf-8"))
+    assert written["kind"] == placebo.KIND and set(written["arms"]) == {
+        r["id"] for r in before if r["id"] == library.BASE or r["passes"]
+    }
+    after = library.results()["results"][0]["rows"]
+    assert all(r["placebo"]["answer"] != placebo.NOT_RUN for r in after if r["placebo"])
+    code, again = _main("placebo", "--result", name)
+    assert code == 1 and "write-once" in again["error"]
+
+
+def test_the_placebo_takes_the_candidate_as_published_and_each_passing_setting_only():
+    doc = {
+        "rows": [
+            {"id": library.BASE, "passes": False},
+            {"id": "a=1", "passes": True},
+            {"id": "a=2", "passes": False},
+        ]
+    }
+    assert library.placebo_points(doc) == [library.BASE, "a=1"]
+
+
+def test_the_ranking_lists_the_best_corrected_point_first(monkeypatch):
+    split = "2025-09-01"
+
+    def doc(name, mean, held_out=0.0):
+        trades = [{"session": f"2025-0{1 + i // 28}-{1 + i % 28:02d}", "net": {"verdict": v}}
+                  for i, v in enumerate(_values(60, mean))]  # fmt: skip
+        trades += [{"session": f"2025-1{i // 28}-{1 + i % 28:02d}", "net": {"verdict": v}}
+                   for i, v in enumerate(_values(50, held_out, 1.0))]  # fmt: skip
+        body = {"name": name, "window": {"split": split}, "trades": {library.BASE: trades},
+                "rows": [{"id": library.BASE, "trades": 60}]}  # fmt: skip
+        return Path(f"{name}.json"), body, False
+
+    # c1's held-out sessions would put it first if they were read
+    docs = [doc("library-1-c1", 1.0, held_out=500.0), doc("library-1-c2", 9.0)]
+    monkeypatch.setattr(library, "_docs", lambda: docs)
+    monkeypatch.setattr(library, "count", lambda: 20)
+    out = library.results()
+    assert [p["result"] for p in out["ranking"]] == ["library-1-c2", "library-1-c1"]
+    by_result = {p["result"]: p["dsr"] for p in out["ranking"]}
+    assert {r["name"]: r["rows"][0]["rank"]["dsr"] for r in out["results"]} == by_result
+
+
+def test_a_points_values_are_its_design_sessions_only():
+    trades = [
+        {"session": "2025-08-29", "net": {"verdict": 5.0}},
+        {"session": "2025-09-01", "net": {"verdict": 7.0}},
+    ]
+    assert library.session_values(trades, "2025-09-01") == [5.0]
+
+
+def test_a_thin_point_still_counts_as_a_try():
+    """Shown to fail: the spread of luck read from the ranked points alone."""
+    pts = {f"p{i}": {"trades": 60, "values": _values(60, 1.0 + i, 15.0)} for i in range(3)}
+    alone = library.ranks(pts, 14)["p2"]["dsr"]
+    pts["thin"] = {"trades": 5, "values": _values(5, 400.0, 1.0)}
+    assert library.ranks(pts, 14)["p2"]["dsr"] != alone
+
+
+def test_a_point_with_no_spread_reads_no_rank_and_is_not_ranked():
+    pts = {"flat": {"trades": 30, "values": [5.0] * 20}, "live": {"trades": 30, "values": _values(20, 5.0)}}
+    out = library.ranks(pts, 14)
+    assert out["flat"]["read"] == library.NO_RANK and out["flat"]["dsr"] is None
+    assert out["live"]["read"] == library.RANKED
+
+
+def test_a_placebo_the_queue_refused_is_queued_by_a_retried_screen(world, monkeypatch):
+    batch, seen = world
+    _signal_batch(batch)
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, "own"))
+    queue = eg.ab.queue_add
+
+    def down(*a, **k):
+        raise RuntimeError("the queue is down")
+
+    monkeypatch.setattr(eg.ab, "queue_add", down)
+    code, first = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and first["placebo"]["queued"] is False
+    monkeypatch.setattr(eg.ab, "queue_add", queue)
+    code, retry = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and retry["already"] and retry["placebo"] == {"queued": True, "task": 9}, retry
+    code, done = _main("placebo", "--result", library.result_name(STAMP, "c1"))
+    assert code == 0, done
+    code, after = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and "placebo" not in after, "a written placebo is never queued again"
+
+
+def test_a_placebo_on_another_store_than_its_results_is_refused(world, monkeypatch):
+    batch, seen = world
+    _signal_batch(batch)
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, "own"))
+    _main("screen", "--batch", str(batch), "--candidate", "c1")
+    name = library.result_name(STAMP, "c1")
+    path = paths.library_dir(False) / f"{name}.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    assert doc["store"] == "x"
+    for store in ("elsewhere", None):
+        path.write_text(json.dumps({**doc, "store": store}), encoding="utf-8")
+        code, out = _main("placebo", "--result", name)
+        assert code == 2 and "store" in out["error"], (store, out)
+        assert not placebo.file_for(path).exists()
+    code, retry = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and retry["already"] and "placebo" not in retry, "a result with no store queues none"

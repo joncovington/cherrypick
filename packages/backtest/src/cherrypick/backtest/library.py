@@ -18,9 +18,19 @@ cheaply and drafts a register row only for a survivor, which then gets one held-
   a run that crashed or was abandoned still counts. It holds hashes and names, never a figure, and
   sits beside the data rather than under `results/`, so `purge --derived` does not reset the count
   while results over our own recording remain.
-- **A design pass is provisional** (`passes`): enough trades and sessions, and a positive net after
-  fees and slippage, still positive at 1.5x those costs. #1730's corrected rank and random-entry
-  placebo replace it; until then a pass means "worth a look", not "survives the library's luck".
+- **A design pass** (`passes`): enough trades and sessions, and a positive net after fees and
+  slippage, still positive at 1.5x those costs. A pass means "worth a look", not "survives the
+  library's luck": the rank and the placebo read that.
+- **The rank** (`ranks`, #1730) is the deflated Sharpe of each point's per-session net after fees and
+  slippage (`stats.dsr`): the chance its true Sharpe beats the best the library's every try
+  (`count`) would show by luck, the spread of luck taken from every point's own Sharpe. Read when the
+  results are read, never stored, since the count only grows. Under `MIN_TRADES` trades or
+  `MIN_SESSIONS` sessions a point reads "too few", never a rank. Never return on drawdown, win rate
+  or profit factor alone: a tiny drawdown makes the first meaningless, and the others hide the size
+  of the losses.
+- **The placebo** (`placebo.py`): the candidate as published and each passing setting, replayed at
+  random entry minutes on the design sessions, written once beside the result
+  (`library-<stamp>-<id>.placebo.json`, by point). Each row reads "beats a random entry time?".
 - **Declare** (`declaration`) drafts a passing point's register row, its sources and mechanism the
   scout's, its split already fixed. The row is added to the register by hand.
 """
@@ -39,7 +49,7 @@ from typing import Any
 
 from cherrypick.core import automationkey, db, jsonio
 
-from . import exitgrid, ideasearch, paths, variantgrid
+from . import exitgrid, ideasearch, paths, placebo, stats, variantgrid
 
 #: The scout's batch kind (`advisor.scout.KIND_BATCH`), held to its source by `tests/test_library.py`.
 KIND_BATCH = "advisor-scout-batch"
@@ -50,7 +60,7 @@ PREFIX = "library-"
 BASE = "base"
 STAMP = re.compile(r"^\d{10}$")
 CANDIDATE_ID = re.compile(r"^c[1-9][0-9]*$")
-#: The provisional design pass (#1730 replaces it): fewest trades, fewest sessions entered, cost stress.
+#: The design pass and the rank's floor: fewest trades, fewest sessions entered; the pass's cost stress.
 MIN_TRADES = 30
 MIN_SESSIONS = 20
 STRESS = 1.5
@@ -160,10 +170,20 @@ def count() -> int:
 
 
 # --------------------------------------------------------------------------- the read
+def design_trades(trades: Iterable[Mapping[str, Any]], split: str) -> list[Mapping[str, Any]]:
+    """The trades entered on a design session: before the split, never the held-out sessions."""
+    return [t for t in trades if str(t.get("session") or "")[:10] < split]
+
+
+def enough(trades: int, sessions: int) -> bool:
+    """The floor a point needs before it is read at all: `MIN_TRADES` over `MIN_SESSIONS`."""
+    return trades >= MIN_TRADES and sessions >= MIN_SESSIONS
+
+
 def read(trades: list[Mapping[str, Any]], split: str) -> dict[str, Any]:
     """One point's design read: trades and sessions entered before the split, the net after fees and
     slippage, the net at `STRESS` times those costs, and the provisional pass."""
-    design = [t for t in trades if str(t.get("session") or "")[:10] < split]
+    design = design_trades(trades, split)
     nets = exitgrid.session_nets(design)
     stressed = exitgrid.session_nets(design, stress=STRESS)
     row = {
@@ -177,13 +197,8 @@ def read(trades: list[Mapping[str, Any]], split: str) -> dict[str, Any]:
 
 
 def passes(row: Mapping[str, Any]) -> bool:
-    """The provisional design pass (#1730 replaces it with a rank corrected for the library's count)."""
-    return (
-        row["trades"] >= MIN_TRADES
-        and row["sessions"] >= MIN_SESSIONS
-        and row["net"] > 0
-        and row["net_stressed"] > 0
-    )
+    """The design pass: enough trades and sessions, a positive net, still positive under cost stress."""
+    return enough(row["trades"], row["sessions"]) and row["net"] > 0 and row["net_stressed"] > 0
 
 
 def declaration(result: Mapping[str, Any], row: Mapping[str, Any], *, result_path: str) -> dict[str, Any]:
@@ -232,6 +247,77 @@ def declaration(result: Mapping[str, Any], row: Mapping[str, Any], *, result_pat
     }
 
 
+# --------------------------------------------------------------------------- the rank
+RANKED, TOO_FEW, NO_RANK = "ranked", "too few", "no rank"
+
+
+def session_values(trades: list[Mapping[str, Any]], split: str) -> list[float]:
+    """A point's net after fees and slippage, one value per design session it traded."""
+    return list(exitgrid.session_nets(design_trades(trades, split)).values())
+
+
+def ranks(points: Mapping[Any, Mapping[str, Any]], trials: int) -> dict[Any, dict[str, Any]]:
+    """Each point's rank, by key: its Sharpe per session it traded and its deflated Sharpe at `trials`;
+    "too few" under the floor, "no rank" when its sessions have no spread (no deflated Sharpe exists).
+    A point is `{"trades": n, "values": [...]}`: its row's design trade count and `session_values`. A
+    point that trades seldom is read over the sessions it traded, never padded with idle ones; the floor
+    is what keeps a thin one out. The spread of luck is every point's own Sharpe, thin ones included:
+    each was a try."""
+    sharpes = {k: (stats.moments(p["values"]) or {}).get("sharpe") for k, p in points.items()}
+    out: dict[Any, dict[str, Any]] = {}
+    for k, p in points.items():
+        sr = sharpes[k]
+        if not enough(p["trades"], len(p["values"])):
+            floor = f"{MIN_TRADES} over {MIN_SESSIONS}"
+            why = f"{p['trades']} trades over {len(p['values'])} sessions, under {floor}"
+            out[k] = {"read": TOO_FEW, "why": why, "sharpe": sr, "dsr": None}
+            continue
+        d = stats.dsr(p["values"], trials, list(sharpes.values()))
+        if d is None:
+            out[k] = {
+                "read": NO_RANK,
+                "why": "its sessions have no spread to read",
+                "sharpe": sr,
+                "dsr": None,
+            }
+            continue
+        out[k] = {"read": RANKED, "sharpe": sr, "dsr": d}
+    return out
+
+
+def plan_file(name: str) -> Path:
+    """A candidate's plan, by its result's name."""
+    return paths.library_plans_dir() / f"{name}.plan.json"
+
+
+def placebo_points(doc: Mapping[str, Any]) -> list[str]:
+    """The points a result's placebo replays: the candidate as published and each passing setting."""
+    return [r["id"] for r in doc.get("rows") or [] if r["id"] == BASE or r.get("passes")]
+
+
+def _placebo_of(path: Path, doc: Mapping[str, Any]) -> dict[str, Any]:
+    """Each point's "beats a random entry time?": its answer once the placebo file is written, "not
+    run" before for each point it replays, none for a fixed-time entry or a point it does not."""
+    try:
+        written = json.loads(placebo.file_for(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        written = None
+    if isinstance(written, dict) and written.get("kind") == placebo.KIND:
+        return dict(written.get("arms") or {})
+    if not signal_entry(str(doc.get("name"))):
+        return {}
+    return {pid: {"question": placebo.QUESTION, "answer": placebo.NOT_RUN} for pid in placebo_points(doc)}
+
+
+def signal_entry(name: str) -> bool:
+    """Whether result `name`'s candidate enters on a signal, read from its plan; False without one."""
+    try:
+        plan = json.loads(plan_file(name).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return placebo.is_signal(plan.get("arm") or {})
+
+
 # --------------------------------------------------------------------------- results and Declare
 def _docs() -> list[tuple[Path, dict[str, Any], bool]]:
     """Every library result on this machine, once: (path, document, licensed). An unreadable one is
@@ -254,25 +340,47 @@ def _docs() -> list[tuple[Path, dict[str, Any], bool]]:
 
 def results() -> dict[str, Any]:
     """Every library result as a person reads it: the candidate, its window and each point's design
-    read, never the trades; and the library's trial count now."""
-    rows = [
-        {
+    read with its rank and its placebo, never the trades; the library's trial count now; and every
+    ranked point, best first."""
+    docs = _docs()
+    trials = count()
+    points = {
+        (doc.get("name"), r["id"]): {
+            "trades": r.get("trades", 0),
+            "values": session_values(
+                (doc.get("trades") or {}).get(r["id"]) or [], (doc.get("window") or {}).get("split", "")
+            ),
+        }
+        for _path, doc, _lic in docs
+        for r in doc.get("rows") or []
+    }
+    ranked = ranks(points, trials)
+    rows = []
+    for path, doc, licensed in docs:
+        beats = _placebo_of(path, doc)
+        rows.append({
             **{k: doc.get(k) for k in ("name", "batch", "symbol", "source", "window", "replayed",
                                        "library_trials", "generated_at")},
             "licensed": licensed,
             "candidate": {k: (doc.get("candidate") or {}).get(k) for k in ("id", "name", "title")},
-            "rows": doc.get("rows") or [],
+            "rows": [
+                {**r, "rank": ranked[(doc.get("name"), r["id"])], "placebo": beats.get(r["id"])}
+                for r in doc.get("rows") or []
+            ],
             "declared": [d.get("point") for d in doc.get("declared") or []],
-        }
-        for _path, doc, licensed in _docs()
-    ]  # fmt: skip
-    return {"ok": True, "results": rows, "library_trials": count()}
+        })  # fmt: skip
+    ranking = sorted(
+        ({"result": k[0], "point": k[1], "dsr": v["dsr"]} for k, v in ranked.items() if v["dsr"] is not None),
+        key=lambda r: r["dsr"],
+        reverse=True,
+    )
+    return {"ok": True, "results": rows, "library_trials": trials, "ranking": ranking}
 
 
 RESULT_NAME = re.compile(rf"^{PREFIX}\d{{10}}-c[1-9][0-9]*$")
 
 
-def _named(rid: str) -> tuple[Path, dict[str, Any]] | None:
+def named(rid: str) -> tuple[Path, dict[str, Any]] | None:
     """One library result by its name, the licensed folder first: (path, document), or None."""
     if not (isinstance(rid, str) and RESULT_NAME.match(rid)):
         return None
@@ -290,7 +398,7 @@ def _named(rid: str) -> tuple[Path, dict[str, Any]] | None:
 def declare(rid: str, point: str, *, now: str) -> dict[str, Any]:
     """Draft one passing point's register row into its result, once. The row goes into the register by
     hand; its held-out test is a later replay of the sessions from the split."""
-    found = _named(rid)
+    found = named(rid)
     if found is None:
         return {"ok": False, "error": f"no library result {rid!r}"}
     path, doc = found

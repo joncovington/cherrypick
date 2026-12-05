@@ -683,12 +683,16 @@ def queue_placebo(run: str, chosen: dict[str, dict], trades: list[dict]) -> dict
     if not any(placebo.is_signal(a) and n in traded for n, a in chosen.items()):
         return None
     step = f"{run.removeprefix(PLACEBO_STUDY + '-')}-placebo"
+    return queue_step(PLACEBO_STUDY, DRIVER, ["placebo", "--name", run], step)
+
+
+def queue_step(study: str, driver_path: str, args: list[str], step: str) -> dict:
+    """One `script` row on the research queue: the row, or why not. Called once a result is written,
+    so a queue that refuses or fails costs the step, never the result: it is reported, never raised."""
     try:
-        row = queue_add(
-            PLACEBO_STUDY, "script", {"path": DRIVER, "args": ["placebo", "--name", run]}, step=step
-        )
-    except Exception as exc:  # noqa: BLE001 — the result is written; a queue that refuses or fails costs the placebo, never the run
-        print(f"placebo: not queued: {exc}", file=sys.stderr)
+        row = queue_add(study, "script", {"path": driver_path, "args": args}, step=step)
+    except Exception as exc:  # noqa: BLE001 — see the docstring
+        print(f"{study}/{step}: not queued: {exc}", file=sys.stderr)
         return {"queued": False, "why": str(exc)}
     return {"queued": True, "task": row.get("id")}
 
@@ -700,6 +704,52 @@ def find_result(run: str) -> Path | None:
         if path.is_file():
             return path
     return None
+
+
+def replay_placebo(
+    arms: dict[str, dict],
+    trades: dict[str, list[dict]],
+    symbol: str,
+    first: str,
+    last: str,
+    source: str | None,
+    *,
+    job: str,
+    store: str | None = None,
+    count: int | None = None,
+):
+    """`arms`' random-entry placebo over `first`..`last` of `source`'s store: (the sessions, the book).
+    `trades` are each arm's own, by its name, the minutes it draws from. Raises `Refused` when the store
+    cannot be read, or differs from the run's (`store`, `count` sessions): the control replays what the
+    run replayed. The Builder's placebo step and the library's both replay here."""
+    s = settings.load(None)
+    cfg = ens_config.load_config()
+    with progress.Reporter(job) as rep:
+        try:
+            _source, path, h, vix_daily, volumes = prepare(
+                arms, symbol, first, last, source, s, min_density=0.0, rep=rep
+            )
+        except Refused:
+            rep.finish("failed")
+            raise
+        sessions = [d for d in h.sessions if first <= d <= last]
+        if (store and stored(path) != store) or (count is not None and len(sessions) != count):
+            rep.finish("failed")
+            raise Refused(
+                f"the store or its sessions differ from the run's ({stored(path)}, {len(sessions)} sessions)"
+            )
+        calendar = events.load_calendar((cfg.get("events") or {}).get("path"))
+        drawn = placebo.plan(trades, sessions)
+        book = driver.Book()
+        rep.split("placebo", [symbol] * len(sessions), unit="days")
+        for session in sessions:
+            rep.at("placebo", session)
+            todays = placebo.arms_for(session, arms, drawn)
+            if todays:
+                book = driver.run(todays, h, [session], events=calendar, costs=cfg, vix_daily=vix_daily,
+                                  volumes=volumes, book=book)  # fmt: skip
+            rep.advance("placebo", key=symbol, current=session)
+    return sessions, book
 
 
 def cmd_placebo(args) -> int:
@@ -724,42 +774,15 @@ def cmd_placebo(args) -> int:
         print(json.dumps({"ok": False, "error": f"{args.name} replayed no session"}))
         return 1
     first, last = doc["sessions"]
-    s = settings.load(None)
-    cfg = ens_config.load_config()
-    with progress.Reporter("automation_backtest-placebo") as rep:
-        try:
-            _source, store, h, vix_daily, volumes = prepare(
-                replayed, doc["symbol"], first, last, doc["source"], s, min_density=0.0, rep=rep
-            )
-        except Refused as exc:
-            rep.finish("failed")
-            print(json.dumps({"ok": False, "error": str(exc)}))
-            return 2
-        sessions = [d for d in h.sessions if first <= d <= last]
-        # The control replays what the run replayed: the same store, the same sessions.
-        count = doc.get("session_count")
-        moved = (doc.get("store") and stored(store) != doc["store"]) or (
-            count is not None and len(sessions) != count
-        )
-        if moved:
-            rep.finish("failed")
-            why = (
-                f"the store or its sessions differ from the run's ({stored(store)}, {len(sessions)} sessions)"
-            )
-            print(json.dumps({"ok": False, "error": why}))
-            return 2
-        calendar = events.load_calendar((cfg.get("events") or {}).get("path"))
-        trades = {n: [t for t in doc.get("trades") or [] if t.get("arm") == n] for n in replayed}
-        drawn = placebo.plan(trades, sessions)
-        book = driver.Book()
-        rep.split("placebo", [doc["symbol"]] * len(sessions), unit="days")
-        for session in sessions:
-            rep.at("placebo", session)
-            todays = placebo.arms_for(session, replayed, drawn)
-            if todays:
-                book = driver.run(todays, h, [session], events=calendar, costs=cfg, vix_daily=vix_daily,
-                                  volumes=volumes, book=book)  # fmt: skip
-            rep.advance("placebo", key=doc["symbol"], current=session)
+    trades = {n: [t for t in doc.get("trades") or [] if t.get("arm") == n] for n in replayed}
+    try:
+        sessions, book = replay_placebo(
+            replayed, trades, doc["symbol"], first, last, doc["source"], job="automation_backtest-placebo",
+            store=doc.get("store"), count=doc.get("session_count"),
+        )  # fmt: skip
+    except Refused as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}))
+        return 2
     now = datetime.now(ET).isoformat(timespec="seconds")
     result = placebo.document(args.name, sessions, trades, book.trades, now=now)
     if out.exists():  # again: another placebo of this run may have finished while this one replayed
