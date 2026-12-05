@@ -256,7 +256,8 @@ describe("the tabs, the filters and the sort", () => {
   it("names the ticked settings by idea and links them to Compare › settings", () => {
     const a = result("library-2611010900-c1", [row("base"), row("width=x2", { words: "the width at 2x" })]);
     const b = result("library-2611010900-c2", [row("base")]);
-    const board = { ok: true, results: [a, b], library_trials: 3, ranking: [], withheld: 0 };
+    const untouched = result("library-2611010900-c3", [row("base")]);
+    const board = { ok: true, results: [a, untouched, b], library_trials: 3, ranking: [], withheld: 0 };
     const s = selectionOf(board, new Set([`${b.name} base`, `${a.name} width=x2`, `${a.name} base`]));
     expect(s.count).toBe(3);
     expect(s.named).toBe(`${a.name}: as published, the width at 2x; ${b.name}: as published`);

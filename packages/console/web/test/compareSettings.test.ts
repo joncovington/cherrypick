@@ -36,6 +36,7 @@ describe("the runs the address names", () => {
       "library:library-2611010900-c1:--id",
       "automation:../etc",
       "run:builder-mine-26111517",
+      "run:builder-../etc-2611151730",
       "other:x",
       "automation:iron-condor-1345",
     ]);
@@ -57,7 +58,8 @@ describe("the runs the address names", () => {
     expect(runWhen("builder-iron-condor-1345-2611151730")).toBe("26-11-15 17:30");
   });
 
-  it("keeps no more runs than the page sets side by side", () => {
+  it("keeps no more runs than the page sets side by side, A to F", () => {
+    expect(MAX_RUNS).toBe(6);
     const many = Array.from({ length: MAX_RUNS + 3 }, (_, i) => `automation:a${i}`);
     expect(parseRuns(many)).toHaveLength(MAX_RUNS);
   });
@@ -86,6 +88,8 @@ describe("the settings, row by row", () => {
     expect(stop.values[0]).toBe("none");
     expect(stop.differs).toEqual([false, false, true]);
     expect(sameCount(rows)).toBe(rows.filter((r) => !r.differs.some(Boolean)).length);
+    const back = settingRows(W, SCHEMA, [SPREAD, stopped, SPREAD]);
+    expect(row(back, "symbol").differs).toEqual([false, true, false]);
   });
 
   it("lines filters up by kind, so the same filters in another order read the same", () => {
@@ -136,6 +140,9 @@ describe("the settings, row by row", () => {
     const rows = settingRows(W, SCHEMA, [SPREAD, null]);
     expect(row(rows, "symbol").values).toEqual(["QQQ", "—"]);
     expect(rows.every((r) => !r.differs[1])).toBe(true);
+    const unreadFirst = settingRows(W, SCHEMA, [null, SPREAD]);
+    expect(row(unreadFirst, "symbol").values).toEqual(["—", "QQQ"]);
+    expect(unreadFirst.every((r) => !r.differs.some(Boolean))).toBe(true);
   });
 });
 
@@ -145,5 +152,8 @@ describe("the days it enters", () => {
     expect(weekdayWords(undefined)).toBe("every weekday");
     expect(weekdayWords([4])).toBe("Fridays");
     expect(weekdayWords([0, 2, 4])).toBe("Mondays, Wednesdays and Fridays");
+    expect(weekdayWords([4, 4])).toBe("Fridays");
+    expect(weekdayWords([4, 7])).toBe("Fridays");
+    expect(weekdayWords([4, 0])).toBe("Mondays and Fridays");
   });
 });
