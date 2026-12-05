@@ -30,13 +30,15 @@ def _num(v: Any) -> str:
     if isinstance(v, bool):
         return "on" if v else "off"
     if isinstance(v, float):
-        return f"{v:g}"
+        # Every digit the value holds, never an exponent a person reads past: two arms that differ
+        # in the seventh digit must not read the same.
+        return str(int(v)) if v.is_integer() else f"{v:.12g}"
     return str(v)
 
 
 def _frac(v: Any) -> str:
     """A fraction as a percent: 0.015 reads 1.5%."""
-    return f"{float(v) * 100:.4g}%" if isinstance(v, (int, float)) and not isinstance(v, bool) else _num(v)
+    return f"{float(v) * 100:.10g}%" if isinstance(v, (int, float)) and not isinstance(v, bool) else _num(v)
 
 
 # How a value is written. Each takes the raw value; None is handled before any of them.

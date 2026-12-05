@@ -24,6 +24,11 @@ def test_each_kind_writes_its_unit():
     assert words({"SPX": [5, 10], "QQQ": 5}) == "SPX: 5, 10 · QQQ: 5"
     assert words([], "num") == "none"
     assert words({}) == "none"
+    assert (words(1234567.0, "usd"), words(1234568.0, "usd"), words(0.00351, "frac")) == (
+        "$1234567",
+        "$1234568",
+        "0.351%",
+    )
     assert (words(5, "min"), words(45, "sec"), words(10, "pts"), words(0.05, "usd")) == (
         "5 min",
         "45 s",

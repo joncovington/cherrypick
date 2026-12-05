@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQueries, type UseQueryResult } from "@tanstack/react-query";
 import {
+  ARM_NAME,
   ARM_SETTING_MODULES,
   type ArmSettingRow,
   type ArmSettingsResult,
@@ -237,7 +238,10 @@ function AddRun({ refs, add }: { refs: RunRef[]; add: (r: RunRef) => void }) {
           {owner !== ""
             ? choose(
                 "which arm",
-                (moduleArms.data?.arms ?? []).map((a) => ({ ref: { kind: "arm", module: owner, name: a.name } as RunRef, text: a.name })),
+                // Only a name the address can carry (`ARM_NAME`); a longer one would drop out of `?r=` on reload.
+                (moduleArms.data?.arms ?? [])
+                  .filter((a) => ARM_NAME.test(a.name))
+                  .map((a) => ({ ref: { kind: "arm", module: owner, name: a.name } as RunRef, text: a.name })),
               )
             : null}
         </>
