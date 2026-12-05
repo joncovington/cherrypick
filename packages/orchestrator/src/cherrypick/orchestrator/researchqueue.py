@@ -156,7 +156,6 @@ CREATE TABLE IF NOT EXISTS tasks (
     stop_by TEXT,
     after TEXT,
     held_at TEXT,
-    nudged_at TEXT,
     priority INTEGER NOT NULL DEFAULT 0,
     status TEXT NOT NULL DEFAULT 'queued',
     created_at TEXT NOT NULL,
@@ -865,14 +864,12 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
 
 # Columns added after the table first shipped, each added to an older queue on connect: `after`
 # (2026-10-25), a row that waits for another row's success; `held_at`, when a held row was notified;
-# `priority` (2026-11-03), the order the queue is run in; `nudged_at`, no longer written (the
-# watchdog's standing list replaced the reminder it timed); `dismissed_at` and `dismissed_why`, a
-# failure set aside and the reason.
+# `priority` (2026-11-03), the order the queue is run in; `dismissed_at` and
+# `dismissed_why`, a failure set aside and the reason.
 ADDED_COLUMNS = (
     ("after", "TEXT"),
     ("held_at", "TEXT"),
     ("priority", "INTEGER NOT NULL DEFAULT 0"),
-    ("nudged_at", "TEXT"),
     ("dismissed_at", "TEXT"),
     ("dismissed_why", "TEXT"),
 )
@@ -1256,6 +1253,14 @@ def recover(conn: sqlite3.Connection) -> list[int]:
     return back
 
 
+def held_why(conn: sqlite3.Connection, row: dict) -> str | None:
+    """Why a queued row is held by its prerequisite, without the `held:` mark; None when it is not."""
+    if not row.get("after"):
+        return None
+    why = after_reason(row, prereq_status(conn, row["after"], row["id"]))
+    return why.removeprefix(HELD).strip() if why and why.startswith(HELD) else None
+
+
 def mark_held(conn: sqlite3.Connection) -> list[tuple[dict, str]]:
     """Stamp `held_at` on each queued row that is newly held by its prerequisite, and clear it on one
     no longer held; the newly held rows with why. Every queued row is read, not only those ahead of
@@ -1265,8 +1270,8 @@ def mark_held(conn: sqlite3.Connection) -> list[tuple[dict, str]]:
         "SELECT id, study, step, after, held_at FROM tasks WHERE status = 'queued' AND after IS NOT NULL"
     ).fetchall():
         row = dict(r)
-        why = after_reason(row, prereq_status(conn, row["after"], row["id"]))
-        if why and why.startswith(HELD):
+        why = held_why(conn, row)
+        if why:
             # Conditional, so of two jobs ticking together only one notifies.
             if (
                 not row["held_at"]
@@ -1287,29 +1292,20 @@ def attention(path: Path | None = None) -> dict | None:
     each queued row its prerequisite holds back, with why, oldest first. The table is opened
     read-only with a short wait, so a reader on a timer (the watchdog) never creates or migrates it
     and never queues behind a writer. None when there is no table yet or it cannot be read."""
-    path = path or db_path()
-    if not path.exists():
-        return None
+    conn = None
     try:
-        conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=1)
-    except sqlite3.Error:
-        return None
-    try:
+        conn = sqlite3.connect(f"file:{(path or db_path()).as_posix()}?mode=ro", uri=True, timeout=1)
         conn.row_factory = sqlite3.Row
         table = [dict(r) for r in conn.execute("SELECT * FROM tasks ORDER BY id DESC")]
-        failed = [r for r in table if failure_state(r, table) == {"state": "open", "by": None}]
-        held = []
-        for r in reversed(table):
-            if r["status"] != "queued" or not r.get("after"):
-                continue
-            why = after_reason(r, prereq_status(conn, r["after"], r["id"]))
-            if why and why.startswith(HELD):
-                held.append((r, why.removeprefix(HELD).strip()))
+        states = ((r, failure_state(r, table)) for r in table)
+        failed = [r for r, s in states if s and s["state"] == "open" and s["by"] is None]
+        held = [(r, why) for r in reversed(table) if r["status"] == "queued" and (why := held_why(conn, r))]
         return {"failed": failed, "held": held}
     except sqlite3.Error:
         return None
     finally:
-        conn.close()
+        if conn is not None:
+            conn.close()
 
 
 def log_dir() -> Path:
@@ -1388,7 +1384,7 @@ def run_next(
         # every pass, and a row released (its prerequisite re-queued) and held again notifies again.
         # While it stays held it is on the watchdog's standing list (`attention`), not repeated here.
         for row, why in newly_held:
-            notify("WARNING", f"Research task held: {name(row)}", why.removeprefix(HELD).strip())
+            notify("WARNING", f"Research task held: {name(row)}", why)
         cancelled = cancel_lapsed(conn, licence or _vendor_licence)
         if cancelled:
             notify(

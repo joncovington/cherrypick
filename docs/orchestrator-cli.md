@@ -141,11 +141,14 @@ so is one whose `--after` chain comes back on itself (a cycle: A after B and B a
 waiting on a chain that loops), which no finish could release. `queue-add` refuses a row naming itself
 or closing a cycle; one that forms anyway is held with a `cycle` reason, so cancel a row in it. A held
 row raises one WARNING notification when it is first held (`held_at` records it, so the 300 s job
-does not repeat it); `queue-list` and the console show the reason. While it stays held it is on the
-watchdog's `research.queue` finding, beside every failed or stopped row that is still `open`: one
-line per row, posted again only when a new row joins, with one all-clear when the list empties. To release a held row, **retry the prerequisite** (`queue-retry`):
-the new row is the newest of that name, so the held row waits for it and runs once it is done. There is
-no need to cancel and re-queue the held row itself.
+does not repeat it); `queue-list` and the console show the reason. To release a held row, **retry
+the prerequisite** (`queue-retry`): the new row is the newest of that name, so the held row waits for
+it and runs once it is done. There is no need to cancel and re-queue the held row itself.
+
+**The standing list.** The watchdog's `research.queue` finding lists every held row and every failed
+or stopped row that is still `open`, one line per row. The runner tells a failure or a hold once, as it
+happens; the finding is posted again only when a new row joins the list, and says all-clear once when
+the list empties. It reads the queue's table read-only and says nothing when the table cannot be read.
 
 **A failed or stopped row** carries `failure` in `queue-list`, read from the rows each time and never
 stored (`researchqueue.failure_state`). A later row of the same `study/step` is the same job run again (a cancelled one never ran, and counts for nothing),

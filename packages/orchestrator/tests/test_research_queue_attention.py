@@ -4,6 +4,7 @@ held behind a prerequisite. The watchdog reads it without ever writing to the qu
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -122,8 +123,6 @@ def test_the_check_reads_the_queue_and_survives_its_failure(db, monkeypatch):
 
 # --------------------------------------------------------------------------- the runner's part
 def test_a_held_row_is_told_once_and_never_again_by_the_runner(db, tmp_path, monkeypatch):
-    from datetime import datetime, timedelta
-
     monkeypatch.setattr(rq, "session_held", lambda state_dir=None: False)
     monkeypatch.setattr(rq, "log_dir", lambda: tmp_path / "logs")
     _insert(db, "fetch", "failed")

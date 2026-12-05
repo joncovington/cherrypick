@@ -2802,19 +2802,25 @@ def _research_queue_findings(found: dict | None) -> list[Finding]:
     when the table could not be read: silence, not an all-clear."""
     if found is None:
         return []
-    lines = [f"{r['study']}/{r['step']} {r['status']} (task {r['id']})" for r in found["failed"]]
-    lines += [f"{r['study']}/{r['step']} held (task {r['id']}): {why}" for r, why in found["held"]]
-    if not lines:
+    rows = [
+        (f"failed:{r['id']}", f"{r['study']}/{r['step']} {r['status']} (task {r['id']})")
+        for r in found["failed"]
+    ]
+    rows += [
+        (f"held:{r['id']}", f"{r['study']}/{r['step']} held (task {r['id']}): {why}")
+        for r, why in found["held"]
+    ]
+    if not rows:
         return [Finding("research.queue", OK, "Research queue", "nothing failed or held")]
-    members = [f"failed:{r['id']}" for r in found["failed"]] + [f"held:{r['id']}" for r, _ in found["held"]]
     return [
         Finding(
             "research.queue",
             WARN,
-            f"{len(lines)} research task(s) need someone",
-            _first_few(lines, sep="; ") + ". `run.py queue-retry --task-id N` runs a failed one again; "
+            f"{len(rows)} research task(s) need someone",
+            _first_few([line for _, line in rows], sep="; ")
+            + ". `run.py queue-retry --task-id N` runs a failed one again; "
             '`queue-dismiss --task-id N --why "..."` sets it aside.',
-            members=tuple(members),
+            members=tuple(member for member, _ in rows),
         )
     ]
 
