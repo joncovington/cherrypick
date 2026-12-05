@@ -451,6 +451,11 @@ def test_results_rank_every_point_and_list_the_ranked_best_first(world):
     dsrs = [p["dsr"] for p in out["ranking"]]
     assert dsrs == sorted(dsrs, reverse=True)
     assert all(r["placebo"] is None for r in rows), "a fixed-time candidate has no placebo"
+    seen_days = len(_seen["days"])
+    code, none = _main("placebo", "--result", library.result_name(STAMP, "c1"))
+    assert code == 0 and none["path"] is None, none
+    assert len(_seen["days"]) == seen_days, "a fixed-time candidate replays no placebo"
+    assert not list(paths.library_dir(False).glob(f"*{placebo.SUFFIX}")), "nor writes one"
 
 
 def test_a_signal_candidate_queues_its_placebo_and_it_replays_the_passing_points_once(world, monkeypatch):
@@ -458,6 +463,18 @@ def test_a_signal_candidate_queues_its_placebo_and_it_replays_the_passing_points
     batch, seen = world
     _signal_batch(batch)
     monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, "own"))
+    run, loser = eg.ab.driver.run, []
+
+    def one_setting_loses(chosen, history, days, *, book, **kw):
+        if len(chosen) > 1 and not loser:
+            loser.append(list(chosen)[-1])  # the last setting of the design replay; never the base
+        book = run(chosen, history, days, book=book, **kw)
+        for t in book.trades:
+            if loser and t["arm"] == loser[0]:
+                t["net"] = {"verdict": -3.0}
+        return book
+
+    monkeypatch.setattr(eg.ab.driver, "run", one_setting_loses)
     code, out = _main("screen", "--batch", str(batch), "--candidate", "c1")
     assert code == 0 and out["placebo"] == {"queued": True, "task": 9}, out
     (study, kind, spec), kw = seen["queued"][0]
@@ -468,6 +485,7 @@ def test_a_signal_candidate_queues_its_placebo_and_it_replays_the_passing_points
         ["placebo", "--result", name],
     )
     before = library.results()["results"][0]["rows"]
+    assert any(not r["passes"] for r in before if r["id"] != library.BASE), "a setting that did not pass"
     assert {r["id"] for r in before if r["placebo"]} == {
         r["id"] for r in before if r["id"] == library.BASE or r["passes"]
     }
@@ -501,14 +519,36 @@ def test_the_placebo_takes_the_candidate_as_published_and_each_passing_setting_o
 def test_the_ranking_lists_the_best_corrected_point_first(monkeypatch):
     split = "2025-09-01"
 
-    def doc(name, mean):
+    def doc(name, mean, held_out=0.0):
         trades = [{"session": f"2025-0{1 + i // 28}-{1 + i % 28:02d}", "net": {"verdict": v}}
                   for i, v in enumerate(_values(60, mean))]  # fmt: skip
+        trades += [{"session": f"2025-1{i // 28}-{1 + i % 28:02d}", "net": {"verdict": v}}
+                   for i, v in enumerate(_values(50, held_out, 1.0))]  # fmt: skip
         body = {"name": name, "window": {"split": split}, "trades": {library.BASE: trades},
                 "rows": [{"id": library.BASE, "trades": 60}]}  # fmt: skip
         return Path(f"{name}.json"), body, False
 
-    monkeypatch.setattr(library, "_docs", lambda: [doc("library-1-c1", 1.0), doc("library-1-c2", 9.0)])
+    # c1's held-out sessions would put it first if they were read
+    docs = [doc("library-1-c1", 1.0, held_out=500.0), doc("library-1-c2", 9.0)]
+    monkeypatch.setattr(library, "_docs", lambda: docs)
     monkeypatch.setattr(library, "count", lambda: 20)
     out = library.results()
     assert [p["result"] for p in out["ranking"]] == ["library-1-c2", "library-1-c1"]
+    by_result = {p["result"]: p["dsr"] for p in out["ranking"]}
+    assert {r["name"]: r["rows"][0]["rank"]["dsr"] for r in out["results"]} == by_result
+
+
+def test_a_points_values_are_its_design_sessions_only():
+    trades = [
+        {"session": "2025-08-29", "net": {"verdict": 5.0}},
+        {"session": "2025-09-01", "net": {"verdict": 7.0}},
+    ]
+    assert library.session_values(trades, "2025-09-01") == [5.0]
+
+
+def test_a_thin_point_still_counts_as_a_try():
+    """Shown to fail: the spread of luck read from the ranked points alone."""
+    pts = {f"p{i}": {"trades": 60, "values": _values(60, 1.0 + i, 15.0)} for i in range(3)}
+    alone = library.ranks(pts, 14)["p2"]["dsr"]
+    pts["thin"] = {"trades": 5, "values": _values(5, 400.0, 1.0)}
+    assert library.ranks(pts, 14)["p2"]["dsr"] != alone
