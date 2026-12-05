@@ -176,7 +176,7 @@ again, since an empty answer is final; it fails at once.
 
 **A row that did nothing is not done.** Exit 0 is not enough. A session fetch that reports a symbol
 other than its row's `dataset` has failed, and so has a fetch that had requests to work through and
-fetched none of them. A fetch with nothing left to do (a resume over a complete store) is done, and so is a repeat pass whose every request the vendor refused again with the fixed answer it gave before (`settled` in the report: `stream_removed`, `permission_denied` or `corrupt_data`, the same reason as last time), with a warning, since nothing is left it will serve. A
+fetched none of them (after its one repeat pass, above, when any were refused). A fetch with nothing left to do (a resume over a complete store) is done, and so is a repeat pass whose every request the vendor refused again with the fixed answer it gave before (`settled` in the report: `stream_removed`, `permission_denied` or `corrupt_data`, the same reason as last time), with a warning, since nothing is left it will serve. A
 fetch done with half or more of its requests empty or refused is done too, with that share in its
 note and a WARNING notification in place of the INFO one. A script that prints a report with a
 `refused` key has failed, whatever its exit code, and so has one whose declared output is a study kit
