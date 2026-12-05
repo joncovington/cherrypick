@@ -8,7 +8,7 @@ import type { CurvePayload } from "@console/shared";
  * never ran: a hook skipped on that path makes React throw "Rendered fewer hooks than expected".
  */
 
-const useCurveEquity = vi.fn(() => ({ data: undefined }));
+const useCurveEquity = vi.fn((_enabled?: boolean) => ({ data: undefined }));
 vi.mock("../src/lib/api", () => ({ useCurveEquity }));
 
 const { CurveSession } = await import("../src/pages/Curve/CurveSession");
@@ -21,9 +21,10 @@ const render = (data: CurvePayload) =>
   );
 
 describe("CurveSession", () => {
-  it("calls useCurveEquity when the module has no store, as it does while loading", () => {
+  it("calls useCurveEquity, disabled, when the module has no store", () => {
     const html = render({ dbPresent: false } as CurvePayload);
     expect(html).toContain("has not run on this machine");
     expect(useCurveEquity).toHaveBeenCalledTimes(1);
+    expect(useCurveEquity).toHaveBeenCalledWith(false);
   });
 });

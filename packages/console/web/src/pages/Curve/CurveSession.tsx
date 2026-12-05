@@ -36,7 +36,8 @@ const RATIO_HELP: CardHelpContent = {
  */
 export function CurveSession({ data, loading }: { data: CurvePayload | undefined; loading: boolean }) {
   // Before the early return: hooks run on every render, or the switch to the "not started" card throws.
-  const equity = useCurveEquity();
+  // With no store there is nothing to chart, so it asks for nothing.
+  const equity = useCurveEquity(data?.dbPresent !== false);
   if (data !== undefined && !data.dbPresent) {
     return (
       <div className="pf-layout">
