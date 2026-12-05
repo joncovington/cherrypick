@@ -1,10 +1,11 @@
 import { meicArmHref } from "./MeicArmPage";
 import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
-import type { ModulePerformanceGroup, TradingMode } from "@console/shared";
+import type { ModulePerformanceGroup, ModulePerformanceResult, TradingMode } from "@console/shared";
 import { armParamTarget } from "../../components/armpage/ModuleArmPage";
 import { useAttempts, type ArmRailEntry, type AttemptsScope } from "../../components/Attempts";
 import { ARM_COLORS, OUTCOME_LABEL_OF } from "../../components/chart/tokens";
-import { fmtCash } from "../../lib/format";
+import { fmtCash, plural } from "../../lib/format";
+import { armNetAndSessions } from "../../components/performance/ArmStrip";
 import { useModulePerformance } from "../../lib/api";
 import { dayMonth } from "../../components/performance/SessionCalendar";
 import { controlScaleOf } from "../Backtest/StudyCards";
@@ -43,11 +44,8 @@ export interface ArmTile {
   fills: number | null;
   /** The refusal that turned away the most checks: how many, of the arm's checks. */
   refusal: { reason: string; count: number; of: number } | null;
-  /** The arm's record since the window opens; null with no close in it, undefined while it is read,
-   *  "failed" when the read failed, "unsplit" in live, whose closes the read does not split by arm. */
-  record: ArmRecord | null | undefined | "failed" | "unsplit";
-  /** Where the window opens, for the record's words. */
-  from: string | null;
+  /** The arm's record since the window opens; null with no close in it (or no record read). */
+  record: ArmRecord | null;
   /** True for control while it trades on another scale. */
   otherScale: boolean;
 }
@@ -72,11 +70,22 @@ export interface ArmRecord {
 
 /** An arm's record from the performance read; null when it closed nothing in the window by the page's session. */
 export function armRecord(g: ModulePerformanceGroup | undefined, until: string | null): ArmRecord | null {
-  const upTo = g === undefined ? [] : until === null ? g.sessionNets : g.sessionNets.filter(([d]) => d <= until);
-  if (g === undefined || upTo.length === 0) return null;
-  const net = typeof g.reading["net_pnl"] === "number" ? g.reading["net_pnl"] : null;
-  const sessions = typeof g.reading["sessions"] === "number" ? g.reading["sessions"] : g.sessionNets.length;
-  return { net, sessions, last: upTo.slice(-STRIP) };
+  if (g === undefined) return null;
+  const upTo = until === null ? g.sessionNets : g.sessionNets.filter(([d]) => d <= until);
+  if (upTo.length === 0) return null;
+  return { ...armNetAndSessions(g), last: upTo.slice(-STRIP) };
+}
+
+/** The performance read as the board takes it: the arms' records, or why there are none. */
+export type ArmPerf =
+  { status: "loading" | "failed" | "unsplit" } | { status: "ok"; groups: ModulePerformanceGroup[]; from: string | null };
+
+/** The board's record state. In live it is "unsplit": the performance read groups every live close
+ *  under one tag, not the arm that took it (#1805), so no tile can be given its own record. */
+export function perfStatus(mode: TradingMode, q: { data?: ModulePerformanceResult; isError: boolean }): ArmPerf {
+  if (mode === "live") return { status: "unsplit" };
+  if (q.data === undefined) return { status: q.isError ? "failed" : "loading" };
+  return q.data.ok ? { status: "ok", groups: q.data.groups, from: q.data.era.from } : { status: "failed" };
 }
 
 /**
@@ -86,9 +95,7 @@ export function armRecord(g: ModulePerformanceGroup | undefined, until: string |
 export function armTiles(
   forest: ForestArm[],
   rail: ArmRailEntry[],
-  /** The performance read's groups and where its window opens; undefined while it is read, "failed" when
-   *  it failed, "unsplit" in live. */
-  perf?: { groups: ModulePerformanceGroup[]; from: string | null } | "failed" | "unsplit",
+  perf: ArmPerf = { status: "loading" },
   /** The session the page reads, where the strips end; null for the latest. */
   until: string | null = null,
 ): ArmTile[] {
@@ -113,13 +120,12 @@ export function armTiles(
       fills: r?.fills ?? null,
       refusal: dominantRefusal(r),
       record:
-        perf === undefined || typeof perf === "string"
-          ? perf
-          : armRecord(
+        perf.status === "ok"
+          ? armRecord(
               perf.groups.find((g) => g.tag === arm),
               until,
-            ),
-      from: perf === undefined || typeof perf === "string" ? null : perf.from,
+            )
+          : null,
       otherScale: scaled && arm === "control",
     };
   });
@@ -191,8 +197,6 @@ function toneOf(v: number | null): string {
 function SessionStrip({ arm, r, from }: { arm: string; r: ArmRecord; from: string | null }) {
   const max = Math.max(...r.last.map(([, v]) => Math.abs(v)), 1);
   const pct = (v: number) => `${String(Math.round((Math.abs(v) / max) * 100))}%`;
-  const first = r.last[0]![0];
-  const last = r.last.at(-1)![0];
   return (
     <span className="meic-arm-record">
       <span className="meic-arm-label">last {r.last.length} sessions with a close</span>
@@ -209,27 +213,33 @@ function SessionStrip({ arm, r, from }: { arm: string; r: ArmRecord; from: strin
         ))}
       </span>
       <span className="meic-arm-record-foot">
-        <span>{dayMonth(first)}</span>
+        <span>{dayMonth(r.last[0]![0])}</span>
         <span>
-          {from === null ? "all time" : `since ${dayMonth(from)}`} <span className={toneOf(r.net)}>{money(r.net)}</span> over {r.sessions}{" "}
-          sessions
+          {from === null ? "all time" : `since ${dayMonth(from)}`} <span className={toneOf(r.net)}>{money(r.net)}</span> over{" "}
+          {plural(r.sessions, "session")}
         </span>
-        <span>{dayMonth(last)}</span>
+        <span>{dayMonth(r.last.at(-1)![0])}</span>
       </span>
     </span>
   );
 }
 
-function RecordLine({ t }: { t: ArmTile }) {
-  if (t.record === undefined) return <span className="meic-arm-label">reading its record…</span>;
-  if (t.record === "failed") return <span className="meic-arm-label">its record could not be read</span>;
-  if (t.record === "unsplit") return <span className="meic-arm-label">live closes are not split by arm here</span>;
-  if (t.record === null)
-    return <span className="meic-arm-label">no close {t.from === null ? "on record" : `since ${dayMonth(t.from)}`}</span>;
-  return <SessionStrip arm={t.arm} r={t.record} from={t.from} />;
+/** What a tile says in place of its record while the board has none to give. */
+const NO_RECORD = {
+  loading: "reading its record…",
+  failed: "its record could not be read",
+  unsplit: "live closes are not split by arm here",
+} as const;
+
+function RecordLine({ t, perf }: { t: ArmTile; perf: ArmPerf }) {
+  const say = (words: string) => <span className="meic-arm-label">{words}</span>;
+  if (perf.status !== "ok") return say(NO_RECORD[perf.status]);
+  if (t.record === null) return say(`no close ${perf.from === null ? "on record" : `since ${dayMonth(perf.from)}`}`);
+  return <SessionStrip arm={t.arm} r={t.record} from={perf.from} />;
 }
 
-export function ArmTileView({ t, spot, to }: { t: ArmTile; spot: number | null; to: string }) {
+export function ArmTileView({ t, spot, to, perf }: { t: ArmTile; spot: number | null; to: string; perf: ArmPerf }) {
+  const refusal = t.otherScale ? null : t.refusal;
   const cls = ["study-tile", "meic-arm-tile", t.realised !== null && t.realised < 0 ? "is-neg" : "", t.otherScale ? "is-other-scale" : ""]
     .filter(Boolean)
     .join(" ");
@@ -248,16 +258,16 @@ export function ArmTileView({ t, spot, to }: { t: ArmTile; spot: number | null; 
           ? `sampling arm · entered ${t.entered} · another scale`
           : `entered ${t.entered} · stopped ${t.stopped} · open ${t.open}`}
       </span>
-      <RecordLine t={t} />
+      <RecordLine t={t} perf={perf} />
       <span className="meic-arm-checks">
         <span className="meic-arm-checks-line">
           <span>{t.attempts === null ? "no checks recorded" : `${t.fills ?? 0} filled of ${t.attempts} checks`}</span>
           <span>
-            {t.otherScale ? "not ranked" : t.refusal === null ? "" : `${t.refusal.count} of ${t.refusal.of} refused: ${t.refusal.reason}`}
+            {t.otherScale ? "not ranked" : refusal === null ? "" : `${refusal.count} of ${refusal.of} refused: ${refusal.reason}`}
           </span>
         </span>
         <span className="meic-arm-bar" aria-hidden="true">
-          <span style={{ width: `${t.otherScale || t.refusal === null ? 0 : ((t.refusal.count / t.refusal.of) * 100).toFixed(1)}%` }} />
+          <span style={{ width: `${refusal === null ? 0 : ((refusal.count / refusal.of) * 100).toFixed(1)}%` }} />
         </span>
       </span>
     </Link>
@@ -276,22 +286,10 @@ function ArmBoard({ mode, scope, attemptsScope }: { mode: TradingMode; scope: Me
   const { search } = useLocation();
   const forest = useMeicForest(mode, scope, null);
   const attempts = useAttempts("meic", mode, scope.day, attemptsScope);
-  const perf = useModulePerformance("meic", "current", mode);
+  const perf = perfStatus(mode, useModulePerformance("meic", "current", mode, mode !== "live"));
   const live = (forest.data?.arms.length ?? 0) > 0;
   const forestArms = live ? (forest.data?.arms ?? []) : (forest.data?.asEntered ?? []);
-  // The live ledger's performance read groups every live close under one tag, not the arm that took
-  // it, so in live no tile can be given its own record.
-  const record =
-    mode === "live"
-      ? ("unsplit" as const)
-      : perf.data === undefined
-        ? perf.isError
-          ? ("failed" as const)
-          : undefined
-        : perf.data.ok
-          ? { groups: perf.data.groups, from: perf.data.era.from }
-          : ("failed" as const);
-  const tiles = armTiles(forestArms, attempts.data?.arms ?? [], record, scope.day);
+  const tiles = armTiles(forestArms, attempts.data?.arms ?? [], perf, scope.day);
   const spot = forest.data?.lastSpot ?? null;
   if (forest.isLoading || attempts.isLoading) {
     return (
@@ -332,7 +330,7 @@ function ArmBoard({ mode, scope, attemptsScope }: { mode: TradingMode; scope: Me
         </span>
       </Link>
       {tiles.map((t) => (
-        <ArmTileView key={t.arm} t={t} spot={spot} to={`${meicArmHref(t.arm)}${search}`} />
+        <ArmTileView key={t.arm} t={t} spot={spot} to={`${meicArmHref(t.arm)}${search}`} perf={perf} />
       ))}
     </div>
   );

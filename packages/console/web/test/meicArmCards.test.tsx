@@ -5,7 +5,7 @@ import { armParamTarget } from "../src/components/armpage/ModuleArmPage";
 import type { ArmRailEntry } from "../src/components/Attempts";
 import type { ForestArm } from "../src/pages/Meic/MeicForestCard";
 import type { ModulePerformanceGroup } from "@console/shared";
-import { ArmTileView, armRecord, armTiles, type ArmTile } from "../src/pages/Meic/MeicArmCards";
+import { ArmTileView, armRecord, armTiles, perfStatus, type ArmPerf, type ArmTile } from "../src/pages/Meic/MeicArmCards";
 import { meicArmHref } from "../src/pages/Meic/MeicArmPage";
 
 /** MEIC's arms board (2026-11-04): a tile per arm from the forest and attempts reads the page makes. */
@@ -39,10 +39,10 @@ function rail(arm: string, attempts: number, fills: number, refusals: Record<str
   };
 }
 
-const tile = (t: ArmTile, spot: number | null, to = "/meic/arm/x") =>
+const tile = (t: ArmTile, spot: number | null, to = "/meic/arm/x", perf: ArmPerf = { status: "loading" }) =>
   renderToString(
     <MemoryRouter>
-      <ArmTileView t={t} spot={spot} to={to} />
+      <ArmTileView t={t} spot={spot} to={to} perf={perf} />
     </MemoryRouter>,
   );
 
@@ -154,8 +154,9 @@ describe("each arm's record on its tile", () => {
   });
 
   it("draws the strip with its dates and the record under it, scaled within the tile", () => {
-    const [a] = armTiles([forestArm("bp-25k", 44, 4800.06)], [], { groups: [group("bp-25k", days)], from: "2026-08-21" }, null);
-    const out = tile(a!, null);
+    const perf: ArmPerf = { status: "ok", groups: [group("bp-25k", days)], from: "2026-08-21" };
+    const [a] = armTiles([forestArm("bp-25k", 44, 4800.06)], [], perf, null);
+    const out = tile(a!, null, undefined, perf);
     const html = text(out);
     expect(html).toContain("last 10 sessions with a close");
     expect(html).toContain("12 Nov");
@@ -166,24 +167,31 @@ describe("each arm's record on its tile", () => {
     expect(out).toContain('style="height:100%"');
   });
 
-  it("says when the arm has no close in the window, and waits while the record is read", () => {
-    const [a] = armTiles([forestArm("new", 1, 5)], [], { groups: [], from: "2026-08-21" }, null);
-    expect(text(tile(a!, null))).toContain("no close since 21 Aug");
-    const [b] = armTiles([forestArm("new", 1, 5)], [], undefined, null);
-    expect(text(tile(b!, null))).toContain("reading its record");
-    const [c] = armTiles([forestArm("new", 1, 5)], [], "failed", null);
-    expect(text(tile(c!, null))).toContain("its record could not be read");
-    const [d] = armTiles([forestArm("pm-200", 1, 5)], [], "unsplit", null);
-    expect(text(tile(d!, null))).toContain("live closes are not split by arm here");
+  it("says when the arm has no close in the window, and what the board waits on otherwise", () => {
+    const empty: ArmPerf = { status: "ok", groups: [], from: "2026-08-21" };
+    const [a] = armTiles([forestArm("new", 1, 5)], [], empty, null);
+    expect(text(tile(a!, null, undefined, empty))).toContain("no close since 21 Aug");
+    expect(text(tile(a!, null))).toContain("reading its record");
+    expect(text(tile(a!, null, undefined, { status: "failed" }))).toContain("its record could not be read");
+    expect(text(tile(a!, null, undefined, { status: "unsplit" }))).toContain("live closes are not split by arm here");
+  });
+
+  it("reads the board's state from the performance query: live is unsplit whatever it holds", () => {
+    const ok = { ok: true, groups: [], era: { from: "2026-08-21" } } as never;
+    expect(perfStatus("live", { data: ok, isError: false })).toEqual({ status: "unsplit" });
+    expect(perfStatus("paper", { data: undefined, isError: false })).toEqual({ status: "loading" });
+    expect(perfStatus("paper", { data: undefined, isError: true })).toEqual({ status: "failed" });
+    expect(perfStatus("paper", { data: { ok: false } as never, isError: false })).toEqual({ status: "failed" });
+    expect(perfStatus("paper", { data: ok, isError: false })).toEqual({ status: "ok", groups: [], from: "2026-08-21" });
   });
 
   it("says fewer than ten where the arm has fewer", () => {
-    const [a] = armTiles(
-      [forestArm("bp-25k", 44, 1)],
-      [],
-      { groups: [group("bp-25k", days.slice(0, 4), 10, 4)], from: "2026-08-21" },
-      null,
-    );
-    expect(text(tile(a!, null))).toContain("last 4 sessions with a close");
+    const perf: ArmPerf = { status: "ok", groups: [group("bp-25k", days.slice(0, 4), 10, 4)], from: "2026-08-21" };
+    const [a] = armTiles([forestArm("bp-25k", 44, 1)], [], perf, null);
+    const html = text(tile(a!, null, undefined, perf));
+    expect(html).toContain("last 4 sessions with a close");
+    expect(html).toContain("over 4 sessions");
+    const one: ArmPerf = { status: "ok", groups: [group("bp-25k", days.slice(0, 1), 10, 1)], from: "2026-08-21" };
+    expect(text(tile(armTiles([forestArm("bp-25k", 1, 1)], [], one, null)[0]!, null, undefined, one))).toContain("over 1 session ");
   });
 });
