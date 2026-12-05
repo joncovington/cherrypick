@@ -1137,13 +1137,6 @@ def failure_state(row: dict, table: Iterable[dict]) -> dict | None:
     return {"state": "open", "by": newest["id"] if newest else None}
 
 
-def open_failures(table: list[dict]) -> list[dict]:
-    """The failed and stopped rows that still need someone, newest first: each name's newest failure
-    (`failure_state` open, with no later run that failed too), so a job that failed twice is one."""
-    out = [r for r in table if failure_state(r, table) == {"state": "open", "by": None}]
-    return sorted(out, key=lambda r: -r["id"])
-
-
 def _waiting_on(conn: sqlite3.Connection, row: dict) -> list[str]:
     """The names of the queued rows whose prerequisite is `row`'s name, oldest first."""
     found = conn.execute(
@@ -1160,7 +1153,7 @@ def _failure(conn: sqlite3.Connection, task_id: int, verb: str) -> tuple[dict | 
         return None, {"ok": False, "error": f"no task {task_id}"}
     row = dict(r)
     same = conn.execute(
-        "SELECT id, study, step, status FROM tasks WHERE study = ? AND step = ?", (row["study"], row["step"])
+        "SELECT * FROM tasks WHERE study = ? AND step = ?", (row["study"], row["step"])
     ).fetchall()
     state = failure_state(row, [dict(x) for x in same])
     if state is None:

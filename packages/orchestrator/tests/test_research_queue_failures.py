@@ -6,8 +6,8 @@ import json
 
 import pytest
 
+from cherrypick.orchestrator import hypotheses, studyreport
 from cherrypick.orchestrator import researchqueue as rq
-from cherrypick.orchestrator import studyreport
 
 
 @pytest.fixture
@@ -89,17 +89,6 @@ def test_a_rerun_that_failed_too_leaves_the_first_open_and_names_it(db):
     a = _insert(db, "study", "failed")
     b = _insert(db, "study", "failed")
     assert _states(db)[a] == {"state": "open", "by": b}
-
-
-def test_open_failures_lists_what_still_needs_someone(db):
-    _insert(db, "study", "failed")
-    _insert(db, "fetch", "failed")
-    _insert(db, "fetch", "done")
-    b = _insert(db, "plan", "stopped")
-    c = _insert(db, "smoke", "failed")
-    rq.dismiss(c, "superseded by the kit rewrite", db)
-    d = _insert(db, "study", "failed")  # the same job failing twice is one failure, its newest
-    assert [r["id"] for r in rq.open_failures(rq.rows(db))] == [d, b]
 
 
 # --------------------------------------------------------------------------- dismiss
@@ -253,9 +242,16 @@ def test_a_table_from_before_gains_the_dismissal_columns(db):
 
 
 # --------------------------------------------------------------------------- a study's report
+def _failed_steps_on_the_board(db):
+    """The study's failed steps as its report reads them: through the board's copy of the queue rows."""
+    reg = {"hypotheses": [{"id": 17, "study": "item17", "status": "declared"}]}
+    [row] = hypotheses.board(reg, rq.rows(db), lambda p: (None, None))["rows"]
+    return studyreport.failed_steps(row["queue"]["tasks"])
+
+
 def test_a_dismissed_failure_is_not_one_of_a_studys_failed_steps(db):
     a = _insert(db, "smoke", "failed", finished_at="2026-10-25T10:05:00")
     _insert(db, "study", "failed", finished_at="2026-10-25T10:06:00")
-    assert studyreport.failed_steps(rq.rows(db)) == ["study", "smoke"]
+    assert _failed_steps_on_the_board(db) == ["study", "smoke"]
     rq.dismiss(a, "the smoke run is not needed", db)
-    assert studyreport.failed_steps(rq.rows(db)) == ["study"]
+    assert _failed_steps_on_the_board(db) == ["study"]

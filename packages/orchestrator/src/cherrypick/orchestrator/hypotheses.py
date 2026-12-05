@@ -469,7 +469,7 @@ def unregistered(reg: dict, queue_studies) -> list[str]:
 
 GROUPS = ("in_progress", "declared", "finished", "observation")
 ACTIVE = ("queued", "running")
-TASK_FIELDS = ("id", "kind", "step", "status", "created_at", "started_at", "finished_at")
+TASK_FIELDS = ("id", "kind", "step", "status", "created_at", "started_at", "finished_at", "dismissed_at")
 BOARD_FIELDS = (
     "id", "study", "title", "status", "legacy", "pointer", "outcome",
     "measure", "expected", "sample", "rule", "mechanism", "rivals", "scripts", "tests", "holdout_seen",

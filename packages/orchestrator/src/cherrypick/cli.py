@@ -2046,7 +2046,7 @@ def cmd_queue_retry(args) -> None:
 def cmd_queue_dismiss(args) -> None:
     from cherrypick.orchestrator import researchqueue as rq
 
-    if args.task_id is None or not (args.why or "").strip():
+    if args.task_id is None:
         _emit({"ok": False, "error": "queue-dismiss needs --task-id and --why"})
         sys.exit(2)
     out = rq.dismiss(args.task_id, args.why)
