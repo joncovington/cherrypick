@@ -5,6 +5,7 @@ import { armParamTarget } from "../src/components/armpage/ModuleArmPage";
 import type { ArmRailEntry } from "../src/components/Attempts";
 import type { ForestArm } from "../src/pages/Meic/MeicForestCard";
 import type { ModulePerformanceGroup } from "@console/shared";
+import { armNetAndSessions } from "../src/components/performance/ArmStrip";
 import { ArmTileView, armRecord, armTiles, perfStatus, type ArmPerf, type ArmTile } from "../src/pages/Meic/MeicArmCards";
 import { meicArmHref } from "../src/pages/Meic/MeicArmPage";
 
@@ -123,6 +124,16 @@ describe("the MEIC arm tiles", () => {
     expect(html).toContain("125 of 392 refused: sign rule");
     expect(tile(a!, null)).toContain('style="width:31.9%"');
   });
+
+  it("draws no refusal bar for an arm with no refusal, nor for control on another scale", () => {
+    const [a] = armTiles([forestArm("a", 4, 10)], [rail("a", 40, 4, {})]);
+    expect(tile(a!, null)).toContain('style="width:0%"');
+    const c = armTiles([forestArm("control", 296, 900), forestArm("a", 5, 10)], [rail("control", 400, 296, { window_blocked: 104 })]).find(
+      (t) => t.arm === "control",
+    )!;
+    expect(c.refusal).not.toBeNull();
+    expect(tile(c, null)).toContain('style="width:0%"');
+  });
 });
 
 const group = (tag: string, nets: Array<[string, number]>, net = 15736.17, sessions = 44): ModulePerformanceGroup =>
@@ -183,6 +194,56 @@ describe("each arm's record on its tile", () => {
     expect(perfStatus("paper", { data: undefined, isError: true })).toEqual({ status: "failed" });
     expect(perfStatus("paper", { data: { ok: false } as never, isError: false })).toEqual({ status: "failed" });
     expect(perfStatus("paper", { data: ok, isError: false })).toEqual({ status: "ok", groups: [], from: "2026-08-21" });
+    const g = group("a", days);
+    const full = { ok: true, groups: [g], era: { from: null } } as never;
+    expect(perfStatus("paper", { data: full, isError: false })).toEqual({ status: "ok", groups: [g], from: null });
+  });
+
+  it("puts each bar on its own side, scaled to the largest move whatever its sign", () => {
+    const perf: ArmPerf = {
+      status: "ok",
+      groups: [
+        group("a", [
+          ["2026-11-10", -1000],
+          ["2026-11-11", 500],
+        ]),
+      ],
+      from: "2026-08-21",
+    };
+    const out = tile(armTiles([forestArm("a", 2, 1)], [], perf, null)[0]!, null, undefined, perf);
+    expect(out).toContain('<span class="meic-arm-up"></span><span class="meic-arm-down"><span style="height:100%"></span></span>');
+    expect(out).toContain('<span class="meic-arm-up"><span style="height:50%"></span></span><span class="meic-arm-down"></span>');
+    expect(out).toContain('aria-label="a, last 2 sessions with a close: 10 Nov -$1,000.00, 11 Nov +$500.00"');
+    // A strip of flat sessions draws no bar and no NaN.
+    const flat: ArmPerf = { status: "ok", groups: [group("a", [["2026-11-10", 0]])], from: "2026-08-21" };
+    const zero = tile(armTiles([forestArm("a", 1, 0)], [], flat, null)[0]!, null, undefined, flat);
+    expect(zero).not.toContain("NaN");
+    expect(zero).not.toContain("height:");
+  });
+
+  it("gives each arm its own group's record, ending at the session the board reads", () => {
+    const perf: ArmPerf = {
+      status: "ok",
+      groups: [group("a", days, 111, 12), group("b", days.slice(0, 2), -222, 2)],
+      from: "2026-08-21",
+    };
+    const tiles = armTiles([forestArm("a", 2, 10), forestArm("b", 2, 5)], [], perf, "2026-11-15");
+    const a = tiles.find((t) => t.arm === "a")!.record!;
+    const b = tiles.find((t) => t.arm === "b")!.record!;
+    expect(a.net).toBe(111);
+    expect(a.last.at(-1)![0]).toBe("2026-11-15");
+    expect(b.net).toBe(-222);
+    expect(b.last).toHaveLength(2);
+  });
+
+  it("says no close on record when the window has no start", () => {
+    const none: ArmPerf = { status: "ok", groups: [], from: null };
+    expect(text(tile(armTiles([forestArm("new", 1, 5)], [], none, null)[0]!, null, undefined, none))).toContain("no close on record");
+  });
+
+  it("falls back to the closes when the reading has no net or sessions", () => {
+    const g = { tag: "a", reading: {}, sessionNets: days.slice(0, 3), tradeNets: [] } as unknown as ModulePerformanceGroup;
+    expect(armNetAndSessions(g)).toEqual({ net: null, sessions: 3 });
   });
 
   it("says fewer than ten where the arm has fewer", () => {
