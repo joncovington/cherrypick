@@ -1,62 +1,25 @@
-import { LIBRARY_POINT, LIBRARY_RESULT, type BuilderSchema, type BuilderWords } from "@console/shared";
+import type { BuilderSchema, BuilderWords } from "@console/shared";
 import type { Seg } from "../Builder/sentence";
-import { entrySegs, exitEntries, expirySegs, gateSegs, joined, legSegs, limitEntries, list, obj, sizeSegs } from "../Builder/specWords";
+import {
+  entrySegs,
+  eventNames,
+  exitEntries,
+  expirySegs,
+  gateSegs,
+  joined,
+  legSegs,
+  limitEntries,
+  list,
+  obj,
+  sizeSegs,
+} from "../Builder/specWords";
 
 /**
- * Compare › settings (#1733): the runs the address names, and their settings row by row in the
- * Builder's own words. Pure: the tab reads each run's automation and hands it here.
+ * Compare › settings (#1733): runs' settings row by row in the Builder's own words. Pure: the tab
+ * reads each run's automation and hands it here.
  */
 
 type Obj = Record<string, unknown>;
-
-/** One run set side by side: a library setting, a saved automation, or one of its Builder runs. */
-export type RunRef =
-  { kind: "library"; result: string; point: string } | { kind: "automation"; name: string } | { kind: "run"; name: string; run: string };
-
-/** The most runs set side by side, A to F. */
-export const MAX_RUNS = 6;
-
-/** An automation's name, as the orchestrator's editor accepts one (the server's `ARM_NAME`). */
-const NAME = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
-const BUILDER_RUN = /^builder-(.+)-\d{10}$/;
-
-/** A run as the address carries it: `library:<result>:<point>`, `automation:<name>`, `run:<run>`. */
-export function runParam(r: RunRef): string {
-  if (r.kind === "library") return `library:${r.result}:${r.point}`;
-  return r.kind === "automation" ? `automation:${r.name}` : `run:${r.run}`;
-}
-
-function parseRun(v: string): RunRef | null {
-  const i = v.indexOf(":");
-  const kind = v.slice(0, i);
-  const rest = v.slice(i + 1);
-  if (kind === "library") {
-    const j = rest.indexOf(":");
-    const result = rest.slice(0, j);
-    const point = rest.slice(j + 1);
-    return j > 0 && LIBRARY_RESULT.test(result) && LIBRARY_POINT.test(point) ? { kind, result, point } : null;
-  }
-  if (kind === "automation") return NAME.test(rest) ? { kind, name: rest } : null;
-  if (kind === "run") {
-    const name = BUILDER_RUN.exec(rest)?.[1];
-    return name !== undefined && NAME.test(name) ? { kind, name, run: rest } : null;
-  }
-  return null;
-}
-
-/** The runs named, each checked by shape; a malformed one or a repeat is dropped, and at most `MAX_RUNS`. */
-export function parseRuns(values: string[]): RunRef[] {
-  const out: RunRef[] = [];
-  const seen = new Set<string>();
-  for (const v of values) {
-    const r = parseRun(v);
-    if (r === null || seen.has(runParam(r))) continue;
-    seen.add(runParam(r));
-    out.push(r);
-    if (out.length === MAX_RUNS) break;
-  }
-  return out;
-}
 
 // ------------------------------------------------------------------------------------------ rows
 export type SettingSection = "TRADE" | "ENTRY" | "FILTERS" | "EXITS" | "SIZE";
@@ -97,7 +60,7 @@ function legsWords(W: BuilderWords, spec: Obj): string {
 const DAY_NAMES = ["Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays"];
 
 /** The weekdays it enters: "every weekday", or the days by name ("Mondays and Fridays"). */
-export function daysWords(weekdays: unknown): string {
+export function weekdayWords(weekdays: unknown): string {
   const days = [...new Set(list(weekdays).map(Number))].filter((d) => d >= 0 && d < 5).sort();
   if (weekdays === undefined || days.length === 0 || days.length === 5) return "every weekday";
   const names = days.map((d) => DAY_NAMES[d]!);
@@ -117,9 +80,50 @@ function gatesByKind(W: BuilderWords, schema: BuilderSchema, spec: Obj): Map<str
   return out;
 }
 
-/** The keys every run's map holds, in the order first met. */
-function unionKeys(maps: Array<Map<string, string> | null>): string[] {
-  return [...new Set(maps.flatMap((m) => (m === null ? [] : [...m.keys()])))];
+/** One setting's line in a run, or a map of its lines by kind (filters, exits, limits). */
+type Single = { section: SettingSection; key: string; label: string; read: (s: Obj) => string };
+type ByKind = { section: SettingSection; prefix: string; label: (kind: string) => string; read: (s: Obj) => Map<string, string> };
+
+function rowOf(section: SettingSection, key: string, label: string, values: Array<string | null>): SettingRow {
+  const shown = values.map((v) => v ?? UNREAD);
+  const first = shown[0];
+  return { section, key, label, values: shown, differs: shown.map((v, i) => i > 0 && v !== UNREAD && first !== UNREAD && v !== first) };
+}
+
+/** The rows, in order: each one setting, or one row per kind any run sets. */
+function layout(W: BuilderWords, schema: BuilderSchema): Array<Single | ByKind> {
+  const or = (v: string) => v || NONE;
+  return [
+    { section: "TRADE", key: "symbol", label: "Symbol", read: (s) => String(s["symbol"] ?? NONE) },
+    { section: "TRADE", key: "legs", label: "Legs", read: (s) => or(legsWords(W, s)) },
+    { section: "TRADE", key: "expiry", label: "Expiry", read: (s) => or(text(expirySegs(W, schema, obj(s["expiry"])))) },
+    { section: "ENTRY", key: "when", label: "When", read: (s) => text(entrySegs(W, schema, obj(s["entry"]))) },
+    { section: "ENTRY", key: "days", label: "Days", read: (s) => weekdayWords(s["weekdays"]) },
+    { section: "ENTRY", key: "skips", label: "Skips", read: (s) => or(eventNames(schema, obj(s["skip_events"])["labels"]).join(", ")) },
+    {
+      section: "FILTERS",
+      prefix: "gate",
+      read: (s) => gatesByKind(W, schema, s),
+      label: (k) => {
+        const [kind, n] = k.split(":");
+        const name = W.gates[kind!]?.label ?? kind!;
+        return n === "0" ? name : `${name} (${Number(n) + 1})`;
+      },
+    },
+    {
+      section: "EXITS",
+      prefix: "exit",
+      read: (s) => new Map(exitEntries(W, schema, obj(s["exit"])).map(([k, v]) => [k, text(v)])),
+      label: (k) => W.exits[k]?.label ?? k,
+    },
+    { section: "SIZE", key: "size", label: "Size", read: (s) => or(text(sizeSegs(W, schema, obj(s["size"])))) },
+    {
+      section: "SIZE",
+      prefix: "limit",
+      read: (s) => new Map(limitEntries(W, obj(s["limits"])).map(([k, v]) => [k, text(v)])),
+      label: (k) => W.limits[k]?.label ?? k,
+    },
+  ];
 }
 
 /**
@@ -128,85 +132,36 @@ function unionKeys(maps: Array<Map<string, string> | null>): string[] {
  * reads "none". Values are compared as worded, so the same rule however it is spelled reads the same.
  */
 export function settingRows(W: BuilderWords, schema: BuilderSchema, specs: Array<Obj | null>): SettingRow[] {
-  const rows: SettingRow[] = [];
-  const add = (section: SettingSection, key: string, label: string, values: Array<string | null>) => {
-    const shown = values.map((v) => v ?? UNREAD);
-    const first = shown[0];
-    rows.push({
-      section,
-      key,
-      label,
-      values: shown,
-      differs: shown.map((v, i) => i > 0 && v !== UNREAD && first !== UNREAD && v !== first),
-    });
-  };
-  const each = (f: (s: Obj) => string) => specs.map((s) => (s === null ? null : f(s)));
-
-  add(
-    "TRADE",
-    "symbol",
-    "Symbol",
-    each((s) => String(s["symbol"] ?? NONE)),
-  );
-  add(
-    "TRADE",
-    "legs",
-    "Legs",
-    each((s) => legsWords(W, s) || NONE),
-  );
-  add(
-    "TRADE",
-    "expiry",
-    "Expiry",
-    each((s) => text(expirySegs(W, schema, obj(s["expiry"]))) || NONE),
-  );
-  add(
-    "ENTRY",
-    "when",
-    "When",
-    each((s) => text(entrySegs(W, schema, obj(s["entry"])))),
-  );
-  add(
-    "ENTRY",
-    "days",
-    "Days",
-    each((s) => daysWords(s["weekdays"])),
-  );
-  const skips = (s: Obj) => list(obj(s["skip_events"])["labels"]).map((l) => schema.event_about?.[String(l)]?.name ?? String(l));
-  add(
-    "ENTRY",
-    "skips",
-    "Skips",
-    each((s) => skips(s).join(", ") || NONE),
-  );
-
-  const keyed = (section: SettingSection, prefix: string, maps: Array<Map<string, string> | null>, label: (k: string) => string) => {
-    for (const k of unionKeys(maps))
-      add(
-        section,
-        `${prefix}:${k}`,
-        label(k),
+  return layout(W, schema).flatMap((r) => {
+    if ("key" in r)
+      return [
+        rowOf(
+          r.section,
+          r.key,
+          r.label,
+          specs.map((s) => (s === null ? null : r.read(s))),
+        ),
+      ];
+    const maps = specs.map((s) => (s === null ? null : r.read(s)));
+    const kinds = [...new Set(maps.flatMap((m) => (m === null ? [] : [...m.keys()])))];
+    return kinds.map((k) =>
+      rowOf(
+        r.section,
+        `${r.prefix}:${k}`,
+        r.label(k),
         maps.map((m) => (m === null ? null : (m.get(k) ?? NONE))),
-      );
-  };
-  const gates = specs.map((s) => (s === null ? null : gatesByKind(W, schema, s)));
-  keyed("FILTERS", "gate", gates, (k) => {
-    const [kind, n] = k.split(":");
-    const name = W.gates[kind!]?.label ?? kind!;
-    return n === "0" ? name : `${name} (${Number(n) + 1})`;
+      ),
+    );
   });
-  const exits = specs.map((s) => (s === null ? null : new Map(exitEntries(W, schema, obj(s["exit"])).map(([k, v]) => [k, text(v)]))));
-  keyed("EXITS", "exit", exits, (k) => W.exits[k]?.label ?? k);
+}
 
-  add(
-    "SIZE",
-    "size",
-    "Size",
-    each((s) => text(sizeSegs(W, schema, obj(s["size"]))) || NONE),
+const SECTIONS: SettingSection[] = ["TRADE", "ENTRY", "FILTERS", "EXITS", "SIZE"];
+
+/** The rows by section, a section with none left out: what both the table and the phone's blocks draw. */
+export function bySection(rows: SettingRow[]): Array<[SettingSection, SettingRow[]]> {
+  return SECTIONS.map((sec): [SettingSection, SettingRow[]] => [sec, rows.filter((r) => r.section === sec)]).filter(
+    ([, r]) => r.length > 0,
   );
-  const limits = specs.map((s) => (s === null ? null : new Map(limitEntries(W, obj(s["limits"])).map(([k, v]) => [k, text(v)]))));
-  keyed("SIZE", "limit", limits, (k) => W.limits[k]?.label ?? k);
-  return rows;
 }
 
 /** How many rows read the same in every run. */

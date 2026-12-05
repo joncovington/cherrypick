@@ -1,20 +1,12 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, type UseQueryResult } from "@tanstack/react-query";
 import type { BuilderDraftResult, BuilderRunCard, LibraryBoard } from "@console/shared";
 import { Card } from "../../components/DataTable";
-import { builderDraft, getJson, useAutomationsBuilder, useBuilderRuns, useBuilderSchema, useLibraryBoard } from "../../lib/api";
+import { builderDraft, builderRunCardQuery, useAutomationsBuilder, useBuilderRuns, useBuilderSchema, useLibraryBoard } from "../../lib/api";
+import { MAX_RUNS, parseRuns, runParam, runWhen, type RunRef } from "../../lib/runRef";
 import { settingLabel } from "../Backtest/libraryView";
-import {
-  MAX_RUNS,
-  parseRuns,
-  runParam,
-  sameCount,
-  settingRows,
-  type RunRef,
-  type SettingRow,
-  type SettingSection,
-} from "./compareSettings";
+import { bySection, sameCount, settingRows, type SettingRow } from "./compareSettings";
 
 /**
  * Compare › settings (#1733): any runs side by side, their settings in the Builder's own words, a value
@@ -36,82 +28,61 @@ interface Resolved {
 }
 
 const LETTERS = "ABCDEF";
-const SECTIONS: SettingSection[] = ["TRADE", "ENTRY", "FILTERS", "EXITS", "SIZE"];
 const COUNT = ["No", "One", "Two", "Three", "Four", "Five", "Six"];
 
-/** "26-11-15 17:30" from a Builder run's name. */
-function runWhen(run: string): string {
-  const d = /-(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(run);
-  return d ? `${d[1]}-${d[2]}-${d[3]} ${d[4]}:${d[5]}` : run;
+const errorText = (q: UseQueryResult<unknown>): string => (q.error instanceof Error ? q.error.message : "could not be read");
+
+function fromLibrary(board: UseQueryResult<LibraryBoard>, ref: Extract<RunRef, { kind: "library" }>): Resolved {
+  const result = board.data?.results.find((r) => r.name === ref.result);
+  const row = result?.rows.find((r) => r.id === ref.point);
+  const loading = board.isLoading;
+  if (result === undefined || row === undefined) {
+    const why = board.isError ? errorText(board) : "not in the library, or withheld while licensed results are";
+    return { label: `${ref.result} · ${ref.point}`, kind: "library", spec: null, why, loading };
+  }
+  const why = row.automation === null ? "its settings could not be read" : null;
+  return { label: `${result.candidate.title} · ${settingLabel(row)}`, kind: "library", spec: row.automation, why, loading };
 }
 
-function fromLibrary(board: LibraryBoard | undefined, ref: Extract<RunRef, { kind: "library" }>): Omit<Resolved, "loading"> {
-  const result = board?.results.find((r) => r.name === ref.result);
-  const row = result?.rows.find((r) => r.id === ref.point);
-  if (result === undefined || row === undefined) {
-    return {
-      label: `${ref.result} · ${ref.point}`,
-      kind: "library",
-      spec: null,
-      why: "not in the library, or withheld while licensed results are",
-    };
-  }
+function fromAutomation(q: UseQueryResult<BuilderDraftResult>, name: string): Resolved {
+  const d = q.data;
+  const missing = d !== undefined && (!d.ok || d.new === true || !d.automation);
+  const why = q.isError ? errorText(q) : missing ? (d.error ?? "no saved automation by that name") : null;
   return {
-    label: `${result.candidate.title} · ${settingLabel(row)}`,
-    kind: "library",
-    spec: row.automation,
-    why: row.automation === null ? "its settings could not be read" : null,
+    label: name,
+    kind: "automation",
+    spec: missing ? null : ((d?.automation as Obj | undefined) ?? null),
+    why,
+    loading: q.isLoading,
   };
 }
 
-/** Each run's settings, read the way its kind is kept. */
+function fromRun(q: UseQueryResult<BuilderRunCard>, ref: Extract<RunRef, { kind: "run" }>): Resolved {
+  const card = q.data;
+  const why = q.isError ? errorText(q) : card !== undefined && !card.spec ? "this run kept no copy of its settings" : null;
+  return { label: `${ref.name} · run of ${runWhen(ref.run)}`, kind: "explore run", spec: card?.spec ?? null, why, loading: q.isLoading };
+}
+
+/** Each run's settings, read the way its kind is kept: the library's one read, a draft by name, a run card. */
 function useResolved(refs: RunRef[]): Resolved[] {
   const board = useLibraryBoard();
-  const reads = useQueries({
-    queries: refs.map((ref) =>
-      ref.kind === "automation"
-        ? { queryKey: ["compare-settings-automation", ref.name], queryFn: () => builderDraft(ref.name), staleTime: 60_000 }
-        : ref.kind === "run"
-          ? {
-              queryKey: ["automations-builder-run", ref.name, ref.run],
-              queryFn: () =>
-                getJson<BuilderRunCard>(
-                  `/api/automations/builder/run?name=${encodeURIComponent(ref.name)}&run=${encodeURIComponent(ref.run)}`,
-                ),
-              staleTime: Infinity,
-            }
-          : { queryKey: ["compare-settings-none"], queryFn: () => null, enabled: false },
+  const autos = useQueries({
+    queries: refs.flatMap((r) =>
+      r.kind === "automation"
+        ? [{ queryKey: ["compare-settings-automation", r.name], queryFn: () => builderDraft(r.name), staleTime: 60_000 }]
+        : [],
     ),
   });
-  return refs.map((ref, i) => {
-    if (ref.kind === "library") return { ...fromLibrary(board.data, ref), loading: board.isLoading };
-    const q = reads[i]!;
-    if (ref.kind === "automation") {
-      const d = q.data as BuilderDraftResult | undefined;
-      const missing = d !== undefined && (!d.ok || d.new === true || !d.automation);
-      return {
-        label: ref.name,
-        kind: "automation",
-        spec: missing ? null : ((d?.automation as Obj | null | undefined) ?? null),
-        why: q.isError ? "could not be read" : missing ? (d?.error ?? "no saved automation by that name") : null,
-        loading: q.isLoading,
-      };
-    }
-    const card = q.data as BuilderRunCard | undefined;
-    return {
-      label: `${ref.name} · run of ${runWhen(ref.run)}`,
-      kind: "explore run",
-      spec: card?.spec ?? null,
-      why: q.isError
-        ? q.error instanceof Error
-          ? q.error.message
-          : "could not be read"
-        : card !== undefined && !card.spec
-          ? "this run kept no copy of its settings"
-          : null,
-      loading: q.isLoading,
-    };
-  });
+  const cards = useQueries({ queries: refs.flatMap((r) => (r.kind === "run" ? [builderRunCardQuery(r.name, r.run)] : [])) });
+  let a = 0;
+  let c = 0;
+  return refs.map((ref) =>
+    ref.kind === "library"
+      ? fromLibrary(board, ref)
+      : ref.kind === "automation"
+        ? fromAutomation(autos[a++]!, ref.name)
+        : fromRun(cards[c++]!, ref),
+  );
 }
 
 function RunChip({ i, r, onRemove }: { i: number; r: Resolved; onRemove?: () => void }) {
@@ -215,10 +186,8 @@ function AddRun({ refs, add }: { refs: RunRef[]; add: (r: RunRef) => void }) {
   );
 }
 
-function cellClass(row: SettingRow, i: number): string {
-  if (i === 0) return "";
-  return row.differs[i] ? "cs-dif" : "cs-same";
-}
+/** A run's cell: marked where it differs from A, quiet where it reads the same; A's own is plain. */
+const cellClass = (row: SettingRow, i: number): string => (i === 0 ? "" : row.differs[i] ? "cs-dif" : "cs-same");
 
 function SettingsTable({ runs, rows }: { runs: Resolved[]; rows: SettingRow[] }) {
   return (
@@ -235,25 +204,21 @@ function SettingsTable({ runs, rows }: { runs: Resolved[]; rows: SettingRow[] })
           </tr>
         </thead>
         <tbody>
-          {SECTIONS.flatMap((sec) => {
-            const these = rows.filter((r) => r.section === sec);
-            if (these.length === 0) return [];
-            return [
-              <tr key={sec} className="cs-sec">
-                <td colSpan={runs.length + 1}>{sec}</td>
-              </tr>,
-              ...these.map((row) => (
-                <tr key={row.key}>
-                  <td className="muted">{row.label}</td>
-                  {row.values.map((v, i) => (
-                    <td key={i} className={cellClass(row, i)}>
-                      {v}
-                    </td>
-                  ))}
-                </tr>
-              )),
-            ];
-          })}
+          {bySection(rows).flatMap(([sec, these]) => [
+            <tr key={sec} className="cs-sec">
+              <td colSpan={runs.length + 1}>{sec}</td>
+            </tr>,
+            ...these.map((row) => (
+              <tr key={row.key}>
+                <td className="muted">{row.label}</td>
+                {row.values.map((v, i) => (
+                  <td key={i} className={cellClass(row, i)}>
+                    {v}
+                  </td>
+                ))}
+              </tr>
+            )),
+          ])}
         </tbody>
       </table>
     </div>
@@ -263,26 +228,22 @@ function SettingsTable({ runs, rows }: { runs: Resolved[]; rows: SettingRow[] })
 function SettingsStack({ rows }: { rows: SettingRow[] }) {
   return (
     <div className="cs-narrow">
-      {SECTIONS.flatMap((sec) => {
-        const these = rows.filter((r) => r.section === sec);
-        if (these.length === 0) return [];
-        return [
-          <div key={sec} className="muted cs-sm cs-stack-sec">
-            {sec}
-          </div>,
-          ...these.map((row) => (
-            <div key={row.key} className="cs-set">
-              <h5>{row.label}</h5>
-              {row.values.map((v, i) => (
-                <div key={i} className={`cs-val ${cellClass(row, i)}`}>
-                  <b>{LETTERS[i]}</b>
-                  <span>{v}</span>
-                </div>
-              ))}
-            </div>
-          )),
-        ];
-      })}
+      {bySection(rows).flatMap(([sec, these]) => [
+        <div key={sec} className="muted cs-sm cs-stack-sec">
+          {sec}
+        </div>,
+        ...these.map((row) => (
+          <div key={row.key} className="cs-set">
+            <h5>{row.label}</h5>
+            {row.values.map((v, i) => (
+              <div key={i} className={`cs-val ${cellClass(row, i)}`}>
+                <b>{LETTERS[i]}</b>
+                <span>{v}</span>
+              </div>
+            ))}
+          </div>
+        )),
+      ])}
     </div>
   );
 }
@@ -308,6 +269,7 @@ export function SettingsTab() {
   const same = sameCount(rows);
   const shown = diffOnly && runs.length > 1 ? rows.filter((r) => r.differs.some(Boolean)) : rows;
   const loading = runs.some((r) => r.loading) || schema === null;
+  const problems = runs.flatMap((r, i) => (r.why !== null && !r.loading ? [`${LETTERS[i]}: ${r.why}`] : []));
   return (
     <>
       <p className="cs-q">How do these runs differ?</p>
@@ -323,15 +285,11 @@ export function SettingsTab() {
           ))}
           <AddRun refs={refs} add={(r) => setRefs([...refs, r])} />
         </div>
-        {runs.some((r) => r.why !== null && !r.loading) ? (
+        {problems.length > 0 ? (
           <ul className="cs-why muted cs-sm">
-            {runs.map((r, i) =>
-              r.why !== null && !r.loading ? (
-                <li key={i}>
-                  {LETTERS[i]}: {r.why}
-                </li>
-              ) : null,
-            )}
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
           </ul>
         ) : null}
         {refs.length > 0 && loading ? <p className="muted">Reading the settings…</p> : null}

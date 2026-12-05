@@ -1,7 +1,7 @@
 import type { LibraryBoard, LibraryResult, LibraryRow } from "@console/shared";
 import { ordinal } from "../../lib/format";
 import { list, obj } from "../Builder/specWords";
-import { runParam } from "../Compare/compareSettings";
+import { runParam } from "../../lib/runRef";
 
 /**
  * The library tab's reading of `backtest library results` (#1733), pure: each setting's facts read

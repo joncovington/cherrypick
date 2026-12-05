@@ -16234,7 +16234,7 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
 /* A setting's tick for Compare › settings, and the bar that names the ticked ones. */
 .lib-table td.lib-pick-cell, .lib-table th.lib-pick-cell { width: 34px; padding-right: 0; }
 .lib-pick { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 28px; cursor: pointer; }
-.lib-pick input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.lib-pick input, .cs-toggle input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 .lib-card-set { display: flex; align-items: center; gap: 6px; }
 .lib-selbar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 10px; padding: 10px 14px; margin-top: 0.7rem; font-size: 13px; }
 .lib-grow { flex: 1; }
@@ -16245,7 +16245,7 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
   /* A link inside a line of text keeps the line's height: its line is the target. */
   .lib-under .lib-link, .lib-card-head .lib-sm .lib-link { min-height: 0; padding: 6px 0; }
   .lib-pick { min-width: 44px; min-height: 44px; }
-  .lib-pick input { width: 22px; height: 22px; }
+  .lib-pick input, .cs-toggle input { width: 22px; height: 22px; }
   .lib-selbar .btn { min-height: 44px; display: inline-flex; align-items: center; }
 }
 @media (max-width: 560px) {
@@ -16269,7 +16269,6 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
 .cs-why { margin: 0 0 0.6rem; padding-left: 18px; }
 .cs-bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 0.6rem; }
 .cs-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
-.cs-toggle input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 .cs-link { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; }
 .cs-table { min-width: 900px; table-layout: fixed; }
 .cs-table th:first-child { width: 130px; }
@@ -16287,7 +16286,6 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
 .cs-foot { margin: 0.7rem 0 0; }
 @media (max-width: 900px) {
   .cs-run button, .cs-add select, .cs-link { min-height: 44px; min-width: 44px; }
-  .cs-toggle input { width: 22px; height: 22px; }
   .cs-toggle { min-height: 44px; }
 }
 @media (max-width: 560px) {

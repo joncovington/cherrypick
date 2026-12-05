@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import type { BuilderSchema } from "@console/shared";
 import FIXTURE from "./fixtures/builderSchema.json";
-import { MAX_RUNS, daysWords, parseRuns, runParam, sameCount, settingRows, type RunRef } from "../src/pages/Compare/compareSettings";
+import { sameCount, settingRows, weekdayWords } from "../src/pages/Compare/compareSettings";
+import { MAX_RUNS, parseRuns, runParam, runWhen, type RunRef } from "../src/lib/runRef";
 
 /** Compare › settings (#1733): which runs the address names, and their settings row by row. Invented specs only. */
 
@@ -50,6 +51,10 @@ describe("the runs the address names", () => {
       "automation:iron-condor-1345",
       "run:builder-iron-condor-1345-2611151730",
     ]);
+  });
+
+  it("reads a Builder run's time from its name", () => {
+    expect(runWhen("builder-iron-condor-1345-2611151730")).toBe("26-11-15 17:30");
   });
 
   it("keeps no more runs than the page sets side by side", () => {
@@ -136,9 +141,9 @@ describe("the settings, row by row", () => {
 
 describe("the days it enters", () => {
   it("says every weekday, or the days by name", () => {
-    expect(daysWords([0, 1, 2, 3, 4])).toBe("every weekday");
-    expect(daysWords(undefined)).toBe("every weekday");
-    expect(daysWords([4])).toBe("Fridays");
-    expect(daysWords([0, 2, 4])).toBe("Mondays, Wednesdays and Fridays");
+    expect(weekdayWords([0, 1, 2, 3, 4])).toBe("every weekday");
+    expect(weekdayWords(undefined)).toBe("every weekday");
+    expect(weekdayWords([4])).toBe("Fridays");
+    expect(weekdayWords([0, 2, 4])).toBe("Mondays, Wednesdays and Fridays");
   });
 });

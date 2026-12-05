@@ -100,6 +100,11 @@ export function expirySegs(W: BuilderWords, schema: BuilderSchema, rule: Obj): S
   return w ? say(w.sentence, rule, w, { dflt: (slot) => schema.types?.expiry[slot]?.default }) : [];
 }
 
+/** Event labels by their calendar names ("FOMC" as the calendar calls it), a label it does not know as itself. */
+export function eventNames(schema: BuilderSchema, labels: unknown): string[] {
+  return list(labels).map((l) => schema.event_about?.[String(l)]?.name ?? String(l));
+}
+
 /** A strategy and its settings on the underlying. */
 export function strategySegs(W: BuilderWords, name: string, settings: Obj, symbol: unknown): Seg[] {
   const w = W.strategies[name];
@@ -155,15 +160,7 @@ export function exitEntries(W: BuilderWords, schema: BuilderSchema, exit: Obj): 
         say(w.sentence, exit, w, {
           nested: (slot, v) => {
             if (slot === "signal.trigger") return triggerSegs(W, schema, obj(v));
-            if (slot === "avoid_events.labels")
-              return [
-                {
-                  t: list(v)
-                    .map((l) => schema.event_about?.[String(l)]?.name ?? String(l))
-                    .join(", "),
-                  v: true,
-                },
-              ];
+            if (slot === "avoid_events.labels") return [{ t: eventNames(schema, v).join(", "), v: true }];
             return null;
           },
           dflt: (slot) => (slot === "avoid_events.before_close_min" ? 60 : undefined),
@@ -247,7 +244,7 @@ export function automationWords(
 } {
   const trade = tradeSegs(W, spec, strategy);
   const expiry = expirySegs(W, schema, obj(spec["expiry"]));
-  const skip = list(obj(spec["skip_events"])["labels"]).map((l) => schema.event_about?.[String(l)]?.name ?? String(l));
+  const skip = eventNames(schema, obj(spec["skip_events"])["labels"]);
   const entry = entrySegs(W, schema, obj(spec["entry"]));
   const filters = list(spec["gates"]).map((g) => gateSegs(W, obj(g), schema));
   const exits = exitSegs(W, schema, obj(spec["exit"]));

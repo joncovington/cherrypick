@@ -7,7 +7,7 @@ import { toneOf } from "../../lib/attribution";
 import { fmtCash } from "../../lib/format";
 import { libraryDeclare, librarySave, useBuilderSchema, useLibraryBoard } from "../../lib/api";
 import { entrySegs, obj } from "../Builder/specWords";
-import { MAX_RUNS } from "../Compare/compareSettings";
+import { MAX_RUNS } from "../../lib/runRef";
 import {
   NO_FILTERS,
   RANDOM_ANSWERS,
