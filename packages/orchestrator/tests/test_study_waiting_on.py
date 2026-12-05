@@ -9,7 +9,8 @@ import pytest
 
 from cherrypick.orchestrator import studycard as sc
 
-TODAY = date(2026, 12, 5)
+# Well away from any day the suite runs on, so a `today` that is not passed down shows.
+TODAY = date(2027, 3, 5)
 
 
 def _row(status="declared", **more) -> dict:
@@ -21,7 +22,7 @@ def _task(tid, step, status, **more) -> dict:
 
 
 def _fwd(n, state="collecting", **more) -> dict:
-    return {"arm": "a", "n": n, "min_obs": 30, "state": state, "since": "2026-11-05", **more}
+    return {"arm": "a", "n": n, "min_obs": 30, "state": state, "since": "2027-02-03", **more}
 
 
 def _on(row, tasks=(), **kw):
@@ -70,10 +71,10 @@ def test_a_forward_only_study_waits_for_paper_and_is_not_missing_a_script():
     row = _row(scripts=[], forward={"min_obs": 30})
     # No script and nothing queued is how such a study is meant to look.
     on, line = _on(row, has_script=False, forward=[_fwd(12)])
-    assert on == "forward" and line == "Paper sessions: 12 of 30, about 2027-01-19."
+    assert on == "forward" and line == "Paper sessions: 12 of 30, about 2027-04-19."
     # Too few to tell the pace: the count alone.
     assert _on(row, forward=[_fwd(2)])[1] == "Paper sessions: 2 of 30."
-    assert _on(row, forward=[])[1] == "Paper sessions: none read yet."
+    assert _on(row, forward=[]) == ("forward", "Paper sessions: none read yet.")
     # Several arms: the study waits for the one furthest behind.
     assert "3 of 30" in _on(row, forward=[_fwd(20), _fwd(3)])[1]
     on, line = _on(row, forward=[_fwd(31, "confirm")])
@@ -82,14 +83,47 @@ def test_a_forward_only_study_waits_for_paper_and_is_not_missing_a_script():
     assert on == "you" and "cannot be read" in line
 
 
+def test_the_pace_is_read_from_five_sessions_on_and_rounds_up():
+    row = _row(scripts=[], forward={"min_obs": 30})
+    # 23 more at 30 days for 7 is 98.6 days: the 99th day, never the 98th.
+    assert _on(row, forward=[_fwd(7)])[1] == "Paper sessions: 7 of 30, about 2027-06-12."
+    assert ", about " in _on(row, forward=[_fwd(5)])[1] and ", about " not in _on(row, forward=[_fwd(4)])[1]
+    # Counted from today: no days to read a pace from.
+    assert _on(row, forward=[_fwd(12, since=str(TODAY))])[1] == "Paper sessions: 12 of 30."
+    # Furthest behind is by share of its own count, not by the count.
+    assert "12 of 40" in _on(row, forward=[_fwd(10, min_obs=20), _fwd(12, min_obs=40)])[1]
+    # The count reached and still collecting: the check itself cannot be read.
+    assert _on(row, forward=[_fwd(30, why="no reference")]) == (
+        "you",
+        "Its forward check cannot be read: no reference.",
+    )
+
+
+def test_the_order_of_what_a_declared_study_waits_on():
+    forward_only = _row(scripts=[], forward={"min_obs": 30})
+    assert (
+        _on(forward_only, written=True, forward=[_fwd(3)])[1] == "Its result is written: record the verdict."
+    )
+    assert _on(_row(), [_task(1, "study", "queued")], written=True)[0] == "queue"
+    # A step that failed twice is one job: the newest failure is the row to retry.
+    twice = [_task(3, "fetch", "failed"), _task(6, "fetch", "failed")]
+    assert "task 6" in _on(_row(), twice)[1]
+    # What is running leads, whichever row is older.
+    assert _on(_row(), [_task(2, "study", "queued"), _task(5, "fetch", "running")])[1] == (
+        "Running: fetch; 1 more queued."
+    )
+
+
 def test_a_verdict_waits_on_its_forward_check_then_on_a_decision():
     row = _row("passed", outcome="it paid")
     assert _on(row, forward=[_fwd(12)]) == (
         "forward",
-        "Confirming on paper: 12 of 30 sessions, about 2027-01-19.",
+        "Confirming on paper: 12 of 30 sessions, about 2027-04-19.",
     )
     on, line = _on(row, forward=[_fwd(40, "kill")])
     assert on == "you" and "kill" in line
+    assert "drift" in _on(row, forward=[_fwd(40, "drift")])[1]
+    assert "kill" in _on(row, forward=[_fwd(40, "drift"), _fwd(40, "kill"), _fwd(40, "confirm")])[1]
     assert _on(row, forward=[_fwd(40, "confirm")]) == ("you", "It passed: decide what to do and record it.")
     assert _on(row) == ("you", "It passed: decide what to do and record it.")
 
@@ -101,6 +135,7 @@ def test_a_recorded_action_closes_the_line():
         "nothing",
         "Declined: too thin.",
     )
+    assert _on(_row("passed", acted={"state": "done", "link": link, "note": "n"}))[1] == f"Done: {link}."
     on, line = _on(_row("passed", acted={"state": "proposed", "link": link}))
     assert on == "you" and line == f"Proposed, not yet done: {link}."
     # A kill on paper after the action still closes on the action: the scorecard carries the kill.
@@ -188,7 +223,7 @@ def test_the_board_carries_each_rows_card_action_and_waiting_line():
         6: "code",
         8: "nothing",
     }
-    assert by[4]["waiting_on"]["line"] == "Paper sessions: 12 of 30, about 2027-01-19."
+    assert by[4]["waiting_on"]["line"] == "Paper sessions: 12 of 30, about 2027-04-19."
     assert [r["id"] for r in out["awaiting_decision"]] == [3]
 
 
@@ -198,6 +233,9 @@ def test_the_board_reads_a_written_result_as_a_verdict_to_record():
     reg = {"hypotheses": [{**_row("declared", results=["{home}/r.json"])}]}
     out = hy.board(reg, [], lambda path: ({"verdict": "pass"}, "2026-12-01T10:00:00"), today=TODAY)
     assert out["rows"][0]["waiting_on"] == {"on": "you", "line": "Its result is written: record the verdict."}
+    # A file with no verdict word in it (a step's working file) is not a result to record.
+    out = hy.board(reg, [], lambda path: ({"rows": 3}, "2026-12-01T10:00:00"), today=TODAY)
+    assert out["rows"][0]["waiting_on"]["line"] == "Declared and not queued: queue its chain."
 
 
 def test_a_forward_check_says_since_when_it_counts():
