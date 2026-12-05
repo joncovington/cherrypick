@@ -101,6 +101,11 @@ Subcommands:
   queue-list           The research queue's rows, newest first (--study narrows), why a queued one
                        waits, and where a finished one's result is.
   queue-cancel         Cancel a queued task (--task-id).
+  queue-retry          Queue a failed or stopped task's job again (--task-id): the same kind,
+                       arguments, output, prerequisite and priority, checked as a new row is.
+                       Rows held behind the failure wait on the new row.
+  queue-dismiss        Set a failed or stopped task aside (--task-id, --why "..."): it stays
+                       failed and stops asking for attention.
   queue-priority       Reorder a queued task (--task-id, --priority N): the ready row with the
                        highest priority runs next, the oldest among equals.
   queue-run            Run ready tasks one after another, each to its end; --lane vendor|local
@@ -1997,6 +2002,7 @@ def cmd_queue_list(cfg, args) -> None:
     places = rq.positions([r for r in out if r["status"] == "queued"])
     for r in out:
         r["lane"] = rq.lane_of(r)
+        r["failure"] = rq.failure_state(r, universe)  # a failed row: fixed since, set aside or open
         if r["status"] == "queued":
             r["position"] = places[r["id"]]
             r["behind"] = rq.behind(r, universe)  # where its wait really ends, past its prerequisite
@@ -2020,6 +2026,30 @@ def cmd_queue_cancel(args) -> None:
         _emit({"ok": False, "error": "queue-cancel needs --task-id"})
         sys.exit(2)
     out = rq.cancel(args.task_id)
+    _emit(out)
+    if not out["ok"]:
+        sys.exit(1)
+
+
+def cmd_queue_retry(args) -> None:
+    from cherrypick.orchestrator import researchqueue as rq
+
+    if args.task_id is None:
+        _emit({"ok": False, "error": "queue-retry needs --task-id"})
+        sys.exit(2)
+    out = rq.retry(args.task_id)
+    _emit(out)
+    if not out["ok"]:
+        sys.exit(1)
+
+
+def cmd_queue_dismiss(args) -> None:
+    from cherrypick.orchestrator import researchqueue as rq
+
+    if args.task_id is None or not (args.why or "").strip():
+        _emit({"ok": False, "error": "queue-dismiss needs --task-id and --why"})
+        sys.exit(2)
+    out = rq.dismiss(args.task_id, args.why)
     _emit(out)
     if not out["ok"]:
         sys.exit(1)
@@ -3071,7 +3101,9 @@ def build_parser() -> argparse.ArgumentParser:
             "queue-chain",
             "queue-list",
             "queue-cancel",
+            "queue-dismiss",
             "queue-priority",
+            "queue-retry",
             "queue-run",
             "remind-add",
             "remind-list",
@@ -3411,8 +3443,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="For queue-chain: the study script whose CHAIN to queue, repo-relative",
     )
     parser.add_argument(
-        "--task-id", type=int, default=None, help="For queue-cancel / queue-priority: the row"
+        "--task-id",
+        type=int,
+        default=None,
+        help="For queue-cancel / queue-priority / queue-retry / queue-dismiss: the row",
     )
+    parser.add_argument("--why", default=None, help="For queue-dismiss: why the failure needs no one")
     parser.add_argument(
         "--since",
         default=None,
@@ -3558,7 +3594,9 @@ def main() -> None:
         "queue-chain": lambda: cmd_queue_chain(args),
         "queue-list": lambda: cmd_queue_list(cfg, args),
         "queue-cancel": lambda: cmd_queue_cancel(args),
+        "queue-dismiss": lambda: cmd_queue_dismiss(args),
         "queue-priority": lambda: cmd_queue_priority(args),
+        "queue-retry": lambda: cmd_queue_retry(args),
         "queue-run": lambda: cmd_queue_run(cfg, args.lane),
         "remind-add": lambda: cmd_remind_add(args),
         "remind-list": lambda: cmd_remind_list(cfg),

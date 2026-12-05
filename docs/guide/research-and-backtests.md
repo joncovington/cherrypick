@@ -154,6 +154,8 @@ that reaches its stop time or the nightly window stops and is queued again to re
 | `python packages/orchestrator/run.py queue-list` | The rows, newest first, with why each queued row is waiting and where a finished row's result is. `--study item69` narrows it. |
 | `python packages/orchestrator/run.py queue-priority --task-id 12 --priority 5` | Reorders a queued row. A higher number runs first. |
 | `python packages/orchestrator/run.py queue-cancel --task-id 12` | Cancels a queued row. |
+| `python packages/orchestrator/run.py queue-retry --task-id 12` | Runs a failed or stopped row's job again, as a new row with the same name and arguments. Rows that were held behind the failure then wait on the new row. |
+| `python packages/orchestrator/run.py queue-dismiss --task-id 12 --why "replaced by item 70"` | Sets a failed or stopped row aside with your reason, so it stops asking for attention. It stays in the list as failed. |
 | `python packages/orchestrator/run.py queue-run --lane vendor\|local` | What the two jobs run: one lane's ready rows one after another until none is ready. You rarely run it by hand. |
 | `python packages/orchestrator/run.py queue-add --study item69 --task script ...` | Adds a row. `--task-args` is a JSON object whose keys depend on the kind. |
 

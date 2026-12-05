@@ -581,10 +581,11 @@ def step_base(step: str | None) -> str:
 
 
 def failed_steps(tasks: list[dict]) -> list[str]:
-    """Queue steps whose latest run failed with no later done run of the same step or a retry of it."""
+    """Queue steps whose latest run failed with no later done run of the same step or a retry of it,
+    less the failures set aside with a reason (`researchqueue.dismiss`)."""
     out = []
     for t in tasks:
-        if t.get("status") != "failed":
+        if t.get("status") != "failed" or t.get("dismissed_at"):
             continue
         later = any(
             step_base(u.get("step")) == step_base(t.get("step"))
