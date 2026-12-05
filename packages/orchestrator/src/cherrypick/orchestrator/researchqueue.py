@@ -1124,7 +1124,12 @@ def failure_state(row: dict, table: Iterable[dict]) -> dict | None:
     if row.get("status") not in FAILED:
         return None
     later = [
-        r for r in table if r["id"] > row["id"] and r["study"] == row["study"] and r["step"] == row["step"]
+        r
+        for r in table
+        if r["id"] > row["id"]
+        and r["study"] == row["study"]
+        and r["step"] == row["step"]
+        and r["status"] != "cancelled"  # a run that never started changes nothing
     ]
     done = [r["id"] for r in later if r["status"] == "done"]
     if done:
@@ -1172,8 +1177,8 @@ def retry(task_id: int, path: Path | None = None, **checks) -> dict:
     """Queue a failed or stopped row's job again: a new row with the same name, kind, arguments,
     output, prerequisite and priority, through `add` and so through every check a new row gets.
     Its times are left behind, since a stop-by that has passed would keep the new row waiting for
-    good. Rows held behind the failure wait on the new row instead (`releases`), because a
-    prerequisite is read from the newest row of its name."""
+    good; `dropped` names them. Rows held behind the failure wait on the new row instead
+    (`releases`), because a prerequisite is read from the newest row of its name."""
     with connect(path) as conn:
         row, refusal = _failure(conn, task_id, "retried")
         if refusal:
@@ -1193,7 +1198,8 @@ def retry(task_id: int, path: Path | None = None, **checks) -> dict:
         )
     except (Refused, ValueError) as exc:
         return {"ok": False, "error": str(exc)}
-    return {"ok": True, **out, "retry_of": task_id, "releases": releases}
+    dropped = {k: row[k] for k in ("not_before", "stop_by") if row[k]}
+    return {"ok": True, **out, "retry_of": task_id, "releases": releases, "dropped": dropped}
 
 
 def dismiss(task_id: int, why: str | None, path: Path | None = None) -> dict:
@@ -1207,6 +1213,14 @@ def dismiss(task_id: int, why: str | None, path: Path | None = None) -> dict:
         row, refusal = _failure(conn, task_id, "dismissed")
         if refusal:
             return refusal
+        if (
+            row["dismissed_at"]
+            and not conn.execute(
+                "SELECT 1 FROM tasks WHERE study = ? AND step = ? AND id > ? AND status != 'cancelled'",
+                (row["study"], row["step"], task_id),
+            ).fetchone()
+        ):
+            return {"ok": False, "error": f"task {task_id} is already dismissed: {row['dismissed_why']}"}
         conn.execute(
             "UPDATE tasks SET dismissed_at = ?, dismissed_why = ? WHERE id = ?", (_now_iso(), why, task_id)
         )

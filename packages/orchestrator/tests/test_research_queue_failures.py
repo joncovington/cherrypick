@@ -175,6 +175,22 @@ def test_only_queued_rows_are_named_as_waiting_oldest_first(db):
     assert rq.retry(a, db)["releases"] == ["item17/study", "item17/report"]
 
 
+def test_a_cancelled_rerun_changes_nothing(db):
+    a = _insert(db, "study", "failed")
+    _insert(db, "study", "cancelled")
+    assert _states(db)[a] == {"state": "open", "by": None}
+    rq.dismiss(a, "no longer wanted", db)
+    assert _states(db)[a] == {"state": "dismissed", "by": None}
+
+
+def test_a_dismissal_keeps_its_first_reason(db):
+    a = _insert(db, "study", "failed")
+    rq.dismiss(a, "the data is not coming", db)
+    out = rq.dismiss(a, "x", db)
+    assert not out["ok"] and "the data is not coming" in out["error"]
+    assert _row(db, a)["dismissed_why"] == "the data is not coming"
+
+
 def test_dismiss_says_which_rows_it_leaves_held(db):
     a = _insert(db, "fetch", "failed")
     _insert(db, "study", "queued", after="item17/fetch")
@@ -205,10 +221,18 @@ def test_retry_keeps_the_prerequisite_and_drops_the_times(db):
         db, "study", "stopped", after="item17/fetch",
         not_before="2026-10-20T09:00", stop_by="2026-10-21T09:00",
     )  # fmt: skip
-    new = _row(db, rq.retry(a, db)["id"])
+    out = rq.retry(a, db)
+    new = _row(db, out["id"])
     assert new["after"] == "item17/fetch"
     # A stop-by that has passed would leave the new row waiting for good.
     assert new["not_before"] is None and new["stop_by"] is None
+    # ... and the answer says what was left behind, so a window that still matters is set again.
+    assert out["dropped"] == {"not_before": "2026-10-20T09:00", "stop_by": "2026-10-21T09:00"}
+
+
+def test_retry_of_a_row_without_times_drops_nothing(db):
+    a = _insert(db, "study", "failed")
+    assert rq.retry(a, db)["dropped"] == {}
 
 
 def test_retry_releases_the_rows_held_behind_the_failure(db):
