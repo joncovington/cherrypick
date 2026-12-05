@@ -73,3 +73,12 @@ def test_no_range_reads_no_direction():
 def test_adxr_is_as_long_as_its_input_however_short():
     for size in range(5):
         assert ind.adxr(*(series[:size] for series in DMI_BARS), 3) == [None] * size
+
+
+def test_adx_reads_a_fall_as_strongly_as_the_mirrored_rise_and_a_flat_series_as_zero():
+    highs, lows, closes = DMI_BARS
+    fall = ([40 - x for x in lows], [40 - x for x in highs], [40 - x for x in closes])
+    plus, minus = ind.directional(*fall, 2)
+    assert minus[4] > plus[4]
+    assert ind.adx(*fall, 2) == pytest.approx(ind.adx(*DMI_BARS, 2))
+    assert ind.adx([5.0] * 5, [5.0] * 5, [5.0] * 5, 2) == [None, None, None, 0.0, 0.0]

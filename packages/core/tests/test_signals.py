@@ -308,6 +308,22 @@ SPECS = [
     {"kind": "cross", "a": {"name": "adxr", "n": 3}, "b": 30, "direction": "above", "seed": False},
 ]
 
+
+def test_the_trend_strength_sources_read_the_indicators_by_name():
+    from cherrypick.core import indicators as ind
+
+    bs = random_bars(0)
+    hlc = ([b.high for b in bs], [b.low for b in bs], [b.close for b in bs])
+    plus, minus = ind.directional(*hlc, 5)
+    assert plus != minus
+    assert sg.source({"name": "dmi", "n": 5, "output": "plus"}, bs, seed=True) == plus
+    assert sg.source({"name": "dmi", "n": 5, "output": "minus"}, bs, seed=True) == minus
+    assert sg.source({"name": "adxr", "n": 5}, bs, seed=True) == ind.adxr(*hlc, 5)
+    assert ind.adxr(*hlc, 5) != ind.adx(*hlc, 5)
+    with pytest.raises(ValueError, match="output"):
+        sg.validate(cross({"name": "dmi", "n": 5, "output": "x"}))
+
+
 #: The stars want a body gap, which `random_bars` never has (each bar opens at the close before).
 STAR_SPECS = [
     {"kind": "candle", "pattern": name, "penetration": 0.1, **({"body_pct": 40} if "doji" in name else {})}
@@ -494,16 +510,32 @@ def test_a_star_needs_its_penetration_its_gap_and_a_small_middle():
     # The third close must reach 30% into the first body: 100 + 0.3 x 5 = 101.5.
     assert fired(star, star_bars(third_close=101.6)) == [2]
     assert fired(star, star_bars(third_close=101.4)) == []
+    assert fired(star, star_bars(third_close=101.5)) == []  # reaching it exactly is not past it
     assert fired(pattern("morning_star", penetration=0.2), star_bars(third_close=101.4)) == [2]
-    # The middle body must sit under the first (its top under 100), and be smaller than both others.
+    # The middle body must sit under the first (its top under 100), and be smaller than both others:
+    # 5.5 is over the first's 5 though under the third's 7; 3.5 is under the first's but over the third's 2.6.
     assert fired(star, star_bars((100.2, 100.5, 98.0, 99.8))) == []
-    assert fired(star, star_bars((99.5, 99.6, 93.0, 94.0))) == []
+    assert fired(star, star_bars((99.5, 99.6, 93.0, 94.0), third_close=106.0)) == []
+    assert fired(star, star_bars((99.5, 99.6, 95.5, 96.0), third_close=101.6)) == []
+    # The first bar must fall and the third rise.
+    rising_first = [bar(95, 100.5, 94.5, 100), *star_bars()[1:]]
+    falling_third = [*star_bars()[:2], bar(103, 103.2, 101.8, 102, 2)]
+    assert fired(star, rising_first) == [] and fired(star, falling_third) == []
     # A doji star's middle bar is a doji; the plain star's 0.5 body in a 1.5 range is not one at 10%.
-    assert fired(pattern("morning_doji_star", penetration=0.3, body_pct=10), star_bars()) == []
+    for name in ("morning_doji_star", "evening_doji_star"):
+        plain = star_bars() if name.startswith("morning") else mirror(star_bars())
+        assert fired(pattern(name, **STARS[name]), plain) == [], name
 
 
 def test_a_star_reads_the_two_bars_before_it_and_its_penetration_is_a_fraction():
-    assert fired(pattern("morning_star", penetration=0.3), star_bars()[1:]) == []
+    star = pattern("morning_star", penetration=0.3)
+    assert fired(star, star_bars()[1:]) == []
+    # Until two bars lie before it, a star is not yet defined rather than false.
+    assert sg.state(star, star_bars())[:2] == [None, None]
+    # The second bar has one bar before it, never the series' last: rotated, the star's three bars
+    # would read as one at index 1 if the bar two back wrapped round to the end.
+    rotated = star_bars()[1:] + star_bars()[:1]
+    assert fired(star, rotated) == []
     with pytest.raises(ValueError, match="signal.penetration"):
         sg.validate(pattern("morning_star", penetration=30))
     with pytest.raises(ValueError, match="needs 'body_pct'"):
