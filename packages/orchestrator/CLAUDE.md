@@ -165,8 +165,9 @@ present, data fresh in-session, streamer alive, earnings SLA met), the superviso
 console's resident-job state (its only signal, since the console writes no trade data), logs findings
 and pushes alerts through `notify/notifier.py`, with a dedup / re-notify / recovery state machine
 (`_process_notifications`, state in `state/watchdog_state.json`). A finding that lists incidents
-(`members`: `jobs.failed`, `jobs.missed`, one id per job and stamp) is re-posted only when a new
-incident joins, never on the `renotify_minutes` clock, and posts one all-clear when the list empties.
+(`members`: `jobs.failed`, `jobs.missed`, one id per job and stamp; `research.queue`, one per failed
+or held research-queue row) is re-posted only when a new incident joins, never on the
+`renotify_minutes` clock, and posts one all-clear when the list empties.
 
 **Config loads** (`_check_config_loads`, finding `<module>.config`). A module that declares
 `paper.config_check_argv` is asked whether its loop would refuse or stop on its config, which the loop

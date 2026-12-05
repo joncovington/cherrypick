@@ -2795,6 +2795,45 @@ def _check_fixed_time_jobs(now: datetime) -> list[Finding]:
     return _fixed_time_job_findings(supersnap.all_job_states(), now)
 
 
+def _research_queue_findings(found: dict | None) -> list[Finding]:
+    """The research queue's rows that need someone (`researchqueue.attention`): failures nothing has
+    fixed, retried or dismissed, and rows held behind a prerequisite. One member per row, so it is
+    posted again only when a new row joins and says all-clear once when the list empties. Nothing
+    when the table could not be read: silence, not an all-clear."""
+    if found is None:
+        return []
+    rows = [
+        (f"failed:{r['id']}", f"{r['study']}/{r['step']} {r['status']} (task {r['id']})")
+        for r in found["failed"]
+    ]
+    rows += [
+        (f"held:{r['id']}", f"{r['study']}/{r['step']} held (task {r['id']}): {why}")
+        for r, why in found["held"]
+    ]
+    if not rows:
+        return [Finding("research.queue", OK, "Research queue", "nothing failed or held")]
+    return [
+        Finding(
+            "research.queue",
+            WARN,
+            f"{len(rows)} research task(s) need someone",
+            _first_few([line for _, line in rows], sep="; ")
+            + ". `run.py queue-retry --task-id N` runs a failed one again; "
+            '`queue-dismiss --task-id N --why "..."` sets it aside.',
+            members=tuple(member for member, _ in rows),
+        )
+    ]
+
+
+def _check_research_queue() -> list[Finding]:
+    from . import researchqueue
+
+    try:
+        return _research_queue_findings(researchqueue.attention())
+    except Exception:  # the queue's table is not the watchdog's to trip over
+        return []
+
+
 def _check_holds() -> list[Finding]:
     """Everything stopped on purpose (`run.py stop`). Listed at OK -- a stop someone asked for is not
     news, and alarming on it is what this replaced -- until it outlives `_HOLD_FORGOTTEN_HOURS`, when
@@ -3401,6 +3440,7 @@ def run(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     for login in cfgmod.broker_login_names(cfg)[1:]:
         findings += _check_account_alerts(in_session, login=login)
     findings += _check_fixed_time_jobs(now)
+    findings += _check_research_queue()
     findings += _check_notify_delivery(cfg)
     findings += _check_config_health()
     findings += _check_disk_space(cfg)
