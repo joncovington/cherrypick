@@ -110,7 +110,7 @@ def record(
         raise Refused(f"status is one of {', '.join(STATUSES)}")
     if not (isinstance(result, str) and result.startswith(RESULT_PREFIX) and result.endswith(".json")):
         raise Refused(f"the result must be a {RESULT_PREFIX}....json path")
-    if not outcome or re.search(r"\d+\.\d|\$", outcome):
+    if not outcome or hypotheses.FIGURE.search(outcome):
         raise Refused("the outcome is words only: no figures")
     target = hypotheses.register_path()
     reg = hypotheses.load()  # imports a row the plan declared but the register does not hold yet
