@@ -276,18 +276,18 @@ def _strike_problems(where: str, rule, daily_entry: bool) -> list[str]:
             p.append(f"{where}.{k}: a number")
     if "match" in rule and "round" in rule:
         p.append(f"{where}: match or round, not both")
-    if "round" in rule and rule["round"] not in st.ROUND_ALIAS:
+    bad_round = "round" in rule and rule["round"] not in st.ROUND_ALIAS
+    if bad_round:
         p.append(f"{where}.round: {rule['round']!r}")
     if kind in st.GEX_RULES or kind == "same_as":
         if "match" in rule or "round" in rule:
             p.append(f"{where}: {kind} places the listed strike itself and takes no match mode")
     else:
         allowed = st.VALUE_MATCHES if kind in st.VALUE_RULES else st.MATCHES
-        default = st.VALUE_RULES.get(kind) if kind in st.VALUE_RULES else st.PRICE_RULES.get(kind)
-        m = st.match_of(rule)
-        if default is None and "match" not in rule:
+        m = st.match_of(rule)  # stated, in the old spelling, or the rule's default
+        if m is None:
             p.append(f"{where}.match: required for {kind} ({', '.join(allowed)})")
-        elif m not in allowed:
+        elif m not in allowed and not bad_round:
             p.append(f"{where}.match: {m!r} ({', '.join(allowed)})")
         if kind in st.VALUE_RULES and "round" in rule:
             p.append(f"{where}: {kind} takes match, not round")
