@@ -2474,10 +2474,14 @@ def cmd_study_times() -> None:
 
 
 def cmd_register_rows(args) -> None:
-    """#1548: the register's rows for one automation (`hypotheses.rows_for_setup`). Read only; the
-    advisor's variants script asks for them so a brief says what was already tried."""
+    """#1548: the register's rows for one automation (`hypotheses.rows_for_setup`), or with `--all`
+    every row (#1728), each cut to `REGISTER_ROW_KEYS`. Read only; the advisor's variants and scout
+    scripts ask for them so a brief says what was already tried."""
+    if getattr(args, "all", False):
+        _emit({"ok": True, "setup": None, "rows": hypotheses.rows_for_setup(hypotheses.load(), None)})
+        return
     if not args.setup:
-        _emit({"ok": False, "error": "--setup is required"})
+        _emit({"ok": False, "error": "--setup or --all is required"})
         sys.exit(2)
     _emit({"ok": True, "setup": args.setup, "rows": hypotheses.rows_for_setup(hypotheses.load(), args.setup)})
 
@@ -3356,7 +3360,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--all",
         action="store_true",
-        help="For stop: every daemon and every job still running (after `uninstall`; refused before)",
+        help="For stop: every daemon and every job still running (after `uninstall`; refused before). "
+        "For register-rows: every row, whatever its setup",
     )
     parser.add_argument(
         "--task",

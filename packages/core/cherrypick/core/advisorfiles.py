@@ -1,4 +1,5 @@
-"""Where the advisor's variant batches live (#1548), in one place for the producer and its readers.
+"""Where the advisor's variant batches (#1548) and scout batches (#1728) live, in one place for the
+producer and its readers.
 
 The advisor writes each batch's brief, the model's raw reply and the batch (`cherrypick.advisor`'s
 `variant-brief` and `variant-admit`); the orchestrator names the brief and the batch on the replay's
@@ -27,3 +28,13 @@ def variants_dir() -> Path:
 def variant_path(automation: str, stamp: str, part: str) -> Path:
     """`variants-<automation>-<stamp>` and its part: `brief`, `raw` or `batch`."""
     return variants_dir() / f"variants-{automation}-{stamp}{SUFFIXES[part]}"
+
+
+def scout_dir() -> Path:
+    """The scout's batches (#1728): each batch's brief, raw reply and batch, write-once."""
+    return _home.data_dir(PACKAGE, env=ENV) / "scout"
+
+
+def scout_path(stamp: str, part: str) -> Path:
+    """`scout-<stamp>` and its part: `brief`, `raw` or `batch`."""
+    return scout_dir() / f"scout-{stamp}{SUFFIXES[part]}"

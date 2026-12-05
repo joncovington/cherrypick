@@ -2,7 +2,7 @@
 
 A thin facade over :mod:`cherrypick.core.home`, the suite-wide resolver, as every other module has.
 The advisor writes only into its own home (``~/.cherrypick/data/advisor`` by default, or
-``ADVISOR_DATA_DIR``), and there only its variant batches.
+``ADVISOR_DATA_DIR``), and there only its variant and scout batches.
 
 Portability guardrail: never hardcode an absolute path -- the home derives from ``Path.home()`` or
 the documented overrides.
@@ -28,3 +28,6 @@ def data_dir() -> Path:
 # the same names.
 variants_dir = _advisorfiles.variants_dir
 variant_path = _advisorfiles.variant_path
+# Scout batches (#1728): the same three parts, one batch per stamp.
+scout_dir = _advisorfiles.scout_dir
+scout_path = _advisorfiles.scout_path

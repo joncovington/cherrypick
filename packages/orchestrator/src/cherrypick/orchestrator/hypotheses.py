@@ -705,11 +705,14 @@ def false_passes(reg: dict, *, alpha: float, by: str = "structure") -> dict:
 REGISTER_ROW_KEYS = ("title", "status", "side", "structure", "mechanism")
 
 
-def rows_for_setup(reg: dict, setup: str) -> list[dict]:
+def rows_for_setup(reg: dict, setup: str | None) -> list[dict]:
     """The rows whose `setup` is `setup` (an automation's name, which the settings grid's, the idea
-    search's and the advisor's declarations set), each cut to `REGISTER_ROW_KEYS`."""
+    search's and the advisor's declarations set), or every row when `setup` is None, each cut to
+    `REGISTER_ROW_KEYS`."""
     return [
-        {k: r.get(k) for k in REGISTER_ROW_KEYS} for r in reg.get("hypotheses", []) if r.get("setup") == setup
+        {k: r.get(k) for k in REGISTER_ROW_KEYS}
+        for r in reg.get("hypotheses", [])
+        if setup is None or r.get("setup") == setup
     ]
 
 

@@ -102,14 +102,14 @@ def run_json(argv: list[str], *, label: str, timeout: int) -> tuple[dict | None,
     return (doc, None) if isinstance(doc, dict) else (None, f"{label} returned no JSON object")
 
 
-def claude_json_argv(exe: str, prompt: str, model: str | None) -> list[str]:
-    """The fenced invocation whose reply names the model that answered: no tools at all (`tool_fence`
-    with nothing allowed), the model from config when one is named (no model id is hardcoded anywhere
-    in this suite), and `--output-format json`, which wraps the reply with its `modelUsage`."""
+def claude_json_argv(exe: str, prompt: str, model: str | None, tools: tuple[str, ...] = ()) -> list[str]:
+    """The fenced invocation whose reply names the model that answered: only `tools` (`tool_fence`;
+    none at all by default), the model from config when one is named (no model id is hardcoded
+    anywhere in this suite), and `--output-format json`, which wraps the reply with its `modelUsage`."""
     argv = [exe, "-p", prompt]
     if model:
         argv += ["--model", model]
-    return [*argv, "--output-format", "json", *tool_fence([])]
+    return [*argv, "--output-format", "json", *tool_fence(list(tools))]
 
 
 def parse_claude_json(stdout: str) -> tuple[str | None, str | None]:
@@ -141,11 +141,11 @@ def parse_claude_json(stdout: str) -> tuple[str | None, str | None]:
 
 
 def run_claude_json(
-    payload: str, *, prompt: str, model: str | None, timeout: int
+    payload: str, *, prompt: str, model: str | None, timeout: int, tools: tuple[str, ...] = ()
 ) -> tuple[str | None, str | None, str | None]:
     """`claude_json_argv` over `payload` on stdin: (reply, resolved model id, error), exactly one of
     reply and error set. Never raises: a model's answer is never worth raising over."""
-    out, error = _claude(lambda exe: claude_json_argv(exe, prompt, model), payload, timeout)
+    out, error = _claude(lambda exe: claude_json_argv(exe, prompt, model, tools), payload, timeout)
     if error:
         return None, None, error
     reply, model_id = parse_claude_json(out)
