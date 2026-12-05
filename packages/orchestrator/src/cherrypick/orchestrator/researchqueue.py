@@ -811,19 +811,18 @@ def record_verdict(row: dict, doc: dict | None) -> str:
 
 def unrecordable(row: dict, doc: dict | None) -> str | None:
     """Why a smoke's result could not be recorded once its study finishes, or None. Only the smoke of a
-    study the queue records by itself (`itemNN`, from `studyautoqueue.AUTO_FROM` on) is held to
-    `core.studyresult`'s shape, against the rule its script declares, so a study that would end
-    unrecorded fails in minutes, not after its whole run."""
+    study the queue records by itself (`studyautoqueue.records_itself`) is held to `core.studyresult`'s
+    shape, against the rule its script declares in this checkout (the record itself also needs that
+    script unchanged on main), so a study that would end unrecorded fails in minutes, not after its
+    whole run."""
     from cherrypick.core import studyresult
 
-    from . import studyautoqueue, verdictstore
+    from . import studyautoqueue
 
-    study = str(row.get("study") or "")
     if (
         row.get("kind") != "script"
         or not str(row.get("step") or "").startswith("smoke")
-        or not verdictstore.ITEM_STUDY.match(study)
-        or int(study.removeprefix("item")) < studyautoqueue.AUTO_FROM
+        or not studyautoqueue.records_itself(str(row.get("study") or ""))
     ):
         return None
     rel = _row_args(row).get("path")

@@ -89,9 +89,13 @@ def home_path(p: Path | str, home: Path | None = None) -> str:
     return RESULT_PREFIX + rel.as_posix()
 
 
+def _head(status: str, day: str) -> str:
+    return f"- **Result ({day}): {HEAD[status]}.**"
+
+
 def plain_paragraph(status: str, outcome: str, day: str) -> str:
     """A Result paragraph for a hand record: the verdict word, then the outcome as given."""
-    return f"- **Result ({day}): {HEAD[status]}.**\n  {outcome}."
+    return f"{_head(status, day)}\n  {outcome}."
 
 
 def record(
@@ -169,7 +173,7 @@ def declared_verdicts(doc: dict, script: str, root: Path | None = None) -> dict[
 def declared_paragraph(status: str, doc: dict, day: str) -> str:
     """A Result paragraph for a study that judged itself: the verdict word, then each arm's why."""
     arms = "\n".join(f"  `{a}` {b['verdict']}: {b['why']}." for a, b in doc["arms"].items())
-    return f"- **Result ({day}): {HEAD[status]}.**\n{arms}"
+    return f"{_head(status, day)}\n{arms}"
 
 
 def record_finished(
@@ -183,9 +187,10 @@ def record_finished(
     root: Path | None = None,
 ) -> dict:
     """The record of a finished study's result: its verdict from `doc`, `output` as the result, and its
-    Result paragraph. A kit result's verdict is the kit's, its paragraph drafted (`verdictdraft`); from
-    item `AUTO_FROM` on, a result the study judged itself is read by `declared_verdicts` against
-    `script`. `Refused` when the study is not an item, the result is neither, or it is recorded already."""
+    Result paragraph. A kit result's verdict is the kit's, its paragraph drafted (`verdictdraft`); a
+    study the queue records by itself (`studyautoqueue.records_itself`) may instead have judged itself,
+    read by `declared_verdicts` against `script`. `Refused` when the study is not an item, the result is
+    neither, or it is recorded already."""
     from . import studyautoqueue, verdictdraft
 
     if not ITEM_STUDY.match(study or ""):
@@ -197,19 +202,19 @@ def record_finished(
     try:
         verdicts = kit_verdicts(doc)
     except Refused:
-        if script is None or item < studyautoqueue.AUTO_FROM:
+        if script is None or not studyautoqueue.records_itself(study):
             raise
         verdicts = declared_verdicts(doc, script, root)
-        status = status_of(verdicts)
-        return record(
-            study, status, outcome_of(verdicts), result, by=by, paragraph=declared_paragraph(status, doc, day)
-        )
-    where = "~/.cherrypick/" + result.removeprefix(RESULT_PREFIX).rsplit("/", 1)[0] + "/"
-    try:
-        drafted = verdictdraft.draft(item, doc, day=day, provisional=False, results_dir=where)["paragraph"]
-    except (KeyError, TypeError, ValueError):
-        drafted = None
-    return record(study, status_of(verdicts), outcome_of(verdicts), result, by=by, paragraph=drafted)
+        paragraph = declared_paragraph(status_of(verdicts), doc, day)
+    else:
+        where = "~/.cherrypick/" + result.removeprefix(RESULT_PREFIX).rsplit("/", 1)[0] + "/"
+        try:
+            paragraph = verdictdraft.draft(item, doc, day=day, provisional=False, results_dir=where)[
+                "paragraph"
+            ]
+        except (KeyError, TypeError, ValueError):
+            paragraph = None
+    return record(study, status_of(verdicts), outcome_of(verdicts), result, by=by, paragraph=paragraph)
 
 
 def mark_holdout_seen(study: str, why: str, *, now: datetime | None = None) -> dict:

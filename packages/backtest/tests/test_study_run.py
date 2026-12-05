@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 import pytest
-from cherrypick.core import progress
+from cherrypick.core import progress, studyresult
 
 from cherrypick.backtest.study import rule as kit_rule
 from cherrypick.backtest.study import run as study_run
@@ -108,10 +108,13 @@ def test_each_arm_says_in_one_line_why_it_got_its_word(parts, word, why):
 
 
 def test_the_kits_block_with_its_reasons_is_a_result_the_queue_can_record():
-    from cherrypick.core import studyresult
-
-    rule = {"t_bar": 2.0, "min_n": 5, "tail": {"per_year": 12, "resamples": 50, "seed": 1}, "delta": False}
-    rule["splits"] = []
+    rule = {
+        "t_bar": 2.0,
+        "min_n": 5,
+        "tail": {"per_year": 12, "resamples": 50, "seed": 1},
+        "delta": False,
+        "splits": [],
+    }
     rows = [
         {"date": f"2024-0{m}-02", "net": 1.0 + m, "bp": 100.0, "days": 30, "rate": 0.0} for m in range(1, 4)
     ]

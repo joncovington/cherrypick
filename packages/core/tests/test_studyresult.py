@@ -112,8 +112,8 @@ CHAIN = ()
 
 
 def test_the_declared_rule_is_read_from_the_source_never_run():
-    assert sr.declared_rule(SCRIPT) == json.loads(json.dumps(RULE))
-    assert sr.declared_rule(SCRIPT.replace("RULE =", "FORECAST_RULE =")) == json.loads(json.dumps(RULE))
+    assert sr.declared_rule(SCRIPT) == sr.as_written(RULE)
+    assert sr.declared_rule(SCRIPT.replace("RULE =", "FORECAST_RULE =")) == sr.as_written(RULE)
     assert sr.declared_rule("RULE: dict = {'t_bar': 1}\n") == {"t_bar": 1}
 
 

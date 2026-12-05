@@ -52,6 +52,11 @@ def _git(root: Path, *args: str) -> subprocess.CompletedProcess:
     )
 
 
+def records_itself(study: str) -> bool:
+    """Whether `study` is one the queue queues and records by itself: an `itemNN` from `AUTO_FROM` on."""
+    return study.startswith("item") and study[4:].isdigit() and int(study[4:]) >= AUTO_FROM
+
+
 def on_branch(root: Path) -> str | None:
     """Why the checkout at `root` is not on `main`, or None when it is."""
     try:

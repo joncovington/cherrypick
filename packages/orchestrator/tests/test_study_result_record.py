@@ -232,3 +232,11 @@ def test_only_a_smoke_is_held_to_it_by_the_queue(repo):
     assert rq.unrecordable({**row, "step": "study"}, {}) is None
     assert rq.unrecordable({**row, "step": "smoke"}, {}) is not None
     assert rq.unrecordable({**row, "step": "smoke", "study": "ideas"}, {}) is None
+
+
+@pytest.mark.parametrize(
+    "study, itself",
+    [(f"item{N}", True), (f"item{N + 40}", True), (f"item{N - 1}", False), ("item", False), ("ideas", False)],
+)
+def test_the_queue_records_by_itself_only_an_item_from_the_threshold_on(study, itself):
+    assert aq.records_itself(study) is itself

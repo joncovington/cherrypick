@@ -45,15 +45,11 @@ def _why(arm: dict) -> str:
     read = [p for p in arm.get("parts") or [] if p.get("verdict") != kit_rule.NOT_READ]
     if not read:
         return "no part was read"
-    last = read[-1]
-    where = "the design part" if len(read) == 1 else f"the holdout from {last.get('from')}"
+    last, single = read[-1], len(read) == 1
     word = arm.get("verdict")
     if word == ck.PASS:
-        return (
-            "the design part passed the declared bars"
-            if len(read) == 1
-            else "every part read passed the declared bars"
-        )
+        return f"{'the design part' if single else 'every part read'} passed the declared bars"
+    where = "the design part" if single else f"the holdout from {last.get('from')}"
     if word == ck.FAIL:
         return f"{where} failed on {', '.join(last.get('failed') or ['the declared bars'])}"
     bars = (last.get("bars") or {}).values()
