@@ -52,6 +52,8 @@ function seed(db: Database.Database): void {
   t.run("t4", "2026-10-13", "bp-25k", "SPX", "expired", 20, 3, null, null, "2026-10-13T12:40:00");
   // a month earlier, outside the week
   t.run("t5", "2026-09-01", "bp-25k", "SPX", "expired", 40, 4, 1, null, "2026-09-01T12:40:00");
+  // a month before that, its fees never recorded
+  t.run("t6", "2026-08-04", "bp-25k", "SPX", "expired", 30, null, null, null, "2026-08-04T12:40:00");
 }
 
 beforeAll(() => {
@@ -119,6 +121,13 @@ describe("the MEIC summary's money", () => {
     expect(week.hero.settlement).toBeNull();
     expect(week.hero.fees).toBe(18); // the whole fee total, settlement unsplit inside it
     expect(week.hero.net).toBe(152);
+  });
+
+  it("counts the settled condors whose fees were never recorded, so a net is never gross less $0", () => {
+    expect(readMeicSummary(config, "paper", ALL_ERAS, "day", DAY, 1).hero.feesMissing).toBe(0);
+    const aug = readMeicSummary(config, "paper", ALL_ERAS, "day", "2026-08-04", 1);
+    expect(aug.hero.trades).toBe(1);
+    expect(aug.hero.feesMissing).toBe(1);
   });
 
   it("widens week, month and year from the page's session, not from today", () => {

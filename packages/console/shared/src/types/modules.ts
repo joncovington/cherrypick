@@ -1618,6 +1618,9 @@ export interface MeicSummarySlice {
     openTrades: number;
     /** Capital at risk over open rows: the module's own formula, mirrored (readMeicOpenExposure). */
     openRisk: number;
+    /** Settled trades that never recorded their fees; `net` counts them at $0, so a page shows it n/r
+     *  while this is above zero. Optional so an older server's payload still renders. */
+    feesMissing?: number;
     /** Per-trade nets' shape (summary.ts). Optional so an older server's payload still renders. */
     shape?: SummaryShape;
   };

@@ -86,7 +86,8 @@ user's path. The rules that follow from them:
   saying whether the module is live or paper and, in words, its strategy's tested status
   (`web/src/lib/testedStatus.ts`): verdict words only, never a file path or a research item's number
   (`statusLine.test.tsx`). A module whose latest traded day is not today labels
-  the window "last traded", never as today, and a live summary with no row says live has not traded.
+  the window "last traded" (MEIC's read-window line says that day is the latest session), never as
+  today, and a live summary with no row says live has not traded.
   Flow says when a later capture was refused and which checks it failed.
 - **Wide tables keep a short row in both views.** A column marked `secondary` (`components/columns.tsx`)
   moves to the row's expanded line; money columns (entry, exit, gross, each cost, net) are never split
@@ -978,6 +979,20 @@ central summary page: a shared one was tried under Reports and withdrawn — the
 them to their common denominator or growing a registry of per-module exceptions.
 What is module-local is the content, not the mechanism: the simple/detail view is shared, and
 each module decides what its simple view lists.
+
+**MEIC's today tab** (`pages/Meic/SummarySlide.tsx`, #1739) reads one window: the range segments and
+day arrows, then one read-window line (mode, the arm or the arms, symbol, era, that the window is the
+latest session rather than today, what is still open, and MEIC's tested status). Under "the session"
+one card holds five tiles (closed net, what is held, net per condor with its 95% interval, condors
+won with the sessions won, evaluations filled), the cost line (gross − fees − settlement = net, with
+slippage already in the fills) and a collapsed statistics line (premium capture, return on risk with
+its capital and coverage, fee drag, open risk). Each figure appears once. A net over condors whose
+fees were never recorded is n/r (the hero's `feesMissing`); what is held is counted with its open
+risk and is not marked here. The set-apart line follows. A window with nothing closed or held says
+"no closes" in its label and folds the trade cards into one waiting line, keeping evaluations. Under
+"the trades": leg outcomes and evaluations, by arm and by entry time (net per condor above the line,
+entries in grey below with their counts), and with a week or longer the wing, delta and weekday
+cards. The entries table sits behind a fold that names its count, open when a page is asked for.
 
 **A summary follows its page header.** MEIC's slide always took the page's scope and session; the
 generic `/api/summary/:module` summaries take it the same way, so the header's arm /

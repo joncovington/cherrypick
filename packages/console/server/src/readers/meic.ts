@@ -2155,6 +2155,7 @@ export function readMeicSummary(
                 COALESCE(SUM(pnl), 0) AS gross, COALESCE(SUM(fees), 0) AS fees_total,
                 COALESCE(SUM(${settleCol}), 0) AS settlement,
                 SUM(CASE WHEN ${settleCol} IS NULL THEN 1 ELSE 0 END) AS settle_missing,
+                SUM(CASE WHEN fees IS NULL THEN 1 ELSE 0 END) AS fees_missing,
                 COALESCE(SUM(${slipCol}), 0) AS slippage,
                 COALESCE(SUM(net_credit * ${mult}), 0) AS credit,
                 SUM(CASE WHEN pnl IS NOT NULL AND pnl - COALESCE(fees, 0) > 0 THEN 1 ELSE 0 END) AS wins
@@ -2210,6 +2211,9 @@ export function readMeicSummary(
         daysLost,
         openTrades: Number(open["n"] ?? 0),
         openRisk: Math.round(Number(open["cap"] ?? 0) * 100) / 100,
+        // Settled rows that never recorded their fees: the net above counts them at $0, so the slide
+        // states it n/r rather than showing gross as net.
+        feesMissing: Number(t["fees_missing"] ?? 0),
         // The cards' second faces: per-trade nets over the same settled rows the totals sum.
         shape: shapeOf(
           db
