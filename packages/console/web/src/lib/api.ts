@@ -1122,6 +1122,7 @@ export type {
   ModulePerformanceResult,
 } from "@console/shared";
 import type { ModulePerformanceResult, PerformanceModuleId } from "@console/shared";
+import type { LibraryBoard } from "@console/shared";
 import type {
   ArmsRiskResult,
   AttributionArmResult,
@@ -1575,6 +1576,16 @@ export function builderDraft(name: string, automation?: Record<string, unknown>)
   return builderPost<BuilderDraftResult>("/api/automations/builder/draft", automation === undefined ? { name } : { name, automation });
 }
 
+/** The library (#1733): every candidate screened, a licensed one withheld by the server while licensed
+ *  results are. One read for the library tab and Compare › settings. */
+export function useLibraryBoard() {
+  return useQuery<LibraryBoard>({
+    queryKey: ["backtest-library"],
+    queryFn: () => getJson<LibraryBoard>("/api/backtest/library"),
+    refetchInterval: 120_000,
+  });
+}
+
 /** Declare one passing point of a library result (#1733): its register row drafted into the result. */
 export function libraryDeclare(id: string, point: string): Promise<{ ok: boolean; error?: string }> {
   return builderPost("/api/backtest/library/declare", { id, point });
@@ -1804,13 +1815,18 @@ export function useIdeaSearch(name: string, id: string) {
   });
 }
 
-/** One Builder run's whole card. A finished result never changes, so it is read once. */
-export function useBuilderRunCard(name: string, run: string) {
-  return useQuery<BuilderRunCard>({
+/** One Builder run's whole card, read once: a finished result never changes. For `useQueries` too. */
+export function builderRunCardQuery(name: string, run: string) {
+  return {
     queryKey: ["automations-builder-run", name, run],
     queryFn: () => getJson<BuilderRunCard>(`/api/automations/builder/run?name=${encodeURIComponent(name)}&run=${encodeURIComponent(run)}`),
     staleTime: Infinity,
-  });
+  };
+}
+
+/** One Builder run's whole card. */
+export function useBuilderRunCard(name: string, run: string) {
+  return useQuery<BuilderRunCard>(builderRunCardQuery(name, run));
 }
 
 /** Each arm's closed trades, net and drawdown, and the arms stacked. */

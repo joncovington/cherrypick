@@ -12,9 +12,11 @@ script carries everything the process now asks of a study, empty where the decla
 - `CHAIN`, the queue steps (plan, fetch the paths it requests, study), queued with
   `run.py queue-chain --script <path>`;
 - `plan` and `study` subcommands, the study writing the kit's verdict block (one run, cut at the
-  rule's splits) beside the licence note, and a `reported` block whose every figure is computed
-  from the rows in a part that arm's verdict read (`cherrypick.backtest.study.reported`), so a
-  holdout the verdict left unread is never in a result file;
+  rule's splits) with each arm's one-line `why` (`result_doc`, the shape the queue records a verdict
+  from, `cherrypick.core.studyresult`, which the test file holds it to) beside the licence note, and
+  a `reported` block whose every figure is computed from the rows in a part that arm's verdict read
+  (`cherrypick.backtest.study.reported`), so a holdout the verdict left unread is never in a result
+  file;
 - a progress file: `study` opens it through `study.run.reporter` and hands it to `trades`, which counts
   its sessions overall and per symbol, so the queue shows how far a long run has got, its rate and ETA.
   The cut of what is reported and the result file (a smoke marked `smoke: true`) come from the same
@@ -148,6 +150,16 @@ def cmd_plan(args) -> int:
     return 0
 
 
+def result_doc(arms: dict[str, list[dict]]) -> dict:
+    """The result: the kit's verdict block judged by RULE with each arm's one-line `why`, the shape the
+    queue records a verdict from (`cherrypick.core.studyresult`), and what is reported beside it."""
+    block = study_run.with_reasons(kit_rule.evaluate(RULE, arms))
+    doc = {{"licence": "derived from licensed vendor data: never commit or publish", "item": {n}, **block}}
+    # Everything reported beside the verdict covers only the parts each arm's verdict read.
+    doc["reported"] = study_run.reported_beside(block, arms, RULE["splits"], report)
+    return doc
+
+
 def cmd_study(args) -> int:
     results = out_dir()
     inputs = Inputs(results / "path_requests.json")
@@ -155,13 +167,10 @@ def cmd_study(args) -> int:
     try:
         with study_run.reporter({n}, args.smoke) as rep:
             arms = trades(inputs, conn, rep)
-            block = kit_rule.evaluate(RULE, arms)
             read = inputs.fingerprint(conn)
     finally:
         conn.close()
-    doc = {{"licence": "derived from licensed vendor data: never commit or publish", "item": {n}, **block}}
-    # Everything reported beside the verdict covers only the parts each arm's verdict read.
-    doc["reported"] = study_run.reported_beside(block, arms, RULE["splits"], report)
+    doc = result_doc(arms)
     doc["inputs"] = read
     return study_run.write_result(doc, smoke=args.smoke, results=results, out=args.out)
 
@@ -188,11 +197,12 @@ TEST = '''"""Item {n}'s script ({stem}.py): invented trades only, the store neve
 from __future__ import annotations
 
 import importlib.util
+import json
 import sqlite3
 from pathlib import Path
 
 import pytest
-from cherrypick.core import progress
+from cherrypick.core import progress, studyresult
 from stall_guard import STEP, StallGuard
 
 from cherrypick.backtest.study import rule as kit_rule
@@ -207,6 +217,18 @@ _spec.loader.exec_module(m)
 def test_the_declared_rule_is_complete():
     # Fails until the declaration fills every value of RULE.
     kit_rule.check_rule(m.RULE)
+
+
+def test_the_result_is_one_the_queue_can_record():
+    # Fails until the declaration fills RULE. The queue records the verdict only from this shape, and
+    # holds the smoke to it: a result outside it is a study recorded by hand.
+    rows = [
+        {{"date": f"2024-01-{{d:02d}}", "net": 1.0, "bp": 100.0, "days": 1, "rate": 0.0, "financed": 0.0}}
+        for d in range(2, 9)
+    ]
+    doc = json.loads(json.dumps(m.result_doc({{"arm": rows}}), default=str))
+    rule = studyresult.declared_rule(Path(m.__file__).read_text(encoding="utf-8"))
+    assert studyresult.problems(doc, rule) == []
 
 
 def test_the_chain_samples_smokes_then_fetches_and_studies():

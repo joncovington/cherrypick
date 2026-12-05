@@ -377,6 +377,7 @@ def test_derive_full_suite_job_table():
         "reconcile",
         "log-archive",
         "research-retests",
+        "research-auto-queue",
         "config-backup",
         "suite-backup",
         "futures-contracts",

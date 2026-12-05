@@ -1860,6 +1860,22 @@ def derive_jobs(
                 enabled_reason="" if rqs["enabled"] else "disabled in config (research_queue.enabled)",
             ),
         )
+    aqs = rqs["auto_queue"]
+    add(
+        "research-auto-queue",
+        lambda: JobSpec(
+            id="research-auto-queue",
+            # A declared study whose script is committed on main queues its own chain (#1766,
+            # orchestrator/studyautoqueue.py). Adds queue rows only; runs nothing itself.
+            argv=_run_py(pythonw, launcher, "queue-auto"),
+            kind=KIND_INTERVAL,
+            interval_seconds=aqs["interval_minutes"] * 60,
+            enabled=aqs["enabled"],
+            enabled_reason=""
+            if aqs["enabled"]
+            else "disabled in config (research_queue.enabled or research_queue.auto_queue.enabled)",
+        ),
+    )
     rms = cfgmod.reminders_settings(cfg)
     add(
         "reminders",

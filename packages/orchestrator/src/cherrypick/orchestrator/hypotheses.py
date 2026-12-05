@@ -749,12 +749,14 @@ def board(
     forward: list[dict] | None = None,
     has_script=lambda row: True,
     today=None,
+    unqueued: dict[str, str] | None = None,
 ) -> dict:
     """The studies board: each register row joined with its result
     files' verdicts and its research-queue rows, with its card, what was done about its result, and
     the one line saying what it is waiting on (`studycard.waiting_on`; `forward` are the forward
     checks, None when they were not read; `has_script(row)` whether its first script is in this
-    checkout). `awaiting_decision` lists the results that name a consequence nobody has acted on.
+    checkout; `unqueued` why the auto-queue job could not queue a study). `awaiting_decision` lists
+    the results that name a consequence nobody has acted on.
 
     `read(path)` returns `(data, modified)` for a
     `{home}/...` or absolute path, `(None, None)` when the file is absent or unreadable.
@@ -827,6 +829,7 @@ def board(
                 written=any(x["present"] and x["verdicts"] is not None for x in results),
                 has_script=has_script(r),
                 today=today,
+                unqueued=(unqueued or {}).get(str(r.get("study"))),
             ),
         })  # fmt: skip
     rows.sort(key=lambda x: x["id"] or 0, reverse=True)

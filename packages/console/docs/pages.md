@@ -17,7 +17,7 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 | GEX | `/gex` | gex, iv skew | Dealer gamma by strike for the recorded day, and the IV skew. Reads the market; trades nothing. |
 | GEX panel | `/gexpanel` | panel | Experimental, SPX only: a walls panel on the recorded data. |
 | Screeners | `/screeners` | two groups, eight tabs. Screens: earnings, earnings record, signal board, skate. Income lists: puts & calls, credit spreads, time spreads, fair value | The suite's own screens and income lists. The Dolt-backed tabs show a set-up card, not a blank, without Dolt. |
-| Compare | `/compare` | scorecard, arms, calendar, portfolio, slices, signals | Every arm and automation scored, every arm side by side, and signals studied on the underlying. The scorecard is the orchestrator's `scorecard` (`/api/compare/scorecard`, `readers/scorecard.ts`), passed through. Left off the rail in the simple view. |
+| Compare | `/compare` | scorecard, arms, calendar, portfolio, slices, signals, settings | Every arm and automation scored, every arm side by side, signals studied on the underlying, and any runs' settings side by side. The scorecard is the orchestrator's `scorecard` (`/api/compare/scorecard`, `readers/scorecard.ts`), passed through. Left off the rail in the simple view. |
 | Backtest | `/backtest` | studies, library, queue, sources, runs, data | Research studies and the queue. Fails closed: hidden unless the suite says the backtest feature is on (licensed data). Left off the rail in the simple view. |
 | System | `/system` | health, supervisor, data, environment, logs | The suite's own health, read-only. Left off the rail in the simple view. |
 | Config | `/config` | live, arms, modules & symbols, timing & cadence, alerts, position rules, then prefs | The one place configuration is edited, through the orchestrator's config editor. Always lists every toggle. |
@@ -920,8 +920,9 @@ try, a withheld one's included, so the deflation is never understated. Declare (
 backtest's refusal on as worded, so a signal entry not yet beating a random entry time shows why;
 Save as automation (`POST /api/backtest/library/save`) takes the automation from the library's own
 read, never from the page, has the module check it, refuses a name already taken and saves it off
-through `automation_save`. Neither is offered on a withheld result. Wide screens read a table, phones
-cards. `sources` (`pages/Backtest/SourcesTab.tsx`, `GET /api/sources` and
+through `automation_save`. Neither is offered on a withheld result. A tick on each setting (up to six)
+fills a bar that names them by idea and links them to Compare → `settings`. Wide screens read a table,
+phones cards. `sources` (`pages/Backtest/SourcesTab.tsx`, `GET /api/sources` and
 `/api/sources/coverage` → `services/sourcesBridge.ts` → `python -m cherrypick.core.sources list|coverage`,
 async, memoised 30 s, #1194): every data store the suite holds, ours and public, from the source
 registry, grouped by kind: what it holds, its cadence, fields and expiries, how many symbols, its
@@ -1755,3 +1756,14 @@ outlives a vendor subscription. A study over the vendor's store is licensed, and
 on their own (`routes/signals.ts`, `backtestResultsOn`):
 - Unless the feature says `backtest_results: true`, the list leaves it out and counts it in `withheld`.
 - One read of it gets the unknown-route 404.
+
+**Compare → `settings`** (`pages/Compare/SettingsTab.tsx`, `compareSettings.ts`, #1733) sets up to six
+runs side by side, each setting in the Builder's own words (`Builder/specWords.ts`): trade (symbol,
+legs, expiry), entry (when, days, skipped events), each filter and each exit by kind, size and each
+limit. A value that differs from the first readable run's is marked, and only the differences show unless
+"show them" is picked. Values are compared as worded, so the same rule however it is spelled reads the
+same, and a setting one run leaves out reads "none". A run whose settings cannot be read shows a dash and is never marked; an empty weekday list reads "no day". The runs ride in the address (`?r=`, checked by
+shape): `library:<result>:<point>` through the library's withholding read, `automation:<name>` through
+the Builder's draft by name, and `run:<run>` through the run card's `spec`, the automation as that
+explore run ran it. Module arms are not offered yet (#1798). It reads settings only, never a figure,
+and writes nothing.

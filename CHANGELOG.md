@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### What's new
 
+- **Compare has a settings tab** (#1733). Up to six runs side by side, each setting in the Builder's own
+  words, a value that differs from the first readable run's marked, and only the differences shown until you ask
+  for the rest. A run is a library setting, a saved automation, or one of its Builder explore runs as it
+  ran. Tick settings in the library and its bar links them here.
 - **The console's Backtest page has a library tab** (#1733). Every candidate the scout admitted and the
   library screened, with each of its settings: structure, entry, trades, net after fees on the design
   sessions, whether it beats a random entry time, and its rank across every try. Filter by symbol, days
@@ -37,6 +41,13 @@ beyond the latest release.
   messages and the daily "still held" reminder; a queue that cannot be read is said too.
   A fetch that fails because another writer held its store, or that fetched nothing, is queued once
   more by itself.
+- **A declared study queues itself** (#1766). Every five minutes the `research-auto-queue` job queues the
+  chain of each declared study from item 117 on whose card is whole and whose script is committed on
+  main, once. A study it cannot queue joins the list of research tasks that need someone, with why.
+- **A study that judges itself is recorded by the queue** (#1766). From item 117 on, a result that
+  says each arm's verdict and why in one line, and echoes the rule its script declares on main, is
+  recorded with no hand step. A smoke whose result could not be recorded fails in minutes, and a new
+  study from the scaffold writes that shape and tests it.
 - **A study says why it exists** (#1765). A new study declares a card in its `register-row` block:
   purpose, hypothesis, what we hope to find, and what changes if it passes and if it fails. A block
   without it is refused. `run.py study-card` shows a study's card, writes one for a study declared

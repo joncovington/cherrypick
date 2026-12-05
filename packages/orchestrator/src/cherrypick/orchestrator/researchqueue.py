@@ -795,13 +795,45 @@ def record_verdict(row: dict, doc: dict | None) -> str:
         if listed and out.resolve() not in {p.resolve() for p in listed}:
             return f"{out.name} is not the result {study}'s row names: not recorded"
         rec = verdictstore.record_finished(
-            study, out, doc, item=int(entry["id"]), by=f"queue task {row['id']}"
+            study,
+            out,
+            doc,
+            item=int(entry["id"]),
+            by=f"queue task {row['id']}",
+            script=_row_args(row).get("path"),
         )
     except verdictstore.Refused as exc:
         return f"not recorded: {exc}"
     except (OSError, ValueError, KeyError) as exc:
         return f"not recorded ({type(exc).__name__}: {exc})"
     return f"recorded on this machine as {rec['status'].replace('_', ' ')}"
+
+
+def unrecordable(row: dict, doc: dict | None) -> str | None:
+    """Why a smoke's result could not be recorded once its study finishes, or None. Only the smoke of a
+    study the queue records by itself (`studyautoqueue.records_itself`) is held to `core.studyresult`'s
+    shape, against the rule its script declares in this checkout (the record itself also needs that
+    script unchanged on main), so a study that would end unrecorded fails in minutes, not after its
+    whole run."""
+    from cherrypick.core import studyresult
+
+    from . import studyautoqueue
+
+    if (
+        row.get("kind") != "script"
+        or not str(row.get("step") or "").startswith("smoke")
+        or not studyautoqueue.records_itself(str(row.get("study") or ""))
+    ):
+        return None
+    rel = _row_args(row).get("path")
+    try:
+        source = (repo_root() / str(rel)).read_text(encoding="utf-8")
+        studyresult.verdicts(doc, studyresult.declared_rule(source))
+    except studyresult.Unrecordable as exc:
+        return f"its result could not be recorded when the study finishes: {exc}"
+    except (OSError, Refused) as exc:
+        return f"its result could not be recorded when the study finishes: {rel} could not be read ({exc})"
+    return None
 
 
 def zero_trade_arms(doc: dict | None) -> list[str]:
@@ -1134,6 +1166,12 @@ def rows(path: Path | None = None, *, study: str | None = None, limit: int = 200
     return [dict(r) for r in out]
 
 
+def studies(path: Path | None = None) -> set[str]:
+    """Every study that has a row, in any state."""
+    with connect(path) as conn:
+        return {row[0] for row in conn.execute("SELECT DISTINCT study FROM tasks")}
+
+
 def cancel(task_id: int, path: Path | None = None) -> dict:
     """Cancel a queued row. A running one is left alone: stop its process with `run.py stop`."""
     with connect(path) as conn:
@@ -1379,6 +1417,14 @@ def cancel_lapsed(conn: sqlite3.Connection, licence: Callable[[], dict | None]) 
     return done
 
 
+def notifier(cfg: dict[str, Any] | None) -> Callable[[str, str, str], Any]:
+    """`notify(level, title, msg)` to the suite's channels, as every research-queue notice goes."""
+    from cherrypick.notify.notifier import Notifier
+
+    n = Notifier((cfg or {}).get("notify"))
+    return lambda level, title, msg: n.notify(level, "research-queue", title, msg)
+
+
 def run_next(
     cfg: dict[str, Any] | None = None,
     *,
@@ -1400,10 +1446,7 @@ def run_next(
 
         is_trading_day = cal.is_trading_day
     if notify is None:
-        from cherrypick.notify.notifier import Notifier
-
-        notifier = Notifier((cfg or {}).get("notify"))
-        notify = lambda level, title, msg: notifier.notify(level, "research-queue", title, msg)  # noqa: E731
+        notify = notifier(cfg)
     window = blackout(cfg)
     conn = connect(path)
     try:
@@ -1523,7 +1566,10 @@ def run_next(
             status, note = "failed", f"exited 0 but its declared output {pick['output']} was not written"
         # Nor has a row that did nothing it was asked to (`postcheck`).
         if status == "done":
-            why, warning = postcheck(pick, report, output_doc(pick) if pick["kind"] == "script" else None)
+            written = output_doc(pick) if pick["kind"] == "script" else None
+            why, warning = postcheck(pick, report, written)
+            # A smoke whose result the queue could not record fails now, not after the whole study.
+            why = why or unrecordable(pick, written)
             if why:
                 status, note = "failed", why
             elif warning:

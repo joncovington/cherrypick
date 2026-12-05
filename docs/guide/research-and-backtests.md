@@ -43,6 +43,14 @@ block inside it (`tools/study_new.py` prints one to fill). The register imports 
 it is read after the PR lands, and never changes a row it already holds. A commit that puts
 `research/hypotheses.json` back in the repo is refused, by CI and by the pre-commit hook.
 
+Once the PR is merged and the live checkout is on it, the study queues itself: every five minutes the
+`research-auto-queue` job queues the chain of each declared study from item 117 on whose card is
+whole, whose first script is committed on main in the checkout and declares a `CHAIN`, and that has
+never been queued; a chain you cancel stays cancelled. A study it cannot queue is named on the list
+of research tasks that need someone and on the study's waiting-on line, with why. While the live
+checkout is off main, nothing queues itself, and the list says so once. A study declared before item 117 is queued by hand with
+`run.py queue-chain`.
+
 The block carries the study's **card**: its purpose, its hypothesis, what we hope to find, and what
 changes if it passes and if it fails, each a sentence or two in plain words with no decimal or dollar figure. A block
 without its whole card is refused, and a later correction to a declared card reaches the register
@@ -64,8 +72,17 @@ judged, else failed), an outcome line of words (each arm and its verdict), the r
 which task, and the Result paragraph drafted from the block. Its finish notice names the verdict and says it
 was recorded. A study is recorded once; a re-run never rewrites it.
 
-A study the queue could not record (an older result without the kit's block, or one that finished before the
-queue recorded verdicts) is recorded by hand:
+From item 117 on, a study may judge itself by a rule the kit does not compute. Its result then carries
+one shape (`cherrypick.core.studyresult`): the rule it judged by, echoed; each arm's `n`, its word
+(`pass`, `fail` or `no verdict`) and a one-line `why`; and the verdict again by arm. The queue records it
+when the echoed rule is the RULE (or FORECAST_RULE) its script declares on main, with an outcome of words
+and a Result paragraph giving each arm's why. Its smoke is held to the same shape against the same rule,
+so a study whose result could not be recorded fails in minutes rather than after its whole run. A study
+from the scaffold writes the kit's block with each arm's why, which is in the shape, and its test file
+checks it.
+
+A study the queue could not record (an older result without the kit's block, one that finished before the
+queue recorded verdicts, or one it refused, with why in the finish notice) is recorded by hand:
 
 ```
 python tools/record_verdict.py item90 --dry-run   # what would be recorded, printed

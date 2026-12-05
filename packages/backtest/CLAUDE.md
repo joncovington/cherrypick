@@ -53,7 +53,9 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   script (the correction log, an unfilled `RULE`, the `CHAIN`, `plan` and `study` writing the kit's
   verdict block, its progress file, the cut of what it reports and its result file through
   `study/run.py`, so a smoke is always marked for the queue) and its test file, whose rule test fails
-  until the declaration fills `RULE`. Its
+  until the declaration fills `RULE`. Its result is the kit's block with each arm's one-line `why`
+  (`study_run.with_reasons`), the shape the queue records a verdict from
+  (`cherrypick.core.studyresult`); the test file holds it there and the queue holds its smoke there. Its
   chain fetches a sample of 20 paths and runs `study --smoke` on it (`smoke.json`, never a verdict)
   before the full fetch, so a crash or an arm judging no trades shows in minutes (#1072). An arm
   whose gate reads more history than the sample holds is named in the smoke's `warmup_arms` with
@@ -498,7 +500,7 @@ each run stored (its switch and notes ignored). The card also carries the run's 
 `preflight`, the `saved_size` of a one-contract run (read from the automation it stored), its `entries` as the summary states them (none on an older run, never recomputed), the
 `fill_model` (the net at mid, verdict and stress, and the closes by exit kind: read from quotes,
 settled at the print, `estimated`, `floor_settled`; computed from the trades, so an older run has it)
-and the `exit_rules` of the automation it stored. The list's rows carry `sizing` and `entry_warning`. `robustness` holds the study kit's reads of the same
+and the `exit_rules` of the automation it stored, and that whole automation as `spec` (Compare → settings). The list's rows carry `sizing` and `entry_warning`. `robustness` holds the study kit's reads of the same
 trades, in-sample and never a verdict: the 5 best exit sessions (`core.robustness.best_sessions`),
 per-trade net with fees and slippage at 1.5x and 2x (settlement never scaled), the block bootstrap
 drawdown over the run's own length (resamples cut as runs grow, floor 400, the count shown), and exit
