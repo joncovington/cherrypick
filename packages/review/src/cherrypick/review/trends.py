@@ -113,13 +113,23 @@ def trend(module: str, end_session: str, window: int = DEFAULT_WINDOW) -> dict:
     # The window's return on risk. A module with a set-apart rule (MEIC, #1762) states it over its pooled
     # arms, read from the arm rows through the rule: every set carries them, so a window that reaches
     # back past fact_version 11 (whose MEIC `return` pooled every arm) reads one definition throughout.
+    # The same arm rows give the window's counts for the pooled arms and for each group set apart (#1779).
     rule = _facts.MODULES.get(module, {}).get("set_apart")
+    arms, set_apart = None, {}
     if rule is None:
         return_net, return_capitals = net, capitals
     else:
         pooled = [acc for arm, acc in by_arm.items() if rule(arm) is None]
         return_net = sum(acc["net"] for acc in pooled)
         return_capitals = [acc["capital"] for acc in pooled if acc["capital_seen"]]
+        arms = _counts(pooled)
+        groups: dict[str, list[str]] = {}
+        for arm in sorted(by_arm):
+            if (group := rule(arm)) is not None:
+                groups.setdefault(group, []).append(arm)
+        set_apart = {
+            g: {"arms": names, **_counts([by_arm[a] for a in names])} for g, names in sorted(groups.items())
+        }
     for acc in by_arm.values():
         acc["net"] = round(acc["net"], 2)
         acc["win_rate"] = round(acc["wins"] / acc["closed"], 4) if acc["closed"] else None
@@ -147,6 +157,22 @@ def trend(module: str, end_session: str, window: int = DEFAULT_WINDOW) -> dict:
         "capital_at_risk": round(sum(return_capitals), 2) if return_capitals else None,
         "on_max_risk": round(return_net / sum(return_capitals), 6) if return_capitals else None,
         "by_arm": by_arm,
+        # A module that sets arms apart (MEIC): its pooled arms' counts, and each group's on its own.
+        # None and {} for every other module.
+        "arms": arms,
+        "set_apart": set_apart,
+    }
+
+
+def _counts(accs: list[dict]) -> dict:
+    """Closed, net, wins and win rate of arm accumulators added together."""
+    closed = sum(a["closed"] for a in accs)
+    wins = sum(a["wins"] for a in accs)
+    return {
+        "closed": closed,
+        "net": round(sum(a["net"] for a in accs), 2),
+        "wins": wins,
+        "win_rate": round(wins / closed, 4) if closed else None,
     }
 
 

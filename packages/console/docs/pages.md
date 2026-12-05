@@ -209,7 +209,10 @@ names what it left out on a line under the hero (`setApart`, control and the adv
 line), and the by-arm card keeps each on its own row, marked "set apart", footed to that line as the
 other rows foot to the hero. The sessions tab says so under its periods. A picked arm, set apart or
 not, reads alone. Reads that are one block per arm (the forest, the arms tab, attempts, costs) keep
-every arm. The daily summaries are built from `ic_trades` under the page scope: `daily_summary` has no
+every arm. The performance tab's cumulative chart (`PerformanceSlide`, given `setApart`) draws the
+set-apart arms beneath the arms, on an axis of their own. The Overview's suite totals and curve
+(`services/report.ts`) count MEIC's arms alone, from the review's `pooled` block, as the review's row
+does (split from the arm rows for sets before fact set v11). The daily summaries are built from `ic_trades` under the page scope: `daily_summary` has no
 arm column.
 `registry.ts`'s `MODULE_FRAMES` and `navGroups.ts`'s `NAV_DECL` are full `Record`s over `ModuleId`, so
 a page added to `moduleOrder.ts` without both does not compile.
