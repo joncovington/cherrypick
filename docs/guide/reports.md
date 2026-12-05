@@ -57,7 +57,8 @@ The page is titled **Suite review**. Chips beside the title say whether the revi
   carry a `set apart` chip, and the open row gives each its own line.
 - **Note** is the written reading, when there is one.
 - At the foot, **This era** (or **All time**) adds up each module's net over every built session, with a
-  small line for the running total. A module with one session gets no line.
+  small line for the running total; MEIC's is its arms alone, as its row is. A module with one session
+  gets no line.
 
 ### The external tab
 
