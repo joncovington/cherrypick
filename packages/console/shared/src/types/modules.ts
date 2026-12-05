@@ -1607,7 +1607,8 @@ export interface MeicSummarySlice {
     /** Null (n/r) when any settled row in the window never recorded its settlement split. */
     settlement: number | null;
     slippage: number;
-    net: number;
+    /** Null (n/r) while any settled row in the window never recorded its fees (`feesMissing`). */
+    net: number | null;
     credit: number;
     /** The window's settled trades, fee-adjusted — the one rate covering everything realised. */
     winPct: number | null;
@@ -1618,6 +1619,8 @@ export interface MeicSummarySlice {
     openTrades: number;
     /** Capital at risk over open rows: the module's own formula, mirrored (readMeicOpenExposure). */
     openRisk: number;
+    /** Settled trades that never recorded their fees; while above zero `net` is null. */
+    feesMissing: number;
     /** Per-trade nets' shape (summary.ts). Optional so an older server's payload still renders. */
     shape?: SummaryShape;
   };

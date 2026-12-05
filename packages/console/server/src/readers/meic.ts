@@ -2098,6 +2098,7 @@ export function readMeicSummary(
       daysLost: 0,
       openTrades: 0,
       openRisk: 0,
+      feesMissing: 0,
       shape: shapeOf([]),
     },
     capturePct: null,
@@ -2155,6 +2156,7 @@ export function readMeicSummary(
                 COALESCE(SUM(pnl), 0) AS gross, COALESCE(SUM(fees), 0) AS fees_total,
                 COALESCE(SUM(${settleCol}), 0) AS settlement,
                 SUM(CASE WHEN ${settleCol} IS NULL THEN 1 ELSE 0 END) AS settle_missing,
+                SUM(CASE WHEN fees IS NULL THEN 1 ELSE 0 END) AS fees_missing,
                 COALESCE(SUM(${slipCol}), 0) AS slippage,
                 COALESCE(SUM(net_credit * ${mult}), 0) AS credit,
                 SUM(CASE WHEN pnl IS NOT NULL AND pnl - COALESCE(fees, 0) > 0 THEN 1 ELSE 0 END) AS wins
@@ -2195,6 +2197,9 @@ export function readMeicSummary(
       const settlement = settleMissing > 0 ? null : Math.round(Number(t["settlement"] ?? 0) * 100) / 100;
       const trades = Number(t["trades"] ?? 0);
       const wins = Number(t["wins"] ?? 0);
+      // Settled rows that never recorded their fees: a net summed over them would count those fees at
+      // $0, so the net is n/r (null) while any is missing, and the count says why.
+      const feesMissing = Number(t["fees_missing"] ?? 0);
       const hero = {
         trades,
         sessions: Number(t["sessions"] ?? 0),
@@ -2202,27 +2207,32 @@ export function readMeicSummary(
         fees: Math.round((feesTotal - (settlement ?? 0)) * 100) / 100,
         settlement,
         slippage: Math.round(Number(t["slippage"] ?? 0) * 100) / 100,
-        net: Math.round(netRaw * 100) / 100,
+        net: feesMissing > 0 ? null : Math.round(netRaw * 100) / 100,
         credit: Math.round(Number(t["credit"] ?? 0) * 100) / 100,
-        winPct: trades > 0 ? (wins / trades) * 100 : null,
+        // A win counts a fee-less row's fees at $0 too, so the rate is n/r with the net.
+        winPct: trades > 0 && feesMissing === 0 ? (wins / trades) * 100 : null,
         wins,
         daysWon,
         daysLost,
         openTrades: Number(open["n"] ?? 0),
         openRisk: Math.round(Number(open["cap"] ?? 0) * 100) / 100,
-        // The cards' second faces: per-trade nets over the same settled rows the totals sum.
+        feesMissing,
+        // The cards' second faces: per-trade nets over the same settled rows the totals sum; none
+        // while a row's fees are unrecorded, since each would read that row's fees as $0.
         shape: shapeOf(
-          db
-            .prepare<string[], Record<string, unknown>>(
-              `SELECT pnl - COALESCE(fees, 0) AS net FROM ic_trades WHERE ${where} AND pnl IS NOT NULL`,
-            )
-            .all(...params)
-            .map((r) => Number(r["net"] ?? 0)),
+          feesMissing > 0
+            ? []
+            : db
+                .prepare<string[], Record<string, unknown>>(
+                  `SELECT pnl - COALESCE(fees, 0) AS net FROM ic_trades WHERE ${where} AND pnl IS NOT NULL`,
+                )
+                .all(...params)
+                .map((r) => Number(r["net"] ?? 0)),
         ),
       };
 
       // -- Capture: net kept of premium sold, clamped to the gauge's domain.
-      const captureRawPct = hero.credit > 0 ? (hero.net / hero.credit) * 100 : null;
+      const captureRawPct = hero.net !== null && hero.credit > 0 ? (hero.net / hero.credit) * 100 : null;
       const capturePct = captureRawPct === null ? null : Math.max(-50, Math.min(50, captureRawPct));
 
       // -- Return on risk: the review fact set's `on_max_risk`, mirrored. The denominator is
@@ -2252,7 +2262,7 @@ export function readMeicSummary(
           .get(...params) ?? {};
       const capN = Number(capRow["cap_n"] ?? 0);
       const capitalAtRisk = capN > 0 ? Math.round(Number(capRow["cap"] ?? 0) * 100) / 100 : null;
-      const rorRawPct = capitalAtRisk !== null && capitalAtRisk > 0 ? (netRaw / capitalAtRisk) * 100 : null;
+      const rorRawPct = hero.net !== null && capitalAtRisk !== null && capitalAtRisk > 0 ? (netRaw / capitalAtRisk) * 100 : null;
       const returnOnRisk = {
         capitalAtRisk,
         rorPct: rorRawPct === null ? null : Math.max(-100, Math.min(100, rorRawPct)),
@@ -2567,6 +2577,8 @@ export function readMeicSummary(
         // The card's rows foot to what the slide shows beside them: the pooled arms to the hero, each
         // set-apart group to its own line, so the card's total is the hero plus those lines to the cent.
         for (const [group, total] of [[null, hero.net], ...setApart.map((l) => [l.group, l.net] as const)] as const) {
+          // A net that is n/r has no total to foot to.
+          if (total === null) continue;
           plugResidual(
             arms.filter((a) => meicSetApartGroup(a.arm) === group),
             total,

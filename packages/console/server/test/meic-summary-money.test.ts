@@ -52,6 +52,8 @@ function seed(db: Database.Database): void {
   t.run("t4", "2026-10-13", "bp-25k", "SPX", "expired", 20, 3, null, null, "2026-10-13T12:40:00");
   // a month earlier, outside the week
   t.run("t5", "2026-09-01", "bp-25k", "SPX", "expired", 40, 4, 1, null, "2026-09-01T12:40:00");
+  // a month before that, its fees never recorded
+  t.run("t6", "2026-08-04", "bp-25k", "SPX", "expired", 30, null, null, null, "2026-08-04T12:40:00");
 }
 
 beforeAll(() => {
@@ -121,6 +123,22 @@ describe("the MEIC summary's money", () => {
     expect(week.hero.net).toBe(152);
   });
 
+  it("counts the settled condors whose fees were never recorded, so a net is never gross less $0", () => {
+    expect(readMeicSummary(config, "paper", ALL_ERAS, "day", DAY, 1).hero.feesMissing).toBe(0);
+    const aug = readMeicSummary(config, "paper", ALL_ERAS, "day", "2026-08-04", 1);
+    expect(aug.hero.trades).toBe(1);
+    expect(aug.hero.feesMissing).toBe(1);
+    expect(aug.hero.net).toBeNull();
+    expect(aug.captureRawPct).toBeNull();
+    expect(aug.returnOnRisk.capitalAtRisk).toBe(400); // the row has capital, so only the net guard nulls the ratio
+    expect(aug.returnOnRisk.rorRawPct).toBeNull();
+    expect(aug.returnOnRisk.rorPct).toBeNull();
+    // Every figure read from the net per condor counts those fees at $0 too, so none is stated.
+    expect(aug.hero.shape?.mean ?? null).toBeNull();
+    expect(aug.hero.shape?.ci95 ?? null).toBeNull();
+    expect(aug.hero.winPct).toBeNull();
+  });
+
   it("widens week, month and year from the page's session, not from today", () => {
     expect(readMeicSummary(config, "paper", ALL_ERAS, "week", DAY, 1).window).toMatchObject({ from: "2026-10-12", to: "2026-10-18" });
     expect(readMeicSummary(config, "paper", ALL_ERAS, "month", DAY, 1).window).toMatchObject({ from: "2026-10-01", to: "2026-10-31" });
@@ -146,11 +164,17 @@ describe("the MEIC summary's money", () => {
   });
 
   it("foots the by-arm card to the hero, leaving an open condor's entry fees out of both", () => {
-    for (const range of ["day", "week", "month", "all"] as const) {
+    for (const range of ["day", "week", "month"] as const) {
       const s = readMeicSummary(config, "paper", ALL_ERAS, range, DAY, 1);
       const arms = s.arms.reduce((sum, a) => sum + a.net, 0);
-      expect(Math.round(arms * 100)).toBe(Math.round(s.hero.net * 100));
+      expect(Math.round(arms * 100)).toBe(Math.round(s.hero.net! * 100));
     }
+    // Every era takes in t6, whose fees were never recorded: its net is n/r, with nothing to foot to.
+    const all = readMeicSummary(config, "paper", ALL_ERAS, "all", DAY, 1);
+    expect(all.hero.net).toBeNull();
+    // The arm rows keep their own sums rather than being plugged to a null total.
+    expect(all.arms.find((a) => a.arm === "bp-25k")!.net).toBe(173); // 90 + 17 + 36 + 30
+    expect(all.arms.find((a) => a.arm === "live-shadow")!.net).toBe(45);
     const bp = readMeicSummary(config, "paper", ALL_ERAS, "day", DAY, 1).arms.find((a) => a.arm === "bp-25k")!;
     expect(bp.net).toBe(90); // t1's 100 - 10; t2's 4 of entry fees wait for it to settle
   });

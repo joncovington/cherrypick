@@ -24,7 +24,6 @@ import { AttemptsTab } from "../../components/AttemptsTab";
 import { MeicForestCard } from "../../pages/Meic/MeicForestCard";
 import { MeicArmCards } from "../../pages/Meic/MeicArmCards";
 import { MeicPerformanceTab } from "../../pages/Meic/MeicPerformanceTab";
-import { MeicSession } from "../../pages/Meic/MeicSession";
 import { stepDay } from "../../lib/stepDay";
 import { MeicSummary } from "../../pages/Meic/SummarySlide";
 import { MeicHistoryTable, MeicPositionsTable, type MeicScope } from "../../pages/Meic/MeicTables";
@@ -219,15 +218,13 @@ export function MeicLightbox({ slide }: { slide: string }) {
     {
       // Trade summary — the one-read slide (readers/meic.ts, "The summary slide's one read").
       // Scope, mode and session come from the page's own state; the day arrows step the header's
-      // session select, so every page still names one day. The session's cards open it (they were
-      // the `session` tab until 2026-10-30).
+      // session select, so every page still names one day.
       id: "summary",
       label: MEIC_LABEL.summary,
       render: () => (
         <MeicSummary
           mode={mode}
           scope={scopeArgs}
-          today={<MeicSession mode={mode} scope={scopeArgs} />}
           day={day}
           canStepDay={(data?.summaries.length ?? 0) > 0}
           onDayStep={(delta) => {

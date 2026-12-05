@@ -12,7 +12,7 @@ function when(iso: string): string {
   return `${dayMonth(iso.slice(0, 10))} ${iso.slice(11, 16)}`;
 }
 
-function tone(v: number | null): "pos" | "neg" | "dim" {
+export function tone(v: number | null): "pos" | "neg" | "dim" {
   return v === null || v === 0 ? "dim" : v > 0 ? "pos" : "neg";
 }
 

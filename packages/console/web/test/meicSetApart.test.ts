@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { meicSetApartGroup, type ModulePerformanceGroup } from "@console/shared";
 import { chartReference, setApartNote, splitCharted } from "../src/components/performance/PerformanceSlide";
-import { pooledAttemptRows } from "../src/pages/Meic/MeicSession";
 import { setApartWords } from "../src/pages/Meic/SummarySlide";
 
 /** #1738: a pooled MEIC figure never adds control or the advised arms to the arms. */
@@ -60,21 +59,7 @@ describe("the cumulative chart with every arm (#1779)", () => {
   });
 });
 
-describe("the session's evaluations tile", () => {
-  const rows = [
-    { arm: "bp-25k", attempts: 4 },
-    { arm: "control", attempts: 300 },
-    { arm: "advised:entry-window-1330", attempts: 200 },
-  ];
-  it("adds up the arms alone with no arm picked", () => {
-    expect(pooledAttemptRows(rows, null).map((r) => r.arm)).toEqual(["bp-25k"]);
-  });
-  it("reads the picked arm alone, control included", () => {
-    expect(pooledAttemptRows(rows, "control").map((r) => r.arm)).toEqual(["control"]);
-  });
-});
-
-describe("the today hero's set-apart line", () => {
+describe("the today tab's set-apart line", () => {
   it("names each group it left out, with its trades and net", () => {
     expect(
       setApartWords([

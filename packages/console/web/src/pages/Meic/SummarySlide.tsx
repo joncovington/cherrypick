@@ -1,55 +1,48 @@
 /**
- * Trade summary — the denser, gauge-led summary (segmented range control, hero net card,
- * premium-capture gauge, win-rate arcs, leg outcomes, entry-time and weekday bands, the gate's
- * refusal ledger, by-arm rollup, entries table).
+ * MEIC's today tab (#1739): one window of the ledger, its range picked by the segments and its session
+ * by the day arrows. One read-window line at the top says what is read; the session's five figures sit
+ * in one strip, with the cost line under it that adds up to the net and the rates in one collapsed
+ * statistics line; then the trades, how they were built and why the rest were refused; the entries
+ * table behind a fold. A window with nothing closed or held says so in one waiting line instead of a
+ * card per empty slice.
  *
- * ⚠️ The PROTOTYPE phase is over: this slide now reads `useMeicSummary` — the one-read endpoint
- * (`/api/meic/summary`, readers/meic.ts "The summary slide's one read"). Every figure arrives
- * computed; the slide derives nothing itself beyond presentation arithmetic (a percentage of a
- * figure the payload already carries, a bar's width from a max it already carries). The former
- * fixture data is gone; where the payload has nothing for a card, the card says so ("no rows in
- * this window") rather than drawing a zero.
+ * The slide reads `useMeicSummary`, the one-read endpoint (`/api/meic/summary`, readers/meic.ts "The
+ * summary slide's one read"). Every figure arrives computed; the slide derives nothing beyond
+ * presentation arithmetic (a percentage of a figure the payload carries, a bar's width from a max it
+ * carries). Money is the suite's one layout, computed server-side: gross − fees − settlement = net,
+ * signed cash flow, whole-position dollars. Tone is sign-only, never a verdict.
  *
- * Money columns are the suite's one layout, computed server-side: gross − fees − settlement =
- * net, signed cash flow, whole-position dollars. Tone is sign-only, never a verdict.
+ * The scope is the PAGE's (the manifest header's symbol/arm/era selects): one scope per MEIC page, so
+ * the slide cannot disagree with the tabs beside it. "day" scopes to the page's resolved session; the
+ * other ranges widen from it, ET-anchored server-side.
  *
- * The scope is the PAGE's (the manifest header's symbol/arm/era selects) — one scope per MEIC
- * page is the existing rule, and a second control would let the summary disagree with the tabs
- * beside it. The range segments and day arrows drive the reader's window: "day" scopes to the
- * page's resolved session, the rest widen from it, ET-anchored server-side.
- *
- * Styling is scoped to `.ts-root` (see styles.css, the trade-summary block): this slide shipped
- * its own palette (rounded cards, blue selection, mint/salmon tones) borrowed from a reference
- * design, scoped so the rest of the console stayed untouched while the style was judged. It was
- * adopted 2026-10-10 — the tokens moved to `:root` as the suite's and the scope's second palette
- * died — but the `.ts-` class names stay, wired here and pinned by the tests.
- *
- * Charts are hand-rolled FIXED-SIZE SVG (no scaling) so the useMeasure grid rule is not invoked.
- * Colour carries only the sign of a number (pos/neg), never a verdict — the package's tone rule
- * applied to pixels.
+ * The `.ts-` class names are the trade-summary block of styles.css, pinned by the tests.
  */
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMeicSummary } from "../../lib/api";
-import { plural } from "../../lib/format";
-import { meicSetApartGroup, type MeicSummarySlice } from "@console/shared";
+import { fmtCount, plural } from "../../lib/format";
+import { feeDragPct, meicSetApartGroup, type MeicSummarySlice } from "@console/shared";
 import type { TradingMode } from "@console/shared";
 import type { MeicScope } from "./MeicTables";
-import { StatusLine } from "../../components/summary/ModuleSummary";
+import { Section } from "../../components/Section";
+import { tone } from "../../components/performance/ArmStrip";
+import { Tile } from "../../components/performance/Tile";
+import { TileGrid } from "../../components/performance/TileGrid";
+import { TESTED_STATUS } from "../../lib/testedStatus";
 import { etToday } from "../../components/table/DateRange";
 import { SortTh, sortRows, useSort } from "../../components/DataTable";
 import {
   RANGES,
   type Range,
   fmtUsd,
+  fmtUsdPlain,
+  intervalLine,
   sessionLabel,
   TsCard,
   TsEmpty,
-  Gauge,
-  NetHero,
   FaceSwitch,
   useFace,
-  WinRateArcs as KitWinRateArcs,
 } from "../../components/summary/kit";
 
 export interface MeicSummaryProps {
@@ -64,13 +57,10 @@ export interface MeicSummaryProps {
   onDayStep: (delta: -1 | 1) => void;
   /** Whether the arrows can move at all (the manifest has a session list to step through). */
   canStepDay: boolean;
-  /** The session cards (net, positions, costs, why entries were refused), above the window. They
-   *  were the `session` tab until 2026-10-30. */
-  today?: ReactNode;
 }
 
 /* ---------------------------------------------------------------------------
- * Hero net card
+ * The session: five figures in one strip, the cost line under it, the rates folded away
  * ------------------------------------------------------------------------- */
 
 /**
@@ -84,7 +74,7 @@ export function setApartWords(lines: NonNullable<MeicSummarySlice["setApart"]>):
   });
 }
 
-/** The set-apart line under the hero: what every figure on the slide but the by-arm card leaves out. */
+/** The set-apart line under the strip: what every figure on the slide but the by-arm card leaves out. */
 function SetApartLine({ s }: { s: MeicSummarySlice }) {
   const words = setApartWords(s.setApart ?? []);
   if (words.length === 0) return null;
@@ -95,99 +85,100 @@ function SetApartLine({ s }: { s: MeicSummarySlice }) {
   );
 }
 
-function NetCard({ s }: { s: MeicSummarySlice }) {
-  const { hero } = s;
-  // Fee drag is fees ÷ premium collected (the suite's definition), so a losing window still has one.
-  const drag = hero.credit > 0 ? hero.fees / hero.credit : null;
-  const label = s.window.label === "day" && s.window.from !== null ? sessionLabel(s.window.from) : s.window.label;
-  return (
-    <TsCard title="net p&l" aside={<span className="ts-muted">{label}</span>}>
-      <NetHero net={hero.net} trades={hero.trades} shape={hero.shape} />
-      <dl className="ts-kv">
-        <div>
-          <dt>gross captured</dt>
-          <dd className="ts-pos">{fmtUsd(hero.gross)}</dd>
-        </div>
-        <div>
-          <dt>fees</dt>
-          <dd className="ts-neg">−{fmtUsd(hero.fees).slice(1)}</dd>
-        </div>
-        <div>
-          <dt>settlement</dt>
-          {hero.settlement === null ? (
-            <dd className="ts-muted" title="a settled trade in this window never recorded its settlement split; it is inside fees">
-              n/r
-            </dd>
-          ) : (
-            <dd className="ts-neg">−{fmtUsd(hero.settlement).slice(1)}</dd>
-          )}
-        </div>
-        <div>
-          <dt>open risk</dt>
-          <dd>{fmtUsd(hero.openRisk)}</dd>
-        </div>
-        <div>
-          <dt>fee drag</dt>
-          <dd>{drag === null ? "n/r" : `${(drag * 100).toFixed(1)}%`}</dd>
-        </div>
-      </dl>
-    </TsCard>
-  );
-}
-
-/* ---------------------------------------------------------------------------
- * Premium-capture gauge — semicircle, needle at the value, arc filling from 0.
- * Angles run 0° (left) to 180° (right); the domain's zero sits at 90°. The needle clamps to the
- * domain; the label shows the reader's UNclamped value, so a big day pins the rail but never
- * misreports its own percentage.
- * ------------------------------------------------------------------------- */
-
-function CaptureGauge({ s }: { s: MeicSummarySlice }) {
-  return (
-    <Gauge
-      title="premium capture"
-      rawPct={s.captureRawPct}
-      min={-50}
-      max={50}
-      caption="of premium sold kept after fees"
-      dollars={s.hero.credit > 0 ? { amount: s.hero.net, of: s.hero.credit, ofLabel: "premium sold" } : null}
-    />
-  );
-}
-
-function ReturnOnRiskGauge({ s }: { s: MeicSummarySlice }) {
-  // `!r` covers a payload from an OLDER server (a field the reader had not grown yet): the card
-  // says "nothing" rather than crashing the slide while the build and the process disagree.
+/** The window's rates in one line, each with what it is over: the figures the three gauges drew. */
+function statisticsLine(s: MeicSummarySlice): string {
+  const h = s.hero;
   const r = s.returnOnRisk;
-  if (!r) return <TsEmpty what="return on risk" />;
-  return (
-    <Gauge
-      title="return on risk"
-      rawPct={r.rorRawPct}
-      min={-100}
-      max={100}
-      caption={`of ${r.capitalAtRisk === null ? "—" : fmtUsd(r.capitalAtRisk).replace("+$", "$")} capital at risk · ${r.coverage ?? "n/r"} settled rows`}
-      dollars={
-        r.capitalAtRisk === null
-          ? null
-          : { amount: s.hero.net, of: r.capitalAtRisk, ofLabel: "capital at risk", worst: s.hero.shape?.worst ?? null }
-      }
-    />
-  );
+  // The recorded fees alone would understate the drag while any went unrecorded.
+  const drag = h.net === null ? null : feeDragPct(h.fees, h.credit);
+  return [
+    `premium capture ${s.captureRawPct === null ? "n/r" : `${s.captureRawPct.toFixed(1)}%`}`,
+    r.rorRawPct === null || r.capitalAtRisk === null
+      ? `return on risk n/r: ${h.net === null ? "fees not recorded on every condor" : "no capital at risk recorded"}`
+      : `return on risk ${r.rorRawPct.toFixed(1)}% of ${fmtUsdPlain(r.capitalAtRisk)} at risk (${r.coverage ?? "n/r"} settled rows)`,
+    `fee drag ${drag === null ? "n/r" : `${drag.toFixed(1)}%`}`,
+    `open risk ${fmtUsdPlain(h.openRisk)}`,
+  ].join(" · ");
 }
 
-function WinRateArcs({ s }: { s: MeicSummarySlice }) {
-  const { hero } = s;
+/**
+ * The session's strip: closed net, what is held, net per condor with its interval, condors won, and
+ * evaluations filled. Each figure appears once on the slide. A net over condors whose fees were never
+ * recorded is n/r (the reader counts those fees at $0). What is held is counted with its risk: the
+ * summary read does not mark an open condor, and the tile says so rather than showing a mark it lacks.
+ */
+function SessionCard({ s }: { s: MeicSummarySlice }) {
+  const h = s.hero;
+  const noCloses = h.trades === 0;
+  const mean = h.shape?.mean ?? null;
+  const ev = s.evaluations;
+  const settlement = h.settlement === null ? "n/r" : fmtUsdPlain(h.settlement);
+  const netNote = noCloses
+    ? "nothing settled in this window"
+    : h.feesMissing > 0
+      ? `fees not recorded on ${h.feesMissing} of ${plural(h.trades, "condor")}`
+      : `${plural(h.trades, "condor")} · after every cost`;
   return (
-    <KitWinRateArcs
-      daysWon={hero.daysWon}
-      days={hero.daysWon + hero.daysLost}
-      wins={hero.wins}
-      trades={hero.trades}
-      avgWin={hero.shape?.avgWin ?? null}
-      avgLoss={hero.shape?.avgLoss ?? null}
-      shape={hero.shape ?? null}
-    />
+    <TsCard title="net and costs" className="lv-12">
+      <TileGrid count={5}>
+        <Tile
+          label="closed net"
+          value={noCloses ? "no closes" : h.net === null ? "n/r" : fmtUsd(h.net)}
+          tone={noCloses ? "dim" : tone(h.net)}
+          note={netNote}
+        />
+        <Tile
+          label="open"
+          value={h.openTrades === 0 ? "none" : `${h.openTrades} held`}
+          tone="dim"
+          note={h.openTrades === 0 ? "nothing held" : `open risk ${fmtUsdPlain(h.openRisk)} · not marked here`}
+        />
+        <Tile
+          label="net per condor"
+          value={mean === null ? "—" : fmtUsd(mean)}
+          tone={tone(mean)}
+          note={intervalLine(h.shape) ?? (noCloses ? "no closed condors" : "too few to state an interval")}
+        />
+        <Tile
+          label="won"
+          value={noCloses ? "—" : h.net === null ? "n/r" : `${h.wins} of ${h.trades}`}
+          tone="dim"
+          note={
+            noCloses
+              ? "no closed condors"
+              : h.net === null || h.winPct === null
+                ? "fees not recorded on every condor"
+                : `${Math.round(h.winPct)}% of condors · ${h.daysWon} of ${plural(h.sessions, "session")}`
+          }
+        />
+        <Tile
+          label="filled"
+          value={ev.evaluated === 0 ? "—" : `${fmtCount(ev.filled)} of ${fmtCount(ev.evaluated)}`}
+          tone="dim"
+          note={ev.evaluated === 0 ? "no evaluations recorded" : `${fmtCount(ev.refused)} evaluations refused`}
+        />
+      </TileGrid>
+      {!noCloses && (
+        <p className="ts-num ts-costline">
+          <span>gross {fmtUsd(h.gross)}</span> <span>− fees {h.net === null ? "n/r" : fmtUsdPlain(h.fees)}</span>{" "}
+          <span>− settlement {settlement}</span> <span>= net {h.net === null ? "n/r" : fmtUsd(h.net)}</span>{" "}
+          <span className="ts-muted">slippage {fmtUsdPlain(h.slippage)}, already in the fills</span>
+        </p>
+      )}
+      <p className="ts-muted ts-costline">
+        <Link to="/meic/history">the closed trades</Link> · <Link to="/meic/positions">every position</Link> ·{" "}
+        <Link to="/meic/attempts">every attempt</Link>
+      </p>
+      <details className="ts-stats">
+        <summary>
+          statistics <span className="ts-muted">· {statisticsLine(s)}</span>
+        </summary>
+        <p className="ts-muted">
+          Premium capture is net over premium sold; return on risk is net over the wings&apos; capital at risk; fee drag is fees over
+          premium sold.
+        </p>
+      </details>
+    </TsCard>
   );
 }
 
@@ -197,14 +188,15 @@ function WinRateArcs({ s }: { s: MeicSummarySlice }) {
  * leg-pair identity the module's margin read is built on; the footer line, the fee bar.
  * ------------------------------------------------------------------------- */
 
-function BySide({ s }: { s: MeicSummarySlice }) {
+function BySide({ s, className }: { s: MeicSummarySlice; className?: string }) {
   const known = s.legs.filter((l) => l.credit > 0 || l.expired + l.stopped + l.settled + l.other > 0);
-  if (s.pairs.trades === 0 && known.length === 0) return <TsEmpty what="leg outcomes" />;
+  if (s.pairs.trades === 0 && known.length === 0) return <TsEmpty what="leg outcomes" className={className} />;
   const max = Math.max(...s.legs.map((l) => l.credit), 1);
   const p = s.pairs;
   return (
     <TsCard
       title="leg outcomes"
+      className={className}
       aside={
         <span className="ts-muted">
           {p.trades} pairs · clean {p.cleanPct === null ? "n/r" : `${p.cleanPct.toFixed(1)}%`} · double-stop{" "}
@@ -253,16 +245,17 @@ function BySide({ s }: { s: MeicSummarySlice }) {
  *  presentation arithmetic over figures the payload carries. */
 const PER_FACES = ["per trade", "total"] as const;
 
-function ByEntryTime({ s }: { s: MeicSummarySlice }) {
+function ByEntryTime({ s, className }: { s: MeicSummarySlice; className?: string }) {
   const [face, , setFace] = useFace("breakdown:by entry time", PER_FACES);
   const rows = s.entryTime;
-  if (rows.length === 0) return <TsEmpty what="by entry time" />;
+  if (rows.length === 0) return <TsEmpty what="by entry time" className={className} />;
   const valueOf = (b: (typeof rows)[number]) => (face === "total" ? b.net : (b.avg ?? 0));
   const maxAvg = Math.max(...rows.map((b) => Math.abs(valueOf(b))), 1);
   const maxCount = Math.max(...rows.map((b) => b.count), 1);
   return (
     <TsCard
       title="by entry time"
+      className={className}
       aside={
         <span className="ts-muted">
           entries beneath <FaceSwitch faces={PER_FACES} face={face} onFace={setFace} />
@@ -300,7 +293,10 @@ function ByEntryTime({ s }: { s: MeicSummarySlice }) {
         })}
       </div>
       <div className="ts-timescale">
-        <span className="ts-muted">entries: 0 → {maxCount} across the window's hours</span>
+        <span className="ts-muted">
+          Above the line: net {face === "total" ? "in total" : "per condor"} entered in that hour. Below it, in gray: how many condors were
+          entered, with the count under each bar (most {maxCount}).
+        </span>
       </div>
     </TsCard>
   );
@@ -311,7 +307,7 @@ function ByEntryTime({ s }: { s: MeicSummarySlice }) {
  * rows come from the same reader the session/history tables use, so they cannot disagree.
  * ------------------------------------------------------------------------- */
 
-function EntriesTable({ s, page, onPage }: { s: MeicSummarySlice; page: number; onPage: (p: number) => void }) {
+function EntriesTable({ s, onPage }: { s: MeicSummarySlice; onPage: (p: number) => void }) {
   if (s.entries.rows.length === 0) return <TsEmpty what="entries" />;
   const multi = s.entries.pages > 1;
   // The pager reads the PAYLOAD's resolved page — the reader clamped the URL's ask onto
@@ -380,9 +376,9 @@ function EntriesTable({ s, page, onPage }: { s: MeicSummarySlice; page: number; 
  * count: is a gate refusing the regime it was built to refuse?
  * ------------------------------------------------------------------------- */
 
-function Evaluations({ s }: { s: MeicSummarySlice }) {
+function Evaluations({ s, className }: { s: MeicSummarySlice; className?: string }) {
   const ev = s.evaluations;
-  if (ev.evaluated === 0) return <TsEmpty what="evaluations" />;
+  if (ev.evaluated === 0) return <TsEmpty what="evaluations" className={className} />;
   const maxN = Math.max(...ev.outcomes.map((r) => r.n), 1);
   const passPct = (ev.filled / ev.evaluated) * 100;
   const m = ev.market;
@@ -392,7 +388,7 @@ function Evaluations({ s }: { s: MeicSummarySlice }) {
     m.quality !== null ? `session quality ${m.quality}` : null,
   ].filter((x) => x !== null);
   return (
-    <TsCard title="evaluations">
+    <TsCard title="evaluations" className={className}>
       <div className="ts-funnel-head">
         <span>
           <strong className="ts-num">{ev.filled.toLocaleString("en-US")}</strong> filled of{" "}
@@ -438,15 +434,16 @@ export function oneDay(s: Pick<MeicSummarySlice, "window">): boolean {
   return s.window.from !== null && s.window.from === s.window.to;
 }
 
-function ByWeekday({ s, windowLabel }: { s: MeicSummarySlice; windowLabel: string }) {
+function ByWeekday({ s, windowLabel, className }: { s: MeicSummarySlice; windowLabel: string; className?: string }) {
   const [face, , setFace] = useFace("breakdown:by weekday", PER_FACES);
   const rows = s.weekday;
-  if (rows.length === 0) return <TsEmpty what="by weekday" />;
+  if (rows.length === 0) return <TsEmpty what="by weekday" className={className} />;
   const valueOf = (r: (typeof rows)[number]) => (face === "total" ? (r.avgNet ?? 0) * r.trades : (r.avgNet ?? 0));
   const max = Math.max(...rows.map((r) => Math.abs(valueOf(r))), 1);
   return (
     <TsCard
       title="by weekday"
+      className={className}
       aside={
         <span className="ts-muted">
           {windowLabel} <FaceSwitch faces={PER_FACES} face={face} onFace={setFace} />
@@ -498,14 +495,25 @@ function ByWeekday({ s, windowLabel }: { s: MeicSummarySlice; windowLabel: strin
  * which is why the range label travels with the numbers.
  * ------------------------------------------------------------------------- */
 
-function SignalBreakdown({ title, rows, windowLabel }: { title: string; rows: MeicSummarySlice["delta"]; windowLabel: string }) {
+function SignalBreakdown({
+  title,
+  rows,
+  windowLabel,
+  className,
+}: {
+  title: string;
+  rows: MeicSummarySlice["delta"];
+  windowLabel: string;
+  className?: string;
+}) {
   const [face, , setFace] = useFace(`breakdown:${title}`, PER_FACES);
-  if (rows.length === 0) return <TsEmpty what={title} />;
+  if (rows.length === 0) return <TsEmpty what={title} className={className} />;
   const valueOf = (r: (typeof rows)[number]) => (r.avgNet === null ? null : face === "total" ? r.avgNet * r.trades : r.avgNet);
   const max = Math.max(...rows.map((r) => Math.abs(valueOf(r) ?? 0)), 1);
   return (
     <TsCard
       title={title}
+      className={className}
       aside={
         <span className="ts-muted">
           {windowLabel} <FaceSwitch faces={PER_FACES} face={face} onFace={setFace} />
@@ -545,9 +553,9 @@ function SignalBreakdown({ title, rows, windowLabel }: { title: string; rows: Me
  * to itself is meaningless — and says so.
  * ------------------------------------------------------------------------- */
 
-function ByArm({ s }: { s: MeicSummarySlice }) {
+function ByArm({ s, className }: { s: MeicSummarySlice; className?: string }) {
   const sort = useSort();
-  if (s.arms.length === 0) return <TsEmpty what="by arm" />;
+  if (s.arms.length === 0) return <TsEmpty what="by arm" className={className} />;
   const arms = sortRows(s.arms, sort, {
     arm: (a) => a.arm,
     sym: (a) => a.symbol,
@@ -556,7 +564,7 @@ function ByArm({ s }: { s: MeicSummarySlice }) {
     net: (a) => a.net,
   });
   return (
-    <TsCard title="by arm" aside={<span className="ts-muted">every arm — the comparison card does not narrow</span>}>
+    <TsCard title="by arm" className={className} aside={<span className="ts-muted">every arm — the comparison card does not narrow</span>}>
       <div className="table-scroll">
         <table className="ts-table">
           <thead>
@@ -593,13 +601,12 @@ function ByArm({ s }: { s: MeicSummarySlice }) {
 }
 
 /* ---------------------------------------------------------------------------
- * Toolbar — range segments and day arrows now DRIVE the read: the range picks the reader's
- * window, the arrows step the page's session. The slide owns no preferences: the theme choice
- * moved to the console (a `theme` pref), so the toggle the prototype carried is gone.
+ * Toolbar: the range segments and day arrows drive the read; the read-window line under them says
+ * what is read, in one sentence.
  * ------------------------------------------------------------------------- */
 
 /**
- * What the toolbar says of the window's open trades. "Settling at the close" is true only while that
+ * What the read line says of the window's open trades. "Settling at the close" is true only while that
  * close is still ahead, i.e. the window reaches today's session; on a past day an open row is one a
  * settle missed, and the wording says so.
  */
@@ -608,29 +615,42 @@ export function openSuffix(openTrades: number, windowEnd: string | null, today: 
   return live ? `${openTrades} open, settling at the close` : `${openTrades} still open`;
 }
 
+/**
+ * The read-window line: mode, the arm (or the arms), the symbol, the era, then what the window holds
+ * that the figures alone do not say: that it is the latest session rather than today, and what is
+ * still open. MEIC's tested status follows it.
+ */
+export function readLine(s: MeicSummarySlice, scope: Partial<MeicScope> | undefined, lastTraded: string | null): string {
+  const era = s.era ?? scope?.era ?? null;
+  const parts = [
+    s.mode === "live" ? "Live" : "Paper",
+    scope?.profile ?? "the arms",
+    ...(scope?.symbol ? [scope.symbol] : []),
+    era === null || era === "ALL" ? "every era" : `era ${era}`,
+  ];
+  const notes = [
+    ...(lastTraded !== null ? [`Nothing traded today; ${sessionLabel(lastTraded)} is the latest session.`] : []),
+    ...(s.hero.openTrades > 0 ? [`${openSuffix(s.hero.openTrades, s.window.to ?? s.window.from)}.`] : []),
+    ...(TESTED_STATUS["meic"] ? [TESTED_STATUS["meic"].words] : []),
+  ];
+  return `${parts.join(" · ")}. ${notes.join(" ")}`.trim();
+}
+
 function Toolbar({
   range,
   onRange,
   label,
-  entriesFilled,
-  openTrades,
-  windowEnd,
   canStepDay,
   onDayStep,
 }: {
   range: Range;
   onRange: (r: Range) => void;
   label: string;
-  entriesFilled: number;
-  openTrades: number;
-  /** The window's last session (null while unread). */
-  windowEnd: string | null;
   canStepDay: boolean;
   onDayStep: (delta: -1 | 1) => void;
 }) {
   return (
     <div className="ts-toolbar">
-      <h2 className="ts-title">trade summary</h2>
       <div className="ts-seg" role="tablist" aria-label="range">
         {RANGES.map((r) => (
           <button key={r} role="tab" aria-selected={range === r} className={range === r ? "ts-seg-on" : ""} onClick={() => onRange(r)}>
@@ -647,10 +667,7 @@ function Toolbar({
         >
           ‹
         </button>
-        <span>
-          {label} <span className="ts-muted">· {entriesFilled} settled</span>
-          {openTrades > 0 && <span className="ts-muted"> · {openSuffix(openTrades, windowEnd)}</span>}
-        </span>
+        <span>{label}</span>
         <button
           aria-label="next day"
           disabled={!canStepDay || range !== "day"}
@@ -665,27 +682,29 @@ function Toolbar({
 }
 
 /**
- * The summary slide. One fetch, one payload; loading and error are stated, never faked — an
- * error page must not look like an empty window, and an empty window must not look like a
- * loading page. The badge is gone: every figure on this slide is now the ledger's own.
+ * The today tab. One fetch, one payload; loading and error are stated, never faked: an error page must
+ * not look like an empty window, and an empty window must not look like a loading page.
  */
-export function MeicSummary({ mode, scope, day, onDayStep, canStepDay, today }: MeicSummaryProps) {
-  // The range rides the URL (?range=week): a link to a page is a link to the range it names —
-  // the console's own convention for mode — and it makes the window statically verifiable.
-  // Anything unstated or unrecognised falls through to the day, like the header's day select.
+export function MeicSummary({ mode, scope, day, onDayStep, canStepDay }: MeicSummaryProps) {
+  // The range rides the URL (?range=week): a link to a page is a link to the range it names, the
+  // console's own convention for mode. Anything unstated or unrecognised falls through to the day,
+  // like the header's day select.
   const [params, setParams] = useSearchParams();
+  // The entries fold opens on a link to a page past the first, then is the reader's: paging back to
+  // the first page must not shut it under them.
+  const [entriesOpen, setEntriesOpen] = useState(() => /^[1-9][0-9]*$/.test(params.get("page") ?? "") && params.get("page") !== "1");
   const stated = params.get("range");
   const range: Range = (RANGES as readonly string[]).includes(stated ?? "") ? (stated as Range) : "day";
   const setRange = (r: Range) => {
     const next = new URLSearchParams(params);
     if (r === "day") next.delete("range");
     else next.set("range", r);
-    // A new window restarts the entries at page 1 — page 3 of the old window means nothing there.
+    // A new window restarts the entries at page 1: page 3 of the old window means nothing there.
     next.delete("page");
     setParams(next, { replace: true });
   };
-  // The page rides the URL beside the range (?page=2), unstated = first, non-numeric falls
-  // through to the first the same way an unknown range falls through to the day.
+  // The page rides the URL beside the range (?page=2), unstated = first, non-numeric falls through
+  // to the first the same way an unknown range falls through to the day.
   const page = /^[1-9][0-9]*$/.test(params.get("page") ?? "") ? Number(params.get("page")) : 1;
   const setPage = (p: number) => {
     const next = new URLSearchParams(params);
@@ -705,89 +724,79 @@ export function MeicSummary({ mode, scope, day, onDayStep, canStepDay, today }: 
   if (q.isError) {
     return (
       <div className="ts-root">
-        {today !== undefined && <div className="ts-today">{today}</div>}
         <p className="ts-empty">the summary read failed — {q.error instanceof Error ? q.error.message : "unknown error"}</p>
       </div>
     );
   }
   const s = q.data ?? null;
-  const loading = q.isLoading;
   const lastTraded =
     s !== null && (day ?? null) === null && s.window.label === "day" && s.window.from !== null && s.window.from < etToday()
       ? s.window.from
       : null;
+  const held = s !== null && (s.hero.trades > 0 || s.hero.openTrades > 0);
+  // The by-arm card also stands when only the set-apart arms traded: the set-apart line points to it.
+  const armsShown = held || (s?.setApart?.length ?? 0) > 0;
+  const waitingFor = ["leg outcomes", ...(armsShown ? [] : ["by arm"]), "by entry time"];
+  const waitingOn = `${waitingFor.join(", ")} and the entries`;
+  const closeAhead = s !== null && (s.window.to ?? s.window.from ?? etToday()) >= etToday();
   const windowLabel =
-    (s?.window.label === "day" && s.window.from !== null
-      ? `${lastTraded !== null ? "last traded " : ""}${sessionLabel(s.window.from)}`
-      : s?.window.label) || "…";
+    s === null
+      ? "…"
+      : `${s.window.label === "day" && s.window.from !== null ? sessionLabel(s.window.from) : s.window.label}${held ? "" : " · no closes"}`;
   return (
     <div className="ts-root">
-      {/* The session first, on its own read, so it never waits on the window's numbers below. */}
-      {today !== undefined && <div className="ts-today">{today}</div>}
-      <Toolbar
-        range={range}
-        onRange={setRange}
-        label={windowLabel}
-        entriesFilled={s?.hero.trades ?? 0}
-        openTrades={s?.hero.openTrades ?? 0}
-        windowEnd={s?.window.to ?? s?.window.from ?? null}
-        canStepDay={canStepDay}
-        onDayStep={onDayStep}
-      />
-      {loading && <p className="ts-empty">reading the ledger…</p>}
+      <Toolbar range={range} onRange={setRange} label={windowLabel} canStepDay={canStepDay} onDayStep={onDayStep} />
+      {q.isLoading && <p className="ts-empty">reading the ledger…</p>}
       {/* No payload at all (a scope with no ledger rows): one statement, not a wall of empty cards
-          or — worse — a wall of zeros. */}
-      {s === null && <p className="ts-empty">no rows in this window</p>}
+          or, worse, a wall of zeros. */}
+      {s === null && !q.isLoading && <p className="ts-empty">no rows in this window</p>}
       {s !== null && (
-        <>
-          <StatusLine module="meic" mode={mode} lastTraded={lastTraded} />
-          {/* Rows group by the question they answer: money; the trade as built and how it ended
-          (leg outcomes + the two geometry cards beside it); the gate's ledger and the arms; when
-          we trade (the day's clock beside the era's week); then the ledger itself. */}
-          <div className="ts-row ts-row-4">
-            <NetCard s={s} />
-            <CaptureGauge s={s} />
-            <ReturnOnRiskGauge s={s} />
-            <WinRateArcs s={s} />
-          </div>
+        <div className="pf-layout">
+          <p className="ts-muted ts-status" role="note">
+            {readLine(s, scope, lastTraded)}
+          </p>
+          <Section concept="stand" tag="the session" question="How did it go?">
+            <SessionCard s={s} />
+          </Section>
           <SetApartLine s={s} />
-          {oneDay(s) ? (
-            // One session's split by wing, delta or weekday is one day's noise (and one weekday): those read
-            // over the whole era, on the sessions tab and each arm's page.
-            <div className="ts-row">
-              <BySide s={s} />
-              <p className="muted ts-oneday">
-                By wing width, short-call delta and weekday read over the whole era, on the <Link to="/meic/sessions">sessions</Link> tab
-                and each arm&apos;s page; widen the window above to see them here.
-              </p>
-            </div>
-          ) : (
-            <div className="ts-row ts-row-3">
-              <BySide s={s} />
-              <SignalBreakdown title="by wing width" rows={s.wing} windowLabel={s.window.label} />
-              <SignalBreakdown title="by short-call delta" rows={s.delta} windowLabel={s.window.label} />
-            </div>
+          {!held && (
+            <p className="ts-waiting">
+              {closeAhead
+                ? `Waiting on a close: ${waitingOn} fill in when ${scope?.profile ?? "an arm"} settles a condor in this window.`
+                : `Nothing closed in this window: ${waitingOn} have nothing to show.`}
+            </p>
           )}
-          <div className="ts-row ts-row-2">
-            <Evaluations s={s} />
-            <ByArm s={s} />
-          </div>
-          {oneDay(s) ? (
-            <div className="ts-row">
-              <ByEntryTime s={s} />
-            </div>
-          ) : (
-            <div className="ts-row ts-row-2">
-              <ByEntryTime s={s} />
-              <ByWeekday s={s} windowLabel={s.window.label} />
-            </div>
+          <Section concept="edge" tag="the trades" question="How were they built, and why were the rest refused?">
+            {held && <BySide s={s} className="fl-w6" />}
+            <Evaluations s={s} className={held ? "fl-w6" : "lv-12"} />
+            {armsShown && <ByArm s={s} className={held ? "fl-w6" : "lv-12"} />}
+            {held && <ByEntryTime s={s} className="fl-w6" />}
+            {held && !oneDay(s) && (
+              <>
+                <SignalBreakdown title="by wing width" rows={s.wing} windowLabel={s.window.label} className="fl-w6" />
+                <SignalBreakdown title="by short-call delta" rows={s.delta} windowLabel={s.window.label} className="fl-w6" />
+                <ByWeekday s={s} windowLabel={s.window.label} className="lv-12" />
+              </>
+            )}
+          </Section>
+          {held && oneDay(s) && (
+            // One session's split by wing, delta or weekday is one day's noise (and one weekday): those
+            // read over the whole era, on the sessions tab and each arm's page.
+            <p className="muted ts-oneday">
+              By wing width, short-call delta and weekday read over the whole era, on the <Link to="/meic/sessions">sessions</Link> tab and
+              each arm&apos;s page; widen the window above to see them here.
+            </p>
           )}
-          {/* Entries is full width UNDER the signal blocks — the window's entries are a long row of
-          data that a third of a grid cell would cramp. */}
-          <div className="ts-row">
-            <EntriesTable s={s} page={page} onPage={setPage} />
-          </div>
-        </>
+          {held && (
+            <details className="ts-fold" open={entriesOpen} onToggle={(e) => setEntriesOpen(e.currentTarget.open)}>
+              <summary>
+                entries · {plural(s.entries.total, "condor")}
+                {s.entries.pages > 1 ? `, ${s.entries.pages} pages` : ""} <span className="ts-muted">· show the table</span>
+              </summary>
+              <EntriesTable s={s} onPage={setPage} />
+            </details>
+          )}
+        </div>
       )}
     </div>
   );
