@@ -32,20 +32,85 @@ beforeAll(() => {
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   // -9950 + 10149 + 0 = 199 gross; 199 - 0.06 - 4.02 = 194.92 net.
-  ins.run("control:SVXY:2026-10-06", "control", "SVXY", "risk", 199, "2026-10-06", 50.0, -9950.0, 0, 1.99, "closed",
-    "2026-10-07", 51.0, 10149.0, 0.06, 2.03, "switch_to_cash", 0, 199.0, 0.06, 4.02, 194.92);
+  ins.run(
+    "control:SVXY:2026-10-06",
+    "control",
+    "SVXY",
+    "risk",
+    199,
+    "2026-10-06",
+    50.0,
+    -9950.0,
+    0,
+    1.99,
+    "closed",
+    "2026-10-07",
+    51.0,
+    10149.0,
+    0.06,
+    2.03,
+    "switch_to_cash",
+    0,
+    199.0,
+    0.06,
+    4.02,
+    194.92,
+  );
   // A cash stint with a distribution: -10046.4 + 10050.0 + 12.5 = 16.1 gross; 16.1 - 0.05 - 4.02 = 12.03.
-  ins.run("flipexit:SHV:2026-09-28", "flipexit", "SHV", "cash", 91, "2026-09-28", 110.4, -10046.4, 0, 2.01, "closed",
-    "2026-10-02", 110.44, 10050.0, 0.05, 2.01, "switch_to_risk", 12.5, 16.1, 0.05, 4.02, 12.03);
+  ins.run(
+    "flipexit:SHV:2026-09-28",
+    "flipexit",
+    "SHV",
+    "cash",
+    91,
+    "2026-09-28",
+    110.4,
+    -10046.4,
+    0,
+    2.01,
+    "closed",
+    "2026-10-02",
+    110.44,
+    10050.0,
+    0.05,
+    2.01,
+    "switch_to_risk",
+    12.5,
+    16.1,
+    0.05,
+    4.02,
+    12.03,
+  );
   // Open, and a fill whose fees and slippage were never recorded.
-  ins.run("control:SHV:2026-10-07", "control", "SHV", "cash", 91, "2026-10-07", 110.4, -10046.4, null, null, "open",
-    null, null, null, null, null, null, 0, null, null, null, null);
+  ins.run(
+    "control:SHV:2026-10-07",
+    "control",
+    "SHV",
+    "cash",
+    91,
+    "2026-10-07",
+    110.4,
+    -10046.4,
+    null,
+    null,
+    "open",
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    0,
+    null,
+    null,
+    null,
+    null,
+  );
   db.close();
   config = { paths: { contangoDir: dir, contangoConfigCandidates: [] } } as unknown as ConsoleConfig;
 });
 
-const history = (arm: string | null = null, from: string | null = null) =>
-  readContangoHistory(config, { arm, range: { from, to: null } });
+const history = (arm: string | null = null, from: string | null = null) => readContangoHistory(config, { arm, range: { from, to: null } });
 const row = (id: string) => history().rows.find((r) => r.positionId === id);
 
 describe("contango's closed stints", () => {

@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ManageIntentAsk, ManageTrade } from "@console/shared";
-import {
-  answer,
-  pruneIntentAnswers,
-  savedFor,
-} from "../src/pages/Live/intentAnswers";
+import { answer, pruneIntentAnswers, savedFor } from "../src/pages/Live/intentAnswers";
 
 /**
  * What the console has saved for a trade's intent, shared by the card's strip and the opened trade's tab.
@@ -27,17 +23,14 @@ const ask = (over: Partial<ManageIntentAsk> = {}): ManageIntentAsk => ({
   ...over,
 });
 
-const ok =
-  (previous: string | null) =>
-  async (_u: string, _m: "POST", body: unknown) => ({
-    intent: (body as { intent: string | null }).intent,
-    previous,
-  });
+const ok = (previous: string | null) => async (_u: string, _m: "POST", body: unknown) => ({
+  intent: (body as { intent: string | null }).intent,
+  previous,
+});
 const boom = async () => {
   throw new Error("/api/config/intent: HTTP 409");
 };
-const trade = (a: ManageIntentAsk): ManageTrade =>
-  ({ tradeId: "XYZ-261001-1", intentAsk: a }) as unknown as ManageTrade;
+const trade = (a: ManageIntentAsk): ManageTrade => ({ tradeId: "XYZ-261001-1", intentAsk: a }) as unknown as ManageTrade;
 
 describe("the saved answers", () => {
   it("reads the same to every place that asks", async () => {
@@ -57,9 +50,7 @@ describe("the saved answers", () => {
   it("is read only under the ask it was given under", async () => {
     const t = "STAMP-261001-1";
     await answer(t, ask(), "wheel", ok(null));
-    expect(
-      savedFor(t, ask({ asked: false, current: "wheel" })).saved,
-    ).toBeNull();
+    expect(savedFor(t, ask({ asked: false, current: "wheel" })).saved).toBeNull();
     expect(savedFor(t, ask({ current: "no_wheel" })).saved).toBeNull();
   });
 

@@ -36,19 +36,28 @@ export function BuyingPowerCard({ p }: { p: ManagePortfolio }) {
   return (
     <Card title="buying power" controls={band && <BandChip inside={band.inside} />}>
       {band && band.high !== null ? (
-        <BandDial band={asPercent(band)} unit="% of net liq used" label="buying power" signedScale={false} fmt={(v) => v.toFixed(0)} tick={short} />
+        <BandDial
+          band={asPercent(band)}
+          unit="% of net liq used"
+          label="buying power"
+          signedScale={false}
+          fmt={(v) => v.toFixed(0)}
+          tick={short}
+        />
       ) : (
         <p className="muted">no VIX reading, so no cap to set it against</p>
       )}
       {band?.basis === "cash" ? (
         <p className="muted pf-caption">
-          cash account: up to {band.high === null ? "—" : `${Math.round(band.high * 100)}%`} in use · its holds never grow when the market moves, so the
-          rest is kept free to sell after a volatility spike
+          cash account: up to {band.high === null ? "—" : `${Math.round(band.high * 100)}%`} in use · its holds never grow when the market
+          moves, so the rest is kept free to sell after a volatility spike
         </p>
       ) : (
         <p className="muted pf-caption">
-          {band?.vix != null ? `VIX ${band.vix.toFixed(1)} allows up to ${band.high === null ? "—" : `${Math.round(band.high * 100)}%`}` : "VIX unknown"} · the
-          cap rises with VIX, since premium is richer · less room means less to adjust with when the market moves
+          {band?.vix != null
+            ? `VIX ${band.vix.toFixed(1)} allows up to ${band.high === null ? "—" : `${Math.round(band.high * 100)}%`}`
+            : "VIX unknown"}{" "}
+          · the cap rises with VIX, since premium is richer · less room means less to adjust with when the market moves
         </p>
       )}
     </Card>
@@ -101,15 +110,14 @@ export function LadderCard({ ladder }: { ladder: ManageLadder | null }) {
       <DivergingBars rows={rows} format={wholeCash} emptyText="no expiries" />
       {e.trades.length > 0 && (
         <p className="pf-earnings">
-          <span className="chip pf-out">earnings</span> {e.trades.length} trade{e.trades.length === 1 ? "" : "s"} report before
-          their short expires: {e.thetaShare === null ? "—" : `${Math.round(e.thetaShare * 100)}%`} of theta, {wholeCash(e.downside)}{" "}
-          of downside <span className="muted">· {e.trades.join(", ")}</span>
+          <span className="chip pf-out">earnings</span> {e.trades.length} trade{e.trades.length === 1 ? "" : "s"} report before their short
+          expires: {e.thetaShare === null ? "—" : `${Math.round(e.thetaShare * 100)}%`} of theta, {wholeCash(e.downside)} of downside{" "}
+          <span className="muted">· {e.trades.join(", ")}</span>
         </p>
       )}
       {e.byDate.length > 0 && (
         <p className="muted pf-caption">
-          by report date:{" "}
-          {e.byDate.map((d) => `${d.date} ${wholeCash(d.downside)} (${d.trades.join(", ")})`).join(" · ")}
+          by report date: {e.byDate.map((d) => `${d.date} ${wholeCash(d.downside)} (${d.trades.join(", ")})`).join(" · ")}
         </p>
       )}
       {/* Each expiry's trades as position cards, in a lightbox (the portfolio tab's; none elsewhere). */}
@@ -133,7 +141,17 @@ const RG_FULL = { w: 1150, h: 260, l: 64, r: 96, t: 14, b: 26 };
 const RG_SMALL = { w: 560, h: 190, l: 58, r: 44, t: 10, b: 24 };
 const CURVE_COLOR = ["var(--accent)", "var(--chart-special)"];
 
-export function RiskGraph({ s, benchmark, spot, small = false }: { s: ManageScenarios; benchmark: string; spot: number | null; small?: boolean }) {
+export function RiskGraph({
+  s,
+  benchmark,
+  spot,
+  small = false,
+}: {
+  s: ManageScenarios;
+  benchmark: string;
+  spot: number | null;
+  small?: boolean;
+}) {
   const RG = small ? RG_SMALL : RG_FULL;
   const { moves, curves } = s.graph;
   const ys = curves.flatMap((c) => c.pnl.filter((v): v is number => v !== null));
@@ -151,7 +169,12 @@ export function RiskGraph({ s, benchmark, spot, small = false }: { s: ManageScen
   const xTicks = moves.filter((m) => Math.abs(Math.round(m * 100) % 5) === 0);
   const step = moves.length > 1 ? moves[1]! - moves[0]! : 0.01;
   return (
-    <svg viewBox={`0 0 ${RG.w} ${RG.h}`} role="img" aria-label={`${benchmark} risk graph`} className={small ? "pf-graph pf-graph-small" : "pf-graph"}>
+    <svg
+      viewBox={`0 0 ${RG.w} ${RG.h}`}
+      role="img"
+      aria-label={`${benchmark} risk graph`}
+      className={small ? "pf-graph pf-graph-small" : "pf-graph"}
+    >
       {niceTicks(lo, hi, 5).map((v) => (
         <g key={v}>
           <line x1={RG.l} y1={Y(v)} x2={RG.w - RG.r} y2={Y(v)} stroke={Math.abs(v) < 1e-9 ? CHART_GRID_STRONG : CHART_GRID} />
@@ -185,7 +208,14 @@ export function RiskGraph({ s, benchmark, spot, small = false }: { s: ManageScen
       })}
       {/* The hover layer: one column per move, wider than any mark, naming every curve's figure there. */}
       {moves.map((m, j) => (
-        <rect key={m} x={X(m) - ((X(x0 + step) - X(x0)) / 2)} y={RG.t} width={X(x0 + step) - X(x0)} height={RG.h - RG.t - RG.b} fill="transparent">
+        <rect
+          key={m}
+          x={X(m) - (X(x0 + step) - X(x0)) / 2}
+          y={RG.t}
+          width={X(x0 + step) - X(x0)}
+          height={RG.h - RG.t - RG.b}
+          fill="transparent"
+        >
           <title>
             {`${benchmark} ${movePct(m)}${spot ? ` (${(spot * (1 + m)).toFixed(2)})` : ""}\n${curves
               .map((c) => `${label(c)}: ${wholeCash(c.pnl[j] ?? null)}`)
@@ -223,8 +253,8 @@ export function RiskGraphBody({ p }: { p: ManagePortfolio }) {
       </div>
       <RiskGraph s={s} benchmark={benchmark} spot={p.benchmarkSpot} />
       <p className="muted pf-caption">
-        the whole book's modelled P&L as {benchmark} moves, each name by its beta · legs expiring by the later curve are worth
-        their intrinsic value · hover for figures{s.leftOut.length ? ` · left out (no beta): ${s.leftOut.join(", ")}` : ""}
+        the whole book's modelled P&L as {benchmark} moves, each name by its beta · legs expiring by the later curve are worth their
+        intrinsic value · hover for figures{s.leftOut.length ? ` · left out (no beta): ${s.leftOut.join(", ")}` : ""}
       </p>
     </>
   );
@@ -280,8 +310,7 @@ export function RiskMatrixCard({ p }: { p: ManagePortfolio }) {
     const alpha = Math.round((0.08 + 0.62 * (Math.abs(v) / maxAbs)) * 100);
     return `color-mix(in srgb, var(${v >= 0 ? "--pos" : "--neg"}) ${alpha}%, transparent)`;
   };
-  const ofNetLiq = (v: number | null) =>
-    p.netLiq != null && v !== null ? ` (${((v / p.netLiq) * 100).toFixed(1)}% of net liq)` : "";
+  const ofNetLiq = (v: number | null) => (p.netLiq != null && v !== null ? ` (${((v / p.netLiq) * 100).toFixed(1)}% of net liq)` : "");
   const rows = [...h.matrix].sort((a, b) => b.ivShift - a.ivShift);
   const since = s.realistic?.since?.slice(0, 4) ?? null;
   const realTitle = (j: number) => {
@@ -309,7 +338,11 @@ export function RiskMatrixCard({ p }: { p: ManagePortfolio }) {
                 className={i === at ? "mode-btn active" : "mode-btn"}
                 aria-pressed={i === at}
                 onClick={() => setChosen(x.horizonDays)}
-                title={x.horizonDays === 0 ? "time held still: what the book risks, without the decay it is paid" : `${x.horizonDays} days on, nothing done meanwhile: the decay is in`}
+                title={
+                  x.horizonDays === 0
+                    ? "time held still: what the book risks, without the decay it is paid"
+                    : `${x.horizonDays} days on, nothing done meanwhile: the decay is in`
+                }
               >
                 {horizonLabel(x.horizonDays)}
               </button>
@@ -370,8 +403,17 @@ export function RiskMatrixCard({ p }: { p: ManagePortfolio }) {
 
 /* ---------------------------------------------------------------- ideas under the matrix */
 
-function Change({ before, after, money = wholeCash }: { before: number | null; after: number | null; money?: (v: number | null) => string }) {
-  const tone = before === null || after === null || Math.round(after) === Math.round(before) ? "" : after > before ? "pf-better" : "pf-worse";
+function Change({
+  before,
+  after,
+  money = wholeCash,
+}: {
+  before: number | null;
+  after: number | null;
+  money?: (v: number | null) => string;
+}) {
+  const tone =
+    before === null || after === null || Math.round(after) === Math.round(before) ? "" : after > before ? "pf-better" : "pf-worse";
   return (
     <span>
       {money(before)} → <span className={tone}>{money(after)}</span>
@@ -444,15 +486,14 @@ export function matrixHelp(s: ManageScenarios, h: ManageMatrixHorizon, since: st
         {ideas ? (
           <HelpWarn title="The ideas have no published evidence">
             <p>
-              They are read off the book by fixed thresholds of ours. Each figure reprices today's legs under the change; nothing here
-              sizes or places a trade.
+              They are read off the book by fixed thresholds of ours. Each figure reprices today's legs under the change; nothing here sizes
+              or places a trade.
             </p>
           </HelpWarn>
         ) : null}
         <HelpSection title="Each cell">
           <p>
-            The whole book's modelled P&L at that move of the benchmark and that shift in implied volatility, each name moving by its
-            beta.{" "}
+            The whole book's modelled P&L at that move of the benchmark and that shift in implied volatility, each name moving by its beta.{" "}
             {h.horizonDays === 0
               ? "Time is held still: what the book risks, without the decay it is paid."
               : `${h.horizonDays} days on with nothing done: the decay is in, and legs expiring by then are worth their intrinsic value.`}

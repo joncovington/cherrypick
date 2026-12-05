@@ -122,8 +122,8 @@ function ChartBody({
   // Neither view can draw it: say both reasons, so the empty page is explained.
   return (
     <p className="muted">
-      Nothing to draw for {symbol}: no intraday chart, {futuresFailed && symbol.startsWith("/") ? "the futures contract map could not be read" : noIntraday};
-      no daily chart, {noDaily}.
+      Nothing to draw for {symbol}: no intraday chart,{" "}
+      {futuresFailed && symbol.startsWith("/") ? "the futures contract map could not be read" : noIntraday}; no daily chart, {noDaily}.
     </p>
   );
 }

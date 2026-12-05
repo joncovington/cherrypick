@@ -16,7 +16,13 @@ import type { SpawnedJson } from "../src/services/moduleCli.js";
 
 function features(backtest: boolean | null): BridgeResult {
   if (backtest === null) return { ok: false, code: "unavailable", error: "config bridge unavailable" } as BridgeResult;
-  return { ok: true, capabilities: {}, modules: {}, services: {}, features: { advisor: true, backtest: true, backtest_results: backtest } } as unknown as BridgeResult;
+  return {
+    ok: true,
+    capabilities: {},
+    modules: {},
+    services: {},
+    features: { advisor: true, backtest: true, backtest_results: backtest },
+  } as unknown as BridgeResult;
 }
 
 const BRIEF = (name: string, licensed: boolean) => ({
@@ -82,7 +88,11 @@ afterEach(() => {
 });
 
 function listing(): SpawnedJson {
-  return { ok: true, json: { ok: true, studies: [BRIEF("public", false), BRIEF("vendor", true)], unreadable: [] }, error: null } as SpawnedJson;
+  return {
+    ok: true,
+    json: { ok: true, studies: [BRIEF("public", false), BRIEF("vendor", true)], unreadable: [] },
+    error: null,
+  } as SpawnedJson;
 }
 
 describe("GET /api/signals", () => {

@@ -89,7 +89,9 @@ function toGridRow(v: unknown): StudyGridRow | null {
 function toGrid(v: unknown): StudyGrid | null {
   const g = rec(v);
   const parameter = s(g["parameter"]);
-  const rows = list(g["rows"]).map(toGridRow).filter((x): x is StudyGridRow => x !== null);
+  const rows = list(g["rows"])
+    .map(toGridRow)
+    .filter((x): x is StudyGridRow => x !== null);
   if (parameter === null || rows.length === 0) return null;
   const neighbourhood: Record<string, string> = {};
   for (const [arm, word] of Object.entries(rec(g["neighbourhood"]))) {
@@ -138,7 +140,10 @@ function toResult(v: unknown): StudyResult | null {
   const name = s(r["name"]);
   if (name === null) return null;
   const sp = r["span"];
-  const span = Array.isArray(sp) && sp.length === 2 && typeof sp[0] === "string" && typeof sp[1] === "string" ? ([sp[0], sp[1]] as [string, string]) : null;
+  const span =
+    Array.isArray(sp) && sp.length === 2 && typeof sp[0] === "string" && typeof sp[1] === "string"
+      ? ([sp[0], sp[1]] as [string, string])
+      : null;
   return {
     // An older orchestrator sends no source: every result it sends is the register's.
     source: r["source"] === "queue" ? "queue" : "register",
@@ -203,13 +208,19 @@ function toRow(v: unknown): StudyRow | null {
     sample: s(r["sample"]),
     rule: s(r["rule"]),
     mechanism: s(r["mechanism"]),
-    rivals: list(r["rivals"]).map(toRival).filter((x): x is StudyRival => x !== null),
+    rivals: list(r["rivals"])
+      .map(toRival)
+      .filter((x): x is StudyRival => x !== null),
     scripts: list(r["scripts"]).filter((x): x is string => typeof x === "string"),
     tests: list(r["tests"]).filter((x): x is string => typeof x === "string"),
     group,
-    results: list(r["results"]).map(toResult).filter((x): x is StudyResult => x !== null),
+    results: list(r["results"])
+      .map(toResult)
+      .filter((x): x is StudyResult => x !== null),
     queueActive: queue["active"] === true,
-    tasks: list(queue["tasks"]).map(toTask).filter((x): x is StudyTask => x !== null),
+    tasks: list(queue["tasks"])
+      .map(toTask)
+      .filter((x): x is StudyTask => x !== null),
     lastActivity: s(r["last_activity"]),
   };
 }
@@ -217,7 +228,9 @@ function toRow(v: unknown): StudyRow | null {
 export function shapeStudies(res: SpawnedJson): BridgedResult<StudiesBoard> {
   if (!res.ok || res.json === null) return { ok: false, data: null, error: res.error ?? UNAVAILABLE };
   if (res.json["ok"] !== true) return { ok: false, data: null, error: String(res.json["error"] ?? UNAVAILABLE) };
-  const rows = list(res.json["rows"]).map(toRow).filter((x): x is StudyRow => x !== null);
+  const rows = list(res.json["rows"])
+    .map(toRow)
+    .filter((x): x is StudyRow => x !== null);
   const unregistered = list(res.json["unregistered"]).filter((x): x is string => typeof x === "string");
   return { ok: true, data: { rows, unregistered }, error: null };
 }

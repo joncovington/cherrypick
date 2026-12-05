@@ -138,8 +138,12 @@ export function PositionsCard({ data, paging, loading, isError, narrowed }: Prop
               </FilterGroup>
             ),
           }}
-          note={(listed) => `${listed.toLocaleString()} of ${rows.length.toLocaleString()} on this page · ${total.toLocaleString()} matching`}
-          empty={(before) => (before > 0 ? "Nothing matches these filters on this page." : narrowed ? "no matching positions" : "no positions today")}
+          note={(listed) =>
+            `${listed.toLocaleString()} of ${rows.length.toLocaleString()} on this page · ${total.toLocaleString()} matching`
+          }
+          empty={(before) =>
+            before > 0 ? "Nothing matches these filters on this page." : narrowed ? "no matching positions" : "no positions today"
+          }
           footer={
             total > 0 && (
               <Pager
@@ -202,7 +206,12 @@ export function BooksCard({ data, paging, loading, isError, busy }: Props) {
   return (
     <FliesLayout>
       <Section concept="hist" tag="books" question="How did each arm's book end each day?">
-        <Card title="books" help={BOOK_HELP} isError={isError} controls={<FilterSortButton changed={changed} open={panel} onOpen={() => setPanel(!panel)} anchor={anchor} />}>
+        <Card
+          title="books"
+          help={BOOK_HELP}
+          isError={isError}
+          controls={<FilterSortButton changed={changed} open={panel} onOpen={() => setPanel(!panel)} anchor={anchor} />}
+        >
           <FilterSummary
             parts={[`by ${option?.label ?? sortChoice.id}${sortChoice.reversed ? ", reversed" : `, ${option?.hint ?? ""}`}`]}
             note={`${total.toLocaleString()} books`}
@@ -236,12 +245,16 @@ export function BooksCard({ data, paging, loading, isError, busy }: Props) {
                       <td>{b.symbol}</td>
                       <td>{b.status}</td>
                       <td>{b.floorHolds === null ? "—" : b.floorHolds ? "holds" : "no"}</td>
-                      <td className="muted">{b.bandLow !== null && b.bandHigh !== null ? `${fmtNum(b.bandLow, 0)}–${fmtNum(b.bandHigh, 0)}` : "—"}</td>
+                      <td className="muted">
+                        {b.bandLow !== null && b.bandHigh !== null ? `${fmtNum(b.bandLow, 0)}–${fmtNum(b.bandHigh, 0)}` : "—"}
+                      </td>
                       <td>{fmtCash(b.entryCash)}</td>
                       <td>{b.status === "settled" ? fmtCash(b.exitCash) : "—"}</td>
                       <td>{b.status === "settled" ? fmtMoney(b.gross) : "—"}</td>
                       <td className="muted">{fmtMoney(b.fees)}</td>
-                      <td className="muted">{b.settlementFees === null ? (b.status === "settled" ? "n/r" : "—") : fmtMoney(b.settlementFees)}</td>
+                      <td className="muted">
+                        {b.settlementFees === null ? (b.status === "settled" ? "n/r" : "—") : fmtMoney(b.settlementFees)}
+                      </td>
                       <td className="muted">{b.slippage === null ? (b.status === "settled" ? "n/r" : "—") : fmtMoney(b.slippage)}</td>
                       <td>{b.status === "settled" ? <PnlCell v={b.pnl} /> : <span className="muted">—</span>}</td>
                     </tr>
@@ -252,7 +265,13 @@ export function BooksCard({ data, paging, loading, isError, busy }: Props) {
           </div>
           {total > 0 && (
             <div className="card-footer">
-              <Pager offset={data?.books.offset ?? paging.page.offset} limit={data?.books.limit ?? paging.page.limit} total={total} onOffset={paging.setOffset} onLimit={paging.setLimit} />
+              <Pager
+                offset={data?.books.offset ?? paging.page.offset}
+                limit={data?.books.limit ?? paging.page.limit}
+                total={total}
+                onOffset={paging.setOffset}
+                onLimit={paging.setLimit}
+              />
             </div>
           )}
         </Card>

@@ -11,8 +11,7 @@ import { readAutomationReadingFor } from "./automationReading.js";
  * the run's funnel is cut by the same steps. Nothing is computed here.
  */
 
-const UNAVAILABLE =
-  "the entries read is unavailable — the automations package must be installed (pip install -e packages/automations)";
+const UNAVAILABLE = "the entries read is unavailable — the automations package must be installed (pip install -e packages/automations)";
 const TTL_MS = 60_000;
 
 type Caller = (argv: string[]) => SpawnedJson | Promise<SpawnedJson>;

@@ -3,13 +3,7 @@ import { Tile } from "../performance/Tile";
 import { TileGrid } from "../performance/TileGrid";
 import { TimeLineChart, type TimeLineSeries } from "../chart/TimeLineChart";
 import { fmtMoney } from "../../lib/format";
-import {
-  inWindow,
-  rolling,
-  underwater,
-  type SeriesKind,
-  type StressWindow,
-} from "../../lib/navSeries";
+import { inWindow, rolling, underwater, type SeriesKind, type StressWindow } from "../../lib/navSeries";
 
 /**
  * The daily-series surfaces shared by the contango pages and the curve redesign
@@ -21,10 +15,8 @@ import {
 
 const pct = (v: number | null | undefined, digits = 1): string =>
   v === null || v === undefined ? "—" : `${v >= 0 ? "" : "-"}${Math.abs(v * 100).toFixed(digits)}%`;
-const num = (v: number | null | undefined, digits = 2): string =>
-  v === null || v === undefined ? "—" : v.toFixed(digits);
-const tone = (v: number | null | undefined): "pos" | "neg" | "dim" =>
-  v === null || v === undefined ? "dim" : v >= 0 ? "pos" : "neg";
+const num = (v: number | null | undefined, digits = 2): string => (v === null || v === undefined ? "—" : v.toFixed(digits));
+const tone = (v: number | null | undefined): "pos" | "neg" | "dim" => (v === null || v === undefined ? "dim" : v >= 0 ? "pos" : "neg");
 
 const REFUSED = "needs at least 14 days (20 for CVaR) -- not measured yet, which is neither good nor bad";
 
@@ -42,9 +34,19 @@ export function NavTiles({ reading }: { reading: NavReading }) {
       <Tile label="total return" value={pct(reading.totalReturn)} tone={tone(reading.totalReturn)} afterFees />
       <Tile label="max drawdown" value={pct(reading.maxDrawdown)} tone="neg" />
       <Tile label="MAR (CAGR ÷ max DD)" value={num(reading.mar)} tone={tone(reading.mar)} />
-      <Tile label="Sortino" value={num(reading.sortino)} tone={tone(reading.sortino)} title={reading.sortino == null ? REFUSED : undefined} />
+      <Tile
+        label="Sortino"
+        value={num(reading.sortino)}
+        tone={tone(reading.sortino)}
+        title={reading.sortino == null ? REFUSED : undefined}
+      />
       <Tile label="Sharpe" value={num(reading.sharpe)} tone={tone(reading.sharpe)} title={reading.sharpe == null ? REFUSED : undefined} />
-      <Tile label="ulcer index" value={num(reading.ulcerIndex)} tone="dim" title="depth and duration of drawdowns together: the RMS of the % below peak" />
+      <Tile
+        label="ulcer index"
+        value={num(reading.ulcerIndex)}
+        tone="dim"
+        title="depth and duration of drawdowns together: the RMS of the % below peak"
+      />
       <Tile
         label="longest drawdown"
         value={span === undefined ? "—" : `${String(span.longest)}d`}
@@ -52,8 +54,18 @@ export function NavTiles({ reading }: { reading: NavReading }) {
         title={span === undefined ? undefined : `${String(span.open)} sessions below the peak right now`}
       />
       <Tile label="worst day" value={pct(reading.worstDay, 2)} tone="neg" />
-      <Tile label="CVaR (worst 10%)" value={pct(reading.cvar, 2)} tone="neg" title={reading.cvar == null ? REFUSED : "mean of the worst tenth of days"} />
-      <Tile label="P(Sharpe > 0)" value={reading.psr == null ? "—" : `${(reading.psr * 100).toFixed(0)}%`} tone="dim" title={reading.psr == null ? REFUSED : "probabilistic Sharpe ratio: skew and fat tails included"} />
+      <Tile
+        label="CVaR (worst 10%)"
+        value={pct(reading.cvar, 2)}
+        tone="neg"
+        title={reading.cvar == null ? REFUSED : "mean of the worst tenth of days"}
+      />
+      <Tile
+        label="P(Sharpe > 0)"
+        value={reading.psr == null ? "—" : `${(reading.psr * 100).toFixed(0)}%`}
+        tone="dim"
+        title={reading.psr == null ? REFUSED : "probabilistic Sharpe ratio: skew and fat tails included"}
+      />
       <Tile
         label="track record needed"
         value={reading.minTrackRecordDays == null ? "—" : `${String(reading.minTrackRecordDays)}d`}
@@ -70,16 +82,31 @@ export function EquityTiles({ reading }: { reading: EquityReading }) {
   return (
     <TileGrid count={6}>
       <Tile label="marked net" value={fmtMoney(reading.net ?? null)} tone={tone(reading.net)} n={reading.days} nUnit="days" afterFees />
-      <Tile label="max drawdown" value={fmtMoney(reading.maxDrawdown ?? null)} tone="neg" title="the deepest marked fall below a high, open positions included" />
+      <Tile
+        label="max drawdown"
+        value={fmtMoney(reading.maxDrawdown ?? null)}
+        tone="neg"
+        title="the deepest marked fall below a high, open positions included"
+      />
       <Tile label="worst day" value={fmtMoney(reading.worstDay ?? null)} tone="neg" />
-      <Tile label="CVaR (worst 10%)" value={fmtMoney(reading.cvar ?? null)} tone="neg" title={reading.cvar == null ? REFUSED : "mean of the worst tenth of days"} />
+      <Tile
+        label="CVaR (worst 10%)"
+        value={fmtMoney(reading.cvar ?? null)}
+        tone="neg"
+        title={reading.cvar == null ? REFUSED : "mean of the worst tenth of days"}
+      />
       <Tile
         label="longest drawdown"
         value={span === undefined ? "—" : `${String(span.longest)}d`}
         tone="dim"
         title={span === undefined ? undefined : `${String(span.open)} sessions below the peak right now`}
       />
-      <Tile label="P(Sharpe > 0)" value={reading.psr == null ? "—" : `${(reading.psr * 100).toFixed(0)}%`} tone="dim" title={reading.psr == null ? REFUSED : undefined} />
+      <Tile
+        label="P(Sharpe > 0)"
+        value={reading.psr == null ? "—" : `${(reading.psr * 100).toFixed(0)}%`}
+        tone="dim"
+        title={reading.psr == null ? REFUSED : undefined}
+      />
     </TileGrid>
   );
 }
@@ -162,7 +189,11 @@ export function RollingChart({
 }) {
   const lines: TimeLineSeries[] = series.map((s) => ({ label: s.label, color: s.color, points: rolling(s.data, window, kind) }));
   if (lines.every((l) => l.points.length < 2)) {
-    return <p className="muted">the rolling {window}-session view starts once {window + 1} sessions are on file</p>;
+    return (
+      <p className="muted">
+        the rolling {window}-session view starts once {window + 1} sessions are on file
+      </p>
+    );
   }
   return <TimeLineChart series={lines} height={height} yFormat={fmtSeries(kind)} />;
 }

@@ -16,10 +16,33 @@ const html = (el: React.ReactElement, client = new QueryClient()) =>
     .replace(/<!--\s*-->/g, "")
     .replace(/ data-discover="true"/g, "");
 
-const GAP = { per_session: 400, per_session_ci: [100, 700] as [number, number], per_trade: -30.99, per_trade_ci: [-79.25, 11.47] as [number, number], level: 0.95, first: null, last: null };
+const GAP = {
+  per_session: 400,
+  per_session_ci: [100, 700] as [number, number],
+  per_trade: -30.99,
+  per_trade_ci: [-79.25, 11.47] as [number, number],
+  level: 0.95,
+  first: null,
+  last: null,
+};
 
 function row(over: Partial<ChangeRow>): ChangeRow {
-  return { kind: "arm", name: "bp-10k", description: null, id: null, arm: "bp-10k", against: "control", status: null, gap: GAP, reading: "leaning", basis: "per_trade", direction: "worse", sessions: 14, sessions_to_decision: 6, ...over };
+  return {
+    kind: "arm",
+    name: "bp-10k",
+    description: null,
+    id: null,
+    arm: "bp-10k",
+    against: "control",
+    status: null,
+    gap: GAP,
+    reading: "leaning",
+    basis: "per_trade",
+    direction: "worse",
+    sessions: 14,
+    sessions_to_decision: 6,
+    ...over,
+  };
 }
 
 describe("MEIC's arms in one table", () => {
@@ -80,7 +103,15 @@ describe("MEIC's arms in one table", () => {
     const meicPerf = {
       arms: [arm("control", 300), arm("bp-10k", 200), arm("gex-open", -50), arm("advised:late", 10)],
       equity: [],
-      risk: { sharpe: null, sortino: null, calmar: null, recoveryFactor: null, sampleSize: 0, undersampledFlag: true, sharpeOverfitFlag: false },
+      risk: {
+        sharpe: null,
+        sortino: null,
+        calmar: null,
+        recoveryFactor: null,
+        sampleSize: 0,
+        undersampledFlag: true,
+        sharpeOverfitFlag: false,
+      },
       periods: [],
       studyArms: [],
       bySession: [],
@@ -98,10 +129,17 @@ describe("MEIC's arms in one table", () => {
     c.setQueryData(["meic-performance", "paper", "daily", null, null, null], meicPerf);
     c.setQueryData(["performance", "meic", "ALL", "paper"], {
       ok: true,
-      groups: [group("control", "trading"), group("bp-10k", "trading"), group("gex-open", "retired", "2026-11-10"), group("advised:late", "history")],
+      groups: [
+        group("control", "trading"),
+        group("bp-10k", "trading"),
+        group("gex-open", "retired", "2026-11-10"),
+        group("advised:late", "history"),
+      ],
     });
     const out = html(<MeicPerformanceTab mode="paper" symbol={null} profile={null} />, c);
-    expect(out).toContain('<tr class="mp-faint"><td><a href="/meic/arm/gex-open">gex-open</a><span class="al-st">retired 2026-11-10</span>');
+    expect(out).toContain(
+      '<tr class="mp-faint"><td><a href="/meic/arm/gex-open">gex-open</a><span class="al-st">retired 2026-11-10</span>',
+    );
     expect(out).toMatch(/<tr><td><a href="\/meic\/arm\/bp-10k">bp-10k<\/a><\/td>/);
     expect(out).not.toContain("advised:late");
     expect(out).toContain("Show 1 history arm<");

@@ -92,7 +92,13 @@ export function readAutomationsSummary(config: ConsoleConfig, q: SummaryQuery): 
     gauges: [],
     breakdowns: [
       breakdownOf("by underlying", "symbol", trades, (t) => t.symbol || null),
-      breakdownOf("by how it ended", "exit", trades, (t) => (t.exitReason === null ? null : (END_LABEL[t.exitReason] ?? t.exitReason)), END_ORDER),
+      breakdownOf(
+        "by how it ended",
+        "exit",
+        trades,
+        (t) => (t.exitReason === null ? null : (END_LABEL[t.exitReason] ?? t.exitReason)),
+        END_ORDER,
+      ),
     ],
     arms: armsOf(trades),
     notes: [

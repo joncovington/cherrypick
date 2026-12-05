@@ -1,9 +1,5 @@
 import { Link, useSearchParams } from "react-router-dom";
-import type {
-  AutomationsGroupsRead,
-  AutomationsGroupUnit,
-  AutomationsLine,
-} from "@console/shared";
+import type { AutomationsGroupsRead, AutomationsGroupUnit, AutomationsLine } from "@console/shared";
 import { Card, DataCard } from "../../components/DataTable";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
@@ -26,34 +22,28 @@ const HELP: CardHelpContent = {
     <>
       <HelpSection title="Against its allocation">
         <p>
-          The members' closed trades stacked as sized: the net and the largest
-          fall of the running net, each also as a share of the group's
+          The members' closed trades stacked as sized: the net and the largest fall of the running net, each also as a share of the group's
           allocation.
         </p>
       </HelpSection>
       <HelpSection title="Risk at once">
         <p>
-          Each position's maximum loss at the mid, the measure the cap reads,
-          summed over what was open on a session. It is read a session at a
-          time, so a position closed earlier in the day another entered counts
-          with it: an upper bound. Each member's is read against its share of
-          the cap.
+          Each position's maximum loss at the mid, the measure the cap reads, summed over what was open on a session. It is read a session
+          at a time, so a position closed earlier in the day another entered counts with it: an upper bound. Each member's is read against
+          its share of the cap.
         </p>
       </HelpSection>
       <HelpSection title="Refused">
         <p>
-          Sessions a member missed because the group's cap, or its own share of
-          it, had no room left. A session counts by its last try in the window.
+          Sessions a member missed because the group's cap, or its own share of it, had no room left. A session counts by its last try in
+          the window.
         </p>
       </HelpSection>
       <HelpSection title="Moving together">
         <p>
-          Each pair's net per session, correlated two ways. Counting a session
-          either closed nothing as zero asks whether they lose together;
-          counting only sessions both closed something asks whether, when both
-          trade, they move together. Effective members is how many independent
-          automations the group behaves like. Under twenty sessions a figure is
-          thin: shown, never a finding.
+          Each pair's net per session, correlated two ways. Counting a session either closed nothing as zero asks whether they lose
+          together; counting only sessions both closed something asks whether, when both trade, they move together. Effective members is how
+          many independent automations the group behaves like. Under twenty sessions a figure is thin: shown, never a finding.
         </p>
       </HelpSection>
     </>
@@ -71,33 +61,19 @@ export function GroupUnitBody({ g }: { g: AutomationsGroupUnit }) {
         title="net P&L"
         value={l.trades === 0 ? "—" : fmtMoney(l.net)}
         tone={l.net > 0 ? "pos" : l.net < 0 ? "neg" : "dim"}
-        foot={
-          g.allocation
-            ? `${fmtFrac(g.against_allocation?.net, 1)} of its ${fmtMoney(g.allocation)} allocation`
-            : "no allocation set"
-        }
+        foot={g.allocation ? `${fmtFrac(g.against_allocation?.net, 1)} of its ${fmtMoney(g.allocation)} allocation` : "no allocation set"}
         help={HELP}
       />
       <FliesTile
         title="drawdown"
         value={l.trades === 0 ? "—" : fmtMoney(-l.drawdown)}
         tone={l.drawdown > 0 ? "neg" : "dim"}
-        foot={
-          g.allocation
-            ? `${fmtFrac(g.against_allocation?.drawdown, 1)} of its allocation`
-            : "largest fall of the members' running net"
-        }
+        foot={g.allocation ? `${fmtFrac(g.against_allocation?.drawdown, 1)} of its allocation` : "largest fall of the members' running net"}
       />
       <FliesTile
         title="most risk at once"
         value={g.risk === null ? "—" : fmtMoney(g.risk.peak)}
-        tone={
-          g.risk?.of_cap !== null &&
-          g.risk?.of_cap !== undefined &&
-          g.risk.of_cap > 1
-            ? "neg"
-            : "dim"
-        }
+        tone={g.risk?.of_cap !== null && g.risk?.of_cap !== undefined && g.risk.of_cap > 1 ? "neg" : "dim"}
         foot={
           g.risk === null
             ? "nothing held yet"
@@ -112,34 +88,21 @@ export function GroupUnitBody({ g }: { g: AutomationsGroupUnit }) {
         tone="dim"
         foot={`${String(g.refused.cap)} by the cap, ${String(g.refused.share)} by a member's share`}
       />
-      <Card
-        title="how its members move together"
-        collapseKey={`automations-group-together-${g.name}`}
-        className="lv-12"
-        help={HELP}
-      >
+      <Card title="how its members move together" collapseKey={`automations-group-together-${g.name}`} className="lv-12" help={HELP}>
         {t === null ? (
-          <p className="muted">
-            Fewer than two of its members have closed a trade, so there is
-            nothing to set side by side yet.
-          </p>
+          <p className="muted">Fewer than two of its members have closed a trade, so there is nothing to set side by side yet.</p>
         ) : (
           <>
             <dl className="ar-facts">
               <dt>effective members</dt>
               <dd>
-                {t.effective_members === null
-                  ? "—"
-                  : t.effective_members.toFixed(2)}{" "}
-                of {t.members_counted.length} counted
+                {t.effective_members === null ? "—" : t.effective_members.toFixed(2)} of {t.members_counted.length} counted
                 {t.thin && <span className="chip grp-thin">thin</span>}
               </dd>
               <dt>drawdown</dt>
               <dd>
-                {fmtMoney(-t.drawdown.combined)} together against{" "}
-                {fmtMoney(-t.drawdown.sum_of_arms)} for its members apart
-                {t.drawdown.benefit !== null &&
-                  `, ${fmtFrac(t.drawdown.benefit, 1)} less`}
+                {fmtMoney(-t.drawdown.combined)} together against {fmtMoney(-t.drawdown.sum_of_arms)} for its members apart
+                {t.drawdown.benefit !== null && `, ${fmtFrac(t.drawdown.benefit, 1)} less`}
               </dd>
               <dt>sessions</dt>
               <dd>
@@ -163,12 +126,10 @@ export function GroupUnitBody({ g }: { g: AutomationsGroupUnit }) {
                         {p.thin && <span className="chip grp-thin">thin</span>}
                       </td>
                       <td className="num">
-                        {corr(p.zero_filled)}{" "}
-                        <span className="muted">({p.zero_filled_periods})</span>
+                        {corr(p.zero_filled)} <span className="muted">({p.zero_filled_periods})</span>
                       </td>
                       <td className="num">
-                        {corr(p.similarity)}{" "}
-                        <span className="muted">({p.similarity_periods})</span>
+                        {corr(p.similarity)} <span className="muted">({p.similarity_periods})</span>
                       </td>
                     </tr>
                   ))}
@@ -195,14 +156,8 @@ export function GroupUnitBody({ g }: { g: AutomationsGroupUnit }) {
             </td>
             <td>{m.share === null ? "—" : `${String(m.share)}%`}</td>
             <td>{m.peak === null ? "—" : fmtMoney(m.peak)}</td>
-            <td
-              className={
-                m.of_limit !== null && m.of_limit > 1 ? "pnl-neg" : undefined
-              }
-            >
-              {m.limit === null
-                ? "—"
-                : `${fmtMoney(m.limit)} · ${fmtFrac(m.of_limit, 1)}`}
+            <td className={m.of_limit !== null && m.of_limit > 1 ? "pnl-neg" : undefined}>
+              {m.limit === null ? "—" : `${fmtMoney(m.limit)} · ${fmtFrac(m.of_limit, 1)}`}
             </td>
           </tr>
         ))}
@@ -223,13 +178,7 @@ export function GroupUnitBody({ g }: { g: AutomationsGroupUnit }) {
               <td>
                 <Link to={automationHref(r.automation)}>{r.automation}</Link>
               </td>
-              <td>
-                {r.by === "cap"
-                  ? "the group's cap"
-                  : r.by === "share"
-                    ? "its share"
-                    : "the cap (which not recorded)"}
-              </td>
+              <td>{r.by === "cap" ? "the group's cap" : r.by === "share" ? "its share" : "the cap (which not recorded)"}</td>
             </tr>
           ))}
         </DataCard>
@@ -243,18 +192,9 @@ export function GroupUnitSection({ group }: { group: string }) {
   const q = useGroupUnits();
   const g = q.data?.groups.find((x) => x.name === group);
   return (
-    <Section
-      concept="income"
-      tag="as a unit"
-      question={`How is ${group} doing as one book?`}
-    >
+    <Section concept="income" tag="as a unit" question={`How is ${group} doing as one book?`}>
       {g === undefined ? (
-        <Card
-          title="as a unit"
-          collapseKey="automations-group-unit"
-          className="lv-12"
-          help={HELP}
-        >
+        <Card title="as a unit" collapseKey="automations-group-unit" className="lv-12" help={HELP}>
           <p className={q.isError || q.data?.error ? "error" : "muted"}>
             {q.data?.error ??
               (q.isError
@@ -290,20 +230,10 @@ export function useBy(): [By, (b: By) => void] {
   return [by, set];
 }
 
-export function ByToggle({
-  by,
-  onChange,
-}: {
-  by: By;
-  onChange: (b: By) => void;
-}) {
+export function ByToggle({ by, onChange }: { by: By; onChange: (b: By) => void }) {
   return (
     <div className="grp-by">
-      <span
-        className="mode-toggle"
-        role="group"
-        aria-label="Rows by automation or by group"
-      >
+      <span className="mode-toggle" role="group" aria-label="Rows by automation or by group">
         {(["automation", "group"] as const).map((b) => (
           <button
             key={b}
@@ -323,22 +253,14 @@ export function ByToggle({
 export const NO_GROUP_LABEL = "no group";
 
 /** Each group's line and the automations in none, as the pages' rows (the module's lines, unchanged). */
-export function groupRows(
-  read: AutomationsGroupsRead | undefined,
-): Array<[string, AutomationsLine]> {
+export function groupRows(read: AutomationsGroupsRead | undefined): Array<[string, AutomationsLine]> {
   if (read === undefined) return [];
-  const rows: Array<[string, AutomationsLine]> = read.groups.map((g) => [
-    g.name,
-    g.line,
-  ]);
-  if (read.ungrouped.members.length > 0)
-    rows.push([NO_GROUP_LABEL, read.ungrouped.line]);
+  const rows: Array<[string, AutomationsLine]> = read.groups.map((g) => [g.name, g.line]);
+  if (read.ungrouped.members.length > 0) rows.push([NO_GROUP_LABEL, read.ungrouped.line]);
   return rows;
 }
 
 /** Where a group's name leads: its own view in Groups. */
 export function groupHref(name: string): string {
-  return name === NO_GROUP_LABEL
-    ? "/automations/groups?group=_none"
-    : `/automations/groups?group=${encodeURIComponent(name)}`;
+  return name === NO_GROUP_LABEL ? "/automations/groups?group=_none" : `/automations/groups?group=${encodeURIComponent(name)}`;
 }

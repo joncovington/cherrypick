@@ -40,7 +40,10 @@ export function registerLiveRoutes(app: FastifyInstance, config: ConsoleConfig):
   // Each loop's dry-run posture is its own `--status` answer (MEIC's, per login, and the ladder's), read here
   // through the bridges' memos so the page's poll does not spawn a process each time.
   app.get("/api/live/today", async () => {
-    const meics: Array<[string, string | null]> = [["meic", null], ...meicLiveAccounts(config).map((l): [string, string | null] => [`meic.${l}`, l])];
+    const meics: Array<[string, string | null]> = [
+      ["meic", null],
+      ...meicLiveAccounts(config).map((l): [string, string | null] => [`meic.${l}`, l]),
+    ];
     const dryRuns: Record<string, LiveDryRun> = {};
     await Promise.all([
       // A posture that cannot be read is `unknown` for that loop; it never fails the page's arm state.

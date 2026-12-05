@@ -394,7 +394,13 @@ describe("the wheel tab's needs a look", () => {
 
   it("lists only the puts no needs-a-look row shows", () => {
     const shown = cand();
-    const other = cand({ tradeId: "FFF-261001-1", underlying: "FFF", legs: ["-1 2026-12-18 30P"], strikes: [30], key: "trades.FFF-261001-1.intent" });
+    const other = cand({
+      tradeId: "FFF-261001-1",
+      underlying: "FFF",
+      legs: ["-1 2026-12-18 30P"],
+      strikes: [30],
+      key: "trades.FFF-261001-1.intent",
+    });
     const out = text(
       renderToString(
         <MemoryRouter>

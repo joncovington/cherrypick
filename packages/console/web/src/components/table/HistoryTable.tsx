@@ -87,8 +87,7 @@ export function HistoryTable<R>({
   const span = cols.columns.length;
   const local = useSort();
   const server = !clientSort && onSort !== undefined;
-  const sortable = (c: ColumnDef<R>): boolean =>
-    clientSort ? c.sortValue !== undefined : server && (serverSorts ?? []).includes(c.id);
+  const sortable = (c: ColumnDef<R>): boolean => (clientSort ? c.sortValue !== undefined : server && (serverSorts ?? []).includes(c.id));
   const active = clientSort ? { sort: local.key ?? undefined, dir: local.dir } : sort;
   const click = (id: string) => (clientSort ? local.toggle(id) : onSort?.(id));
   const shown = clientSort

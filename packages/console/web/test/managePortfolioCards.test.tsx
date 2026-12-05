@@ -1,9 +1,28 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import type { ReactElement } from "react";
-import type { ManageAccount, ManageCandidate, ManageCandidateRoom, ManageCandidates, ManageDeltaIdea, ManageDeltaIdeas, ManagePortfolio } from "@console/shared";
+import type {
+  ManageAccount,
+  ManageCandidate,
+  ManageCandidateRoom,
+  ManageCandidates,
+  ManageDeltaIdea,
+  ManageDeltaIdeas,
+  ManagePortfolio,
+} from "@console/shared";
 import { AddingTradesCard, IncomeCard, netPrice } from "../src/pages/Live/IncomeCard";
-import { BandDial, BrokerCheckBody, ContributionBars, DeltaIdeasBody, HedgeBody, RoomCard, cashRoomRows, deltaIdeasFirst, guidanceHelp, placesApart } from "../src/pages/Live/PortfolioCards";
+import {
+  BandDial,
+  BrokerCheckBody,
+  ContributionBars,
+  DeltaIdeasBody,
+  HedgeBody,
+  RoomCard,
+  cashRoomRows,
+  deltaIdeasFirst,
+  guidanceHelp,
+  placesApart,
+} from "../src/pages/Live/PortfolioCards";
 import { incomeHelp } from "../src/pages/Live/IncomeCard";
 import { PortfolioLayout } from "../src/pages/Live/PortfolioLayout";
 import { BuyingPowerCard, LadderCard, RiskGraphCard, RiskMatrixCard, ScenarioCards, matrixHelp } from "../src/pages/Live/ScenarioCards";
@@ -30,7 +49,14 @@ function render(el: ReactElement): string {
 /** The portfolio tab's cards for one account holding `p` (PortfolioLayout), outside any lightbox
  *  provider, so no lightbox button is drawn. */
 function cards(p: ManagePortfolio | null): string {
-  const a = { account: "****0000", netLiq: p?.netLiq ?? null, trades: [], portfolio: p, premium: null, limits: null } as unknown as ManageAccount;
+  const a = {
+    account: "****0000",
+    netLiq: p?.netLiq ?? null,
+    trades: [],
+    portfolio: p,
+    premium: null,
+    limits: null,
+  } as unknown as ManageAccount;
   return render(<PortfolioLayout a={a} />);
 }
 
@@ -107,13 +133,27 @@ function reading(over: Partial<ManagePortfolio> = {}): ManagePortfolio {
       },
     },
     guidance: [
-      { rule: "portfolio.theta", confidence: 40, reason: "above the ceiling", drivers: [{ underlying: "GOOGL", figures: [{ kind: "theta", value: 9.06 }] }] },
+      {
+        rule: "portfolio.theta",
+        confidence: 40,
+        reason: "above the ceiling",
+        drivers: [{ underlying: "GOOGL", figures: [{ kind: "theta", value: 9.06 }] }],
+      },
     ],
     ruleConfidence: { low: 40, high: 40 },
     underlyings: [
       { underlying: "SPY", beta: 1, bwd: -9.13, theta: 5.93, vega30: 9.84, bwdShare: 0.164, thetaShare: 0.128, betaDoubt: null },
       { underlying: "META", beta: 1.6, bwd: 6.22, theta: 6.42, vega30: -10.06, bwdShare: 0.112, thetaShare: 0.138, betaDoubt: null },
-      { underlying: "FXI", beta: 0.27, bwd: -0.61, theta: -1.34, vega30: 3.93, bwdShare: 0.011, thetaShare: 0.029, betaDoubt: "opposite signs" },
+      {
+        underlying: "FXI",
+        beta: 0.27,
+        bwd: -0.61,
+        theta: -1.34,
+        vega30: 3.93,
+        bwdShare: 0.011,
+        thetaShare: 0.029,
+        betaDoubt: "opposite signs",
+      },
     ],
     hedges: null,
     candidates: null,
@@ -126,13 +166,9 @@ function reading(over: Partial<ManagePortfolio> = {}): ManagePortfolio {
 describe("BandDial", () => {
   it("takes in-band from the reading's flag, never from where the needle sits", () => {
     // 5.85 sits inside -21.84..32.76 numerically; the flag says outside, and the flag wins.
-    const html = render(
-      <BandDial band={{ low: -21.84, high: 32.76, value: 5.85, inside: false }} unit="SPY sh" label="delta" />,
-    );
+    const html = render(<BandDial band={{ low: -21.84, high: 32.76, value: 5.85, inside: false }} unit="SPY sh" label="delta" />);
     expect(html).toContain("pf-needle-out");
-    const inside = render(
-      <BandDial band={{ low: -21.84, high: 32.76, value: 99, inside: true }} unit="SPY sh" label="delta" />,
-    );
+    const inside = render(<BandDial band={{ low: -21.84, high: 32.76, value: 99, inside: true }} unit="SPY sh" label="delta" />);
     expect(inside).not.toContain("pf-needle-out");
   });
 
@@ -236,17 +272,35 @@ describe("the portfolio layout", () => {
   it("states each guidance driver in its own unit, and a concentration driver as both shares", () => {
     const html = cards(
       reading({
-          guidance: [
-            { rule: "portfolio.theta", confidence: 40, reason: "above", drivers: [{ underlying: "GOOGL", figures: [{ kind: "theta", value: 9.06 }] }] },
-            { rule: "portfolio.delta", confidence: 40, reason: "outside", drivers: [{ underlying: "META", figures: [{ kind: "bwd", value: 6.22 }] }] },
-            {
-              rule: "portfolio.concentration",
-              confidence: 40,
-              reason: "over 25%",
-              drivers: [{ underlying: "SPY", figures: [{ kind: "bwd_share", value: 0.31 }, { kind: "theta_share", value: 0.128 }] }],
-            },
-          ],
-        }),
+        guidance: [
+          {
+            rule: "portfolio.theta",
+            confidence: 40,
+            reason: "above",
+            drivers: [{ underlying: "GOOGL", figures: [{ kind: "theta", value: 9.06 }] }],
+          },
+          {
+            rule: "portfolio.delta",
+            confidence: 40,
+            reason: "outside",
+            drivers: [{ underlying: "META", figures: [{ kind: "bwd", value: 6.22 }] }],
+          },
+          {
+            rule: "portfolio.concentration",
+            confidence: 40,
+            reason: "over 25%",
+            drivers: [
+              {
+                underlying: "SPY",
+                figures: [
+                  { kind: "bwd_share", value: 0.31 },
+                  { kind: "theta_share", value: 0.128 },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
     );
     expect(html).toContain("+$9.06/day");
     expect(html).toContain("+6.2 SPY sh");
@@ -322,7 +376,21 @@ describe("the portfolio layout", () => {
             pastCap: false,
             after: { bwd: -0.57, inBand: true, theta: 46.44, thetaPctNetLiq: 0.00325, breakevenPct: 0.0182, buyingPowerUsedPct: 0.558 },
           },
-          { kind: "debit", structure: "put debit spread", error: "one spread ties up $158, past the 50% buying-power cap ($0 left)", units: null, legs: [], priceLabel: null, natural: null, cash: null, maxLoss: null, bwdChange: null, thetaChange: null, pastCap: false, after: null },
+          {
+            kind: "debit",
+            structure: "put debit spread",
+            error: "one spread ties up $158, past the 50% buying-power cap ($0 left)",
+            units: null,
+            legs: [],
+            priceLabel: null,
+            natural: null,
+            cash: null,
+            maxLoss: null,
+            bwdChange: null,
+            thetaChange: null,
+            pastCap: false,
+            after: null,
+          },
         ],
       },
     });
@@ -370,7 +438,16 @@ describe("the portfolio layout", () => {
       benchmark: "SPY",
       band: [-40, 60],
       inside: true,
-      drivers: [{ tradeId: "BBB-261106-1", underlying: "BBB", shape: "calendar", bwd: -6, pmcc: false, reason: "the 40P short is 5.0% below spot (42.1)" }],
+      drivers: [
+        {
+          tradeId: "BBB-261106-1",
+          underlying: "BBB",
+          shape: "calendar",
+          bwd: -6,
+          pmcc: false,
+          reason: "the 40P short is 5.0% below spot (42.1)",
+        },
+      ],
       add: [idea],
       cut: [],
       together: { add: { ideas: 1, bwdChange: 2.5, afterBwd: -7.5, cash: 40 }, cut: null },
@@ -398,11 +475,28 @@ describe("the portfolio layout", () => {
     const base = reading();
     const pastCap = reading({
       hedges: {
-        target: 1, need: -4.76, root: "XSP", expiration: "2026-11-20", dte: 33, error: null,
+        target: 1,
+        need: -4.76,
+        root: "XSP",
+        expiration: "2026-11-20",
+        dte: 33,
+        error: null,
         suggestions: [
-          { kind: "debit", structure: "put debit spread", error: null, units: 1, legs: [], priceLabel: "1.58 db", natural: -2.66,
-            cash: -158, maxLoss: 158, bwdChange: -4.75, thetaChange: 0.12, pastCap: true,
-            after: { bwd: 1.1, inBand: true, theta: 43.8, thetaPctNetLiq: 0.003, breakevenPct: 0.022, buyingPowerUsedPct: 0.5451 } },
+          {
+            kind: "debit",
+            structure: "put debit spread",
+            error: null,
+            units: 1,
+            legs: [],
+            priceLabel: "1.58 db",
+            natural: -2.66,
+            cash: -158,
+            maxLoss: 158,
+            bwdChange: -4.75,
+            thetaChange: 0.12,
+            pastCap: true,
+            after: { bwd: 1.1, inBand: true, theta: 43.8, thetaPctNetLiq: 0.003, breakevenPct: 0.022, buyingPowerUsedPct: 0.5451 },
+          },
         ],
       },
     });
@@ -417,7 +511,9 @@ describe("ScenarioCards", () => {
     expect(html).toContain("outside band");
     expect(html).toContain("VIX 20.0 allows up to 30%");
     // A cap the reading did not set is not invented.
-    const blind = reading({ bands: { ...reading().bands!, buyingPower: { low: 0, high: null, value: 0.534, inside: null, vix: null, basis: "vix" } } });
+    const blind = reading({
+      bands: { ...reading().bands!, buyingPower: { low: 0, high: null, value: 0.534, inside: null, vix: null, basis: "vix" } },
+    });
     expect(render(<BuyingPowerCard p={blind} />)).toContain("no VIX reading");
   });
 
@@ -705,7 +801,9 @@ describe("IncomeCard", () => {
     // Off by default: the whole book's list, not the freed one.
     expect(on).not.toContain("treated as free");
     const refused = render(
-      <IncomeCard c={income({ exEarnings: { trades: ["TSLA"], unpriced: ["TSLA"], dollars: null, error: "no bounded max loss", list: null } })} />,
+      <IncomeCard
+        c={income({ exEarnings: { trades: ["TSLA"], unpriced: ["TSLA"], dollars: null, error: "no bounded max loss", list: null } })}
+      />,
     );
     expect(refused).toMatch(/<input[^>]*disabled/);
     expect(refused).toContain("no bounded max loss");
@@ -778,7 +876,14 @@ describe("risk matrix horizons, history row and ideas", () => {
           thetaAfter: 30,
         },
       },
-      { key: "expiry_cluster", header: "Two trades expire on 18 December", subheader: "Together $700", explanation: "Spread them.", trades: [], effect: null },
+      {
+        key: "expiry_cluster",
+        header: "Two trades expire on 18 December",
+        subheader: "Together $700",
+        explanation: "Spread them.",
+        trades: [],
+        effect: null,
+      },
     ],
   });
 
@@ -811,7 +916,21 @@ describe("risk matrix horizons, history row and ideas", () => {
 
   it("says why there is no history row rather than leaving it out silently", () => {
     const html = render(
-      <RiskMatrixCard p={reading({ scenarios: { ...base, realistic: { enabled: true, source: null, since: "2006-01-01", through: null, vix: 25, error: "no SPX/VIX history in the snapshot" } } })} />,
+      <RiskMatrixCard
+        p={reading({
+          scenarios: {
+            ...base,
+            realistic: {
+              enabled: true,
+              source: null,
+              since: "2006-01-01",
+              through: null,
+              vix: 25,
+              error: "no SPX/VIX history in the snapshot",
+            },
+          },
+        })}
+      />,
     );
     expect(html).not.toContain("IV as history moves it");
     expect(html).toContain("no history row: no SPX/VIX history in the snapshot");
@@ -835,7 +954,10 @@ describe("risk matrix horizons, history row and ideas", () => {
 
 describe("a reading and its bounds never print alike", () => {
   it("shows a theta just outside its ceiling to the places that tell them apart (2026-10-21: 0.304% read 0.30%)", () => {
-    const p = reading({ thetaPctNetLiq: 0.00304, bands: { ...reading().bands!, theta: { low: 0.001, high: 0.003, value: 0.00304, inside: false } } });
+    const p = reading({
+      thetaPctNetLiq: 0.00304,
+      bands: { ...reading().bands!, theta: { low: 0.001, high: 0.003, value: 0.00304, inside: false } },
+    });
     const html = cards(p);
     expect(html).toContain("0.304");
     expect(html).toContain("band 0.100%–0.300%");
@@ -986,8 +1108,65 @@ describe("the portfolio tab, simple and detail", () => {
 
   it("opens adding trades on income whenever there is an income list, on time spreads only without one", () => {
     const none = income({ fits: [], fitsTotal: 0 });
-    const spreads = { sourceSession: "2026-11-06", takenAt: null, order: null, edge: null, deltaFilter: null, bpCapPct: 0.6, fits: [], fitsTotal: 0, tooBig: [], tooBigTotal: 0, dropped: {}, error: null };
-    const one = { ...spreads, fits: [{ underlying: "BBB", kind: "calendar", direction: "neutral" as const, label: "put calendar", front: "2026-11-20", back: "2026-12-18", spot: 50, ratio: 1.3, ivRank: null, sector: null, earningsDate: null, longLeg: { strike: 50, right: "P" as const, option: null }, shortLeg: { strike: 50, right: "P" as const, option: null }, entryQuotes: null, debitMid: 1.2, debitNatural: 1.3, gap: null, debitShareOfGap: null, frontIv: 0.4, backIv: 0.3, netDelta: 0, thetaDay: 3, pnlFlat: 40, pnlUp5: 0, pnlDown10: -50, losesUnchanged: false, breakeven: null, priceStop: null, takeProfit: null, valueStop: null, rollBy: null, maxLoss: 120, units: 1, binding: null, heldName: false, heldSector: false, bpAfterPct: 0.3 }], fitsTotal: 1 };
+    const spreads = {
+      sourceSession: "2026-11-06",
+      takenAt: null,
+      order: null,
+      edge: null,
+      deltaFilter: null,
+      bpCapPct: 0.6,
+      fits: [],
+      fitsTotal: 0,
+      tooBig: [],
+      tooBigTotal: 0,
+      dropped: {},
+      error: null,
+    };
+    const one = {
+      ...spreads,
+      fits: [
+        {
+          underlying: "BBB",
+          kind: "calendar",
+          direction: "neutral" as const,
+          label: "put calendar",
+          front: "2026-11-20",
+          back: "2026-12-18",
+          spot: 50,
+          ratio: 1.3,
+          ivRank: null,
+          sector: null,
+          earningsDate: null,
+          longLeg: { strike: 50, right: "P" as const, option: null },
+          shortLeg: { strike: 50, right: "P" as const, option: null },
+          entryQuotes: null,
+          debitMid: 1.2,
+          debitNatural: 1.3,
+          gap: null,
+          debitShareOfGap: null,
+          frontIv: 0.4,
+          backIv: 0.3,
+          netDelta: 0,
+          thetaDay: 3,
+          pnlFlat: 40,
+          pnlUp5: 0,
+          pnlDown10: -50,
+          losesUnchanged: false,
+          breakeven: null,
+          priceStop: null,
+          takeProfit: null,
+          valueStop: null,
+          rollBy: null,
+          maxLoss: 120,
+          units: 1,
+          binding: null,
+          heldName: false,
+          heldSector: false,
+          bpAfterPct: 0.3,
+        },
+      ],
+      fitsTotal: 1,
+    };
     const pressed = (html: string) => html.match(/aria-pressed="true"[^>]*>([^<·]+)/)?.[1]?.trim();
     expect(pressed(render(<AddingTradesCard c={income()} t={one} netLiq={10000} />))).toBe("income");
     expect(pressed(render(<AddingTradesCard c={none} t={one} netLiq={10000} />))).toBe("income");

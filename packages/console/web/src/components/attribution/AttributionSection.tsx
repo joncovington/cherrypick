@@ -20,19 +20,20 @@ const HELP: CardHelpContent = {
     <>
       <HelpSection title="Reading the ladder">
         <p>
-          Each closed condor is revalued along its recorded quote path, about every 15 seconds. Each step reprices every leg at the new time, then the
-          new implied vol, then the new spot; what each of those moved is theta, vega and delta, and the cross terms are gamma and vanna + charm. The
-          marked path is those five figures plus the residual, which is model error plus rounding.
+          Each closed condor is revalued along its recorded quote path, about every 15 seconds. Each step reprices every leg at the new
+          time, then the new implied vol, then the new spot; what each of those moved is theta, vega and delta, and the cross terms are
+          gamma and vanna + charm. The marked path is those five figures plus the residual, which is model error plus rounding.
         </p>
         <p>
-          Marked path plus what sits off the path is the ledger&apos;s gross; gross less fees less settlement is net. Slippage is already inside gross.
-          A model, never a fill: nothing here is a price anyone traded at.
+          Marked path plus what sits off the path is the ledger&apos;s gross; gross less fees less settlement is net. Slippage is already
+          inside gross. A model, never a fill: nothing here is a price anyone traded at.
         </p>
       </HelpSection>
       <HelpSection title="What is counted, not drawn">
         <p>
-          A condor the nightly job has not priced yet is counted as that, never drawn as zero. One that cannot be read (a session before the quote
-          history, a symbol with none, fewer than two samples) is counted under its reason. A trade is listed when its residual passes the stated bound.
+          A condor the nightly job has not priced yet is counted as that, never drawn as zero. One that cannot be read (a session before the
+          quote history, a symbol with none, fewer than two samples) is counted under its reason. A trade is listed when its residual passes
+          the stated bound.
         </p>
       </HelpSection>
     </>
@@ -86,7 +87,9 @@ export function AttributionBody({
     return (
       <Card title={title} collapseKey="meic-greeks">
         <p className="ga-line">
-          <span className={`chip ${result.paperOnly === true ? "chip-warn" : ""}`}>{result.paperOnly === true ? "paper only for now" : (result.reason ?? "not read for this module")}</span>{" "}
+          <span className={`chip ${result.paperOnly === true ? "chip-warn" : ""}`}>
+            {result.paperOnly === true ? "paper only for now" : (result.reason ?? "not read for this module")}
+          </span>{" "}
           <span className="muted">
             {result.paperOnly === true
               ? "With the header on Live, the attribution is read from the paper ledger only, and nothing is drawn."
@@ -111,7 +114,7 @@ function ArmCards({ a, arm, era }: { a: AttributionArm; arm: string; era: string
   const t = a.totals;
   const notRead = Object.entries(t.notRead).sort((x, y) => y[1] - x[1]);
   const notReadTotal = notRead.reduce((s, [, n]) => s + n, 0);
-  const asOf = a.pricedAt === null ? undefined : (Date.parse(a.pricedAt) || undefined);
+  const asOf = a.pricedAt === null ? undefined : Date.parse(a.pricedAt) || undefined;
   return (
     <>
       <Card title="where the money came from" collapseKey="meic-greeks" help={HELP} updatedAt={asOf} className="lv-12">
@@ -119,8 +122,18 @@ function ArmCards({ a, arm, era }: { a: AttributionArm; arm: string; era: string
           <p className="ga-line muted">{windowWords(a, arm, era)}</p>
           {t.trades > 0 ? (
             <TileGrid count={5}>
-              <Tile label="theta + vega" value={fmtCashGrouped(t.thetaVega)} tone={tileTone(t.thetaVega)} note="one figure: the part the clock does not move" />
-              <Tile label="net, after fees" value={fmtCashGrouped(t.net)} tone={tileTone(t.net)} note={`${fmtCashGrouped(perTrade(t.net, t.trades))} per trade`} />
+              <Tile
+                label="theta + vega"
+                value={fmtCashGrouped(t.thetaVega)}
+                tone={tileTone(t.thetaVega)}
+                note="one figure: the part the clock does not move"
+              />
+              <Tile
+                label="net, after fees"
+                value={fmtCashGrouped(t.net)}
+                tone={tileTone(t.net)}
+                note={`${fmtCashGrouped(perTrade(t.net, t.trades))} per trade`}
+              />
               <Tile
                 label="condors read"
                 value={t.trades.toLocaleString()}
@@ -136,7 +149,11 @@ function ArmCards({ a, arm, era }: { a: AttributionArm; arm: string; era: string
                     : `${t.lowCoverage.toLocaleString()} of ${t.trades.toLocaleString()} trades have coverage under ${String(a.coverageFloor)}`
                 }
               />
-              <Tile label="steps across a close" value={t.crossingThetaVega === 0 ? "none" : fmtCashGrouped(t.crossingThetaVega)} note="0DTE: every trade opens and ends in one session" />
+              <Tile
+                label="steps across a close"
+                value={t.crossingThetaVega === 0 ? "none" : fmtCashGrouped(t.crossingThetaVega)}
+                note="0DTE: every trade opens and ends in one session"
+              />
             </TileGrid>
           ) : (
             <p className="ga-line">
@@ -153,13 +170,16 @@ function ArmCards({ a, arm, era }: { a: AttributionArm; arm: string; era: string
           {t.notPricedYet > 0 && (
             <p className="ga-line">
               <span className="chip chip-warn">{t.notPricedYet.toLocaleString()} condors not read yet</span>{" "}
-              <span className="muted">closed since the nightly job last priced, or still waiting in its backfill: counted, and never drawn as zero</span>
+              <span className="muted">
+                closed since the nightly job last priced, or still waiting in its backfill: counted, and never drawn as zero
+              </span>
             </p>
           )}
           {t.lowCoverage > 0 && (
             <p className="ga-warn" role="note">
               <b>
-                {t.lowCoverage.toLocaleString()} of {t.trades.toLocaleString()} trades ({pct(t.lowCoverage, t.trades)}) have quote coverage under {String(a.coverageFloor)}.
+                {t.lowCoverage.toLocaleString()} of {t.trades.toLocaleString()} trades ({pct(t.lowCoverage, t.trades)}) have quote coverage
+                under {String(a.coverageFloor)}.
               </b>{" "}
               Their marked path covers part of the time they were held; what the quotes do not reach is in &ldquo;off the path&rdquo;.
             </p>
@@ -167,7 +187,9 @@ function ArmCards({ a, arm, era }: { a: AttributionArm; arm: string; era: string
           {t.unpricedLegSteps > 0 && (
             <p className="ga-line">
               <span className="chip chip-warn">{t.unpricedLegSteps.toLocaleString()} leg steps not priced</span>{" "}
-              <span className="muted">a leg with no usable quote holds its last mark; the change since goes to the residual, and the steps are counted here</span>
+              <span className="muted">
+                a leg with no usable quote holds its last mark; the change since goes to the residual, and the steps are counted here
+              </span>
             </p>
           )}
           {notRead.length > 0 && (
@@ -193,15 +215,22 @@ const SHOWN = 25;
 
 function OverBoundCard({ a, arm }: { a: AttributionArm; arm: string }) {
   const [all, setAll] = useState(false);
-  const rows = [...a.overBound].sort((x, y) => `${y.session ?? ""}${y.entryTime ?? ""}`.localeCompare(`${x.session ?? ""}${x.entryTime ?? ""}`));
+  const rows = [...a.overBound].sort((x, y) =>
+    `${y.session ?? ""}${y.entryTime ?? ""}`.localeCompare(`${x.session ?? ""}${x.entryTime ?? ""}`),
+  );
   const shown = all ? rows : rows.slice(0, SHOWN);
   const bound = a.residualBound;
   return (
-    <Card title={`trades over the residual bound · ${String(rows.length)} of ${a.totals.trades.toLocaleString()}`} collapseKey="meic-greeks-over" className="lv-12">
+    <Card
+      title={`trades over the residual bound · ${String(rows.length)} of ${a.totals.trades.toLocaleString()}`}
+      collapseKey="meic-greeks-over"
+      className="lv-12"
+    >
       <div className="ga">
         <p className="ga-line">
-          A trade is listed when its residual passes the larger of <b>{fmtCashGrouped(bound.floor).replace("+", "")}</b> or <b>{String(Math.round(bound.fraction * 100))}%</b> of the money its
-          factors moved. They stay in the totals above; they are listed so nobody has to trust them blind. Each opens its trade.
+          A trade is listed when its residual passes the larger of <b>{fmtCashGrouped(bound.floor).replace("+", "")}</b> or{" "}
+          <b>{String(Math.round(bound.fraction * 100))}%</b> of the money its factors moved. They stay in the totals above; they are listed
+          so nobody has to trust them blind. Each opens its trade.
         </p>
         <div className="ga-over" role="table" aria-label="trades over the residual bound">
           <div className="ga-over-row ga-head" role="row">
@@ -235,7 +264,12 @@ export function overBoundHref(arm: string, r: AttributionOverBound): string {
 
 function OverRow({ r, a, arm }: { r: AttributionOverBound; a: AttributionArm; arm: string }) {
   return (
-    <Link className="ga-over-row" role="row" to={overBoundHref(arm, r)} title={r.cause === null ? undefined : causeWords(r.cause.reason, a.reasons)}>
+    <Link
+      className="ga-over-row"
+      role="row"
+      to={overBoundHref(arm, r)}
+      title={r.cause === null ? undefined : causeWords(r.cause.reason, a.reasons)}
+    >
       <span>
         <b>{r.session ?? "—"}</b> <span className="mono muted">{r.entryTime === null ? "" : hhmm(r.entryTime)}</span>
       </span>

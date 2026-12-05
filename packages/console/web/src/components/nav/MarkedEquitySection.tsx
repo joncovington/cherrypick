@@ -56,7 +56,12 @@ export function MarkedEquitySection({
         <UnderwaterChart series={named} kind="equity" />
       </Card>
       {arms.map(([arm, e]) => (
-        <Card key={arm} title={`${arm} -- marked over ${String(e.reading.days)} sessions`} collapseKey={`${collapsePrefix}-${arm}`} defaultCollapsed={arms.length > 4}>
+        <Card
+          key={arm}
+          title={`${arm} -- marked over ${String(e.reading.days)} sessions`}
+          collapseKey={`${collapsePrefix}-${arm}`}
+          defaultCollapsed={arms.length > 4}
+        >
           <EquityTiles reading={e.reading} />
           {e.carried > 0 && (
             <p className="integrity-note">

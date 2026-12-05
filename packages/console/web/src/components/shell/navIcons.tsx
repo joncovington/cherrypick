@@ -316,6 +316,12 @@ const ICONS: Record<string, (p: NavIconProps) => ReactNode> = {
 
 /** The icon for a nav link's route, or null where none is drawn yet — a visible gap, not a guess. */
 export function NavIcon({ to, size = 20 }: NavIconProps & { to: string }) {
-  const Icon = ICONS[to] ?? (({ size = 20 }: NavIconProps) => <Svg size={size}><circle cx="12" cy="12" r="3" /></Svg>);
+  const Icon =
+    ICONS[to] ??
+    (({ size = 20 }: NavIconProps) => (
+      <Svg size={size}>
+        <circle cx="12" cy="12" r="3" />
+      </Svg>
+    ));
   return <Icon size={size} />;
 }

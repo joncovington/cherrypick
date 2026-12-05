@@ -4,8 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import type { PmccArmCell, PmccOpenPosition, PmccPayload } from "@console/shared";
 import { BookComparison, OpenTradesCard } from "../src/pages/Pmcc/CurrentStateCards";
 
-const text = (node: React.ReactElement) =>
-  renderToString(<MemoryRouter>{node}</MemoryRouter>).replace(/<!--\s*-->/g, "");
+const text = (node: React.ReactElement) => renderToString(<MemoryRouter>{node}</MemoryRouter>).replace(/<!--\s*-->/g, "");
 
 function position(over: Partial<PmccOpenPosition>): PmccOpenPosition {
   return {
@@ -94,7 +93,18 @@ describe("PMCC open trades", () => {
   it("makes every rankable column a sort button, and leaves the assignment cell and weekly yield fixed", () => {
     const sortButtons = (html: string) => [...html.matchAll(/<button type="button" class="th-sort">([^<]*)/g)].map((m) => m[1]);
     expect(sortButtons(text(<OpenTradesCard data={payload([position({})])} />))).toEqual([
-      "symbol", "arm", "opened", "qty", "price", "entry", "mark (net of costs to date)", "long", "short", "time value", "spot", "entry spread",
+      "symbol",
+      "arm",
+      "opened",
+      "qty",
+      "price",
+      "entry",
+      "mark (net of costs to date)",
+      "long",
+      "short",
+      "time value",
+      "spot",
+      "entry spread",
     ]);
     // Control's protection sorts where it is drawn; its weekly yield is shown but never a sort (no
     // tested edge in yield, 2026-11-07).
@@ -121,7 +131,9 @@ describe("PMCC arm comparison", () => {
       rolls: 0,
     });
     const html = text(
-      <BookComparison data={payload([], [cell("shield", 120), cell("advised:tv-exit-threshold-floor", 30, true), cell("keltner", 5, true)])} />,
+      <BookComparison
+        data={payload([], [cell("shield", 120), cell("advised:tv-exit-threshold-floor", 30, true), cell("keltner", 5, true)])}
+      />,
     );
     const history = html.slice(html.indexOf("history arms"), html.indexOf("net by arm"));
     expect(history).toContain("advised:tv-exit-threshold-floor");

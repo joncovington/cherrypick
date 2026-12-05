@@ -88,7 +88,14 @@ describe("MetricTiles", () => {
   });
 
   it("says how many arms a reading was picked from, with its deflated figure (#996)", () => {
-    const reading = { ...READING, sessions: 20, session_sharpe: 0.31, psr: 0.9123, dsr: 0.4411, trials: { arms: 10, scored: 6, sessions: 22 } };
+    const reading = {
+      ...READING,
+      sessions: 20,
+      session_sharpe: 0.31,
+      psr: 0.9123,
+      dsr: 0.4411,
+      trials: { arms: 10, scored: 6, sessions: 22 },
+    };
     const html = text(<MetricTiles reading={reading} />);
     expect(html).toContain("picked from 6 arms over 22 sessions, 4 more too short to count");
     expect(html).toContain("deflated for them 44.1%");

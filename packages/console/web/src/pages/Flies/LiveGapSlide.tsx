@@ -46,12 +46,48 @@ function EraTiles({ label, era }: { label: string; era: LiveGapEra | undefined }
     <>
       <div className="card-subhead">{label}</div>
       <TileGrid count={6}>
-        <Tile label="net gap (books)" value={fmtMoney(era.net_gap)} tone={era.net_gap === null ? "dim" : era.net_gap >= 0 ? "pos" : "neg"} n={era.sessions} nUnit="sessions" afterFees title="live's settled net minus paper's, over whole books of different sizes" />
-        <Tile label="matched net gap" value={fmtMoney(era.matched_net_gap)} tone={era.matched_net_gap === null ? "dim" : era.matched_net_gap >= 0 ? "pos" : "neg"} n={era.matched} nUnit="pairs" afterFees title="live minus paper on the same structure, settled pairs only" />
-        <Tile label="entry fill gap" value={`${fmtGap(era.credit_gap_sum)} pts`} n={era.matched} nUnit="pairs" title="Σ (live broker credit − paper modelled credit), per share" />
-        <Tile label="completion debit gap" value={`${fmtGap(era.debit_gap_sum)} pts`} n={era.debit_pairs} nUnit="pairs" title="Σ (paper completing debit − live's), over pairs where both completed; per share" />
-        <Tile label="fee gap" value={fmtMoney(era.fee_gap)} title="Σ (paper modelled fees − live fees, broker-reconciled where reconciled)" />
-        <Tile label="completion · live / paper" value={`${rate(era.live_completion_rate)} / ${rate(era.paper_completion_rate)}`} title="legged entries that became flies, over the same sessions" />
+        <Tile
+          label="net gap (books)"
+          value={fmtMoney(era.net_gap)}
+          tone={era.net_gap === null ? "dim" : era.net_gap >= 0 ? "pos" : "neg"}
+          n={era.sessions}
+          nUnit="sessions"
+          afterFees
+          title="live's settled net minus paper's, over whole books of different sizes"
+        />
+        <Tile
+          label="matched net gap"
+          value={fmtMoney(era.matched_net_gap)}
+          tone={era.matched_net_gap === null ? "dim" : era.matched_net_gap >= 0 ? "pos" : "neg"}
+          n={era.matched}
+          nUnit="pairs"
+          afterFees
+          title="live minus paper on the same structure, settled pairs only"
+        />
+        <Tile
+          label="entry fill gap"
+          value={`${fmtGap(era.credit_gap_sum)} pts`}
+          n={era.matched}
+          nUnit="pairs"
+          title="Σ (live broker credit − paper modelled credit), per share"
+        />
+        <Tile
+          label="completion debit gap"
+          value={`${fmtGap(era.debit_gap_sum)} pts`}
+          n={era.debit_pairs}
+          nUnit="pairs"
+          title="Σ (paper completing debit − live's), over pairs where both completed; per share"
+        />
+        <Tile
+          label="fee gap"
+          value={fmtMoney(era.fee_gap)}
+          title="Σ (paper modelled fees − live fees, broker-reconciled where reconciled)"
+        />
+        <Tile
+          label="completion · live / paper"
+          value={`${rate(era.live_completion_rate)} / ${rate(era.paper_completion_rate)}`}
+          title="legged entries that became flies, over the same sessions"
+        />
       </TileGrid>
     </>
   );
@@ -87,7 +123,9 @@ export function WhyTable({ label, why }: { label: string; why: LiveGapWhy | unde
               <tr key={key}>
                 <td>{key}</td>
                 <td>{String(v.entries)}</td>
-                <td><PnlCell v={v.net} /></td>
+                <td>
+                  <PnlCell v={v.net} />
+                </td>
                 <td className="muted">
                   {Object.entries(v.reasons)
                     .sort((a, b) => b[1] - a[1])
@@ -100,7 +138,9 @@ export function WhyTable({ label, why }: { label: string; why: LiveGapWhy | unde
               <tr key={`pair-${cat}`}>
                 <td>both traded · largest gap: {cat}</td>
                 <td>{String(v.pairs)}</td>
-                <td><PnlCell v={v.net_gap} /></td>
+                <td>
+                  <PnlCell v={v.net_gap} />
+                </td>
                 <td className="muted">matched net gap, live − paper</td>
               </tr>
             ))}
@@ -132,10 +172,14 @@ export function SessionWhy({ s }: { s: LiveGapSession }) {
         ))}
         {pairs.map((p) => (
           <tr key={p.live_position}>
-            <td className="mono">{p.live_entry_time === undefined || p.live_entry_time === null ? "—" : p.live_entry_time.slice(11, 16)}</td>
+            <td className="mono">
+              {p.live_entry_time === undefined || p.live_entry_time === null ? "—" : p.live_entry_time.slice(11, 16)}
+            </td>
             <td>both</td>
             <td className="mono">{`${p.side} ${String(p.center)}`}</td>
-            <td><PnlCell v={p.net_gap} /></td>
+            <td>
+              <PnlCell v={p.net_gap} />
+            </td>
             <td>largest gap: {p.category}</td>
           </tr>
         ))}
@@ -155,8 +199,8 @@ export function liveGapHelp(d: FliesLiveGap): CardHelpContent {
           <HelpWarn title="Not poolable across the break">
             <p>
               The completion rule changed on <strong>{breakFrom}</strong>. From then paper&apos;s legged completions pay the live limit (
-              <code>engine.pays_limit</code>), so the debit gap means something different either side and the totals are never pooled
-              across it.
+              <code>engine.pays_limit</code>), so the debit gap means something different either side and the totals are never pooled across
+              it.
             </p>
           </HelpWarn>
         )}
@@ -249,9 +293,9 @@ export function LiveGapBody({ d, updatedAt }: { d: FliesLiveGap; updatedAt?: num
         <Card title="why the books differ" collapseKey="flies-livegap-why" updatedAt={updatedAt} help={WHY_HELP} className="fl-wide">
           <WhyTable label={`before ${breakFrom ?? "the break"}`} why={d.eras.modelled_debit?.why} />
           <WhyTable label={`from ${breakFrom ?? "the break"}`} why={d.eras.pays_limit?.why} />
-          {[d.eras.modelled_debit?.why, d.eras.pays_limit?.why].every((w) => w === undefined || (Object.keys(w.unmatched).length === 0 && Object.keys(w.pairs).length === 0)) && (
-            <p className="muted">no entry that one book took and the other did not</p>
-          )}
+          {[d.eras.modelled_debit?.why, d.eras.pays_limit?.why].every(
+            (w) => w === undefined || (Object.keys(w.unmatched).length === 0 && Object.keys(w.pairs).length === 0),
+          ) && <p className="muted">no entry that one book took and the other did not</p>}
         </Card>
         <Card title="per session" collapseKey="flies-livegap-sessions" updatedAt={updatedAt} help={SESSIONS_HELP} className="fl-wide">
           <div className="table-scroll">
@@ -276,9 +320,7 @@ export function LiveGapBody({ d, updatedAt }: { d: FliesLiveGap; updatedAt?: num
                 {d.sessions.map((s, i) => {
                   const prev = d.sessions[i - 1];
                   const crossed = prev !== undefined && prev.completion_rule !== s.completion_rule;
-                  return (
-                    <SessionRows key={s.session} s={s} crossed={crossed} breakFrom={breakFrom} onOpen={() => lb.show(s.session)} />
-                  );
+                  return <SessionRows key={s.session} s={s} crossed={crossed} breakFrom={breakFrom} onOpen={() => lb.show(s.session)} />;
                 })}
               </tbody>
             </table>
@@ -290,7 +332,17 @@ export function LiveGapBody({ d, updatedAt }: { d: FliesLiveGap; updatedAt?: num
   );
 }
 
-function SessionRows({ s, crossed, breakFrom, onOpen }: { s: LiveGapSession; crossed: boolean; breakFrom: string | null; onOpen: () => void }) {
+function SessionRows({
+  s,
+  crossed,
+  breakFrom,
+  onOpen,
+}: {
+  s: LiveGapSession;
+  crossed: boolean;
+  breakFrom: string | null;
+  onOpen: () => void;
+}) {
   return (
     <>
       {crossed && (
@@ -302,7 +354,13 @@ function SessionRows({ s, crossed, breakFrom, onOpen }: { s: LiveGapSession; cro
       )}
       <tr>
         <td>
-          <button type="button" className="pf-more" onClick={onOpen} aria-label={`Open ${s.session}: what differed`} title="what differed this session">
+          <button
+            type="button"
+            className="pf-more"
+            onClick={onOpen}
+            aria-label={`Open ${s.session}: what differed`}
+            title="what differed this session"
+          >
             {s.session} <span aria-hidden="true">›</span>
           </button>
         </td>
@@ -313,7 +371,9 @@ function SessionRows({ s, crossed, breakFrom, onOpen }: { s: LiveGapSession; cro
         </td>
         <td>{s.live.net === null ? <span className="muted">open</span> : <PnlCell v={s.live.net} />}</td>
         <td>{s.paper.net === null ? <span className="muted">open</span> : <PnlCell v={s.paper.net} />}</td>
-        <td><PnlCell v={s.net_gap} /></td>
+        <td>
+          <PnlCell v={s.net_gap} />
+        </td>
         <td className="muted">{`${String(s.matched)} / ${String(s.live.entries)}`}</td>
         <td className={signTone(s.credit_gap_sum)}>{fmtGap(s.credit_gap_sum)}</td>
         <td className={signTone(s.debit_gap_sum)}>{fmtGap(s.debit_gap_sum)}</td>
@@ -321,7 +381,9 @@ function SessionRows({ s, crossed, breakFrom, onOpen }: { s: LiveGapSession; cro
           {fmtMoney(s.fee_gap)}
           {s.broker_fees > 0 && <span className="muted"> ({String(s.broker_fees)}b)</span>}
         </td>
-        <td><PnlCell v={s.matched_net_gap} /></td>
+        <td>
+          <PnlCell v={s.matched_net_gap} />
+        </td>
       </tr>
     </>
   );
@@ -355,9 +417,7 @@ export function LiveGapSlide() {
   if (d.ledger === "absent" || d.sessions.length === 0) {
     return only(
       <Card title="live vs paper" updatedAt={dataUpdatedAt}>
-        <p className="muted">
-          {d.ledger === "absent" ? "No live ledger on this machine." : `The live ${d.arm} arm has no sessions yet.`}
-        </p>
+        <p className="muted">{d.ledger === "absent" ? "No live ledger on this machine." : `The live ${d.arm} arm has no sessions yet.`}</p>
       </Card>,
     );
   }

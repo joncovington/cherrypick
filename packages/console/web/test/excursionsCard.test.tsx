@@ -83,7 +83,13 @@ describe("ExcursionsCard", () => {
     const empty: ExcursionsResult = {
       ok: true,
       error: null,
-      data: { positions: [], maeDistribution: { median: null, n: 0 }, mfeDistribution: { median: null, n: 0 }, notPriced: {}, notPricedByTag: {} },
+      data: {
+        positions: [],
+        maeDistribution: { median: null, n: 0 },
+        mfeDistribution: { median: null, n: 0 },
+        notPriced: {},
+        notPricedByTag: {},
+      },
     };
     const html = text(<ExcursionsCard excursions={empty} />);
     expect(html).toContain("no closed position has a usable mark path");

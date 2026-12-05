@@ -47,7 +47,11 @@ const week = (w: string) => weeks().rows.find((r) => r.weekOf === w);
 
 describe("calendars' weeks", () => {
   it("are one row per week and arm", () => {
-    expect(weeks().rows.map((r) => r.weekOf).sort()).toEqual(["2026-08-31", "2026-09-07"]);
+    expect(
+      weeks()
+        .rows.map((r) => r.weekOf)
+        .sort(),
+    ).toEqual(["2026-08-31", "2026-09-07"]);
   });
 
   it("sign a finished week's debit entry negative and add up", () => {

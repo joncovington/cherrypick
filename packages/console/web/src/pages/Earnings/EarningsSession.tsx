@@ -16,7 +16,14 @@ export interface EarningsAnalytics {
     expiration: string | null;
   }>;
   weekly: Array<{ week: string; net: number }>;
-  strategies: Array<{ strategy: string; trades: number; winRatePct: number | null; profitFactor: number | null; expectancy: number | null; net: number }>;
+  strategies: Array<{
+    strategy: string;
+    trades: number;
+    winRatePct: number | null;
+    profitFactor: number | null;
+    expectancy: number | null;
+    net: number;
+  }>;
 }
 
 /**
@@ -87,7 +94,6 @@ export function EarningsSession({
           <p className="muted">{loading ? "reading…" : "nothing closed in this era yet"}</p>
         )}
       </GridCard>
-
     </div>
   );
 }

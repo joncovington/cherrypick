@@ -80,13 +80,31 @@ CREATE TABLE fly_live_marks (id INTEGER PRIMARY KEY AUTOINCREMENT, iteration_ts 
 
 function pos(db: Database.Database, id: string, day: string, over: Record<string, unknown> = {}) {
   const row = {
-    position_id: id, book_id: `${day}:control:SPX`, trade_date: day, arm: "control", entry_mode: "legged",
-    symbol: "SPX", kind: "fly", side: "put", center: 7500, wing_width: 5, quantity: 1, net: 0.3, fees: 6.89,
-    floor_dollars: 23.11, risk_free: 1, entry_time: `${day}T10:31:00-04:00`, gross_pnl: 30, pnl: 23.11,
-    status: "settled", ...over,
+    position_id: id,
+    book_id: `${day}:control:SPX`,
+    trade_date: day,
+    arm: "control",
+    entry_mode: "legged",
+    symbol: "SPX",
+    kind: "fly",
+    side: "put",
+    center: 7500,
+    wing_width: 5,
+    quantity: 1,
+    net: 0.3,
+    fees: 6.89,
+    floor_dollars: 23.11,
+    risk_free: 1,
+    entry_time: `${day}T10:31:00-04:00`,
+    gross_pnl: 30,
+    pnl: 23.11,
+    status: "settled",
+    ...over,
   };
   const cols = Object.keys(row);
-  db.prepare(`INSERT INTO fly_positions (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`).run(...cols.map((c) => (row as Record<string, unknown>)[c]));
+  db.prepare(`INSERT INTO fly_positions (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`).run(
+    ...cols.map((c) => (row as Record<string, unknown>)[c]),
+  );
 }
 
 beforeEach(() => {
@@ -127,7 +145,11 @@ describe("the live payload", () => {
     const first = await readFliesLive(config, "2026-09-17");
     expect(first.ledger).toBe("absent");
     expect(first.periods.today).toEqual({
-      net: 0, trades: 0, sessions: 0, paperNet: null, paperSessions: null,
+      net: 0,
+      trades: 0,
+      sessions: 0,
+      paperNet: null,
+      paperSessions: null,
       onRisk: { net: 0, peakRisk: 0, ratio: null, sessions: 0, of: 0, replayed: 0, booked: 0 },
     });
     expect(first.buyingPower.cap).toBe(1000);
@@ -171,16 +193,25 @@ describe("the live payload", () => {
   it("sums the mark path per tick, carries the latest mark and its drawdown, and lists gaps", async () => {
     const live = new Database(path.join(tmp, "flies", "live_trades.db"));
     live.exec(DDL);
-    pos(live, "A", "2026-09-17", { status: "open", kind: "short_vertical", net: 1.0, gross_pnl: null, pnl: null, entry_fill_status: "filled" });
+    pos(live, "A", "2026-09-17", {
+      status: "open",
+      kind: "short_vertical",
+      net: 1.0,
+      gross_pnl: null,
+      pnl: null,
+      entry_fill_status: "filled",
+    });
     pos(live, "B", "2026-09-17", { status: "open", gross_pnl: null, pnl: null });
-    const mk = live.prepare("INSERT INTO fly_live_marks (iteration_ts, trade_date, position_id, kind, structure_mid, mark_pnl, spot, open_margin, resting_limit) VALUES (?,?,?,?,?,?,?,?,?)");
+    const mk = live.prepare(
+      "INSERT INTO fly_live_marks (iteration_ts, trade_date, position_id, kind, structure_mid, mark_pnl, spot, open_margin, resting_limit) VALUES (?,?,?,?,?,?,?,?,?)",
+    );
     mk.run("2026-09-17T10:31:00-04:00", "2026-09-17", "A", "short_vertical", -1.2, -23.44, 7500, 400, 0.9);
     mk.run("2026-09-17T10:31:00-04:00", "2026-09-17", "B", "fly", 0.9, 113.11, 7500, 400, null);
     mk.run("2026-09-17T10:32:00-04:00", "2026-09-17", "A", "short_vertical", -2.0, -103.44, 7490, 400, 0.9);
     mk.run("2026-09-17T10:32:00-04:00", "2026-09-17", "B", "fly", 0.5, 73.11, 7490, 400, null);
-    live.prepare("INSERT INTO fly_snapshots (iteration_ts, trade_date, symbol, status) VALUES (?,?,?,?)").run(
-      "2026-09-17T10:33:00-04:00", "2026-09-17", "SPX", "no_fresh_quotes",
-    );
+    live
+      .prepare("INSERT INTO fly_snapshots (iteration_ts, trade_date, symbol, status) VALUES (?,?,?,?)")
+      .run("2026-09-17T10:33:00-04:00", "2026-09-17", "SPX", "no_fresh_quotes");
     live.close();
 
     const out = await readFliesLive(config, "2026-09-17");
@@ -210,7 +241,14 @@ describe("a retired pilot read days later (2026-10-21)", () => {
     const live = new Database(path.join(tmp, "flies", "live_trades.db"));
     live.exec(DDL);
     pos(live, "A", "2026-10-16", { gross_pnl: 30, fees: 6.89, entry_fill_status: "filled" }); // +23.11
-    pos(live, "X", "2026-10-16", { status: "cancelled", entry_fill_status: "cancelled", net: 2.85, floor_dollars: -228.44, gross_pnl: null, pnl: null });
+    pos(live, "X", "2026-10-16", {
+      status: "cancelled",
+      entry_fill_status: "cancelled",
+      net: 2.85,
+      floor_dollars: -228.44,
+      gross_pnl: null,
+      pnl: null,
+    });
     pos(live, "V", "2026-10-16", { void_reason: "outage", gross_pnl: 500, fees: 0 }); // still `settled`, as flies leaves it
     pos(live, "G", "2026-10-16", { arm: "gex", gross_pnl: 20, fees: 5 }); // another arm: not the tile's
     pos(live, "B", "2026-10-14", { gross_pnl: -100, fees: 10 }); // -110
@@ -223,9 +261,9 @@ describe("a retired pilot read days later (2026-10-21)", () => {
     pos(paper, "P1", "2026-10-16", { gross_pnl: 110, fees: 10 }); // +100: a session live traded
     pos(paper, "P2", "2026-07-20", { gross_pnl: 510, fees: 10 }); // +500: live had not started
     pos(paper, "P3", "2026-10-19", { gross_pnl: 60, fees: 10 }); // +50: live sat it out
-    paper.prepare("INSERT INTO fly_snapshots (iteration_ts, trade_date, symbol, status) VALUES (?,?,?,?)").run(
-      "2026-10-19T09:30:00-04:00", "2026-10-19", "SPX", "ok",
-    );
+    paper
+      .prepare("INSERT INTO fly_snapshots (iteration_ts, trade_date, symbol, status) VALUES (?,?,?,?)")
+      .run("2026-10-19T09:30:00-04:00", "2026-10-19", "SPX", "ok");
     paper.close();
   }
 
@@ -479,8 +517,20 @@ describe("market series", () => {
 describe("drawdown", () => {
   it("is peak-to-trough of the running path, never negative, null for no path", async () => {
     expect(drawdownOf([])).toEqual({ maxDrawdown: null, peak: null });
-    expect(drawdownOf([{ m: 1, v: 10 }, { m: 2, v: 30 }, { m: 3, v: -20 }, { m: 4, v: 5 }])).toEqual({ maxDrawdown: 50, peak: 30 });
-    expect(drawdownOf([{ m: 1, v: -5 }, { m: 2, v: -1 }])).toEqual({ maxDrawdown: 0, peak: -1 });
+    expect(
+      drawdownOf([
+        { m: 1, v: 10 },
+        { m: 2, v: 30 },
+        { m: 3, v: -20 },
+        { m: 4, v: 5 },
+      ]),
+    ).toEqual({ maxDrawdown: 50, peak: 30 });
+    expect(
+      drawdownOf([
+        { m: 1, v: -5 },
+        { m: 2, v: -1 },
+      ]),
+    ).toEqual({ maxDrawdown: 0, peak: -1 });
   });
 });
 
@@ -495,7 +545,11 @@ describe("the broker bridge", () => {
           account: "****9991",
           designated: true,
           balances: { net_liquidating_value: "15507.576", derivative_buying_power: "3825.728", used_derivative_buying_power: "11684.796" },
-          value: 6776, open_pl: -1135.5, day_pl: 241, leg_count: 39, unpriced_count: 0,
+          value: 6776,
+          open_pl: -1135.5,
+          day_pl: 241,
+          leg_count: 39,
+          unpriced_count: 0,
         },
       ],
     });

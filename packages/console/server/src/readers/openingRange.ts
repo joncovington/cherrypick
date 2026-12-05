@@ -52,11 +52,7 @@ function absent(session: string | null, symbol: string, reason: string): Opening
   };
 }
 
-export function readOpeningRange(
-  config: ConsoleConfig,
-  session: string | null,
-  symbol = "SPX",
-): OpeningRangePayload {
+export function readOpeningRange(config: ConsoleConfig, session: string | null, symbol = "SPX"): OpeningRangePayload {
   if (session === null) return absent(null, symbol, "no session selected");
   const dbPath = path.join(config.paths.gexDir, "gex_history.db");
   const ticks = withReadOnlyDb(dbPath, [] as Array<{ ts: number; spot: number }>, (db) =>

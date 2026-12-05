@@ -63,7 +63,6 @@ export function structureLabel(kind: string | null, side: string | null): string
   }
 }
 
-
 /** One leg of a structure: bought or sold, how many per unit, the strike and the right. */
 export interface StructureLeg {
   buy: boolean;

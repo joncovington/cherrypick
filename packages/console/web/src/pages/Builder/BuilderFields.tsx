@@ -90,7 +90,13 @@ function Flag({ id, label, value, onChange }: { id: string; label: string; value
       <label className="builder-lbl" htmlFor={id}>
         {label.replaceAll("_", " ")}
       </label>
-      <input id={id} className="builder-flag" type="checkbox" checked={value === true} onChange={(e) => onChange(e.currentTarget.checked ? true : undefined)} />
+      <input
+        id={id}
+        className="builder-flag"
+        type="checkbox"
+        checked={value === true}
+        onChange={(e) => onChange(e.currentTarget.checked ? true : undefined)}
+      />
     </div>
   );
 }
@@ -230,14 +236,25 @@ export function EventSkips({
       <legend className="builder-lbl">
         skip on these events
         {about && (
-          <button type="button" className={key ? "wiz-q is-open" : "wiz-q"} aria-label="What are these events?" aria-expanded={key} onClick={() => setKey(!key)}>
+          <button
+            type="button"
+            className={key ? "wiz-q is-open" : "wiz-q"}
+            aria-label="What are these events?"
+            aria-expanded={key}
+            onClick={() => setKey(!key)}
+          >
             ?
           </button>
         )}
       </legend>
       {labels.map((l) => (
         <label key={l} title={about?.[l]?.when}>
-          <input type="checkbox" checked={on.includes(l)} disabled={readOnly || undefined} onChange={(e) => onChange(e.currentTarget.checked ? [...on, l] : on.filter((x) => x !== l))} />{" "}
+          <input
+            type="checkbox"
+            checked={on.includes(l)}
+            disabled={readOnly || undefined}
+            onChange={(e) => onChange(e.currentTarget.checked ? [...on, l] : on.filter((x) => x !== l))}
+          />{" "}
           {eventName(schema, l)}
         </label>
       ))}
@@ -289,105 +306,125 @@ export function LegFields({ schema, spec, onChange }: SectionProps) {
   return (
     <>
       <div className="builder-rows">
-      {legs.map((leg, i) => {
-        const strike = obj(leg["strike"]);
-        const rule = String(strike["rule"] ?? "");
-        const def = schema.strike_rules[rule];
-        // Every edit writes the leg in the page's spelling (action, qty, side), whichever it was read in.
-        const setLeg = (next: Obj) => set("legs", legs.map((x, j) => (j === i ? writtenLeg(next) : x)));
-        const w = writtenLeg(leg);
-        const side = signedQty(leg);
-        const qty = Math.abs(side);
-        const name = String(leg["name"] ?? "");
-        return (
-          <div key={`leg-${i}`} className={`builder-cond builder-leg-row${twoExpiries ? " has-expiry" : ""}`}>
-            <div className="builder-f builder-leg-name">
-              <span className="builder-lbl">leg</span>
-              <span className="builder-leg-id">
-                {isLegId(name) && <span className="builder-leg-chip">{name}</span>}
-                <span>{isLegId(name) ? legWords(leg) : titleCase(name) || legWords(leg)}</span>
-              </span>
-            </div>
-            <Select
-              id={`f-leg-${i}-action`}
-              label="action"
-              value={side < 0 ? "sell" : "buy"}
-              options={["buy", "sell"]}
-              words={{ buy: openVerb(1), sell: openVerb(-1) }}
-              onChange={(v) => setLeg({ ...w, action: v === "sell" ? "STO" : "BTO" })}
-            />
-            <div className="builder-f">
-              <label className="builder-lbl" htmlFor={`f-leg-${i}-qty`}>
-                qty
-              </label>
-              <input
-                id={`f-leg-${i}-qty`}
-                key={`qty-${qty}`}
-                className="builder-input builder-qty"
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={MAX_QTY}
-                step={1}
-                defaultValue={qty}
-                onBlur={(e) => {
-                  const n = Math.round(Number(e.currentTarget.value));
-                  if (Number.isFinite(n) && n >= 1 && n <= MAX_QTY && n !== qty) setLeg({ ...w, qty: n });
-                  else e.currentTarget.value = String(qty);
-                }}
-              />
-            </div>
-            <Select
-              id={`f-leg-${i}-right`}
-              label="side"
-              value={String(w["side"] ?? "put")}
-              options={["put", "call"]}
-              words={{ put: "Put", call: "Call" }}
-              onChange={(v) => setLeg({ ...w, side: v })}
-            />
-            {twoExpiries && (
+        {legs.map((leg, i) => {
+          const strike = obj(leg["strike"]);
+          const rule = String(strike["rule"] ?? "");
+          const def = schema.strike_rules[rule];
+          // Every edit writes the leg in the page's spelling (action, qty, side), whichever it was read in.
+          const setLeg = (next: Obj) =>
+            set(
+              "legs",
+              legs.map((x, j) => (j === i ? writtenLeg(next) : x)),
+            );
+          const w = writtenLeg(leg);
+          const side = signedQty(leg);
+          const qty = Math.abs(side);
+          const name = String(leg["name"] ?? "");
+          return (
+            <div key={`leg-${i}`} className={`builder-cond builder-leg-row${twoExpiries ? " has-expiry" : ""}`}>
+              <div className="builder-f builder-leg-name">
+                <span className="builder-lbl">leg</span>
+                <span className="builder-leg-id">
+                  {isLegId(name) && <span className="builder-leg-chip">{name}</span>}
+                  <span>{isLegId(name) ? legWords(leg) : titleCase(name) || legWords(leg)}</span>
+                </span>
+              </div>
               <Select
-                id={`f-leg-${i}-expiry`}
-                label="expiry"
-                value={leg["expiry"] === "far" ? "far" : "near"}
-                options={schema.leg_expiries ?? ["near", "far"]}
-                words={{ near: "Near", far: "Far" }}
-                onChange={(v) => setLeg(withKey(w, "expiry", v === "far" ? "far" : undefined))}
+                id={`f-leg-${i}-action`}
+                label="action"
+                value={side < 0 ? "sell" : "buy"}
+                options={["buy", "sell"]}
+                words={{ buy: openVerb(1), sell: openVerb(-1) }}
+                onChange={(v) => setLeg({ ...w, action: v === "sell" ? "STO" : "BTO" })}
               />
-            )}
-            <Select id={`f-leg-${i}-rule`} label="strike by" value={rule} options={Object.keys(schema.strike_rules)} onChange={(r) => setLeg({ ...leg, strike: { rule: r } })} />
-            <div className="builder-leg-rule">
-              {/* A rule placed off the spot has no leg to name: keep its cell, so points and pct sit
-                  in the same columns as a rule placed off another leg's. */}
-              {def && !("leg" in def.keys) && ("points" in def.keys || "pct" in def.keys) && <div aria-hidden="true" />}
-              <KeyFields
-                prefix={`f-leg-${i}`}
-                keys={def?.keys ?? {}}
-                types={strikeTypes(schema.types, rule)}
-                legs={legs.slice(0, i).map((l) => String(l["name"] ?? ""))}
-                legLabels={labels}
-                o={strike}
-                onChange={(next) => setLeg({ ...leg, strike: { ...next, rule } })}
+              <div className="builder-f">
+                <label className="builder-lbl" htmlFor={`f-leg-${i}-qty`}>
+                  qty
+                </label>
+                <input
+                  id={`f-leg-${i}-qty`}
+                  key={`qty-${qty}`}
+                  className="builder-input builder-qty"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={MAX_QTY}
+                  step={1}
+                  defaultValue={qty}
+                  onBlur={(e) => {
+                    const n = Math.round(Number(e.currentTarget.value));
+                    if (Number.isFinite(n) && n >= 1 && n <= MAX_QTY && n !== qty) setLeg({ ...w, qty: n });
+                    else e.currentTarget.value = String(qty);
+                  }}
+                />
+              </div>
+              <Select
+                id={`f-leg-${i}-right`}
+                label="side"
+                value={String(w["side"] ?? "put")}
+                options={["put", "call"]}
+                words={{ put: "Put", call: "Call" }}
+                onChange={(v) => setLeg({ ...w, side: v })}
               />
-            </div>
-            <div className="builder-leg-match">
-              {def && def.matches.length > 0 && (
+              {twoExpiries && (
                 <Select
-                  id={`f-leg-${i}-match`}
-                  label="match"
-                  value={String(strike["match"] ?? "")}
-                  options={def.matches}
-                  blank={def.default_match ? `default (${def.default_match})` : "required: choose one"}
-                  onChange={(m) => setLeg({ ...leg, strike: withKey(strike, "match", m === "" ? undefined : m) })}
+                  id={`f-leg-${i}-expiry`}
+                  label="expiry"
+                  value={leg["expiry"] === "far" ? "far" : "near"}
+                  options={schema.leg_expiries ?? ["near", "far"]}
+                  words={{ near: "Near", far: "Far" }}
+                  onChange={(v) => setLeg(withKey(w, "expiry", v === "far" ? "far" : undefined))}
                 />
               )}
+              <Select
+                id={`f-leg-${i}-rule`}
+                label="strike by"
+                value={rule}
+                options={Object.keys(schema.strike_rules)}
+                onChange={(r) => setLeg({ ...leg, strike: { rule: r } })}
+              />
+              <div className="builder-leg-rule">
+                {/* A rule placed off the spot has no leg to name: keep its cell, so points and pct sit
+                  in the same columns as a rule placed off another leg's. */}
+                {def && !("leg" in def.keys) && ("points" in def.keys || "pct" in def.keys) && <div aria-hidden="true" />}
+                <KeyFields
+                  prefix={`f-leg-${i}`}
+                  keys={def?.keys ?? {}}
+                  types={strikeTypes(schema.types, rule)}
+                  legs={legs.slice(0, i).map((l) => String(l["name"] ?? ""))}
+                  legLabels={labels}
+                  o={strike}
+                  onChange={(next) => setLeg({ ...leg, strike: { ...next, rule } })}
+                />
+              </div>
+              <div className="builder-leg-match">
+                {def && def.matches.length > 0 && (
+                  <Select
+                    id={`f-leg-${i}-match`}
+                    label="match"
+                    value={String(strike["match"] ?? "")}
+                    options={def.matches}
+                    blank={def.default_match ? `default (${def.default_match})` : "required: choose one"}
+                    onChange={(m) => setLeg({ ...leg, strike: withKey(strike, "match", m === "" ? undefined : m) })}
+                  />
+                )}
+              </div>
+              <button
+                type="button"
+                className="btn builder-remove"
+                aria-label={`Remove leg ${labels[name] ?? name}`}
+                onClick={() =>
+                  set(
+                    "legs",
+                    legs.filter((_, j) => j !== i),
+                  )
+                }
+              >
+                ×
+              </button>
             </div>
-            <button type="button" className="btn builder-remove" aria-label={`Remove leg ${labels[name] ?? name}`} onClick={() => set("legs", legs.filter((_, j) => j !== i))}>
-              ×
-            </button>
-          </div>
-        );
-      })}
+          );
+        })}
       </div>
       <div className="builder-leg-add">
         <button
@@ -410,7 +447,15 @@ export function LegFields({ schema, spec, onChange }: SectionProps) {
 /** The automation once a strategy fills it in: its legs and expiry, its far expiry (or none, so a
  *  one-expiry strategy leaves no far rule behind), and for a far leg the close before the near expiry
  *  the engine requires, kept where the automation already sets one. */
-export function withStrategy(spec: Spec, r: { legs?: Array<Record<string, unknown>>; expiry?: Record<string, unknown>; far_expiry?: Record<string, unknown>; spec?: Record<string, unknown> }): Spec {
+export function withStrategy(
+  spec: Spec,
+  r: {
+    legs?: Array<Record<string, unknown>>;
+    expiry?: Record<string, unknown>;
+    far_expiry?: Record<string, unknown>;
+    spec?: Record<string, unknown>;
+  },
+): Spec {
   let next = withKey({ ...spec, legs: r.legs ?? [], expiry: r.expiry ?? spec["expiry"] }, "far_expiry", r.far_expiry);
   const close = obj(obj(r.spec)["exit"])["close_before_expiry_min"];
   if (r.far_expiry && close !== undefined && obj(spec["exit"])["close_before_expiry_min"] === undefined) {

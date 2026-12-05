@@ -23,7 +23,14 @@ export function UnderwaterCard({ u }: { u: Underwater }) {
       <TileGrid count={4}>
         <Tile label="current drawdown" value={fmtMoney(u.current)} tone={loss(u.current)} afterFees />
         <Tile label="max drawdown (session)" value={fmtMoney(u.max)} tone={loss(u.max)} n={u.series.length} nUnit="sessions" />
-        <Tile label="typical drawdown" value={fmtMoney(u.typical)} tone={loss(u.typical)} title="the median depth of every fall below a high, the open one included" n={u.episodes} nUnit={u.episodes === 1 ? "fall" : "falls"} />
+        <Tile
+          label="typical drawdown"
+          value={fmtMoney(u.typical)}
+          tone={loss(u.typical)}
+          title="the median depth of every fall below a high, the open one included"
+          n={u.episodes}
+          nUnit={u.episodes === 1 ? "fall" : "falls"}
+        />
         <Tile
           label="days to a new high"
           value={u.recovery_days === null ? "—" : String(Math.round(u.recovery_days))}

@@ -30,14 +30,10 @@ export function cachedQuote(
     db.pragma("busy_timeout = 2000");
     const cutoff = Date.now() / 1000 - maxAgeS;
     const q = db
-      .prepare<[string, number], Record<string, unknown>>(
-        "SELECT bid, ask FROM stream_quotes WHERE symbol = ? AND updated_at >= ?",
-      )
+      .prepare<[string, number], Record<string, unknown>>("SELECT bid, ask FROM stream_quotes WHERE symbol = ? AND updated_at >= ?")
       .get(symbol, cutoff);
     const t = db
-      .prepare<[string, number], Record<string, unknown>>(
-        "SELECT last FROM stream_trades WHERE symbol = ? AND updated_at >= ?",
-      )
+      .prepare<[string, number], Record<string, unknown>>("SELECT last FROM stream_trades WHERE symbol = ? AND updated_at >= ?")
       .get(symbol, cutoff);
     if (q === undefined && t === undefined) return null;
     const out: { bid?: number; ask?: number; last?: number } = {};
@@ -70,9 +66,8 @@ export function streamerFreshness(config: ConsoleConfig): SourceFreshness {
     // read up to five seconds behind and answers the slightly broader question "is the producer
     // receiving anything". Both are what this chip wants: it reports liveness, and its age is only
     // ever rendered at 90-second/minute/hour granularity.
-    const row = db
-      .prepare("SELECT last_event_at AS latest FROM stream_status WHERE id = 1")
-      .get() as { latest: string | number | null } | undefined;
+    const row = db.prepare("SELECT last_event_at AS latest FROM stream_status WHERE id = 1").get() as
+      { latest: string | number | null } | undefined;
     let ageSeconds: number | null = null;
     if (row && row.latest !== null && row.latest !== undefined) {
       const t = typeof row.latest === "number" ? row.latest * 1000 : Date.parse(row.latest);

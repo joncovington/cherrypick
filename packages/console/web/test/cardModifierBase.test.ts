@@ -23,10 +23,7 @@ export function cardModifiers(css: string): string[] {
   return [...new Set([...css.matchAll(/\.(cards-[a-zA-Z][\w-]*)/g)].map((m) => m[1]!))];
 }
 
-export function baseStrays(
-  files: Array<{ name: string; text: string }>,
-  modifiers: string[],
-): string[] {
+export function baseStrays(files: Array<{ name: string; text: string }>, modifiers: string[]): string[] {
   const hits: string[] = [];
   for (const f of files) {
     f.text.split("\n").forEach((line, i) => {

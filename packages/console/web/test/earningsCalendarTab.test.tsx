@@ -66,7 +66,13 @@ const ROWS = [
 const payload: EarningsCalendarPayload = {
   day: "2026-10-15",
   days: ["2026-10-16", "2026-10-15"],
-  inputs: { securityList: "2026-10-15", expiryIv: "2026-10-15", brokerDates: "2026-10-15", nasdaqTimes: "2026-10-15", closeDate: "2026-10-15" },
+  inputs: {
+    securityList: "2026-10-15",
+    expiryIv: "2026-10-15",
+    brokerDates: "2026-10-15",
+    nasdaqTimes: "2026-10-15",
+    closeDate: "2026-10-15",
+  },
   ivRankCut: 50,
   rows: ROWS,
 };
@@ -101,7 +107,15 @@ const card = (r: EarningsCalendarRow) =>
     .replace(/<!-- -->/g, "")
     .replace(/&#x27;/g, "'");
 
-const leg = (role: "long" | "short", strike: number, passes = true) => ({ role, strike, bid: 1, ask: 1.1, openInterest: 500, volume: 50, passes });
+const leg = (role: "long" | "short", strike: number, passes = true) => ({
+  role,
+  strike,
+  bid: 1,
+  ask: 1.1,
+  openInterest: 500,
+  volume: 50,
+  passes,
+});
 const trade = (over: Partial<EarningsTrade> = {}): EarningsTrade => ({
   readingAt: "2026-10-19T15:30:00Z",
   takenOn: "2026-10-19",
@@ -185,14 +199,23 @@ describe("the earnings tab", () => {
   });
 
   it("a debit is signed as cash paid", () => {
-    const html = card(row({ suggestion: { kind: "debit", right: "C", long: 100, short: 105, expiry: "2026-11-20" }, trade: trade({ kind: "debit", right: "C", legs: [leg("long", 100), leg("short", 105)], mid: 2 }) }));
+    const html = card(
+      row({
+        suggestion: { kind: "debit", right: "C", long: 100, short: 105, expiry: "2026-11-20" },
+        trade: trade({ kind: "debit", right: "C", legs: [leg("long", 100), leg("short", 105)], mid: 2 }),
+      }),
+    );
     expect(html).toContain("-$200.00");
     expect(html).toContain("2.00 db");
   });
 
   it("a spread read as thin is hidden by default, one read as liquid shows its price", () => {
     const saved = payload.rows;
-    payload.rows = [row({ symbol: "GOOD", trade: trade() }), row({ symbol: "THIN", trade: trade({ passes: false, legs: [leg("long", 95, false), leg("short", 100)] }) }), row({ symbol: "UNREAD" })];
+    payload.rows = [
+      row({ symbol: "GOOD", trade: trade() }),
+      row({ symbol: "THIN", trade: trade({ passes: false, legs: [leg("long", 95, false), leg("short", 100)] }) }),
+      row({ symbol: "UNREAD" }),
+    ];
     try {
       expect(symbols(render("/screeners/earnings?day=2026-10-15"))).toEqual(["GOOD", "UNREAD"]);
       expect(symbols(render("/screeners/earnings?day=2026-10-15&trade=all"))).toEqual(["GOOD", "THIN", "UNREAD"]);
@@ -253,7 +276,11 @@ describe("the earnings tab", () => {
 
   it("hides a spread priced under the premium floor, keeps an unpriced one, and says so in the summary", () => {
     const saved = payload.rows;
-    payload.rows = [row({ symbol: "BIGP", trade: trade({ mid: 1.2 }) }), row({ symbol: "SMLP", trade: trade({ mid: 0.15 }) }), row({ symbol: "NOPX", trade: trade({ mid: null }) })];
+    payload.rows = [
+      row({ symbol: "BIGP", trade: trade({ mid: 1.2 }) }),
+      row({ symbol: "SMLP", trade: trade({ mid: 0.15 }) }),
+      row({ symbol: "NOPX", trade: trade({ mid: null }) }),
+    ];
     try {
       const off = render("/screeners/earnings?day=2026-10-15");
       expect(symbols(off)).toEqual(["BIGP", "NOPX", "SMLP"]);

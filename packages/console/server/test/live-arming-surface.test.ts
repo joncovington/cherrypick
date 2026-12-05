@@ -38,14 +38,33 @@ describe("the console's arm and disarm verbs", () => {
   });
 
   it("run the arm command from the attempt runner and from the disarm route, nowhere else", () => {
-    expect(files.filter((f) => /\brunArm\(/.test(code(read(f)))).map(rel).sort()).toEqual(["services/liveArmAttempts.ts", "services/liveArmingBridge.ts"]);
-    expect(files.filter((f) => /\brunDisarm\(/.test(code(read(f)))).map(rel).sort()).toEqual(["routes/liveArming.ts", "services/liveArmingBridge.ts"]);
+    expect(
+      files
+        .filter((f) => /\brunArm\(/.test(code(read(f))))
+        .map(rel)
+        .sort(),
+    ).toEqual(["services/liveArmAttempts.ts", "services/liveArmingBridge.ts"]);
+    expect(
+      files
+        .filter((f) => /\brunDisarm\(/.test(code(read(f))))
+        .map(rel)
+        .sort(),
+    ).toEqual(["routes/liveArming.ts", "services/liveArmingBridge.ts"]);
   });
 
   it("never reach the halt flag from the arm route, its bridge or its attempts", () => {
     for (const f of ["routes/liveArming.ts", "services/liveArmingBridge.ts", "services/liveArmAttempts.ts"]) {
       const text = code(read(path.join(SRC, f)));
-      for (const bad of [/set_halt/, /halt-live/, /callConfigCli/, /configBridge/, /unlink/, /rmSync/, /\.rm\(/, /createOrder|placeOrder|cancelOrder/]) {
+      for (const bad of [
+        /set_halt/,
+        /halt-live/,
+        /callConfigCli/,
+        /configBridge/,
+        /unlink/,
+        /rmSync/,
+        /\.rm\(/,
+        /createOrder|placeOrder|cancelOrder/,
+      ]) {
         expect(bad.test(text), `${f} matches ${String(bad)}`).toBe(false);
       }
     }

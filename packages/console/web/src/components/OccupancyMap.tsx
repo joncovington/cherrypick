@@ -6,7 +6,17 @@ import { BoxOpen, FliesBoxHost } from "../pages/Flies/FliesBoxes";
 import { useAttempts, attemptsQuery, NO_ATTEMPTS_SCOPE, type AttemptsScope } from "./Attempts";
 import { HelpSection, HelpWarn, type CardHelpContent } from "./CardHelp";
 import { Card } from "./DataTable";
-import { FilterGroup, FilterSortButton, FilterSortPanel, FilterSummary, FilterSwitch, SortSection, sortRows, useSortChoice, type SortOption } from "./FilterSort";
+import {
+  FilterGroup,
+  FilterSortButton,
+  FilterSortPanel,
+  FilterSummary,
+  FilterSwitch,
+  SortSection,
+  sortRows,
+  useSortChoice,
+  type SortOption,
+} from "./FilterSort";
 import { getJson } from "../lib/api";
 
 /**
@@ -45,12 +55,7 @@ interface OccupancyLeg {
  * and a page that renders occupancy differently from the gate enforcing it is
  * worse than no page.
  */
-function useOccupancy(
-  module: "meic" | "flies",
-  mode: TradingMode,
-  date: string | null,
-  scope: AttemptsScope = NO_ATTEMPTS_SCOPE,
-) {
+function useOccupancy(module: "meic" | "flies", mode: TradingMode, date: string | null, scope: AttemptsScope = NO_ATTEMPTS_SCOPE) {
   return useQuery<{ tradeDate: string | null; legs: OccupancyLeg[] }>({
     queryKey: ["occupancy", module, mode, date, scope.arm, scope.symbol, scope.era],
     queryFn: async () => {
@@ -110,13 +115,16 @@ const OCCUPANCY_HELP: CardHelpContent = {
         </p>
       </HelpWarn>
       <HelpSection title="The rule">
-        <p>Longs stack and shorts stack, but a long against a short at the same contract is refused: netted legs hide the risk that is really on.</p>
+        <p>
+          Longs stack and shorts stack, but a long against a short at the same contract is refused: netted legs hide the risk that is really
+          on.
+        </p>
       </HelpSection>
       <HelpSection title="The map">
         <p>
-          The strike map opens from this card: one cell per arm, side and strike, green for long and red for short, with the count when more than
-          one is stacked. A ringed strike has refused an entry today. The refusal counts come from the server, over every attempt, not the thinned
-          timeline.
+          The strike map opens from this card: one cell per arm, side and strike, green for long and red for short, with the count when more
+          than one is stacked. A ringed strike has refused an entry today. The refusal counts come from the server, over every attempt, not
+          the thinned timeline.
         </p>
       </HelpSection>
     </>
@@ -200,7 +208,8 @@ function StrikeMap({ all, blocked }: { all: OccupancyLeg[]; blocked: ReadonlyMap
         </tbody>
       </table>
       <p className="muted" style={{ fontSize: 11, marginTop: "0.4rem" }}>
-        <span style={{ color: LONG }}>+</span> long · <span style={{ color: SHORT }}>−</span> short · ringed = this strike refused an entry today
+        <span style={{ color: LONG }}>+</span> long · <span style={{ color: SHORT }}>−</span> short · ringed = this strike refused an entry
+        today
       </p>
     </div>
   );
@@ -261,7 +270,10 @@ export function OccupancyMap({
       ) : (
         <>
           <FilterSummary
-            parts={[refusedOnly ? "arms that refused entries" : "every arm", `by ${option?.label ?? sort.id}${sort.reversed ? ", reversed" : ""}`]}
+            parts={[
+              refusedOnly ? "arms that refused entries" : "every arm",
+              `by ${option?.label ?? sort.id}${sort.reversed ? ", reversed" : ""}`,
+            ]}
             note={`${String(shown.length)} of ${String(rows.length)} arms`}
             changed={changed}
             onOpen={() => setPanel(true)}
@@ -300,7 +312,12 @@ export function OccupancyMap({
           </div>
           <FilterSortPanel open={panel} onClose={() => setPanel(false)} onReset={reset} anchor={anchor}>
             <FilterGroup title="show">
-              <FilterSwitch label="refused entries" description="only arms whose strikes refused an entry" on={refusedOnly} onChange={setRefusedOnly} />
+              <FilterSwitch
+                label="refused entries"
+                description="only arms whose strikes refused an entry"
+                on={refusedOnly}
+                onChange={setRefusedOnly}
+              />
             </FilterGroup>
             <SortSection sorts={OCCUPANCY_SORTS} choice={sort} fallback="name" onChange={setSort} />
           </FilterSortPanel>

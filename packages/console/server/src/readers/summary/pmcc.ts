@@ -131,13 +131,9 @@ function readActivity(db: DatabaseHandle, w: Window, q: SummaryQuery): Activity 
   const sc = scopeClauses(q, { arm: "arm", symbol: "symbol" });
   // The legs, events and marks tables carry no scope of their own; bound them to the scoped positions.
   const subScope =
-    sc.conditions.length > 0
-      ? ` AND position_id IN (SELECT position_id FROM pmcc_positions WHERE ${sc.conditions.join(" AND ")})`
-      : "";
+    sc.conditions.length > 0 ? ` AND position_id IN (SELECT position_id FROM pmcc_positions WHERE ${sc.conditions.join(" AND ")})` : "";
   const openRows = db
-    .prepare<string[], { position_id: string }>(
-      `SELECT position_id FROM pmcc_positions WHERE status != 'closed'${sc.sql}`,
-    )
+    .prepare<string[], { position_id: string }>(`SELECT position_id FROM pmcc_positions WHERE status != 'closed'${sc.sql}`)
     .all(...sc.params);
   const mtm = unrealisedByPosition(db, {
     positionsTable: "pmcc_positions",
@@ -213,7 +209,10 @@ export function readPmccSummary(config: ConsoleConfig, q: SummaryQuery): ModuleS
   }
 
   const { session, window, activity, unpriced } = read;
-  const trades = scopeTrades(read.trades.filter((t) => inWindow(t.session, window)), q);
+  const trades = scopeTrades(
+    read.trades.filter((t) => inWindow(t.session, window)),
+    q,
+  );
 
   const hero = heroOf(trades, true, activity.open);
   const costed = trades.filter((t) => t.longCost !== null);

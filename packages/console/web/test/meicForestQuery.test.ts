@@ -13,9 +13,7 @@ describe("the meic forest fetch URL carries the page scope", () => {
   });
 
   it("sends session, symbol, arm and era", () => {
-    const q = new URLSearchParams(
-      meicForestQuery("live", { day: "2026-09-25", symbol: "NDX", profile: "armA", era: "sample" }),
-    );
+    const q = new URLSearchParams(meicForestQuery("live", { day: "2026-09-25", symbol: "NDX", profile: "armA", era: "sample" }));
     expect(q.get("mode")).toBe("live");
     expect(q.get("date")).toBe("2026-09-25");
     expect(q.get("symbol")).toBe("NDX");

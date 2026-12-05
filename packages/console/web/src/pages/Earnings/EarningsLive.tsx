@@ -91,9 +91,7 @@ export function EarningsLiveCard({ mode }: { mode: TradingMode }) {
   return (
     <DataCard
       title={
-        positions.length
-          ? `Open positions — ${mode} book, ${fmtMoney(data?.openCapital ?? 0)} at risk`
-          : `Open positions — ${mode} book`
+        positions.length ? `Open positions — ${mode} book, ${fmtMoney(data?.openCapital ?? 0)} at risk` : `Open positions — ${mode} book`
       }
       headers={POSITION_HEADERS}
       sort={sort}
@@ -116,11 +114,7 @@ export function EarningsLiveCard({ mode }: { mode: TradingMode }) {
           {/* A refused mark records that we looked and could not price it — real, but not a
               valuation, so it is never shown as one. The mark is a cost to close, so a debit. */}
           <td title={p.mark ? `${p.mark.source ?? "?"} · ${ago(p.mark.markedAt)}` : ""}>
-            {p.mark && p.mark.exitDebit !== null ? (
-              fmtPrice(-p.mark.exitDebit)
-            ) : (
-              <span className="muted">unpriced</span>
-            )}
+            {p.mark && p.mark.exitDebit !== null ? fmtPrice(-p.mark.exitDebit) : <span className="muted">unpriced</span>}
           </td>
           <td>{fmtCash(p.mark?.exitCash ?? null)}</td>
           <td>

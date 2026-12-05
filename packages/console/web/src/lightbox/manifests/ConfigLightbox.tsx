@@ -41,15 +41,20 @@ function ThemePref() {
     <div className="cfg-row">
       <div className="cfg-row-label">
         <label>Theme</label>
-        <p className="cfg-help">Dark is the house palette; light is the summary slide's original one. A change
-        reloads the page so the canvas charts re-read it.</p>
+        <p className="cfg-help">
+          Dark is the house palette; light is the summary slide's original one. A change reloads the page so the canvas charts re-read it.
+        </p>
       </div>
       <div className="cfg-row-control">
         <div className="mode-toggle" role="group" aria-label="Theme">
           <button type="button" className={`mode-btn ${theme === "dark" ? "active" : ""}`} onClick={() => void writePref("theme", "dark")}>
             dark
           </button>
-          <button type="button" className={`mode-btn ${theme === "light" ? "active" : ""}`} onClick={() => void writePref("theme", "light")}>
+          <button
+            type="button"
+            className={`mode-btn ${theme === "light" ? "active" : ""}`}
+            onClick={() => void writePref("theme", "light")}
+          >
             light
           </button>
         </div>
@@ -171,8 +176,7 @@ export function ConfigLightbox({ slide }: { slide: string }) {
           <LockHero />
           {model.isError && (
             <p className="stale-note">
-              Could not read the config model. The lock above still works — it does not go through the config
-              editor.
+              Could not read the config model. The lock above still works — it does not go through the config editor.
             </p>
           )}
           {failed.length > 0 && (
@@ -181,10 +185,9 @@ export function ConfigLightbox({ slide }: { slide: string }) {
             </p>
           )}
           <p className="fine-label muted cfg-footnote">
-            Edits go through the orchestrator's own config editor, which backs up each file before writing and
-            refuses the guarded live-trading fields in either direction. The one exception is the arm a live loop
-            runs (the live tab), which has its own guarded operation. Arming live trading is not something this
-            page can do.
+            Edits go through the orchestrator's own config editor, which backs up each file before writing and refuses the guarded
+            live-trading fields in either direction. The one exception is the arm a live loop runs (the live tab), which has its own guarded
+            operation. Arming live trading is not something this page can do.
           </p>
         </div>
       }

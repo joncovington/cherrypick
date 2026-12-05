@@ -174,7 +174,6 @@ export function histogramNote(h: { asked: number; drawn: number; sessions: reado
   return `${head}; that is all the history held`;
 }
 
-
 interface ChartInfo {
   loaded: boolean;
   count: number;
@@ -226,25 +225,20 @@ function ProfileReadout({
       {untested !== null && (
         <span>
           {" "}
-          · untested POCs:{" "}
-          {untested.length === 0
-            ? "none"
-            : untested.map(([s, poc]) => `${f(poc)} (${sessionLabel(s)})`).join(", ")}
+          · untested POCs: {untested.length === 0 ? "none" : untested.map(([s, poc]) => `${f(poc)} (${sessionLabel(s)})`).join(", ")}
         </span>
       )}
       {overnight !== null && (
         <span>
           {" "}
-          · overnight before {sessionLabel(overnight.sessions[0]!)}: H {f(overnight.high)} · POC {f(overnight.poc)} · L{" "}
-          {f(overnight.low)}
+          · overnight before {sessionLabel(overnight.sessions[0]!)}: H {f(overnight.high)} · POC {f(overnight.poc)} · L {f(overnight.low)}
         </span>
       )}
       {composite !== null && (
         <span>
           {" "}
-          · {composite.sessions.length}-session composite ({sessionLabel(composite.sessions[0]!)}–
-          {sessionLabel(composite.sessions.at(-1)!)}): POC {f(composite.poc)} · VA {f(composite.val)}–
-          {f(composite.vah + composite.rowSize)}
+          · {composite.sessions.length}-session composite ({sessionLabel(composite.sessions[0]!)}–{sessionLabel(composite.sessions.at(-1)!)}
+          ): POC {f(composite.poc)} · VA {f(composite.val)}–{f(composite.vah + composite.rowSize)}
         </span>
       )}
     </div>
@@ -290,9 +284,7 @@ function LiveCandles({
   // The recorded bars serve the untested POCs, the composite and the older sessions' histograms;
   // fetched only while one of them is on.
   const recordedSymbol =
-    profile && (!hidden.has("untested-poc") || !hidden.has("composite-poc") || sessions > 1)
-      ? recordedProfileSymbol(entry.product)
-      : "";
+    profile && (!hidden.has("untested-poc") || !hidden.has("composite-poc") || sessions > 1) ? recordedProfileSymbol(entry.product) : "";
   const { data: recorded } = useProfileBars(recordedSymbol, UNTESTED_SESSIONS, "extended");
   const untested = useMemo((): Array<[string, number]> => {
     const rowSize = profiles.latest?.rowSize;
@@ -339,7 +331,11 @@ function LiveCandles({
     () =>
       drawnCount === 0 || recent.length === 0
         ? 0
-        : 1 + sessionAnchors(wsClient.getCandles(symbol, period), recent.slice(0, -1).map((p) => p.session)).size,
+        : 1 +
+          sessionAnchors(
+            wsClient.getCandles(symbol, period),
+            recent.slice(0, -1).map((p) => p.session),
+          ).size,
     [recent, symbol, period, drawnCount],
   );
 
@@ -355,12 +351,16 @@ function LiveCandles({
     const bars = wsClient.getCandles(symbol, period);
     if (sessions <= 1 || !profile) {
       // The first draw frames itself; only a change back to one session needs this.
-      if (prev.key !== "" && prev.key !== key) chart.timeScale().setVisibleLogicalRange({ from: bars.length - INITIAL_BARS, to: bars.length + 5 });
+      if (prev.key !== "" && prev.key !== key)
+        chart.timeScale().setVisibleLogicalRange({ from: bars.length - INITIAL_BARS, to: bars.length + 5 });
       framedRef.current = { key, reached: 1 };
       return;
     }
     if (prev.key === key && onChart <= prev.reached) return;
-    const anchors = sessionAnchors(bars, recent.slice(0, -1).map((p) => p.session));
+    const anchors = sessionAnchors(
+      bars,
+      recent.slice(0, -1).map((p) => p.session),
+    );
     const oldest = Math.min(...anchors.values());
     framedRef.current = { key, reached: onChart };
     if (!Number.isFinite(oldest)) return;
@@ -501,13 +501,22 @@ function LiveCandles({
             {span !== null && <span> · showing {visibleSpanLabel(span.from, span.to)}</span>}
           </>
         )}
-        {!live && <span className="chip" style={{ marginLeft: 8 }}>feed {ws.dxlink} — not live</span>}
+        {!live && (
+          <span className="chip" style={{ marginLeft: 8 }}>
+            feed {ws.dxlink} — not live
+          </span>
+        )}
       </div>
-      {profile && profileBars.length > 0 && <ProfileReadout profiles={profiles} precision={precision} untested={recordedSymbol === "" || hidden.has("untested-poc") || recorded === undefined || !recorded.available ? null : untested}
+      {profile && profileBars.length > 0 && (
+        <ProfileReadout
+          profiles={profiles}
+          precision={precision}
+          untested={recordedSymbol === "" || hidden.has("untested-poc") || recorded === undefined || !recorded.available ? null : untested}
           composite={composite}
           overnight={overnight}
           histograms={{ asked: sessions, drawn: onChart, sessions: recent.map((p) => p.session) }}
-        />}
+        />
+      )}
       <div ref={hostRef} style={{ height: "560px" }} />
       {profile && profileBars.length > 0 && <ProfileLegend hidden={hidden} onToggle={onToggleLine} />}
     </>
@@ -569,21 +578,20 @@ const INTRADAY_HELP: CardHelpContent = {
     <>
       <HelpSection title="The chart">
         <p>
-          Extended hours, times in ET. CME futures trade Sunday 18:00 to Friday 17:00 ET with a daily break from 17:00
-          to 18:00; the axis skips periods with no bars, so the break and weekends close up rather than showing as
-          gaps. The bar in progress updates about once a second while the market trades.
+          Extended hours, times in ET. CME futures trade Sunday 18:00 to Friday 17:00 ET with a daily break from 17:00 to 18:00; the axis
+          skips periods with no bars, so the break and weekends close up rather than showing as gaps. The bar in progress updates about once
+          a second while the market trades.
         </p>
       </HelpSection>
       <HelpSection title="Market Profile">
         <p>
-          Built from 15-minute candles over the regular session, 09:30–16:00 ET, for every symbol (a future's
-          overnight is left out), in 30-minute periods lettered A–M. Each shaded histogram is one session's time at
-          each price: the brighter rows are its value area (70% of the time), the amber row its point of control. The
-          newest session's grows leftward from the chart's right edge; each older one's is drawn from that session's
-          09:30 bar. The sessions button picks how many (1, 5 or 10, newest included); the older ones share one
-          scale, so a wider row spent longer at its price. 5m and 15m load enough history for ten
-          sessions; 1m holds about three days, so the readout says when fewer sessions are drawn than asked. The lines are the
-          newest session's. SPX and NDX carry no volume, so theirs is time only. Chart only: no module reads it.
+          Built from 15-minute candles over the regular session, 09:30–16:00 ET, for every symbol (a future's overnight is left out), in
+          30-minute periods lettered A–M. Each shaded histogram is one session's time at each price: the brighter rows are its value area
+          (70% of the time), the amber row its point of control. The newest session's grows leftward from the chart's right edge; each older
+          one's is drawn from that session's 09:30 bar. The sessions button picks how many (1, 5 or 10, newest included); the older ones
+          share one scale, so a wider row spent longer at its price. 5m and 15m load enough history for ten sessions; 1m holds about three
+          days, so the readout says when fewer sessions are drawn than asked. The lines are the newest session's. SPX and NDX carry no
+          volume, so theirs is time only. Chart only: no module reads it.
         </p>
       </HelpSection>
       <HelpSection title="The lines">
@@ -594,9 +602,7 @@ const INTRADAY_HELP: CardHelpContent = {
               {OPTIONAL.has(role) ? " (switch it with its button under the chart)" : " (always drawn)"}.
             </li>
           ))}
-          <li>
-            The coloured line whose label is the price itself is the last trade.
-          </li>
+          <li>The coloured line whose label is the price itself is the last trade.</li>
         </ul>
       </HelpSection>
     </>
@@ -687,7 +693,9 @@ export function IntradayView({ entry, period }: { entry: FuturesTickerEntry; per
         </div>
       </div>
       {entry.streamerSymbol === null ? (
-        <p className="muted">No contract for /{product}: {entry.reason ?? "unknown"} (see scripts/refresh_futures_contracts.py).</p>
+        <p className="muted">
+          No contract for /{product}: {entry.reason ?? "unknown"} (see scripts/refresh_futures_contracts.py).
+        </p>
       ) : (
         <LiveCandles
           key={`${entry.streamerSymbol}|${period}`}

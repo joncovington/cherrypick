@@ -12,7 +12,12 @@ import type { TradeCardLeg, TradeCardModel } from "../Live/TradeCard";
 export const BWB_OPEN_SORTS: SortOption<BwbOpenPosition>[] = [
   { id: "time", label: "entry session", hint: "newest first", key: (p) => (p.entrySession === "" ? null : -Date.parse(p.entrySession)) },
   { id: "expiry", label: "expiry", hint: "soonest first", key: (p) => p.expiration },
-  { id: "size", label: "size", hint: "largest worst case first", key: (p) => (p.entryMaxLoss === null ? null : -p.entryMaxLoss * (p.quantity ?? 1)) },
+  {
+    id: "size",
+    label: "size",
+    hint: "largest worst case first",
+    key: (p) => (p.entryMaxLoss === null ? null : -p.entryMaxLoss * (p.quantity ?? 1)),
+  },
   { id: "arm", label: "arm", hint: "A to Z", key: (p) => p.arm },
 ];
 
@@ -22,9 +27,9 @@ const OPEN_HELP: CardHelpContent = {
     <>
       <HelpSection title="A trade">
         <p>
-          One BWB, with the strikes as the order that opened it: the fly (near, the body twice, far) and, once its trigger has fired,
-          the add-on put credit spread. The headline cash is the fly&apos;s opening credit for the whole position. The mark is net of
-          costs to date; the settlement fee is not in it yet.
+          One BWB, with the strikes as the order that opened it: the fly (near, the body twice, far) and, once its trigger has fired, the
+          add-on put credit spread. The headline cash is the fly&apos;s opening credit for the whole position. The mark is net of costs to
+          date; the settlement fee is not in it yet.
         </p>
       </HelpSection>
       <HelpSection title="Add-on">
@@ -121,7 +126,10 @@ const firesHelp = (caveat: string): CardHelpContent => ({
   body: (
     <>
       <HelpSection title="Why fires, not trades">
-        <p>Until an arm&apos;s add-on fires, its positions are the same as control&apos;s, so the effective sample for an arm against control is its fire count.</p>
+        <p>
+          Until an arm&apos;s add-on fires, its positions are the same as control&apos;s, so the effective sample for an arm against control
+          is its fire count.
+        </p>
       </HelpSection>
       <HelpSection title="Correlated rows">
         <p>{caveat}</p>
@@ -132,10 +140,24 @@ const firesHelp = (caveat: string): CardHelpContent => ({
 
 /** Per-arm add-on fire counts -- the plan's own honesty rule: the effective sample per arm is the
  * FIRE count, not the trade count. */
-export function FireCountsCard({ counts, correlationCaveat, updatedAt }: { counts: BwbFireCount[]; correlationCaveat: string; updatedAt?: number }) {
+export function FireCountsCard({
+  counts,
+  correlationCaveat,
+  updatedAt,
+}: {
+  counts: BwbFireCount[];
+  correlationCaveat: string;
+  updatedAt?: number;
+}) {
   const arms = counts.filter((c) => c.arm !== "control");
   return (
-    <Card title="add-on fire counts -- the effective sample per arm" collapseKey="bwb-fires" updatedAt={updatedAt} help={firesHelp(correlationCaveat)} flag="rows are not independent">
+    <Card
+      title="add-on fire counts -- the effective sample per arm"
+      collapseKey="bwb-fires"
+      updatedAt={updatedAt}
+      help={firesHelp(correlationCaveat)}
+      flag="rows are not independent"
+    >
       {arms.length === 0 ? (
         <p className="muted">no positions recorded yet</p>
       ) : (

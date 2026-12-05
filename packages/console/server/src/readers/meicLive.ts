@@ -105,9 +105,7 @@ function isMain(login: string | null | undefined): boolean {
  *  meic_trades.db` for one on another broker login (MEIC's `live_accounts`). Every sibling file the
  *  loop writes sits beside it. */
 export function meicLiveDbPath(config: ConsoleConfig, login: string | null = null): string {
-  return isMain(login)
-    ? path.join(config.paths.meicDir, "meic_trades.db")
-    : path.join(config.paths.meicDir, login!, "meic_trades.db");
+  return isMain(login) ? path.join(config.paths.meicDir, "meic_trades.db") : path.join(config.paths.meicDir, login!, "meic_trades.db");
 }
 
 /** MEIC's live accounts beyond the main one, as the orchestrator derives their jobs
@@ -140,9 +138,9 @@ export function meicLiveAccounts(config: ConsoleConfig): string[] {
 export function meicLiveBlock(meicCfg: Record<string, unknown>, login: string | null): Record<string, unknown> | null {
   const base = (typeof meicCfg["live"] === "object" && meicCfg["live"] !== null ? meicCfg["live"] : {}) as Record<string, unknown>;
   if (isMain(login)) return base;
-  const entries = (typeof meicCfg["live_accounts"] === "object" && meicCfg["live_accounts"] !== null
-    ? meicCfg["live_accounts"]
-    : {}) as Record<string, unknown>;
+  const entries = (
+    typeof meicCfg["live_accounts"] === "object" && meicCfg["live_accounts"] !== null ? meicCfg["live_accounts"] : {}
+  ) as Record<string, unknown>;
   const entry = entries[login!];
   if (typeof entry !== "object" || entry === null) return null;
   const out = { ...(entry as Record<string, unknown>) };
@@ -201,8 +199,7 @@ export function readHeld(dir: string): LiveMeicHeld {
   const doc = readJson(p);
   if (doc === null || Array.isArray(doc)) return { unresolved: ["<unreadable hold file>"], unrecorded: [] };
   const unresolvedRaw = doc["unresolved"];
-  const unresolved =
-    typeof unresolvedRaw === "object" && unresolvedRaw !== null ? Object.keys(unresolvedRaw as object).sort() : [];
+  const unresolved = typeof unresolvedRaw === "object" && unresolvedRaw !== null ? Object.keys(unresolvedRaw as object).sort() : [];
   const unrecordedRaw = doc["unrecorded"];
   const unrecorded =
     typeof unrecordedRaw === "object" && unrecordedRaw !== null
@@ -316,25 +313,23 @@ function readLedger(db: Database.Database, session: string): Ledger {
          FROM ic_trades WHERE status IN (${inList(RESOLVED_STATUSES)}) ORDER BY trade_date DESC, id DESC`,
     )
     .all()
-    .map(
-      (r): LiveMeicHistoryRow => ({
-        mode: "live",
-        id: num(r["id"]) ?? 0,
-        tradeDate: str(r["trade_date"]) ?? "",
-        entryTime: str(r["entry_time"]),
-        symbol: str(r["symbol"]) ?? "",
-        arm: str(r["arm"]),
-        putStrike: num(r["put_strike"]),
-        callStrike: num(r["call_strike"]),
-        wingWidth: num(r["wing_width"]),
-        netCredit: num(r["net_credit"]),
-        quantity: num(r["quantity"]),
-        status: str(r["status"]) ?? "",
-        ...meicTradeCash(r),
-        exitReason: str(r["exit_reason"]),
-        ivRankAtEntry: num(r["iv_rank_at_entry"]),
-      }),
-    );
+    .map((r): LiveMeicHistoryRow => ({
+      mode: "live",
+      id: num(r["id"]) ?? 0,
+      tradeDate: str(r["trade_date"]) ?? "",
+      entryTime: str(r["entry_time"]),
+      symbol: str(r["symbol"]) ?? "",
+      arm: str(r["arm"]),
+      putStrike: num(r["put_strike"]),
+      callStrike: num(r["call_strike"]),
+      wingWidth: num(r["wing_width"]),
+      netCredit: num(r["net_credit"]),
+      quantity: num(r["quantity"]),
+      status: str(r["status"]) ?? "",
+      ...meicTradeCash(r),
+      exitReason: str(r["exit_reason"]),
+      ivRankAtEntry: num(r["iv_rank_at_entry"]),
+    }));
 
   return { open, history, totals: totalsOf(history), legs };
 }
@@ -386,7 +381,12 @@ export function totalsOf(rows: MeicTradeRow[]): LiveMeicTotals {
 export function markOpen(config: ConsoleConfig, open: LiveMeicOpenRow[], legs: Map<number, MarkLegs>, now: number): LiveMeicOpenRow[] {
   const markable = open.filter((r) => !r.working && !r.overdue && r.putHeld && r.callHeld && legs.has(r.id));
   if (markable.length === 0) return open;
-  const fresh = readFresh(config, markable.flatMap((r) => legs.get(r.id)!.symbols), now, MARK_MAX_AGE_S);
+  const fresh = readFresh(
+    config,
+    markable.flatMap((r) => legs.get(r.id)!.symbols),
+    now,
+    MARK_MAX_AGE_S,
+  );
   if (fresh.oldest === null) return open;
   const at = new Date(fresh.oldest).toISOString();
   return open.map((r) => {

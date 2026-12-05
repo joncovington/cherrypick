@@ -232,10 +232,7 @@ function row(v: unknown): EarningsCalendarRow | null {
     date,
     timing: r["timing"] === "bmo" || r["timing"] === "amc" ? r["timing"] : null,
     timingSource:
-      r["timing_source"] === "broker" ||
-      r["timing_source"] === "nasdaq" ||
-      r["timing_source"] === "yahoo" ||
-      r["timing_source"] === "dolt"
+      r["timing_source"] === "broker" || r["timing_source"] === "nasdaq" || r["timing_source"] === "yahoo" || r["timing_source"] === "dolt"
         ? r["timing_source"]
         : null,
     usualTiming: r["usual_timing"] === "bmo" || r["usual_timing"] === "amc" ? r["usual_timing"] : null,
@@ -295,9 +292,8 @@ export function readEarningsCalendar(config: ConsoleConfig, wanted?: string | nu
     if (m === undefined) entries.set(session, (m = entryReading(config, session)));
     return m;
   };
-  const rows = (Array.isArray(doc["rows"]) ? doc["rows"].map(row).filter((r): r is EarningsCalendarRow => r !== null) : []).map(
-    (r) =>
-      r.suggestion ? { ...r, trade: entryTrade(r, trades.get(r.symbol), atEntry), listed: listed.get(r.symbol) ?? null } : r,
+  const rows = (Array.isArray(doc["rows"]) ? doc["rows"].map(row).filter((r): r is EarningsCalendarRow => r !== null) : []).map((r) =>
+    r.suggestion ? { ...r, trade: entryTrade(r, trades.get(r.symbol), atEntry), listed: listed.get(r.symbol) ?? null } : r,
   );
   return {
     day,

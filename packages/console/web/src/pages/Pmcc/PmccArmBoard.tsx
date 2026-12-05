@@ -94,7 +94,12 @@ function SymbolBars({ positions }: { positions: PmccOpenPosition[] }) {
 function SymbolCard({ p, onOpen }: { p: PmccOpenPosition; onOpen: () => void }) {
   const v = p.unrealisedNet;
   return (
-    <button type="button" className={v !== null && v < 0 ? "pmcc-sym is-neg" : "pmcc-sym"} onClick={onOpen} aria-label={`${p.symbol} ${p.arm}: net ${fmtMoney(v)}`}>
+    <button
+      type="button"
+      className={v !== null && v < 0 ? "pmcc-sym is-neg" : "pmcc-sym"}
+      onClick={onOpen}
+      aria-label={`${p.symbol} ${p.arm}: net ${fmtMoney(v)}`}
+    >
       <span className="pmcc-sym-top">
         <span className="pmcc-sym-name">{p.symbol}</span>
         <span className={`pmcc-sym-net ${tone(v)}`}>{fmtMoney(v)}</span>
@@ -107,7 +112,10 @@ function SymbolCard({ p, onOpen }: { p: PmccOpenPosition; onOpen: () => void }) 
           {p.rollCount ?? 0} roll{p.rollCount === 1 ? "" : "s"} · since {p.entrySession}
         </span>
         {p.exposedTicks > 0 ? (
-          <span className="chip chip-warn" title={`the short's extrinsic was under the assignment threshold on ${p.exposedTicks} of ${p.markedTicks} marked ticks`}>
+          <span
+            className="chip chip-warn"
+            title={`the short's extrinsic was under the assignment threshold on ${p.exposedTicks} of ${p.markedTicks} marked ticks`}
+          >
             exposed {p.exposedTicks}
           </span>
         ) : null}
@@ -152,9 +160,19 @@ function PnlChart({ lines, marks = [] }: { lines: PnlLine[]; marks?: Array<{ dat
   return (
     <svg className="pmcc-pnl" viewBox={`0 0 ${String(W)} ${String(H)}`} role="img" aria-label="P&L since entry">
       <line x1={pad.l} x2={W - pad.r} y1={Y(0)} y2={Y(0)} className="study-spark-zero" />
-      <text x={4} y={Y(0) + 4} className="pmcc-axis">$0</text>
-      {top > 0 ? <text x={4} y={Y(top) + 4} className="pmcc-axis">{fmtCash(top)}</text> : null}
-      {bottom < 0 ? <text x={4} y={Y(bottom) + 4} className="pmcc-axis">{fmtCash(bottom)}</text> : null}
+      <text x={4} y={Y(0) + 4} className="pmcc-axis">
+        $0
+      </text>
+      {top > 0 ? (
+        <text x={4} y={Y(top) + 4} className="pmcc-axis">
+          {fmtCash(top)}
+        </text>
+      ) : null}
+      {bottom < 0 ? (
+        <text x={4} y={Y(bottom) + 4} className="pmcc-axis">
+          {fmtCash(bottom)}
+        </text>
+      ) : null}
       {marks.map((m, i) => (
         <g key={i}>
           <line x1={X(day(m.date))} x2={X(day(m.date))} y1={pad.t} y2={H - pad.b} className="pmcc-mark" />
@@ -169,13 +187,22 @@ function PnlChart({ lines, marks = [] }: { lines: PnlLine[]; marks?: Array<{ dat
         const end = l.points[l.points.length - 1]!;
         return (
           <g key={l.key}>
-            <polyline points={l.points.map((p) => `${X(day(p.date)).toFixed(1)},${Y(p.net).toFixed(1)}`).join(" ")} fill="none" stroke={l.colour} strokeWidth={2.2} />
+            <polyline
+              points={l.points.map((p) => `${X(day(p.date)).toFixed(1)},${Y(p.net).toFixed(1)}`).join(" ")}
+              fill="none"
+              stroke={l.colour}
+              strokeWidth={2.2}
+            />
             <circle cx={X(day(end.date))} cy={Y(end.net)} r={3.5} fill={l.colour} />
           </g>
         );
       })}
-      <text x={pad.l} y={H - 6} className="pmcc-axis">{first}</text>
-      <text x={W - pad.r} y={H - 6} className="pmcc-axis" textAnchor="end">{last}</text>
+      <text x={pad.l} y={H - 6} className="pmcc-axis">
+        {first}
+      </text>
+      <text x={W - pad.r} y={H - 6} className="pmcc-axis" textAnchor="end">
+        {last}
+      </text>
     </svg>
   );
 }
@@ -225,10 +252,13 @@ const DOT: Record<string, string> = { open: "open", sell: "open", roll: "roll", 
 function PositionTab({ positionId, colour }: { positionId: string; colour: string }) {
   const { data, isLoading } = usePmccTracker(positionId);
   if (isLoading) return <p className="muted">Reading the tracker…</p>;
-  if (data === undefined || !data.ok || data.data === null) return <p className="muted">{data?.error ?? "The tracker has no answer for this position."}</p>;
+  if (data === undefined || !data.ok || data.data === null)
+    return <p className="muted">{data?.error ?? "The tracker has no answer for this position."}</p>;
   const t = data.data;
   const h = t.header;
-  const marks = t.shorts.filter((s) => s.closed !== null && s.how !== "expired").map((s) => ({ date: s.closed!, label: s.how ?? "closed" }));
+  const marks = t.shorts
+    .filter((s) => s.closed !== null && s.how !== "expired")
+    .map((s) => ({ date: s.closed!, label: s.how ?? "closed" }));
   return (
     <div className="pmcc-pos">
       <div className="pmcc-pos-main">
@@ -237,7 +267,12 @@ function PositionTab({ positionId, colour }: { positionId: string; colour: strin
             <span className="lt-label">P&amp;L since entry · each week's close, the last now</span>
             <span className={`pmcc-sym-net ${tone(h.net)}`}>{fmtMoney(h.net)}</span>
           </div>
-          <PnlChart lines={[{ key: positionId, label: t.position.arm, colour: h.net !== null && h.net < 0 ? "var(--neg)" : colour, points: pnlPoints(t) }]} marks={marks} />
+          <PnlChart
+            lines={[
+              { key: positionId, label: t.position.arm, colour: h.net !== null && h.net < 0 ? "var(--neg)" : colour, points: pnlPoints(t) },
+            ]}
+            marks={marks}
+          />
           {marks.length > 0 ? <span className="muted pmcc-mark-note">dashed: a short closed early (rolled or bought back)</span> : null}
         </section>
         <span className="lt-label">the chain</span>
@@ -260,7 +295,9 @@ function PositionTab({ positionId, colour }: { positionId: string; colour: strin
             <span className="pos-dot" aria-hidden="true" />
             <div className="pos-step-body">
               <div className="pos-step-now-line">
-                <span>now · long worth <span className="pos-num">{fmtMoney(h.longValue)}</span></span>
+                <span>
+                  now · long worth <span className="pos-num">{fmtMoney(h.longValue)}</span>
+                </span>
                 <span className={`pos-num ${tone(h.net)}`}>{fmtMoney(h.net)}</span>
               </div>
             </div>
@@ -269,24 +306,56 @@ function PositionTab({ positionId, colour }: { positionId: string; colour: strin
       </div>
       <aside className="pmcc-pos-side">
         <dl className="md-kv">
-          <div><dt>long cost</dt><dd>{fmtMoney(h.longCost)}</dd></div>
-          <div><dt>long now</dt><dd>{fmtMoney(h.longValue)}</dd></div>
-          <div><dt>shorts realised</dt><dd className={tone(h.shortRealised)}>{fmtMoney(h.shortRealised)}</dd></div>
-          <div><dt>short open</dt><dd className={tone(h.shortOpen)}>{fmtMoney(h.shortOpen)}</dd></div>
-          <div><dt>costs</dt><dd>{fmtMoney(h.costs?.total ?? null)}</dd></div>
-          <div><dt>net</dt><dd className={tone(h.net)}>{fmtMoney(h.net)}</dd></div>
-          <div><dt>days in trade</dt><dd>{h.daysInTrade ?? "—"}</dd></div>
+          <div>
+            <dt>long cost</dt>
+            <dd>{fmtMoney(h.longCost)}</dd>
+          </div>
+          <div>
+            <dt>long now</dt>
+            <dd>{fmtMoney(h.longValue)}</dd>
+          </div>
+          <div>
+            <dt>shorts realised</dt>
+            <dd className={tone(h.shortRealised)}>{fmtMoney(h.shortRealised)}</dd>
+          </div>
+          <div>
+            <dt>short open</dt>
+            <dd className={tone(h.shortOpen)}>{fmtMoney(h.shortOpen)}</dd>
+          </div>
+          <div>
+            <dt>costs</dt>
+            <dd>{fmtMoney(h.costs?.total ?? null)}</dd>
+          </div>
+          <div>
+            <dt>net</dt>
+            <dd className={tone(h.net)}>{fmtMoney(h.net)}</dd>
+          </div>
+          <div>
+            <dt>days in trade</dt>
+            <dd>{h.daysInTrade ?? "—"}</dd>
+          </div>
           {h.exits ? (
             <>
-              <div><dt>room to the stop</dt><dd>{fmtMoney(h.exits.stopRoom)}</dd></div>
-              <div><dt>long closes on</dt><dd>{h.exits.longCloseOn}</dd></div>
+              <div>
+                <dt>room to the stop</dt>
+                <dd>{fmtMoney(h.exits.stopRoom)}</dd>
+              </div>
+              <div>
+                <dt>long closes on</dt>
+                <dd>{h.exits.longCloseOn}</dd>
+              </div>
             </>
           ) : null}
           {t.currentShort ? (
-            <div><dt>short extrinsic now</dt><dd>{t.currentShort.extrinsicNow === null ? "—" : t.currentShort.extrinsicNow.toFixed(2)}</dd></div>
+            <div>
+              <dt>short extrinsic now</dt>
+              <dd>{t.currentShort.extrinsicNow === null ? "—" : t.currentShort.extrinsicNow.toFixed(2)}</dd>
+            </div>
           ) : null}
         </dl>
-        {t.integrity.unpricedWeeks > 0 ? <p className="muted">{t.integrity.unpricedWeeks} week(s) unpriced: left off the chart, never drawn as zero.</p> : null}
+        {t.integrity.unpricedWeeks > 0 ? (
+          <p className="muted">{t.integrity.unpricedWeeks} week(s) unpriced: left off the chart, never drawn as zero.</p>
+        ) : null}
       </aside>
     </div>
   );
@@ -304,7 +373,9 @@ function AllArmsTab({ positions }: { positions: PmccOpenPosition[] }) {
   });
   const lines: PnlLine[] = positions.flatMap((p, i) => {
     const t = results[i]?.data;
-    return t?.ok && t.data ? [{ key: p.positionId, label: p.arm, colour: LINE_COLOURS[i % LINE_COLOURS.length]!, points: pnlPoints(t.data) }] : [];
+    return t?.ok && t.data
+      ? [{ key: p.positionId, label: p.arm, colour: LINE_COLOURS[i % LINE_COLOURS.length]!, points: pnlPoints(t.data) }]
+      : [];
   });
   return (
     <section className="pmcc-panel">
@@ -376,7 +447,18 @@ function SymbolDialog({
           {current === "all" ? (
             <AllArmsTab positions={here} />
           ) : (
-            <PositionTab key={current} positionId={current} colour={LINE_COLOURS[Math.max(0, here.findIndex((p) => p.positionId === current)) % LINE_COLOURS.length]!} />
+            <PositionTab
+              key={current}
+              positionId={current}
+              colour={
+                LINE_COLOURS[
+                  Math.max(
+                    0,
+                    here.findIndex((p) => p.positionId === current),
+                  ) % LINE_COLOURS.length
+                ]!
+              }
+            />
           )}
         </LightboxFrame>
       )}
@@ -412,7 +494,9 @@ export function PmccArmBoard({ symbol }: { symbol: string | null }) {
               <span className="pmcc-rule">{PMCC_ARM_RULE[c.arm] ?? ""}</span>
               <SymbolBars positions={c.positions} />
               <span className="pmcc-rule">
-                {c.exposed === 0 ? "no short has been assignment-exposed" : `${c.exposed} short${c.exposed === 1 ? "" : "s"} assignment-exposed on some marks`}
+                {c.exposed === 0
+                  ? "no short has been assignment-exposed"
+                  : `${c.exposed} short${c.exposed === 1 ? "" : "s"} assignment-exposed on some marks`}
               </span>
             </header>
             {c.positions.map((p) => (
@@ -429,7 +513,9 @@ export function PmccArmBoard({ symbol }: { symbol: string | null }) {
           index={index}
           openId={openPos.positionId}
           onStep={(to) => {
-            const next = open.filter((p) => p.symbol === symbols[to]).sort((a, b) => ARM_ORDER.indexOf(a.arm) - ARM_ORDER.indexOf(b.arm))[0];
+            const next = open
+              .filter((p) => p.symbol === symbols[to])
+              .sort((a, b) => ARM_ORDER.indexOf(a.arm) - ARM_ORDER.indexOf(b.arm))[0];
             if (next) lightbox.step(next.positionId);
           }}
           onClose={lightbox.close}

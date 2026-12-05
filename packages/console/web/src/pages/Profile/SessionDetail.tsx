@@ -57,7 +57,10 @@ export function SessionDetail({
   const facts: Array<[string, string]> = [
     ["POC", f(p.poc)],
     ["value area", `${f(p.val)}–${f(p.vah + p.rowSize)}`],
-    ["initial balance", p.ibLow === null || p.ibHigh === null ? "—" : `${f(p.ibLow)}–${f(p.ibHigh)} (${(p.ibHigh - p.ibLow).toFixed(precision)})`],
+    [
+      "initial balance",
+      p.ibLow === null || p.ibHigh === null ? "—" : `${f(p.ibLow)}–${f(p.ibHigh)} (${(p.ibHigh - p.ibLow).toFixed(precision)})`,
+    ],
     ["range", `${f(p.low)}–${f(p.high)} (${(p.high - p.low).toFixed(precision)})`],
     [
       "beyond the IB",
@@ -74,7 +77,10 @@ export function SessionDetail({
   ];
 
   return (
-    <section aria-label={`profile of ${p.session}`} style={{ marginTop: 14, border: "1px solid var(--border)", borderRadius: 6, padding: "10px 12px" }}>
+    <section
+      aria-label={`profile of ${p.session}`}
+      style={{ marginTop: 14, border: "1px solid var(--border)", borderRadius: 6, padding: "10px 12px" }}
+    >
       <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
         <strong>{DAY.format(Date.parse(`${p.session}T12:00:00Z`))}</strong>
         {live && <span style={{ color: "var(--accent)" }}>live</span>}
@@ -89,7 +95,14 @@ export function SessionDetail({
         <div style={{ overflowX: "auto", minWidth: 0 }}>
           <svg width={width} height={height} role="img" aria-label={`TPO letters for ${p.session}`} style={{ display: "block" }}>
             {vaTop >= 0 && vaBottom >= 0 && (
-              <rect x={lettersX - 4} y={y(vaTop)} width={width - lettersX - PAD + 4} height={(vaBottom - vaTop + 1) * ROW_H} fill="var(--accent)" opacity={0.14} />
+              <rect
+                x={lettersX - 4}
+                y={y(vaTop)}
+                width={width - lettersX - PAD + 4}
+                height={(vaBottom - vaTop + 1) * ROW_H}
+                fill="var(--accent)"
+                opacity={0.14}
+              />
             )}
             {ibTop >= 0 && ibBottom >= 0 && (
               <rect x={AXIS_W + 6} y={y(ibTop) + 2} width={4} height={(ibBottom - ibTop + 1) * ROW_H - 4} rx={2} fill="var(--accent)">
@@ -110,12 +123,37 @@ export function SessionDetail({
                     {`${f(r.price)}–${f(r.price + p.rowSize)} · ${r.letters.length} TPO${r.letters.length === 1 ? "" : "s"}${times ? `: ${times}` : ""}${r.volume > 0 ? ` · volume ${Math.round(r.volume).toLocaleString("en-US")}` : ""}${poc ? " · POC" : ""}${single ? " · single print" : ""}${tail ? " · tail" : ""}`}
                   </title>
                   <rect x={0} y={y(i)} width={width} height={ROW_H} fill="transparent" />
-                  {poc && <rect x={lettersX - 4} y={y(i) + 1} width={width - lettersX - PAD + 4} height={ROW_H - 2} fill="none" stroke="var(--amber-line)" rx={2} />}
-                  <text x={AXIS_W - 6} y={y(i) + ROW_H * 0.75} textAnchor="end" fontSize={10.5} fill="var(--text-muted)" fontFamily="var(--num-face)">
+                  {poc && (
+                    <rect
+                      x={lettersX - 4}
+                      y={y(i) + 1}
+                      width={width - lettersX - PAD + 4}
+                      height={ROW_H - 2}
+                      fill="none"
+                      stroke="var(--amber-line)"
+                      rx={2}
+                    />
+                  )}
+                  <text
+                    x={AXIS_W - 6}
+                    y={y(i) + ROW_H * 0.75}
+                    textAnchor="end"
+                    fontSize={10.5}
+                    fill="var(--text-muted)"
+                    fontFamily="var(--num-face)"
+                  >
                     {f(r.price)}
                   </text>
                   {(single || tail) && (
-                    <rect x={AXIS_W + 14} y={y(i) + 4} width={6} height={ROW_H - 8} rx={1} fill={tail ? "var(--neg, #ee6760)" : "var(--amber-line)"} opacity={0.8} />
+                    <rect
+                      x={AXIS_W + 14}
+                      y={y(i) + 4}
+                      width={6}
+                      height={ROW_H - 8}
+                      rx={1}
+                      fill={tail ? "var(--neg, #ee6760)" : "var(--amber-line)"}
+                      opacity={0.8}
+                    />
                   )}
                   {i === openRow && (
                     <text x={lettersX - 11} y={y(i) + ROW_H * 0.75} fontSize={11} fill="var(--accent)">
@@ -145,7 +183,17 @@ export function SessionDetail({
             })}
           </svg>
         </div>
-        <dl style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "4px 14px", margin: 0, fontSize: "0.88em", minWidth: 220, flex: "1 1 260px" }}>
+        <dl
+          style={{
+            display: "grid",
+            gridTemplateColumns: "auto 1fr",
+            gap: "4px 14px",
+            margin: 0,
+            fontSize: "0.88em",
+            minWidth: 220,
+            flex: "1 1 260px",
+          }}
+        >
           {facts.map(([k, v]) => (
             <div key={k} style={{ display: "contents" }}>
               <dt className="muted">{k}</dt>
@@ -154,8 +202,8 @@ export function SessionDetail({
           ))}
           <dt className="muted">key</dt>
           <dd style={{ margin: 0 }}>
-            <span style={{ color: "var(--accent)" }}>A B</span> the first hour · <span style={{ color: "var(--amber-line)" }}>amber</span> POC
-            and single prints · <span style={{ color: "var(--neg, #ee6760)" }}>red</span> tail rows · ▸ open · ◂ close
+            <span style={{ color: "var(--accent)" }}>A B</span> the first hour · <span style={{ color: "var(--amber-line)" }}>amber</span>{" "}
+            POC and single prints · <span style={{ color: "var(--neg, #ee6760)" }}>red</span> tail rows · ▸ open · ◂ close
           </dd>
         </dl>
       </div>

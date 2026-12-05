@@ -124,8 +124,8 @@ export function BandsHistoryBody({ sessions, only = null }: { sessions: ManageBa
         ))}
       </div>
       <p className="muted pf-caption">
-        {day(first.session)} to {day(last.session)}, one point per session (its last
-        evaluation) · the shaded band is that day's own, as manage judged it · amber: outside it
+        {day(first.session)} to {day(last.session)}, one point per session (its last evaluation) · the shaded band is that day's own, as
+        manage judged it · amber: outside it
       </p>
     </>
   );

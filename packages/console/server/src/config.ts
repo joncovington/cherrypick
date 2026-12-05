@@ -17,7 +17,6 @@ const CHERRYPICK = cherrypickHome();
 // ~/.cherrypick; these are the exceptions, and they stay read-only.
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 
-
 export interface ConsoleConfig {
   port: number;
   paths: {

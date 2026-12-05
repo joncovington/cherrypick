@@ -22,9 +22,7 @@ export interface PeakRow extends FlyRow {
 }
 
 export function peakRisk(rows: PeakRow[]): { peak: number; at: string | null } {
-  const events = [
-    ...new Set(rows.flatMap((r) => [r.entryTime, r.completedAt]).filter((t): t is string => t !== null)),
-  ].sort();
+  const events = [...new Set(rows.flatMap((r) => [r.entryTime, r.completedAt]).filter((t): t is string => t !== null))].sort();
   let peak = 0;
   let at: string | null = null;
   for (const t of events) {
@@ -56,8 +54,23 @@ function strOrNull(v: unknown): string | null {
 
 /** The columns `peakRowFrom` reads. Callers substitute `NULL AS <col>` for any a ledger lacks. */
 export const PEAK_ROW_COLUMNS = [
-  "kind", "side", "center", "wing_width", "far_width", "net", "quantity", "fees", "status", "symbol",
-  "entry_time", "completed_at", "entry_mode", "credit", "debit", "exit_time", "floor_dollars",
+  "kind",
+  "side",
+  "center",
+  "wing_width",
+  "far_width",
+  "net",
+  "quantity",
+  "fees",
+  "status",
+  "symbol",
+  "entry_time",
+  "completed_at",
+  "entry_mode",
+  "credit",
+  "debit",
+  "exit_time",
+  "floor_dollars",
 ] as const;
 
 export function peakRowFrom(r: Record<string, unknown>): PeakRow {

@@ -73,7 +73,12 @@ describe("the Builder's save", () => {
   });
 
   it("passes the module's problems back as a 422", async () => {
-    fakeBridge({ ok: false, code: "invalid", error: "my-fly: missing 'legs'", problems: ["my-fly: missing 'legs'"] } as unknown as BridgeResult);
+    fakeBridge({
+      ok: false,
+      code: "invalid",
+      error: "my-fly: missing 'legs'",
+      problems: ["my-fly: missing 'legs'"],
+    } as unknown as BridgeResult);
     const res = await post("/api/automations/builder/save", { name: "my-fly", automation: {} });
     expect(res.statusCode).toBe(422);
     expect(res.json()).toMatchObject({ code: "invalid", problems: ["my-fly: missing 'legs'"] });
@@ -82,7 +87,9 @@ describe("the Builder's save", () => {
   it("needs an automation, and the CSRF token", async () => {
     fakeBridge({ ok: true, name: "my-fly", added: true });
     expect((await post("/api/automations/builder/save", { name: "my-fly" })).statusCode).toBe(400);
-    expect((await post("/api/automations/builder/save", { name: "my-fly", automation: {} }, { "x-csrf-token": "no" })).statusCode).toBe(403);
+    expect((await post("/api/automations/builder/save", { name: "my-fly", automation: {} }, { "x-csrf-token": "no" })).statusCode).toBe(
+      403,
+    );
     expect(seen).toEqual([]);
   });
 });

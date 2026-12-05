@@ -47,7 +47,12 @@ const DOC: Scorecard = {
       sample: { basis: "forward", have: 41, need: 40 },
       net: -300,
     }),
-    row({ module: "automations", arm: "iron-condor-1345", kind: "automation", vs_backtest: { id: 75, study: "item75", state: null, withheld: true, n: 31, min_obs: 30 } }),
+    row({
+      module: "automations",
+      arm: "iron-condor-1345",
+      kind: "automation",
+      vs_backtest: { id: 75, study: "item75", state: null, withheld: true, n: 31, min_obs: 30 },
+    }),
     row({ arm: "control" }),
     row({ module: "curve", arm: "c1" }),
   ],

@@ -92,9 +92,7 @@ function ledger(spelling: string): ConsoleConfig {
   );
   trade.run(DAY, "ic-1", "expired", ARM, 5950, 6050, 120, 4.5, now, `${DAY} 16:00:00-04:00`, "expired", now, now);
   trade.run(DAY, "ic-2", "open", ARM, 5960, 6040, null, 2.25, now, null, null, now, now);
-  const leg = db.prepare(
-    "INSERT INTO ic_spread_legs (ic_order_id, side, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-  );
+  const leg = db.prepare("INSERT INTO ic_spread_legs (ic_order_id, side, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?)");
   for (const id of ["ic-1", "ic-2"]) for (const side of ["put", "call"]) leg.run(id, side, id === "ic-1" ? "expired" : "open", now, now);
   const attempt = db.prepare(
     `INSERT INTO entry_attempts (ts, trade_date, ${spelling}, symbol, outcome, put_strike) VALUES (?, ?, ?, 'SPX', ?, 5950)`,

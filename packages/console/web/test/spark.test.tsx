@@ -52,9 +52,7 @@ describe("Spark", () => {
   it("draws a dot per point only when the caller supplies the titles for them", () => {
     const bare = renderToString(<Spark values={[1, 2, 3]} />);
     expect(bare).not.toContain("<circle");
-    const dotted = renderToString(
-      <Spark values={[1, 2, 3]} pointTitles={["a", "b", "c"]} />,
-    );
+    const dotted = renderToString(<Spark values={[1, 2, 3]} pointTitles={["a", "b", "c"]} />);
     expect((dotted.match(/<circle/g) ?? []).length).toBe(3);
     expect(dotted).toContain("b");
   });

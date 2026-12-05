@@ -13,15 +13,7 @@ import { fmtMoney, fmtPct } from "../../components/DataTable";
  * crossing of half the widest spread is compared to the whole net time value: at parity or worse the
  * trade cannot pay for its own round trip, and that is worth seeing before the P&L confirms it.
  */
-export function EntrySpreadCell({
-  pct,
-  abs,
-  netTv,
-}: {
-  pct: number | null;
-  abs: number | null;
-  netTv: number | null;
-}) {
+export function EntrySpreadCell({ pct, abs, netTv }: { pct: number | null; abs: number | null; netTv: number | null }) {
   if (pct === null) return <span className="muted">—</span>;
   // Both sides in dollars per contract: one crossing of half the widest spread, against the net
   // time value the position was opened to collect.

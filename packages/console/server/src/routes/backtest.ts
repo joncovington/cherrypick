@@ -24,7 +24,14 @@ import {
 } from "@console/shared";
 import { readStudyDigest, readStudyReport } from "../services/studyReportBridge.js";
 import { backtestResultsOn, getFeatures } from "../services/featuresBridge.js";
-import { readBacktestOverview, readBacktestPath, readBacktestRun, readBacktestTrades, readFullSetProgress, readRunSummaries } from "../services/backtestBridge.js";
+import {
+  readBacktestOverview,
+  readBacktestPath,
+  readBacktestRun,
+  readBacktestTrades,
+  readFullSetProgress,
+  readRunSummaries,
+} from "../services/backtestBridge.js";
 import { readResearchQueue } from "../services/researchQueueBridge.js";
 import { readStudies } from "../services/studiesBridge.js";
 import type { ConsoleConfig } from "../config.js";

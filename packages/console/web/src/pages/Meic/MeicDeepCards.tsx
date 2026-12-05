@@ -51,7 +51,12 @@ function NlvChart({ points }: { points: Array<{ date: string; nlv: number }> }) 
   const sx = (i: number) => m.l + (i / (points.length - 1)) * (width - m.l - m.r);
   const sy = (v: number) => m.t + ((y1 - v) / Math.max(y1 - y0, 1)) * (height - m.t - m.b);
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="NLV over time" style={{ width: "100%", height: "auto", display: "block" }}>
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      role="img"
+      aria-label="NLV over time"
+      style={{ width: "100%", height: "auto", display: "block" }}
+    >
       <polyline
         points={points.map((p, i) => `${sx(i).toFixed(1)},${sy(p.nlv).toFixed(1)}`).join(" ")}
         fill="none"
@@ -62,7 +67,17 @@ function NlvChart({ points }: { points: Array<{ date: string; nlv: number }> }) 
   );
 }
 
-function BreakdownCard({ title, rows, loading, className }: { title: string; rows: BreakdownRow[] | undefined; loading: boolean; className?: string }) {
+function BreakdownCard({
+  title,
+  rows,
+  loading,
+  className,
+}: {
+  title: string;
+  rows: BreakdownRow[] | undefined;
+  loading: boolean;
+  className?: string;
+}) {
   const note = rows !== undefined && !loading ? powerNote(rows) : null;
   if (note !== null) {
     return (
@@ -87,20 +102,20 @@ function BreakdownCard({ title, rows, loading, className }: { title: string; row
         // as a marker so one long label can't widen the whole column.
         const off = r.bucket.endsWith(" *");
         return (
-        <tr key={r.bucket}>
-          <td>
-            {off ? r.bucket.slice(0, -2) : r.bucket}
-            {off && (
-              <span className="muted" title="outside 09:00–16:00 ET — paper replay or practice, not a session entry">
-                {" *"}
-              </span>
-            )}
-          </td>
-          <td>{r.trades}</td>
-          <td className="muted">{r.sessions}</td>
-          <td>{r.winPct !== null ? `${r.winPct.toFixed(0)}%` : "—"}</td>
-          <td>{r.avgNet !== null ? <PnlCell v={r.avgNet} /> : "—"}</td>
-        </tr>
+          <tr key={r.bucket}>
+            <td>
+              {off ? r.bucket.slice(0, -2) : r.bucket}
+              {off && (
+                <span className="muted" title="outside 09:00–16:00 ET — paper replay or practice, not a session entry">
+                  {" *"}
+                </span>
+              )}
+            </td>
+            <td>{r.trades}</td>
+            <td className="muted">{r.sessions}</td>
+            <td>{r.winPct !== null ? `${r.winPct.toFixed(0)}%` : "—"}</td>
+            <td>{r.avgNet !== null ? <PnlCell v={r.avgNet} /> : "—"}</td>
+          </tr>
         );
       })}
     </DataCard>
@@ -121,7 +136,17 @@ const NLV_HELP: CardHelpContent = {
 
 /** The era's breakdowns (delta, wing, symbol, weekday, entry hour), narrowed to `profile` when given:
  *  what an arm's page shows in place of a single day's split. */
-export function MeicBreakdowns({ mode, symbol, profile, era }: { mode: TradingMode; symbol: string | null; profile: string | null; era: string | null }) {
+export function MeicBreakdowns({
+  mode,
+  symbol,
+  profile,
+  era,
+}: {
+  mode: TradingMode;
+  symbol: string | null;
+  profile: string | null;
+  era: string | null;
+}) {
   const { data, isLoading } = useDeep(mode, symbol, profile, era);
   return (
     <Section concept="edge" tag="breakdowns" question="Where does its net come from, over the era?">

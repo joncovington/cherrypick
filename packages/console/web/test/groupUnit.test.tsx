@@ -16,7 +16,21 @@ const html = (el: React.ReactElement, url = "/") =>
     .replace(/ data-discover="true"/g, "");
 
 function line(net: number, drawdown = 0): AutomationsLine {
-  return { trades: 3, net, gross: net + 9, fees: 3, settlement: 0, slippage: 6, netStress: net - 3, netMid: net + 6, wins: 2, mean: net / 3, worst: -50, drawdown, curve: [{ x: "2026-11-03", y: net }] };
+  return {
+    trades: 3,
+    net,
+    gross: net + 9,
+    fees: 3,
+    settlement: 0,
+    slippage: 6,
+    netStress: net - 3,
+    netMid: net + 6,
+    wins: 2,
+    mean: net / 3,
+    worst: -50,
+    drawdown,
+    curve: [{ x: "2026-11-03", y: net }],
+  };
 }
 
 const UNIT: AutomationsGroupUnit = {

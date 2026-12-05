@@ -25,7 +25,11 @@ export function capital(segs: Seg[]): Seg[] {
   if (i < 0) return segs;
   const s = segs[i]!;
   const lead = s.t.length - s.t.trimStart().length;
-  return [...segs.slice(0, i), { ...s, t: s.t.slice(0, lead) + s.t.charAt(lead).toUpperCase() + s.t.slice(lead + 1) }, ...segs.slice(i + 1)];
+  return [
+    ...segs.slice(0, i),
+    { ...s, t: s.t.slice(0, lead) + s.t.charAt(lead).toUpperCase() + s.t.slice(lead + 1) },
+    ...segs.slice(i + 1),
+  ];
 }
 
 /** A sentence with its first letter lowered, to run on from another. */
@@ -137,7 +141,15 @@ export function exitSegs(W: BuilderWords, schema: BuilderSchema, exit: Obj): Seg
       return say(w.sentence, exit, w, {
         nested: (slot, v) => {
           if (slot === "signal.trigger") return triggerSegs(W, schema, obj(v));
-          if (slot === "avoid_events.labels") return [{ t: list(v).map((l) => schema.event_about?.[String(l)]?.name ?? String(l)).join(", "), v: true }];
+          if (slot === "avoid_events.labels")
+            return [
+              {
+                t: list(v)
+                  .map((l) => schema.event_about?.[String(l)]?.name ?? String(l))
+                  .join(", "),
+                v: true,
+              },
+            ];
           return null;
         },
         dflt: (slot) => (slot === "avoid_events.before_close_min" ? 60 : undefined),
@@ -166,12 +178,25 @@ export function tradeSegs(W: BuilderWords, spec: Obj, strategy: { name: string; 
   const byName = Object.fromEntries(legs.map((l) => [String(l["name"] ?? ""), l]));
   const custom = W.strategies["custom"];
   const head = custom ? say(custom.sentence, { symbol: spec["symbol"] }, custom) : [];
-  return legs.length ? [...head, t(": "), ...joined(legs.map((l) => legSegs(W, l, byName)), "; ")] : head;
+  return legs.length
+    ? [
+        ...head,
+        t(": "),
+        ...joined(
+          legs.map((l) => legSegs(W, l, byName)),
+          "; ",
+        ),
+      ]
+    : head;
 }
 
 /** The automation block by block, each one line of the module's words: what Groups shows beside a
  *  block's backtest label. */
-export function blockWords(W: BuilderWords, schema: BuilderSchema, spec: Obj): Record<"structure" | "entry" | "gates" | "exit" | "size", string> {
+export function blockWords(
+  W: BuilderWords,
+  schema: BuilderSchema,
+  spec: Obj,
+): Record<"structure" | "entry" | "gates" | "exit" | "size", string> {
   const a = automationWords(W, schema, spec, null);
   const text = (segs: Seg[]) => segs.map((s) => s.t).join("");
   return {
@@ -189,7 +214,17 @@ export function automationWords(
   schema: BuilderSchema,
   spec: Obj,
   strategy: { name: string; settings: Obj } | null,
-): { trade: Seg[]; expiry: Seg[]; skip: string[]; entry: Seg[]; filters: Seg[][]; exits: Seg[][]; size: Seg[]; limits: Seg[][]; paragraph: Seg[] } {
+): {
+  trade: Seg[];
+  expiry: Seg[];
+  skip: string[];
+  entry: Seg[];
+  filters: Seg[][];
+  exits: Seg[][];
+  size: Seg[];
+  limits: Seg[][];
+  paragraph: Seg[];
+} {
   const trade = tradeSegs(W, spec, strategy);
   const expiry = expirySegs(W, schema, obj(spec["expiry"]));
   const skip = list(obj(spec["skip_events"])["labels"]).map((l) => schema.event_about?.[String(l)]?.name ?? String(l));

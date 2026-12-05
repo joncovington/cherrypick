@@ -47,7 +47,13 @@ export function parseBlocks(md: string): Block[] {
       out.push({ kind: "list", items });
     } else {
       const para: string[] = [];
-      while (i < lines.length && lines[i]!.trim() !== "" && !/^#{1,6}\s/.test(lines[i]!) && !lines[i]!.trim().startsWith("|") && !/^\s*[-*]\s+/.test(lines[i]!)) {
+      while (
+        i < lines.length &&
+        lines[i]!.trim() !== "" &&
+        !/^#{1,6}\s/.test(lines[i]!) &&
+        !lines[i]!.trim().startsWith("|") &&
+        !/^\s*[-*]\s+/.test(lines[i]!)
+      ) {
         para.push(lines[i++]!.trim());
       }
       out.push({ kind: "para", text: para.join(" ") });
@@ -98,7 +104,7 @@ export function MiniMarkdown({ source }: { source: string }) {
     <div className="mini-md">
       {parseBlocks(source).map((b, k) => {
         if (b.kind === "heading") {
-          const Tag = (`h${Math.min(b.level + 3, 6)}` as "h4" | "h5" | "h6");
+          const Tag = `h${Math.min(b.level + 3, 6)}` as "h4" | "h5" | "h6";
           return <Tag key={k}>{inline(b.text)}</Tag>;
         }
         if (b.kind === "list") {

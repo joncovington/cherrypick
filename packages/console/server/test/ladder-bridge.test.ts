@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { normaliseEquity, normaliseStatus, normaliseSummary, readLadderEquity, readLadderStatus, readLadderSummary, setLadderCaller } from "../src/services/ladderBridge.js";
+import {
+  normaliseEquity,
+  normaliseStatus,
+  normaliseSummary,
+  readLadderEquity,
+  readLadderStatus,
+  readLadderSummary,
+  setLadderCaller,
+} from "../src/services/ladderBridge.js";
 
 /**
  * The bridge is the one place the module's snake_case becomes camelCase. The shapes below are what
@@ -26,9 +34,21 @@ const SUMMARY = {
   ok: true,
   arms: {
     chain: {
-      lots: 8, closed: 6, open: 2, net_pnl: 262.99, gross_pnl: 263.38, fees: 0.39, open_cost: 1937.21, open_marked: 1875.16,
-      oldest_open_days: 0, sold_within_18d: 6, in_hospital: 0, symbols: ["SOXL", "TQQQ"], median_hold_days: 1,
-      longest_closed_hold_days: 3, unrealised_at_bid: -62.05,
+      lots: 8,
+      closed: 6,
+      open: 2,
+      net_pnl: 262.99,
+      gross_pnl: 263.38,
+      fees: 0.39,
+      open_cost: 1937.21,
+      open_marked: 1875.16,
+      oldest_open_days: 0,
+      sold_within_18d: 6,
+      in_hospital: 0,
+      symbols: ["SOXL", "TQQQ"],
+      median_hold_days: 1,
+      longest_closed_hold_days: 3,
+      unrealised_at_bid: -62.05,
     },
   },
 };
@@ -85,7 +105,15 @@ const EQUITY = {
 describe("ladder equity", () => {
   it("keeps a session with no mark as null, never zero", () => {
     const [a, b] = normaliseEquity(EQUITY).arms["chain"]!;
-    expect(a).toEqual({ session: "2026-11-19", realised: 262.99, unrealised: -62.17, marked: 200.82, openLots: 2, openCost: 1937.21, unmarked: 0 });
+    expect(a).toEqual({
+      session: "2026-11-19",
+      realised: 262.99,
+      unrealised: -62.17,
+      marked: 200.82,
+      openLots: 2,
+      openCost: 1937.21,
+      unmarked: 0,
+    });
     expect(b).toMatchObject({ realised: 300.19, unrealised: null, marked: null, openLots: 6, unmarked: 1 });
   });
 

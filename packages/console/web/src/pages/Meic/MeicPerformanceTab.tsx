@@ -90,21 +90,21 @@ const ARMS_HELP: CardHelpContent = {
     <>
       <HelpSection title="Every arm">
         <p>
-          Every arm, ranked by net: the variance test&apos;s payoff. A header click re-ranks, and a third click returns to the server&apos;s order.
-          Max DD sorts by the drawdown&apos;s size, deepest first. An arm&apos;s name opens it.
+          Every arm, ranked by net: the variance test&apos;s payoff. A header click re-ranks, and a third click returns to the server&apos;s
+          order. Max DD sorts by the drawdown&apos;s size, deepest first. An arm&apos;s name opens it.
         </p>
       </HelpSection>
       <HelpSection title="Where each arm stands">
         <p>
-          A retired arm (configured, opens nothing new) is marked and faded, its record kept. A history arm, one the config no longer
-          names, is folded under the table until shown: kept as a record, never pooled with any arm.
+          A retired arm (configured, opens nothing new) is marked and faded, its record kept. A history arm, one the config no longer names,
+          is folded under the table until shown: kept as a record, never pooled with any arm.
         </p>
       </HelpSection>
       <HelpSection title="Against control">
         <p>
-          The arm&apos;s net less control&apos;s, paired session by session and per trade, with its 95% interval and its reading, from the changes tab.
-          It is read over MEIC&apos;s current measurement era, which can be shorter than the scope above; an arm with no paired session in that era
-          reads a dash.
+          The arm&apos;s net less control&apos;s, paired session by session and per trade, with its 95% interval and its reading, from the
+          changes tab. It is read over MEIC&apos;s current measurement era, which can be shorter than the scope above; an arm with no paired
+          session in that era reads a dash.
         </p>
       </HelpSection>
     </>
@@ -140,8 +140,8 @@ const CUMULATIVE_HELP: CardHelpContent = {
   body: (
     <HelpWarn title="1-lot samples, not a sized book">
       <p>
-        The base under the curve is a drawing constant. These arms take one-lot entries and do not compound, so the line is cumulative net, not
-        equity. The drawdown below it is real.
+        The base under the curve is a drawing constant. These arms take one-lot entries and do not compound, so the line is cumulative net,
+        not equity. The drawdown below it is real.
       </p>
     </HelpWarn>
   ),
@@ -151,7 +151,10 @@ const PERIOD_HELP: CardHelpContent = {
   title: "Per period",
   body: (
     <HelpSection title="Bars and line">
-      <p>Each period&apos;s net as a bar, the cumulative as the line. The trends open the same periods&apos; win rate, expectancy, average win and loss, and trade count.</p>
+      <p>
+        Each period&apos;s net as a bar, the cumulative as the line. The trends open the same periods&apos; win rate, expectancy, average
+        win and loss, and trade count.
+      </p>
     </HelpSection>
   ),
 };
@@ -170,10 +173,16 @@ const BUCKET_HELP: CardHelpContent = {
   body: (
     <>
       <HelpSection title="What was known at entry">
-        <p>Win rate and average net by the session&apos;s quality and by the IV-rank band at entry. A breakdown too thin to read is withheld and says why.</p>
+        <p>
+          Win rate and average net by the session&apos;s quality and by the IV-rank band at entry. A breakdown too thin to read is withheld
+          and says why.
+        </p>
       </HelpSection>
       <HelpSection title="Regime coverage">
-        <p>How many trades carry each regime tag. Under half is shown in red; a degenerate dimension has one value for nearly every trade, so it cannot split them.</p>
+        <p>
+          How many trades carry each regime tag. Under half is shown in red; a degenerate dimension has one value for nearly every trade, so
+          it cannot split them.
+        </p>
       </HelpSection>
     </>
   ),
@@ -218,14 +227,26 @@ function Trends({ periods }: { periods: Performance["periods"] }) {
         <TimeLineChart
           height={150}
           yFormat={(v) => `${v.toFixed(0)}%`}
-          series={[{ label: "win %", color: "var(--pos)", points: periods.filter((p) => p.winRatePct !== null).map((p) => ({ x: p.period, y: p.winRatePct! })) }]}
+          series={[
+            {
+              label: "win %",
+              color: "var(--pos)",
+              points: periods.filter((p) => p.winRatePct !== null).map((p) => ({ x: p.period, y: p.winRatePct! })),
+            },
+          ]}
         />
       </div>
       <div className="card">
         <h3 className="card-subhead">expectancy per trade</h3>
         <TimeLineChart
           height={150}
-          series={[{ label: "expectancy", color: "var(--amber-line)", points: periods.filter((p) => p.expectancy !== null).map((p) => ({ x: p.period, y: p.expectancy! })) }]}
+          series={[
+            {
+              label: "expectancy",
+              color: "var(--amber-line)",
+              points: periods.filter((p) => p.expectancy !== null).map((p) => ({ x: p.period, y: p.expectancy! })),
+            },
+          ]}
         />
       </div>
       <div className="card">
@@ -233,11 +254,24 @@ function Trends({ periods }: { periods: Performance["periods"] }) {
         <TimeLineChart
           height={150}
           series={[
-            { label: "avg win", color: "var(--pos)", points: periods.filter((p) => p.avgWin !== null).map((p) => ({ x: p.period, y: p.avgWin! })) },
-            { label: "avg loss", color: "var(--neg)", points: periods.filter((p) => p.avgLoss !== null).map((p) => ({ x: p.period, y: p.avgLoss! })) },
+            {
+              label: "avg win",
+              color: "var(--pos)",
+              points: periods.filter((p) => p.avgWin !== null).map((p) => ({ x: p.period, y: p.avgWin! })),
+            },
+            {
+              label: "avg loss",
+              color: "var(--neg)",
+              points: periods.filter((p) => p.avgLoss !== null).map((p) => ({ x: p.period, y: p.avgLoss! })),
+            },
           ]}
         />
-        <SeriesLegend items={[{ label: "avg win", color: "var(--pos)" }, { label: "avg loss", color: "var(--neg)" }]} />
+        <SeriesLegend
+          items={[
+            { label: "avg win", color: "var(--pos)" },
+            { label: "avg loss", color: "var(--neg)" },
+          ]}
+        />
       </div>
       <div className="card">
         <h3 className="card-subhead">trades</h3>
@@ -351,27 +385,27 @@ export function MeicPerformanceTab({
                   sortRows(data?.arms ?? [], armSort, ARM_SORTS)
                     .filter((p) => showHistory || !fold || !isHistory(p.arm))
                     .map((p) => (
-                    <tr key={p.arm} className={label.get(p.arm) ? "mp-faint" : undefined}>
-                      <td>
-                        <Link to={meicArmHref(p.arm)}>{p.arm}</Link>
-                        {label.get(p.arm) && <span className="al-st">{label.get(p.arm)}</span>}
-                      </td>
-                      <td>{p.trades}</td>
-                      <td className="muted">{p.sessions}</td>
-                      <td>{fmtMoney(p.grossPnl)}</td>
-                      <td className="pnl-neg">{fmtMoney(-p.fees)}</td>
-                      <td>
-                        <PnlCell v={p.netPnl} />
-                      </td>
-                      <td>{fmtPct(p.winRatePct)}</td>
-                      <td>{p.expectancy !== null ? fmtMoney(p.expectancy) : "—"}</td>
-                      <td>{p.profitFactor !== null ? p.profitFactor.toFixed(2) : "—"}</td>
-                      <td className="pnl-neg">{fmtMoney(-p.maxDrawdown)}</td>
-                      <td>
-                        <VsControl row={vsByArm.get(p.arm)} arm={p.arm} />
-                      </td>
-                    </tr>
-                  ))
+                      <tr key={p.arm} className={label.get(p.arm) ? "mp-faint" : undefined}>
+                        <td>
+                          <Link to={meicArmHref(p.arm)}>{p.arm}</Link>
+                          {label.get(p.arm) && <span className="al-st">{label.get(p.arm)}</span>}
+                        </td>
+                        <td>{p.trades}</td>
+                        <td className="muted">{p.sessions}</td>
+                        <td>{fmtMoney(p.grossPnl)}</td>
+                        <td className="pnl-neg">{fmtMoney(-p.fees)}</td>
+                        <td>
+                          <PnlCell v={p.netPnl} />
+                        </td>
+                        <td>{fmtPct(p.winRatePct)}</td>
+                        <td>{p.expectancy !== null ? fmtMoney(p.expectancy) : "—"}</td>
+                        <td>{p.profitFactor !== null ? p.profitFactor.toFixed(2) : "—"}</td>
+                        <td className="pnl-neg">{fmtMoney(-p.maxDrawdown)}</td>
+                        <td>
+                          <VsControl row={vsByArm.get(p.arm)} arm={p.arm} />
+                        </td>
+                      </tr>
+                    ))
                 )}
               </tbody>
             </table>
@@ -385,17 +419,37 @@ export function MeicPerformanceTab({
       </Section>
 
       <Section concept="hist" tag="by period" question="How did it build up, period by period?">
-        <Card title="cumulative net and drawdown" collapseKey="meic-perf-cumulative" updatedAt={dataUpdatedAt} help={CUMULATIVE_HELP} flag="1-lot samples">
+        <Card
+          title="cumulative net and drawdown"
+          collapseKey="meic-perf-cumulative"
+          updatedAt={dataUpdatedAt}
+          help={CUMULATIVE_HELP}
+          flag="1-lot samples"
+        >
           {isLoading ? (
             skeleton()
           ) : (
             <>
-              <TimeLineChart series={[{ label: "cumulative", color: "var(--pos)", points: equity.map((e) => ({ x: e.date, y: e.equity })) }]} />
+              <TimeLineChart
+                series={[{ label: "cumulative", color: "var(--pos)", points: equity.map((e) => ({ x: e.date, y: e.equity })) }]}
+              />
               <TimeLineChart
                 height={120}
-                series={[{ label: "drawdown", color: "var(--neg)", fill: tokenAlpha("--neg", 0.2), points: equity.map((e) => ({ x: e.date, y: -e.drawdown })) }]}
+                series={[
+                  {
+                    label: "drawdown",
+                    color: "var(--neg)",
+                    fill: tokenAlpha("--neg", 0.2),
+                    points: equity.map((e) => ({ x: e.date, y: -e.drawdown })),
+                  },
+                ]}
               />
-              <SeriesLegend items={[{ label: "cumulative", color: "var(--pos)" }, { label: "underwater", color: "var(--neg)" }]} />
+              <SeriesLegend
+                items={[
+                  { label: "cumulative", color: "var(--pos)" },
+                  { label: "underwater", color: "var(--neg)" },
+                ]}
+              />
             </>
           )}
         </Card>
@@ -411,8 +465,16 @@ export function MeicPerformanceTab({
             skeleton()
           ) : (
             <>
-              <TimeBarChart bars={periods.map((p) => ({ x: p.period, y: p.netPnl }))} overlay={periods.map((p) => ({ x: p.period, y: p.cumulative }))} />
-              <SeriesLegend items={[{ label: "period net", color: "var(--pos)" }, { label: "cumulative", color: "var(--accent)" }]} />
+              <TimeBarChart
+                bars={periods.map((p) => ({ x: p.period, y: p.netPnl }))}
+                overlay={periods.map((p) => ({ x: p.period, y: p.cumulative }))}
+              />
+              <SeriesLegend
+                items={[
+                  { label: "period net", color: "var(--pos)" },
+                  { label: "cumulative", color: "var(--accent)" },
+                ]}
+              />
               {periods.length > 0 && (
                 <div className="pf-mores pf-push">
                   <BoxOpen lb={lb} id="trends">
@@ -424,7 +486,14 @@ export function MeicPerformanceTab({
           )}
         </Card>
 
-        <Card title="study arms" className="lv-12" collapseKey="meic-perf-study" updatedAt={dataUpdatedAt} help={STUDY_HELP} flag="ignores the header's scope">
+        <Card
+          title="study arms"
+          className="lv-12"
+          collapseKey="meic-perf-study"
+          updatedAt={dataUpdatedAt}
+          help={STUDY_HELP}
+          flag="ignores the header's scope"
+        >
           {isLoading ? (
             skeleton()
           ) : (data?.studyArms.length ?? 0) === 0 ? (
@@ -438,7 +507,9 @@ export function MeicPerformanceTab({
                   points: a.points.map((p) => ({ x: p.date, y: p.cumulative })),
                 }))}
               />
-              <SeriesLegend items={(data?.studyArms ?? []).map((a, i) => ({ label: a.arm, color: SERIES_COLORS[i % SERIES_COLORS.length]! }))} />
+              <SeriesLegend
+                items={(data?.studyArms ?? []).map((a, i) => ({ label: a.arm, color: SERIES_COLORS[i % SERIES_COLORS.length]! }))}
+              />
             </>
           )}
         </Card>

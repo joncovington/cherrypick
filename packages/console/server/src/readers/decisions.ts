@@ -118,10 +118,7 @@ export function readDecisions(
         detail: str(r["detail"]),
       }))
       .sort(
-        (a, b) =>
-          Number(a.accepted) - Number(b.accepted) ||
-          b.occurrences - a.occurrences ||
-          (a.arm < b.arm ? -1 : a.arm > b.arm ? 1 : 0),
+        (a, b) => Number(a.accepted) - Number(b.accepted) || b.occurrences - a.occurrences || (a.arm < b.arm ? -1 : a.arm > b.arm ? 1 : 0),
       );
     return { module, mode, tradeDate, rows };
   });

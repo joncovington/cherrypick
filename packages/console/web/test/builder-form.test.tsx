@@ -59,7 +59,15 @@ const STRATEGY: Strategy = {
 const CLOSED: OpenSections = { trade: false, entry: false, filters: false, exits: false, size: false };
 const NO_PAYOFF = { empty: false, data: null, stale: false, last: null };
 
-function form(p: { spec?: Record<string, unknown>; open?: Partial<OpenSections>; readOnly?: boolean; strategy?: Strategy | null; labels?: Record<string, "backtested" | "changed" | "not_backtested">; schema?: BuilderSchema; kind?: "credit" | "debit" | null }) {
+function form(p: {
+  spec?: Record<string, unknown>;
+  open?: Partial<OpenSections>;
+  readOnly?: boolean;
+  strategy?: Strategy | null;
+  labels?: Record<string, "backtested" | "changed" | "not_backtested">;
+  schema?: BuilderSchema;
+  kind?: "credit" | "debit" | null;
+}) {
   return html(
     <BuilderForm
       schema={p.schema ?? SCHEMA}
@@ -73,14 +81,22 @@ function form(p: { spec?: Record<string, unknown>; open?: Partial<OpenSections>;
       setStrategy={() => {}}
       preset={null}
       setPreset={() => {}}
-      payoff={p.kind === undefined ? NO_PAYOFF : { ...NO_PAYOFF, last: { name: "x", symbol: "SPY", state: "not_placed", entry_kind: p.kind } }}
+      payoff={
+        p.kind === undefined ? NO_PAYOFF : { ...NO_PAYOFF, last: { name: "x", symbol: "SPY", state: "not_placed", entry_kind: p.kind } }
+      }
     />,
   );
 }
 
 describe("a sentence", () => {
   it("cuts a template into its words and its slots", () => {
-    expect(cut("at {at} ET, within {within} minutes")).toEqual([{ text: "at " }, { slot: "at" }, { text: " ET, within " }, { slot: "within" }, { text: " minutes" }]);
+    expect(cut("at {at} ET, within {within} minutes")).toEqual([
+      { text: "at " },
+      { slot: "at" },
+      { text: " ET, within " },
+      { slot: "within" },
+      { text: " minutes" },
+    ]);
     expect(cut("{trailing_stop.dollars}")).toEqual([{ slot: "trailing_stop.dollars" }]);
   });
 
@@ -121,11 +137,17 @@ describe("the automation in words", () => {
   const p = plain(said.paragraph);
 
   it("says the trade by its strategy, its expiry run on", () => {
-    expect(p.startsWith("Sell an iron condor on SPY with short strikes at 0.16 delta and wings 10 points wide, expiring between 40 and 50 days out, the nearest.")).toBe(true);
+    expect(
+      p.startsWith(
+        "Sell an iron condor on SPY with short strikes at 0.16 delta and wings 10 points wide, expiring between 40 and 50 days out, the nearest.",
+      ),
+    ).toBe(true);
   });
 
   it("says the entry with its indicators, its window and its condition", () => {
-    expect(p).toContain("Enter when RSI(2) crosses below 10, between 15:50 and 15:59 ET, entering any time before the window closes, only while the close crosses above the 200-bar simple average holds");
+    expect(p).toContain(
+      "Enter when RSI(2) crosses below 10, between 15:50 and 15:59 ET, entering any time before the window closes, only while the close crosses above the 200-bar simple average holds",
+    );
   });
 
   it("says the filters, the exits in the module's order, the size and the limits", () => {
@@ -143,7 +165,9 @@ describe("the automation in words", () => {
 
   it("says each leg by its strike rule when no strategy filled them", () => {
     const t = plain(automationWords(W, SCHEMA, IC, null).trade);
-    expect(t).toContain("Any legs on SPY: Sell L1 · Short Put at 0.16 delta; Sell L2 · Short Call at 0.16 delta; Buy L3 · Long Put from L1 · Short Put");
+    expect(t).toContain(
+      "Any legs on SPY: Sell L1 · Short Put at 0.16 delta; Sell L2 · Short Call at 0.16 delta; Buy L3 · Long Put from L1 · Short Put",
+    );
   });
 
   it("gives Groups one line a block in the same words", () => {
@@ -183,7 +207,9 @@ describe("the one-page form", () => {
 
   it("draws the strategy's line with a control in each slot, in the module's words", () => {
     const out = form({ open: { trade: true } });
-    expect(out).toMatch(/<select id="t-direction" class="ctl" aria-label="direction">.*<option value="short" selected="">Sell<\/option><option value="long">Buy<\/option>/);
+    expect(out).toMatch(
+      /<select id="t-direction" class="ctl" aria-label="direction">.*<option value="short" selected="">Sell<\/option><option value="long">Buy<\/option>/,
+    );
     expect(out).toContain('<input id="t-symbol" class="ctl" style="width:76px" aria-label="symbol" value="SPY"/>');
     expect(out).toMatch(/<span class="word">with short strikes at<\/span><input id="t-target"/);
     expect(out).toMatch(/<option value="pct">% from the price<\/option>/);
@@ -198,24 +224,38 @@ describe("the one-page form", () => {
 
   it("puts the expiry rule's kind beside its lead and its values in the line", () => {
     const out = form({ open: { trade: true } });
-    expect(out).toMatch(/<span class="b-lead">Expiring<\/span><select class="ctl" aria-label="expiry rule">.*<option value="between" selected="">Between<\/option>/);
-    expect(out).toContain('<input id="t-exp-min" class="ctl" style="width:56px" type="number" inputMode="numeric" step="1" min="0" aria-label="min" value="40"/>');
+    expect(out).toMatch(
+      /<span class="b-lead">Expiring<\/span><select class="ctl" aria-label="expiry rule">.*<option value="between" selected="">Between<\/option>/,
+    );
+    expect(out).toContain(
+      '<input id="t-exp-min" class="ctl" style="width:56px" type="number" inputMode="numeric" step="1" min="0" aria-label="min" value="40"/>',
+    );
     // Unset, the engine's default is shown chosen, once.
-    expect(out).toContain('<select id="t-exp-prefer" class="ctl" aria-label="prefer"><option value="first" selected="">nearest</option><option value="last">farthest</option></select>');
+    expect(out).toContain(
+      '<select id="t-exp-prefer" class="ctl" aria-label="prefer"><option value="first" selected="">nearest</option><option value="last">farthest</option></select>',
+    );
   });
 
   it("shows the weekdays as pressed buttons and the skipped events as tags by name", () => {
     const out = form({ open: { trade: true }, spec: { ...IC, weekdays: [0, 2] } });
-    expect(out).toContain('<button type="button" class="b-day is-on" aria-pressed="true">Mon</button><button type="button" class="b-day" aria-pressed="false">Tue</button>');
-    expect(out).toMatch(/<span class="b-tag" title="[^"]+">Fed decision \(FOMC\)<button type="button" aria-label="Stop skipping Fed decision \(FOMC\)">×<\/button><\/span>/);
+    expect(out).toContain(
+      '<button type="button" class="b-day is-on" aria-pressed="true">Mon</button><button type="button" class="b-day" aria-pressed="false">Tue</button>',
+    );
+    expect(out).toMatch(
+      /<span class="b-tag" title="[^"]+">Fed decision \(FOMC\)<button type="button" aria-label="Stop skipping Fed decision \(FOMC\)">×<\/button><\/span>/,
+    );
     expect(out).toMatch(/<option value="" selected="">\+ Add an event<\/option>.*<option value="NFP">/);
     expect(out).not.toMatch(/aria-label="Add an event to skip".*<option value="FOMC">/);
   });
 
   it("shows the legs read-only in columns until Edit legs", () => {
     const out = form({ open: { trade: true } });
-    expect(out).toContain("<th>Leg</th><th>Action</th><th>Qty</th><th>Side</th><th>Strike</th><th>Placed by</th><th>From</th><th>Match</th>");
-    expect(out).toContain('<td><span class="b-leg-id">L3</span></td><td>Buy</td><td class="num">1</td><td>put</td><td class="num">-10</td><td>From another leg</td><td>L1 · Short Put</td><td class="dim">exact</td>');
+    expect(out).toContain(
+      "<th>Leg</th><th>Action</th><th>Qty</th><th>Side</th><th>Strike</th><th>Placed by</th><th>From</th><th>Match</th>",
+    );
+    expect(out).toContain(
+      '<td><span class="b-leg-id">L3</span></td><td>Buy</td><td class="num">1</td><td>put</td><td class="num">-10</td><td>From another leg</td><td>L1 · Short Put</td><td class="dim">exact</td>',
+    );
     expect(out).toContain(">Edit legs</button>");
     expect(out).not.toContain('id="f-leg-0-action"');
   });
@@ -230,7 +270,9 @@ describe("the one-page form", () => {
   it("draws the entry as lines: how it enters, the signal, the window, each condition", () => {
     const out = form({ open: { entry: true } });
     expect(out).toMatch(/<select class="ctl" aria-label="how it enters">.*<option value="trigger" selected="">On a trigger<\/option>/);
-    expect(out).toMatch(/<span class="b-lead">When<\/span><select class="ctl" aria-label="signal">.*<option value="cross" selected="">Crosses<\/option>/);
+    expect(out).toMatch(
+      /<span class="b-lead">When<\/span><select class="ctl" aria-label="signal">.*<option value="cross" selected="">Crosses<\/option>/,
+    );
     expect(out).toMatch(/<span class="b-pill"><select class="ctl" aria-label="indicator">.*<option value="rsi" selected="">RSI<\/option>/);
     expect(out).toMatch(/<span class="b-lead">Between<\/span><input id="e-window.open"[^>]*value="15:50"/);
     expect(out).toMatch(/<option value="null" selected="">any time before the window closes<\/option>/);
@@ -267,8 +309,12 @@ describe("the one-page form", () => {
 
   it("draws the size and the limits as lines", () => {
     const out = form({ open: { size: true } });
-    expect(out).toMatch(/<select class="ctl" aria-label="size by"><option value="contracts" selected="">Contracts<\/option><option value="max_risk">Risk budget<\/option>/);
-    expect(out).toContain('<input id="s-contracts" class="ctl" style="width:72px" type="number" inputMode="numeric" step="1" min="1" aria-label="contracts" value="1"/>');
+    expect(out).toMatch(
+      /<select class="ctl" aria-label="size by"><option value="contracts" selected="">Contracts<\/option><option value="max_risk">Risk budget<\/option>/,
+    );
+    expect(out).toContain(
+      '<input id="s-contracts" class="ctl" style="width:72px" type="number" inputMode="numeric" step="1" min="1" aria-label="contracts" value="1"/>',
+    );
     expect(out).toMatch(/<span class="word">at most<\/span><input id="s-max_open"[^>]*value="3"\/><span class="word">open at once<\/span>/);
     expect(out).toContain("+ <!-- -->Step after a run".replace("<!-- -->", ""));
   });
@@ -286,14 +332,27 @@ describe("the one-page form", () => {
 
   it("puts a ? on each section, opening its own help", () => {
     const out = form({});
-    for (const t of ["1 · Trade", "2 · Entry", "3 · Filters", "4 · Exits", "5 · Size and limits"]) expect(out).toContain(`aria-label="About ${t}"`);
+    for (const t of ["1 · Trade", "2 · Entry", "3 · Filters", "4 · Exits", "5 · Size and limits"])
+      expect(out).toContain(`aria-label="About ${t}"`);
   });
 });
 
 describe("the filters", () => {
   it("draws each gate as its line, its band as one, with the stage it is read at", () => {
-    const out = form({ open: { filters: true }, spec: { ...IC, gates: [{ gate: "vix_level", min: 14, max: 30 }, { gate: "rsi", max: 30 }, { gate: "mid_price", min: 0.5 }] } });
-    expect(out).toMatch(/<span class="b-filter-name" title="[^"]*">VIX level<\/span><span class="word">VIX is<\/span><span class="word">between<\/span><input id="g-0-min"[^>]*value="14"\/><span class="word">and<\/span><input id="g-0-max"[^>]*value="30"\/>/);
+    const out = form({
+      open: { filters: true },
+      spec: {
+        ...IC,
+        gates: [
+          { gate: "vix_level", min: 14, max: 30 },
+          { gate: "rsi", max: 30 },
+          { gate: "mid_price", min: 0.5 },
+        ],
+      },
+    });
+    expect(out).toMatch(
+      /<span class="b-filter-name" title="[^"]*">VIX level<\/span><span class="word">VIX is<\/span><span class="word">between<\/span><input id="g-0-min"[^>]*value="14"\/><span class="word">and<\/span><input id="g-0-max"[^>]*value="30"\/>/,
+    );
     expect(out).toMatch(/<input id="g-1-min"[^>]*aria-label="at least" value=""\/>/);
     expect(out).toMatch(/<input id="g-1-bars"[^>]*placeholder="5"/);
     expect(out).toContain('<span class="chip b-stage">before the order</span>');
@@ -303,7 +362,9 @@ describe("the filters", () => {
   });
 
   it("says so when there are none", () => {
-    expect(form({ open: { filters: true }, spec: { ...IC, gates: undefined } })).toContain("No filters: every day the entry allows is entered.");
+    expect(form({ open: { filters: true }, spec: { ...IC, gates: undefined } })).toContain(
+      "No filters: every day the entry allows is entered.",
+    );
   });
 });
 
@@ -318,10 +379,16 @@ describe("the exits", () => {
   });
 
   it("gives profit, loss, time and events a row each, every exit set as its line", () => {
-    const out = form({ open: { exits: true }, spec: { ...IC, exit: { profit_target_pct: 50, stop_credit_multiple: 1, stop_dollars: 400, close_at_dte: 21 } }, kind: "credit" });
+    const out = form({
+      open: { exits: true },
+      spec: { ...IC, exit: { profit_target_pct: 50, stop_credit_multiple: 1, stop_dollars: 400, close_at_dte: 21 } },
+      kind: "credit",
+    });
     const rows = [...out.matchAll(/aria-label="(\w+) exits"/g)].map((m) => m[1]);
     expect(rows).toEqual(["Profit", "Loss", "Time", "Events"]);
-    expect(out).toMatch(/<span class="word">Take profit at<\/span><input id="x-profit_target_pct"[^>]*value="50"\/><span class="word">% of the most it can make<\/span>/);
+    expect(out).toMatch(
+      /<span class="word">Take profit at<\/span><input id="x-profit_target_pct"[^>]*value="50"\/><span class="word">% of the most it can make<\/span>/,
+    );
     // Two stops at once, the first reached closes it.
     expect(out).toContain('aria-label="Remove Stop loss, credit trades"');
     expect(out).toContain('aria-label="Remove Stop loss in dollars"');
@@ -348,7 +415,9 @@ describe("the exits", () => {
   it("draws an event exit's minutes and its events as tags", () => {
     const out = form({ open: { exits: true }, spec: { ...IC, exit: { avoid_events: { labels: ["FOMC"] } } } });
     expect(out).toMatch(/<span class="word">Close<\/span><input id="x-avoid_events-before_close_min"[^>]*placeholder="60"/);
-    expect(out).toMatch(/<span class="b-tag">Fed decision \(FOMC\)<button type="button" aria-label="Stop closing ahead of Fed decision \(FOMC\)">/);
+    expect(out).toMatch(
+      /<span class="b-tag">Fed decision \(FOMC\)<button type="button" aria-label="Stop closing ahead of Fed decision \(FOMC\)">/,
+    );
   });
 
   it("closes Edit as rule when the lines show it all, and opens it naming what they cannot", () => {
@@ -362,11 +431,20 @@ describe("the exits", () => {
   });
 
   it("draws a signal exit with the entry's own trigger lines", () => {
-    const sig = { trigger: { signal: { kind: "cross", a: { name: "close" }, b: { name: "sma", n: 20 }, direction: "below", seed: true }, window: { open: "09:45", close: "15:45" }, within: null }, bar_minutes: 5 };
+    const sig = {
+      trigger: {
+        signal: { kind: "cross", a: { name: "close" }, b: { name: "sma", n: 20 }, direction: "below", seed: true },
+        window: { open: "09:45", close: "15:45" },
+        within: null,
+      },
+      bar_minutes: 5,
+    };
     const out = form({ open: { exits: true }, spec: { ...IC, exit: { signal: sig } } });
     expect(out).toContain('<div class="b-exit-trigger">');
     expect(out).toMatch(/<input id="x-sig-window.open"[^>]*value="09:45"/);
-    expect(out).toMatch(/<details class="b-more"><summary>More options <span class="muted">1<!-- --> set|<details class="b-more"><summary>More options <span class="muted">1 set/);
+    expect(out).toMatch(
+      /<details class="b-more"><summary>More options <span class="muted">1<!-- --> set|<details class="b-more"><summary>More options <span class="muted">1 set/,
+    );
   });
 });
 
@@ -411,7 +489,9 @@ describe("editing the legs", () => {
   });
 
   it("offers only the legs placed before this one for a leg reference, each in words", () => {
-    expect(out).toContain('<select id="f-leg-1-leg" class="builder-input" required="" aria-required="true"><option value="">choose…</option><option value="short_put" selected="">Short Put</option></select>');
+    expect(out).toContain(
+      '<select id="f-leg-1-leg" class="builder-input" required="" aria-required="true"><option value="">choose…</option><option value="short_put" selected="">Short Put</option></select>',
+    );
   });
 
   it("bounds a delta target at 1 and leaves premium's in dollars (#1570)", () => {
@@ -429,22 +509,45 @@ describe("editing the legs", () => {
 });
 
 describe("today, live", () => {
-  const base: BuilderToday = { name: "mine", state: "would_skip", window: ["10:00", "10:04"], in_window: true, at: "2026-11-17T10:02-05:00" };
+  const base: BuilderToday = {
+    name: "mine",
+    state: "would_skip",
+    window: ["10:00", "10:04"],
+    in_window: true,
+    at: "2026-11-17T10:02-05:00",
+  };
 
   it("lists every check and the one that stops it", () => {
     const out = html(
       <TodayView
-        t={{ ...base, reason: "gate:mid_price", checks: [{ check: "gex_ratio", passed: true, value: 1.2 }, { check: "mid_price", passed: false, value: 0.1 }] }}
+        t={{
+          ...base,
+          reason: "gate:mid_price",
+          checks: [
+            { check: "gex_ratio", passed: true, value: 1.2 },
+            { check: "mid_price", passed: false, value: 0.1 },
+          ],
+        }}
       />,
     );
-    expect(out).toContain("<td>gex ratio</td><td>1.200</td><td class=\"pos\">pass</td>");
-    expect(out).toContain("<td>mid price</td><td>0.100</td><td class=\"neg\">fail</td>");
+    expect(out).toContain('<td>gex ratio</td><td>1.200</td><td class="pos">pass</td>');
+    expect(out).toContain('<td>mid price</td><td>0.100</td><td class="neg">fail</td>');
     expect(out).toContain("Would skip now:</strong> gate:mid price");
     expect(out).toContain("Nothing is placed from this page.");
   });
 
   it("shows the legs it would take in the order chain", () => {
-    const entry = { expiry: "2026-11-17", quantity: 1, legs: [{ name: "s", right: "P", side: -1, strike: 5900 }, { name: "l", right: "P", side: 1, strike: 5880 }], prices: { mid: 1.2 }, max_loss: 18.8, max_profit: 1.2 };
+    const entry = {
+      expiry: "2026-11-17",
+      quantity: 1,
+      legs: [
+        { name: "s", right: "P", side: -1, strike: 5900 },
+        { name: "l", right: "P", side: 1, strike: 5880 },
+      ],
+      prices: { mid: 1.2 },
+      max_loss: 18.8,
+      max_profit: 1.2,
+    };
     const out = html(<TodayView t={{ ...base, state: "would_enter", reason: "enter", checks: [], entry }} />);
     expect(out).toContain("STO 1 2026-11-17 5900P\nBTO 1 2026-11-17 5880P");
     expect(legText(entry.legs[0]!, 1, "2026-11-17")).toBe("STO 1 2026-11-17 5900P");

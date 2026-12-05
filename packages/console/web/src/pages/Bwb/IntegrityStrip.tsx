@@ -27,19 +27,23 @@ export function IntegrityStrip({ data, updatedAt }: { data: BwbPayload | undefin
             {triggerCoverage === undefined || triggerCoverage.ticks === 0 ? (
               <p className="muted">no trigger ticks recorded on this session yet</p>
             ) : (
-              <CoverageLine count={triggerCoverage.ticks} noun="ticks" refused={triggerCoverage.refused} share={triggerCoverage.refusalShare} refusedLabel="unmeasured" />
+              <CoverageLine
+                count={triggerCoverage.ticks}
+                noun="ticks"
+                refused={triggerCoverage.refused}
+                share={triggerCoverage.refusalShare}
+                refusedLabel="unmeasured"
+              />
             )}
             {triggerCoverage !== undefined && triggerCoverage.totalFailure && (
               <p className="integrity-warn">
-                <strong>Every tick this session was unmeasured.</strong> The loop ran and each read
-                failed -- that is a defect, not thin data, and this session is unusable as replay
-                substrate.
+                <strong>Every tick this session was unmeasured.</strong> The loop ran and each read failed -- that is a defect, not thin
+                data, and this session is unusable as replay substrate.
               </p>
             )}
             {triggerCoverage !== undefined && triggerCoverage.refused > 0 && (
               <p className="muted">
-                {triggerCoverage.noSpot.toLocaleString()} without spot ·{" "}
-                {triggerCoverage.noFlip.toLocaleString()} without gamma flip
+                {triggerCoverage.noSpot.toLocaleString()} without spot · {triggerCoverage.noFlip.toLocaleString()} without gamma flip
                 {Object.keys(triggerCoverage.reasons).length > 0 && (
                   <>
                     {" — "}
@@ -51,10 +55,9 @@ export function IntegrityStrip({ data, updatedAt }: { data: BwbPayload | undefin
               </p>
             )}
             <p className="integrity-note">
-              A trigger can only fire on a measured tick -- missing/stale greeks or GEX inputs mean the
-              trigger cannot evaluate that tick, never a guess. The two halves are reported
-              separately: a tick with spot and no flip is a different outage from one with neither,
-              and a single share cannot say which.
+              A trigger can only fire on a measured tick -- missing/stale greeks or GEX inputs mean the trigger cannot evaluate that tick,
+              never a guess. The two halves are reported separately: a tick with spot and no flip is a different outage from one with
+              neither, and a single share cannot say which.
             </p>
           </section>
 
@@ -65,9 +68,7 @@ export function IntegrityStrip({ data, updatedAt }: { data: BwbPayload | undefin
             ) : (
               <CoverageLine count={markCoverage.marks} noun="marks" refused={markCoverage.refused} share={markCoverage.refusalShare} />
             )}
-            <p className="integrity-note">
-              A refused mark is still a row: a stalled feed and a quiet market must never look identical.
-            </p>
+            <p className="integrity-note">A refused mark is still a row: a stalled feed and a quiet market must never look identical.</p>
           </section>
         </div>
 

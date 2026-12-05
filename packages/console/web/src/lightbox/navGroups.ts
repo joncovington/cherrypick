@@ -654,7 +654,11 @@ export const NAV_DECL: Record<ModuleId, ModuleNavDecl> = {
   gex: { slides: GEX_SLIDES, legacy: { volume: "skew", history: "gex" } },
   gexpanel: { slides: GEX_PANEL_SLIDES },
   // Simple leaves out flies (2026-10-21): the module is retired, and its live tab is its history.
-  live: { slides: LIVE_SLIDES, simple: ["today", "positions", "portfolio", "wheel", "pmcc"], legacy: { manage: "positions", execution: "today", meic: "today" } },
+  live: {
+    slides: LIVE_SLIDES,
+    simple: ["today", "positions", "portfolio", "wheel", "pmcc"],
+    legacy: { manage: "positions", execution: "today", meic: "today" },
+  },
   charts: { slides: CHARTS_SLIDES },
   screeners: {
     slides: SCREENERS_SLIDES,

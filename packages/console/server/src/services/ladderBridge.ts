@@ -1,4 +1,12 @@
-import type { LadderArmRule, LadderArmSummary, LadderEquity, LadderEquityPoint, LadderFund, LadderStatus, LadderSummary } from "@console/shared";
+import type {
+  LadderArmRule,
+  LadderArmSummary,
+  LadderEquity,
+  LadderEquityPoint,
+  LadderFund,
+  LadderStatus,
+  LadderSummary,
+} from "@console/shared";
 import { spawnModuleCliAsync } from "./moduleCli.js";
 
 /**

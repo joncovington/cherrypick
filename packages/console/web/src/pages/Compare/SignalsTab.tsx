@@ -1,11 +1,5 @@
 import { useSearchParams } from "react-router-dom";
-import type {
-  SignalDistanceRead,
-  SignalHorizonRead,
-  SignalSideRead,
-  SignalStudyList,
-  SignalStudyResult,
-} from "@console/shared";
+import type { SignalDistanceRead, SignalHorizonRead, SignalSideRead, SignalStudyList, SignalStudyResult } from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { signTone, useBridged } from "../../lib/bridged";
 
@@ -122,7 +116,10 @@ function Horizons({ doc }: { doc: SignalStudyResult }) {
                 Mean low
               </th>
               {em && (
-                <th className="num" title={`The larger of the high and low excursions over the expected move priced from ${doc.em_index ?? ""}`}>
+                <th
+                  className="num"
+                  title={`The larger of the high and low excursions over the expected move priced from ${doc.em_index ?? ""}`}
+                >
                   Range ÷ EM
                 </th>
               )}
@@ -137,8 +134,8 @@ function Horizons({ doc }: { doc: SignalStudyResult }) {
         </table>
       </div>
       <p className="muted">
-        The difference's t is descriptive: windows overlap when a horizon is longer than the gap between firings, and the t takes
-        no account of it.
+        The difference's t is descriptive: windows overlap when a horizon is longer than the gap between firings, and the t takes no account
+        of it.
       </p>
     </Card>
   );
@@ -308,10 +305,10 @@ export function StudyBody({ doc }: { doc: SignalStudyResult }) {
       <Card title={`${doc.name} · ${req.symbol}`}>
         <p>
           <strong>{String(req.signal["kind"] ?? "signal").replace(/_/g, " ")}</strong> on {req.symbol}
-          {req.bar_minutes !== undefined ? `, ${req.bar_minutes}-minute bars` : ", daily bars"}, from {SOURCE_WORDS[req.source] ?? req.source}
-          . {doc.bars.first} to {doc.bars.last}, {doc.bars.sessions.toLocaleString("en-US")} sessions read. It fired{" "}
-          {doc.firings_n.toLocaleString("en-US")} time{doc.firings_n === 1 ? "" : "s"} on {doc.firing_sessions.toLocaleString("en-US")}{" "}
-          session{doc.firing_sessions === 1 ? "" : "s"}.{droppedWords}
+          {req.bar_minutes !== undefined ? `, ${req.bar_minutes}-minute bars` : ", daily bars"}, from{" "}
+          {SOURCE_WORDS[req.source] ?? req.source}. {doc.bars.first} to {doc.bars.last}, {doc.bars.sessions.toLocaleString("en-US")}{" "}
+          sessions read. It fired {doc.firings_n.toLocaleString("en-US")} time{doc.firings_n === 1 ? "" : "s"} on{" "}
+          {doc.firing_sessions.toLocaleString("en-US")} session{doc.firing_sessions === 1 ? "" : "s"}.{droppedWords}
         </p>
         <ul>
           {doc.horizons.map((h) => (
@@ -378,8 +375,8 @@ export function SignalsTab() {
   return (
     <>
       <p className="muted">
-        What the underlying did after each firing of a signal, before any option is priced. A description, never a verdict: a signal
-        worth trading is declared and tested before anything changes.
+        What the underlying did after each firing of a signal, before any option is priced. A description, never a verdict: a signal worth
+        trading is declared and tested before anything changes.
       </p>
       <label>
         Study{" "}

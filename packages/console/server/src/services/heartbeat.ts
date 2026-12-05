@@ -27,20 +27,12 @@ export function writeHeartbeat(cherrypickDir: string, port: number): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   // Only the mtime is read, so a torn write is harmless; the contents are for a human reading the
   // state dir. Written whole rather than appended so the file never grows.
-  fs.writeFileSync(
-    file,
-    JSON.stringify({ ts: new Date().toISOString(), pid: process.pid, port }) + "\n",
-    "utf-8",
-  );
+  fs.writeFileSync(file, JSON.stringify({ ts: new Date().toISOString(), pid: process.pid, port }) + "\n", "utf-8");
 }
 
 /** Start the heartbeat and return a stop function. Writes once immediately so a just-started
  *  console is visible before the first interval elapses. */
-export function startHeartbeat(
-  cherrypickDir: string,
-  port: number,
-  log: (msg: string) => void,
-): () => void {
+export function startHeartbeat(cherrypickDir: string, port: number, log: (msg: string) => void): () => void {
   let warned = false;
   const tick = () => {
     try {

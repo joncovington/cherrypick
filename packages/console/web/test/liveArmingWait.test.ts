@@ -10,7 +10,10 @@ function stubFetch(seen: Seen[]) {
   vi.stubGlobal(
     "fetch",
     vi.fn((url: string, init?: RequestInit) => {
-      if (url === "/api/csrf") return Promise.resolve(new Response(JSON.stringify({ token: "t" }), { status: 200, headers: { "content-type": "application/json" } }));
+      if (url === "/api/csrf")
+        return Promise.resolve(
+          new Response(JSON.stringify({ token: "t" }), { status: 200, headers: { "content-type": "application/json" } }),
+        );
       seen.push({ url, signal: init?.signal });
       return Promise.reject(new DOMException("The operation timed out.", "TimeoutError"));
     }),
@@ -45,7 +48,9 @@ describe("guard: an arm or disarm POST stops waiting", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn((url: string) =>
-        url === "/api/csrf" ? Promise.resolve(new Response(JSON.stringify({ token: "t" }), { status: 200 })) : Promise.reject(new TypeError("Failed to fetch")),
+        url === "/api/csrf"
+          ? Promise.resolve(new Response(JSON.stringify({ token: "t" }), { status: 200 }))
+          : Promise.reject(new TypeError("Failed to fetch")),
       ),
     );
     await expect(postDisarm("meic")).rejects.toThrow("Failed to fetch");

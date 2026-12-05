@@ -69,17 +69,16 @@ export function resolveColumns<R>(defs: ColumnDef<R>[], layout: ColumnLayout): C
   describe.forEach((d, i) => {
     if (ordered.includes(d.id)) return;
     // Insert after the nearest declared predecessor that is present.
-    const before = describe.slice(0, i).reverse().find((p) => ordered.includes(p.id));
+    const before = describe
+      .slice(0, i)
+      .reverse()
+      .find((p) => ordered.includes(p.id));
     ordered.splice(before === undefined ? 0 : ordered.indexOf(before.id) + 1, 0, d.id);
   });
   const money = defs.filter((d) => d.kind === "money");
   const unpinned = money.filter((d) => d.pinned !== true);
   const pinned = money.filter((d) => d.pinned === true);
-  return [
-    ...ordered.map((id) => byId.get(id)!).filter((d) => !hidden.has(d.id)),
-    ...unpinned.filter((d) => !hidden.has(d.id)),
-    ...pinned,
-  ];
+  return [...ordered.map((id) => byId.get(id)!).filter((d) => !hidden.has(d.id)), ...unpinned.filter((d) => !hidden.has(d.id)), ...pinned];
 }
 
 export function useColumnLayout<R>(

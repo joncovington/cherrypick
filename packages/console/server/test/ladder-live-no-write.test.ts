@@ -56,7 +56,18 @@ describe("the ladder's live surface has no write path", () => {
 
   it("opens the live ledger read only and issues no statement that changes it", () => {
     expect(READER).toContain("readOnlyDb(");
-    for (const bad of [/\bINSERT\b/i, /\bUPDATE\s+\w+\s+SET\b/i, /\bDELETE\s+FROM\b/i, /\bDROP\b/i, /\bALTER\b/i, /\.exec\(/, /writeFile/, /unlink/, /new Database\(/, /readonly:\s*false/]) {
+    for (const bad of [
+      /\bINSERT\b/i,
+      /\bUPDATE\s+\w+\s+SET\b/i,
+      /\bDELETE\s+FROM\b/i,
+      /\bDROP\b/i,
+      /\bALTER\b/i,
+      /\.exec\(/,
+      /writeFile/,
+      /unlink/,
+      /new Database\(/,
+      /readonly:\s*false/,
+    ]) {
       expect(bad.test(code(READER)), `the reader matches ${String(bad)}`).toBe(false);
     }
     expect(/writeFile|appendFile|unlink|rename|spawn|execFile/.test(code(READER))).toBe(false);
@@ -71,7 +82,20 @@ describe("the ladder's live surface has no write path", () => {
   });
 
   it("gives the live pages no control: no button, form, input, fetch, mutation or handler", () => {
-    for (const bad of [/<button/i, /<form/i, /<input/i, /<select/i, /<textarea/i, /\bfetch\(/, /useMutation/, /postJson|putJson|deleteJson|sendJson/, /\bonClick\b/, /\bonSubmit\b/, /\bonChange\b/, /method:\s*["'](POST|PUT|PATCH|DELETE)/i]) {
+    for (const bad of [
+      /<button/i,
+      /<form/i,
+      /<input/i,
+      /<select/i,
+      /<textarea/i,
+      /\bfetch\(/,
+      /useMutation/,
+      /postJson|putJson|deleteJson|sendJson/,
+      /\bonClick\b/,
+      /\bonSubmit\b/,
+      /\bonChange\b/,
+      /method:\s*["'](POST|PUT|PATCH|DELETE)/i,
+    ]) {
       expect(bad.test(code(PAGE)), `the live page matches ${String(bad)}`).toBe(false);
       expect(bad.test(code(DAY_PAGE)), `the day view matches ${String(bad)}`).toBe(false);
     }
@@ -80,13 +104,35 @@ describe("the ladder's live surface has no write path", () => {
   it("holds the live history to the same line, with the row's expand toggle as its one handler", () => {
     // The sold-lot table opens a row into the lot's trade card: a page-local toggle that sends nothing.
     const src = code(HISTORY_PAGE).replace(/onClick:\s*\(\)\s*=>\s*setOpen\(open === r\.positionId \? null : r\.positionId\)/, "");
-    for (const bad of [/<button/i, /<form/i, /<input/i, /<select/i, /<textarea/i, /\bfetch\(/, /useMutation/, /postJson|putJson|deleteJson|sendJson/, /\bonClick\b/, /\bonSubmit\b/, /\bonChange\b/, /method:\s*["'](POST|PUT|PATCH|DELETE)/i]) {
+    for (const bad of [
+      /<button/i,
+      /<form/i,
+      /<input/i,
+      /<select/i,
+      /<textarea/i,
+      /\bfetch\(/,
+      /useMutation/,
+      /postJson|putJson|deleteJson|sendJson/,
+      /\bonClick\b/,
+      /\bonSubmit\b/,
+      /\bonChange\b/,
+      /method:\s*["'](POST|PUT|PATCH|DELETE)/i,
+    ]) {
       expect(bad.test(src), `the live history matches ${String(bad)}`).toBe(false);
     }
   });
 
   it("adds nothing to the frame but the mode selector: no fetch, mutation or write call", () => {
-    for (const bad of [/\bfetch\(/, /useMutation/, /postJson|putJson|deleteJson|sendJson/, /method:\s*["'](POST|PUT|PATCH|DELETE)/i, /<form/i, /<input/i, /<textarea/i, /<button/i]) {
+    for (const bad of [
+      /\bfetch\(/,
+      /useMutation/,
+      /postJson|putJson|deleteJson|sendJson/,
+      /method:\s*["'](POST|PUT|PATCH|DELETE)/i,
+      /<form/i,
+      /<input/i,
+      /<textarea/i,
+      /<button/i,
+    ]) {
       expect(bad.test(code(LIGHTBOX)), `the ladder frame matches ${String(bad)}`).toBe(false);
     }
     expect(LIGHTBOX).toContain("<ModeToggle");

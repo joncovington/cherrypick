@@ -7,9 +7,7 @@ import { readJson, obj as rec } from "./db.js";
 export function brokerLogins(config: ConsoleConfig): string[] {
   const suite = readJson(path.join(config.paths.cherrypick, "config.json")) ?? {};
   const logins = rec(suite["broker"])["logins"];
-  return (Array.isArray(logins) ? logins : [])
-    .map((e) => rec(e)["name"])
-    .filter((n): n is string => typeof n === "string" && n !== "main");
+  return (Array.isArray(logins) ? logins : []).map((e) => rec(e)["name"]).filter((n): n is string => typeof n === "string" && n !== "main");
 }
 
 /** The orchestrator's `streamer.instances`: each a broker login in `broker.logins` (its

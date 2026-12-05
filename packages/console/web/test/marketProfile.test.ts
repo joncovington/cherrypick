@@ -37,7 +37,11 @@ const FIXTURE = JSON.parse(
   fs.readFileSync(path.join(HERE, "..", "..", "..", "core", "tests", "fixtures", "marketprofile_cases.json"), "utf-8"),
 ) as {
   row_sizes: [number, number][];
-  symbol_row_sizes: [string, number, number][]; cases: FixtureCase[]; composites: FixtureComposite[]; untested: FixtureUntested[] };
+  symbol_row_sizes: [string, number, number][];
+  cases: FixtureCase[];
+  composites: FixtureComposite[];
+  untested: FixtureUntested[];
+};
 
 interface FixtureUntested {
   name: string;

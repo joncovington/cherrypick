@@ -36,7 +36,9 @@ const BLOCK = {
       fees: 2,
     },
   ],
-  open_legs: [{ symbol: "SPXW  261014P04980000", right: "P", strike: 4980, quantity: -1, mid: 0, value: 0, mark_source: "feed", mark_age_seconds: 0 }],
+  open_legs: [
+    { symbol: "SPXW  261014P04980000", right: "P", strike: 4980, quantity: -1, mid: 0, value: 0, mark_source: "feed", mark_age_seconds: 0 },
+  ],
   unreconciled: [],
   after_publish: [],
   known_modules: { meic: "2026-10-14T15:00:00-04:00" },
@@ -62,7 +64,11 @@ afterEach(() => {
 
 describe("readLiveHand", () => {
   it("shapes today's block and keeps manage's money as it is", () => {
-    write(DAY, { snapshot_generated_at: "2026-10-14T13:30:00-0400", remark: { at: "2026-10-14T15:59:00-04:00" }, accounts: [{ zero_dte: BLOCK }] });
+    write(DAY, {
+      snapshot_generated_at: "2026-10-14T13:30:00-0400",
+      remark: { at: "2026-10-14T15:59:00-04:00" },
+      accounts: [{ zero_dte: BLOCK }],
+    });
     const h = readLiveHand(config, DAY);
     expect(h.status).toBe("ok");
     expect(h.markedAt).toBe("2026-10-14T15:59:00-04:00");
@@ -91,8 +97,14 @@ describe("readLiveHand", () => {
   });
 
   it("says why when manage could not build the block, or the evaluation predates it", () => {
-    write(DAY, { accounts: [{ zero_dte: { ...BLOCK, read: false, error: "no loop order ids in this snapshot (taken before v16)", net: null } }] });
-    expect(readLiveHand(config, DAY)).toMatchObject({ status: "unread", reason: "no loop order ids in this snapshot (taken before v16)", net: null });
+    write(DAY, {
+      accounts: [{ zero_dte: { ...BLOCK, read: false, error: "no loop order ids in this snapshot (taken before v16)", net: null } }],
+    });
+    expect(readLiveHand(config, DAY)).toMatchObject({
+      status: "unread",
+      reason: "no loop order ids in this snapshot (taken before v16)",
+      net: null,
+    });
     write(DAY, { accounts: [{ trades: [] }] });
     expect(readLiveHand(config, DAY).status).toBe("unread");
     expect(readLiveHand(config, DAY).reason).toContain("no 0DTE view");

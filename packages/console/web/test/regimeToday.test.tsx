@@ -5,10 +5,23 @@ import { TodayConditionsCard } from "../src/components/RegimeCutsTab";
 
 /** Today's conditions: each dimension's bucket, and the arm's figures there only where the writer read them. */
 
-const html = (cuts: RegimeCuts, arm = "control") => renderToString(<TodayConditionsCard cuts={cuts} arm={arm} />).replace(/<!--\s*-->/g, "");
+const html = (cuts: RegimeCuts, arm = "control") =>
+  renderToString(<TodayConditionsCard cuts={cuts} arm={arm} />).replace(/<!--\s*-->/g, "");
 
 function c(over: Partial<RegimeTodayCell>): RegimeTodayCell {
-  return { bucket: null, readable: false, why: null, sessions: null, trades: null, netPnl: null, avgPnl: null, winRate: null, thin: null, fragile: null, ...over };
+  return {
+    bucket: null,
+    readable: false,
+    why: null,
+    sessions: null,
+    trades: null,
+    netPnl: null,
+    avgPnl: null,
+    winRate: null,
+    thin: null,
+    fragile: null,
+    ...over,
+  };
 }
 
 const ARM = {
@@ -23,7 +36,11 @@ const ARM = {
 const CUTS = {
   module: "meic",
   session: "2026-11-20",
-  today: { session: "2026-11-20", at: "2026-11-20 16:04:27.848751-05:00", buckets: { gex: "negative", trend: "down_from_open", vol_implied: "high" } },
+  today: {
+    session: "2026-11-20",
+    at: "2026-11-20 16:04:27.848751-05:00",
+    buckets: { gex: "negative", trend: "down_from_open", vol_implied: "high" },
+  },
   arms: [ARM],
 } as unknown as RegimeCuts;
 

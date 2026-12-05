@@ -1,12 +1,4 @@
-import type {
-  PerformanceModuleId,
-  PnlCalendarResult,
-  PnlDay,
-  PnlExcursion,
-  PnlTrace,
-  PnlTradesResult,
-  TradingMode,
-} from "@console/shared";
+import type { PerformanceModuleId, PnlCalendarResult, PnlDay, PnlExcursion, PnlTrace, PnlTradesResult, TradingMode } from "@console/shared";
 import { readExcursionAsync } from "../services/excursionBridge.js";
 import { readTraceAsync } from "../services/traceBridge.js";
 import type { ConsoleConfig } from "../config.js";
@@ -27,9 +19,7 @@ import { readModuleMetricsAsync, readModuleTradesAsync } from "../services/metri
  */
 export async function readPnlCalendar(config: ConsoleConfig, mode: TradingMode = "paper"): Promise<PnlCalendarResult> {
   const suite = suiteEra(config.paths.orchestratorConfig);
-  const modules = (Object.keys(MODULE_SCHEMA) as PerformanceModuleId[]).filter(
-    (module) => mode === "paper" || module in LIVE_LEDGER,
-  );
+  const modules = (Object.keys(MODULE_SCHEMA) as PerformanceModuleId[]).filter((module) => mode === "paper" || module in LIVE_LEDGER);
   const results = await Promise.all(
     modules.map((module) => {
       const dbPath = moduleLedgerPath(config, module, mode);

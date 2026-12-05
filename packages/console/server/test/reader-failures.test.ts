@@ -122,7 +122,11 @@ describe("a query that throws", () => {
     withReadOnlyDb(store, null, (d) => d.prepare("SELECT nope FROM things").get());
     withReadOnlyDb(second, null, (d) => d.prepare("SELECT nope FROM t").get());
 
-    expect(listReaderFailures().map((f) => f.path).sort()).toEqual([second, store].sort());
+    expect(
+      listReaderFailures()
+        .map((f) => f.path)
+        .sort(),
+    ).toEqual([second, store].sort());
   });
 });
 

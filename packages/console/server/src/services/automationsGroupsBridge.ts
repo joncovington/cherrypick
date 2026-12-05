@@ -10,8 +10,7 @@ import { spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
  * is edited.
  */
 
-const UNAVAILABLE =
-  "automation groups unavailable — the automations package must be installed (pip install -e packages/automations)";
+const UNAVAILABLE = "automation groups unavailable — the automations package must be installed (pip install -e packages/automations)";
 const TTL_MS = 60_000;
 
 type Caller = () => SpawnedJson | Promise<SpawnedJson>;

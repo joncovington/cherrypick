@@ -62,7 +62,9 @@ export function lotModel(r: LadderHistoryRow): TradeCardModel {
     symbol: r.symbol,
     spot: null,
     shape: `${String(q)} shares · ${r.arm} arm`,
-    chips: <span className="chip chip-ok">{r.exitReason === "target_gain" ? "target" : (r.exitReason ?? "sold").replace("target_", "")}</span>,
+    chips: (
+      <span className="chip chip-ok">{r.exitReason === "target_gain" ? "target" : (r.exitReason ?? "sold").replace("target_", "")}</span>
+    ),
     cash: r.netPnl,
     side: [`net ${pctOfCost(r.netPct)} of cost`, `sold ${monthDay(r.sellSession)}`],
     bar: null,

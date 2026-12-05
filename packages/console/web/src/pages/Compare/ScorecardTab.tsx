@@ -27,17 +27,17 @@ const HELP: CardHelpContent = {
     <>
       <HelpSection title="What each column is">
         <p>
-          <b>Research</b> is the register&apos;s verdict for the study the arm or automation carries forward. <b>vs backtest</b> is its forward
-          check: collecting until its declared sample, then confirm, drift or kill against the backtest. <b>vs control</b> is the changes
-          reading against the arm it is measured beside. <b>Sample</b> is how far it has come: the forward check&apos;s count, else the sessions
-          the control reading needs. Net and drawdown are paper&apos;s over the module&apos;s current era.
+          <b>Research</b> is the register&apos;s verdict for the study the arm or automation carries forward. <b>vs backtest</b> is its
+          forward check: collecting until its declared sample, then confirm, drift or kill against the backtest. <b>vs control</b> is the
+          changes reading against the arm it is measured beside. <b>Sample</b> is how far it has come: the forward check&apos;s count, else
+          the sessions the control reading needs. Net and drawdown are paper&apos;s over the module&apos;s current era.
         </p>
       </HelpSection>
       <HelpSection title="Needs a look">
         <p>
-          The first of these that holds, worst first: its forward check reads kill; it reads drift; a decision against its control is due; its
-          session net is below zero beyond chance over ten sessions or more; its study failed and it still runs. A forward state set against
-          a licensed backtest is hidden while licensed results are, and then calls for no look.
+          The first of these that holds, worst first: its forward check reads kill; it reads drift; a decision against its control is due;
+          its session net is below zero beyond chance over ten sessions or more; its study failed and it still runs. A forward state set
+          against a licensed backtest is hidden while licensed results are, and then calls for no look.
         </p>
       </HelpSection>
     </>
@@ -73,7 +73,12 @@ function VsControl({ r }: { r: ScorecardRow }) {
   return (
     <span>
       <span className={chip(vc.reading)}>{READING_WORDS[vc.reading] ?? vc.reading}</span>
-      {dir !== null && <span className="muted"> {dir} than {vc.against}</span>}
+      {dir !== null && (
+        <span className="muted">
+          {" "}
+          {dir} than {vc.against}
+        </span>
+      )}
     </span>
   );
 }
@@ -125,7 +130,13 @@ export function ScorecardBody({ doc, onlyLooks }: { doc: Scorecard; onlyLooks: b
                       <div className="muted sc-module">{r.module}</div>
                     </td>
                     <td className="sc-words">{r.look_words ?? <span className="muted">—</span>}</td>
-                    <td>{r.research?.verdict ? <span className={chip(r.research.verdict)}>{r.research.verdict.replace(/_/g, " ")}</span> : <span className="muted">—</span>}</td>
+                    <td>
+                      {r.research?.verdict ? (
+                        <span className={chip(r.research.verdict)}>{r.research.verdict.replace(/_/g, " ")}</span>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
                     <td>
                       <VsBacktest r={r} />
                     </td>
@@ -167,7 +178,11 @@ export function ScorecardTab() {
             </label>
           }
         >
-          {q.data === undefined ? <p className={q.isError ? "error" : "muted"}>{q.isError ? "Could not read the scorecard." : "Reading every module…"}</p> : <ScorecardBody doc={q.data} onlyLooks={onlyLooks} />}
+          {q.data === undefined ? (
+            <p className={q.isError ? "error" : "muted"}>{q.isError ? "Could not read the scorecard." : "Reading every module…"}</p>
+          ) : (
+            <ScorecardBody doc={q.data} onlyLooks={onlyLooks} />
+          )}
         </Card>
       </Section>
     </div>

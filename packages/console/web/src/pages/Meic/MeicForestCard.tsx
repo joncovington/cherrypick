@@ -195,8 +195,7 @@ export function MeicForestCard({ mode, scope }: { mode: TradingMode; scope: Meic
 
     const X = (v: number) => pad.l + ((v - xMin) / (xMax - xMin || 1)) * (width - pad.l - pad.r);
     const Y = (v: number) => height - pad.b - ((v - yMin) / (yMax - yMin || 1)) * (height - pad.t - pad.b);
-    const colorOf = (arm: string) =>
-      ARM_COLORS[arms.findIndex((a) => a.arm === arm) % ARM_COLORS.length]!;
+    const colorOf = (arm: string) => ARM_COLORS[arms.findIndex((a) => a.arm === arm) % ARM_COLORS.length]!;
 
     const thisHoverPrice = hoverX !== null ? xMin + ((hoverX - pad.l) / (width - pad.l - pad.r)) * (xMax - xMin) : null;
     hoverPrice = thisHoverPrice;
@@ -255,40 +254,42 @@ export function MeicForestCard({ mode, scope }: { mode: TradingMode; scope: Meic
           </clipPath>
         </defs>
         <g clipPath="url(#meic-forest-plot)">
-        {/* Each IC's own curve, faint, behind the aggregate — the nesting made visible. */}
-        {showNested &&
-          shown.flatMap((a) =>
-            a.perPosition.map((p) => (
-              <path
-                key={`${a.arm}-${p.icOrderId}`}
-                d={path(a.prices, p.pnl, X, Y, xMin, xMax)}
-                fill="none"
-                stroke={colorOf(a.arm)}
-                strokeWidth={1}
-                opacity={0.28}
-              />
-            )),
-          )}
+          {/* Each IC's own curve, faint, behind the aggregate — the nesting made visible. */}
+          {showNested &&
+            shown.flatMap((a) =>
+              a.perPosition.map((p) => (
+                <path
+                  key={`${a.arm}-${p.icOrderId}`}
+                  d={path(a.prices, p.pnl, X, Y, xMin, xMax)}
+                  fill="none"
+                  stroke={colorOf(a.arm)}
+                  strokeWidth={1}
+                  opacity={0.28}
+                />
+              )),
+            )}
 
-        {shown.map((a) => (
-          <path key={a.arm} d={path(a.prices, a.pnl, X, Y, xMin, xMax)} fill="none" stroke={colorOf(a.arm)} strokeWidth={2} />
-        ))}
+          {shown.map((a) => (
+            <path key={a.arm} d={path(a.prices, a.pnl, X, Y, xMin, xMax)} fill="none" stroke={colorOf(a.arm)} strokeWidth={2} />
+          ))}
         </g>
 
         {/* Strikes a stop has released: they no longer constrain a new entry, and
             the occupancy map must agree with this chart about that. */}
-        {(data?.releasedStrikes ?? []).filter((r) => r.strike >= xMin && r.strike <= xMax).map((r, i) => (
-          <line
-            key={`rel-${i}`}
-            x1={X(r.strike)}
-            x2={X(r.strike)}
-            y1={height - pad.b - 6}
-            y2={height - pad.b}
-            stroke={AXIS_MUTED}
-            strokeWidth={1}
-            strokeDasharray="2 2"
-          />
-        ))}
+        {(data?.releasedStrikes ?? [])
+          .filter((r) => r.strike >= xMin && r.strike <= xMax)
+          .map((r, i) => (
+            <line
+              key={`rel-${i}`}
+              x1={X(r.strike)}
+              x2={X(r.strike)}
+              y1={height - pad.b - 6}
+              y2={height - pad.b}
+              stroke={AXIS_MUTED}
+              strokeWidth={1}
+              strokeDasharray="2 2"
+            />
+          ))}
 
         {/* Where the underlying actually sits, against the price axis this curve is drawn over —
             the payoff is at expiry, but "how far are we from that strike right now" still needs
@@ -308,44 +309,46 @@ export function MeicForestCard({ mode, scope }: { mode: TradingMode; scope: Meic
 
         {/* Hover line + readout, as the flies forest: the price, each arm's payoff there, and each
             condor's while the nested curves are on (capped). */}
-        {hoverIdx !== null && hoverPrice !== null && (() => {
-          const at = prices[hoverIdx]!;
-          const condors = showNested
-            ? shown.flatMap((a) =>
-                a.perPosition.map((pp, k) => {
-                  const pos = a.positions[k]!;
-                  return {
-                    arm: a.arm,
-                    label: `  ${pos.putStrike - pos.wingWidth}/${pos.putStrike}p ${pos.callStrike}/${pos.callStrike + pos.wingWidth}c`,
-                    pnl: pp.pnl[hoverIdx] ?? 0,
-                  };
-                }),
-              )
-            : [];
-          const listed = condors.slice(0, HOVER_CONDOR_CAP);
-          const lines = [
-            `at ${at.toFixed(0)}`,
-            ...shown.map((a) => `${a.arm}  ${fmtMoney(a.pnl[hoverIdx] ?? 0)}`),
-            ...listed.map((c) => `${c.label}  ${fmtMoney(c.pnl)}`),
-            ...(condors.length > listed.length ? [`  +${condors.length - listed.length} more`] : []),
-          ];
-          return (
-            <>
-              <line x1={X(at)} x2={X(at)} y1={pad.t} y2={height - pad.b} stroke={CHART_GRID_STRONG} strokeDasharray="3 3" />
-              <HoverReadout
-                x={X(at)}
-                width={width}
-                lines={lines}
-                lineColor={(i) => {
-                  if (i === 0) return "var(--text)";
-                  if (i <= shown.length) return colorOf(shown[i - 1]!.arm);
-                  const c = listed[i - 1 - shown.length];
-                  return c ? colorOf(c.arm) : AXIS_MUTED;
-                }}
-              />
-            </>
-          );
-        })()}
+        {hoverIdx !== null &&
+          hoverPrice !== null &&
+          (() => {
+            const at = prices[hoverIdx]!;
+            const condors = showNested
+              ? shown.flatMap((a) =>
+                  a.perPosition.map((pp, k) => {
+                    const pos = a.positions[k]!;
+                    return {
+                      arm: a.arm,
+                      label: `  ${pos.putStrike - pos.wingWidth}/${pos.putStrike}p ${pos.callStrike}/${pos.callStrike + pos.wingWidth}c`,
+                      pnl: pp.pnl[hoverIdx] ?? 0,
+                    };
+                  }),
+                )
+              : [];
+            const listed = condors.slice(0, HOVER_CONDOR_CAP);
+            const lines = [
+              `at ${at.toFixed(0)}`,
+              ...shown.map((a) => `${a.arm}  ${fmtMoney(a.pnl[hoverIdx] ?? 0)}`),
+              ...listed.map((c) => `${c.label}  ${fmtMoney(c.pnl)}`),
+              ...(condors.length > listed.length ? [`  +${condors.length - listed.length} more`] : []),
+            ];
+            return (
+              <>
+                <line x1={X(at)} x2={X(at)} y1={pad.t} y2={height - pad.b} stroke={CHART_GRID_STRONG} strokeDasharray="3 3" />
+                <HoverReadout
+                  x={X(at)}
+                  width={width}
+                  lines={lines}
+                  lineColor={(i) => {
+                    if (i === 0) return "var(--text)";
+                    if (i <= shown.length) return colorOf(shown[i - 1]!.arm);
+                    const c = listed[i - 1 - shown.length];
+                    return c ? colorOf(c.arm) : AXIS_MUTED;
+                  }}
+                />
+              </>
+            );
+          })()}
       </svg>
     );
   }
@@ -386,7 +389,11 @@ export function MeicForestCard({ mode, scope }: { mode: TradingMode; scope: Meic
   };
   const symbols = (data?.symbols?.length ?? 0) > 1 && scope.symbol === null ? (data?.symbols ?? []) : [];
   const changed =
-    (xwidth !== "auto" ? 1 : 0) + (perCondor ? 1 : 0) + (ywidth !== "auto" ? 1 : 0) + (showNested ? 0 : 1) + (forestSymbol !== null ? 1 : 0);
+    (xwidth !== "auto" ? 1 : 0) +
+    (perCondor ? 1 : 0) +
+    (ywidth !== "auto" ? 1 : 0) +
+    (showNested ? 0 : 1) +
+    (forestSymbol !== null ? 1 : 0);
   const reset = () => {
     setXwidth("auto");
     setPerCondor(false);
@@ -405,91 +412,105 @@ export function MeicForestCard({ mode, scope }: { mode: TradingMode; scope: Meic
   ];
   return (
     <>
-    <Card
-      title={`Payoff at expiry — the profit forest${data?.tradeDate != null ? ` (${data.tradeDate})` : ""}`}
-      className="lv-12"
-      collapseKey="meic-forest"
-      help={help}
-      flag={asEntered ? "as entered" : undefined}
-      controls={<FilterSortButton changed={changed} open={panel} onOpen={() => setPanel(!panel)} anchor={anchor} />}
-    >
-      <FilterSummary parts={summary} changed={changed} onOpen={() => setPanel(true)} onReset={reset} />
-      {/* Measured from the first render: the hook observes on mount, so the chart's own wrapper,
+      <Card
+        title={`Payoff at expiry — the profit forest${data?.tradeDate != null ? ` (${data.tradeDate})` : ""}`}
+        className="lv-12"
+        collapseKey="meic-forest"
+        help={help}
+        flag={asEntered ? "as entered" : undefined}
+        controls={<FilterSortButton changed={changed} open={panel} onOpen={() => setPanel(!panel)} anchor={anchor} />}
+      >
+        <FilterSummary parts={summary} changed={changed} onOpen={() => setPanel(true)} onReset={reset} />
+        {/* Measured from the first render: the hook observes on mount, so the chart's own wrapper,
           which only appears once data arrives, would never be seen. */}
-      <div ref={hostRef}>
-      {isLoading ? (
-        <span className="skeleton skeleton-text" style={{ width: "50%" }} />
-      ) : shown.length === 0 ? (
-        <p className="muted">
-          {(data?.tradesToday ?? 0) === 0
-            ? "no positions on this day"
-            : `${data?.tradesToday} trades on this day, none still open and none reconstructable — nothing to draw`}
-        </p>
-      ) : (
-        <>
-          {body}
-          <div className="legend-row" style={{ marginTop: "0.4rem" }}>
-            {shown.map((a, i) => (
-              <span key={a.arm} className="muted" style={{ fontSize: 11, marginRight: "0.9rem" }}>
-                <i
-                  style={{
-                    background: ARM_COLORS[(data?.arms ?? []).findIndex((x) => x.arm === a.arm) % ARM_COLORS.length],
-                    display: "inline-block",
-                    width: 8,
-                    height: 8,
-                    marginRight: 4,
-                  }}
-                />
-                {a.arm} — {a.positions.length} {a.positions.length === 1 ? "condor" : "condors"}
-                {!live && a.outcome !== undefined && (
-                  <span className={a.outcome.realisedNet >= 0 ? "pnl-pos" : "pnl-neg"}>
-                    {" "}· made {fmtMoney(a.outcome.realisedNet)}
+        <div ref={hostRef}>
+          {isLoading ? (
+            <span className="skeleton skeleton-text" style={{ width: "50%" }} />
+          ) : shown.length === 0 ? (
+            <p className="muted">
+              {(data?.tradesToday ?? 0) === 0
+                ? "no positions on this day"
+                : `${data?.tradesToday} trades on this day, none still open and none reconstructable — nothing to draw`}
+            </p>
+          ) : (
+            <>
+              {body}
+              <div className="legend-row" style={{ marginTop: "0.4rem" }}>
+                {shown.map((a, i) => (
+                  <span key={a.arm} className="muted" style={{ fontSize: 11, marginRight: "0.9rem" }}>
+                    <i
+                      style={{
+                        background: ARM_COLORS[(data?.arms ?? []).findIndex((x) => x.arm === a.arm) % ARM_COLORS.length],
+                        display: "inline-block",
+                        width: 8,
+                        height: 8,
+                        marginRight: 4,
+                      }}
+                    />
+                    {a.arm} — {a.positions.length} {a.positions.length === 1 ? "condor" : "condors"}
+                    {!live && a.outcome !== undefined && (
+                      <span className={a.outcome.realisedNet >= 0 ? "pnl-pos" : "pnl-neg"}> · made {fmtMoney(a.outcome.realisedNet)}</span>
+                    )}
+                    {hoverPrice !== null &&
+                      ` · ${fmtMoney(
+                        a.pnl[
+                          a.prices.reduce(
+                            (best, p, idx) => (Math.abs(p - hoverPrice!) < Math.abs((a.prices[best] ?? 0) - hoverPrice!) ? idx : best),
+                            0,
+                          )
+                        ] ?? 0,
+                      )}`}
+                    {i === shown.length - 1 ? "" : ""}
                   </span>
-                )}
-                {hoverPrice !== null &&
-                  ` · ${fmtMoney(
-                    a.pnl[
-                      a.prices.reduce(
-                        (best, p, idx) => (Math.abs(p - hoverPrice!) < Math.abs((a.prices[best] ?? 0) - hoverPrice!) ? idx : best),
-                        0,
-                      )
-                    ] ?? 0,
-                  )}`}
-                {i === shown.length - 1 ? "" : ""}
-              </span>
-            ))}
-          </div>
-        </>
-      )}
-      </div>
-    </Card>
-    <FilterSortPanel open={panel} onClose={() => setPanel(false)} onReset={reset} anchor={anchor}>
-      {symbols.length > 0 && (
-        <FilterGroup title="symbol" note="one symbol per forest: an expiry payoff is drawn on that symbol's own price axis">
-          <ChoiceGroup label="symbol" value={data?.symbol ?? symbols[0]!} options={symbols.map((sym) => ({ id: sym, label: sym }))} onChange={setForestSymbol} />
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      </Card>
+      <FilterSortPanel open={panel} onClose={() => setPanel(false)} onReset={reset} anchor={anchor}>
+        {symbols.length > 0 && (
+          <FilterGroup title="symbol" note="one symbol per forest: an expiry payoff is drawn on that symbol's own price axis">
+            <ChoiceGroup
+              label="symbol"
+              value={data?.symbol ?? symbols[0]!}
+              options={symbols.map((sym) => ({ id: sym, label: sym }))}
+              onChange={setForestSymbol}
+            />
+          </FilterGroup>
+        )}
+        <FilterGroup
+          title="x width"
+          note={`a minimum window in ${data?.symbol === "XSP" ? "XSP" : "SPX"} points; auto fits the condors drawn and spot`}
+        >
+          <ChoiceGroup label="x width" value={xwidth} options={X_WIDTHS.map((w) => ({ id: w, label: xLabel(w) }))} onChange={setXwidth} />
         </FilterGroup>
-      )}
-      <FilterGroup title="x width" note={`a minimum window in ${data?.symbol === "XSP" ? "XSP" : "SPX"} points; auto fits the condors drawn and spot`}>
-        <ChoiceGroup label="x width" value={xwidth} options={X_WIDTHS.map((w) => ({ id: w, label: xLabel(w) }))} onChange={setXwidth} />
-      </FilterGroup>
-      <FilterGroup title="y scale" note="per condor divides each arm's curve by its condor count, so arms of very different sizes read on one axis">
-        <ChoiceGroup
-          label="y scale"
-          value={perCondor ? "condor" : "book"}
-          options={[
-            { id: "book", label: "book total" },
-            { id: "condor", label: "per condor" },
-          ]}
-          onChange={(v) => setPerCondor(v === "condor")}
-        />
-      </FilterGroup>
-      <FilterGroup title="y range" note="a minimum per side; auto fits the visible curves">
-        <ChoiceGroup label="y range" value={ywidth} options={Y_WIDTHS.map((w) => ({ id: w, label: yLabel(w) }))} onChange={setYwidth} />
-      </FilterGroup>
-      <FilterGroup title="condors">
-        <FilterSwitch label="Show each condor" description="Each condor's own curve under its arm's book" on={showNested} onChange={setShowNested} />
-      </FilterGroup>
-    </FilterSortPanel>
+        <FilterGroup
+          title="y scale"
+          note="per condor divides each arm's curve by its condor count, so arms of very different sizes read on one axis"
+        >
+          <ChoiceGroup
+            label="y scale"
+            value={perCondor ? "condor" : "book"}
+            options={[
+              { id: "book", label: "book total" },
+              { id: "condor", label: "per condor" },
+            ]}
+            onChange={(v) => setPerCondor(v === "condor")}
+          />
+        </FilterGroup>
+        <FilterGroup title="y range" note="a minimum per side; auto fits the visible curves">
+          <ChoiceGroup label="y range" value={ywidth} options={Y_WIDTHS.map((w) => ({ id: w, label: yLabel(w) }))} onChange={setYwidth} />
+        </FilterGroup>
+        <FilterGroup title="condors">
+          <FilterSwitch
+            label="Show each condor"
+            description="Each condor's own curve under its arm's book"
+            on={showNested}
+            onChange={setShowNested}
+          />
+        </FilterGroup>
+      </FilterSortPanel>
     </>
   );
 }

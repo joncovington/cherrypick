@@ -196,7 +196,9 @@ export function EarningsLightbox({ slide }: { slide: string }) {
           >
             {data?.reviews.rows.map((r, i) => (
               <tr key={`${r.mode}-${r.scanDate}-${r.symbol}-${i}`} className={r.selected ? "row-selected" : ""}>
-                <td><PaperLiveBadge mode={r.mode} /></td>
+                <td>
+                  <PaperLiveBadge mode={r.mode} />
+                </td>
                 <td>{r.scanDate}</td>
                 <td>{r.symbol}</td>
                 <td className="muted">{r.timing ?? "—"}</td>
@@ -228,7 +230,11 @@ export function EarningsLightbox({ slide }: { slide: string }) {
           <EarningsPerformance era={era} />
         ),
     },
-    { id: "costs", label: EARNINGS_LABEL.costs, render: () => <SharedCosts module="earnings" armLink={(arm) => armHref("earnings", arm)} /> },
+    {
+      id: "costs",
+      label: EARNINGS_LABEL.costs,
+      render: () => <SharedCosts module="earnings" armLink={(arm) => armHref("earnings", arm)} />,
+    },
     { id: "changes", label: EARNINGS_LABEL.changes, render: () => <ChangesSlide module="earnings" /> },
     { id: "guide", label: EARNINGS_LABEL.guide, render: () => <EarningsHelp /> },
     {
@@ -253,7 +259,9 @@ export function EarningsLightbox({ slide }: { slide: string }) {
                 <td>{fmtNum(p.quantity, 0)}</td>
                 <td>{fmtPrice(p.price)}</td>
                 <td>{fmtCash(p.credit)}</td>
-                <td className="muted" title="entry fees and slippage charged so far">{fmtMoney(p.entryCost)}</td>
+                <td className="muted" title="entry fees and slippage charged so far">
+                  {fmtMoney(p.entryCost)}
+                </td>
                 <td>{p.maxLoss != null ? fmtMoney(-Math.abs(p.maxLoss)) : "—"}</td>
               </tr>
             ))}
@@ -284,9 +292,7 @@ export function EarningsLightbox({ slide }: { slide: string }) {
       slides={slides}
       badge={<PaperLiveBadge mode="paper" />}
       session={null}
-      headerControls={
-        <EraScope era={era} onChange={setEra} />
-      }
+      headerControls={<EraScope era={era} onChange={setEra} />}
       integrity={<IntegrityStrip data={data} updatedAt={dataUpdatedAt} />}
       integrityAttention={(data?.integrity.measurementBreaks.length ?? 0) > 0 || (data?.integrity.schemaDrift.length ?? 0) > 0}
     />

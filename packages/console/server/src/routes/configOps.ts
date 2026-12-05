@@ -79,7 +79,9 @@ const AUTOMATION_NAME = /^[a-z0-9][a-z0-9-]{1,47}$/;
 /** Settings of plain values, each keyed by a setting's name; null when anything else. */
 function plainSettings(v: unknown): Record<string, string | number | boolean> | null {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
-  const ok = Object.entries(v as Record<string, unknown>).every(([k, x]) => STRATEGY_NAME.test(k) && ["string", "number", "boolean"].includes(typeof x));
+  const ok = Object.entries(v as Record<string, unknown>).every(
+    ([k, x]) => STRATEGY_NAME.test(k) && ["string", "number", "boolean"].includes(typeof x),
+  );
   return ok ? (v as Record<string, string | number | boolean>) : null;
 }
 /** An idea search's result name, and one idea's id in it (`dim:kind:index`, at most two joined by &). */
@@ -173,9 +175,14 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     if (body["confirm"] !== CHANGE_ARM_CONFIRMATION) {
       return reply.code(400).send({ error: `changing the live arm needs confirm: "${CHANGE_ARM_CONFIRMATION}"`, code: "confirm_required" });
     }
-    const result = sendBridgeFailure(reply, await callConfigCli({ op: "set_live_arm", module: "meic", arm, confirm: CHANGE_ARM_CONFIRMATION }));
+    const result = sendBridgeFailure(
+      reply,
+      await callConfigCli({ op: "set_live_arm", module: "meic", arm, confirm: CHANGE_ARM_CONFIRMATION }),
+    );
     if (result === null) return reply;
-    app.log.info(`live arm ${typeof result["changed"] === "boolean" && result["changed"] ? "changed" : "unchanged"}: ${arm}, from the console config page`);
+    app.log.info(
+      `live arm ${typeof result["changed"] === "boolean" && result["changed"] ? "changed" : "unchanged"}: ${arm}, from the console config page`,
+    );
     return {
       ok: true,
       changed: result["changed"] === true,
@@ -285,10 +292,16 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     const name = body["strategy"];
     const settings = body["settings"] ?? {};
     if (typeof name !== "string" || !STRATEGY_NAME.test(name)) return reply.code(400).send({ error: "strategy: a strategy's name" });
-    if (typeof settings !== "object" || settings === null || Array.isArray(settings)) return reply.code(400).send({ error: "settings: an object" });
-    const plain = Object.entries(settings as Record<string, unknown>).every(([k, v]) => STRATEGY_NAME.test(k) && ["string", "number", "boolean"].includes(typeof v));
+    if (typeof settings !== "object" || settings === null || Array.isArray(settings))
+      return reply.code(400).send({ error: "settings: an object" });
+    const plain = Object.entries(settings as Record<string, unknown>).every(
+      ([k, v]) => STRATEGY_NAME.test(k) && ["string", "number", "boolean"].includes(typeof v),
+    );
     if (!plain) return reply.code(400).send({ error: "settings: plain values only" });
-    const result = sendBridgeFailure(reply, await callConfigCli({ op: "automation_strategy", strategy: name, settings: settings as Record<string, string | number | boolean> }));
+    const result = sendBridgeFailure(
+      reply,
+      await callConfigCli({ op: "automation_strategy", strategy: name, settings: settings as Record<string, string | number | boolean> }),
+    );
     if (result === null) return reply;
     const { ok: _ok, ...answer } = result;
     return answer;
@@ -311,7 +324,8 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     for (const f of filters as unknown[]) {
       const one = (f ?? {}) as Record<string, unknown>;
       const s = plainSettings(one["settings"] ?? {});
-      if (typeof one["filter"] !== "string" || !STRATEGY_NAME.test(one["filter"]) || s === null) return reply.code(400).send({ error: "filters: each a filter's name and plain settings" });
+      if (typeof one["filter"] !== "string" || !STRATEGY_NAME.test(one["filter"]) || s === null)
+        return reply.code(400).send({ error: "filters: each a filter's name and plain settings" });
       stacked.push({ filter: one["filter"], settings: s });
     }
     const result = sendBridgeFailure(reply, await callConfigCli({ op: "automation_entry", entry: name, settings, filters: stacked }));
@@ -377,7 +391,12 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     return readGroupBudgetFor(group);
   });
 
-  type GroupsBody = { groups: Record<string, unknown>; members: Record<string, string | null>; switches: Record<string, boolean>; starts?: Record<string, string> };
+  type GroupsBody = {
+    groups: Record<string, unknown>;
+    members: Record<string, string | null>;
+    switches: Record<string, boolean>;
+    starts?: Record<string, string>;
+  };
   const groupsBody = (body: Record<string, unknown>): GroupsBody | string => {
     const groups = body["groups"];
     const members = body["members"] ?? {};
@@ -393,14 +412,19 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     }
     for (const [name, g] of Object.entries(members as Record<string, unknown>)) {
       if (name.length === 0 || name.length > 48) return "a member's name is up to 48 characters";
-      if (g !== null && (typeof g !== "string" || g.length === 0 || g.length > 48)) return `members.${name}: a group name (up to 48 characters) or null`;
+      if (g !== null && (typeof g !== "string" || g.length === 0 || g.length > 48))
+        return `members.${name}: a group name (up to 48 characters) or null`;
     }
     for (const [name, on] of Object.entries(switches as Record<string, unknown>)) {
       if (name.length === 0 || name.length > 48) return "an automation's name is up to 48 characters";
       if (typeof on !== "boolean") return `switches.${name}: true or false`;
     }
     if (JSON.stringify(body).length > MAX_AUTOMATION_CHARS) return `the change is larger than ${MAX_AUTOMATION_CHARS} characters`;
-    const out: GroupsBody = { groups: groups as Record<string, unknown>, members: members as Record<string, string | null>, switches: switches as Record<string, boolean> };
+    const out: GroupsBody = {
+      groups: groups as Record<string, unknown>,
+      members: members as Record<string, string | null>,
+      switches: switches as Record<string, boolean>,
+    };
     if (Object.keys(starts).length > 0) out.starts = starts as Record<string, string>;
     return out;
   };
@@ -512,7 +536,9 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     const result = sendBridgeFailure(reply, await callConfigCli({ op: "fullset_add", symbol, run: parsed.name }));
     if (result === null) return reply;
     const run = (result["run"] ?? null) as Record<string, unknown> | null;
-    app.log.info(`full set: ${symbol} added from the builder for ${parsed.name} (${String((result["tasks"] as unknown[] | undefined)?.length ?? 0)} rows)`);
+    app.log.info(
+      `full set: ${symbol} added from the builder for ${parsed.name} (${String((result["tasks"] as unknown[] | undefined)?.length ?? 0)} rows)`,
+    );
     return {
       ok: true,
       symbol,
@@ -606,7 +632,12 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     if (expected !== undefined && (typeof expected !== "number" || !Number.isFinite(expected))) {
       return reply.code(400).send({ error: "expectedMtime: a number" });
     }
-    const result = await callConfigCli({ op: "intent_set", trade, intent, ...(expected === undefined ? {} : { expected_mtime: expected }) });
+    const result = await callConfigCli({
+      op: "intent_set",
+      trade,
+      intent,
+      ...(expected === undefined ? {} : { expected_mtime: expected }),
+    });
     const done = sendBridgeFailure(reply, result);
     if (!done) return reply;
     app.log.info(`intent ${intent === null ? "cleared" : `set to ${intent}`} from the console: ${trade}`);

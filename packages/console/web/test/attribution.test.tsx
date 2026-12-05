@@ -30,15 +30,43 @@ import {
 const html = (node: React.ReactElement) => renderToString(<MemoryRouter>{node}</MemoryRouter>).replace(/<!--\s*-->/g, "");
 
 const money = {
-  theta: 96.94, vega: -12.62, delta: -170.49, gamma: -98.94, vannaCharm: 2.73, residual: -0.12,
-  marked: -182.5, unmarked: -15.0, gross: -197.5, fees: 8.33, settlement: 0.0, net: -205.83,
-  thetaVega: 84.32, crossingThetaVega: 0, slippageInGross: 5.0,
+  theta: 96.94,
+  vega: -12.62,
+  delta: -170.49,
+  gamma: -98.94,
+  vannaCharm: 2.73,
+  residual: -0.12,
+  marked: -182.5,
+  unmarked: -15.0,
+  gross: -197.5,
+  fees: 8.33,
+  settlement: 0.0,
+  net: -205.83,
+  thetaVega: 84.32,
+  crossingThetaVega: 0,
+  slippageInGross: 5.0,
 }; // fmt: skip
 
-const step = (t0: string, t1: string, v: [number, number, number, number, number, number], extra: Partial<AttributionStep> = {}): AttributionStep => ({
-  t0, t1, theta: v[0], vega: v[1], delta: v[2], gamma: v[3], vannaCharm: v[4], residual: v[5],
-  net: Math.round((v[0] + v[1] + v[2] + v[3] + v[4] + v[5]) * 100) / 100, thetaVega: Math.round((v[0] + v[1]) * 100) / 100,
-  crossesClose: false, unpricedLegs: 0, atIntrinsicLegs: 0, ...extra,
+const step = (
+  t0: string,
+  t1: string,
+  v: [number, number, number, number, number, number],
+  extra: Partial<AttributionStep> = {},
+): AttributionStep => ({
+  t0,
+  t1,
+  theta: v[0],
+  vega: v[1],
+  delta: v[2],
+  gamma: v[3],
+  vannaCharm: v[4],
+  residual: v[5],
+  net: Math.round((v[0] + v[1] + v[2] + v[3] + v[4] + v[5]) * 100) / 100,
+  thetaVega: Math.round((v[0] + v[1]) * 100) / 100,
+  crossesClose: false,
+  unpricedLegs: 0,
+  atIntrinsicLegs: 0,
+  ...extra,
 }); // fmt: skip
 
 // 14:21 to 14:40, steps in two quarter hours; the figures are chosen so their cents do not sum in floats
@@ -50,30 +78,59 @@ const STEPS = [
 ];
 
 const tradeMoney = (steps: AttributionStep[]) => {
-  const sum = (k: "theta" | "vega" | "delta" | "gamma" | "vannaCharm" | "residual" | "net") => Math.round(steps.reduce((a, s) => a + Math.round(s[k] * 100), 0)) / 100;
-  const m = { ...money, theta: sum("theta"), vega: sum("vega"), delta: sum("delta"), gamma: sum("gamma"), vannaCharm: sum("vannaCharm"), residual: sum("residual"), marked: sum("net") };
+  const sum = (k: "theta" | "vega" | "delta" | "gamma" | "vannaCharm" | "residual" | "net") =>
+    Math.round(steps.reduce((a, s) => a + Math.round(s[k] * 100), 0)) / 100;
+  const m = {
+    ...money,
+    theta: sum("theta"),
+    vega: sum("vega"),
+    delta: sum("delta"),
+    gamma: sum("gamma"),
+    vannaCharm: sum("vannaCharm"),
+    residual: sum("residual"),
+    marked: sum("net"),
+  };
   return { ...m, thetaVega: Math.round((m.theta + m.vega) * 100) / 100, unmarked: -15, gross: m.marked - 15, net: m.marked - 15 - 8.33 };
 };
 
 const TRADE: AttributionTrade = {
   ...tradeMoney(STEPS),
-  positionId: "T1", arm: "control", session: "2026-11-24", symbol: "SPX",
+  positionId: "T1",
+  arm: "control",
+  session: "2026-11-24",
+  symbol: "SPX",
   clock: { clock: "trading", overnightFraction: 0.25, nonTradingDayFraction: 0.1 },
-  samples: 5, entryTime: "2026-11-24T14:20:30-05:00", exitTime: "2026-11-24T14:40:00-05:00",
-  firstMark: "2026-11-24T14:21:00-05:00", lastMark: "2026-11-24T14:39:00-05:00", coverage: 0.9, overBound: false,
-  overBoundCause: null, unpricedLegSteps: 0, coverageFloor: 0.9,
+  samples: 5,
+  entryTime: "2026-11-24T14:20:30-05:00",
+  exitTime: "2026-11-24T14:40:00-05:00",
+  firstMark: "2026-11-24T14:21:00-05:00",
+  lastMark: "2026-11-24T14:39:00-05:00",
+  coverage: 0.9,
+  overBound: false,
+  overBoundCause: null,
+  unpricedLegSteps: 0,
+  coverageFloor: 0.9,
   reasons: { at_intrinsic: "a leg's mid was at or under its intrinsic value, where no vol prices it" },
-  exits: [{ side: "put", time: "2026-11-24T14:29:00-05:00", reason: "per_side_stop" }], steps: STEPS,
+  exits: [{ side: "put", time: "2026-11-24T14:29:00-05:00", reason: "per_side_stop" }],
+  steps: STEPS,
 }; // fmt: skip
 
 const tradeResult = (over: Partial<AttributionTrade> = {}): AttributionTradeResult => ({
-  ok: true, read: true, attributed: true, reason: null, error: null, trade: { ...TRADE, ...over },
+  ok: true,
+  read: true,
+  attributed: true,
+  reason: null,
+  error: null,
+  trade: { ...TRADE, ...over },
 }); // fmt: skip
 
 describe("the figures add up", () => {
   it("sums steps into quarter hours in whole cents, and the last row is the trade", () => {
     const { rows, total } = quarterRows(STEPS);
-    expect(rows.map((r) => [r.from, r.steps])).toEqual([["14:15", 2], ["14:30", 2]]);
+    expect(rows.map((r) => [r.from, r.steps])).toEqual([
+      ["14:15", 2],
+      ["14:30", 2],
+    ]);
     expect(rows.every(rowAddsUp)).toBe(true);
     expect(rowAddsUp(total)).toBe(true);
     expect(total.steps).toBe(4);
@@ -138,7 +195,18 @@ describe("money in the suite's layout", () => {
 describe("a trade's card", () => {
   it("shows the split, the stop, the coverage and what the clock does", () => {
     const out = html(<TradeAttributionView result={tradeResult()} />);
-    for (const s of ["where this trade", "theta + vega", "marked path", "off the path", "net, after fees", "put side stopped 14:29", "trading minutes", "steps across a close", "none", "all 4 steps"]) {
+    for (const s of [
+      "where this trade",
+      "theta + vega",
+      "marked path",
+      "off the path",
+      "net, after fees",
+      "put side stopped 14:29",
+      "trading minutes",
+      "steps across a close",
+      "none",
+      "all 4 steps",
+    ]) {
       expect(out).toContain(s);
     }
     expect(out).toContain("one figure: the part the clock does not move");
@@ -149,7 +217,10 @@ describe("a trade's card", () => {
   it("names the step and says spot and quote disagree where the residual is over the bound", () => {
     const out = html(
       <TradeAttributionView
-        result={tradeResult({ overBound: true, overBoundCause: { t0: "2026-11-24T14:31:00-05:00", t1: "2026-11-24T14:39:00-05:00", residual: 87.39, reason: "at_intrinsic" } })}
+        result={tradeResult({
+          overBound: true,
+          overBoundCause: { t0: "2026-11-24T14:31:00-05:00", t1: "2026-11-24T14:39:00-05:00", residual: 87.39, reason: "at_intrinsic" },
+        })}
       />,
     );
     expect(out).toContain("Residual over the bound");
@@ -160,12 +231,29 @@ describe("a trade's card", () => {
   });
 
   it("leads with how little of the trade the quotes cover, in words and in the ledger's own gross", () => {
-    const out = html(<TradeAttributionView result={tradeResult({ coverage: 0.03, firstMark: "2026-11-24T14:21:00-05:00", lastMark: "2026-11-24T14:25:00-05:00", entryTime: "2026-11-24T09:46:00-05:00", exitTime: "2026-11-24T16:00:00-05:00" })} />);
+    const out = html(
+      <TradeAttributionView
+        result={tradeResult({
+          coverage: 0.03,
+          firstMark: "2026-11-24T14:21:00-05:00",
+          lastMark: "2026-11-24T14:25:00-05:00",
+          entryTime: "2026-11-24T09:46:00-05:00",
+          exitTime: "2026-11-24T16:00:00-05:00",
+        })}
+      />,
+    );
     expect(out).toContain("cover 3% of the time this trade was held");
     expect(html(<TradeAttributionView result={tradeResult({ coverage: 0.002 })} />)).toContain("cover &lt;1% of the time");
     expect(out).toContain("4 minutes of 6 hours 14 minutes");
     expect(out).toContain(`The ledger&#x27;s gross is ${fmtCashGrouped(TRADE.gross)}`);
-    expect(coverageWords({ entryTime: "2026-11-24T09:46:00-05:00", exitTime: "2026-11-24T16:00:00-05:00", firstMark: "2026-11-24T09:46:25-05:00", lastMark: "2026-11-24T09:55:23-05:00" })).toBe("9 minutes of 6 hours 14 minutes");
+    expect(
+      coverageWords({
+        entryTime: "2026-11-24T09:46:00-05:00",
+        exitTime: "2026-11-24T16:00:00-05:00",
+        firstMark: "2026-11-24T09:46:25-05:00",
+        lastMark: "2026-11-24T09:55:23-05:00",
+      }),
+    ).toBe("9 minutes of 6 hours 14 minutes");
   });
 
   it("counts leg steps with no price and never drops them", () => {
@@ -173,15 +261,39 @@ describe("a trade's card", () => {
   });
 
   it("says why a trade cannot be read, and what a module that is not read, or live, says", () => {
-    const refused: AttributionTradeResult = { ok: true, read: true, attributed: false, reason: "no quote history", error: null, trade: null };
+    const refused: AttributionTradeResult = {
+      ok: true,
+      read: true,
+      attributed: false,
+      reason: "no quote history",
+      error: null,
+      trade: null,
+    };
     expect(html(<TradeAttributionView result={refused} />)).toContain("no quote history");
-    const other: AttributionTradeResult = { ok: true, read: false, attributed: false, reason: "not read for this module", error: null, trade: null };
+    const other: AttributionTradeResult = {
+      ok: true,
+      read: false,
+      attributed: false,
+      reason: "not read for this module",
+      error: null,
+      trade: null,
+    };
     expect(html(<TradeAttributionView result={other} />)).toContain("not read for this module");
-    const live: AttributionTradeResult = { ok: true, read: false, paperOnly: true, attributed: false, reason: "paper only", error: null, trade: null };
+    const live: AttributionTradeResult = {
+      ok: true,
+      read: false,
+      paperOnly: true,
+      attributed: false,
+      reason: "paper only",
+      error: null,
+      trade: null,
+    };
     const out = html(<TradeAttributionView result={live} />);
     expect(out).toContain("paper only for now");
     expect(out).not.toContain("theta");
-    expect(html(<TradeAttributionView result={{ ok: false, read: false, attributed: false, reason: null, error: "timed out", trade: null }} />)).toContain("timed out");
+    expect(
+      html(<TradeAttributionView result={{ ok: false, read: false, attributed: false, reason: null, error: "timed out", trade: null }} />),
+    ).toContain("timed out");
   });
 });
 
@@ -193,18 +305,40 @@ const ARM: AttributionArm = {
   reasons: { at_intrinsic: "a leg's mid was at or under its intrinsic value" },
   pricedAt: "2026-12-03T18:30:00-05:00",
   totals: {
-    ...money, theta: 225229.24, vega: -37202.83, trades: 1218, notPricedYet: 41, overBound: 2, settlementNotRecorded: 0,
-    lowCoverage: 219, unpricedLegSteps: 12, sessions: 6, firstSession: "2026-11-24", lastSession: "2026-12-03",
+    ...money,
+    theta: 225229.24,
+    vega: -37202.83,
+    trades: 1218,
+    notPricedYet: 41,
+    overBound: 2,
+    settlementNotRecorded: 0,
+    lowCoverage: 219,
+    unpricedLegSteps: 12,
+    sessions: 6,
+    firstSession: "2026-11-24",
+    lastSession: "2026-12-03",
     notRead: { "no quote history": 1 },
   },
   overBound: [
-    { positionId: "P1", arm: "control", session: "2026-12-03", entryTime: "2026-12-03T14:47:00-05:00", residual: 87.39, marked: -80, cause: { t0: "a", t1: "b", residual: 87.39, reason: "at_intrinsic" } },
+    {
+      positionId: "P1",
+      arm: "control",
+      session: "2026-12-03",
+      entryTime: "2026-12-03T14:47:00-05:00",
+      residual: 87.39,
+      marked: -80,
+      cause: { t0: "a", t1: "b", residual: 87.39, reason: "at_intrinsic" },
+    },
     { positionId: "P2", arm: "control", session: "2026-12-02", entryTime: null, residual: -30, marked: 10, cause: null },
   ],
 }; // fmt: skip
 
 const armResult = (over: Partial<AttributionArm["totals"]> = {}): AttributionArmResult => ({
-  ok: true, read: true, reason: null, error: null, data: { ...ARM, totals: { ...ARM.totals, ...over } },
+  ok: true,
+  read: true,
+  reason: null,
+  error: null,
+  data: { ...ARM, totals: { ...ARM.totals, ...over } },
 }); // fmt: skip
 
 const body = (result: AttributionArmResult | undefined, extra: { loading?: boolean; failed?: boolean } = {}) =>
@@ -213,7 +347,19 @@ const body = (result: AttributionArmResult | undefined, extra: { loading?: boole
 describe("the arm's section", () => {
   it("shows the ladder with a total and a per-trade column, the coverage and the clock", () => {
     const out = body(armResult());
-    for (const s of ["total", "per trade", "1,218", "219 of 1,218 trades (18%) have quote coverage under 0.9", "18% thin", "2026-11-24 to 2026-12-03", "6 sessions priced", "0.25", "0.1", "model error plus rounding", "12 leg steps not priced"]) {
+    for (const s of [
+      "total",
+      "per trade",
+      "1,218",
+      "219 of 1,218 trades (18%) have quote coverage under 0.9",
+      "18% thin",
+      "2026-11-24 to 2026-12-03",
+      "6 sessions priced",
+      "0.25",
+      "0.1",
+      "model error plus rounding",
+      "12 leg steps not priced",
+    ]) {
       expect(out).toContain(s);
     }
     expect(out).toContain("1 — no quote history");
@@ -222,7 +368,14 @@ describe("the arm's section", () => {
   it("counts a condor not priced yet and never draws it as zero", () => {
     const out = body(armResult());
     expect(out).toContain("41 condors not read yet");
-    const none = body({ ...armResult({ trades: 0, notPricedYet: 41, lowCoverage: 0, sessions: 0, firstSession: null, lastSession: null }), data: { ...ARM, overBound: [], totals: { ...ARM.totals, trades: 0, notPricedYet: 41, lowCoverage: 0, sessions: 0, firstSession: null, lastSession: null } } });
+    const none = body({
+      ...armResult({ trades: 0, notPricedYet: 41, lowCoverage: 0, sessions: 0, firstSession: null, lastSession: null }),
+      data: {
+        ...ARM,
+        overBound: [],
+        totals: { ...ARM.totals, trades: 0, notPricedYet: 41, lowCoverage: 0, sessions: 0, firstSession: null, lastSession: null },
+      },
+    });
     expect(none).toContain("nothing priced for control yet");
     expect(none).toContain("41 condors not read yet");
     expect(none).not.toContain("$0.00");
@@ -253,12 +406,29 @@ describe("the arm's section", () => {
 
 describe("the page holds no path to an order", () => {
   const SRC = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..", "src");
-  const files = ["components/attribution/AttributionSection.tsx", "components/attribution/TradeAttribution.tsx", "components/attribution/Ladder.tsx", "components/attribution/TradeChart.tsx", "lib/attribution.ts"];
+  const files = [
+    "components/attribution/AttributionSection.tsx",
+    "components/attribution/TradeAttribution.tsx",
+    "components/attribution/Ladder.tsx",
+    "components/attribution/TradeChart.tsx",
+    "lib/attribution.ts",
+  ];
 
   it("only reads: no order, arm or write call, and no way to ask for the job that fills the store", () => {
     for (const file of files) {
       const text = fs.readFileSync(path.join(SRC, file), "utf-8");
-      for (const word of ["createOrder", "replaceOrder", "cancelOrder", "postJson", "method: \"POST\"", "useMutation", "/api/config", "/api/live", "price --", "--confirm"]) {
+      for (const word of [
+        "createOrder",
+        "replaceOrder",
+        "cancelOrder",
+        "postJson",
+        'method: "POST"',
+        "useMutation",
+        "/api/config",
+        "/api/live",
+        "price --",
+        "--confirm",
+      ]) {
         expect(text.includes(word), `${file} names ${word}`).toBe(false);
       }
     }

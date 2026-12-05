@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import type { ManageAttention, ManageAttentionItem, ManageCostCallRow } from "@console/shared";
-import { CostCallCard, ExpiringCard, NearStrikeCard, costCallRows, distanceWords, levelLabel, meterFill } from "../src/pages/Live/AttentionCard";
+import {
+  CostCallCard,
+  ExpiringCard,
+  NearStrikeCard,
+  costCallRows,
+  distanceWords,
+  levelLabel,
+  meterFill,
+} from "../src/pages/Live/AttentionCard";
 
 /**
  * Live → wheel's "needs a look" draws manage's `attention` and decides nothing: the level and the why
@@ -57,7 +65,9 @@ function both(a: ManageAttention, scope: string[] | null = null): string {
 
 describe("needs a look", () => {
   it("lists manage's items, worst first as manage ordered them; a breach reads breached, its line ITM", () => {
-    const out = both(attention({ items: [item({ underlying: "BBB", level: "in the money", why: "3.0% through the strike", distance: -0.03 }), item()] }));
+    const out = both(
+      attention({ items: [item({ underlying: "BBB", level: "in the money", why: "3.0% through the strike", distance: -0.03 }), item()] }),
+    );
     expect(out).toContain("BBB 2026-12-18 49P · ITM breached");
     expect(out).toContain("AAA 2026-12-18 49P · 2.0% away near");
     expect(out.indexOf("BBB")).toBeLessThan(out.indexOf("AAA"));
@@ -150,7 +160,15 @@ describe("the cost-strike call", () => {
   it("shows a bid under the bar quietly, and a missing quote as no quote with why, never as under the bar", () => {
     const out = costCard([
       costRow({ underlying: "BBB", status: "below", bid: 0.4, bidPct: 0.0082, credit: 40 }),
-      costRow({ underlying: "CCC", status: "no quote", bid: null, bidPct: null, credit: null, source: null, why: "no bid for the 2026-11-20 50C" }),
+      costRow({
+        underlying: "CCC",
+        status: "no quote",
+        bid: null,
+        bidPct: null,
+        credit: null,
+        source: null,
+        why: "no bid for the 2026-11-20 50C",
+      }),
     ]);
     expect(out).toContain("BBB · 100 sh · cost 49.06 below");
     expect(out).toContain("CCC · 100 sh · cost 49.06 no quote");

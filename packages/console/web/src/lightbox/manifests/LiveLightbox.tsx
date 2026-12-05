@@ -45,7 +45,6 @@ export const slides: SlideDef[] = [
   { id: "flies", label: "flies", render: () => <LivePage /> },
 ];
 
-
 /** The flies header badge. A switched-off module says so first: "not armed" on a retired module
  *  reads as a pilot waiting for today's arm. A halt or a live arm record still outranks it. */
 export function fliesBadgeText(data: Pick<LiveFliesPayload, "arm" | "moduleEnabled" | "session">): string {
@@ -96,12 +95,21 @@ function LivePill() {
   // "idle" on a switched-off module reads as a loop between ticks; it is not scheduled at all.
   if (data?.moduleEnabled === false && l?.state !== "live") {
     return (
-      <span className="chip muted" title={l?.lastIterationAt != null ? `last live iteration ${l.lastIterationAt}` : "no live iteration recorded"}>
+      <span
+        className="chip muted"
+        title={l?.lastIterationAt != null ? `last live iteration ${l.lastIterationAt}` : "no live iteration recorded"}
+      >
         loop off
       </span>
     );
   }
-  return <LoopPill state={l?.state} ageSeconds={l?.ageSeconds} detail={l?.lastIterationAt != null ? `last live iteration ${l.lastIterationAt}` : undefined} />;
+  return (
+    <LoopPill
+      state={l?.state}
+      ageSeconds={l?.ageSeconds}
+      detail={l?.lastIterationAt != null ? `last live iteration ${l.lastIterationAt}` : undefined}
+    />
+  );
 }
 
 export function LiveLightbox({ slide }: { slide: string }) {

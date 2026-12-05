@@ -141,7 +141,6 @@ describe("annualization", () => {
   });
 });
 
-
 describe("undersampledFlag", () => {
   // The rule lived in MeicPerformanceTab as a bare `< 30` until 2026-09-24; it is decided here now,
   // beside the ratio it qualifies, and the page only reads the flag.

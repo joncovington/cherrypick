@@ -3,7 +3,13 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { normaliseChecks, readLadderLiveStatus, resetLadderLiveStatusCache, setLadderLiveCaller, shapeStatus } from "../src/services/ladderLiveBridge.js";
+import {
+  normaliseChecks,
+  readLadderLiveStatus,
+  resetLadderLiveStatusCache,
+  setLadderLiveCaller,
+  shapeStatus,
+} from "../src/services/ladderLiveBridge.js";
 
 /**
  * The bridge is the one place `live_loop --status` becomes the console's. The document below has the
@@ -48,7 +54,9 @@ const STATUS = {
       },
     },
     splits: { declared: [{ fund: "TQQQ", ex_date: "2026-12-01", to: 2, per: 1 }], problems: ["splits[1] has no fund"] },
-    intents: [{ what: "place buy TQQQ ldr.b.TQQQ.20261120.2", reason: "level", lot: null, ok: true, shares: 20, limit: 48.5, tif: "GTC_EXT" }],
+    intents: [
+      { what: "place buy TQQQ ldr.b.TQQQ.20261120.2", reason: "level", lot: null, ok: true, shares: 20, limit: 48.5, tif: "GTC_EXT" },
+    ],
   },
   today: "2026-11-20",
   armed_today: false,
@@ -64,9 +72,23 @@ const STATUS = {
 describe("shapeStatus", () => {
   it("carries the nine gates with their reasons, the arm, the halt flag and the held submissions", () => {
     const s = shapeStatus({ ok: true, json: STATUS, error: null });
-    expect(s).toMatchObject({ ok: true, error: null, mode: "dry-run", ready: false, newBuysAllowed: false, armedToday: false, armedFor: null, haltFlag: true });
+    expect(s).toMatchObject({
+      ok: true,
+      error: null,
+      mode: "dry-run",
+      ready: false,
+      newBuysAllowed: false,
+      armedToday: false,
+      armedFor: null,
+      haltFlag: true,
+    });
     expect(s.gates).toHaveLength(9);
-    expect(s.gates[3]).toEqual({ name: "arm.record", ok: false, reason: "arm stamp is None, today is 2026-11-20 -- arming is per-day", blocks: "all" });
+    expect(s.gates[3]).toEqual({
+      name: "arm.record",
+      ok: false,
+      reason: "arm stamp is None, today is 2026-11-20 -- arming is per-day",
+      blocks: "all",
+    });
     expect(s.gates[5]!.blocks).toBe("new_buys");
     expect(s.unmetGates).toEqual(["arm.record", "halt.flag"]);
     expect(s.held).toEqual({ unresolved: ["ldr.b.TQQQ.20261120.1"], unrecorded: 1 });
@@ -87,7 +109,9 @@ describe("shapeStatus", () => {
     expect(c.blocked).toEqual([{ fund: "SOXL", reason: "positions_shortfall: broker holds 0, ledger 10" }]);
     expect(c.splitsDeclared).toEqual([{ fund: "TQQQ", exDate: "2026-12-01", ratio: "2:1" }]);
     expect(c.splitProblems).toEqual(["splits[1] has no fund"]);
-    expect(c.intents).toEqual([{ what: "place buy TQQQ ldr.b.TQQQ.20261120.2", reason: "level", lot: null, shares: 20, limit: 48.5, tif: "GTC_EXT" }]);
+    expect(c.intents).toEqual([
+      { what: "place buy TQQQ ldr.b.TQQQ.20261120.2", reason: "level", lot: null, shares: 20, limit: 48.5, tif: "GTC_EXT" },
+    ]);
   });
 
   it("reads no checks before the loop has ticked (the module writes an empty object)", () => {
@@ -102,7 +126,12 @@ describe("shapeStatus", () => {
   });
 
   it("takes the stricter reading when the module says ready beside a failing gate", () => {
-    const lying = { ...STATUS, ready: true, new_buys_allowed: true, gates: GATES.map((g) => (g.name === "live.limits" ? { ...g, ok: false, reason: "lot_dollars must be a positive number" } : g)) };
+    const lying = {
+      ...STATUS,
+      ready: true,
+      new_buys_allowed: true,
+      gates: GATES.map((g) => (g.name === "live.limits" ? { ...g, ok: false, reason: "lot_dollars must be a positive number" } : g)),
+    };
     const s = shapeStatus({ ok: true, json: lying, error: null });
     expect(s.ready).toBe(false);
     expect(s.newBuysAllowed).toBe(false);

@@ -111,7 +111,17 @@ export function useFace<F extends string>(key: string, faces: readonly F[]): [F,
 }
 
 /** A small segmented switch for a card's aside: the faces as words, the current one marked. */
-export function FaceSwitch<F extends string>({ faces, face, onFace, labels }: { faces: readonly F[]; face: F; onFace: (f: F) => void; labels?: Partial<Record<F, string>> }) {
+export function FaceSwitch<F extends string>({
+  faces,
+  face,
+  onFace,
+  labels,
+}: {
+  faces: readonly F[];
+  face: F;
+  onFace: (f: F) => void;
+  labels?: Partial<Record<F, string>>;
+}) {
   return (
     <span className="ts-faces" role="group" aria-label="show">
       {faces.map((f) => (
@@ -168,11 +178,21 @@ export function Gauge({
     <>
       <svg className="ts-gauge" viewBox="0 0 180 104" role="img" aria-label={`${title} ${rawPct.toFixed(1)}%`}>
         <path d={gaugeArc(0, 180)} className="ts-track" strokeWidth={G.stroke} fill="none" strokeLinecap="round" />
-        <path d={gaugeArc(from, to)} className={rawPct >= 0 ? "ts-arc-pos" : "ts-arc-neg"} strokeWidth={G.stroke} fill="none" strokeLinecap="round" />
+        <path
+          d={gaugeArc(from, to)}
+          className={rawPct >= 0 ? "ts-arc-pos" : "ts-arc-neg"}
+          strokeWidth={G.stroke}
+          fill="none"
+          strokeLinecap="round"
+        />
         <line x1={G.cx} y1={G.cy} x2={nx} y2={ny} className="ts-needle" strokeWidth={2} />
         <circle cx={G.cx} cy={G.cy} r={3.5} className="ts-needle" />
-        <text x={8} y={100} className="ts-tick">{tick(min)}</text>
-        <text x={172} y={100} textAnchor="end" className="ts-tick">{tick(max)}</text>
+        <text x={8} y={100} className="ts-tick">
+          {tick(min)}
+        </text>
+        <text x={172} y={100} textAnchor="end" className="ts-tick">
+          {tick(max)}
+        </text>
       </svg>
       {showUsd ? (
         <div className={`ts-gauge-value ${dollars.amount >= 0 ? "ts-pos" : "ts-neg"}`}>{fmtUsd(dollars.amount)}</div>
@@ -186,8 +206,8 @@ export function Gauge({
     body: (
       <HelpSection title="Reading the gauge">
         <p>
-          The arc runs from zero to the figure and the needle sits at it. A figure beyond the scale pins the needle to the end, but the number
-          shown is never clamped.
+          The arc runs from zero to the figure and the needle sits at it. A figure beyond the scale pins the needle to the end, but the
+          number shown is never clamped.
         </p>
         {dollars != null && <p>Click the figure to swap the percentage for the dollars behind it. The needle stays where it is.</p>}
       </HelpSection>
@@ -198,7 +218,13 @@ export function Gauge({
       {dollars == null ? (
         body
       ) : (
-        <button type="button" className="ts-flip" onClick={next} aria-pressed={showUsd} title={`showing ${showUsd ? "dollars" : "percent"} — click for ${showUsd ? "percent" : "dollars"}`}>
+        <button
+          type="button"
+          className="ts-flip"
+          onClick={next}
+          aria-pressed={showUsd}
+          title={`showing ${showUsd ? "dollars" : "percent"} — click for ${showUsd ? "percent" : "dollars"}`}
+        >
           {body}
         </button>
       )}
@@ -297,7 +323,13 @@ export function NetHero({ net, trades, shape }: { net: number; trades: number; s
   const rl = rLine(shape, trades);
   const ov = overlapNote(shape);
   return (
-    <button type="button" className="ts-flip ts-flip-left" onClick={next} aria-pressed={perTrade} title={`showing ${perTrade ? "net per trade" : "total net"} — click for ${perTrade ? "the total" : "net per trade"}`}>
+    <button
+      type="button"
+      className="ts-flip ts-flip-left"
+      onClick={next}
+      aria-pressed={perTrade}
+      title={`showing ${perTrade ? "net per trade" : "total net"} — click for ${perTrade ? "the total" : "net per trade"}`}
+    >
       <span className={`ts-hero ${shown >= 0 ? "ts-pos" : "ts-neg"}`}>{fmtUsd(shown)}</span>
       <span className="ts-muted ts-hero-sub">
         {perTrade
@@ -329,7 +361,10 @@ const WIN_RATE_HELP: CardHelpContent = {
         </p>
       </HelpSection>
       <HelpSection title="Why net per trade sits beside it">
-        <p>A win rate says nothing without what each trade nets: 80% wins at a payoff of 1 to 6 loses money, so the two are always shown together.</p>
+        <p>
+          A win rate says nothing without what each trade nets: 80% wins at a payoff of 1 to 6 loses money, so the two are always shown
+          together.
+        </p>
       </HelpSection>
     </>
   ),
@@ -437,7 +472,10 @@ export function WinRateArcs({
             </span>
           )}
         </div>
-        <div className={mean === null ? "ts-muted" : mean >= 0 ? "ts-pos" : "ts-neg"} title="A win rate says nothing without what each trade nets: shown beside it, always">
+        <div
+          className={mean === null ? "ts-muted" : mean >= 0 ? "ts-pos" : "ts-neg"}
+          title="A win rate says nothing without what each trade nets: shown beside it, always"
+        >
           net per trade {mean === null ? "n/r" : fmtUsd(mean)}
           {interval && <span className="ts-muted"> · {interval}</span>}
         </div>

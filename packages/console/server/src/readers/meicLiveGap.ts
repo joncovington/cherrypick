@@ -115,7 +115,8 @@ function shadowRetiredOn(file: string): string | null {
 function liveArmsBySession(file: string): Map<string, Set<string>> {
   const out = new Map<string, Set<string>>();
   const outcome = readOnlyDb(file, (db) => {
-    if (!hasTable(db, "entry_attempts") || !hasColumn(db, "entry_attempts", "arm") || !hasColumn(db, "entry_attempts", "trade_date")) return out;
+    if (!hasTable(db, "entry_attempts") || !hasColumn(db, "entry_attempts", "arm") || !hasColumn(db, "entry_attempts", "trade_date"))
+      return out;
     for (const r of db
       .prepare<unknown[], Record<string, unknown>>("SELECT DISTINCT trade_date, arm FROM entry_attempts WHERE arm IS NOT NULL")
       .all()) {
@@ -194,10 +195,7 @@ function paperRowsByArm(file: string, arms: string[], since: string): Map<string
  * left by entry order, then the unpaired either side. On 2026-10-15 two condors a side entered
  * minutes apart, and entry order alone paired each with the other's strikes.
  */
-export function pairsOf(
-  live: MeicLiveGapSide[],
-  paper: MeicLiveGapSide[],
-): Array<[MeicLiveGapSide | null, MeicLiveGapSide | null]> {
+export function pairsOf(live: MeicLiveGapSide[], paper: MeicLiveGapSide[]): Array<[MeicLiveGapSide | null, MeicLiveGapSide | null]> {
   const key = (s: MeicLiveGapSide) => `${s.symbol}|${s.putStrike}|${s.callStrike}`;
   const left = [...paper];
   const out: Array<[MeicLiveGapSide | null, MeicLiveGapSide | null]> = [];
@@ -212,7 +210,7 @@ export function pairsOf(
   return out.sort((x, y) => String((x[0] ?? x[1])?.entry).localeCompare(String((y[0] ?? y[1])?.entry)));
 }
 
-const NO_TOTALS ={ paired: 0, liveNet: 0, paperNet: 0, gap: 0, paperOnly: 0, paperOnlyNet: 0, liveOnly: 0 };
+const NO_TOTALS = { paired: 0, liveNet: 0, paperNet: 0, gap: 0, paperOnly: 0, paperOnlyNet: 0, liveOnly: 0 };
 
 export function readMeicLiveGap(config: ConsoleConfig): MeicLiveGapPayload {
   const dir = config.paths.meicDir;

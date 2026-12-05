@@ -32,7 +32,13 @@ function boxesFor(a: ManageAccount, rules: Record<string, unknown> | null | unde
   const one = (id: string, label: string): LightboxTab[] => [{ id, label }];
   const out: Box[] = [];
   if (a.premium) {
-    out.push({ id: "pace", kicker: "income ›", title: "Premium pace", tabs: one("pace", "by month"), body: () => <PremiumPaceBody premium={a.premium!} thetaBand={p.bands?.theta ?? null} /> });
+    out.push({
+      id: "pace",
+      kicker: "income ›",
+      title: "Premium pace",
+      tabs: one("pace", "by month"),
+      body: () => <PremiumPaceBody premium={a.premium!} thetaBand={p.bands?.theta ?? null} />,
+    });
   }
   out.push({
     id: "overTime",
@@ -46,10 +52,28 @@ function boxesFor(a: ManageAccount, rules: Record<string, unknown> | null | unde
     ],
     body: (tab) => <BandsOverTime account={a.account} only={tab === "all" ? null : tab} />,
   });
-  out.push({ id: "thetaAll", kicker: "where the theta comes from ›", title: "Every name's theta", tabs: one("all", "by size"), body: () => <ContributionBars p={p} figure="theta" limit={null} /> });
-  out.push({ id: "deltaAll", kicker: "where the delta comes from ›", title: "Every name's delta", tabs: one("all", "by size"), body: () => <ContributionBars p={p} figure="bwd" limit={null} /> });
+  out.push({
+    id: "thetaAll",
+    kicker: "where the theta comes from ›",
+    title: "Every name's theta",
+    tabs: one("all", "by size"),
+    body: () => <ContributionBars p={p} figure="theta" limit={null} />,
+  });
+  out.push({
+    id: "deltaAll",
+    kicker: "where the delta comes from ›",
+    title: "Every name's delta",
+    tabs: one("all", "by size"),
+    body: () => <ContributionBars p={p} figure="bwd" limit={null} />,
+  });
   if (p.brokerCheck) {
-    out.push({ id: "broker", kicker: "where the delta comes from ›", title: "Against the broker's model", tabs: one("check", "delta and theta"), body: () => <BrokerCheckBody p={p} /> });
+    out.push({
+      id: "broker",
+      kicker: "where the delta comes from ›",
+      title: "Against the broker's model",
+      tabs: one("check", "delta and theta"),
+      body: () => <BrokerCheckBody p={p} />,
+    });
   }
   if (p.deltaIdeas) {
     const d = p.deltaIdeas;
@@ -64,10 +88,22 @@ function boxesFor(a: ManageAccount, rules: Record<string, unknown> | null | unde
     });
   }
   if (p.hedges) {
-    out.push({ id: "hedge", kicker: "direction ›", title: "A hedge, sized", tabs: one("hedge", `${p.hedges.suggestions.length} structure${p.hedges.suggestions.length === 1 ? "" : "s"}`), body: () => <HedgeBody p={p} /> });
+    out.push({
+      id: "hedge",
+      kicker: "direction ›",
+      title: "A hedge, sized",
+      tabs: one("hedge", `${p.hedges.suggestions.length} structure${p.hedges.suggestions.length === 1 ? "" : "s"}`),
+      body: () => <HedgeBody p={p} />,
+    });
   }
   if (p.scenarios) {
-    out.push({ id: "graph", kicker: "if the market moves ›", title: "Risk graph", tabs: one("graph", "now and later"), body: () => <RiskGraphBody p={p} /> });
+    out.push({
+      id: "graph",
+      kicker: "if the market moves ›",
+      title: "Risk graph",
+      tabs: one("graph", "now and later"),
+      body: () => <RiskGraphBody p={p} />,
+    });
   }
   if (a.limits) {
     out.push({
@@ -97,8 +133,8 @@ function boxesFor(a: ManageAccount, rules: Record<string, unknown> | null | unde
       body: () => (
         <>
           <p className="muted pf-caption" style={{ marginTop: 0 }}>
-            can still lose {x.downside === null ? "—" : `$${Math.abs(Math.round(x.downside)).toLocaleString("en-US")}`} (modelled) · each card opens
-            its trade on the positions tab
+            can still lose {x.downside === null ? "—" : `$${Math.abs(Math.round(x.downside)).toLocaleString("en-US")}`} (modelled) · each
+            card opens its trade on the positions tab
           </p>
           <div className="pos-cards">
             {trades.map((t) => (
@@ -112,7 +148,17 @@ function boxesFor(a: ManageAccount, rules: Record<string, unknown> | null | unde
   return out;
 }
 
-export function BoxDialog({ boxes, index, onStep, onClose }: { boxes: Box[]; index: number; onStep: (to: number) => void; onClose: () => void }) {
+export function BoxDialog({
+  boxes,
+  index,
+  onStep,
+  onClose,
+}: {
+  boxes: Box[];
+  index: number;
+  onStep: (to: number) => void;
+  onClose: () => void;
+}) {
   const box = boxes[index]!;
   const [tabState, setTab] = useState<{ id: string; tab: string }>({ id: box.id, tab: box.tabs[0]?.id ?? "" });
   // A step to another lightbox opens on its first tab.
@@ -139,7 +185,15 @@ export function BoxDialog({ boxes, index, onStep, onClose }: { boxes: Box[]; ind
 }
 
 /** The provider and the open lightbox, around one account's portfolio cards. */
-export function PortfolioBoxes({ a, rules, children }: { a: ManageAccount; rules: Record<string, unknown> | null | undefined; children: ReactNode }) {
+export function PortfolioBoxes({
+  a,
+  rules,
+  children,
+}: {
+  a: ManageAccount;
+  rules: Record<string, unknown> | null | undefined;
+  children: ReactNode;
+}) {
   const lb = useOpenParam("pf");
   const navigate = useNavigate();
   const boxes = boxesFor(a, rules, (id) => navigate(`/live/positions?trade=${encodeURIComponent(id)}`));

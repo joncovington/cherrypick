@@ -90,11 +90,7 @@ export interface EarningsLivePayload {
 
 function tableExists(db: import("better-sqlite3").Database, name: string): boolean {
   return (
-    db
-      .prepare<[string], Record<string, unknown>>(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?",
-      )
-      .get(name) !== undefined
+    db.prepare<[string], Record<string, unknown>>("SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?").get(name) !== undefined
   );
 }
 

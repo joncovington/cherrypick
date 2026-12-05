@@ -20,21 +20,22 @@ const HELP: CardHelpContent = {
       <HelpSection title="What is listed">
         <p>
           Every variant being measured against what it would replace: a configured arm against its control, an idea, setting or variant
-          declared from the Builder, which gets one test on sessions its search never read, and a past advisor experiment's twin against its base.
+          declared from the Builder, which gets one test on sessions its search never read, and a past advisor experiment's twin against its
+          base.
         </p>
       </HelpSection>
       <HelpSection title="The gap">
         <p>
-          The variant's net less the other's, paired session by session, per trade where the module records entries (so a variant that trades more
-          is not read as better for its size), with its 95% interval.
+          The variant's net less the other's, paired session by session, per trade where the module records entries (so a variant that
+          trades more is not read as better for its size), with its 95% interval.
         </p>
       </HelpSection>
       <HelpSection title="The reading">
         <p>
           <b>Ready</b>: the interval is clear of zero. <b>Leaning</b>: at its size, the gap would be clear within as many sessions again.{" "}
-          <b>Too early</b>: fewer than ten paired sessions, or no decision in reach. <b>Waiting</b>: a declared idea or setting before its one
-          held-out test. <b>Closed</b>: an experiment that expired or was stopped, or a test that has run. A reading is a forward read of paper,
-          not a verdict on the rule.
+          <b>Too early</b>: fewer than ten paired sessions, or no decision in reach. <b>Waiting</b>: a declared idea or setting before its
+          one held-out test. <b>Closed</b>: an experiment that expired or was stopped, or a test that has run. A reading is a forward read
+          of paper, not a verdict on the rule.
         </p>
       </HelpSection>
     </>
@@ -139,9 +140,20 @@ export function ChangesBody({ data, arm = null }: { data: ModuleChanges; arm?: s
     <>
       {arm === null && (
         <>
-          <FliesTile title="ready" value={String(count("ready"))} tone={count("ready") ? "pos" : "dim"} foot="the interval is clear of zero" help={HELP} />
+          <FliesTile
+            title="ready"
+            value={String(count("ready"))}
+            tone={count("ready") ? "pos" : "dim"}
+            foot="the interval is clear of zero"
+            help={HELP}
+          />
           <FliesTile title="leaning" value={String(count("leaning"))} tone="dim" foot="clear within as many sessions again, at its size" />
-          <FliesTile title="too early" value={String(count("too_early"))} tone="dim" foot={`under ${String(data.min_sessions ?? 10)} sessions, or out of reach`} />
+          <FliesTile
+            title="too early"
+            value={String(count("too_early"))}
+            tone="dim"
+            foot={`under ${String(data.min_sessions ?? 10)} sessions, or out of reach`}
+          />
           <FliesTile title="waiting" value={String(count("waiting"))} tone="dim" foot="declared, before its one held-out test" />
         </>
       )}
@@ -157,8 +169,8 @@ export function ChangesBody({ data, arm = null }: { data: ModuleChanges; arm?: s
       )}
       {data.withheld > 0 && (
         <p className="muted lv-12">
-          {data.withheld} declared {data.withheld === 1 ? "item is" : "items are"} not shown: {data.withheld === 1 ? "its run is" : "their runs are"}{" "}
-          licensed, and licensed results are hidden now.
+          {data.withheld} declared {data.withheld === 1 ? "item is" : "items are"} not shown:{" "}
+          {data.withheld === 1 ? "its run is" : "their runs are"} licensed, and licensed results are hidden now.
         </p>
       )}
     </>

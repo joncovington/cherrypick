@@ -27,10 +27,17 @@ export function TradeChart({ trade, steps }: { trade: AttributionTrade; steps: r
   const Y = (v: number) => (H * (hi - v)) / (hi - lo);
   const first = secondsAfter(trade.entryTime, trade.firstMark) ?? offset;
   const last = secondsAfter(trade.entryTime, trade.lastMark) ?? span;
-  const stops = trade.exits.filter((e) => e.reason === "per_side_stop").map((e) => ({ side: e.side, x: secondsAfter(trade.entryTime, e.time) }));
+  const stops = trade.exits
+    .filter((e) => e.reason === "per_side_stop")
+    .map((e) => ({ side: e.side, x: secondsAfter(trade.entryTime, e.time) }));
   const ticks = niceTicks(lo, hi, 4);
   const origin = parseSuiteTs(trade.entryTime) ?? 0;
-  const clockTicks = [0, 1, 2, 3, 4].map((i) => ({ at: i, label: etTimeOfDay(origin + (span * 1000 * i) / 4).slice(0, 5).padStart(5, "0") }));
+  const clockTicks = [0, 1, 2, 3, 4].map((i) => ({
+    at: i,
+    label: etTimeOfDay(origin + (span * 1000 * i) / 4)
+      .slice(0, 5)
+      .padStart(5, "0"),
+  }));
   return (
     <div className="ga-chart">
       <div className="ga-legend">
@@ -46,14 +53,21 @@ export function TradeChart({ trade, steps }: { trade: AttributionTrade; steps: r
           <span>{fmtCashGrouped(hi).replace("+", "")}</span>
           <span>{fmtCashGrouped(lo).replace("+", "")}</span>
         </div>
-        <svg viewBox={`0 0 ${String(W)} ${String(H)}`} preserveAspectRatio="none" role="img" aria-label="cumulative marked P&L by factor, from entry to exit">
+        <svg
+          viewBox={`0 0 ${String(W)} ${String(H)}`}
+          preserveAspectRatio="none"
+          role="img"
+          aria-label="cumulative marked P&L by factor, from entry to exit"
+        >
           <rect x={0} y={0} width={X(first)} height={H} className="ga-nodata" />
           <rect x={X(last)} y={0} width={W - X(last)} height={H} className="ga-nodata" />
           {ticks.map((v) => (
             <line key={v} x1={0} x2={W} y1={Y(v)} y2={Y(v)} className={v === 0 ? "ga-zero" : "ga-grid"} vectorEffect="non-scaling-stroke" />
           ))}
           {stops.map((s) =>
-            s.x === null ? null : <line key={s.side} x1={X(s.x)} x2={X(s.x)} y1={0} y2={H} className="ga-stop" vectorEffect="non-scaling-stroke" />,
+            s.x === null ? null : (
+              <line key={s.side} x1={X(s.x)} x2={X(s.x)} y1={0} y2={H} className="ga-stop" vectorEffect="non-scaling-stroke" />
+            ),
           )}
           {FACTORS.map((f) => (
             <path

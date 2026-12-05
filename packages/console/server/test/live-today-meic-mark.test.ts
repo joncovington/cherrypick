@@ -32,7 +32,12 @@ const row = (over: Partial<LiveMeicOpenRow> = {}): LiveMeicOpenRow => ({
   feesToDate: 4,
   ...over,
 });
-const mark = (exitCash: number, at: string) => ({ at, mids: { shortPut: 0, longPut: 0, shortCall: 0, longCall: 0 }, closeCost: -exitCash / 100, exitCash });
+const mark = (exitCash: number, at: string) => ({
+  at,
+  mids: { shortPut: 0, longPut: 0, shortCall: 0, longCall: 0 },
+  closeCost: -exitCash / 100,
+  exitCash,
+});
 
 describe("MEIC's mark on Live > today", () => {
   it("sums entry credit and the close at the mark over every held condor, as of the oldest quote", () => {

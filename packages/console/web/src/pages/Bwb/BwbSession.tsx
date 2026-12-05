@@ -15,35 +15,27 @@ import { fmtMoney } from "../../lib/format";
  * add-on fires, its positions are byte-identical to control's, so the effective sample for an
  * arm-vs-control comparison is the fire count, not the trade count.
  */
-export function BwbSession({
-  data,
-  loading,
-  mode = "paper",
-}: {
-  data: BwbPayload | undefined;
-  loading: boolean;
-  mode?: TradingMode;
-}) {
+export function BwbSession({ data, loading, mode = "paper" }: { data: BwbPayload | undefined; loading: boolean; mode?: TradingMode }) {
   // The payload's own mode, once it has arrived: the page's toggle may have moved ahead of it.
   const book = data?.mode ?? mode;
   if (data !== undefined && !data.dbPresent) {
     return (
       <div className="pf-layout">
         <Section concept="stand" question="Has this module run here?">
-        <Card title="bwb" collapseKey="bwb-absent">
-          {book === "live" ? (
-            <p className="muted">
-              There is no live ledger at <span className="mono">~/.cherrypick/data/bwb/live_trades.db</span> on this
-              machine -- the live pilot has never been armed here.
-            </p>
-          ) : (
-            <p className="muted">
-              This module has not run on this machine -- there is no paper store at{" "}
-              <span className="mono">~/.cherrypick/data/bwb/paper_trades.db</span> yet. The page fills in once its first
-              scheduled session runs.
-            </p>
-          )}
-        </Card>
+          <Card title="bwb" collapseKey="bwb-absent">
+            {book === "live" ? (
+              <p className="muted">
+                There is no live ledger at <span className="mono">~/.cherrypick/data/bwb/live_trades.db</span> on this machine -- the live
+                pilot has never been armed here.
+              </p>
+            ) : (
+              <p className="muted">
+                This module has not run on this machine -- there is no paper store at{" "}
+                <span className="mono">~/.cherrypick/data/bwb/paper_trades.db</span> yet. The page fills in once its first scheduled session
+                runs.
+              </p>
+            )}
+          </Card>
         </Section>
       </div>
     );
@@ -54,13 +46,14 @@ export function BwbSession({
     return (
       <div className="pf-layout">
         <Section concept="live" question="Has the live pilot traded?">
-        <Card title="bwb · live" collapseKey="bwb-live-empty">
-          <p className="muted">
-            No live trades yet -- the live ledger holds no position. The pilot trades only on a day armed with{" "}
-            <span className="mono">/live-bwb-start</span>.
-            {data.today.lastIteration !== null && ` Last live loop iteration: ${data.today.lastIteration.phase} · ${data.today.lastIteration.status}.`}
-          </p>
-        </Card>
+          <Card title="bwb · live" collapseKey="bwb-live-empty">
+            <p className="muted">
+              No live trades yet -- the live ledger holds no position. The pilot trades only on a day armed with{" "}
+              <span className="mono">/live-bwb-start</span>.
+              {data.today.lastIteration !== null &&
+                ` Last live loop iteration: ${data.today.lastIteration.phase} · ${data.today.lastIteration.status}.`}
+            </p>
+          </Card>
         </Section>
       </div>
     );
@@ -102,7 +95,7 @@ export function BwbSession({
               ? "nothing open"
               : marked.length === 0
                 ? "no usable mark yet"
-              : `marked net ${fmtMoney(openNet)} · ${String(marked.length)} of ${String(open.length)} marked · costs to date`
+                : `marked net ${fmtMoney(openNet)} · ${String(marked.length)} of ${String(open.length)} marked · costs to date`
         }
       />
       <StatTile

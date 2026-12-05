@@ -10,12 +10,7 @@
  * the newest settled day from it, and the next arrow steps back onto it — returning null, which
  * the caller turns into `setDay(null)`, "latest session", a value the select actually offers.
  */
-export function stepDay(
-  days: readonly string[],
-  current: string,
-  session: string | null,
-  delta: -1 | 1,
-): string | null {
+export function stepDay(days: readonly string[], current: string, session: string | null, delta: -1 | 1): string | null {
   // Ascending and unique: the summaries read newest-first; the walk wants oldest-first.
   const sorted = [...new Set(days)].sort();
   const i = sorted.indexOf(current);

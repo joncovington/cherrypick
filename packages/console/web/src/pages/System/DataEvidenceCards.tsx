@@ -48,10 +48,18 @@ function coverageHelp(d: QuoteHistoryCoverage | null): CardHelpContent {
     body: (
       <HelpSection title="What is read">
         <p>
-          The chain&apos;s near-spot quotes, kept every recorder tick{d === null ? "" : <> from <strong>{d.recorded_from}</strong></>}, read through{" "}
-          <code>core.quotehistory.session()</code>. A gap is any stretch over {String(d?.gap_seconds ?? 60)}s between samples inside a
-          session; &quot;no spot&quot; is a sample whose spot could not be joined at or before it. A session with nothing kept is drawn
-          as missing, never left out.
+          The chain&apos;s near-spot quotes, kept every recorder tick
+          {d === null ? (
+            ""
+          ) : (
+            <>
+              {" "}
+              from <strong>{d.recorded_from}</strong>
+            </>
+          )}
+          , read through <code>core.quotehistory.session()</code>. A gap is any stretch over {String(d?.gap_seconds ?? 60)}s between samples
+          inside a session; &quot;no spot&quot; is a sample whose spot could not be joined at or before it. A session with nothing kept is
+          drawn as missing, never left out.
         </p>
       </HelpSection>
     ),
@@ -86,7 +94,13 @@ function SessionsTable({ sessions }: { sessions: QuoteHistorySession[] }) {
                 {r.recorded ? String(r.gaps.length) : "—"}
               </td>
               <td>{r.max_gap_s === null ? "—" : `${String(r.max_gap_s)}s`}</td>
-              <td title={Object.entries(r.no_spot_reasons).map(([k, n]) => `${k} ${String(n)}`).join(", ") || undefined}>
+              <td
+                title={
+                  Object.entries(r.no_spot_reasons)
+                    .map(([k, n]) => `${k} ${String(n)}`)
+                    .join(", ") || undefined
+                }
+              >
                 {r.recorded ? String(r.no_spot) : "—"}
               </td>
               <td className="muted">{r.strikes_median ?? "—"}</td>
@@ -178,45 +192,49 @@ function ImpliedVarCard() {
       ) : (
         <>
           <div className="table-scroll">
-          <table className="data-table num-from-1">
-            <thead>
-              <tr>
-                <th>index</th>
-                <th>published</th>
-                <th>computed</th>
-                <th title="computed − published, vol points">diff</th>
-                <th>verdict / reason</th>
-                <th title="the expirations offered or used">expirations</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Object.entries(data.checks).map(([index, r]) => {
-                const c = r.data;
-                if (!r.ok || c === null) {
+            <table className="data-table num-from-1">
+              <thead>
+                <tr>
+                  <th>index</th>
+                  <th>published</th>
+                  <th>computed</th>
+                  <th title="computed − published, vol points">diff</th>
+                  <th>verdict / reason</th>
+                  <th title="the expirations offered or used">expirations</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(data.checks).map(([index, r]) => {
+                  const c = r.data;
+                  if (!r.ok || c === null) {
+                    return (
+                      <tr key={index}>
+                        <td>{index}</td>
+                        <td colSpan={5} className="muted">
+                          {r.error ?? "unavailable"}
+                        </td>
+                      </tr>
+                    );
+                  }
+                  const exps =
+                    c.near?.expiration !== undefined
+                      ? `${c.near.expiration}${c.near.complete === false ? " (cut)" : ""} · ${c.next?.expiration ?? "—"}${c.next?.complete === false ? " (cut)" : ""}`
+                      : (c.offered ?? []).map(([e, days]) => `${e} (${String(days)}d)`).join(", ") || "—";
                   return (
                     <tr key={index}>
                       <td>{index}</td>
-                      <td colSpan={5} className="muted">{r.error ?? "unavailable"}</td>
+                      <td>{fmtNum(c.published)}</td>
+                      <td>{fmtNum(c.computed ?? null)}</td>
+                      <td>{fmtNum(c.diff ?? null)}</td>
+                      <td>{verdictCell(c)}</td>
+                      <td className="muted" style={{ fontSize: 11 }}>
+                        {exps}
+                      </td>
                     </tr>
                   );
-                }
-                const exps =
-                  c.near?.expiration !== undefined
-                    ? `${c.near.expiration}${c.near.complete === false ? " (cut)" : ""} · ${c.next?.expiration ?? "—"}${c.next?.complete === false ? " (cut)" : ""}`
-                    : (c.offered ?? []).map(([e, days]) => `${e} (${String(days)}d)`).join(", ") || "—";
-                return (
-                  <tr key={index}>
-                    <td>{index}</td>
-                    <td>{fmtNum(c.published)}</td>
-                    <td>{fmtNum(c.computed ?? null)}</td>
-                    <td>{fmtNum(c.diff ?? null)}</td>
-                    <td>{verdictCell(c)}</td>
-                    <td className="muted" style={{ fontSize: 11 }}>{exps}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                })}
+              </tbody>
+            </table>
           </div>
         </>
       )}

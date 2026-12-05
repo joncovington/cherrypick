@@ -77,7 +77,8 @@ vi.mock("../src/lib/api", async (importOriginal) => ({
   useCreditSpreadList: () => ({ data: payload, isLoading: false, isError: false }),
 }));
 
-const { CreditSpreadTab, SetupBody, WidthsBody, CREDIT_SORTS, creditHelp, applyFilters } = await import("../src/pages/Screeners/CreditSpreadTab");
+const { CreditSpreadTab, SetupBody, WidthsBody, CREDIT_SORTS, creditHelp, applyFilters } =
+  await import("../src/pages/Screeners/CreditSpreadTab");
 
 const text = (html: string) => html.replace(/<!-- -->/g, "").replace(/&#x27;/g, "'");
 
@@ -101,7 +102,9 @@ function render(url = "/screeners/credit-spreads"): string {
 const symbols = (html: string) => [...html.matchAll(/aria-label="([A-Z0-9]+): (?:bull put|bear call)/g)].map((m) => m[1]);
 
 function help(): string {
-  return text(renderToString(<>{creditHelp("not yet: item 17", undefined, "35–40%", [["no fresh setup entry", 370]], 5, 1, 2).body}</>)).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  return text(renderToString(<>{creditHelp("not yet: item 17", undefined, "35–40%", [["no fresh setup entry", 370]], 5, 1, 2).body}</>))
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ");
 }
 
 describe("our credit-spread list", () => {
@@ -229,7 +232,15 @@ describe("our credit-spread list", () => {
   it("filters to one side, and marks a name signalling both", () => {
     payload = base([
       row({ symbol: "PUTS", conflict: true }),
-      row({ symbol: "PUTS", spread: "call", conflict: true, setups: ["reversion-short"], signals: [{ setup: "reversion-short", date: "2026-10-23", ago: 0 }], exDividend: "in-trade", exDividendDate: "2026-11-02" }),
+      row({
+        symbol: "PUTS",
+        spread: "call",
+        conflict: true,
+        setups: ["reversion-short"],
+        signals: [{ setup: "reversion-short", date: "2026-10-23", ago: 0 }],
+        exDividend: "in-trade",
+        exDividendDate: "2026-11-02",
+      }),
       row({ symbol: "ONLY" }),
     ]);
     const html = render();
@@ -239,7 +250,14 @@ describe("our credit-spread list", () => {
     expect(html).toContain("bear call");
     expect(html).toContain("ex-div in trade · Nov 2");
     expect(html).toContain("setup: mean reversion (short) · last close");
-    const call = row({ symbol: "PUTS", spread: "call", setups: ["reversion-short"], signals: [{ setup: "reversion-short", date: "2026-10-23", ago: 0 }], exDividend: "in-trade", exDividendDate: "2026-11-02" });
+    const call = row({
+      symbol: "PUTS",
+      spread: "call",
+      setups: ["reversion-short"],
+      signals: [{ setup: "reversion-short", date: "2026-10-23", ago: 0 }],
+      exDividend: "in-trade",
+      exDividendDate: "2026-11-02",
+    });
     expect(setupBody(call)).toContain("mean reversion (short) · last close");
     expect(setupBody(call)).toContain("in trade · Nov 2");
     const calls = render("/screeners/credit-spreads?side=call");

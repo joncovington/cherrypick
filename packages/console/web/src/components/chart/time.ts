@@ -11,5 +11,4 @@ export const minuteOf = (ts: string): number => {
 };
 
 /** Minutes since midnight back to `HH:MM`. */
-export const hhmm = (m: number): string =>
-  `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(Math.round(m % 60)).padStart(2, "0")}`;
+export const hhmm = (m: number): string => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(Math.round(m % 60)).padStart(2, "0")}`;

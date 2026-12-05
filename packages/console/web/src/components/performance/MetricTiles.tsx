@@ -38,7 +38,11 @@ export function trialsNote(reading: Record<string, unknown>): string[] | undefin
   const over = `over ${plural(sessions, "session")}${short > 0 ? `, ${String(short)} more too short to count` : ""}`;
   // No arm has a Sharpe yet: none was picked by one, so none is "the only arm with a Sharpe".
   if (trials === 0)
-    return [arms <= 1 ? `no Sharpe yet, over ${plural(sessions, "session")}` : `none of the ${String(arms)} arms has a Sharpe yet, over ${plural(sessions, "session")} across them`];
+    return [
+      arms <= 1
+        ? `no Sharpe yet, over ${plural(sessions, "session")}`
+        : `none of the ${String(arms)} arms has a Sharpe yet, over ${plural(sessions, "session")} across them`,
+    ];
   if (trials <= 1) return [`${arms <= 1 ? "the only arm read" : "the only arm with a Sharpe"}, ${over}`];
   return [`picked from ${String(trials)} arms ${over}`, `deflated for them ${dsr === null ? "—" : fmtPct(pctFraction(dsr), 1)}`];
 }

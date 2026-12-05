@@ -62,7 +62,8 @@ export function registerLiveArmingRoutes(app: FastifyInstance, config: ConsoleCo
   // A console that restarts mid-arm resolves the attempt by asking the module. Never runs an arm again.
   void recoverAttempts(config).catch(() => undefined);
 
-  const off = (reply: FastifyReply): FastifyReply => refuse(reply, 403, { error: "the arm switches are off (live_arming in console.json)", code: "arming_off" });
+  const off = (reply: FastifyReply): FastifyReply =>
+    refuse(reply, 403, { error: "the arm switches are off (live_arming in console.json)", code: "arming_off" });
 
   /** Whether the switches show, which are locked, and the attempts the server holds. File reads only. */
   app.get("/api/live/arming", async (): Promise<LiveArmingState> => {
@@ -90,20 +91,31 @@ export function registerLiveArmingRoutes(app: FastifyInstance, config: ConsoleCo
     // The token is spent before anything else is looked at: a confirmation is never reused.
     const dialog = spendDialog(body["dialogId"], loop);
     if (dialog === null) {
-      return refuse(reply, 409, { error: "this confirmation is not for a readout the server served, or it was used or expired: open the dialog again", code: "readout_expired" });
+      return refuse(reply, 409, {
+        error: "this confirmation is not for a readout the server served, or it was used or expired: open the dialog again",
+        code: "readout_expired",
+      });
     }
     const now = await buildReadout(loop);
     const o = now.readout;
     if (!o.ok) return refuse(reply, 502, { error: o.error ?? "the loop's status could not be read", code: "status_unreadable" });
     if (o.halted) {
-      return refuse(reply, 409, { error: "the halt flag is up. Clear the halt first; arming never undoes a halt.", code: "halted", readout: o });
+      return refuse(reply, 409, {
+        error: "the halt flag is up. Clear the halt first; arming never undoes a halt.",
+        code: "halted",
+        readout: o,
+      });
     }
     if (!o.ready) {
       return refuse(reply, 409, { error: "the loop is not ready to arm", code: "not_ready", blockers: o.blockers, readout: o });
     }
     if (now.hash !== dialog.hash) {
       const fresh: LiveArmReadout = { ...o, dialogId: issueDialog(loop, now) };
-      return refuse(reply, 409, { error: "the loop's readout changed after you read it: read it again", code: "readout_changed", readout: fresh });
+      return refuse(reply, 409, {
+        error: "the loop's readout changed after you read it: read it again",
+        code: "readout_changed",
+        readout: fresh,
+      });
     }
     if (o.disclaimer === null) {
       return refuse(reply, 500, { error: "DISCLAIMER.md was not found, so it cannot be shown. Nothing was armed.", code: "no_disclaimer" });
@@ -128,6 +140,10 @@ export function registerLiveArmingRoutes(app: FastifyInstance, config: ConsoleCo
     app.log.info(`live disarm: ${loop} from the console (${out.ok ? "removed" : "nothing removed"})`);
     if (out.failed) return refuse(reply, 502, { error: out.error ?? "the disarm command did not answer", code: "unavailable" });
     // "Nothing was armed" is the module's honest ok:false: the loop is unarmed, which is what was asked.
-    return { ok: true, removed: out.ok, detail: typeof out.doc?.["detail"] === "string" ? out.doc["detail"] : out.ok ? "disarmed" : "nothing was armed" };
+    return {
+      ok: true,
+      removed: out.ok,
+      detail: typeof out.doc?.["detail"] === "string" ? out.doc["detail"] : out.ok ? "disarmed" : "nothing was armed",
+    };
   });
 }

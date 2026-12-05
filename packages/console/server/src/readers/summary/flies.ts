@@ -113,32 +113,35 @@ export function readFliesSummary(config: ConsoleConfig, q: SummaryQuery): Module
       )
       .all(...params);
 
-    const trades: FlyTrade[] = scopeTrades(rows.map((r): FlyTrade => {
-      const total = num(r["fees"]);
-      const settlement = num(r["settlement_fees"]);
-      const entryMode = str(r["entry_mode"]);
-      const kind = str(r["kind"]);
-      const price = num(r["net"]);
-      return {
-        session: String(r["trade_date"]),
-        arm: str(r["arm"]) ?? "unknown",
-        symbol: str(r["symbol"]),
-        gross: num(r["gross_pnl"]) ?? 0,
-        // tradeCash's rule: settlement out of the total once; the total stays when never split.
-        fees: total !== null && settlement !== null ? round2(total - settlement) : total,
-        settlement,
-        slippage: null,
-        net: num(r["pnl"]) ?? 0,
-        entryMode,
-        kind,
-        outcome: outcomeOf(entryMode, kind),
-        hour: entryHour(str(r["entry_time"])),
-        // Premium collected: the history reader's credit-fly rule (pnlRows): the entry credit,
-        // whole position; a debit entry collects nothing.
-        premium: Math.max(price ?? 0, 0) * 100 * (num(r["quantity"]) ?? 1),
-        floor: kind === "fly" ? num(r["floor_dollars"]) : null,
-      };
-    }), q);
+    const trades: FlyTrade[] = scopeTrades(
+      rows.map((r): FlyTrade => {
+        const total = num(r["fees"]);
+        const settlement = num(r["settlement_fees"]);
+        const entryMode = str(r["entry_mode"]);
+        const kind = str(r["kind"]);
+        const price = num(r["net"]);
+        return {
+          session: String(r["trade_date"]),
+          arm: str(r["arm"]) ?? "unknown",
+          symbol: str(r["symbol"]),
+          gross: num(r["gross_pnl"]) ?? 0,
+          // tradeCash's rule: settlement out of the total once; the total stays when never split.
+          fees: total !== null && settlement !== null ? round2(total - settlement) : total,
+          settlement,
+          slippage: null,
+          net: num(r["pnl"]) ?? 0,
+          entryMode,
+          kind,
+          outcome: outcomeOf(entryMode, kind),
+          hour: entryHour(str(r["entry_time"])),
+          // Premium collected: the history reader's credit-fly rule (pnlRows): the entry credit,
+          // whole position; a debit entry collects nothing.
+          premium: Math.max(price ?? 0, 0) * 100 * (num(r["quantity"]) ?? 1),
+          floor: kind === "fly" ? num(r["floor_dollars"]) : null,
+        };
+      }),
+      q,
+    );
 
     const open = Number(
       db
@@ -208,9 +211,7 @@ export function readFliesSummary(config: ConsoleConfig, q: SummaryQuery): Module
       },
     ];
 
-    const extraOutcomes = [...new Set(trades.map((t) => t.outcome))]
-      .filter((o) => !(OUTCOMES as readonly string[]).includes(o))
-      .sort();
+    const extraOutcomes = [...new Set(trades.map((t) => t.outcome))].filter((o) => !(OUTCOMES as readonly string[]).includes(o)).sort();
     const breakdowns = [
       breakdownOf("by outcome", "outcome", trades, (t) => t.outcome, [...OUTCOMES, ...extraOutcomes]),
       breakdownOf("by entry hour (ET)", "entry hour", trades, (t) => t.hour),

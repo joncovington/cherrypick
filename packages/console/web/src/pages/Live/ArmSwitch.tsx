@@ -64,7 +64,13 @@ export function stripModel(l: LiveTodayLoop, sw: LiveLoopSwitch, attempt: ArmAtt
       lockedReason: null,
     };
   }
-  return { state: "unarmed", on: false, title: "Not armed today", sub: `${l.arm.symbol ?? "no symbol"} · arm ${l.arm.arm ?? "not set"} · self-disarms ${l.arm.disarmTime} ET`, lockedReason: null };
+  return {
+    state: "unarmed",
+    on: false,
+    title: "Not armed today",
+    sub: `${l.arm.symbol ?? "no symbol"} · arm ${l.arm.arm ?? "not set"} · self-disarms ${l.arm.disarmTime} ET`,
+    lockedReason: null,
+  };
 }
 
 /** The attempt that finished badly, while it is still worth reading. */
@@ -149,18 +155,22 @@ function ArmProgress({ a }: { a: ArmAttempt }) {
         <b className="pnl-pos">✓</b> You typed YES and accepted the disclaimer
       </span>
       <span>
-        <b className={a.recordWritten ? "pnl-pos" : "live-arm-amber"}>{a.recordWritten ? "✓" : "…"}</b> {a.recordWritten ? `Arm record written for ${a.session}` : "Writing the arm record"}
+        <b className={a.recordWritten ? "pnl-pos" : "live-arm-amber"}>{a.recordWritten ? "✓" : "…"}</b>{" "}
+        {a.recordWritten ? `Arm record written for ${a.session}` : "Writing the arm record"}
       </span>
       {a.needsSupervisor ? (
         <span>
-          <b className="live-arm-amber">…</b> {waiting || !a.recordWritten ? "Waiting for the supervisor (up to a minute)" : "Checking the loop"}
+          <b className="live-arm-amber">…</b>{" "}
+          {waiting || !a.recordWritten ? "Waiting for the supervisor (up to a minute)" : "Checking the loop"}
         </span>
       ) : (
         <span>
           <b className="live-arm-amber">…</b> Checking the loop
         </span>
       )}
-      <span className="muted">It runs on the server. An amber dot stays on Live in the rail until it finishes; a notice appears on any page.</span>
+      <span className="muted">
+        It runs on the server. An amber dot stays on Live in the rail until it finishes; a notice appears on any page.
+      </span>
     </div>
   );
 }
@@ -197,13 +207,29 @@ function SheetFrame({ onClose, held = false, children }: { onClose: () => void; 
     if (!held && !holding.current) onClose();
   };
   return (
-    <ModalShell wrap="live-arm-wrap" scrim="live-arm-scrim" className="live-arm-box" labelledBy={labelId} onClose={close} boxRef={box} aria-busy={busy ? true : undefined}>
+    <ModalShell
+      wrap="live-arm-wrap"
+      scrim="live-arm-scrim"
+      className="live-arm-box"
+      labelledBy={labelId}
+      onClose={close}
+      boxRef={box}
+      aria-busy={busy ? true : undefined}
+    >
       <Frame.Provider value={{ labelId, box, hold }}>{children}</Frame.Provider>
     </ModalShell>
   );
 }
 
-type SheetProps = { title: string; kick: string; sub?: string; held?: boolean; onClose: () => void; children: React.ReactNode; foot: React.ReactNode };
+type SheetProps = {
+  title: string;
+  kick: string;
+  sub?: string;
+  held?: boolean;
+  onClose: () => void;
+  children: React.ReactNode;
+  foot: React.ReactNode;
+};
 
 function Sheet(props: SheetProps) {
   const frame = useContext(Frame);
@@ -279,14 +305,32 @@ function ArmDialogContent({ loop, onClose }: { loop: string; onClose: () => void
 
   if (load.kind === "loading") {
     return (
-      <Sheet kick="Reading the loop" title={`Arm ${loop} for today`} onClose={onClose} foot={<button type="button" className="live-arm-btn" onClick={onClose}>Close</button>}>
+      <Sheet
+        kick="Reading the loop"
+        title={`Arm ${loop} for today`}
+        onClose={onClose}
+        foot={
+          <button type="button" className="live-arm-btn" onClick={onClose}>
+            Close
+          </button>
+        }
+      >
         <p className="muted">Asking the loop's own readiness check. It reads files and the ledger, never the broker.</p>
       </Sheet>
     );
   }
   if (load.kind === "error") {
     return (
-      <Sheet kick="Nothing to confirm" title={`${loop} could not be read`} onClose={onClose} foot={<button type="button" className="live-arm-btn" onClick={onClose}>Close</button>}>
+      <Sheet
+        kick="Nothing to confirm"
+        title={`${loop} could not be read`}
+        onClose={onClose}
+        foot={
+          <button type="button" className="live-arm-btn" onClick={onClose}>
+            Close
+          </button>
+        }
+      >
         <p className="pnl-neg">{load.message}</p>
         <p className="muted">Nothing was armed.</p>
       </Sheet>
@@ -327,10 +371,15 @@ export function RefusedDialog({ r, onClose }: { r: LiveArmReadout; onClose: () =
       title={`${r.title} cannot arm today`}
       sub="The loop's own readiness check says no. There is no disclaimer to accept and no way around it from here."
       onClose={onClose}
-      foot={<button type="button" className="live-arm-btn" onClick={onClose}>Close</button>}
+      foot={
+        <button type="button" className="live-arm-btn" onClick={onClose}>
+          Close
+        </button>
+      }
     >
       <Chip tone="bad">
-        <span className="dot" /> not ready{blockers.length > 0 ? ` · ${String(blockers.length)} blocker${blockers.length === 1 ? "" : "s"}` : ""}
+        <span className="dot" /> not ready
+        {blockers.length > 0 ? ` · ${String(blockers.length)} blocker${blockers.length === 1 ? "" : "s"}` : ""}
       </Chip>
       {blockers.map((b, i) => (
         <div key={i} className="live-arm-blocker">
@@ -342,7 +391,9 @@ export function RefusedDialog({ r, onClose }: { r: LiveArmReadout; onClose: () =
           {w}
         </div>
       ))}
-      <span className="muted live-arm-fine">Each blocker is the loop's own wording, shown as it came back. The console re-derives none of them.</span>
+      <span className="muted live-arm-fine">
+        Each blocker is the loop's own wording, shown as it came back. The console re-derives none of them.
+      </span>
     </Sheet>
   );
 }
@@ -418,9 +469,15 @@ export function ConfirmDialog({
         <Chip tone="ok">
           <span className="dot" /> ready to arm
         </Chip>
-        {r.supervisorFresh !== null ? <Chip tone={r.supervisorFresh ? "ok" : "bad"}>supervisor {r.supervisorFresh ? "running" : "not running"}</Chip> : null}
+        {r.supervisorFresh !== null ? (
+          <Chip tone={r.supervisorFresh ? "ok" : "bad"}>supervisor {r.supervisorFresh ? "running" : "not running"}</Chip>
+        ) : null}
         <Chip tone="ok">halt flag clear</Chip>
-        {r.mode !== null ? <Chip tone={r.mode === "live" ? "bad" : "warn"}>{r.mode === "live" ? "LIVE: places real orders" : "dry-run: places nothing"}</Chip> : null}
+        {r.mode !== null ? (
+          <Chip tone={r.mode === "live" ? "bad" : "warn"}>
+            {r.mode === "live" ? "LIVE: places real orders" : "dry-run: places nothing"}
+          </Chip>
+        ) : null}
       </div>
       <dl className="live-arm-facts">
         {r.facts.map((f) => (
@@ -462,8 +519,12 @@ export function ConfirmDialog({
             if (e.key === "Enter") void go();
           }}
         />
-        <span className="muted live-arm-fine">The box starts empty every time and is checked again on the server. Anything but YES does nothing.</span>
-        <span className="live-arm-fine">After you accept, arming runs on the server. You can leave this page; a notice tells you when it is done.</span>
+        <span className="muted live-arm-fine">
+          The box starts empty every time and is checked again on the server. Anything but YES does nothing.
+        </span>
+        <span className="live-arm-fine">
+          After you accept, arming runs on the server. You can leave this page; a notice tells you when it is done.
+        </span>
         {error !== null ? (
           <span className="pnl-neg" role="alert">
             {error}
@@ -518,8 +579,8 @@ export function DisarmDialog({ loop, onClose }: { loop: string; onClose: () => v
       }
     >
       <p className="live-arm-fine">
-        Open positions stay managed: fills are confirmed, resting stops are watched and the loop settles what it holds, until its own disarm cutoff. A resting entry order is not cancelled; a fill on it is
-        still managed, or cancel it at the broker.
+        Open positions stay managed: fills are confirmed, resting stops are watched and the loop settles what it holds, until its own disarm
+        cutoff. A resting entry order is not cancelled; a fill on it is still managed, or cancel it at the broker.
       </p>
       <p className="muted live-arm-fine">Arming again today needs a fresh confirmation.</p>
       {error !== null ? (

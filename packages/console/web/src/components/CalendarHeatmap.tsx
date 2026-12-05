@@ -42,8 +42,7 @@ export function CalendarHeatmap({ days, countLabel = "trades" }: { days: Calenda
         <div key={week} style={{ display: "grid", gridTemplateRows: "repeat(5, 14px)", gap: 3 }}>
           {[0, 1, 2, 3, 4].map((wd) => {
             const cell = cells.find((c) => c.weekday === wd);
-            if (cell === undefined)
-              return <div key={wd} style={{ width: 14, height: 14, background: "var(--track)", borderRadius: 2 }} />;
+            if (cell === undefined) return <div key={wd} style={{ width: 14, height: 14, background: "var(--track)", borderRadius: 2 }} />;
             const alpha = 0.15 + 0.85 * (Math.abs(cell.net) / maxAbs);
             const color = `color-mix(in srgb, var(${cell.net >= 0 ? "--pos" : "--neg"}) ${Math.round(alpha * 100)}%, transparent)`;
             return (

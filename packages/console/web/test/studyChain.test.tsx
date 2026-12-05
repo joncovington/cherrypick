@@ -39,7 +39,13 @@ function row(over: Partial<StudyRow>): StudyRow {
   };
 }
 
-const result = { name: "study-design.json", present: true, window: "design", span: null, verdicts: [{ arm: "a", verdict: "fail" }] } as unknown as StudyResult;
+const result = {
+  name: "study-design.json",
+  present: true,
+  window: "design",
+  span: null,
+  verdicts: [{ arm: "a", verdict: "fail" }],
+} as unknown as StudyResult;
 
 describe("study chain", () => {
   it("lists a declared study's steps in order, the run still to come", () => {

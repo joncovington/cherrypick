@@ -13,7 +13,16 @@ describe("navSeries", () => {
   it("underwater is a fraction below peak for a NAV, dollars from zero for equity", () => {
     expect(underwater(NAV, "nav").map((p) => p.y)).toEqual([0, 0, -0.25, 0]);
     // equity's peak starts at 0, so a first-day loss is already a drawdown
-    expect(underwater([["a", -5], ["b", 10], ["c", 4]], "equity").map((p) => p.y)).toEqual([-5, 0, -6]);
+    expect(
+      underwater(
+        [
+          ["a", -5],
+          ["b", 10],
+          ["c", 4],
+        ],
+        "equity",
+      ).map((p) => p.y),
+    ).toEqual([-5, 0, -6]);
   });
 
   it("rolling starts once the window is full", () => {

@@ -114,7 +114,8 @@ export function readProfileBars(
       .get(symbol);
     return { days, rows, contracts, fetchedAt: fetched?.f ?? null };
   });
-  if (outcome.status === "absent") return absent(symbol, "no profile bars recorded yet: the profile-bars job (17:15 ET) has not run", hours);
+  if (outcome.status === "absent")
+    return absent(symbol, "no profile bars recorded yet: the profile-bars job (17:15 ET) has not run", hours);
   if (outcome.status === "failed") return absent(symbol, `the profile bar store could not be read: ${outcome.error}`, hours);
   if (outcome.value === null) return absent(symbol, `no regular-session bars recorded for ${symbol}`, hours);
   const { days, rows, contracts, fetchedAt } = outcome.value;

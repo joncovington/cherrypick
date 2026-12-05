@@ -36,7 +36,12 @@ describe("GEX recorded today", () => {
   it("draws the chosen symbol's day oldest first, and says when it has too few points", () => {
     const data = {
       latest: [row("SPX", "2026-10-30T14:00:00Z", -3e9)],
-      recent: { rows: [row("SPX", "2026-10-30T14:00:00Z", -3e9), row("XSP", "2026-10-30T13:55:00Z", 1e6), row("SPX", "2026-10-30T13:40:00Z", -1e9)], total: 3, offset: 0, limit: 500 },
+      recent: {
+        rows: [row("SPX", "2026-10-30T14:00:00Z", -3e9), row("XSP", "2026-10-30T13:55:00Z", 1e6), row("SPX", "2026-10-30T13:40:00Z", -1e9)],
+        total: 3,
+        offset: 0,
+        limit: 500,
+      },
       integrity: {},
     } as unknown as GexPayload;
     const html = text(renderToString(<RecordedToday symbol="SPX" data={data} />));

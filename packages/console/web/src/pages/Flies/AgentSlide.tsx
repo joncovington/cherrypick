@@ -109,7 +109,11 @@ function DecisionChart({ data }: { data: FliesAgentPayload }) {
   const yMax = hi + span * 0.06;
   const Y = (v: number) => height - pad.b - ((v - yMin) / (yMax - yMin)) * (height - pad.b - pad.t);
   // The timeline's gap rule: a step over three times the median cadence breaks the line.
-  const steps = mins.slice(1).map((m, i) => m - mins[i]!).filter((d) => d > 0).sort((a, b) => a - b);
+  const steps = mins
+    .slice(1)
+    .map((m, i) => m - mins[i]!)
+    .filter((d) => d > 0)
+    .sort((a, b) => a - b);
   const gapLimit = Math.max((steps[Math.floor(steps.length / 2)] ?? 0) * 3, 5);
   const segs: string[] = [];
   let cur: string[] = [];
@@ -130,7 +134,9 @@ function DecisionChart({ data }: { data: FliesAgentPayload }) {
       {niceTicks(yMin, yMax, 4).map((v) => (
         <g key={v}>
           <line x1={pad.l} y1={Y(v)} x2={width - pad.r} y2={Y(v)} stroke={CHART_GRID} />
-          <text x={4} y={Y(v) + 3} fontSize={9} fill={AXIS_MUTED_HEX} fontFamily={AXIS_FONT_FAMILY}>{v.toFixed(0)}</text>
+          <text x={4} y={Y(v) + 3} fontSize={9} fill={AXIS_MUTED_HEX} fontFamily={AXIS_FONT_FAMILY}>
+            {v.toFixed(0)}
+          </text>
         </g>
       ))}
       {hours.map((m) => (
@@ -168,7 +174,12 @@ function DecisionChart({ data }: { data: FliesAgentPayload }) {
           const x = X(minuteOf(r.at));
           const y = Y(r.spot!);
           return (
-            <path key={`r${String(k)}`} d={`M${x - 4} ${y - 4}L${x + 4} ${y + 4}M${x + 4} ${y - 4}L${x - 4} ${y + 4}`} stroke={GATE_ON} strokeWidth={1.4}>
+            <path
+              key={`r${String(k)}`}
+              d={`M${x - 4} ${y - 4}L${x + 4} ${y + 4}M${x + 4} ${y - 4}L${x - 4} ${y + 4}`}
+              stroke={GATE_ON}
+              strokeWidth={1.4}
+            >
               <title>{`${clock(r.at)} entry refused by the trend gate${r.center !== null ? ` · centre ${r.center.toFixed(0)}` : ""}`}</title>
             </path>
           );
@@ -191,7 +202,13 @@ function DecisionChart({ data }: { data: FliesAgentPayload }) {
         const x = X(minuteOf(t.at));
         const y = Y(t.spot);
         return (
-          <path key={`t${String(k)}`} d={`M${x} ${y - 6}L${x + 5} ${y + 3}L${x - 5} ${y + 3}Z`} fill="none" stroke={ARM_COLORS[7]} strokeWidth={1.5}>
+          <path
+            key={`t${String(k)}`}
+            d={`M${x} ${y - 6}L${x + 5} ${y + 3}L${x - 5} ${y + 3}Z`}
+            fill="none"
+            stroke={ARM_COLORS[7]}
+            strokeWidth={1.5}
+          >
             <title>{`${clock(t.at)} close tagged · ${t.arm} · ${t.label}`}</title>
           </path>
         );
@@ -224,7 +241,12 @@ function criterionThreshold(c: AgentCriterion): string {
 }
 
 function PassCell({ pass }: { pass: boolean | null }) {
-  if (pass === null) return <span className="muted" title="the suite cannot score this yet; it never unlocks">not scored</span>;
+  if (pass === null)
+    return (
+      <span className="muted" title="the suite cannot score this yet; it never unlocks">
+        not scored
+      </span>
+    );
   return <span className={pass ? "pnl-pos" : "pnl-neg"}>{pass ? "pass" : "not yet"}</span>;
 }
 
@@ -241,10 +263,18 @@ function closeRow(c: AgentTaggedClose) {
       <td>{fmtPrice(c.natural !== null ? -c.natural : null)}</td>
       <td>{fmtPrice(c.mid !== null ? -c.mid : null)}</td>
       <td>{fmtCash(c.fees !== null ? -c.fees : null)}</td>
-      <td><PnlCell v={c.settledNet} /></td>
-      <td><PnlCell v={c.closedNet} /></td>
-      <td><PnlCell v={c.closedNet2x} /></td>
-      <td><PnlCell v={c.saved} /></td>
+      <td>
+        <PnlCell v={c.settledNet} />
+      </td>
+      <td>
+        <PnlCell v={c.closedNet} />
+      </td>
+      <td>
+        <PnlCell v={c.closedNet2x} />
+      </td>
+      <td>
+        <PnlCell v={c.saved} />
+      </td>
     </tr>
   );
 }
@@ -274,7 +304,11 @@ function RecordTable({
         <div className="table-scroll">
           <table className={`data-table${numFrom !== undefined ? ` num-from-${String(numFrom)}` : ""}`}>
             <thead>
-              <tr>{headers.map((h, i) => <th key={`${h}-${String(i)}`}>{h}</th>)}</tr>
+              <tr>
+                {headers.map((h, i) => (
+                  <th key={`${h}-${String(i)}`}>{h}</th>
+                ))}
+              </tr>
             </thead>
             <tbody>{children}</tbody>
           </table>
@@ -353,7 +387,10 @@ export const RULE_HELP: CardHelpContent = {
         <p>The vertical settled as usual; the close is what the agent would have done. Net if closed is a valuation, never a fill.</p>
       </HelpWarn>
       <HelpSection title="Agent − rule">
-        <p>The sum of the module&apos;s per-session figures: the agent arm&apos;s settled net less trend-rule&apos;s, over the sessions both have.</p>
+        <p>
+          The sum of the module&apos;s per-session figures: the agent arm&apos;s settled net less trend-rule&apos;s, over the sessions both
+          have.
+        </p>
       </HelpSection>
     </>
   ),
@@ -388,7 +425,9 @@ export function RecordBody({ data, tab }: { data: FliesAgentPayload; tab: Record
               <td>{c.label}</td>
               <td>{criterionValue(c)}</td>
               <td>{criterionThreshold(c)}</td>
-              <td><PassCell pass={c.pass} /></td>
+              <td>
+                <PassCell pass={c.pass} />
+              </td>
             </tr>
           ))}
         </RecordTable>
@@ -414,8 +453,12 @@ export function RecordBody({ data, tab }: { data: FliesAgentPayload; tab: Record
               <td>{r.session}</td>
               <td>{r.entries}</td>
               <td>{r.wouldRefuse}</td>
-              <td><PnlCell v={r.liveEffect} /></td>
-              <td><PnlCell v={r.paperEffect} /></td>
+              <td>
+                <PnlCell v={r.liveEffect} />
+              </td>
+              <td>
+                <PnlCell v={r.paperEffect} />
+              </td>
               <td>{r.counted ? "yes" : <span className="muted">no effect</span>}</td>
               <td>{r.agree === null ? <span className="muted">—</span> : r.agree ? "yes" : "no"}</td>
             </tr>
@@ -425,7 +468,22 @@ export function RecordBody({ data, tab }: { data: FliesAgentPayload; tab: Record
     case "closes":
       return (
         <RecordTable
-          headers={["session", "arm", "by", "tagged", "vertical", "spot", "entry", "close (natural)", "close (mid)", "fees", "settled net", "net if closed", "at 2x", "saved"]}
+          headers={[
+            "session",
+            "arm",
+            "by",
+            "tagged",
+            "vertical",
+            "spot",
+            "entry",
+            "close (natural)",
+            "close (mid)",
+            "fees",
+            "settled net",
+            "net if closed",
+            "at 2x",
+            "saved",
+          ]}
           numFrom={5}
           rowCount={sessionCloses.length + data.openTags.length}
           empty="no close tagged yet"
@@ -442,7 +500,9 @@ export function RecordBody({ data, tab }: { data: FliesAgentPayload; tab: Record
               <td>{fmtPrice(t.credit)}</td>
               <td>{fmtPrice(t.natural !== null ? -t.natural : null)}</td>
               <td>{fmtPrice(t.mid !== null ? -t.mid : null)}</td>
-              <td className="muted" colSpan={5}>open: values when it settles</td>
+              <td className="muted" colSpan={5}>
+                open: values when it settles
+              </td>
             </tr>
           ))}
           {[...sessionCloses].reverse().map(closeRow)}
@@ -450,7 +510,12 @@ export function RecordBody({ data, tab }: { data: FliesAgentPayload; tab: Record
       );
     case "spend":
       return (
-        <RecordTable headers={["session", "target", "checks", "calls", "admissible", "cost", "by model"]} numFrom={2} rowCount={spend.length} empty="no spend recorded yet">
+        <RecordTable
+          headers={["session", "target", "checks", "calls", "admissible", "cost", "by model"]}
+          numFrom={2}
+          rowCount={spend.length}
+          empty="no spend recorded yet"
+        >
           {spend.map((s) => (
             <tr key={`${s.session}:${s.target}`}>
               <td>{s.session}</td>
@@ -459,7 +524,11 @@ export function RecordBody({ data, tab }: { data: FliesAgentPayload; tab: Record
               <td>{s.calls}</td>
               <td>{s.ok}</td>
               <td>{usd(s.costUsd)}</td>
-              <td>{Object.entries(s.byModel).map(([m, v]) => `${m} ${String(v.calls)} · ${usd(v.costUsd)}`).join("; ") || "—"}</td>
+              <td>
+                {Object.entries(s.byModel)
+                  .map(([m, v]) => `${m} ${String(v.calls)} · ${usd(v.costUsd)}`)
+                  .join("; ") || "—"}
+              </td>
             </tr>
           ))}
         </RecordTable>
@@ -467,21 +536,52 @@ export function RecordBody({ data, tab }: { data: FliesAgentPayload; tab: Record
     default:
       return (
         <RecordTable
-          headers={["session", "source", "decided", "control", "trend-rule", "agent", "agent − rule", "rule strands", "agent strands", "agent if closed (2x)"]}
+          headers={[
+            "session",
+            "source",
+            "decided",
+            "control",
+            "trend-rule",
+            "agent",
+            "agent − rule",
+            "rule strands",
+            "agent strands",
+            "agent if closed (2x)",
+          ]}
           numFrom={3}
           rowCount={perSession.length}
-          empty={data.qualificationStatus === "absent" ? "not evaluated yet: `run.py agent-eval --write`, or the next settlement" : "no settled session for the rule or agent arm yet"}
+          empty={
+            data.qualificationStatus === "absent"
+              ? "not evaluated yet: `run.py agent-eval --write`, or the next settlement"
+              : "no settled session for the rule or agent arm yet"
+          }
           caption="Settled net, after fees. Strands are uncompleted verticals over entries. The last column values the agent arm's tagged closes at natural plus one more spread's worth. Replay rows are control's recorded entries less those each gate refuses; past sessions kept no quotes, so they value no close."
         >
           {perSession.map((r) => (
             <tr key={r.session}>
               <td>{r.session}</td>
-              <td>{r.source === "replay" ? <span className="muted" title="historical replay: the gate only, no closes valued">replay</span> : "forward"}</td>
+              <td>
+                {r.source === "replay" ? (
+                  <span className="muted" title="historical replay: the gate only, no closes valued">
+                    replay
+                  </span>
+                ) : (
+                  "forward"
+                )}
+              </td>
               <td>{r.decided ? "yes" : <span className="muted">no</span>}</td>
-              <td><ArmNet day={r.control} /></td>
-              <td><ArmNet day={r.rule} /></td>
-              <td><ArmNet day={r.agent} /></td>
-              <td><PnlCell v={r.agentLessRule} /></td>
+              <td>
+                <ArmNet day={r.control} />
+              </td>
+              <td>
+                <ArmNet day={r.rule} />
+              </td>
+              <td>
+                <ArmNet day={r.agent} />
+              </td>
+              <td>
+                <PnlCell v={r.agentLessRule} />
+              </td>
               <td>{strands(r.rule)}</td>
               <td>{strands(r.agent)}</td>
               <td>{r.agent !== null ? <PnlCell v={r.agent.netCloses2x} /> : <span className="muted">—</span>}</td>
@@ -509,8 +609,8 @@ export function AgentSlide({ mode, date }: { mode: TradingMode; date: string | n
         <Section concept="stand" tag="the agent" question="What is the agent doing?">
           <Card title="intraday agent">
             <p className="muted">
-              This tab reads the paper arm and the module&apos;s qualification file, so it has no live view. The live shadow (chosen
-              per day at /live-flies-start) is scored there and shown under &quot;live shadow&quot; in the Paper view.
+              This tab reads the paper arm and the module&apos;s qualification file, so it has no live view. The live shadow (chosen per day
+              at /live-flies-start) is scored there and shown under &quot;live shadow&quot; in the Paper view.
             </p>
           </Card>
         </Section>
@@ -596,7 +696,10 @@ export function AgentSlide({ mode, date }: { mode: TradingMode; date: string | n
                     : "no fresh decision for this session: the arm runs trend-rule's gate exactly"
               }
             />
-            <Tile label="last decision" value={d !== null && d.session === data.session ? `${clock(d.at)} · ${ageLabel(d.ageSeconds)}` : "—"} />
+            <Tile
+              label="last decision"
+              value={d !== null && d.session === data.session ? `${clock(d.at)} · ${ageLabel(d.ageSeconds)}` : "—"}
+            />
             <Tile
               label="calls this session"
               value={`${String(calls.length)}${cfg?.maxCallsPerSession != null ? ` / ${String(cfg.maxCallsPerSession)}` : ""}`}
@@ -614,7 +717,9 @@ export function AgentSlide({ mode, date }: { mode: TradingMode; date: string | n
               title={`capped by live_mode_max (${q?.liveModeMax ?? cfg?.liveModeMax ?? "?"}) and by the criteria in the record`}
             />
           </TileGrid>
-          {cfg !== null && !cfg.enabled && <p className="muted">The agent is off in flies.json (intraday_agent.enabled); the arm runs the fixed rule.</p>}
+          {cfg !== null && !cfg.enabled && (
+            <p className="muted">The agent is off in flies.json (intraday_agent.enabled); the arm runs the fixed rule.</p>
+          )}
           <div className="fl-chart">
             <div className="card-subhead">{`the session${data.session !== null ? ` · ${data.session}` : ""}`}</div>
             {data.session !== null ? (
@@ -661,16 +766,38 @@ export function AgentSlide({ mode, date }: { mode: TradingMode; date: string | n
                       <td>{c.model ?? "—"}</td>
                       <td>{usd(c.costUsd)}</td>
                       <td>{c.seconds !== null ? c.seconds.toFixed(0) : "—"}</td>
-                      <td>{c.called ? (c.ok === true ? (c.trendGate ?? "—") : <span className="pnl-neg" title={c.error ?? ""}>not admissible</span>) : "—"}</td>
+                      <td>
+                        {c.called ? (
+                          c.ok === true ? (
+                            (c.trendGate ?? "—")
+                          ) : (
+                            <span className="pnl-neg" title={c.error ?? ""}>
+                              not admissible
+                            </span>
+                          )
+                        ) : (
+                          "—"
+                        )}
+                      </td>
                       <td>
                         {c.closeLabels.join(", ") || "—"}
-                        {c.droppedCloses.length > 0 && <span className="muted" title="past the wing: dropped by the validator"> (dropped {c.droppedCloses.join(", ")})</span>}
+                        {c.droppedCloses.length > 0 && (
+                          <span className="muted" title="past the wing: dropped by the validator">
+                            {" "}
+                            (dropped {c.droppedCloses.join(", ")})
+                          </span>
+                        )}
                       </td>
                       <td>{c.confidence !== null ? c.confidence.toFixed(2) : "—"}</td>
                       <td>{c.reason ?? (c.error !== null ? <span className="muted">{c.error}</span> : "—")}</td>
                       <td>
                         {c.called && session !== null && (
-                          <button type="button" className="pf-more" onClick={() => packs.show(String(c.index))} aria-label={`Open the pack for ${clock(c.at)}`}>
+                          <button
+                            type="button"
+                            className="pf-more"
+                            onClick={() => packs.show(String(c.index))}
+                            aria-label={`Open the pack for ${clock(c.at)}`}
+                          >
                             pack <span aria-hidden="true">›</span>
                           </button>
                         )}
@@ -683,7 +810,12 @@ export function AgentSlide({ mode, date }: { mode: TradingMode; date: string | n
           )}
           <FilterSortPanel open={panel} onClose={() => setPanel(false)} onReset={reset} anchor={anchor}>
             <FilterGroup title="show">
-              <FilterSwitch label="skipped checks" description="every check is recorded, called or not" on={showSkips} onChange={setShowSkips} />
+              <FilterSwitch
+                label="skipped checks"
+                description="every check is recorded, called or not"
+                on={showSkips}
+                onChange={setShowSkips}
+              />
             </FilterGroup>
             <SortSection sorts={CHECK_SORTS} choice={sort} fallback="time" onChange={setSort} />
           </FilterSortPanel>
@@ -691,12 +823,25 @@ export function AgentSlide({ mode, date }: { mode: TradingMode; date: string | n
 
         <Card title="against the rule" collapseKey="flies-agent-rule" className="fl-4" help={RULE_HELP} flag="recorded, never executed">
           <TileGrid count={3}>
-            <CountTile label="agent − rule" value={fmtCash(gapSum)} tone={gapSum === null ? "dim" : gapSum >= 0 ? "pos" : "neg"} n={gaps.length} nUnit="sessions" afterFees />
+            <CountTile
+              label="agent − rule"
+              value={fmtCash(gapSum)}
+              tone={gapSum === null ? "dim" : gapSum >= 0 ? "pos" : "neg"}
+              n={gaps.length}
+              nUnit="sessions"
+              afterFees
+            />
             <Tile label="tagged closes" value={String(sessionCloses.length + data.openTags.length)} />
-            <Tile label="spend, all sessions" value={usd(spend.length > 0 ? spend.reduce((a, s) => a + (s.costUsd ?? 0), 0) : null)} tone="dim" />
+            <Tile
+              label="spend, all sessions"
+              value={usd(spend.length > 0 ? spend.reduce((a, s) => a + (s.costUsd ?? 0), 0) : null)}
+              tone="dim"
+            />
           </TileGrid>
           <div className="pf-mores pf-push">
-            <BoxOpen lb={record} id="record" hot>the agent&apos;s record</BoxOpen>
+            <BoxOpen lb={record} id="record" hot>
+              the agent&apos;s record
+            </BoxOpen>
           </div>
         </Card>
       </Section>

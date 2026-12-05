@@ -14,8 +14,7 @@ import { CoverageLine, IntegrityAlerts } from "../../components/IntegrityParts";
 export function IntegrityStrip({ data, updatedAt }: { data: CurvePayload | undefined; updatedAt?: number }) {
   const integrity = data?.integrity;
   const exposure = integrity?.exposure;
-  const exposedShare =
-    exposure !== undefined && exposure.markedTicks > 0 ? (exposure.exposedTicks / exposure.markedTicks) * 100 : null;
+  const exposedShare = exposure !== undefined && exposure.markedTicks > 0 ? (exposure.exposedTicks / exposure.markedTicks) * 100 : null;
   const coverage = integrity?.markCoverage;
   const drift = integrity?.schemaDrift ?? [];
   const breaks = integrity?.measurementBreaks ?? [];
@@ -25,23 +24,19 @@ export function IntegrityStrip({ data, updatedAt }: { data: CurvePayload | undef
     <Card title="measurement integrity" collapseKey="curve-integrity" updatedAt={updatedAt} className="view-fade">
       <div className="pmcc-integrity">
         <div className="integrity-integrity-banner">
-          <strong>Paper net is an upper bound.</strong> VXX pays no dividend, but a spike still puts the short call
-          ITM. Early assignment is <em>measured, never modelled</em>:{" "}
+          <strong>Paper net is an upper bound.</strong> VXX pays no dividend, but a spike still puts the short call ITM. Early assignment is{" "}
+          <em>measured, never modelled</em>:{" "}
           {exposure === undefined || exposure.markedTicks === 0 ? (
             <span className="muted">no usable short marks recorded yet, so there is nothing to bound.</span>
           ) : exposure.positionsWithExposure === 0 ? (
-            <>
-              no position has yet marked under the exposure threshold across{" "}
-              {exposure.markedTicks.toLocaleString()} usable short marks.
-            </>
+            <>no position has yet marked under the exposure threshold across {exposure.markedTicks.toLocaleString()} usable short marks.</>
           ) : (
             <>
               <span className="integrity-warn">
                 {exposure.positionsWithExposure} position{exposure.positionsWithExposure === 1 ? "" : "s"}
               </span>{" "}
-              carried exposed marks -- {exposure.exposedTicks.toLocaleString()} of{" "}
-              {exposure.markedTicks.toLocaleString()} usable short marks ({fmtPct(exposedShare, 1)}) sat under the
-              flag. That share bounds what the unmodelled mechanism could have touched.
+              carried exposed marks -- {exposure.exposedTicks.toLocaleString()} of {exposure.markedTicks.toLocaleString()} usable short
+              marks ({fmtPct(exposedShare, 1)}) sat under the flag. That share bounds what the unmodelled mechanism could have touched.
             </>
           )}
         </div>
@@ -50,13 +45,16 @@ export function IntegrityStrip({ data, updatedAt }: { data: CurvePayload | undef
           <section>
             <h3>regime series continuity</h3>
             {regimeToday === undefined || !regimeToday.present ? (
-              <p className="integrity-warn">no regime row for the current session -- the series' value is its continuity, so a gap here matters even on a day nothing traded</p>
+              <p className="integrity-warn">
+                no regime row for the current session -- the series' value is its continuity, so a gap here matters even on a day nothing
+                traded
+              </p>
             ) : regimeToday.usable ? (
               <p className="muted">today's row is present and usable</p>
             ) : (
               <p className="integrity-warn">
-                today's row is present but unusable{regimeToday.refusal !== null && <> ({regimeToday.refusal})</>} --
-                a stale or missing quote refuses rather than freezing the last value forward
+                today's row is present but unusable{regimeToday.refusal !== null && <> ({regimeToday.refusal})</>} -- a stale or missing
+                quote refuses rather than freezing the last value forward
               </p>
             )}
           </section>

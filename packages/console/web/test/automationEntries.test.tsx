@@ -30,14 +30,26 @@ function funnel(due: number, entered: number, stops: Record<string, number>): En
   let left = due;
   const steps = order.map(([step, label]) => {
     const stopped = stops[step] ?? 0;
-    const s = { step, label, reached: left, reached_share: due ? left / due : null, stopped, passed: left - stopped, passed_share: due ? (left - stopped) / due : null, causes: [] };
+    const s = {
+      step,
+      label,
+      reached: left,
+      reached_share: due ? left / due : null,
+      stopped,
+      passed: left - stopped,
+      passed_share: due ? (left - stopped) / due : null,
+      causes: [],
+    };
     left -= stopped;
     return s;
   });
   return { due, pending: 1, entered, missed: due - entered, rate: due ? entered / due : null, steps, most_lost: null };
 }
 
-const PAPER = { ...funnel(10, 6, { data: 1, gates: 3 }), most_lost: { step: "gates" as const, label: "Passed its market gates", stopped: 3, share: 0.3 } };
+const PAPER = {
+  ...funnel(10, 6, { data: 1, gates: 3 }),
+  most_lost: { step: "gates" as const, label: "Passed its market gates", stopped: 3, share: 0.3 },
+};
 const RUNF = funnel(100, 80, { gates: 20 });
 
 const FULL: AutomationEntries = {
@@ -106,7 +118,16 @@ describe("an automation's entries", () => {
     const data: AutomationsEntries = {
       error: null,
       automations: [
-        { name: "mine", group: "g", symbol: "SPX", enabled: true, configured: true, first: "2026-11-02", last: "2026-11-13", funnel: PAPER },
+        {
+          name: "mine",
+          group: "g",
+          symbol: "SPX",
+          enabled: true,
+          configured: true,
+          first: "2026-11-02",
+          last: "2026-11-13",
+          funnel: PAPER,
+        },
         { name: "gone", group: null, symbol: null, enabled: false, configured: false, first: null, last: null, funnel: funnel(0, 0, {}) },
       ],
     };
@@ -139,6 +160,6 @@ describe("an automation's entries", () => {
     // Removed from the config: it says removed, and nothing beside.
     expect(out).toContain('gone<span class="chip ae-off">removed</span></td>');
     // On and trading: no chip at all.
-    expect(out).toContain('live</a></td>');
+    expect(out).toContain("live</a></td>");
   });
 });

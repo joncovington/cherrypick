@@ -261,17 +261,26 @@ describe("retired and unknown loops have no switch and refuse", () => {
     expect((await post(`/api/live/arming/${loop}/arm`, { confirm: "YES", dialogId: "x" })).statusCode).toBe(403);
     expect((await post(`/api/live/arming/${loop}/disarm`, { disarm: true })).statusCode).toBe(403);
     expect(runs).toEqual([]);
-    expect(((await get("/api/live/arming")).json() as { switches: Array<{ loop: string }> }).switches.map((x) => x.loop)).not.toContain(loop);
+    expect(((await get("/api/live/arming")).json() as { switches: Array<{ loop: string }> }).switches.map((x) => x.loop)).not.toContain(
+      loop,
+    );
   });
 
   it("shows a second login's account as a locked switch, with its blocker", async () => {
     fs.mkdirSync(path.join(tmp, "config"), { recursive: true });
     fs.writeFileSync(path.join(tmp, "config", "meic.json"), JSON.stringify({ live_accounts: { margin: { enabled: true } } }));
     fs.writeFileSync(path.join(tmp, "config.json"), JSON.stringify({ broker: { logins: [{ name: "margin" }] } }));
-    setMeicStatusCaller(() => ({ ok: true, json: meicStatus({ arm_ready: { ready: false, blockers: ["live gate unmet: kill criteria"], warnings: [] } }), error: null }));
+    setMeicStatusCaller(() => ({
+      ok: true,
+      json: meicStatus({ arm_ready: { ready: false, blockers: ["live gate unmet: kill criteria"], warnings: [] } }),
+      error: null,
+    }));
     setArmStatusCaller((loop) => ({
       ok: true,
-      json: loop === "meic" ? meicStatus({ arm_ready: { ready: false, blockers: ["live gate unmet: kill criteria"], warnings: [] } }) : ladderStatus(),
+      json:
+        loop === "meic"
+          ? meicStatus({ arm_ready: { ready: false, blockers: ["live gate unmet: kill criteria"], warnings: [] } })
+          : ladderStatus(),
       error: null,
     }));
     const s = (await get("/api/live/arming")).json() as { switches: Array<{ loop: string; state: string; lockedReason: string }> };
@@ -304,8 +313,7 @@ describe("the readout is the module's own, with the disclaimer verbatim", () => 
   });
 
   it("says whether new entries are a dry run, from the status and never by assumption", async () => {
-    const entries = async (): Promise<string> =>
-      (await readout("meic")).facts.find((x) => x.label === "new entries")!.value;
+    const entries = async (): Promise<string> => (await readout("meic")).facts.find((x) => x.label === "new entries")!.value;
     meic = { dry_run: true };
     expect(await entries()).toMatch(/^DRY RUN .*none is sent/);
     meic = { dry_run: false };
@@ -341,7 +349,12 @@ describe("the readout is the module's own, with the disclaimer verbatim", () => 
   });
 
   it("a ladder gate that stops the loop on the account is a blocker, and gets no token", async () => {
-    ladder = { gates: [{ name: "live.enabled", ok: false, reason: "live.enabled is false", blocks: "all" }, { name: "arm.record", ok: false, reason: "not armed", blocks: "all" }] };
+    ladder = {
+      gates: [
+        { name: "live.enabled", ok: false, reason: "live.enabled is false", blocks: "all" },
+        { name: "arm.record", ok: false, reason: "not armed", blocks: "all" },
+      ],
+    };
     const r = await readout("ladder");
     expect(r.ready).toBe(false);
     expect(r.blockers).toEqual(["live.enabled: live.enabled is false"]);
@@ -356,14 +369,17 @@ describe("the readout is the module's own, with the disclaimer verbatim", () => 
 });
 
 describe("guard: only the literal YES, typed by the browser", () => {
-  it.each([["yes"], ["YES "], [" YES"], ["Yes"], ["Y"], ["YES\n"], [true], [1], [null], [undefined], [["YES"]]])("refuses confirm %j and runs nothing", async (c) => {
-    installRunner(() => outcome({ ok: true }));
-    const r = await readout("meic");
-    const res = await post("/api/live/arming/meic/arm", { confirm: c, dialogId: r.dialogId });
-    expect(res.statusCode).toBe(400);
-    expect((res.json() as { code: string }).code).toBe("confirm_required");
-    expect(runs).toEqual([]);
-  });
+  it.each([["yes"], ["YES "], [" YES"], ["Yes"], ["Y"], ["YES\n"], [true], [1], [null], [undefined], [["YES"]]])(
+    "refuses confirm %j and runs nothing",
+    async (c) => {
+      installRunner(() => outcome({ ok: true }));
+      const r = await readout("meic");
+      const res = await post("/api/live/arming/meic/arm", { confirm: c, dialogId: r.dialogId });
+      expect(res.statusCode).toBe(400);
+      expect((res.json() as { code: string }).code).toBe("confirm_required");
+      expect(runs).toEqual([]);
+    },
+  );
 
   it("does not take the word from the query string or a header", async () => {
     installRunner(() => outcome({ ok: true }));
@@ -463,7 +479,11 @@ describe("guard: refused while halted, and arming never clears the halt", () => 
   });
 
   it("an armed loop can still be switched off while halted", async () => {
-    installRunner((argv) => (argv.includes("--disarm") ? outcome({ ok: true, arm_record_removed: true, detail: "disarmed (arm record removed)" }) : outcome({ ok: false })));
+    installRunner((argv) =>
+      argv.includes("--disarm")
+        ? outcome({ ok: true, arm_record_removed: true, detail: "disarmed (arm record removed)" })
+        : outcome({ ok: false }),
+    );
     fs.mkdirSync(path.join(tmp, "state"), { recursive: true });
     fs.writeFileSync(HALT(), "");
     const res = await post("/api/live/arming/meic/disarm", { disarm: true });
@@ -553,7 +573,11 @@ describe("an arm that is confirmed", () => {
   it("runs the module's own person-path command and nothing else, and answers 202 at once", async () => {
     installRunner(() => {
       meic = { armed_for: TODAY };
-      return outcome({ ok: true, driver: "supervisor", armed_for: TODAY, detail: "arm record written" }, 0, "DISCLAIMER TEXT FIRST\n{not json}\n");
+      return outcome(
+        { ok: true, driver: "supervisor", armed_for: TODAY, detail: "arm record written" },
+        0,
+        "DISCLAIMER TEXT FIRST\n{not json}\n",
+      );
     });
     writeJobs(future());
     const r = await readout("meic");
@@ -583,11 +607,19 @@ describe("an arm that is confirmed", () => {
   });
 
   it("a module refusal is final and shown as it came back", async () => {
-    installRunner(() => outcome({ ok: false, error: "not ready to arm", blockers: ["the supervisor is not running: nothing would tick"] }, 1));
+    installRunner(() =>
+      outcome({ ok: false, error: "not ready to arm", blockers: ["the supervisor is not running: nothing would tick"] }, 1),
+    );
     const r = await readout("meic");
     const res = await post("/api/live/arming/meic/arm", { confirm: "YES", dialogId: r.dialogId });
     const done = await settled((res.json() as { attempt: ArmAttempt }).attempt.id);
-    expect(done).toMatchObject({ state: "failed", recordWritten: false, message: "not ready to arm", detail: ["the supervisor is not running: nothing would tick"], armedToday: false });
+    expect(done).toMatchObject({
+      state: "failed",
+      recordWritten: false,
+      message: "not ready to arm",
+      detail: ["the supervisor is not running: nothing would tick"],
+      armedToday: false,
+    });
     expect(runs).toHaveLength(1);
   });
 

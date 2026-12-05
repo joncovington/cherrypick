@@ -54,7 +54,17 @@ export function useSortChoice(card: string, fallback: string): [SortChoice, (c: 
 }
 
 /** The button in the card head: a sliders icon, its name where there is room, the changed count. */
-export function FilterSortButton({ changed, open, onOpen, anchor }: { changed: number; open: boolean; onOpen: () => void; anchor: RefObject<HTMLButtonElement | null> }) {
+export function FilterSortButton({
+  changed,
+  open,
+  onOpen,
+  anchor,
+}: {
+  changed: number;
+  open: boolean;
+  onOpen: () => void;
+  anchor: RefObject<HTMLButtonElement | null>;
+}) {
   return (
     <button
       ref={anchor}
@@ -78,7 +88,19 @@ export function FilterSortButton({ changed, open, onOpen, anchor }: { changed: n
 }
 
 /** The line under the head: each part opens the panel; reset shows only when something is changed. */
-export function FilterSummary({ parts, note, changed, onOpen, onReset }: { parts: string[]; note?: string | null; changed: number; onOpen: () => void; onReset: () => void }) {
+export function FilterSummary({
+  parts,
+  note,
+  changed,
+  onOpen,
+  onReset,
+}: {
+  parts: string[];
+  note?: string | null;
+  changed: number;
+  onOpen: () => void;
+  onReset: () => void;
+}) {
   return (
     <div className="fs-summary">
       {parts.map((p) => (
@@ -120,7 +142,19 @@ export function panelPlacement(
 }
 
 /** The panel, portalled; under its button on a wide screen, a sheet from the bottom on a phone. */
-export function FilterSortPanel({ open, onClose, onReset, anchor, children }: { open: boolean; onClose: () => void; onReset: () => void; anchor: RefObject<HTMLButtonElement | null>; children: ReactNode }) {
+export function FilterSortPanel({
+  open,
+  onClose,
+  onReset,
+  anchor,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onReset: () => void;
+  anchor: RefObject<HTMLButtonElement | null>;
+  children: ReactNode;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const labelId = useId();
   const [pos, setPos] = useState<{ top: number; left: number; maxHeight: number } | null>(null);
@@ -189,13 +223,30 @@ export function FilterGroup({ title, note, children }: { title: string; note?: s
 }
 
 /** The sort options as radios, with the direction under them. */
-export function SortSection<T>({ sorts, choice, fallback, onChange }: { sorts: SortOption<T>[]; choice: SortChoice; fallback: string; onChange: (c: SortChoice) => void }) {
+export function SortSection<T>({
+  sorts,
+  choice,
+  fallback,
+  onChange,
+}: {
+  sorts: SortOption<T>[];
+  choice: SortChoice;
+  fallback: string;
+  onChange: (c: SortChoice) => void;
+}) {
   const current = sorts.find((s) => s.id === choice.id) ?? sorts[0];
   return (
     <FilterGroup title="sort" note={`by ${sorts.find((s) => s.id === fallback)?.label ?? fallback} unless you choose`}>
       <div className="fs-sorts" role="radiogroup" aria-label="Sort">
         {sorts.map((s) => (
-          <button key={s.id} type="button" role="radio" aria-checked={s.id === current?.id} className="fs-sort" onClick={() => onChange({ id: s.id, reversed: false })}>
+          <button
+            key={s.id}
+            type="button"
+            role="radio"
+            aria-checked={s.id === current?.id}
+            className="fs-sort"
+            onClick={() => onChange({ id: s.id, reversed: false })}
+          >
             <span className="fs-dot" aria-hidden="true" />
             <span>
               <span className="fs-sort-name">{s.label}</span>
@@ -208,10 +259,20 @@ export function SortSection<T>({ sorts, choice, fallback, onChange }: { sorts: S
       </div>
       {current ? (
         <span className="mode-toggle fs-dir" role="group" aria-label="direction">
-          <button type="button" className={choice.reversed ? "mode-btn" : "mode-btn active"} aria-pressed={!choice.reversed} onClick={() => onChange({ id: current.id, reversed: false })}>
+          <button
+            type="button"
+            className={choice.reversed ? "mode-btn" : "mode-btn active"}
+            aria-pressed={!choice.reversed}
+            onClick={() => onChange({ id: current.id, reversed: false })}
+          >
             {current.hint}
           </button>
-          <button type="button" className={choice.reversed ? "mode-btn active" : "mode-btn"} aria-pressed={choice.reversed} onClick={() => onChange({ id: current.id, reversed: true })}>
+          <button
+            type="button"
+            className={choice.reversed ? "mode-btn active" : "mode-btn"}
+            aria-pressed={choice.reversed}
+            onClick={() => onChange({ id: current.id, reversed: true })}
+          >
             reversed
           </button>
         </span>
@@ -221,9 +282,31 @@ export function SortSection<T>({ sorts, choice, fallback, onChange }: { sorts: S
 }
 
 /** An on/off filter, as a switch with a line saying what it does. */
-export function FilterSwitch({ label, description, on, disabled = false, title, onChange }: { label: string; description: string; on: boolean; disabled?: boolean; title?: string; onChange: (v: boolean) => void }) {
+export function FilterSwitch({
+  label,
+  description,
+  on,
+  disabled = false,
+  title,
+  onChange,
+}: {
+  label: string;
+  description: string;
+  on: boolean;
+  disabled?: boolean;
+  title?: string;
+  onChange: (v: boolean) => void;
+}) {
   return (
-    <button type="button" role="switch" aria-checked={on} disabled={disabled} className="fs-switch" title={title} onClick={() => onChange(!on)}>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      disabled={disabled}
+      className="fs-switch"
+      title={title}
+      onClick={() => onChange(!on)}
+    >
       <span className="fs-track" aria-hidden="true" />
       <span>
         <span className="fs-sw-label">{label}</span>

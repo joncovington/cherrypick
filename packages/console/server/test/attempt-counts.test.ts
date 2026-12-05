@@ -100,10 +100,12 @@ describe("readAttemptCounts", () => {
     ]);
     expect(c.refused).toBe(9);
     expect(c.topRefusal).toBe("before_open_gate ×4");
-    expect(countGroups("d", [
-      { outcome: "cadence_blocked", block_detail: null, n: 3, first: 5 },
-      { outcome: "gate_blocked", block_detail: "x", n: 3, first: 2 },
-    ]).topRefusal).toBe("x ×3");
+    expect(
+      countGroups("d", [
+        { outcome: "cadence_blocked", block_detail: null, n: 3, first: 5 },
+        { outcome: "gate_blocked", block_detail: "x", n: 3, first: 2 },
+      ]).topRefusal,
+    ).toBe("x ×3");
   });
 });
 
@@ -130,9 +132,7 @@ describe("the rail's lifetime session counts", () => {
 
     expect(rail({ arm: null, symbol: null })).toEqual(want(old(""), ["armA", "armB"]));
     expect(rail({ arm: null, symbol: "SPX" })).toEqual(want(old("WHERE symbol = ?", "SPX"), ["armA", "armB"]));
-    expect(rail({ arm: "armB", symbol: "NDX" })).toEqual(
-      want(old("WHERE arm = ? AND symbol = ?", "armB", "NDX"), ["armB"]),
-    );
+    expect(rail({ arm: "armB", symbol: "NDX" })).toEqual(want(old("WHERE arm = ? AND symbol = ?", "armB", "NDX"), ["armB"]));
     db.close();
   });
 });

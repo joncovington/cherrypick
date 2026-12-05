@@ -11,7 +11,9 @@ export interface ProbeResult {
 function isInsufficientScope(err: unknown): boolean {
   const e = err as { response?: { status?: number; data?: unknown } };
   if (e.response?.status !== 403) return false;
-  return JSON.stringify(e.response.data ?? "").toLowerCase().includes("scope");
+  return JSON.stringify(e.response.data ?? "")
+    .toLowerCase()
+    .includes("scope");
 }
 
 /**
@@ -44,16 +46,17 @@ export async function probeCredentials(creds: ConsoleCredentials): Promise<Probe
 
   let accountNumber: string;
   try {
-    const accounts = (await client.accountsAndCustomersService.getCustomerAccounts()) as Array<
-      Record<string, unknown>
-    >;
+    const accounts = (await client.accountsAndCustomersService.getCustomerAccounts()) as Array<Record<string, unknown>>;
     const first = accounts?.[0]?.["account"] as Record<string, unknown> | undefined;
     accountNumber = String(first?.["account-number"] ?? "");
     if (accountNumber === "") return { ok: false, error: "credential works but the login has no accounts" };
     await client.accountsAndCustomersService.getApiQuoteToken();
   } catch (err) {
     const e = err as { response?: { status?: number }; message?: string };
-    return { ok: false, error: `read validation failed${e.response?.status !== undefined ? ` (HTTP ${e.response.status})` : ""}: ${e.message ?? "unknown"}` };
+    return {
+      ok: false,
+      error: `read validation failed${e.response?.status !== undefined ? ` (HTTP ${e.response.status})` : ""}: ${e.message ?? "unknown"}`,
+    };
   }
 
   const masked = `****${accountNumber.slice(-4)}`;

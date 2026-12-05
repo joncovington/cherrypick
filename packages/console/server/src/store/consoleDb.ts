@@ -61,9 +61,7 @@ function open(config: ConsoleConfig): Database.Database {
  * a staged section save.
  */
 export function getPrefs(config: ConsoleConfig): Record<string, unknown> {
-  const rows = open(config)
-    .prepare<[], { key: string; value_json: string }>("SELECT key, value_json FROM console_prefs")
-    .all();
+  const rows = open(config).prepare<[], { key: string; value_json: string }>("SELECT key, value_json FROM console_prefs").all();
   const out: Record<string, unknown> = {};
   for (const r of rows) {
     try {

@@ -7,8 +7,22 @@ const gate = (id: string, status: string): MorningGate => ({ id, label: id, stat
 
 describe("the morning report's tabs", () => {
   it("Charts and Note leave the strip with their features", () => {
-    expect(morningViews({ technicals: true, narrative: true }).map((v) => v.id)).toEqual(["brief", "risk", "tape", "charts", "options", "calendar", "note"]);
-    expect(morningViews({ technicals: false, narrative: false }).map((v) => v.id)).toEqual(["brief", "risk", "tape", "options", "calendar"]);
+    expect(morningViews({ technicals: true, narrative: true }).map((v) => v.id)).toEqual([
+      "brief",
+      "risk",
+      "tape",
+      "charts",
+      "options",
+      "calendar",
+      "note",
+    ]);
+    expect(morningViews({ technicals: false, narrative: false }).map((v) => v.id)).toEqual([
+      "brief",
+      "risk",
+      "tape",
+      "options",
+      "calendar",
+    ]);
   });
 
   it("a view not on show reads as the Brief", () => {
@@ -22,7 +36,12 @@ describe("the morning report's tabs", () => {
 
 describe("gate marks", () => {
   it("only met is a tick; anything unfamiliar is unknown, never met", () => {
-    expect(gateMarks([gate("a", "met"), gate("b", "not_met"), gate("c", "unknown"), gate("d", "weird")]).map((g) => g.mark)).toEqual(["✓", "✗", "?", "?"]);
+    expect(gateMarks([gate("a", "met"), gate("b", "not_met"), gate("c", "unknown"), gate("d", "weird")]).map((g) => g.mark)).toEqual([
+      "✓",
+      "✗",
+      "?",
+      "?",
+    ]);
   });
 });
 
@@ -72,7 +91,13 @@ describe("the Brief's calendar", () => {
 
   it("orders a day's earnings by implied move, an unpriced one last", () => {
     const [d] = upcomingDays(
-      cal({ earnings: { rows: [earn("A", "2026-11-16", null), earn("B", "2026-11-16", 3), earn("C", "2026-11-16", 9)], asOf: null, reason: null } }),
+      cal({
+        earnings: {
+          rows: [earn("A", "2026-11-16", null), earn("B", "2026-11-16", 3), earn("C", "2026-11-16", 9)],
+          asOf: null,
+          reason: null,
+        },
+      }),
       "2026-11-13",
     );
     expect(d!.earnings.map((e) => e.symbol)).toEqual(["C", "B", "A"]);
@@ -103,6 +128,20 @@ describe("the Brief's small figures", () => {
   });
 
   it("writes ordinals the English way", () => {
-    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 53, 63, 78, 111].map(ordinal)).toEqual(["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "53rd", "63rd", "78th", "111th"]);
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 53, 63, 78, 111].map(ordinal)).toEqual([
+      "1st",
+      "2nd",
+      "3rd",
+      "4th",
+      "11th",
+      "12th",
+      "13th",
+      "21st",
+      "22nd",
+      "53rd",
+      "63rd",
+      "78th",
+      "111th",
+    ]);
   });
 });

@@ -1,9 +1,4 @@
-import type {
-  PmccBridged,
-  PmccTracker,
-  PmccTrackerIndexRow,
-  PmccWeeklyRow,
-} from "@console/shared";
+import type { PmccBridged, PmccTracker, PmccTrackerIndexRow, PmccWeeklyRow } from "@console/shared";
 import { readOnlyDb } from "../readers/db.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
 
@@ -42,9 +37,7 @@ function camelKey(key: string): string {
 export function camelise(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(camelise);
   if (value !== null && typeof value === "object") {
-    return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>).map(([k, v]) => [camelKey(k), camelise(v)]),
-    );
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) => [camelKey(k), camelise(v)]));
   }
   return value;
 }

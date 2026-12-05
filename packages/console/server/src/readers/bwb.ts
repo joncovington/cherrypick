@@ -52,40 +52,148 @@ const CORRELATION_CAVEAT =
  */
 const KNOWN_COLUMNS: Record<string, string[]> = {
   bwb_positions: [
-    "id", "position_id", "symbol", "arm", "entry_session", "structure_signature", "quantity",
-    "expiration", "body_strike", "near_strike", "far_strike", "entry_time", "entry_spot",
-    "entry_atm_strike", "entry_expected_move", "entry_body_mid", "entry_near_mid", "entry_far_mid",
-    "entry_credit", "entry_narrow_width", "entry_wide_width", "entry_max_loss", "entry_dte",
-    "entry_cost", "entry_slippage", "advice_params", "peak_abs_delta", "below_flip_seen", "armed_at",
-    "arm_reason", "addon_fired_at", "addon_short_strike", "addon_long_strike", "addon_credit",
-    "addon_cost", "addon_slippage", "status", "exit_reason", "closed_at", "closed_session",
-    "settlement_spot", "itm_settlements", "gross_pnl", "fees", "created_at", "updated_at",
+    "id",
+    "position_id",
+    "symbol",
+    "arm",
+    "entry_session",
+    "structure_signature",
+    "quantity",
+    "expiration",
+    "body_strike",
+    "near_strike",
+    "far_strike",
+    "entry_time",
+    "entry_spot",
+    "entry_atm_strike",
+    "entry_expected_move",
+    "entry_body_mid",
+    "entry_near_mid",
+    "entry_far_mid",
+    "entry_credit",
+    "entry_narrow_width",
+    "entry_wide_width",
+    "entry_max_loss",
+    "entry_dte",
+    "entry_cost",
+    "entry_slippage",
+    "advice_params",
+    "peak_abs_delta",
+    "below_flip_seen",
+    "armed_at",
+    "arm_reason",
+    "addon_fired_at",
+    "addon_short_strike",
+    "addon_long_strike",
+    "addon_credit",
+    "addon_cost",
+    "addon_slippage",
+    "status",
+    "exit_reason",
+    "closed_at",
+    "closed_session",
+    "settlement_spot",
+    "itm_settlements",
+    "gross_pnl",
+    "fees",
+    "created_at",
+    "updated_at",
     // The advisor stamps and the live scaffold (2026-09-16..18), missing from this list until
     // 2026-09-25 -- so every ledger raised 28 drift warnings for columns the module declares.
-    "experiment_id", "advice_base", "entry_order_id", "entry_external_id", "entry_fill_status",
-    "entry_limit", "entry_placed_at", "entry_live_floor", "entry_reprice_count", "entry_repriced_at",
-    "entry_mid_at_submit", "addon_order_id", "addon_external_id", "addon_fill_status", "addon_placed_at",
-    "addon_live_floor", "addon_reprice_count", "addon_repriced_at", "addon_mid_at_submit", "addon_attempts",
-    "pending_addon_json", "entry_fee_estimate", "addon_fee_estimate", "fees_source", "modeled_fees",
-    "modeled_gross_pnl", "reconciled_at", "settlement_source",
+    "experiment_id",
+    "advice_base",
+    "entry_order_id",
+    "entry_external_id",
+    "entry_fill_status",
+    "entry_limit",
+    "entry_placed_at",
+    "entry_live_floor",
+    "entry_reprice_count",
+    "entry_repriced_at",
+    "entry_mid_at_submit",
+    "addon_order_id",
+    "addon_external_id",
+    "addon_fill_status",
+    "addon_placed_at",
+    "addon_live_floor",
+    "addon_reprice_count",
+    "addon_repriced_at",
+    "addon_mid_at_submit",
+    "addon_attempts",
+    "pending_addon_json",
+    "entry_fee_estimate",
+    "addon_fee_estimate",
+    "fees_source",
+    "modeled_fees",
+    "modeled_gross_pnl",
+    "reconciled_at",
+    "settlement_source",
     // The settlement part of `fees` (2026-09-25).
     "settlement_fees",
   ],
   bwb_legs: [
-    "id", "position_id", "leg_role", "occ_symbol", "streamer_symbol", "expiration", "strike",
-    "option_type", "action", "quantity", "entry_bid", "entry_ask", "entry_mid", "entry_iv",
-    "entry_delta", "status", "close_kind", "closed_at", "close_bid", "close_ask", "close_value",
-    "created_at", "updated_at",
+    "id",
+    "position_id",
+    "leg_role",
+    "occ_symbol",
+    "streamer_symbol",
+    "expiration",
+    "strike",
+    "option_type",
+    "action",
+    "quantity",
+    "entry_bid",
+    "entry_ask",
+    "entry_mid",
+    "entry_iv",
+    "entry_delta",
+    "status",
+    "close_kind",
+    "closed_at",
+    "close_bid",
+    "close_ask",
+    "close_value",
+    "created_at",
+    "updated_at",
   ],
   bwb_marks: [
-    "id", "position_id", "leg_role", "marked_at", "session_date", "bid", "ask", "mid", "delta", "iv",
-    "spot", "close_cost", "quote_age_s", "usable", "refusal",
+    "id",
+    "position_id",
+    "leg_role",
+    "marked_at",
+    "session_date",
+    "bid",
+    "ask",
+    "mid",
+    "delta",
+    "iv",
+    "spot",
+    "close_cost",
+    "quote_age_s",
+    "usable",
+    "refusal",
   ],
   bwb_trigger_ticks: [
-    "id", "entry_session", "structure_signature", "symbol", "ticked_at", "session_date",
-    "near_abs_delta", "peak_abs_delta", "spot", "gamma_flip", "gamma_flip_basis", "below_flip_seen",
-    "addon_short_bid", "addon_short_ask", "addon_long_bid", "addon_long_ask", "measured", "refusal",
-    "spot_measured", "flip_measured",
+    "id",
+    "entry_session",
+    "structure_signature",
+    "symbol",
+    "ticked_at",
+    "session_date",
+    "near_abs_delta",
+    "peak_abs_delta",
+    "spot",
+    "gamma_flip",
+    "gamma_flip_basis",
+    "below_flip_seen",
+    "addon_short_bid",
+    "addon_short_ask",
+    "addon_long_bid",
+    "addon_long_ask",
+    "measured",
+    "refusal",
+    "spot_measured",
+    "flip_measured",
   ],
 };
 
@@ -106,9 +214,7 @@ export function resolveBwbSession(config: ConsoleConfig, mode: TradingMode = "pa
 /** The session every card on the page names -- the loop's own iterations first, the pmcc/curve
  * reasoning verbatim: the loop ticks on days that take no position at all. */
 function latestSession(db: DatabaseHandle): string | null {
-  const fromLoop = db
-    .prepare<[], { d: string | null }>("SELECT MAX(session_date) AS d FROM bwb_loop_iterations")
-    .get()?.d;
+  const fromLoop = db.prepare<[], { d: string | null }>("SELECT MAX(session_date) AS d FROM bwb_loop_iterations").get()?.d;
   if (fromLoop != null) return fromLoop;
   return db.prepare<[], { d: string | null }>("SELECT MAX(entry_session) AS d FROM bwb_positions").get()?.d ?? null;
 }
@@ -120,43 +226,43 @@ function readOpenPositions(db: DatabaseHandle): BwbOpenPosition[] {
       WHERE position_id = ? AND close_cost IS NOT NULL AND usable = 1
       ORDER BY marked_at DESC LIMIT 1`,
   );
-  return db
-    // A cancelled row is a live entry that never filled: it was never a position (the standard).
-    .prepare<[], Record<string, unknown>>(
-      "SELECT * FROM bwb_positions WHERE status NOT IN ('closed', 'cancelled') ORDER BY symbol, arm",
-    )
-    .all()
-    .map((p) => {
-      const positionId = str(p["position_id"]) ?? "";
-      const mark = latestMark.get(positionId);
-      return {
-        positionId,
-        symbol: str(p["symbol"]) ?? "",
-        arm: str(p["arm"]) ?? "",
-        status: str(p["status"]) ?? "",
-        bodyStrike: num(p["body_strike"]),
-        nearStrike: num(p["near_strike"]),
-        farStrike: num(p["far_strike"]),
-        expiration: str(p["expiration"]),
-        entrySpot: num(p["entry_spot"]),
-        entryCredit: num(p["entry_credit"]),
-        entryMaxLoss: num(p["entry_max_loss"]),
-        quantity: num(p["quantity"]),
-        entryCash: bwbEntryCash(p),
-        addOnCash: bwbAddOnCash(p),
-        peakAbsDelta: num(p["peak_abs_delta"]),
-        belowFlipSeen: p["below_flip_seen"] === 1,
-        armedAt: str(p["armed_at"]),
-        addonFiredAt: str(p["addon_fired_at"]),
-        addonShortStrike: num(p["addon_short_strike"]),
-        addonLongStrike: num(p["addon_long_strike"]),
-        addonCredit: num(p["addon_credit"]),
-        currentCloseCost: mark === undefined ? null : num(mark["close_cost"]),
-        currentSpot: mark === undefined ? null : num(mark["spot"]),
-        entrySession: str(p["entry_session"]) ?? "",
-        ...unrealised(p, mark === undefined ? null : num(mark["close_cost"])),
-      };
-    });
+  return (
+    db
+      // A cancelled row is a live entry that never filled: it was never a position (the standard).
+      .prepare<[], Record<string, unknown>>("SELECT * FROM bwb_positions WHERE status NOT IN ('closed', 'cancelled') ORDER BY symbol, arm")
+      .all()
+      .map((p) => {
+        const positionId = str(p["position_id"]) ?? "";
+        const mark = latestMark.get(positionId);
+        return {
+          positionId,
+          symbol: str(p["symbol"]) ?? "",
+          arm: str(p["arm"]) ?? "",
+          status: str(p["status"]) ?? "",
+          bodyStrike: num(p["body_strike"]),
+          nearStrike: num(p["near_strike"]),
+          farStrike: num(p["far_strike"]),
+          expiration: str(p["expiration"]),
+          entrySpot: num(p["entry_spot"]),
+          entryCredit: num(p["entry_credit"]),
+          entryMaxLoss: num(p["entry_max_loss"]),
+          quantity: num(p["quantity"]),
+          entryCash: bwbEntryCash(p),
+          addOnCash: bwbAddOnCash(p),
+          peakAbsDelta: num(p["peak_abs_delta"]),
+          belowFlipSeen: p["below_flip_seen"] === 1,
+          armedAt: str(p["armed_at"]),
+          addonFiredAt: str(p["addon_fired_at"]),
+          addonShortStrike: num(p["addon_short_strike"]),
+          addonLongStrike: num(p["addon_long_strike"]),
+          addonCredit: num(p["addon_credit"]),
+          currentCloseCost: mark === undefined ? null : num(mark["close_cost"]),
+          currentSpot: mark === undefined ? null : num(mark["spot"]),
+          entrySession: str(p["entry_session"]) ?? "",
+          ...unrealised(p, mark === undefined ? null : num(mark["close_cost"])),
+        };
+      })
+  );
 }
 
 /**
@@ -376,9 +482,7 @@ export function readBwb(config: ConsoleConfig, mode: TradingMode = "paper"): Bwb
     const openPositions = readOpenPositions(db);
 
     const iteration = db
-      .prepare<[], Record<string, unknown>>(
-        "SELECT ran_at, phase, status FROM bwb_loop_iterations ORDER BY ran_at DESC LIMIT 1",
-      )
+      .prepare<[], Record<string, unknown>>("SELECT ran_at, phase, status FROM bwb_loop_iterations ORDER BY ran_at DESC LIMIT 1")
       .get();
     const ranAt = iteration === undefined ? null : num(iteration["ran_at"]);
 
@@ -471,7 +575,9 @@ export function bwbExitKind(exitReason: string | null, itmSettlements: number | 
  * so the parts come out of it once each and net stays `gross_pnl - fees`. On a live row the
  * slippage is measured against mid and was never charged into `fees`, so none is taken out.
  */
-function bwbTradeCash(r: Record<string, unknown>): Pick<
+function bwbTradeCash(
+  r: Record<string, unknown>,
+): Pick<
   BwbCycleRow,
   "quantity" | "entryCash" | "addOnCash" | "exitCash" | "exitKind" | "grossPnl" | "fees" | "settlementFees" | "slippage" | "netPnl"
 > {

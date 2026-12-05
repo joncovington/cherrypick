@@ -49,93 +49,90 @@ export function registerPerformanceRoutes(app: FastifyInstance, config: ConsoleC
   );
 
   // One closed position's excursion: a trade row in the calendar's drill.
-  app.get<{ Querystring: { module?: string; position?: string; mode?: string } }>(
-    "/api/calendar/excursion",
-    async (req, reply) => {
-      const { module, position } = req.query;
-      if (module === undefined || !isPerformanceModule(module)) {
-        reply.code(404);
-        return { ok: false, error: `unknown module ${JSON.stringify(module)}` };
-      }
-      if (!position) {
-        reply.code(400);
-        return { ok: false, error: "position is required" };
-      }
-      const mode = req.query.mode === "live" ? "live" : "paper";
-      return readPnlExcursion(config, module, position, mode);
-    },
-  );
+  app.get<{ Querystring: { module?: string; position?: string; mode?: string } }>("/api/calendar/excursion", async (req, reply) => {
+    const { module, position } = req.query;
+    if (module === undefined || !isPerformanceModule(module)) {
+      reply.code(404);
+      return { ok: false, error: `unknown module ${JSON.stringify(module)}` };
+    }
+    if (!position) {
+      reply.code(400);
+      return { ok: false, error: "position is required" };
+    }
+    const mode = req.query.mode === "live" ? "live" : "paper";
+    return readPnlExcursion(config, module, position, mode);
+  });
 
   // One arm's Greek P&L attribution over the header's era: MEIC's arm page.
-  app.get<{ Querystring: { module?: string; arm?: string; era?: string; mode?: string } }>(
-    "/api/attribution",
-    async (req, reply) => {
-      const { module, arm } = req.query;
-      if (module === undefined || !isPerformanceModule(module)) {
-        reply.code(404);
-        return { ok: false, error: `unknown module ${JSON.stringify(module)}` };
-      }
-      if (!arm) {
-        reply.code(400);
-        return { ok: false, error: "arm is required" };
-      }
-      const mode = req.query.mode === "live" ? "live" : "paper";
-      return readArmAttribution(config, module, arm, req.query.era ? req.query.era : null, mode);
-    },
-  );
+  app.get<{ Querystring: { module?: string; arm?: string; era?: string; mode?: string } }>("/api/attribution", async (req, reply) => {
+    const { module, arm } = req.query;
+    if (module === undefined || !isPerformanceModule(module)) {
+      reply.code(404);
+      return { ok: false, error: `unknown module ${JSON.stringify(module)}` };
+    }
+    if (!arm) {
+      reply.code(400);
+      return { ok: false, error: "arm is required" };
+    }
+    const mode = req.query.mode === "live" ? "live" : "paper";
+    return readArmAttribution(config, module, arm, req.query.era ? req.query.era : null, mode);
+  });
 
   // One closed position's attribution with its steps: a trade card, opened on a click.
-  app.get<{ Querystring: { module?: string; position?: string; mode?: string } }>(
-    "/api/attribution/trade",
-    async (req, reply) => {
-      const { module, position } = req.query;
-      if (module === undefined || !isPerformanceModule(module)) {
-        reply.code(404);
-        return { ok: false, error: `unknown module ${JSON.stringify(module)}` };
-      }
-      if (!position) {
-        reply.code(400);
-        return { ok: false, error: "position is required" };
-      }
-      const mode = req.query.mode === "live" ? "live" : "paper";
-      return readTradeAttribution(config, module, position, mode);
-    },
-  );
+  app.get<{ Querystring: { module?: string; position?: string; mode?: string } }>("/api/attribution/trade", async (req, reply) => {
+    const { module, position } = req.query;
+    if (module === undefined || !isPerformanceModule(module)) {
+      reply.code(404);
+      return { ok: false, error: `unknown module ${JSON.stringify(module)}` };
+    }
+    if (!position) {
+      reply.code(400);
+      return { ok: false, error: "position is required" };
+    }
+    const mode = req.query.mode === "live" ? "live" : "paper";
+    return readTradeAttribution(config, module, position, mode);
+  });
 
   // One closed position's entry and management trace: beside its excursion in the calendar drill.
-  app.get<{ Querystring: { module?: string; position?: string; mode?: string } }>(
-    "/api/calendar/trace",
-    async (req, reply) => {
-      const { module, position } = req.query;
-      if (module === undefined || !isPerformanceModule(module)) {
-        reply.code(404);
-        return { ok: false, error: `unknown module ${JSON.stringify(module)}` };
-      }
-      if (!position) {
-        reply.code(400);
-        return { ok: false, error: "position is required" };
-      }
-      const mode = req.query.mode === "live" ? "live" : "paper";
-      return readPnlTrace(config, module, position, mode);
-    },
-  );
+  app.get<{ Querystring: { module?: string; position?: string; mode?: string } }>("/api/calendar/trace", async (req, reply) => {
+    const { module, position } = req.query;
+    if (module === undefined || !isPerformanceModule(module)) {
+      reply.code(404);
+      return { ok: false, error: `unknown module ${JSON.stringify(module)}` };
+    }
+    if (!position) {
+      reply.code(400);
+      return { ok: false, error: "position is required" };
+    }
+    const mode = req.query.mode === "live" ? "live" : "paper";
+    return readPnlTrace(config, module, position, mode);
+  });
 
   // The chosen arms held together (core.portfolio): Compare's portfolio tab.
   app.get<{
-    Querystring: { arms?: string; period?: string; weights?: string; mode?: string; from?: string; to?: string; last?: string; compare?: string };
-  }>(
-    "/api/portfolio",
-    async (req) => {
-      const arms = (req.query.arms ?? "").split(",").map((a) => a.trim()).filter((a) => a !== "");
-      return readPortfolio(config, {
-        arms,
-        period: req.query.period === "week" ? "week" : "day",
-        weights: req.query.weights === "booked" ? "booked" : "equal_risk",
-        mode: req.query.mode === "live" ? "live" : "paper",
-        ...windowQuery(req.query),
-      });
-    },
-  );
+    Querystring: {
+      arms?: string;
+      period?: string;
+      weights?: string;
+      mode?: string;
+      from?: string;
+      to?: string;
+      last?: string;
+      compare?: string;
+    };
+  }>("/api/portfolio", async (req) => {
+    const arms = (req.query.arms ?? "")
+      .split(",")
+      .map((a) => a.trim())
+      .filter((a) => a !== "");
+    return readPortfolio(config, {
+      arms,
+      period: req.query.period === "week" ? "week" : "day",
+      weights: req.query.weights === "booked" ? "booked" : "equal_risk",
+      mode: req.query.mode === "live" ? "live" : "paper",
+      ...windowQuery(req.query),
+    });
+  });
 
   // The backtest results the portfolio tab can hold beside paper arms; a licensed one only while the
   // results gate is open (readers/portfolio.ts).

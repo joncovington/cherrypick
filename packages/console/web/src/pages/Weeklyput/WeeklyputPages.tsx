@@ -62,8 +62,8 @@ function absentCard() {
         <Card title="weekly put" collapseKey="weeklyput-absent">
           <p className="muted">
             This module has not run on this machine: there is no paper store at{" "}
-            <span className="mono">~/.cherrypick/data/weeklyput/paper_trades.db</span> yet. It fills in after the first
-            entry window, in the last minutes of an entry session.
+            <span className="mono">~/.cherrypick/data/weeklyput/paper_trades.db</span> yet. It fills in after the first entry window, in the
+            last minutes of an entry session.
           </p>
         </Card>
       </Section>
@@ -90,7 +90,9 @@ const OUTCOME_CHIP: Record<string, string> = { entered: "chip chip-ok", missed: 
 
 /** The open puts as a table: the strike, what it took in, where it marks, and how near spot is. */
 function OpenPutsTable({ positions, loading, title = "open puts" }: { positions: WeeklyputPosition[]; loading: boolean; title?: string }) {
-  const open = positions.filter((p) => p.status === "open").sort((a, b) => a.expiration.localeCompare(b.expiration) || a.symbol.localeCompare(b.symbol));
+  const open = positions
+    .filter((p) => p.status === "open")
+    .sort((a, b) => a.expiration.localeCompare(b.expiration) || a.symbol.localeCompare(b.symbol));
   return (
     <DataCard
       title={title}
@@ -192,7 +194,11 @@ export function WeeklyputToday({
         />
       </Section>
       {bridgeError(status?.error)}
-      <Section concept="add" tag="this cycle" question={cycle === null ? "Which cycle is being traded?" : `How did each name do in the ${cycle} cycle?`}>
+      <Section
+        concept="add"
+        tag="this cycle"
+        question={cycle === null ? "Which cycle is being traded?" : `How did each name do in the ${cycle} cycle?`}
+      >
         <DataCard
           title={cycle === null ? "this cycle" : `cycle ${cycle}`}
           className="lv-12"
@@ -230,7 +236,13 @@ function NameCell({ cycle, symbol }: { cycle: WeeklyputCycle; symbol: string }) 
   const n = cycle.names[symbol];
   const u = cycle.unentered[symbol];
   if (n === undefined) {
-    return u === undefined ? <span className="muted">—</span> : <span className="muted" title={u.refusal ?? undefined}>{u.outcome}</span>;
+    return u === undefined ? (
+      <span className="muted">—</span>
+    ) : (
+      <span className="muted" title={u.refusal ?? undefined}>
+        {u.outcome}
+      </span>
+    );
   }
   if (n.status !== "closed") return <span className="muted">open</span>;
   return (
@@ -248,13 +260,15 @@ function NameCell({ cycle, symbol }: { cycle: WeeklyputCycle; symbol: string }) 
 
 export function WeeklyputCycles({ cycles, status }: { cycles: WeeklyputCycles | undefined; status: WeeklyputStatus | undefined }) {
   const rows = cycles?.cycles ?? [];
-  const names = status?.names.length ? status.names : [...new Set(rows.flatMap((c) => [...Object.keys(c.names), ...Object.keys(c.unentered)]))];
+  const names = status?.names.length
+    ? status.names
+    : [...new Set(rows.flatMap((c) => [...Object.keys(c.names), ...Object.keys(c.unentered)]))];
   return (
     <div className="pf-layout">
       <Section concept="hist" tag="the judged unit" question="What did each expiry earn, name by name?">
         <p className="muted lv-12">
-          A cycle, one expiry, is the unit this module is judged on: the equal-weight mean of net in basis points over the names that traded it. A name that
-          was missed is left out of the mean, never counted as zero, and listed beside it.
+          A cycle, one expiry, is the unit this module is judged on: the equal-weight mean of net in basis points over the names that traded
+          it. A name that was missed is left out of the mean, never counted as zero, and listed beside it.
         </p>
         {bridgeError(cycles?.error)}
         <DataCard
@@ -272,15 +286,15 @@ export function WeeklyputCycles({ cycles, status }: { cycles: WeeklyputCycles | 
               <>
                 <HelpSection title="One row an expiry">
                   <p>
-                    Each name shows its net in basis points of the entry forward notional (100 times the forward), with the whole-position dollars under it.
-                    The cycle mean is the equal-weight mean of those basis points over the names that entered; it appears once every put of the cycle has
-                    settled.
+                    Each name shows its net in basis points of the entry forward notional (100 times the forward), with the whole-position
+                    dollars under it. The cycle mean is the equal-weight mean of those basis points over the names that entered; it appears
+                    once every put of the cycle has settled.
                   </p>
                 </HelpSection>
                 <HelpSection title="Missed names">
                   <p>
-                    A name not entered by the end of its window is recorded missed, with the last refusal a tick gave. Nothing fills after the window, so a
-                    missed name is a cycle the paper arm could not trade, and it stays a visible row.
+                    A name not entered by the end of its window is recorded missed, with the last refusal a tick gave. Nothing fills after
+                    the window, so a missed name is a cycle the paper arm could not trade, and it stays a visible row.
                   </p>
                 </HelpSection>
               </>
@@ -324,7 +338,12 @@ export function WeeklyputArms() {
   const { data, dataUpdatedAt } = useModulePerformance("weeklyput", "current", "paper");
   const groups = data?.groups ?? [];
   // The way into each arm's page: never silently absent, so a read that has not answered says so.
-  const empty = data === undefined ? "reading the arms…" : data.ok ? "no closed trades in this window yet" : `the arms could not be read: ${data.error ?? "unknown error"}`;
+  const empty =
+    data === undefined
+      ? "reading the arms…"
+      : data.ok
+        ? "no closed trades in this window yet"
+        : `the arms could not be read: ${data.error ?? "unknown error"}`;
   return (
     <ArmListSection
       module="weeklyput"
@@ -358,16 +377,31 @@ export function WeeklyputPerformance({ summary, cycles }: { summary: WeeklyputSu
       <WeeklyputArms />
       <Section concept="stand" tag="per cycle" question="What has each cycle added up to?">
         {arms.length === 0 ? (
-          <FliesTile title="finished cycles" value={summary === undefined ? null : "0"} tone="dim" foot="a cycle finishes once all its puts have settled" />
+          <FliesTile
+            title="finished cycles"
+            value={summary === undefined ? null : "0"}
+            tone="dim"
+            foot="a cycle finishes once all its puts have settled"
+          />
         ) : (
           arms.flatMap(([arm, a]) => [
-            <FliesTile key={`${arm}-n`} title="finished cycles" value={String(a.cycles)} tone="dim" foot={`arm ${arm}${a.missed > 0 ? ` · ${String(a.missed)} ${a.missed === 1 ? "name" : "names"} missed` : ""}`} />,
+            <FliesTile
+              key={`${arm}-n`}
+              title="finished cycles"
+              value={String(a.cycles)}
+              tone="dim"
+              foot={`arm ${arm}${a.missed > 0 ? ` · ${String(a.missed)} ${a.missed === 1 ? "name" : "names"} missed` : ""}`}
+            />,
             <FliesTile
               key={`${arm}-mean`}
               title="mean per cycle"
               value={a.meanBp === null ? null : fmtBp(a.meanBp)}
               tone={a.meanBp === null ? "dim" : a.meanBp >= 0 ? "pos" : "neg"}
-              foot={a.stdevBp === null ? "equal-weight mean of the names that traded" : `spread (standard deviation) ${fmtBp(a.stdevBp).replace(/^\+/, "")}`}
+              foot={
+                a.stdevBp === null
+                  ? "equal-weight mean of the names that traded"
+                  : `spread (standard deviation) ${fmtBp(a.stdevBp).replace(/^\+/, "")}`
+              }
             />,
             ...(isSpreadArm(cycles?.cycles ?? [], arm)
               ? [
@@ -411,7 +445,11 @@ export function WeeklyputPerformance({ summary, cycles }: { summary: WeeklyputSu
           {points.length === 0 ? (
             <p className="muted">no cycle has finished yet</p>
           ) : (
-            <TimeLineChart series={[{ label: "cumulative net (bp)", color: SERIES_COLORS[0], points }]} height={240} yFormat={(v) => `${v.toFixed(0)} bp`} />
+            <TimeLineChart
+              series={[{ label: "cumulative net (bp)", color: SERIES_COLORS[0], points }]}
+              height={240}
+              yFormat={(v) => `${v.toFixed(0)} bp`}
+            />
           )}
         </Card>
       </Section>
@@ -441,27 +479,51 @@ export function WeeklyputPerformance({ summary, cycles }: { summary: WeeklyputSu
   );
 }
 
-export function WeeklyputCosts({ summary, history }: { summary: WeeklyputSummary | undefined; history: WeeklyputHistoryRow[] | undefined }) {
+export function WeeklyputCosts({
+  summary,
+  history,
+}: {
+  summary: WeeklyputSummary | undefined;
+  history: WeeklyputHistoryRow[] | undefined;
+}) {
   const rows = history ?? [];
   const arms = Object.values(summary?.arms ?? {});
   const sum = (pick: (m: WeeklyputSummary["arms"][string]["money"]) => number) => arms.reduce((t, a) => t + pick(a.money), 0);
   const have = arms.length > 0;
   const premium = sum((m) => m.entryValue);
-  const drag = feeDragPct(sum((m) => m.fees), premium);
+  const drag = feeDragPct(
+    sum((m) => m.fees),
+    premium,
+  );
   const missed = arms.reduce((t, a) => t + a.missed, 0);
   return (
     <div className="pf-layout">
       <Section concept="risk" tag="costs" question="What did selling these puts cost?">
         <FliesTile title="fees" value={have ? fmtMoney(sum((m) => m.fees)) : null} tone="dim" foot="trading fees for the one sold leg" />
-        <FliesTile title="settlement" value={have ? fmtMoney(sum((m) => m.settlement)) : null} tone="dim" foot="the cash-settlement charge on SPX; on an ETF, the assignment and the shares sold at the close" />
-        <FliesTile title="slippage" value={have ? fmtMoney(sum((m) => m.slippage)) : null} tone="dim" foot="the fraction of the quoted spread given up at the sale, charged as a cost" />
+        <FliesTile
+          title="settlement"
+          value={have ? fmtMoney(sum((m) => m.settlement)) : null}
+          tone="dim"
+          foot="the cash-settlement charge on SPX; on an ETF, the assignment and the shares sold at the close"
+        />
+        <FliesTile
+          title="slippage"
+          value={have ? fmtMoney(sum((m) => m.slippage)) : null}
+          tone="dim"
+          foot="the fraction of the quoted spread given up at the sale, charged as a cost"
+        />
         <FliesTile
           title="fee drag"
           value={drag === null ? null : `${drag.toFixed(1)}%`}
           tone="dim"
           foot={`trading fees over the ${have ? fmtMoney(premium) : "—"} of premium collected; settlement and slippage are apart`}
         />
-        <FliesTile title="names missed" value={have ? String(missed) : null} tone="dim" foot="a name the window closed on is not traded later" />
+        <FliesTile
+          title="names missed"
+          value={have ? String(missed) : null}
+          tone="dim"
+          foot="a name the window closed on is not traded later"
+        />
       </Section>
       <Section concept="hist" tag="every put" question="What did each put pay out in costs?">
         <DataCard
@@ -535,7 +597,14 @@ const MONEY = tradeMoneyColumns<WeeklyputHistoryRow>("the credit per share at mi
 const HISTORY_COLUMNS: ColumnDef<WeeklyputHistoryRow>[] = [
   { id: "expiry", header: "expiry", kind: "describe", render: (r) => r.expiration, sortValue: (r) => r.expiration },
   { id: "symbol", header: "name", kind: "describe", render: (r) => r.symbol, sortValue: (r) => r.symbol },
-  { id: "strike", header: "strike", kind: "describe", numeric: true, render: (r) => strikeLabel(r.strike, r.longStrike), sortValue: (r) => r.strike },
+  {
+    id: "strike",
+    header: "strike",
+    kind: "describe",
+    numeric: true,
+    render: (r) => strikeLabel(r.strike, r.longStrike),
+    sortValue: (r) => r.strike,
+  },
   {
     id: "settled",
     header: "posted close",
@@ -546,7 +615,15 @@ const HISTORY_COLUMNS: ColumnDef<WeeklyputHistoryRow>[] = [
     sortValue: (r) => r.settlePrice,
   },
   ...MONEY.describe.filter((c) => c.id !== "how"),
-  { id: "how", header: "how", title: "expired, settled (SPX in the money, cash) or assigned (an ETF in the money)", kind: "describe", className: "muted", render: (r) => r.exitKind ?? "—", sortValue: (r) => r.exitKind },
+  {
+    id: "how",
+    header: "how",
+    title: "expired, settled (SPX in the money, cash) or assigned (an ETF in the money)",
+    kind: "describe",
+    className: "muted",
+    render: (r) => r.exitKind ?? "—",
+    sortValue: (r) => r.exitKind,
+  },
   ...MONEY.money.flatMap((c): ColumnDef<WeeklyputHistoryRow>[] => {
     if (c.id === "exit") return [{ ...c, title: "minus the intrinsic value paid at the posted close, or 0 if it expired worthless" }];
     if (c.id === "slip") return [{ ...c, title: "the spread given up at the sale; charged as a cost and subtracted" }];
@@ -646,17 +723,19 @@ export function WeeklyputHelp({ status }: { status: WeeklyputStatus | undefined 
         <Card title="the weekly put" collapseKey="weeklyput-help-rule">
           <div className="pmcc-prose">
             <p>
-              On each weekly expiry that is not a standard monthly, it sells the put nearest 10 delta on SPX, SPY, QQQ and IWM, seven calendar days before
-              the expiry, and holds it to the expiry&apos;s posted close. One contract a name, sold at the mid. No hedge, no stop, no exit. A week whose
-              seven-day trade would share a session with a monthly&apos;s is skipped. Paper only: there is no order path anywhere in the module.
+              On each weekly expiry that is not a standard monthly, it sells the put nearest 10 delta on SPX, SPY, QQQ and IWM, seven
+              calendar days before the expiry, and holds it to the expiry&apos;s posted close. One contract a name, sold at the mid. No
+              hedge, no stop, no exit. A week whose seven-day trade would share a session with a monthly&apos;s is skipped. Paper only:
+              there is no order path anywhere in the module.
             </p>
             <p>
-              It is judged by the cycle, not the put: each expiry&apos;s equal-weight mean of net in basis points over the names that traded it.
+              It is judged by the cycle, not the put: each expiry&apos;s equal-weight mean of net in basis points over the names that traded
+              it.
             </p>
             <p>
               A spread arm sells the same put and buys a lower one at the same close (the put nearest the delta its config names, below the
-              short), on the names it lists; its cards show both strikes. A spread holds less capital, the width less the credit, so it is read as net
-              over that capital. Its backtest failed: it runs in paper as a record, with no tested edge.
+              short), on the names it lists; its cards show both strikes. A spread holds less capital, the width less the credit, so it is
+              read as net over that capital. Its backtest failed: it runs in paper as a record, with no tested edge.
             </p>
           </div>
         </Card>
@@ -665,9 +744,18 @@ export function WeeklyputHelp({ status }: { status: WeeklyputStatus | undefined 
         <Card title="from item 46 to item 69" collapseKey="weeklyput-help-why">
           <div className="pmcc-prose">
             <ol className="pmcc-rules">
-              <li>Item 46 asked forty cells of short premium for an edge after costs. One passed: the equity-index 10-delta put at seven days, on the monthly expiries, hedged.</li>
-              <li>Item 57 read the same trade on the weekly expiries item 46 never saw. The hedged arm failed. The unhedged arm passed every check it was held to.</li>
-              <li>Item 69 is that unhedged arm in paper, reading forward against the study&apos;s own replay of the same trades. Its figures stay local; none is shown here.</li>
+              <li>
+                Item 46 asked forty cells of short premium for an edge after costs. One passed: the equity-index 10-delta put at seven days,
+                on the monthly expiries, hedged.
+              </li>
+              <li>
+                Item 57 read the same trade on the weekly expiries item 46 never saw. The hedged arm failed. The unhedged arm passed every
+                check it was held to.
+              </li>
+              <li>
+                Item 69 is that unhedged arm in paper, reading forward against the study&apos;s own replay of the same trades. Its figures
+                stay local; none is shown here.
+              </li>
             </ol>
           </div>
         </Card>
@@ -677,20 +765,20 @@ export function WeeklyputHelp({ status }: { status: WeeklyputStatus | undefined 
           <div className="pmcc-prose">
             <ol className="pmcc-rules">
               <li>
-                The entry is a close-of-session fill, not an end-of-day quote. The window is {window}. A name not entered by the end of it is recorded
-                missed for that cycle; nothing fills after the window.
+                The entry is a close-of-session fill, not an end-of-day quote. The window is {window}. A name not entered by the end of it
+                is recorded missed for that cycle; nothing fills after the window.
               </li>
               <li>
-                A 10-delta put that the quoted strikes do not bracket is refused (delta_not_bracketed) and retried on the next tick: the nearest quoted put
-                would be a different trade.
+                A 10-delta put that the quoted strikes do not bracket is refused (delta_not_bracketed) and retried on the next tick: the
+                nearest quoted put would be a different trade.
               </li>
               <li>
-                The settlement print is the posted close, never the last trade, which for an ETF runs after the bell. A Friday expiry therefore often
-                settles on Monday morning.
+                The settlement print is the posted close, never the last trade, which for an ETF runs after the bell. A Friday expiry
+                therefore often settles on Monday morning.
               </li>
               <li>
-                Early assignment is measured, never modelled. An in-the-money ETF put with little time value left is flagged assignment-exposed, and the
-                result still books it to expiry, so the ETF names are an upper bound.
+                Early assignment is measured, never modelled. An in-the-money ETF put with little time value left is flagged
+                assignment-exposed, and the result still books it to expiry, so the ETF names are an upper bound.
               </li>
               <li>No share is carried past the expiry session: an assigned ETF put is booked as shares sold at the same close.</li>
               <li>A refused mark and a missed cycle are both rows. Nothing is silent.</li>
@@ -704,14 +792,17 @@ export function WeeklyputHelp({ status }: { status: WeeklyputStatus | undefined 
             title: "Forward read",
             body: (
               <HelpWarn title="Not a verdict">
-                <p>Fewer than {String(ITEM_57_CYCLES)} finished cycles is below item 57&apos;s bar. Until then the numbers are a forward read of the paper arm.</p>
+                <p>
+                  Fewer than {String(ITEM_57_CYCLES)} finished cycles is below item 57&apos;s bar. Until then the numbers are a forward read
+                  of the paper arm.
+                </p>
               </HelpWarn>
             ),
           }}
         >
           <p className="muted">
-            Costs are charged as the suite charges them: fees, settlement and slippage each in their own column. The money on every table adds up: entry
-            plus exit is gross, and gross less the three costs is net.
+            Costs are charged as the suite charges them: fees, settlement and slippage each in their own column. The money on every table
+            adds up: entry plus exit is gross, and gross less the three costs is net.
           </p>
         </Card>
       </Section>

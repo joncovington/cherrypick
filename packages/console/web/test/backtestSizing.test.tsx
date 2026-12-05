@@ -57,7 +57,11 @@ describe("SizingCheck", () => {
 
 describe("PercentPicker", () => {
   it("shows the value in force, the default when none is chosen", () => {
-    expect(renderToString(<PercentPicker label="drawdown cap" aria="x" value={null} fallback={30} onPick={() => {}} />)).toContain('placeholder="30%"');
-    expect(renderToString(<PercentPicker label="drawdown cap" aria="x" value={25} fallback={30} onPick={() => {}} />)).toContain('placeholder="25%"');
+    expect(renderToString(<PercentPicker label="drawdown cap" aria="x" value={null} fallback={30} onPick={() => {}} />)).toContain(
+      'placeholder="30%"',
+    );
+    expect(renderToString(<PercentPicker label="drawdown cap" aria="x" value={25} fallback={30} onPick={() => {}} />)).toContain(
+      'placeholder="25%"',
+    );
   });
 });

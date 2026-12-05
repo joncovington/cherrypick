@@ -70,7 +70,6 @@ export function GridList({ data, onOpen }: { data: Grids; onOpen: (id: string) =
   );
 }
 
-
 /** A row's one action, or why it has none: Declare, the one held-out test, its verdict, or the checks it missed. */
 export function RowAction({
   row,
@@ -93,7 +92,13 @@ export function RowAction({
   }
   if (state === "test") {
     return (
-      <button type="button" className="btn" disabled={busy} onClick={() => onTest(row.id)} title="Reads the later sessions once; it cannot be repeated">
+      <button
+        type="button"
+        className="btn"
+        disabled={busy}
+        onClick={() => onTest(row.id)}
+        title="Reads the later sessions once; it cannot be repeated"
+      >
         Test once on held-out
       </button>
     );
@@ -124,8 +129,8 @@ export function BaseMismatchNote({ matches, mismatch }: { matches: boolean | nul
   if (onlyRun.length > 0 && sessions.length === onlyRun.length && onlyRun.every((s) => half.includes(s))) {
     return (
       <p className="muted builder-base-mismatch" data-cause="half_days">
-        The replay differs from the run only on {half.length === 1 ? "a half day" : `${half.length} half days`} ({half.join(", ")}): the engine
-        now makes no entry on a half day, and this run was made before that rule. Every row is set against the replay, so the rows
+        The replay differs from the run only on {half.length === 1 ? "a half day" : `${half.length} half days`} ({half.join(", ")}): the
+        engine now makes no entry on a half day, and this run was made before that rule. Every row is set against the replay, so the rows
         stand; a new Builder run clears this.
       </p>
     );
@@ -162,10 +167,9 @@ export function GridView({
   return (
     <div className="builder-ideas-view" data-grid={grid.name}>
       <p className="builder-ideas-lead">
-        {grid.tried} settings scored on {grid.base.sessions} sessions before {grid.split} ({grid.run}), each against the
-        automation's own replay. The later {grid.base.held_out_sessions} sessions were not read. <strong>{grid.survivors}</strong>{" "}
-        survive every check{heldOutUsed(grid, "grid")}. Holm keeps{" "}
-        {grid.holm_survivors}, BH keeps {grid.bh_survivors} of the {grid.tried}.
+        {grid.tried} settings scored on {grid.base.sessions} sessions before {grid.split} ({grid.run}), each against the automation's own
+        replay. The later {grid.base.held_out_sessions} sessions were not read. <strong>{grid.survivors}</strong> survive every check
+        {heldOutUsed(grid, "grid")}. Holm keeps {grid.holm_survivors}, BH keeps {grid.bh_survivors} of the {grid.tried}.
       </p>
       <BaseMismatchNote matches={grid.base_matches_run} mismatch={grid.base_mismatch} />
       <ol className="builder-ideas-list">
@@ -186,8 +190,8 @@ export function GridView({
                 )}
               </span>
               <span title="What is left after the grid's own luck: the best random change's typical reach taken off">
-                gains <span className="num">{fmtMoney(r.gain ?? null)}</span>, <span className="num">{fmtMoney(r.gain_shrunk ?? null)}</span>{" "}
-                after the grid's luck
+                gains <span className="num">{fmtMoney(r.gain ?? null)}</span>,{" "}
+                <span className="num">{fmtMoney(r.gain_shrunk ?? null)}</span> after the grid's luck
               </span>
               <span className="muted">
                 <span title={`${(r.p ?? 1).toFixed(3)} against random changes of its own alone`}>
@@ -202,15 +206,19 @@ export function GridView({
       </ol>
       {(unscored.length > 0 || refused.length > 0) && (
         <p className="muted builder-grid-unscored">
-          Not scored: {[...unscored.map((r) => `${r.setting} (${r.why ?? "not scored"})`), ...refused.map(([k, why]) => `${k} (refused: ${why})`)].join("; ")}.
+          Not scored:{" "}
+          {[...unscored.map((r) => `${r.setting} (${r.why ?? "not scored"})`), ...refused.map(([k, why]) => `${k} (refused: ${why})`)].join(
+            "; ",
+          )}
+          .
         </p>
       )}
       {declared.map((r) => (
         <details key={r.id} className="builder-idea-declaration">
           <summary>Register row draft · {r.setting}</summary>
           <p className="muted">
-            Add it to the register on this machine (data/research/hypotheses.json) with its id, study slug and mechanism. It carries no figures, only the setting, the
-            split and the rule.
+            Add it to the register on this machine (data/research/hypotheses.json) with its id, study slug and mechanism. It carries no
+            figures, only the setting, the split and the rule.
           </p>
           <pre>{JSON.stringify(r.declaration, null, 2)}</pre>
         </details>
@@ -221,7 +229,10 @@ export function GridView({
 
 function GridPanel({ name, id, onClose }: { name: string; id: string; onClose: () => void }) {
   const q = useGridResult(name, id);
-  const { busy, error, act } = useBuilderAct([["automations-builder-grid", name, id], ["automations-builder-grids", name]]);
+  const { busy, error, act } = useBuilderAct([
+    ["automations-builder-grid", name, id],
+    ["automations-builder-grids", name],
+  ]);
   return (
     <div>
       <button type="button" className="link-button" onClick={onClose}>
@@ -259,7 +270,11 @@ export function GridsPanel({ name }: { name: string }) {
     setNote(null);
     try {
       const out = await builderTrySettings(name);
-      setNote(out.ok ? `Queued (task ${String(out.task ?? "?")}), split fixed at ${out.split ?? "?"}. Each setting is a full replay.` : (out.error ?? "refused"));
+      setNote(
+        out.ok
+          ? `Queued (task ${String(out.task ?? "?")}), split fixed at ${out.split ?? "?"}. Each setting is a full replay.`
+          : (out.error ?? "refused"),
+      );
       await qc.invalidateQueries({ queryKey: ["automations-builder-grids", name] });
     } catch (e) {
       setNote((e as Error).message);

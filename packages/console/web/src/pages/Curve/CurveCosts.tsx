@@ -25,33 +25,33 @@ export function CurveCosts({ data, updatedAt }: { data: CurvePayload | undefined
         updatedAt={updatedAt}
       />
       <Section concept="risk" tag="delivery" question="Did any leg finish in the money and deliver shares?">
-      <DataCard
-        className="lv-12"
-        title="delivered shares (assignment and exercise)"
-        headers={["assigned", "position", "leg", "direction", "shares", "basis", "strike", "status", "disposed", "share P&L", "fees"]}
-        loading={data === undefined}
-        rowCount={data?.assignments.length ?? 0}
-        numFrom={4}
-        empty="none -- no leg has finished in the money and delivered shares"
-      >
-        {(data?.assignments ?? []).map((a) => (
-          <tr key={`${a.positionId}-${a.legRole}`}>
-            <td>{a.assignedSession}</td>
-            <td className="mono">{a.positionId}</td>
-            <td>{a.legRole}</td>
-            <td>{a.direction}</td>
-            <td>{a.shares}</td>
-            <td>{a.basis === null ? "—" : a.basis.toFixed(2)}</td>
-            <td>{a.strike === null ? "—" : a.strike.toFixed(2)}</td>
-            <td>{a.status}</td>
-            <td>{a.disposedSession ?? "—"}</td>
-            <td>
-              <PnlCell v={a.sharePnl} />
-            </td>
-            <td>{fmtMoney(a.fees === null ? null : -a.fees)}</td>
-          </tr>
-        ))}
-      </DataCard>
+        <DataCard
+          className="lv-12"
+          title="delivered shares (assignment and exercise)"
+          headers={["assigned", "position", "leg", "direction", "shares", "basis", "strike", "status", "disposed", "share P&L", "fees"]}
+          loading={data === undefined}
+          rowCount={data?.assignments.length ?? 0}
+          numFrom={4}
+          empty="none -- no leg has finished in the money and delivered shares"
+        >
+          {(data?.assignments ?? []).map((a) => (
+            <tr key={`${a.positionId}-${a.legRole}`}>
+              <td>{a.assignedSession}</td>
+              <td className="mono">{a.positionId}</td>
+              <td>{a.legRole}</td>
+              <td>{a.direction}</td>
+              <td>{a.shares}</td>
+              <td>{a.basis === null ? "—" : a.basis.toFixed(2)}</td>
+              <td>{a.strike === null ? "—" : a.strike.toFixed(2)}</td>
+              <td>{a.status}</td>
+              <td>{a.disposedSession ?? "—"}</td>
+              <td>
+                <PnlCell v={a.sharePnl} />
+              </td>
+              <td>{fmtMoney(a.fees === null ? null : -a.fees)}</td>
+            </tr>
+          ))}
+        </DataCard>
       </Section>
     </div>
   );

@@ -11,7 +11,10 @@ import { meicRiskConfigPath, type ConsoleConfig } from "../src/config.js";
  */
 
 function configWith(own: string, fallback?: string): ConsoleConfig {
-  return { port: 0, paths: { meicRiskConfig: own, ...(fallback !== undefined ? { meicRiskConfigFallback: fallback } : {}) } } as unknown as ConsoleConfig;
+  return {
+    port: 0,
+    paths: { meicRiskConfig: own, ...(fallback !== undefined ? { meicRiskConfigFallback: fallback } : {}) },
+  } as unknown as ConsoleConfig;
 }
 
 describe("which MEIC registry the console reads", () => {

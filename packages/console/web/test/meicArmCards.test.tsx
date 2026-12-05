@@ -46,7 +46,11 @@ const tile = (t: ArmTile, spot: number | null, to = "/meic/arm/x") =>
   );
 
 function text(html: string): string {
-  return html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  return html
+    .replace(/<!-- -->/g, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 describe("the MEIC arm tiles", () => {
@@ -82,7 +86,10 @@ describe("the MEIC arm tiles", () => {
   });
 
   it("a losing arm's tile is red, a control on another scale is dashed and not ranked", () => {
-    const [a, , control] = armTiles([forestArm("control", 296, 900), forestArm("a", 5, -10), forestArm("b", 6, -40)], [rail("control", 312, 296, {})]);
+    const [a, , control] = armTiles(
+      [forestArm("control", 296, 900), forestArm("a", 5, -10), forestArm("b", 6, -40)],
+      [rail("control", 312, 296, {})],
+    );
     const loss = tile(a!, 5850);
     expect(loss).toContain("is-neg");
     expect(loss).toContain("pnl-neg");

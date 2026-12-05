@@ -51,7 +51,10 @@ function leg(over: Partial<SkateLeg>): SkateLeg {
 function band(pick: Partial<SkateLeg> | null, vsMonthly: number | null = 1): SkateBandRead {
   if (pick === null) return { best: null, pick: null };
   const l = leg(pick);
-  return { best: { expiry: l.expiry, strike: l.strike, perDayBid: l.perDayBid, skate: l.skate, monthly: "2026-11-20", vsMonthly }, pick: l };
+  return {
+    best: { expiry: l.expiry, strike: l.strike, perDayBid: l.perDayBid, skate: l.skate, monthly: "2026-11-20", vsMonthly },
+    pick: l,
+  };
 }
 
 function row(
@@ -61,12 +64,27 @@ function row(
   side: "C" | "P" = "C",
   bothSides: SkateRow["bothSides"] = { fixed: null, byExpiry: null },
 ): SkateRow {
-  return { symbol, side, spot: 100, fund: false, earnings: "2027-01-28", divYield: 0, stage: 2, monthly: "2026-11-20", bands: { fixed, byExpiry }, bothSides };
+  return {
+    symbol,
+    side,
+    spot: 100,
+    fund: false,
+    earnings: "2027-01-28",
+    divYield: 0,
+    stage: 2,
+    monthly: "2026-11-20",
+    bands: { fixed, byExpiry },
+    bothSides,
+  };
 }
 
 const rows: SkateRow[] = [
   row("LOW", band({ gap: 0.01 }), band({ gap: 0.2, strike: 104 })),
-  row("HIGH", band({ gap: 0.08, expiry: "2026-10-30", days: 11, strike: 107 }, 1.6), band({ gap: 0.02, strike: 105, expiry: "2026-10-30", perDayBid: 5.5 })),
+  row(
+    "HIGH",
+    band({ gap: 0.08, expiry: "2026-10-30", days: 11, strike: 107 }, 1.6),
+    band({ gap: 0.02, strike: 105, expiry: "2026-10-30", perDayBid: 5.5 }),
+  ),
   row("SOFTMISS", band({ gap: 0.05, soft: { skate: false, skateRecent: true, yield: true, all: false } }), band(null)),
   row("NOGAP", band({ gap: null }), band(null)),
   // The band's pick failed the hard filters: hidden, whatever its gap.
@@ -227,7 +245,9 @@ describe("the skate tab", () => {
     expect(html).not.toContain("a history estimate");
     expect(html).not.toContain("The best expiry ranks premium per day");
     expect(html).not.toContain("Each row is one name-side");
-    const help = renderToString(<>{skateHelp(base.config).body}</>).replace(/<!-- -->/g, "").replace(/&#x27;/g, "'");
+    const help = renderToString(<>{skateHelp(base.config).body}</>)
+      .replace(/<!-- -->/g, "")
+      .replace(/&#x27;/g, "'");
     expect(help).toContain("The best expiry ranks premium per day; it is not a tested edge");
     expect(help).toContain("a history estimate");
     expect(help).toContain("open interest of 100 or more");
@@ -238,7 +258,17 @@ describe("the skate tab", () => {
     expect(render("/screeners/skate")).not.toContain("premium-slider");
     // ...and the panel's own contents do.
     const panel = renderToString(
-      <SkatePanel sort={{ id: "gap", reversed: false }} onSort={() => undefined} band="fixed" passingOnly={false} minPremium={25} hidden={6} q="" config={base.config} set={() => undefined} />,
+      <SkatePanel
+        sort={{ id: "gap", reversed: false }}
+        onSort={() => undefined}
+        band="fixed"
+        passingOnly={false}
+        minPremium={25}
+        hidden={6}
+        q=""
+        config={base.config}
+        set={() => undefined}
+      />,
     ).replace(/<!-- -->/g, "");
     expect(panel).toContain("premium-slider");
     expect(panel).toContain("Premium ≥ $25");
@@ -249,7 +279,12 @@ describe("the skate tab", () => {
 
   it("offers sorts on the gap, name, timing and delta, never on credit or yield", () => {
     expect(SKATE_SORTS.map((s) => s.id)).toEqual(["gap", "symbol", "expiry", "delta"]);
-    const by = (id: string) => sortRows(skateViews(rows, "C", "fixed", false), SKATE_SORTS.find((s) => s.id === id), false).map((v) => v.row.symbol);
+    const by = (id: string) =>
+      sortRows(
+        skateViews(rows, "C", "fixed", false),
+        SKATE_SORTS.find((s) => s.id === id),
+        false,
+      ).map((v) => v.row.symbol);
     expect(by("gap")).toEqual(["HIGH", "SOFTMISS", "LOW", "NOGAP"]);
     expect(by("symbol")).toEqual(["HIGH", "LOW", "NOGAP", "SOFTMISS"]);
     expect(by("expiry")[0]).toBe("HIGH"); // 11 days against 32
@@ -288,7 +323,11 @@ describe("the skate tab", () => {
     expect(html).toContain("+$123.86");
     expect(html).toContain("net of the $1.14 fee");
     // KHC-style: a one-cent bid, a dollar of premium, under the fee to open.
-    const tiny = row("TINY", band({ quote: { bid: 0.01, ask: 0.02, volume: 1, openInterest: 900 }, netPremiumBid: -0.14, netYieldBid: -0.001 }), band(null));
+    const tiny = row(
+      "TINY",
+      band({ quote: { bid: 0.01, ask: 0.02, volume: 1, openInterest: 900 }, netPremiumBid: -0.14, netYieldBid: -0.001 }),
+      band(null),
+    );
     const under = render("/screeners/skate?q=TINY", { ...base, rows: [tiny] });
     expect(under).toContain("-$0.14");
     expect(under).toContain(">under cost<");
@@ -316,7 +355,9 @@ describe("the skate tab", () => {
     const partial = render("/screeners/skate", { ...base, complete: false, problem: "chain fetch failed" });
     expect(partial).toContain("did not complete");
     expect(partial).toContain("The run reports a problem: chain fetch failed");
-    expect(render("/screeners/skate?side=puts&passing=1", { ...base, rows: [rows[4]!] })).toContain("No puts on the fixed band pass the soft thresholds");
+    expect(render("/screeners/skate?side=puts&passing=1", { ...base, rows: [rows[4]!] })).toContain(
+      "No puts on the fixed band pass the soft thresholds",
+    );
   });
 
   it("puts the forward record in its own card under its own question", () => {

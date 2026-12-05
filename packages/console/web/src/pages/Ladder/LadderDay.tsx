@@ -63,7 +63,13 @@ function dayHref(search: string, d: string | null): string {
 }
 
 /** Two links, not controls: stepping changes only which session the page reads. */
-export function DayStepper({ sessions, date }: { sessions: { prev: string | null; next: string | null; latest: string | null } | undefined; date: string | null }) {
+export function DayStepper({
+  sessions,
+  date,
+}: {
+  sessions: { prev: string | null; next: string | null; latest: string | null } | undefined;
+  date: string | null;
+}) {
   const { search } = useLocation();
   const prev = sessions?.prev ?? null;
   const next = sessions?.next ?? null;
@@ -95,7 +101,11 @@ function Tiles({ tiles }: { tiles: DayTile[] }) {
       {tiles.map((t) => (
         <div key={t.k} className="ld-tile">
           <span className="ld-tile-k">{t.k}</span>
-          <span className={`ld-tile-v mono ${t.tone === "pos" ? "pnl-pos" : t.tone === "neg" ? "pnl-neg" : t.tone === "warn" ? "ld-warn" : t.tone === "dim" ? "muted" : ""}`}>{t.v}</span>
+          <span
+            className={`ld-tile-v mono ${t.tone === "pos" ? "pnl-pos" : t.tone === "neg" ? "pnl-neg" : t.tone === "warn" ? "ld-warn" : t.tone === "dim" ? "muted" : ""}`}
+          >
+            {t.v}
+          </span>
           <span className="ld-tile-s">{t.s}</span>
         </div>
       ))}
@@ -135,8 +145,21 @@ export function chartModel(day: LadderDay, symbol: string, f: LadderDayFund): Ch
     levels.push({ price: p, label });
   };
   for (const fl of fills.filter((x2) => x2.side === "buy")) add(fl.lots[0]?.level, "bought at");
-  if (near?.price != null) add(near.price, fills.some((x2) => x2.side === "buy") ? "next buy" : near.arms.length > 1 ? `buy, ${String(near.arms.length)} arms` : `buy, ${near.arms[0] ?? ""}`);
-  const values = [...f.path.map((p) => p[1]), ...fills.map((fl) => fl.price), ...levels.map((l) => l.price), ...(f.ref_close !== null ? [f.ref_close] : [])];
+  if (near?.price != null)
+    add(
+      near.price,
+      fills.some((x2) => x2.side === "buy")
+        ? "next buy"
+        : near.arms.length > 1
+          ? `buy, ${String(near.arms.length)} arms`
+          : `buy, ${near.arms[0] ?? ""}`,
+    );
+  const values = [
+    ...f.path.map((p) => p[1]),
+    ...fills.map((fl) => fl.price),
+    ...levels.map((l) => l.price),
+    ...(f.ref_close !== null ? [f.ref_close] : []),
+  ];
   let lo = Math.min(...values);
   let hi = Math.max(...values);
   if (!Number.isFinite(lo) || !Number.isFinite(hi)) {
@@ -147,11 +170,14 @@ export function chartModel(day: LadderDay, symbol: string, f: LadderDayFund): Ch
   lo -= span * 0.06;
   hi += span * 0.06;
   const y = (p: number) => Math.round((PAD + ((H - 2 * PAD) * (hi - p)) / (hi - lo)) * 10) / 10;
-  const marks: ChartModel["marks"] = fills.filter((fl) => fl.time !== null).map((fl) => ({ x: x(fl.time!), y: y(fl.price), kind: fl.side }));
+  const marks: ChartModel["marks"] = fills
+    .filter((fl) => fl.time !== null)
+    .map((fl) => ({ x: x(fl.time!), y: y(fl.price), kind: fl.side }));
   if (fills.length === 0 && f.low_ask !== null && f.low_at !== null) marks.push({ x: x(f.low_at), y: y(f.low_ask), kind: "low" });
   const gaps = f.gaps.map((g) => ({ x: x(g.start), w: Math.max(2, x(g.end) - x(g.start)) }));
   const ticks: ChartModel["ticks"] = [];
-  for (let m = Math.ceil(t0 / 120) * 120; m <= t1; m += 120) ticks.push({ label: `${String(Math.floor(m / 60)).padStart(2, "0")}:00`, left: ((m - t0) / (t1 - t0)) * 100 });
+  for (let m = Math.ceil(t0 / 120) * 120; m <= t1; m += 120)
+    ticks.push({ label: `${String(Math.floor(m / 60)).padStart(2, "0")}:00`, left: ((m - t0) / (t1 - t0)) * 100 });
   return {
     points: f.path.map(([hm, mid]) => `${String(x(hm))},${String(y(mid))}`).join(" "),
     ref: f.ref_close === null ? null : { y: y(f.ref_close), price: f.ref_close },
@@ -177,7 +203,12 @@ function FundChart({ day, symbol, f }: { day: LadderDay; symbol: string; f: Ladd
         <span className="mono ld-fund-sym">{symbol}</span>
         <span className="muted ld-small">{range}</span>
       </div>
-      <svg viewBox={`0 0 ${String(W)} ${String(H)}`} className="ld-chart" role="img" aria-label={`${symbol} through the session against its previous close and buy levels`}>
+      <svg
+        viewBox={`0 0 ${String(W)} ${String(H)}`}
+        className="ld-chart"
+        role="img"
+        aria-label={`${symbol} through the session against its previous close and buy levels`}
+      >
         {m.gaps.map((g) => (
           <rect key={`${String(g.x)}-${String(g.w)}`} className="ld-gap" x={g.x} y={0} width={g.w} height={H} />
         ))}
@@ -273,12 +304,17 @@ function DayRows({ rows, liveArm, empty }: { rows: Row[]; liveArm: string | null
           </div>
           <div className="ld-row-end">
             {r.arms.map((a) => (
-              <span key={a} className={`ld-arm mono ${liveArm !== null && (a === liveArm || a.startsWith(`${liveArm} `)) ? "ld-arm-live" : ""}`}>
+              <span
+                key={a}
+                className={`ld-arm mono ${liveArm !== null && (a === liveArm || a.startsWith(`${liveArm} `)) ? "ld-arm-live" : ""}`}
+              >
                 {a}
               </span>
             ))}
             {r.end !== "" && (
-              <span className={`ld-row-net mono ${r.end.startsWith("+") ? "pnl-pos" : r.end.startsWith("-") ? "pnl-neg" : "muted"}`}>{r.end}</span>
+              <span className={`ld-row-net mono ${r.end.startsWith("+") ? "pnl-pos" : r.end.startsWith("-") ? "pnl-neg" : "muted"}`}>
+                {r.end}
+              </span>
             )}
           </div>
         </li>
@@ -359,11 +395,17 @@ function ArmsNet({ day }: { day: LadderDay }) {
                 <td className="mono">{a.sold}</td>
                 <td className="mono">
                   <div className={`ld-strong ${tone(a.net_pnl)}`}>{signed(a.net_pnl)}</div>
-                  <div className="ld-small muted">{a.sold === 0 ? "nothing sold" : `gross ${a.gross_pnl.toFixed(2)} − fees ${a.fees.toFixed(2)}`}</div>
+                  <div className="ld-small muted">
+                    {a.sold === 0 ? "nothing sold" : `gross ${a.gross_pnl.toFixed(2)} − fees ${a.fees.toFixed(2)}`}
+                  </div>
                 </td>
                 <td className="mono">{a.open_at_close}</td>
-                <td className={`mono ${none ? "muted" : tone(a.marked_change)}`}>{none ? "—" : a.marked_change === null ? "n/r" : signed(a.marked_change)}</td>
-                <td className={`mono ${none ? "muted" : tone(a.unrealized)}`}>{none ? "—" : a.unrealized === null ? "n/r" : signed(a.unrealized)}</td>
+                <td className={`mono ${none ? "muted" : tone(a.marked_change)}`}>
+                  {none ? "—" : a.marked_change === null ? "n/r" : signed(a.marked_change)}
+                </td>
+                <td className={`mono ${none ? "muted" : tone(a.unrealized)}`}>
+                  {none ? "—" : a.unrealized === null ? "n/r" : signed(a.unrealized)}
+                </td>
               </tr>
             );
           })}
@@ -434,7 +476,15 @@ export function LadderPaperDay({ res }: { res: BridgedResult<LadderDay> | undefi
     <>
       <DayStepper sessions={day.sessions} date={day.date} />
       <Section concept="stand" tag="the day" question="What happened?">
-        <Card title="the session" collapseKey="ladder-day-story" className="wh-wide ld-card" help={note("The session", "One sentence for the session, then the tiles: lots bought and sold (the arms that took the same fill each count their own lot), how close the price came to a buy or what was skipped at a cap, and whether quotes were read all day. Each chart is the fund's mid through the session, its previous close, the nearest buy levels and every fill. All of it is the module's own day read.")}>
+        <Card
+          title="the session"
+          collapseKey="ladder-day-story"
+          className="wh-wide ld-card"
+          help={note(
+            "The session",
+            "One sentence for the session, then the tiles: lots bought and sold (the arms that took the same fill each count their own lot), how close the price came to a buy or what was skipped at a cap, and whether quotes were read all day. Each chart is the fund's mid through the session, its previous close, the nearest buy levels and every fill. All of it is the module's own day read.",
+          )}
+        >
           <p className="ld-headline">{story.headline}</p>
           {story.sub !== "" && <p className="ld-sub">{story.sub}</p>}
           <Tiles tiles={story.tiles} />
@@ -446,7 +496,15 @@ export function LadderPaperDay({ res }: { res: BridgedResult<LadderDay> | undefi
         </Card>
       </Section>
       <Section concept="add" tag="fills" question="What did it buy and sell?">
-        <Card title="fills" collapseKey="ladder-day-fills" className="wh-wide ld-card" help={note("Fills", "One line per fill. Arms that bought or sold at the same minute, fund and price share a line, each with its own lot. A buy under its level met a market already through it and filled at the ask; a sale above its target sold at the bid. A skip is a level an arm reached and did not buy, because of a cap.")}>
+        <Card
+          title="fills"
+          collapseKey="ladder-day-fills"
+          className="wh-wide ld-card"
+          help={note(
+            "Fills",
+            "One line per fill. Arms that bought or sold at the same minute, fund and price share a line, each with its own lot. A buy under its level met a market already through it and filled at the ask; a sale above its target sold at the bid. A skip is a level an arm reached and did not buy, because of a cap.",
+          )}
+        >
           <DayRows
             rows={rows}
             liveArm={day.live_arm}
@@ -455,13 +513,29 @@ export function LadderPaperDay({ res }: { res: BridgedResult<LadderDay> | undefi
         </Card>
       </Section>
       <Section concept="hist" tag="net" question="What did each arm make?">
-        <Card title="each arm" collapseKey="ladder-day-net" className="wh-wide ld-card" help={note("Each arm", "The arms share fills, so their nets are never added together. Realized net is gross less fees on the lots sold this session; settlement and slippage are zero for shares. Marked change is what the lots open at the close moved through the session, at the closing bid, as a sale there would net. Unrealized is the open lots against their cost, the same way.")}>
+        <Card
+          title="each arm"
+          collapseKey="ladder-day-net"
+          className="wh-wide ld-card"
+          help={note(
+            "Each arm",
+            "The arms share fills, so their nets are never added together. Realized net is gross less fees on the lots sold this session; settlement and slippage are zero for shares. Marked change is what the lots open at the close moved through the session, at the closing bid, as a sale there would net. Unrealized is the open lots against their cost, the same way.",
+          )}
+        >
           <p className="muted ld-small ld-note">The arms share fills, so their nets are not added together. The live arm is first.</p>
           <ArmsNet day={day} />
         </Card>
       </Section>
       <Section concept="add" tag="next" question="Where would each arm buy next?">
-        <Card title="next buys" collapseKey="ladder-day-next" className="wh-wide ld-card" help={note("Next buys", "Each arm's next level at this session's close, from the module's own rule. Arms at the same level share a line. The chain arm buys under its last lot while it holds one, so its level can sit far under the others.")}>
+        <Card
+          title="next buys"
+          collapseKey="ladder-day-next"
+          className="wh-wide ld-card"
+          help={note(
+            "Next buys",
+            "Each arm's next level at this session's close, from the module's own rule. Arms at the same level share a line. The chain arm buys under its last lot while it holds one, so its level can sit far under the others.",
+          )}
+        >
           <NextBuys day={day} />
           <div className="pf-mores">
             <TabLink to="/ladder/positions">Open lots</TabLink>
@@ -484,9 +558,16 @@ function ArmedStrip({ day }: { day: LadderLiveDay }) {
   return (
     <div className="ld-strip-wrap">
       <div className="ld-strip" aria-hidden="true">
-        {a.armed_at !== null && <div className="ld-strip-armed" style={{ left: `${String(pct(a.armed_at))}%`, width: `${String(pct(a.disarmed_at ?? end) - pct(a.armed_at))}%` }} />}
+        {a.armed_at !== null && (
+          <div
+            className="ld-strip-armed"
+            style={{ left: `${String(pct(a.armed_at))}%`, width: `${String(pct(a.disarmed_at ?? end) - pct(a.armed_at))}%` }}
+          />
+        )}
         <div className="ld-strip-session" style={{ left: `${String(pct(start))}%`, width: `${String(pct(end) - pct(start))}%` }}>
-          <span className="mono">{start}–{end}</span>
+          <span className="mono">
+            {start}–{end}
+          </span>
         </div>
       </div>
       <div className="ld-axis mono" aria-hidden="true">
@@ -507,7 +588,11 @@ function ArmedStrip({ day }: { day: LadderLiveDay }) {
 
 /** The gates in one line: each holds, or one that failed. An arm record that ended with a normal
  *  self-disarm is the day ending, not a failure, and reads so. */
-export function gateChips(status: LadderLiveStatus | undefined, day: LadderLiveDay | null, today: string = etToday()): { name: string; tone: "ok" | "end" | "bad" }[] {
+export function gateChips(
+  status: LadderLiveStatus | undefined,
+  day: LadderLiveDay | null,
+  today: string = etToday(),
+): { name: string; tone: "ok" | "end" | "bad" }[] {
   // The gates are today's: only today's own self-disarm explains today's arm record.
   const ended = day !== null && day.date === today && isSelfDisarm(day.armed.disarm_reason);
   return (status?.gates ?? []).map((g) => ({
@@ -554,7 +639,15 @@ export function LadderLiveDayView({
     <>
       <DayStepper sessions={day.sessions} date={day.date} />
       <Section concept="stand" tag="the day" question="What happened?">
-        <Card title="the session" collapseKey="ladder-live-day-story" className="wh-wide ld-card" help={note("The live session", "When the loop was armed, what it would have sent or sent, and how the account and paper's twin arm compare. A dry-run loop reads the broker and writes down the orders it would send; it sends none.")}>
+        <Card
+          title="the session"
+          collapseKey="ladder-live-day-story"
+          className="wh-wide ld-card"
+          help={note(
+            "The live session",
+            "When the loop was armed, what it would have sent or sent, and how the account and paper's twin arm compare. A dry-run loop reads the broker and writes down the orders it would send; it sends none.",
+          )}
+        >
           <p className="ld-headline">{story.headline}</p>
           <ArmedStrip day={day} />
           <Tiles tiles={story.tiles} />
@@ -562,7 +655,11 @@ export function LadderLiveDayView({
       </Section>
       <Section concept="add" tag="orders" question={day.dry_run ? "What would it have sent?" : "What did it send?"}>
         <Card title="orders" collapseKey="ladder-live-day-orders" className="wh-wide ld-card">
-          <DayRows rows={rows} liveArm={null} empty={{ title: "Nothing this session.", text: "The live loop journaled nothing for this session." }} />
+          <DayRows
+            rows={rows}
+            liveArm={null}
+            empty={{ title: "Nothing this session.", text: "The live loop journaled nothing for this session." }}
+          />
         </Card>
       </Section>
       <Section concept="hist" tag="net" question="What did it make, next to paper?">
@@ -581,7 +678,8 @@ export function LadderLiveDayView({
               <tbody>
                 <tr>
                   <td>
-                    <span className="ld-strong">Live</span> <span className="mono muted ld-small">{`${day.arm} · ${day.funds.join("/")}${status?.account ? ` · ${status.account}` : ""}`}</span>
+                    <span className="ld-strong">Live</span>{" "}
+                    <span className="mono muted ld-small">{`${day.arm} · ${day.funds.join("/")}${status?.account ? ` · ${status.account}` : ""}`}</span>
                   </td>
                   <td className="mono">{day.net.bought}</td>
                   <td className="mono">{day.net.sold}</td>
@@ -590,7 +688,8 @@ export function LadderLiveDayView({
                 </tr>
                 <tr>
                   <td>
-                    <span className="ld-strong">Paper</span> <span className="mono muted ld-small">{`${day.paper_twin.arm} · ${day.funds.join("/")}`}</span>
+                    <span className="ld-strong">Paper</span>{" "}
+                    <span className="mono muted ld-small">{`${day.paper_twin.arm} · ${day.funds.join("/")}`}</span>
                   </td>
                   <td className="mono">{day.paper_twin.bought}</td>
                   <td className="mono">{day.paper_twin.sold}</td>

@@ -92,9 +92,7 @@ export function MeicDivergenceCard({
             <td>{p.arms}</td>
             <td>{p.ticks.toLocaleString()}</td>
             <td className={tooHigh ? "pnl-neg" : undefined}>{fmtPct(rate, 1)}</td>
-            <td className="muted">
-              {tooHigh ? "cannot separate these two on entry decisions" : ""}
-            </td>
+            <td className="muted">{tooHigh ? "cannot separate these two on entry decisions" : ""}</td>
           </tr>
         );
       })}

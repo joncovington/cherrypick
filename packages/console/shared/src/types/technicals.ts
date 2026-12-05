@@ -159,7 +159,13 @@ export interface SetupRead {
     counterTrend: boolean;
     trendAgrees: boolean | null;
     trendAgainst: boolean | null;
-    board: { side: "bullish" | "bearish" | null; count: number | null; bullish: number | null; bearish: number | null; tags: string[] } | null;
+    board: {
+      side: "bullish" | "bearish" | null;
+      count: number | null;
+      bullish: number | null;
+      bearish: number | null;
+      tags: string[];
+    } | null;
   };
   volatility: {
     /** Implied vol in percent (the broker's 30-day IV index). */

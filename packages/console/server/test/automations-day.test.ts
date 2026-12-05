@@ -25,7 +25,13 @@ const DOC = {
   previous: "2026-11-30",
   next: null,
   paths: { SPX: { open_minute: 570, close_minute: 960, points: [[570, 7378.5]], gap: null } },
-  cards: [{ name: "put-spread-1300", state: "settling", positions: [{ position_id: "p1", settling: { estimated: true, net: 548.11, exit_value: 0 } }] }],
+  cards: [
+    {
+      name: "put-spread-1300",
+      state: "settling",
+      positions: [{ position_id: "p1", settling: { estimated: true, net: 548.11, exit_value: 0 } }],
+    },
+  ],
   counts: { due: 4, entered: 3, passed: 1, no_data: 0 },
   book: { realized: null, settling: 548.11, change: null, unrealized: -5 },
 };
@@ -85,7 +91,10 @@ describe("readAutomationsDay", () => {
   });
 
   it("camelizes nested arrays and keeps a symbol key as it is", () => {
-    expect(camelize({ a_b: [{ c_d: 1 }], paths: { SPX: { first_minute: 1 } } })).toEqual({ aB: [{ cD: 1 }], paths: { SPX: { firstMinute: 1 } } });
+    expect(camelize({ a_b: [{ c_d: 1 }], paths: { SPX: { first_minute: 1 } } })).toEqual({
+      aB: [{ cD: 1 }],
+      paths: { SPX: { firstMinute: 1 } },
+    });
   });
 });
 
@@ -127,18 +136,54 @@ describe.skipIf(theirs === null)("the reader reads what the module itself prints
     setAutomationsDayCaller(() => ({ ok: true, json: theirs, error: null }));
     const d: AutomationsDay = await readAutomationsDay("2026-11-16");
     expect(d.ok, d.error ?? "").toBe(true);
-    for (const k of ["session", "sessionOver", "isToday", "sessions", "paths", "cards", "notDue", "off", "retired", "counts", "book", "ahead"]) {
+    for (const k of [
+      "session",
+      "sessionOver",
+      "isToday",
+      "sessions",
+      "paths",
+      "cards",
+      "notDue",
+      "off",
+      "retired",
+      "counts",
+      "book",
+      "ahead",
+    ]) {
       expect(d, k).toHaveProperty(k);
     }
-    expect(Object.keys(d.counts).sort()).toEqual(["closed", "due", "entered", "noData", "open", "passed", "pending", "settled", "settling"]);
+    expect(Object.keys(d.counts).sort()).toEqual([
+      "closed",
+      "due",
+      "entered",
+      "noData",
+      "open",
+      "passed",
+      "pending",
+      "settled",
+      "settling",
+    ]);
     const card = d.cards.find((c) => c.name === "iron-fly-1000");
     expect(card?.state).toBe("settling");
     const v = card!.positions[0]!;
-    for (const k of ["positionId", "entryMinute", "entrySpot", "entryValue", "entryMid", "closesAt", "changeToday", "legs", "settling", "exit", "mark"]) {
+    for (const k of [
+      "positionId",
+      "entryMinute",
+      "entrySpot",
+      "entryValue",
+      "entryMid",
+      "closesAt",
+      "changeToday",
+      "legs",
+      "settling",
+      "exit",
+      "mark",
+    ]) {
       expect(v, k).toHaveProperty(k);
     }
     expect(v.settling?.estimated).toBe(true);
-    for (const k of ["spot", "time", "exitValue", "gross", "fees", "settlement", "slippage", "net"]) expect(v.settling, k).toHaveProperty(k);
+    for (const k of ["spot", "time", "exitValue", "gross", "fees", "settlement", "slippage", "net"])
+      expect(v.settling, k).toHaveProperty(k);
     expect(d.book.settling).toBe(v.settling!.net);
     const p = d.paths["SPX"];
     for (const k of ["openMinute", "closeMinute", "points", "first", "last", "low", "high", "gap"]) expect(p, k).toHaveProperty(k);

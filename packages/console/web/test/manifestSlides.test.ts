@@ -58,7 +58,10 @@ function manifestIds(module: ModuleId): string[] {
 
 describe("every manifest renders exactly the tabs its page declares", () => {
   it("covers every manifest file, one per page", () => {
-    const files = fs.readdirSync(MANIFESTS).filter((f) => f.endsWith("Lightbox.tsx")).sort();
+    const files = fs
+      .readdirSync(MANIFESTS)
+      .filter((f) => f.endsWith("Lightbox.tsx"))
+      .sort();
     expect(files).toEqual(MODULE_ORDER.map((m) => path.basename(manifestFile(m))).sort());
   });
 

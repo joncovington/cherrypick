@@ -85,9 +85,12 @@ export function MeicSession({ mode, scope }: { mode: TradingMode; scope: MeicSco
         value={armRows.length === 0 ? null : tries.toLocaleString()}
         to="/meic/attempts"
         toLabel="every attempt on this session"
-        foot={armRows.length === 0 ? "no attempts recorded on this session" : `over ${String(armRows.length)} arms · ${refusedTotal.toLocaleString()} refused`}
+        foot={
+          armRows.length === 0
+            ? "no attempts recorded on this session"
+            : `over ${String(armRows.length)} arms · ${refusedTotal.toLocaleString()} refused`
+        }
       />
-
     </div>
   );
 }

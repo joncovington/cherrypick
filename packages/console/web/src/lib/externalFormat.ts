@@ -79,11 +79,15 @@ export function formatValue(fmt: ExternalFormat, value: string | number | null):
   switch (fmt) {
     case "money": {
       const body =
-        mag >= 1e9 ? `${fixed(mag / 1e9, 2)}B`
-        : mag >= 1e6 ? `${fixed(mag / 1e6, 2)}M`
-        : mag >= 1e5 ? `${fixed(mag / 1e3, 0)}K`
-        : mag >= 1e3 ? `${fixed(mag / 1e3, 1)}K`
-        : fixed(mag, 2);
+        mag >= 1e9
+          ? `${fixed(mag / 1e9, 2)}B`
+          : mag >= 1e6
+            ? `${fixed(mag / 1e6, 2)}M`
+            : mag >= 1e5
+              ? `${fixed(mag / 1e3, 0)}K`
+              : mag >= 1e3
+                ? `${fixed(mag / 1e3, 1)}K`
+                : fixed(mag, 2);
       return `${sign}$${body}`;
     }
     case "compact":

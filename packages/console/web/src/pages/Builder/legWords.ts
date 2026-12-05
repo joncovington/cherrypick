@@ -111,7 +111,11 @@ export function placeWords(strike: Record<string, unknown>, byName: Record<strin
   const pct = strike["pct"] !== undefined ? `${Math.abs(Number(strike["pct"]))}% ${Number(strike["pct"]) < 0 ? "below" : "above"}` : null;
   switch (strike["rule"]) {
     case "spot":
-      return pct ? `${pct} the spot` : Number(strike["points"] ?? 0) === 0 ? "at the strike nearest the spot" : dist(strike["points"], "the spot");
+      return pct
+        ? `${pct} the spot`
+        : Number(strike["points"] ?? 0) === 0
+          ? "at the strike nearest the spot"
+          : dist(strike["points"], "the spot");
     case "prev_close":
       return pct ? `${pct} the previous close` : dist(strike["points"], "the previous close");
     case "open":

@@ -59,7 +59,9 @@ function CellsTable({ cells }: { cells: SelectorCell[] }) {
             <SortTh label="entries" k="entries" sort={sort} />
             <SortTh label="net / entry" k="net" sort={sort} />
             <th title="90% seeded-bootstrap interval on the cell's total net (core.regimecuts.robustness)">interval</th>
-            <th title="v2 acts only on a cell whose interval is wholly clear of zero; below min_sessions a cell is never evidence">reading</th>
+            <th title="v2 acts only on a cell whose interval is wholly clear of zero; below min_sessions a cell is never evidence">
+              reading
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -69,7 +71,9 @@ function CellsTable({ cells }: { cells: SelectorCell[] }) {
               <td>{c.source}</td>
               <td className="muted">{c.sessions ?? "—"}</td>
               <td className="muted">{c.entries ?? "—"}</td>
-              <td><PnlCell v={c.net_per_entry} /></td>
+              <td>
+                <PnlCell v={c.net_per_entry} />
+              </td>
               <td className="muted">{interval(c.interval)}</td>
               <td className={c.clear_above || c.clear_below ? "" : "muted"}>{clearLabel(c)}</td>
             </tr>
@@ -88,7 +92,9 @@ export function SessionsTable({ d }: { d: FliesSelectorSessions }) {
           <tr>
             <th>session</th>
             <th title="booked something other than exactly control's trades">departed</th>
-            <th title="ticks whose choice was a departure by construction (model_preferred, default_cell_negative) / all ticks">departing ticks</th>
+            <th title="ticks whose choice was a departure by construction (model_preferred, default_cell_negative) / all ticks">
+              departing ticks
+            </th>
             <th title="choice reasons, by tick">reasons</th>
             <th title="the source label each booked position came from">booked from</th>
             <th title="entries: selector / control">entries</th>
@@ -105,15 +111,21 @@ export function SessionsTable({ d }: { d: FliesSelectorSessions }) {
               <td>{s.departed ? "departed" : <span className="muted">twin</span>}</td>
               <td className="muted">{`${String(s.departing_ticks)} / ${String(s.ticks)}`}</td>
               <td className="muted" style={{ fontSize: 11 }}>
-                {Object.entries(s.reasons).map(([r, n]) => `${r} ×${String(n)}`).join(" · ") || "—"}
+                {Object.entries(s.reasons)
+                  .map(([r, n]) => `${r} ×${String(n)}`)
+                  .join(" · ") || "—"}
               </td>
               <td className="muted" style={{ fontSize: 11 }}>
-                {Object.entries(s.selected_from).map(([r, n]) => `${r} ×${String(n)}`).join(" · ") || "—"}
+                {Object.entries(s.selected_from)
+                  .map(([r, n]) => `${r} ×${String(n)}`)
+                  .join(" · ") || "—"}
               </td>
               <td className="muted">{`${String(s.selector_entries)} / ${String(s.control_entries)}`}</td>
               <td>{s.selector_net === null ? <span className="muted">open</span> : <PnlCell v={s.selector_net} />}</td>
               <td>{s.control_net === null ? <span className="muted">open</span> : <PnlCell v={s.control_net} />}</td>
-              <td><PnlCell v={s.diff} /></td>
+              <td>
+                <PnlCell v={s.diff} />
+              </td>
               <td className="muted">{s.model.ok ? (s.model_ids[0] ?? "ok") : s.model.reason}</td>
             </tr>
           ))}
@@ -139,7 +151,9 @@ export function ModelBody({ latest }: { latest: NonNullable<FliesSelectorSession
     <>
       <p className="muted pf-caption" style={{ marginTop: 0 }}>
         {latest.model_id} · fitted through {latest.fitted_through ?? "—"} · sources start{" "}
-        {Object.entries(latest.arm_starts ?? {}).map(([s, d0]) => `${s} ${d0 ?? "—"}`).join(", ")}
+        {Object.entries(latest.arm_starts ?? {})
+          .map(([s, d0]) => `${s} ${d0 ?? "—"}`)
+          .join(", ")}
       </p>
       <CellsTable cells={latest.cells} />
     </>
@@ -221,7 +235,12 @@ export function SelectorBody({ d, updatedAt }: { d: FliesSelectorSessions; updat
             <TileGrid count={3}>
               <Tile label="departing sessions" value={String(dep?.sessions ?? 0)} n={d.sessions.length} nUnit="sessions in all" />
               <Tile label="ahead / behind" value={`${String(dep?.ahead ?? 0)} / ${String(dep?.behind ?? 0)}`} />
-              <Tile label="Σ diff" value={fmtMoney(dep?.diff ?? null)} tone={dep?.diff == null ? "dim" : dep.diff >= 0 ? "pos" : "neg"} afterFees />
+              <Tile
+                label="Σ diff"
+                value={fmtMoney(dep?.diff ?? null)}
+                tone={dep?.diff == null ? "dim" : dep.diff >= 0 ? "pos" : "neg"}
+                afterFees
+              />
             </TileGrid>
           ) : (
             <p className="muted">The selector has not traded yet — no choices are recorded in the paper ledger.</p>
@@ -238,11 +257,23 @@ export function SelectorBody({ d, updatedAt }: { d: FliesSelectorSessions; updat
           )}
           {boxes.length > 0 && (
             <div className="pf-mores pf-push">
-              {hasSessions && <BoxOpen lb={lb} id="sessions">by session</BoxOpen>}
-              {latest !== null && <BoxOpen lb={lb} id="model" hot={!latest.ok}>newest model</BoxOpen>}
+              {hasSessions && (
+                <BoxOpen lb={lb} id="sessions">
+                  by session
+                </BoxOpen>
+              )}
+              {latest !== null && (
+                <BoxOpen lb={lb} id="model" hot={!latest.ok}>
+                  newest model
+                </BoxOpen>
+              )}
             </div>
           )}
-          {latest === null && <p className="muted sm">No selector model has been fitted on this machine (<code>run.py selector-fit --write</code>).</p>}
+          {latest === null && (
+            <p className="muted sm">
+              No selector model has been fitted on this machine (<code>run.py selector-fit --write</code>).
+            </p>
+          )}
         </Card>
       </Section>
       <FliesBoxHost lb={lb} boxes={boxes} />

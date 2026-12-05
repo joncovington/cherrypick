@@ -43,7 +43,8 @@ export function pickDay(from: string | null, to: string | null, day: string): { 
 
 /** "Sep 21 – Sep 25", "from Sep 21", "to Sep 25", or null for no range. */
 export function rangeLabel(from: string | null, to: string | null): string | null {
-  const short = (d: string) => `${MONTHS[Number(d.slice(5, 7)) - 1]!.slice(0, 3)} ${String(Number(d.slice(8, 10)))}${d.slice(0, 4) === String(new Date().getFullYear()) ? "" : ` ${d.slice(0, 4)}`}`;
+  const short = (d: string) =>
+    `${MONTHS[Number(d.slice(5, 7)) - 1]!.slice(0, 3)} ${String(Number(d.slice(8, 10)))}${d.slice(0, 4) === String(new Date().getFullYear()) ? "" : ` ${d.slice(0, 4)}`}`;
   if (from !== null && to !== null) return from === to ? short(from) : `${short(from)} – ${short(to)}`;
   if (from !== null) return `from ${short(from)}`;
   if (to !== null) return `to ${short(to)}`;
@@ -174,9 +175,7 @@ export function DateRangePicker({
             </tbody>
           </table>
           <div className="dp-foot">
-            <span className="muted">
-              {draft.from !== null && draft.to === null ? "now pick the end" : "pick the start"}
-            </span>
+            <span className="muted">{draft.from !== null && draft.to === null ? "now pick the end" : "pick the start"}</span>
             <button
               type="button"
               className="mode-btn"

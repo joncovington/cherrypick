@@ -97,7 +97,12 @@ export function ModuleNav({ module, slide }: { module: ModuleId | null; slide: s
     module ?? ("meic" as ModuleId), // never read when module is null — grouping is built only for the open module
     module === null
       ? []
-      : viewSlides(module, NAV_DECL[module].slides.filter((s) => isSlideVisible(module, s.id, features, liveInUse)), view, slide),
+      : viewSlides(
+          module,
+          NAV_DECL[module].slides.filter((s) => isSlideVisible(module, s.id, features, liveInUse)),
+          view,
+          slide,
+        ),
   );
 
   // Any page opens out in place, wherever its link sits: a suite surface (Reports, Live, Config)
@@ -188,61 +193,55 @@ export function ModuleNav({ module, slide }: { module: ModuleId | null; slide: s
         <span className="brand-name">cherrypick</span>
       </a>
       <nav className={expanded ? "mf-nav" : "mf-nav mf-nav-collapsed"} aria-label="modules">
-      {/* The scrollable middle: the links (or the collapsed icon strip) scroll here. The brand
+        {/* The scrollable middle: the links (or the collapsed icon strip) scroll here. The brand
           head is the grid's own row above; the toggle below is the rail's last row, so
           collapsing never asks you to scroll a long module's tab list to reach the control. */}
-      <div className="mf-nav-scroll">
-      <div id="mf-nav-links" hidden={!expanded}>
-        {above.map((l) => link(l))}
-        <div className="mf-nav-section">Modules</div>
-        {modules.map((l) => (
-          <Fragment key={l.to}>
-            {link(l)}
-            {l.to === "/experiments" && openExperiment !== undefined && link(openExperiment)}
-          </Fragment>
-        ))}
-        {research.length > 0 && <div className="mf-nav-section">Research</div>}
-        {research.map((l) => link(l))}
-        {suitePages.length > 0 && <div className="mf-nav-section">Suite</div>}
-        {suitePages.map((l) => link(l))}
-        {link(
-          CONFIG_LINK,
-          dirty > 0 && <span className="nav-dot" title={`${String(dirty)} unsaved change${dirty === 1 ? "" : "s"}`} />,
-        )}
-      </div>
-      {/* The collapsed rail's icon strip: the same pages, same order, each icon a real Link to
+        <div className="mf-nav-scroll">
+          <div id="mf-nav-links" hidden={!expanded}>
+            {above.map((l) => link(l))}
+            <div className="mf-nav-section">Modules</div>
+            {modules.map((l) => (
+              <Fragment key={l.to}>
+                {link(l)}
+                {l.to === "/experiments" && openExperiment !== undefined && link(openExperiment)}
+              </Fragment>
+            ))}
+            {research.length > 0 && <div className="mf-nav-section">Research</div>}
+            {research.map((l) => link(l))}
+            {suitePages.length > 0 && <div className="mf-nav-section">Suite</div>}
+            {suitePages.map((l) => link(l))}
+            {link(
+              CONFIG_LINK,
+              dirty > 0 && <span className="nav-dot" title={`${String(dirty)} unsaved change${dirty === 1 ? "" : "s"}`} />,
+            )}
+          </div>
+          {/* The collapsed rail's icon strip: the same pages, same order, each icon a real Link to
           the page's root (the root is what an icon names). A name per link (aria-label) because
           the glyph carries no text; the expanded list stays as the tab order's text links. */}
-      <div className="mf-nav-icons" hidden={expanded}>
-        {[...above, ...modules, ...below, CONFIG_LINK].map((l) => (
-          <NavLink
-            key={l.to}
-            to={l.to}
-            className="mf-nav-ic-wrap"
-            aria-label={l.label}
-            title={shortcutTitle(l, modules.includes(l))}
-          >
-            <NavIcon to={l.to} />
-            {l.to === "/config" && dirty > 0 && <span className="nav-dot" />}
-            {l.to === "/live" && arming && <ArmingDot />}
-            {l.to === "/live" && <HaltDot halted={halted} />}
-            {isExperimental(l.to.slice(1)) && <span className="mf-nav-ic-exp" />}
-            {l.to.slice(1) === module && <span className="mf-nav-ic-on" />}
-          </NavLink>
-        ))}
-      </div>
-      </div>
-      <button
-        type="button"
-        className="mf-nav-toggle"
-        aria-expanded={expanded}
-        aria-controls="mf-nav-links"
-        title={expanded ? "collapse the navigation" : "expand the navigation"}
-        onClick={toggleRail}
-      >
-        {expanded ? "«" : "»"}
-      </button>
-    </nav>
+          <div className="mf-nav-icons" hidden={expanded}>
+            {[...above, ...modules, ...below, CONFIG_LINK].map((l) => (
+              <NavLink key={l.to} to={l.to} className="mf-nav-ic-wrap" aria-label={l.label} title={shortcutTitle(l, modules.includes(l))}>
+                <NavIcon to={l.to} />
+                {l.to === "/config" && dirty > 0 && <span className="nav-dot" />}
+                {l.to === "/live" && arming && <ArmingDot />}
+                {l.to === "/live" && <HaltDot halted={halted} />}
+                {isExperimental(l.to.slice(1)) && <span className="mf-nav-ic-exp" />}
+                {l.to.slice(1) === module && <span className="mf-nav-ic-on" />}
+              </NavLink>
+            ))}
+          </div>
+        </div>
+        <button
+          type="button"
+          className="mf-nav-toggle"
+          aria-expanded={expanded}
+          aria-controls="mf-nav-links"
+          title={expanded ? "collapse the navigation" : "expand the navigation"}
+          onClick={toggleRail}
+        >
+          {expanded ? "«" : "»"}
+        </button>
+      </nav>
     </>
   );
 }

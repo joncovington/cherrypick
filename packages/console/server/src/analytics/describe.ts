@@ -88,10 +88,7 @@ export function annualizedReturn(credit: number, maxRisk: number, dte: number): 
  * estimates needs no further modelling (KWEB 2026-08-03: 22.93% + 7.36% = 30.29%, matching exactly).
  * Null when either side is unknown, since a partial total understates the real figure silently.
  */
-export function projectedYield12m(
-  annualized: number | null,
-  dividendYield: number | null,
-): number | null {
+export function projectedYield12m(annualized: number | null, dividendYield: number | null): number | null {
   if (annualized === null || dividendYield === null) return null;
   return annualized + dividendYield;
 }
@@ -135,12 +132,7 @@ export function score(
  * computed for three same-day GOOG strangles it gave ~$6,900–7,100, while inverting Score for those
  * same positions implies a risk five to six times smaller. Two unrelated calculations.
  */
-export function probableRisk2sd(
-  legs: Leg[],
-  spot: number,
-  sigma: number,
-  t: number,
-): number | null {
+export function probableRisk2sd(legs: Leg[], spot: number, sigma: number, t: number): number | null {
   if (!Number.isFinite(sigma) || !Number.isFinite(t) || sigma <= 0 || t <= 0) return null;
   const em = expectedMove(spot, sigma, t);
   const down = payoffAt(legs, Math.max(0, spot - 2 * em));
@@ -153,19 +145,9 @@ export function probableRisk2sd(
  * P(every SHORT option in the basket expires worthless) — the premium-seller's "POW". Null when
  * there is no short option, because the metric does not apply to a pure debit position.
  */
-export function probWorthless(
-  legs: Leg[],
-  spot: number,
-  sigma: number,
-  t: number,
-  r: number,
-): number | null {
-  const shortPuts = legs
-    .filter((l) => l.kind === "put" && l.quantity < 0 && l.strike)
-    .map((l) => l.strike as number);
-  const shortCalls = legs
-    .filter((l) => l.kind === "call" && l.quantity < 0 && l.strike)
-    .map((l) => l.strike as number);
+export function probWorthless(legs: Leg[], spot: number, sigma: number, t: number, r: number): number | null {
+  const shortPuts = legs.filter((l) => l.kind === "put" && l.quantity < 0 && l.strike).map((l) => l.strike as number);
+  const shortCalls = legs.filter((l) => l.kind === "call" && l.quantity < 0 && l.strike).map((l) => l.strike as number);
   if (shortPuts.length === 0 && shortCalls.length === 0) return null;
   const lo = shortPuts.length > 0 ? Math.max(...shortPuts) : null;
   const hi = shortCalls.length > 0 ? Math.min(...shortCalls) : null;
@@ -188,13 +170,7 @@ function phi(x: number): number {
  * underlying move, theta in $ per DAY, vega in $ per one percentage point of IV. A leg without a
  * strike (stock) contributes delta only.
  */
-export function bsGreeks(
-  legs: Leg[],
-  spot: number,
-  sigma: number,
-  t: number,
-  r: number,
-): ModelGreeks {
+export function bsGreeks(legs: Leg[], spot: number, sigma: number, t: number, r: number): ModelGreeks {
   const totals = { delta: 0, gamma: 0, theta: 0, vega: 0 };
   let anyOption = false;
   for (const leg of legs) {
@@ -287,21 +263,12 @@ function money(v: number): string {
  * The "This is a bullish strategy with limited risk of $X…" paragraph, from the payoff engine's own
  * numbers — every claim traceable to a computed quantity.
  */
-export function strategyExplanation(
-  legs: Leg[],
-  spot: number,
-  popValue: number | null,
-  expiration: string | null,
-): string {
+export function strategyExplanation(legs: Leg[], spot: number, popValue: number | null, expiration: string | null): string {
   const dir = direction(legs, spot);
   const loss = maxLoss(legs);
   const profit = maxProfit(legs);
-  const riskPart = loss.unbounded
-    ? "unlimited risk"
-    : `limited risk of $${money(Math.abs(loss.value ?? 0))}`;
-  const rewardPart = profit.unbounded
-    ? "unlimited potential reward"
-    : `limited potential reward of $${money(profit.value ?? 0)}`;
+  const riskPart = loss.unbounded ? "unlimited risk" : `limited risk of $${money(Math.abs(loss.value ?? 0))}`;
+  const rewardPart = profit.unbounded ? "unlimited potential reward" : `limited potential reward of $${money(profit.value ?? 0)}`;
   const sentences = [`This is a ${dir} strategy with ${riskPart} and ${rewardPart}.`];
 
   const breaks = breakevens(legs);
@@ -312,9 +279,7 @@ export function strategyExplanation(
   } else if (breaks.length >= 2) {
     const mid = (breaks[0]! + breaks[breaks.length - 1]!) / 2;
     const word = payoffAt(legs, mid) > 0 ? "between" : "outside";
-    sentences.push(
-      `It profits if the stock closes ${word} $${money(breaks[0]!)} and $${money(breaks[breaks.length - 1]!)}${by}.`,
-    );
+    sentences.push(`It profits if the stock closes ${word} $${money(breaks[0]!)} and $${money(breaks[breaks.length - 1]!)}${by}.`);
   }
   if (popValue !== null) {
     sentences.push(`There is a ${(popValue * 100).toFixed(1)}% model probability of that happening.`);
@@ -335,21 +300,13 @@ export function greeksExplanation(symbol: string, greeks: ModelGreeks): string |
     parts.push(`time decay ${theta >= 0 ? "adds" : "costs"} about $${money(Math.abs(theta))} per day`);
   }
   if (vega !== null) {
-    parts.push(
-      `a one-point IV ${vega >= 0 ? "rise adds" : "rise costs"} about $${money(Math.abs(vega))}`,
-    );
+    parts.push(`a one-point IV ${vega >= 0 ? "rise adds" : "rise costs"} about $${money(Math.abs(vega))}`);
   }
   return parts.join("; ") + ". Model greeks (Black-Scholes, flat IV), not a live feed.";
 }
 
 /** The wheel-style framing: the assignment case as stock acquisition at a discount. */
-export function shortPutSuggestion(
-  symbol: string,
-  strike: number,
-  expiration: string,
-  creditDollars: number,
-  spot: number,
-): string {
+export function shortPutSuggestion(symbol: string, strike: number, expiration: string, creditDollars: number, spot: number): string {
   const net = strike - creditDollars / 100;
   const discount = spot > 0 ? (spot - net) / spot : 0;
   return (
@@ -388,10 +345,7 @@ export function hasWeeklyCadence(expirationIsos: string[]): boolean {
  * monthly-only chain caps at warn. `hasWeeklies === null` means the caller did not evaluate cadence,
  * and the spread grade then stands alone.
  */
-export function spreadStatus(
-  spreadPct: number | null,
-  hasWeeklies: boolean | null = null,
-): CheckStatus {
+export function spreadStatus(spreadPct: number | null, hasWeeklies: boolean | null = null): CheckStatus {
   if (spreadPct === null) return "warn";
   if (spreadPct <= 0.05) return hasWeeklies === false ? "warn" : "pass";
   if (spreadPct <= 0.15) return "warn";

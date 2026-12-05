@@ -64,10 +64,7 @@ export const FIXED_STRESS_WINDOWS: StressWindow[] = [
 
 /** Every stretch of consecutive sessions with the VIX/VIX3M ratio at or above `threshold`: the
  *  module's own live stress episodes, found in its recorded regime series. */
-export function inversionWindows(
-  rows: Array<{ tradeDate: string; ratio: number | null }>,
-  threshold = 1.0,
-): StressWindow[] {
+export function inversionWindows(rows: Array<{ tradeDate: string; ratio: number | null }>, threshold = 1.0): StressWindow[] {
   const out: StressWindow[] = [];
   let start: string | null = null;
   let last: string | null = null;

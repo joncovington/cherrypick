@@ -44,7 +44,13 @@ export function tokenAlpha(name: string, alpha: number, fallback = "#888888"): s
   const hex = hexOf(name, fallback);
   const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex);
   if (m === null) return hex;
-  const h = m[1]!.length === 3 ? m[1]!.split("").map((c) => c + c).join("") : m[1]!;
+  const h =
+    m[1]!.length === 3
+      ? m[1]!
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : m[1]!;
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }

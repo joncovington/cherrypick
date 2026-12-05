@@ -31,10 +31,16 @@ export function DecisionsCard({ module, mode = "paper", arm }: { module: Decisio
           <td>{r.symbol}</td>
           <td>
             {r.reason}
-            {r.accepted && <span className="chip chip-ok" style={{ marginLeft: "0.4rem" }}>entered</span>}
+            {r.accepted && (
+              <span className="chip chip-ok" style={{ marginLeft: "0.4rem" }}>
+                entered
+              </span>
+            )}
           </td>
           <td>{r.occurrences}</td>
-          <td className="muted" style={{ textAlign: "left" }}>{r.detail ?? "—"}</td>
+          <td className="muted" style={{ textAlign: "left" }}>
+            {r.detail ?? "—"}
+          </td>
         </tr>
       ))}
     </DataCard>

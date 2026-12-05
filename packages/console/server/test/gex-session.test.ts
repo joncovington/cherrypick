@@ -91,7 +91,14 @@ describe("leftoverSymbols", () => {
 
   it("keeps a chain that is merely old but updated together", () => {
     const old = 5_000;
-    expect(leftoverSymbols(new Map([[".a", old], [".b", old - 60]])).size).toBe(0);
+    expect(
+      leftoverSymbols(
+        new Map([
+          [".a", old],
+          [".b", old - 60],
+        ]),
+      ).size,
+    ).toBe(0);
   });
 });
 

@@ -97,7 +97,10 @@ export function TradeListCard<T>({
         }
       >
         <FilterSummary
-          parts={[`by ${option?.label ?? choice.id}${choice.reversed ? ", reversed" : `, ${option?.hint ?? ""}`}`, ...(filter?.parts ?? [])]}
+          parts={[
+            `by ${option?.label ?? choice.id}${choice.reversed ? ", reversed" : `, ${option?.hint ?? ""}`}`,
+            ...(filter?.parts ?? []),
+          ]}
           note={note === undefined ? `${listed.length.toLocaleString()} listed` : note(listed.length)}
           changed={changed}
           onOpen={() => setPanel(true)}

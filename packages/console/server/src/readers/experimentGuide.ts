@@ -1,12 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type {
-  ExperimentGuide,
-  ExperimentGuideEntry,
-  GuideNote,
-  GuideOverride,
-  TradingMode,
-} from "@console/shared";
+import type { ExperimentGuide, ExperimentGuideEntry, GuideNote, GuideOverride, TradingMode } from "@console/shared";
 import { meicRiskConfigPath, type ConsoleConfig } from "../config.js";
 import { armColumnOf, readJson, str, withReadOnlyDb } from "./db.js";
 import { registryFile, registryOf } from "./armStatus.js";
@@ -94,11 +88,7 @@ function majorityValues(blocks: Array<[string, Record<string, unknown>]>): Map<s
   return shared;
 }
 
-function buildOverrides(
-  block: Record<string, unknown>,
-  defaults: Record<string, unknown>,
-  shared: Map<string, string>,
-): GuideOverride[] {
+function buildOverrides(block: Record<string, unknown>, defaults: Record<string, unknown>, shared: Map<string, string>): GuideOverride[] {
   const out: GuideOverride[] = [];
   for (const [k, v] of Object.entries(block)) {
     if (k.startsWith("_") || k === "enabled") continue;
@@ -142,7 +132,12 @@ function ledgerSpans(dbPath: string, table: string, dateColumn = "trade_date"): 
 
 function measurementBreaks(dbPath: string): ExperimentGuide["breaks"] {
   return withReadOnlyDb<ExperimentGuide["breaks"]>(dbPath, [], (db) => {
-    const cols = new Set(db.prepare<[], { name: string }>("PRAGMA table_info(measurement_breaks)").all().map((c) => c.name));
+    const cols = new Set(
+      db
+        .prepare<[], { name: string }>("PRAGMA table_info(measurement_breaks)")
+        .all()
+        .map((c) => c.name),
+    );
     if (cols.has("scope")) {
       // flies and MEIC: break_date, scope, kind, reason.
       return db
@@ -230,9 +225,9 @@ export function readFliesArmGuide(config: ConsoleConfig, mode: TradingMode): Exp
   const dbPath = path.join(config.paths.fliesDir, mode === "live" ? "live_trades.db" : "paper_trades.db");
   const seen = ledgerSpans(dbPath, "fly_positions");
 
-  const blocks = Object.entries(armsBlock).filter(
-    ([n, v]) => !n.startsWith("_") && typeof v === "object" && v !== null,
-  ) as Array<[string, Record<string, unknown>]>;
+  const blocks = Object.entries(armsBlock).filter(([n, v]) => !n.startsWith("_") && typeof v === "object" && v !== null) as Array<
+    [string, Record<string, unknown>]
+  >;
   const shared = majorityValues(blocks);
 
   const entries: ExperimentGuideEntry[] = blocks.map(([name, block]) => {
@@ -271,10 +266,7 @@ export function readFliesArmGuide(config: ConsoleConfig, mode: TradingMode): Exp
     configMissing: false,
     groupNotes: collectNotes(armsBlock),
     breaks: measurementBreaks(dbPath),
-    entries: order([
-      ...entries,
-      ...removedEntries(seen, new Set(entries.map((e) => e.name))),
-    ]),
+    entries: order([...entries, ...removedEntries(seen, new Set(entries.map((e) => e.name)))]),
   };
 }
 
@@ -302,9 +294,9 @@ export function readMeicProfileGuide(config: ConsoleConfig, mode: TradingMode): 
   const dbPath = path.join(config.paths.meicDir, mode === "live" ? "meic_trades.db" : "paper_trades.db");
   const seen = ledgerSpans(dbPath, "ic_trades");
 
-  const blocks = Object.entries(profiles).filter(
-    ([n, v]) => !n.startsWith("_") && typeof v === "object" && v !== null,
-  ) as Array<[string, Record<string, unknown>]>;
+  const blocks = Object.entries(profiles).filter(([n, v]) => !n.startsWith("_") && typeof v === "object" && v !== null) as Array<
+    [string, Record<string, unknown>]
+  >;
   const shared = majorityValues(blocks);
 
   const entries: ExperimentGuideEntry[] = blocks.map(([name, block]) => {
@@ -334,10 +326,7 @@ export function readMeicProfileGuide(config: ConsoleConfig, mode: TradingMode): 
     configMissing: false,
     groupNotes,
     breaks: measurementBreaks(dbPath),
-    entries: order([
-      ...entries,
-      ...removedEntries(seen, new Set(entries.map((e) => e.name))),
-    ]),
+    entries: order([...entries, ...removedEntries(seen, new Set(entries.map((e) => e.name)))]),
   };
 }
 
@@ -377,9 +366,9 @@ export function readBookGuide(config: ConsoleConfig, module: BookModule): Experi
   const defaults = (doc["defaults"] ?? {}) as Record<string, unknown>;
   const dbPath = path.join(config.paths[spec.dir], "paper_trades.db");
   const seen = ledgerSpans(dbPath, spec.table, "entry_session");
-  const blocks = Object.entries(registry).filter(
-    ([n, v]) => !n.startsWith("_") && typeof v === "object" && v !== null,
-  ) as Array<[string, Record<string, unknown>]>;
+  const blocks = Object.entries(registry).filter(([n, v]) => !n.startsWith("_") && typeof v === "object" && v !== null) as Array<
+    [string, Record<string, unknown>]
+  >;
   const shared = majorityValues(blocks);
   const entries: ExperimentGuideEntry[] = blocks.map(([name, block]) => {
     const row = seen.get(name);
@@ -406,9 +395,6 @@ export function readBookGuide(config: ConsoleConfig, module: BookModule): Experi
     configMissing: false,
     groupNotes: collectNotes(registry),
     breaks: measurementBreaks(dbPath),
-    entries: order([
-      ...entries,
-      ...removedEntries(seen, new Set(entries.map((e) => e.name))),
-    ]),
+    entries: order([...entries, ...removedEntries(seen, new Set(entries.map((e) => e.name)))]),
   };
 }

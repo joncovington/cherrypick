@@ -54,7 +54,9 @@ const PREMIUM_HELP: CardHelpContent = {
         <p>Vol points, annualised; premium = implied − realised.</p>
       </HelpSection>
       <HelpSection title="Lower bound">
-        <p>A cut-off strip is a lower bound on implied, so the complete-only row is stated beside it. Implied is recorded from 2026-10-09.</p>
+        <p>
+          A cut-off strip is a lower bound on implied, so the complete-only row is stated beside it. Implied is recorded from 2026-10-09.
+        </p>
       </HelpSection>
     </>
   ),
@@ -82,7 +84,10 @@ function SplitCell({ c }: { c: BwbRegimeSplitCell | undefined }) {
   return (
     <td title={`${c.first_session} → ${c.last_session} · ${String(c.fired)} add-on fire${c.fired === 1 ? "" : "s"}`}>
       <PnlCell v={c.net_pnl} />
-      <span className="muted"> · {String(c.positions)} · {fmtMoney(c.net_per_trade)}/trade</span>
+      <span className="muted">
+        {" "}
+        · {String(c.positions)} · {fmtMoney(c.net_per_trade)}/trade
+      </span>
     </td>
   );
 }
@@ -92,7 +97,9 @@ function ivStats(label: string, s: BwbIvStats | undefined) {
     return (
       <tr>
         <td>{label}</td>
-        <td colSpan={6} className="muted">no window with an implied reading yet</td>
+        <td colSpan={6} className="muted">
+          no window with an implied reading yet
+        </td>
       </tr>
     );
   }
@@ -153,7 +160,12 @@ export function EntryContextTable({ positions }: { positions: BwbEntryContextRow
               <SortTh label="9D / VIX" k="ratio9d" sort={sort} />
               <SortTh label="VIX / 3M" k="ratio3m" sort={sort} />
               <SortTh label="gate" k="gate" sort={sort} title="open / shut / unmeasured — the module's gate_state at VIX9D/VIX < 1" />
-              <SortTh label="implied vol" k="iv" sort={sort} title="the expiration's model-free implied vol at entry; ≥ marks a lower bound (strip cut off)" />
+              <SortTh
+                label="implied vol"
+                k="iv"
+                sort={sort}
+                title="the expiration's model-free implied vol at entry; ≥ marks a lower bound (strip cut off)"
+              />
               <th title="why a print was not taken">reason</th>
               <SortTh label="net" k="net" sort={sort} />
             </tr>
@@ -171,7 +183,9 @@ export function EntryContextTable({ positions }: { positions: BwbEntryContextRow
                 <td>{fmtNum(r.vix_vix3m, 3)}</td>
                 <td className={r.gate_state === "unmeasured" ? "muted" : ""}>{r.gate_state}</td>
                 <td title={r.entry_iv_complete === 0 ? "lower bound: the cache's strike window cut a wing" : undefined}>{ivLabel(r)}</td>
-                <td className="muted" style={{ fontSize: 11 }}>{r.entry_regime_reason ?? "—"}</td>
+                <td className="muted" style={{ fontSize: 11 }}>
+                  {r.entry_regime_reason ?? "—"}
+                </td>
                 <td>{r.net_pnl === null ? <span className="muted">—</span> : <PnlCell v={r.net_pnl} />}</td>
               </tr>
             ))}
@@ -262,7 +276,13 @@ export function BwbVolSlide() {
         </Card>
       </Section>
       <Section concept="edge" tag="the premium" question="Is implied vol above what was realised?">
-        <Card title="implied at entry vs realised to expiry" collapseKey="bwb-vol-iv" isError={!iv.ok} updatedAt={dataUpdatedAt} help={PREMIUM_HELP}>
+        <Card
+          title="implied at entry vs realised to expiry"
+          collapseKey="bwb-vol-iv"
+          isError={!iv.ok}
+          updatedAt={dataUpdatedAt}
+          help={PREMIUM_HELP}
+        >
           {!iv.ok || iv.data === null ? (
             <p className="muted">{iv.error ?? "iv-premium unavailable"}</p>
           ) : iv.data.summary === undefined ? (
@@ -272,7 +292,9 @@ export function BwbVolSlide() {
               <p className="muted" style={{ fontSize: 12 }}>
                 {String(iv.data.summary.settled_windows)} settled windows, realised measured on {String(iv.data.summary.realised_measured)}
                 {Object.keys(iv.data.summary.refused).length > 0 &&
-                  ` (refused: ${Object.entries(iv.data.summary.refused).map(([k, n]) => `${k} ${String(n)}`).join(", ")})`}
+                  ` (refused: ${Object.entries(iv.data.summary.refused)
+                    .map(([k, n]) => `${k} ${String(n)}`)
+                    .join(", ")})`}
                 .
               </p>
               <div className="table-scroll">
@@ -299,7 +321,13 @@ export function BwbVolSlide() {
         </Card>
       </Section>
       <Section concept="hist" tag="entry context" question="What did each entry see?">
-        <Card title="entry context per position" collapseKey="bwb-vol-context" isError={!ctx.ok} updatedAt={dataUpdatedAt} help={CONTEXT_HELP}>
+        <Card
+          title="entry context per position"
+          collapseKey="bwb-vol-context"
+          isError={!ctx.ok}
+          updatedAt={dataUpdatedAt}
+          help={CONTEXT_HELP}
+        >
           {!ctx.ok || ctx.data === null ? (
             <p className="muted">{ctx.error ?? "entry-context unavailable"}</p>
           ) : positions.length === 0 ? (

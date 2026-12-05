@@ -62,7 +62,17 @@ const GRID: GridResult = {
   rows: [
     row(),
     row({ id: "width=x2", setting: "the width at 2x", survives: false, gates: { ...GATES, plateau: false, pays_at_1_5x: false } }),
-    { id: "stop_debit_pct=25", axis: "stop_debit_pct", setting: "a stop at 25% of the debit", moved: 0, scored: false, why: "changes no session", survives: false, declaration: null, held_out_read: null },
+    {
+      id: "stop_debit_pct=25",
+      axis: "stop_debit_pct",
+      setting: "a stop at 25% of the debit",
+      moved: 0,
+      scored: false,
+      why: "changes no session",
+      survives: false,
+      declaration: null,
+      held_out_read: null,
+    },
   ],
   held_out_uses: [],
 };
@@ -72,7 +82,17 @@ describe("the settings grid", () => {
     expect(gridRowState(row())).toBe("declare");
     expect(gridRowState(row({ held_out: { planned_sessions: 80, mde: 9, testable: false } }))).toBe("untestable");
     expect(gridRowState(row({ declaration: { status: "declared" } }))).toBe("test");
-    const read = { setting: "x", at: "t", use: 1, sessions: 80, moved: 40, mean_change: 3, gain: 240, ci: [0.5, 5.5] as [number, number], verdict: "passed" as const };
+    const read = {
+      setting: "x",
+      at: "t",
+      use: 1,
+      sessions: 80,
+      moved: 40,
+      mean_change: 3,
+      gain: 240,
+      ci: [0.5, 5.5] as [number, number],
+      verdict: "passed" as const,
+    };
     expect(gridRowState(row({ declaration: {}, held_out_read: read }))).toBe("tested");
   });
 

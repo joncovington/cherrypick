@@ -46,7 +46,18 @@ function shapeWindows(v: unknown): BuilderWindow[] {
     const [key, start, end, source] = [str(w["key"]), str(w["start"]), str(w["end"]), str(w["source"])];
     if (key === null || start === null || end === null || source === null) return [];
     // Fail closed: a window not plainly our own is read as licensed.
-    return [{ key, start, end, source, licensed: w["licensed"] !== false, density: num(w["density"]), thin: w["thin"] === true, holds: str(w["holds"]) ?? "" }];
+    return [
+      {
+        key,
+        start,
+        end,
+        source,
+        licensed: w["licensed"] !== false,
+        density: num(w["density"]),
+        thin: w["thin"] === true,
+        holds: str(w["holds"]) ?? "",
+      },
+    ];
   });
 }
 
@@ -91,11 +102,20 @@ export function shapeBuilder(json: Record<string, unknown> | null): BuilderAutom
                 // Fail closed: a need not plainly our own is read as licensed.
                 licensed: y["licensed"] !== false,
                 ...(near
-                  ? { nearest: { source: String(near["source"] ?? ""), first: str(near["first"]), last: str(near["last"]), why: str(near["why"]) } }
+                  ? {
+                      nearest: {
+                        source: String(near["source"] ?? ""),
+                        first: str(near["first"]),
+                        last: str(near["last"]),
+                        why: str(near["why"]),
+                      },
+                    }
                   : {}),
                 ...(str(y["through"]) ? { through: String(y["through"]) } : {}),
                 ...(str(y["why"]) ? { why: String(y["why"]) } : {}),
-                ...(monthly ? { monthly: { source: String(monthly["source"] ?? ""), first: str(monthly["first"]), through: str(monthly["through"]) } } : {}),
+                ...(monthly
+                  ? { monthly: { source: String(monthly["source"] ?? ""), first: str(monthly["first"]), through: str(monthly["through"]) } }
+                  : {}),
               };
             }),
             possible: sug["possible"] === true,
@@ -128,7 +148,9 @@ export function setBuilderSchemaCaller(fn?: Caller): void {
   memo.clear();
 }
 
-export async function readBuilderSchema(now: number = Date.now()): Promise<{ schema: Record<string, unknown> | null; error: string | null }> {
+export async function readBuilderSchema(
+  now: number = Date.now(),
+): Promise<{ schema: Record<string, unknown> | null; error: string | null }> {
   const res = await memo.get("schema", SCHEMA_TTL_MS, now, () => schemaCaller());
   if (!res.ok || res.json === null || res.json["ok"] !== true) {
     return { schema: null, error: res.ok ? "the form's schema could not be read" : res.error };

@@ -54,7 +54,10 @@ export function filterFaq(groups: readonly FaqGroup[], query: string): FaqGroup[
   const q = query.trim().toLowerCase();
   if (q === "") return [...groups];
   return groups
-    .map((g) => ({ ...g, questions: g.questions.filter((x) => x.question.toLowerCase().includes(q) || x.answer.toLowerCase().includes(q)) }))
+    .map((g) => ({
+      ...g,
+      questions: g.questions.filter((x) => x.question.toLowerCase().includes(q) || x.answer.toLowerCase().includes(q)),
+    }))
     .filter((g) => g.questions.length > 0);
 }
 
@@ -98,7 +101,14 @@ export function FaqTab() {
     <div className="faq">
       {faq.intro !== "" && <GuideMarkdown markdown={faq.intro} slugs={slugs} />}
       <div className="faq-controls">
-        <input type="search" className="guide-search" placeholder="filter the questions" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="filter the questions" />
+        <input
+          type="search"
+          className="guide-search"
+          placeholder="filter the questions"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label="filter the questions"
+        />
         <button type="button" className="mode-btn" onClick={() => setOpen(new Set(all))}>
           expand all
         </button>

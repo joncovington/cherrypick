@@ -88,7 +88,9 @@ export function EraSelect({
             {name(e)} · {e.trades}
           </option>
         ))}
-      <option value="ALL">{pooledLabel ?? "every era"} · {total}</option>
+      <option value="ALL">
+        {pooledLabel ?? "every era"} · {total}
+      </option>
     </select>
   );
 }
@@ -138,7 +140,10 @@ export function nextSort(cur: { sort?: string; dir?: "asc" | "desc" }, key: stri
  * One table's page state, with the reset every filter change needs: an offset
  * into a result set that no longer exists points nowhere.
  */
-export function usePage(resetKeys: unknown[] = [], initialLimit: number = FIRST_PAGE.limit): {
+export function usePage(
+  resetKeys: unknown[] = [],
+  initialLimit: number = FIRST_PAGE.limit,
+): {
   page: PageState;
   setOffset: (v: number) => void;
   setLimit: (v: number) => void;
@@ -205,13 +210,7 @@ export function Pager({
       <span className="pager-range">
         {first.toLocaleString()}–{last.toLocaleString()} of {total.toLocaleString()}
       </span>
-      <button
-        type="button"
-        className="pager-btn"
-        disabled={atEnd}
-        onClick={() => onOffset(offset + limit)}
-        title="next page"
-      >
+      <button type="button" className="pager-btn" disabled={atEnd} onClick={() => onOffset(offset + limit)} title="next page">
         ▶
       </button>
       <button

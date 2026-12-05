@@ -126,7 +126,13 @@ export function TypedField({ id, label, value, onChange, required, t, legs = [],
     return (
       <div className="builder-f">
         <Label id={id} label={label} />
-        <input id={id} className="builder-flag" type="checkbox" checked={value === true} onChange={(e) => onChange(e.currentTarget.checked ? true : undefined)} />
+        <input
+          id={id}
+          className="builder-flag"
+          type="checkbox"
+          checked={value === true}
+          onChange={(e) => onChange(e.currentTarget.checked ? true : undefined)}
+        />
       </div>
     );
   }

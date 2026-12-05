@@ -134,8 +134,7 @@ export function MeicLightbox({ slide }: { slide: string }) {
 
   const scope = useQuery<MeicScopeData>({
     queryKey: ["meic-scope", mode, era],
-    queryFn: async () =>
-      (await fetch(`/api/meic/scope?mode=${mode}${era !== null ? `&era=${era}` : ""}`)).json() as Promise<MeicScopeData>,
+    queryFn: async () => (await fetch(`/api/meic/scope?mode=${mode}${era !== null ? `&era=${era}` : ""}`)).json() as Promise<MeicScopeData>,
     staleTime: 300_000,
   });
   useEffect(() => {
@@ -265,9 +264,7 @@ export function MeicLightbox({ slide }: { slide: string }) {
       // only CURRENTLY open legs -- so combining them cannot outgrow the page on a busy session.
       id: "attempts",
       label: MEIC_LABEL.attempts,
-      render: () => (
-        <AttemptsTab module="meic" mode={mode} date={day} scope={attemptsScope} />
-      ),
+      render: () => <AttemptsTab module="meic" mode={mode} date={day} scope={attemptsScope} />,
     },
     {
       id: "exits",
@@ -311,7 +308,11 @@ export function MeicLightbox({ slide }: { slide: string }) {
                       : "exercise / assignment fees at settlement"
                   }
                 />
-                <Tile label="fee drag" value={fmtPct(a?.feeDrag.dragPct ?? null, 1)} title="trading fees ÷ premium collected, settled trades" />
+                <Tile
+                  label="fee drag"
+                  value={fmtPct(a?.feeDrag.dragPct ?? null, 1)}
+                  title="trading fees ÷ premium collected, settled trades"
+                />
               </TileGrid>
             </Card>
           </Section>
@@ -365,37 +366,39 @@ export function MeicLightbox({ slide }: { slide: string }) {
           </Section>
           <MeicDeepCards mode={mode} symbol={symbol} profile={profile} era={resolvedEra} />
           <Section concept="hist" tag="sessions" question="How did each recent session end?">
-          <DataCard
-            title="Daily summaries (the newest 20)"
-            className="lv-12"
-            headers={[
-              { label: "date", k: "date" },
-              { label: "sym", k: "sym" },
-              { label: "entries", k: "entries" },
-              { label: "filled", k: "filled" },
-              { label: "stopped", k: "stopped" },
-              { label: "win %", k: "win" },
-              { label: "net P&L", k: "net" },
-            ]}
-            sort={summarySort}
-            numFrom={2}
-            loading={isLoading}
-            isError={isError}
-            rowCount={data?.summaries.length ?? 0}
-            updatedAt={dataUpdatedAt}
-          >
-            {summaries.map((s) => (
-              <tr key={`${s.summaryDate}-${s.symbol}`}>
-                <td>{s.summaryDate}</td>
-                <td>{s.symbol ?? "—"}</td>
-                <td>{fmtNum(s.totalEntries, 0)}</td>
-                <td>{fmtNum(s.entriesFilled, 0)}</td>
-                <td>{fmtNum(s.entriesStopped, 0)}</td>
-                <td>{fmtNum(s.winRatePct, 1)}</td>
-                <td><PnlCell v={s.netPnl} /></td>
-              </tr>
-            ))}
-          </DataCard>
+            <DataCard
+              title="Daily summaries (the newest 20)"
+              className="lv-12"
+              headers={[
+                { label: "date", k: "date" },
+                { label: "sym", k: "sym" },
+                { label: "entries", k: "entries" },
+                { label: "filled", k: "filled" },
+                { label: "stopped", k: "stopped" },
+                { label: "win %", k: "win" },
+                { label: "net P&L", k: "net" },
+              ]}
+              sort={summarySort}
+              numFrom={2}
+              loading={isLoading}
+              isError={isError}
+              rowCount={data?.summaries.length ?? 0}
+              updatedAt={dataUpdatedAt}
+            >
+              {summaries.map((s) => (
+                <tr key={`${s.summaryDate}-${s.symbol}`}>
+                  <td>{s.summaryDate}</td>
+                  <td>{s.symbol ?? "—"}</td>
+                  <td>{fmtNum(s.totalEntries, 0)}</td>
+                  <td>{fmtNum(s.entriesFilled, 0)}</td>
+                  <td>{fmtNum(s.entriesStopped, 0)}</td>
+                  <td>{fmtNum(s.winRatePct, 1)}</td>
+                  <td>
+                    <PnlCell v={s.netPnl} />
+                  </td>
+                </tr>
+              ))}
+            </DataCard>
           </Section>
         </div>
       ),
@@ -437,15 +440,21 @@ export function MeicLightbox({ slide }: { slide: string }) {
               aria-label="session"
               title="Governs every page with a session in it -- session, forest, attempts, positions and history -- so no two can describe different days side by side."
             >
-              <option value="">
-                latest session{day === null && data?.session != null ? ` (${data.session})` : ""}
-              </option>
+              <option value="">latest session{day === null && data?.session != null ? ` (${data.session})` : ""}</option>
               {data?.summaries.map((sm) => (
-                <option key={sm.summaryDate} value={sm.summaryDate}>{sm.summaryDate}</option>
+                <option key={sm.summaryDate} value={sm.summaryDate}>
+                  {sm.summaryDate}
+                </option>
               ))}
             </select>
           )}
-          <ScopeSelect label="symbol" value={symbol} options={scope.data?.symbols} onChange={setSymbol} allLabel={mode === "live" ? null : "all symbols"} />
+          <ScopeSelect
+            label="symbol"
+            value={symbol}
+            options={scope.data?.symbols}
+            onChange={setSymbol}
+            allLabel={mode === "live" ? null : "all symbols"}
+          />
           <ArmSelect
             module="meic"
             label="arm"
@@ -466,8 +475,8 @@ export function MeicLightbox({ slide }: { slide: string }) {
         emptyEra ? (
           <div className="lb-persistent">
             <p className="stale-note">
-              No trades in era <strong>{activeEra}</strong> for this {mode} store — {otherEraCount} sit in
-              earlier eras, which the module treats as shakedown data rather than evidence.{" "}
+              No trades in era <strong>{activeEra}</strong> for this {mode} store — {otherEraCount} sit in earlier eras, which the module
+              treats as shakedown data rather than evidence.{" "}
               <button type="button" className="link-button" onClick={() => setEra("ALL")}>
                 show every era
               </button>

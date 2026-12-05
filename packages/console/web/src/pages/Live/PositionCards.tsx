@@ -1,7 +1,15 @@
 import { evidenceText } from "../../components/EvidenceTag";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ViewSwitch, useViewChoice } from "../../components/ViewSwitch";
-import { FilterSortButton, FilterSortPanel, FilterSummary, SortSection, sortRows, type SortChoice, type SortOption } from "../../components/FilterSort";
+import {
+  FilterSortButton,
+  FilterSortPanel,
+  FilterSummary,
+  SortSection,
+  sortRows,
+  type SortChoice,
+  type SortOption,
+} from "../../components/FilterSort";
 import { useSearchParams } from "react-router-dom";
 import type { CandleBar, ManageChainOrder, ManageTrade } from "@console/shared";
 import { useCandles } from "../../lib/useCandles";
@@ -104,7 +112,17 @@ export function chainSteps(t: ManageTrade): ChainStep[] {
     });
   }
   if (t.opening) {
-    return [{ date: null, role: "open", price: priceText(t.opening.netPrice, t.opening.netSide), cash: t.opening.net, fees: null, total: t.opening.net, legs: [] }];
+    return [
+      {
+        date: null,
+        role: "open",
+        price: priceText(t.opening.netPrice, t.opening.netSide),
+        cash: t.opening.net,
+        fees: null,
+        total: t.opening.net,
+        legs: [],
+      },
+    ];
   }
   return [];
 }
@@ -156,7 +174,8 @@ function Timeline({ t, full }: { t: ManageTrade; full: boolean }) {
             ) : null}
             {full ? (
               <span className="pos-step-foot">
-                fees {s.fees === null ? "—" : fmtMoney(Math.abs(s.fees))} · running total <span className={tone(s.total)}>{fmtCash(s.total)}</span>
+                fees {s.fees === null ? "—" : fmtMoney(Math.abs(s.fees))} · running total{" "}
+                <span className={tone(s.total)}>{fmtCash(s.total)}</span>
               </span>
             ) : null}
           </div>
@@ -178,7 +197,9 @@ function Timeline({ t, full }: { t: ManageTrade; full: boolean }) {
           </div>
         </div>
       </li>
-      {t.basis === "open_legs" ? <li className="pos-chain-note">no reconciled chain: from the open legs, so earlier rolls are not counted</li> : null}
+      {t.basis === "open_legs" ? (
+        <li className="pos-chain-note">no reconciled chain: from the open legs, so earlier rolls are not counted</li>
+      ) : null}
     </ol>
   );
 }
@@ -319,7 +340,12 @@ export function PositionCard({ t: evaluated, onOpen, inSession = true }: { t: Ma
   const n = rolls(t);
   const fees = t.fees === null ? null : Math.abs(t.fees);
   return (
-    <button type="button" className={losing ? "pos-card is-neg" : "pos-card"} onClick={onOpen} aria-label={`${t.tradeId}: ${ACTION_LABEL[t.action] ?? t.action}, P&L ${fmtMoney(t.pnlNet)}`}>
+    <button
+      type="button"
+      className={losing ? "pos-card is-neg" : "pos-card"}
+      onClick={onOpen}
+      aria-label={`${t.tradeId}: ${ACTION_LABEL[t.action] ?? t.action}, P&L ${fmtMoney(t.pnlNet)}`}
+    >
       <span className="pos-card-head">
         <span className="pos-card-titles">
           <span className="pos-card-sym-line">
@@ -387,7 +413,10 @@ function ChainTab({ t: evaluated }: { t: ManageTrade }) {
         <PnlFigure t={t} />
         <Kv
           rows={[
-            [t.chain && t.chain.cash !== null && t.chain.cash < 0 ? "net paid in" : "net taken in", <Money key="c" v={t.chain?.cash ?? t.opening?.net ?? null} />],
+            [
+              t.chain && t.chain.cash !== null && t.chain.cash < 0 ? "net paid in" : "net taken in",
+              <Money key="c" v={t.chain?.cash ?? t.opening?.net ?? null} />,
+            ],
             [live ? "close at mid, live" : "close at mid", <Money key="m" v={t.value} />],
             ["P&L gross", <Money key="g" v={t.pnlGross} />],
             ["fees paid", fmtMoney(fees)],
@@ -499,7 +528,10 @@ export function PositionRows({ trades, inSession, onOpen }: { trades: ManageTrad
               <span className={`tr-cash ${tone(t.pnlNet)}`}>{fmtMoney(t.pnlNet)}</span>
               <span className="tr-cap" title="capture, before fees">
                 <span className="pos-bar">
-                  <span className={t.capture !== null && t.capture < 0 ? "pos-bar-fill is-neg" : "pos-bar-fill"} style={{ width: `${bar}%` }} />
+                  <span
+                    className={t.capture !== null && t.capture < 0 ? "pos-bar-fill is-neg" : "pos-bar-fill"}
+                    style={{ width: `${bar}%` }}
+                  />
                 </span>
                 <span className="tr-cap-label">{captureText(t) ?? "—"}</span>
               </span>
@@ -605,13 +637,30 @@ export function PositionCards({
           <button type="button" className={chip(filter === "all")} aria-pressed={filter === "all"} onClick={() => setParam("show", null)}>
             all {trades.length}
           </button>
-          <button type="button" className={chip(filter === "act")} data-hue="warn" aria-pressed={filter === "act"} onClick={() => setParam("show", "act")}>
+          <button
+            type="button"
+            className={chip(filter === "act")}
+            data-hue="warn"
+            aria-pressed={filter === "act"}
+            onClick={() => setParam("show", "act")}
+          >
             needs action {acting.length}
           </button>
-          <button type="button" className={chip(filter === "rolled")} data-hue="special" aria-pressed={filter === "rolled"} onClick={() => setParam("show", "rolled")}>
+          <button
+            type="button"
+            className={chip(filter === "rolled")}
+            data-hue="special"
+            aria-pressed={filter === "rolled"}
+            onClick={() => setParam("show", "rolled")}
+          >
             rolled {rolled.length}
           </button>
-          <button type="button" className={chip(filter === "spreads")} aria-pressed={filter === "spreads"} onClick={() => setParam("show", "spreads")}>
+          <button
+            type="button"
+            className={chip(filter === "spreads")}
+            aria-pressed={filter === "spreads"}
+            onClick={() => setParam("show", "spreads")}
+          >
             time spreads {spreads.length}
           </button>
         </div>
@@ -630,7 +679,9 @@ export function PositionCards({
         <SortSection sorts={POSITION_SORTS} choice={choice} fallback="pnl" onChange={setSort} />
       </FilterSortPanel>
       {shown.length === 0 ? (
-        <p className="muted">{filter === "act" ? "Nothing to do today." : filter === "spreads" ? "No calendars or diagonals." : "No rolled trades."}</p>
+        <p className="muted">
+          {filter === "act" ? "Nothing to do today." : filter === "spreads" ? "No calendars or diagonals." : "No rolled trades."}
+        </p>
       ) : view === "rows" ? (
         <PositionRows trades={shown} inSession={inSession} onOpen={(id) => lightbox.show(id)} />
       ) : (

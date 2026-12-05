@@ -87,7 +87,9 @@ async function postWithin(url: string, body: unknown, what: string): Promise<Res
     });
   } catch (e) {
     if (e instanceof DOMException && e.name === "TimeoutError") {
-      throw new Error(`No answer from the server after ${String(ANSWER_WAIT_MS / 1000)} s. The ${what} may still have run: check the switch before trying again.`);
+      throw new Error(
+        `No answer from the server after ${String(ANSWER_WAIT_MS / 1000)} s. The ${what} may still have run: check the switch before trying again.`,
+      );
     }
     throw e;
   }
@@ -101,17 +103,23 @@ export async function fetchReadout(loop: string): Promise<LiveArmReadout> {
 }
 
 export type ArmReply =
-  | { kind: "started"; attempt: ArmAttempt }
-  | { kind: "changed"; refusal: LiveArmRefusal }
-  | { kind: "refused"; refusal: LiveArmRefusal };
+  { kind: "started"; attempt: ArmAttempt } | { kind: "changed"; refusal: LiveArmRefusal } | { kind: "refused"; refusal: LiveArmRefusal };
 
 /** Post the person's confirmation. `typed` is exactly what is in the box: nothing is trimmed or defaulted. */
 export async function postArm(loop: string, dialogId: string, typed: string): Promise<ArmReply> {
   const res = await postWithin(`/api/live/arming/${encodeURIComponent(loop)}/arm`, { confirm: typed, dialogId }, "arm");
   const body = await readBody<{ attempt?: ArmAttempt } & Partial<LiveArmRefusal>>(res);
   if (res.status === 202 && body.attempt !== undefined) return { kind: "started", attempt: body.attempt };
-  const refusal: LiveArmRefusal = { error: body.error ?? `HTTP ${String(res.status)}`, code: body.code ?? "error", ...(body.blockers ? { blockers: body.blockers } : {}), ...(body.readout ? { readout: body.readout } : {}) };
-  return { kind: res.status === 409 && refusal.readout !== undefined && refusal.code === "readout_changed" ? "changed" : "refused", refusal };
+  const refusal: LiveArmRefusal = {
+    error: body.error ?? `HTTP ${String(res.status)}`,
+    code: body.code ?? "error",
+    ...(body.blockers ? { blockers: body.blockers } : {}),
+    ...(body.readout ? { readout: body.readout } : {}),
+  };
+  return {
+    kind: res.status === 409 && refusal.readout !== undefined && refusal.code === "readout_changed" ? "changed" : "refused",
+    refusal,
+  };
 }
 
 export async function postDisarm(loop: string): Promise<{ ok: boolean; detail: string }> {

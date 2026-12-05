@@ -15,7 +15,8 @@ const html = (el: React.ReactElement) =>
     .replace(/<!--\s*-->/g, "")
     .replace(/ data-discover="true"/g, "");
 
-const page = (name: string) => html(<MeicArmPage name={name} mode="paper" era={null} resolvedEra="advisor" symbol={null} day={null} reasons={[]} />);
+const page = (name: string) =>
+  html(<MeicArmPage name={name} mode="paper" era={null} resolvedEra="advisor" symbol={null} day={null} reasons={[]} />);
 
 describe("a MEIC arm's page", () => {
   it("is addressed by the arm's name and framed as the arms tab", () => {

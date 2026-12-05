@@ -19,15 +19,12 @@ export function IntentTab({ t }: { t: ManageTrade }) {
   if (!ask)
     return (
       <p className="muted">
-        This trade has no intent to give: only a naked short put (a wheel or
-        not) and a call diagonal (a PMCC or not) are asked.
+        This trade has no intent to give: only a naked short put (a wheel or not) and a call diagonal (a PMCC or not) are asked.
       </p>
     );
 
   const held = state.saved?.intent ?? ask.current;
-  const back = state.saved
-    ? restoreTo(state.saved.previous, ask.options)
-    : undefined;
+  const back = state.saved ? restoreTo(state.saved.previous, ask.options) : undefined;
   const why = [...ask.evidence, ask.note].filter(Boolean).join(" · ");
   return (
     <div className="int-tab">
@@ -42,12 +39,7 @@ export function IntentTab({ t }: { t: ManageTrade }) {
           "No intent yet."
         )}
         {state.saved && back !== undefined ? (
-          <button
-            type="button"
-            className="btn btn-quiet int-undo"
-            disabled={state.busy}
-            onClick={() => void send(back)}
-          >
+          <button type="button" className="btn btn-quiet int-undo" disabled={state.busy} onClick={() => void send(back)}>
             Undo
           </button>
         ) : null}
@@ -56,15 +48,10 @@ export function IntentTab({ t }: { t: ManageTrade }) {
         {ask.options.map((opt) => {
           const v = ask.verdicts[opt];
           return (
-            <div
-              key={opt}
-              className={opt === held ? "int-col is-held" : "int-col"}
-            >
+            <div key={opt} className={opt === held ? "int-col is-held" : "int-col"}>
               <span className="lk-sub">
                 {intentLabel(opt)}
-                {ask.suggested === opt ? (
-                  <span className="chip int-strip-suggested"> suggested</span>
-                ) : null}
+                {ask.suggested === opt ? <span className="chip int-strip-suggested"> suggested</span> : null}
               </span>
               {v?.action ? (
                 <span className="int-verdict">
@@ -112,8 +99,7 @@ export function IntentTab({ t }: { t: ManageTrade }) {
         ) : null
       ) : (
         <p className="lk-sub">
-          Written to <code>{ask.key}</code> in manage&apos;s config and read at
-          its next evaluation.
+          Written to <code>{ask.key}</code> in manage&apos;s config and read at its next evaluation.
         </p>
       )}
     </div>

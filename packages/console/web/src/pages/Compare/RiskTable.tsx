@@ -46,14 +46,14 @@ export function RiskTable({ data, visible }: { data: ArmsRiskResult; visible: (m
               <SortTh label="arm" k="arm" sort={sort} />
               <SortTh label="net" k="net" sort={sort} className="num" />
               {COLUMNS.map((c) => {
-                  const num = c.num === true ? "num" : undefined;
-                  return c.sort === undefined ? (
-                    <th key={c.id} title={c.title} className={num}>
-                      {c.header}
-                    </th>
-                  ) : (
-                    <SortTh key={c.id} label={c.header} k={c.id} sort={sort} className={num} />
-                  );
+                const num = c.num === true ? "num" : undefined;
+                return c.sort === undefined ? (
+                  <th key={c.id} title={c.title} className={num}>
+                    {c.header}
+                  </th>
+                ) : (
+                  <SortTh key={c.id} label={c.header} k={c.id} sort={sort} className={num} />
+                );
               })}
             </tr>
           </thead>

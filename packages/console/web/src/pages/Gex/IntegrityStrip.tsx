@@ -59,29 +59,25 @@ export function IntegrityStrip({ data, updatedAt }: { data: GexPayload | undefin
               </p>
             ) : (
               <p className="integrity-warn">
-                {stale.map((r) => `${r.symbol} ${age(r.ageSeconds)}`).join(" · ")} — a flip or wall is a claim
-                about now, and a stale one reads as live
+                {stale.map((r) => `${r.symbol} ${age(r.ageSeconds)}`).join(" · ")} — a flip or wall is a claim about now, and a stale one
+                reads as live
               </p>
             )}
             <p className="integrity-note">
-              {i.sessionRows.toLocaleString()} regime row{i.sessionRows === 1 ? "" : "s"} recorded on{" "}
-              {i.sessionDate ?? "—"}. Stated without a threshold: a short session and a stalled recorder both
-              produce a small number, and only the timestamps above separate them.
+              {i.sessionRows.toLocaleString()} regime row{i.sessionRows === 1 ? "" : "s"} recorded on {i.sessionDate ?? "—"}. Stated without
+              a threshold: a short session and a stalled recorder both produce a small number, and only the timestamps above separate them.
             </p>
           </section>
 
           <section>
             <h3>daily close series</h3>
             {behind.length === 0 ? (
-              <p className="muted">
-                every close series is current with the freshest ({i.closeSeries.length} symbols)
-              </p>
+              <p className="muted">every close series is current with the freshest ({i.closeSeries.length} symbols)</p>
             ) : (
               <>
                 <p className="integrity-warn">
-                  {behind.length} series {behind.length === 1 ? "is" : "are"} behind the freshest by more than{" "}
-                  {STALE_DAYS} days — this is the suite's only multi-year series, and a frozen one goes on
-                  looking like data
+                  {behind.length} series {behind.length === 1 ? "is" : "are"} behind the freshest by more than {STALE_DAYS} days — this is
+                  the suite's only multi-year series, and a frozen one goes on looking like data
                 </p>
                 <ul className="integrity-plain-list">
                   {behind.map((r) => (

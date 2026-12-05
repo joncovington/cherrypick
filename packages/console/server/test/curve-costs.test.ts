@@ -28,9 +28,7 @@ afterAll(() => closePooledDbs());
 describe.skipIf(!built)("curve costs over the module's own schema", () => {
   it("counts sessions, not ticks, and splits the premium's costs", () => {
     const db = new Database(ledger);
-    const attempt = db.prepare(
-      "INSERT INTO curve_entry_attempts (ts, trade_date, symbol, arm, outcome) VALUES ('t', ?, 'VXX', ?, ?)",
-    );
+    const attempt = db.prepare("INSERT INTO curve_entry_attempts (ts, trade_date, symbol, arm, outcome) VALUES ('t', ?, 'VXX', ?, ?)");
     for (let i = 0; i < 30; i++) attempt.run("2026-10-07", "control", "spread_too_wide"); // one session
     attempt.run("2026-10-07", "control", "net_credit_below_floor"); // its last refusal
     attempt.run("2026-10-08", "control", "net_credit_below_floor");

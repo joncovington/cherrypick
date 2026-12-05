@@ -115,7 +115,14 @@ export function legText(d: DraftLeg): string | null {
 
 /** The model a trade tab: legs to add, manage's model of them on the name (`/api/manage/model`). */
 function ModelPanel({ n, accountKey = null }: { n: ManagePayoffName; accountKey?: string | null }) {
-  const blank = (): DraftLeg => ({ side: "sell", qty: "1", expiry: n.curves[n.curves.length - 1]?.date ?? "", strike: "", right: "P", price: "" });
+  const blank = (): DraftLeg => ({
+    side: "sell",
+    qty: "1",
+    expiry: n.curves[n.curves.length - 1]?.date ?? "",
+    strike: "",
+    right: "P",
+    price: "",
+  });
   const [rows, setRows] = useState<DraftLeg[]>([blank()]);
   const [result, setResult] = useState<ManageModelResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -140,8 +147,8 @@ function ModelPanel({ n, accountKey = null }: { n: ManagePayoffName; accountKey?
   return (
     <div className="mdl">
       <p className="muted pay-note">
-        legs to add to {n.underlying}, priced against the evaluation's snapshot: at the price you give, or at the name's IV index.
-        Nothing is sent to the broker; the console has no order path.
+        legs to add to {n.underlying}, priced against the evaluation's snapshot: at the price you give, or at the name's IV index. Nothing
+        is sent to the broker; the console has no order path.
       </p>
       {rows.map((r, i) => (
         <div key={i} className="mdl-row">
@@ -173,10 +180,22 @@ function ModelPanel({ n, accountKey = null }: { n: ManagePayoffName; accountKey?
           </label>
           <label>
             <span>price (optional)</span>
-            <input type="number" step="0.01" min="0" value={r.price} placeholder="IV index" onChange={(e) => set(i, { price: e.target.value })} />
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              value={r.price}
+              placeholder="IV index"
+              onChange={(e) => set(i, { price: e.target.value })}
+            />
           </label>
           {rows.length > 1 ? (
-            <button type="button" className="ldg-win" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label={`Remove leg ${i + 1}`}>
+            <button
+              type="button"
+              className="ldg-win"
+              onClick={() => setRows(rows.filter((_, j) => j !== i))}
+              aria-label={`Remove leg ${i + 1}`}
+            >
               remove
             </button>
           ) : null}
@@ -192,11 +211,7 @@ function ModelPanel({ n, accountKey = null }: { n: ManagePayoffName; accountKey?
           {busy ? "modelling…" : "model it"}
         </button>
       </div>
-      {result === null ? null : !result.ok ? (
-        <p className="pnl-neg">cannot model: {result.error}</p>
-      ) : (
-        <ModelResult r={result} />
-      )}
+      {result === null ? null : !result.ok ? <p className="pnl-neg">cannot model: {result.error}</p> : <ModelResult r={result} />}
     </div>
   );
 }
@@ -213,7 +228,9 @@ function ModelResult({ r }: { r: ManageModelResult }) {
         <div className="ldg-tile">
           <span className="ldg-tile-label">worst case at expiry</span>
           <span className="ldg-tile-value pnl-neg">{r.unbounded ? "unbounded" : r.worstCase === null ? "—" : fmtCash(r.worstCase)}</span>
-          <span className="ldg-tile-sub">{r.unbounded ? "a short call with nothing covering it" : r.worstCaseAt === null ? "" : `at ${r.worstCaseAt.toFixed(2)}`}</span>
+          <span className="ldg-tile-sub">
+            {r.unbounded ? "a short call with nothing covering it" : r.worstCaseAt === null ? "" : `at ${r.worstCaseAt.toFixed(2)}`}
+          </span>
         </div>
         <div className="ldg-tile">
           <span className="ldg-tile-label">delta · theta per day</span>
@@ -270,8 +287,8 @@ function ModelResult({ r }: { r: ManageModelResult }) {
         ))}
       </ul>
       <p className="muted pay-note">
-        caps are the ruleset's candidate caps ({r.accountBasis ?? "—"} account); implied against realised vol is the edge a short option has,
-        shown, never ranked on.
+        caps are the ruleset's candidate caps ({r.accountBasis ?? "—"} account); implied against realised vol is the edge a short option
+        has, shown, never ranked on.
       </p>
     </>
   );
@@ -327,7 +344,13 @@ function PayoffDialog({
             <>
               <div className="pay-dates" role="group" aria-label="Value on">
                 {n.curves.map((c, i) => (
-                  <button key={c.label} type="button" className={i === pick ? "ldg-win is-on" : "ldg-win"} aria-pressed={i === pick} onClick={() => setDated(i)}>
+                  <button
+                    key={c.label}
+                    type="button"
+                    className={i === pick ? "ldg-win is-on" : "ldg-win"}
+                    aria-pressed={i === pick}
+                    onClick={() => setDated(i)}
+                  >
                     {c.label}
                   </button>
                 ))}
@@ -354,9 +377,10 @@ function PayoffDialog({
                 </table>
               </div>
               <p className="muted pay-note">
-                a model from the evaluation's marks: each vol solved from its leg's mid, rate {n.rate === null ? "—" : `${(n.rate * 100).toFixed(1)}%`},
-                dividend yield {n.divYield === null ? "0" : `${(n.divYield * 100).toFixed(2)}%`} ({n.yieldSource ?? "—"}). At expiry it is
-                arithmetic; before it, an estimate.
+                a model from the evaluation's marks: each vol solved from its leg's mid, rate{" "}
+                {n.rate === null ? "—" : `${(n.rate * 100).toFixed(1)}%`}, dividend yield{" "}
+                {n.divYield === null ? "0" : `${(n.divYield * 100).toFixed(2)}%`} ({n.yieldSource ?? "—"}). At expiry it is arithmetic;
+                before it, an estimate.
               </p>
             </>
           )}
@@ -399,8 +423,8 @@ export function PayoffStrip({
             </HelpSection>
             <HelpSection title="A model">
               <p>
-                From the evaluation's marks: each vol solved from its leg's mid. At expiry it is arithmetic; before it, an estimate. Model
-                a trade adds up to six legs and shows the before and after. Nothing is sent to the broker.
+                From the evaluation's marks: each vol solved from its leg's mid. At expiry it is arithmetic; before it, an estimate. Model a
+                trade adds up to six legs and shows the before and after. Nothing is sent to the broker.
               </p>
             </HelpSection>
           </>
@@ -409,7 +433,13 @@ export function PayoffStrip({
     >
       <div className="pf-mores pf-push">
         {names.map((n) => (
-          <button key={n.underlying} type="button" className="pf-more pay-name-btn" onClick={() => lightbox.show(n.underlying)} aria-label={`Open ${n.underlying}'s payoff`}>
+          <button
+            key={n.underlying}
+            type="button"
+            className="pf-more pay-name-btn"
+            onClick={() => lightbox.show(n.underlying)}
+            aria-label={`Open ${n.underlying}'s payoff`}
+          >
             <span>{n.underlying}</span>
             <span className={tone(n.pnlNow)}>{n.pnlNow === null ? "—" : fmtCash(n.pnlNow)}</span>
             {n.breakevens.length ? <span className="pf-more-k">BE {n.breakevens.map((b) => b.toFixed(2)).join(" / ")}</span> : null}
@@ -417,7 +447,15 @@ export function PayoffStrip({
           </button>
         ))}
       </div>
-      {index >= 0 ? <PayoffDialog names={names} index={index} onStep={(to) => lightbox.step(order[to] ?? "")} onClose={lightbox.close} accountKey={accountKey} /> : null}
+      {index >= 0 ? (
+        <PayoffDialog
+          names={names}
+          index={index}
+          onStep={(to) => lightbox.step(order[to] ?? "")}
+          onClose={lightbox.close}
+          accountKey={accountKey}
+        />
+      ) : null}
     </Card>
   );
 }

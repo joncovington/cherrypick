@@ -48,11 +48,7 @@ export interface SessionProfiles {
  * the oldest bar held, so it stays put while the series is open (a row size that moved with the last
  * price would re-cut the histogram mid-session). `symbol` is the profile store's name ("SPX", "/ES").
  */
-export function sessionProfiles(
-  bars: readonly CandleBar[],
-  nowMs: number = Date.now(),
-  symbol = "",
-): SessionProfiles {
+export function sessionProfiles(bars: readonly CandleBar[], nowMs: number = Date.now(), symbol = ""): SessionProfiles {
   const dates = sessionDates(bars);
   if (dates.length === 0 || bars.length === 0) return { latest: null, prior: null, developing: false };
   const rowSize = rowSizeFor(symbol, bars[0]!.c);

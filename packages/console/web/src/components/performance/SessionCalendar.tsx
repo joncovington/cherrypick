@@ -54,7 +54,9 @@ function Cell({ d, maxAbs }: { d: SessionDay | undefined; maxAbs: number }) {
   const style =
     net === undefined || net === 0
       ? undefined
-      : { background: `color-mix(in srgb, var(${net > 0 ? "--pos" : "--neg"}) ${String(18 + 62 * (Math.abs(net) / maxAbs))}%, transparent)` };
+      : {
+          background: `color-mix(in srgb, var(${net > 0 ? "--pos" : "--neg"}) ${String(18 + 62 * (Math.abs(net) / maxAbs))}%, transparent)`,
+        };
   return (
     <div className={`sc-c${cls}`} style={style} title={`${d.date}: ${title}`}>
       <span className="sc-d">
@@ -87,7 +89,12 @@ export function SessionCalendar({ days: all, until = null }: { days: SessionDay[
   return (
     <>
       <div className="sc-wrap">
-        <div className="sc-grid" role="table" aria-label="Closed net by session: a row a weekday, a column a week" style={{ "--sc-weeks": weeks.length } as React.CSSProperties}>
+        <div
+          className="sc-grid"
+          role="table"
+          aria-label="Closed net by session: a row a weekday, a column a week"
+          style={{ "--sc-weeks": weeks.length } as React.CSSProperties}
+        >
           <div className="sc-hd" />
           {weeks.map((w) => (
             <div key={w.monday} className="sc-hd">
@@ -109,7 +116,8 @@ export function SessionCalendar({ days: all, until = null }: { days: SessionDay[
         </div>
       </div>
       <p className="muted sc-note">
-        {ran} sessions, {closed} with a close. Green for a gain and red for a loss, deeper the larger; $0 ran and closed nothing; closed: no market; ½: closed early.
+        {ran} sessions, {closed} with a close. Green for a gain and red for a loss, deeper the larger; $0 ran and closed nothing; closed: no
+        market; ½: closed early.
       </p>
     </>
   );

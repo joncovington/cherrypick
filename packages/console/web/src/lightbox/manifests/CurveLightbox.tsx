@@ -25,24 +25,22 @@ const CURVE_LABEL = Object.fromEntries(CURVE_SLIDES.map((s) => [s.id, s.label]))
  */
 export function CurveLightbox({ slide }: { slide: string }) {
   const { data, isLoading, dataUpdatedAt } = useCurve();
-  const loopState =
-    data?.today.lastIteration == null ? "no-data" : data.today.lastIteration.ageSeconds < 900 ? "live" : "idle";
+  const loopState = data?.today.lastIteration == null ? "no-data" : data.today.lastIteration.ageSeconds < 900 ? "live" : "idle";
   const todayRegime = data?.regimeSeries.find((r) => r.tradeDate === data.session);
 
   const slides: Array<SlideDef & { id: CurveSlideId }> = [
-    { id: "summary", label: CURVE_LABEL.summary, render: () => <ModuleSummary module="curve" mode={"paper"} today={<CurveSession data={data} loading={isLoading} />} /> },
+    {
+      id: "summary",
+      label: CURVE_LABEL.summary,
+      render: () => <ModuleSummary module="curve" mode={"paper"} today={<CurveSession data={data} loading={isLoading} />} />,
+    },
     {
       id: "regime",
       label: CURVE_LABEL.regime,
       render: () => (
         <div className="pf-layout">
           <Section concept="dir" tag="the regime" question="What does the VIX/VIX3M read say, and how has it moved?">
-            <RegimeCard
-              series={data?.regimeSeries ?? []}
-              today={todayRegime}
-              params={data?.params}
-              updatedAt={dataUpdatedAt}
-            />
+            <RegimeCard series={data?.regimeSeries ?? []} today={todayRegime} params={data?.params} updatedAt={dataUpdatedAt} />
           </Section>
         </div>
       ),

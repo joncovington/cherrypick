@@ -132,12 +132,7 @@ export interface LiveTodayLoop {
 export type LiveDryRun = "dry-run" | "live" | "unknown";
 
 export type LiveAttentionKind =
-  | "ledger_unreadable"
-  | "orphaned_orders"
-  | "held_submission"
-  | "daily_loss_breaker"
-  | "overdue_settlement"
-  | "broker_failing";
+  "ledger_unreadable" | "orphaned_orders" | "held_submission" | "daily_loss_breaker" | "overdue_settlement" | "broker_failing";
 
 export interface LiveAttentionItem {
   loop: LiveLoopId;

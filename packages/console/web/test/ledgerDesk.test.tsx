@@ -41,15 +41,31 @@ function ledger(over: Partial<ManageLedger> = {}): ManageLedger {
       { month: "2026-06", puts: -80, calls: 0, shares: -50, dividends: 0, fees: -5, net: -130 },
     ],
     names: [
-      { underlying: "AAA", windows: { ALL: bucket({ puts: 200, calls: 120, net: 320, legs: 9, fees: -10 }), "1M": bucket({ puts: 40, net: 40, legs: 2 }) } },
+      {
+        underlying: "AAA",
+        windows: { ALL: bucket({ puts: 200, calls: 120, net: 320, legs: 9, fees: -10 }), "1M": bucket({ puts: 40, net: 40, legs: 2 }) },
+      },
       { underlying: "BBB", windows: { ALL: bucket({ puts: -20, shares: -50, net: -70, legs: 4, fees: -6 }), "1M": bucket() } },
     ],
     lots: [
-      { underlying: "AAA", symbol: "AAA   261120P00045000", right: "P", opened: "2026-10-01", closed: "2026-10-20", how: "bought back", net: 58.5, fees: -2 },
+      {
+        underlying: "AAA",
+        symbol: "AAA   261120P00045000",
+        right: "P",
+        opened: "2026-10-01",
+        closed: "2026-10-20",
+        how: "bought back",
+        net: 58.5,
+        fees: -2,
+      },
       { underlying: "AAA", symbol: "AAA", right: "D", opened: null, closed: "2026-09-15", how: "dividend", net: 12, fees: 0 },
     ],
     open: [{ underlying: "AAA", symbol: "AAA   261218C00055000", right: "C", opened: "2026-10-22", quantity: -1, net: 79 }],
-    excluded: { zeroDte: { legs: 300, net: -2500, underlyings: ["SPX"] }, unmatched: { legs: 0, net: 0 }, outsideWheel: { legs: 0, net: 0, underlyings: [] } },
+    excluded: {
+      zeroDte: { legs: 300, net: -2500, underlyings: ["SPX"] },
+      unmatched: { legs: 0, net: 0 },
+      outsideWheel: { legs: 0, net: 0, underlyings: [] },
+    },
     ...over,
   };
 }
@@ -87,7 +103,9 @@ describe("the ledger", () => {
 
   it("names the wheel's names it counts, or says it has none", () => {
     // The words sit behind the card's ? now, so they are read from the function that writes them.
-    expect(ledgerHeadWords(ledger({ scope: ["AAA", "BBB"] }))).toContain("AAA, BBB · read from the account's 1200 history rows since 2026-05-13");
+    expect(ledgerHeadWords(ledger({ scope: ["AAA", "BBB"] }))).toContain(
+      "AAA, BBB · read from the account's 1200 history rows since 2026-05-13",
+    );
     expect(ledgerHeadWords(ledger({ scope: [] }))).toContain("no wheel names · read from the account's");
     expect(ledgerHeadWords(ledger())).toMatch(/^read from the account's 1200 history rows since 2026-05-13/);
     // On the card the window and the order are in the summary line, the window and the CSV in the panel.
@@ -100,13 +118,21 @@ describe("the ledger", () => {
   it("says what it left out with its count and net", () => {
     expect(render(ledger())).toContain("left out: 300 0DTE legs on SPX, net -$2500.00");
     const none = { legs: 0, net: 0, underlyings: [] };
-    expect(render(ledger({ excluded: { zeroDte: { legs: 0, net: 0, underlyings: ["SPX"] }, unmatched: { legs: 0, net: 0 }, outsideWheel: none } }))).not.toContain("left out");
+    expect(
+      render(
+        ledger({ excluded: { zeroDte: { legs: 0, net: 0, underlyings: ["SPX"] }, unmatched: { legs: 0, net: 0 }, outsideWheel: none } }),
+      ),
+    ).not.toContain("left out");
   });
 
   it("says which legs on a wheel name were another trade's, and nothing when none were", () => {
     const pmcc = { legs: 2, net: -351, underlyings: ["XYZ"] };
-    const out = render(ledger({ excluded: { zeroDte: { legs: 0, net: 0, underlyings: [] }, unmatched: { legs: 0, net: 0 }, outsideWheel: pmcc } }));
-    expect(out).toContain("not the wheel's: 2 option legs on XYZ from other trades on the same name (a PMCC, a spread), net -$351.00, left out");
+    const out = render(
+      ledger({ excluded: { zeroDte: { legs: 0, net: 0, underlyings: [] }, unmatched: { legs: 0, net: 0 }, outsideWheel: pmcc } }),
+    );
+    expect(out).toContain(
+      "not the wheel's: 2 option legs on XYZ from other trades on the same name (a PMCC, a spread), net -$351.00, left out",
+    );
     expect(render(ledger())).not.toContain("not the wheel's");
   });
 
@@ -140,9 +166,24 @@ describe("the ledger", () => {
     expect(text(html)).toContain("BBB -$70.00 ›");
     // Best net first by default, and the sorts are on size and the alphabet, never a rate.
     expect(html.indexOf("Open AAA")).toBeLessThan(html.indexOf("Open BBB"));
-    const rows = [{ name: "AAA", b: bucket({ net: 5, legs: 9 }) }, { name: "BBB", b: bucket({ net: 50, legs: 2 }) }];
-    expect(sortRows(rows, LEDGER_SORTS.find((s) => s.id === "net"), false).map((r) => r.name)).toEqual(["BBB", "AAA"]);
-    expect(sortRows(rows, LEDGER_SORTS.find((s) => s.id === "legs"), false).map((r) => r.name)).toEqual(["AAA", "BBB"]);
+    const rows = [
+      { name: "AAA", b: bucket({ net: 5, legs: 9 }) },
+      { name: "BBB", b: bucket({ net: 50, legs: 2 }) },
+    ];
+    expect(
+      sortRows(
+        rows,
+        LEDGER_SORTS.find((s) => s.id === "net"),
+        false,
+      ).map((r) => r.name),
+    ).toEqual(["BBB", "AAA"]);
+    expect(
+      sortRows(
+        rows,
+        LEDGER_SORTS.find((s) => s.id === "legs"),
+        false,
+      ).map((r) => r.name),
+    ).toEqual(["AAA", "BBB"]);
     expect(LEDGER_SORTS.map((s) => s.id)).toEqual(["net", "legs", "name"]);
   });
 });

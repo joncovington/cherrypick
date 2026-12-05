@@ -23,33 +23,34 @@ const HELP: CardHelpContent = {
     <>
       <HelpSection title="The yardstick">
         <p>
-          The run pinned as this automation's backtest reference (Builder, Use as reference). Paper is set against that run only, so the yardstick
-          moves only when another run is pinned.
+          The run pinned as this automation's backtest reference (Builder, Use as reference). Paper is set against that run only, so the
+          yardstick moves only when another run is pinned.
         </p>
       </HelpSection>
       <HelpSection title="The usual range">
         <p>
-          The 10th to the 90th percentile of a trade's net in the run, after fees and slippage. One trade in five falls outside it by chance; a
-          credit structure's rare large loss sits far below it and is still what the run expects.
+          The 10th to the 90th percentile of a trade's net in the run, after fees and slippage. One trade in five falls outside it by
+          chance; a credit structure's rare large loss sits far below it and is still what the run expects.
         </p>
       </HelpSection>
       <HelpSection title="The band">
         <p>
-          Eight in ten of the run's resampled paths of running net stay inside it (a block bootstrap of the run's own trades, seeded). The reading
-          is where paper's running net sits in the band at its own trade count: inside, below or above. Under five trades it says too few.
+          Eight in ten of the run's resampled paths of running net stay inside it (a block bootstrap of the run's own trades, seeded). The
+          reading is where paper's running net sits in the band at its own trade count: inside, below or above. Under five trades it says
+          too few.
         </p>
       </HelpSection>
       <HelpSection title="The road ahead">
         <p>
           The dashed band starts at paper's running net today and spans the next twenty trades: eight in ten of the run's resampled paths of
-          that length, moved up or down to where paper stands now. A fall to its lower edge is what the run expects now and then; a fall below
-          it is not.
+          that length, moved up or down to where paper stands now. A fall to its lower edge is what the run expects now and then; a fall
+          below it is not.
         </p>
       </HelpSection>
       <HelpSection title="The sample">
         <p>
-          How many trades a reading needs: the number the automation's forward rule declares, or, without one, the count the run's own spread
-          needs to tell its mean from zero. Until then the reading is a forward read, not a verdict.
+          How many trades a reading needs: the number the automation's forward rule declares, or, without one, the count the run's own
+          spread needs to tell its mean from zero. Until then the reading is a forward read, not a verdict.
         </p>
       </HelpSection>
     </>
@@ -84,14 +85,21 @@ export function stripDomain(p10: number, p90: number, nets: number[]): [number, 
 export function Strip({ p, rows }: { p: Record<string, number>; rows: { net: number; place: ReadingPlace }[] }) {
   const p10 = p["p10"] ?? 0;
   const p90 = p["p90"] ?? 0;
-  const [lo, hi] = stripDomain(p10, p90, rows.map((r) => r.net));
+  const [lo, hi] = stripDomain(
+    p10,
+    p90,
+    rows.map((r) => r.net),
+  );
   // Only the usual range is labelled: the median is in the legend, and the strip's own ends would crowd it.
   const ticks = [p10, p90];
   return (
     <div className="ar-strip" role="img" aria-label={`${String(rows.length)} paper trades on the run's usual range`}>
       <div className="ar-strip-track">
         <span className="ar-strip-band" style={{ left: `${at(p10, lo, hi)}%`, width: `${at(p90, lo, hi) - at(p10, lo, hi)}%` }} />
-        <span className="ar-strip-iqr" style={{ left: `${at(p["p25"] ?? 0, lo, hi)}%`, width: `${at(p["p75"] ?? 0, lo, hi) - at(p["p25"] ?? 0, lo, hi)}%` }} />
+        <span
+          className="ar-strip-iqr"
+          style={{ left: `${at(p["p25"] ?? 0, lo, hi)}%`, width: `${at(p["p75"] ?? 0, lo, hi) - at(p["p25"] ?? 0, lo, hi)}%` }}
+        />
         <span className="ar-strip-med" style={{ left: `${at(p["p50"] ?? 0, lo, hi)}%` }} />
         {rows.map((r, i) => (
           <span key={i} className={`ar-strip-dot is-${r.place}`} style={{ left: `${at(r.net, lo, hi)}%` }} />
@@ -138,7 +146,17 @@ export function bandChart(band: ReferenceBandPoint[], running: number[], w = 600
   };
 }
 
-export function BandChart({ band, running, unit = "trades", ahead = [] }: { band: ReferenceBandPoint[]; running: number[]; unit?: string; ahead?: ReferenceBandPoint[] }) {
+export function BandChart({
+  band,
+  running,
+  unit = "trades",
+  ahead = [],
+}: {
+  band: ReferenceBandPoint[];
+  running: number[];
+  unit?: string;
+  ahead?: ReferenceBandPoint[];
+}) {
   const c = bandChart(band, running, 600, 220, ahead);
   return (
     <svg viewBox="0 0 600 220" className="ar-band" role="img" aria-label="Paper's running net against the run's band of paths">
@@ -177,8 +195,8 @@ export function WorkingBody({ name, data }: { name: string; data: AutomationRead
     return (
       <Empty title="no backtest reference">
         <p className="muted">
-          No Builder run is pinned as this automation's backtest reference, so its paper has nothing to be set against. Pin one of its explore
-          runs in the Builder (Use as reference).
+          No Builder run is pinned as this automation's backtest reference, so its paper has nothing to be set against. Pin one of its
+          explore runs in the Builder (Use as reference).
         </p>
         <Link className="btn" to={builder}>
           Open in Builder ›
@@ -293,7 +311,8 @@ export function WorkingBody({ name, data }: { name: string; data: AutomationRead
             {(paper.ahead ?? []).length > 0 ? (
               <span className="ar-legend-item">
                 <span className="ar-key ar-key-ahead" />
-                from today, where the next {(paper.ahead ?? []).length} trades should land: a fall to its lower edge is normal, below it is not
+                from today, where the next {(paper.ahead ?? []).length} trades should land: a fall to its lower edge is normal, below it is
+                not
               </span>
             ) : (
               <span>past the dotted line, where the next trades should land</span>

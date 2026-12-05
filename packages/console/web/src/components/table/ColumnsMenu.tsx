@@ -84,7 +84,9 @@ export function ColumnsMenu<R>({
                   }}
                   onDragEnd={() => setDragging(null)}
                 >
-                  <span className="cols-grip" aria-hidden="true">⋮⋮</span>
+                  <span className="cols-grip" aria-hidden="true">
+                    ⋮⋮
+                  </span>
                   <label>
                     <input type="checkbox" checked={!hidden.has(id)} onChange={() => toggle(id)} />
                     {d.header === "" ? d.id : d.header}
@@ -106,7 +108,10 @@ export function ColumnsMenu<R>({
               );
             })}
           </ul>
-          <div className="cols-section" title="The money block stays in the standard's order so each row adds up left to right, and net is always last.">
+          <div
+            className="cols-section"
+            title="The money block stays in the standard's order so each row adds up left to right, and net is always last."
+          >
             money · fixed order, net always shown
           </div>
           <ul className="cols-list">

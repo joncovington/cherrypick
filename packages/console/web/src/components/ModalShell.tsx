@@ -29,7 +29,18 @@ export type ModalShellProps = {
   children: ReactNode;
 } & Omit<HTMLAttributes<HTMLDivElement>, "role" | "aria-modal" | "aria-labelledby" | "tabIndex" | "className" | "children">;
 
-export function ModalShell({ wrap, scrim, className, labelledBy, onClose, active = true, returnTo, boxRef, children, ...box }: ModalShellProps) {
+export function ModalShell({
+  wrap,
+  scrim,
+  className,
+  labelledBy,
+  onClose,
+  active = true,
+  returnTo,
+  boxRef,
+  children,
+  ...box
+}: ModalShellProps) {
   const own = useRef<HTMLDivElement>(null);
   const ref = boxRef ?? own;
   useModalDialog(ref, onClose, { active, returnTo });

@@ -33,15 +33,110 @@ function seed(db: Database.Database): void {
      VALUES (?, ?, ?, '2026-10-17', ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   // DAY: iron fly at a profit target. gross 120, costs 3+2 (slip 0.5+0.5, no settlement) -> net 115.
-  ins.run("a", "iron_fly", "ZM", 2, 0.8, 120, at("2026-10-13"), at(DAY), 3, 2, 0.5, 0.5, 0, "closed", "profit_target", 500, 1, "strat_test:iron_fly");
+  ins.run(
+    "a",
+    "iron_fly",
+    "ZM",
+    2,
+    0.8,
+    120,
+    at("2026-10-13"),
+    at(DAY),
+    3,
+    2,
+    0.5,
+    0.5,
+    0,
+    "closed",
+    "profit_target",
+    500,
+    1,
+    "strat_test:iron_fly",
+  );
   // DAY: iron condor stopped out. gross -200, costs 2.5+2.5 -> net -205.
-  ins.run("b", "iron_condor", "AEO", 1.5, 3.5, -200, at("2026-10-13"), at(DAY), 2.5, 2.5, 0.4, 0.4, 0, "closed", "stop_loss", 400, 1, "advised:condor-take-earlier:iron_condor");
+  ins.run(
+    "b",
+    "iron_condor",
+    "AEO",
+    1.5,
+    3.5,
+    -200,
+    at("2026-10-13"),
+    at(DAY),
+    2.5,
+    2.5,
+    0.4,
+    0.4,
+    0,
+    "closed",
+    "stop_loss",
+    400,
+    1,
+    "advised:condor-take-earlier:iron_condor",
+  );
   // Same week, settlement split never recorded: gross 40, costs 1.4+1.6 -> net 37.
-  ins.run("c", "atm_calendar", "INTU", -1.2, -1.6, 40, at("2026-10-12"), at("2026-10-13"), 1.4, 1.6, 0.3, 0.3, null, "closed", "front_expiry", null, null, "strat_test:atm_calendar");
+  ins.run(
+    "c",
+    "atm_calendar",
+    "INTU",
+    -1.2,
+    -1.6,
+    40,
+    at("2026-10-12"),
+    at("2026-10-13"),
+    1.4,
+    1.6,
+    0.3,
+    0.3,
+    null,
+    "closed",
+    "front_expiry",
+    null,
+    null,
+    "strat_test:atm_calendar",
+  );
   // A month earlier, outside the week: gross 60, costs 1+1 -> net 58.
-  ins.run("d", "iron_fly", "S", 1, 0.4, 60, at("2026-09-01"), at("2026-09-02"), 1, 1, 0.2, 0.2, 0, "closed", "time_exit", 300, 1, "strat_test:iron_fly");
+  ins.run(
+    "d",
+    "iron_fly",
+    "S",
+    1,
+    0.4,
+    60,
+    at("2026-09-01"),
+    at("2026-09-02"),
+    1,
+    1,
+    0.2,
+    0.2,
+    0,
+    "closed",
+    "time_exit",
+    300,
+    1,
+    "strat_test:iron_fly",
+  );
   // Still open: no money anywhere.
-  ins.run("e", "iron_fly", "NVDA", 0.9, null, null, at(DAY), null, 2, null, 0.5, null, null, "open", null, 900, null, "strat_test:iron_fly");
+  ins.run(
+    "e",
+    "iron_fly",
+    "NVDA",
+    0.9,
+    null,
+    null,
+    at(DAY),
+    null,
+    2,
+    null,
+    0.5,
+    null,
+    null,
+    "open",
+    null,
+    900,
+    null,
+    "strat_test:iron_fly",
+  );
 }
 
 beforeAll(() => {
@@ -110,7 +205,10 @@ describe("earnings summary money", () => {
   });
 
   it("widens the window from the page's session", async () => {
-    expect((await readEarningsSummary(config, { mode: "paper", range: "week", day: DAY })).window).toMatchObject({ from: "2026-10-12", to: "2026-10-18" });
+    expect((await readEarningsSummary(config, { mode: "paper", range: "week", day: DAY })).window).toMatchObject({
+      from: "2026-10-12",
+      to: "2026-10-18",
+    });
     const month = await readEarningsSummary(config, { mode: "paper", range: "month", day: "2026-09-02" });
     expect(month.window).toMatchObject({ from: "2026-09-01", to: "2026-09-30" });
     expect(month.hero.net).toBe(58);
@@ -140,7 +238,11 @@ describe("earnings summary money", () => {
 
   it("lists every arm in the window, footed to the hero", async () => {
     const s = await readEarningsSummary(config, { mode: "paper", range: "all", day: DAY });
-    expect(s.arms.map((a) => a.arm).sort()).toEqual(["advised:condor-take-earlier:iron_condor", "strat_test:atm_calendar", "strat_test:iron_fly"]);
+    expect(s.arms.map((a) => a.arm).sort()).toEqual([
+      "advised:condor-take-earlier:iron_condor",
+      "strat_test:atm_calendar",
+      "strat_test:iron_fly",
+    ]);
     expect(sum(s.arms.map((a) => a.net))).toBe(s.hero.net);
     expect(s.arms.every((a) => a.retired === false)).toBe(true);
   });

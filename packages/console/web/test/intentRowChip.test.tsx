@@ -24,11 +24,9 @@ const ASK: ManageIntentAsk = {
   scope: "trade",
 };
 
-const trade = (ask: ManageIntentAsk | null): ManageTrade =>
-  ({ tradeId: "XYZ-261001-1", intentAsk: ask }) as unknown as ManageTrade;
+const trade = (ask: ManageIntentAsk | null): ManageTrade => ({ tradeId: "XYZ-261001-1", intentAsk: ask }) as unknown as ManageTrade;
 
-const chip = (ask: ManageIntentAsk | null) =>
-  renderToString(<RowIntentChip t={trade(ask)} />);
+const chip = (ask: ManageIntentAsk | null) => renderToString(<RowIntentChip t={trade(ask)} />);
 
 const row = (id: string, ask: ManageIntentAsk | null): ManageTrade =>
   ({
@@ -46,11 +44,7 @@ const row = (id: string, ask: ManageIntentAsk | null): ManageTrade =>
 describe("the table view's collapsed rows", () => {
   it("mark the trade that has a question and only that trade", () => {
     const html = renderToString(
-      <PositionRows
-        trades={[row("ASKED-1", ASK), row("QUIET-1", null)]}
-        inSession={true}
-        onOpen={() => undefined}
-      />,
+      <PositionRows trades={[row("ASKED-1", ASK), row("QUIET-1", null)]} inSession={true} onOpen={() => undefined} />,
     );
     const rows = html.split('class="tr-item"').slice(1);
     expect(rows).toHaveLength(2);

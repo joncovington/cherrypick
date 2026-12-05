@@ -42,8 +42,8 @@ export function CurveSession({ data, loading }: { data: CurvePayload | undefined
           <Card title="curve" collapseKey="curve-absent">
             <p className="muted">
               This module has not run on this machine -- there is no paper store at{" "}
-              <span className="mono">~/.cherrypick/data/curve/paper_trades.db</span> yet. The page fills in once its first
-              scheduled session runs.
+              <span className="mono">~/.cherrypick/data/curve/paper_trades.db</span> yet. The page fills in once its first scheduled session
+              runs.
             </p>
           </Card>
         </Section>

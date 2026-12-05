@@ -46,7 +46,12 @@ function evalDoc(session: string): Record<string, unknown> {
             recommendation: { action: "CLOSE", confidence: 65, rule: "debit.stop", reason: "down 58%", agreeing: [], conflicts: [] },
             fired: [{ rule: "debit.stop", action: "CLOSE", confidence: 65, reason: "down 58%", legs: null }],
             legs: [{ label: "+1 2026-11-20 87.5P", quantity: 1, mid: 1.22, open_price: 3.06, capture: -0.6, delta: -0.3, iv: 0.21 }],
-            order: { legs: [{ side: "STC", quantity: 1, leg: "+1 2026-11-20 87.5P", mid: 1.22 }], net: 106, net_price: 1.06, net_side: "cr" },
+            order: {
+              legs: [{ side: "STC", quantity: 1, leg: "+1 2026-11-20 87.5P", mid: 1.22 }],
+              net: 106,
+              net_price: 1.06,
+              net_side: "cr",
+            },
             opening: { net: -253, net_price: 2.53, net_side: "db" },
             basis: "order_chain",
             fees: -2.25,
@@ -55,8 +60,17 @@ function evalDoc(session: string): Record<string, unknown> {
               cash: -253,
               fees: -2.25,
               rolls: 0,
-              orders: [{ date: "2026-10-07", role: "open", net: -253, net_price: 2.53, net_side: "db", fees: -2.25,
-                legs: ["BTO 1 2026-11-20 87.5P @ 3.06", "STO 1 2026-11-20 80P @ 0.53"] }],
+              orders: [
+                {
+                  date: "2026-10-07",
+                  role: "open",
+                  net: -253,
+                  net_price: 2.53,
+                  net_side: "db",
+                  fees: -2.25,
+                  legs: ["BTO 1 2026-11-20 87.5P @ 3.06", "STO 1 2026-11-20 80P @ 0.53"],
+                },
+              ],
             },
             explanation: "You paid $253 for this, and it is worth $106 now, a loss of $147 (58%).",
             exit_levels: { stop: { close_value: 126.5, net_price: 1.265, net_side: "cr" }, time_exit: { date: "2026-10-30" } },
@@ -132,7 +146,10 @@ describe("readManage", () => {
       asked: true,
       current: null,
       options: ["wheel", "no_wheel"],
-      verdicts: { wheel: { action: "HOLD", rule: null, reason: null }, no_wheel: { action: "ROLL", rule: "roll.naked_put", reason: "tested" } },
+      verdicts: {
+        wheel: { action: "HOLD", rule: null, reason: null },
+        no_wheel: { action: "ROLL", rule: "roll.naked_put", reason: "tested" },
+      },
       suggested: "wheel",
       evidence: ["2 completed wheel cycles on KO"],
       note: null,
@@ -171,7 +188,18 @@ describe("readManage", () => {
       windows: { "1M": b, ALL: b },
       months: [{ month: "2026-10", puts: 0, calls: 58, shares: 199.5, dividends: 0, fees: -2.5, net: 257.5 }],
       names: [{ underlying: "AAA", windows: { ALL: b } }],
-      lots: [{ underlying: "AAA", symbol: "AAA   261120P00045000", right: "P", opened: "2026-08-03", closed: "2026-08-21", how: "assigned", net: 149, fees: -1 }],
+      lots: [
+        {
+          underlying: "AAA",
+          symbol: "AAA   261120P00045000",
+          right: "P",
+          opened: "2026-08-03",
+          closed: "2026-08-21",
+          how: "assigned",
+          net: 149,
+          fees: -1,
+        },
+      ],
       open: [{ underlying: "BBB", symbol: "BBB   261218C00055000", right: "C", opened: "2026-10-22", quantity: -1, net: 79 }],
       excluded: { zero_dte: { legs: 1, net: 299, underlyings: ["SPX"] }, unmatched: { legs: 0, net: 0 } },
     };
@@ -184,7 +212,11 @@ describe("readManage", () => {
     expect(l.names).toEqual([{ underlying: "AAA", windows: { ALL: b } }]);
     expect(l.lots[0]).toMatchObject({ right: "P", how: "assigned", net: 149, fees: -1 });
     expect(l.open[0]).toMatchObject({ underlying: "BBB", quantity: -1, net: 79 });
-    expect(l.excluded).toEqual({ zeroDte: { legs: 1, net: 299, underlyings: ["SPX"] }, unmatched: { legs: 0, net: 0 }, outsideWheel: { legs: 0, net: 0, underlyings: [] } });
+    expect(l.excluded).toEqual({
+      zeroDte: { legs: 1, net: 299, underlyings: ["SPX"] },
+      unmatched: { legs: 0, net: 0 },
+      outsideWheel: { legs: 0, net: 0, underlyings: [] },
+    });
     fs.writeFileSync(path.join(tmp, "manage", "eval-2026-11-04.json"), JSON.stringify(evalDoc("2026-11-04")));
     expect(readManage(config).accounts[0]!.ledger).toBeNull();
   });
@@ -195,8 +227,16 @@ describe("readManage", () => {
     account!["payoff"] = {
       names: [
         {
-          underlying: "AAA", spot: 50.0, model: "american", div_yield: null, yield_source: "no dividend record: none assumed",
-          why: null, rate: 0.04, cost: -120.0, pnl_now: 30.0, grid: [40.0, 50.0, 60.0],
+          underlying: "AAA",
+          spot: 50.0,
+          model: "american",
+          div_yield: null,
+          yield_source: "no dividend record: none assumed",
+          why: null,
+          rate: 0.04,
+          cost: -120.0,
+          pnl_now: 30.0,
+          grid: [40.0, 50.0, 60.0],
           curves: [
             { label: "today", date: "2026-11-04", days: 0, expiry: false, pnl: [-700.0, null, 100.0] },
             { label: "at expiry 2026-12-18", date: "2026-12-18", days: 44, expiry: true, pnl: [-680.0, 120.0, 120.0] },
@@ -223,8 +263,18 @@ describe("readManage", () => {
     const doc = evalDoc("2026-11-04");
     const [account] = doc["accounts"] as Array<Record<string, unknown>>;
     const leg = {
-      underlying: "AAA", symbol: "AAA   261218P00049000", leg: "2026-12-18 49P", right: "P", strike: 49.0,
-      expiration: "2026-12-18", dte: 44, quantity: -1.0, spot: null, distance: null, mid: 0.9, extrinsic: null,
+      underlying: "AAA",
+      symbol: "AAA   261218P00049000",
+      leg: "2026-12-18 49P",
+      right: "P",
+      strike: 49.0,
+      expiration: "2026-12-18",
+      dte: 44,
+      quantity: -1.0,
+      spot: null,
+      distance: null,
+      mid: 0.9,
+      extrinsic: null,
     };
     account!["attention"] = {
       near_pct: 0.03,
@@ -252,10 +302,27 @@ describe("readManage", () => {
       expiring: [],
       intent: [
         {
-          trade_id: "XYZ-261001-1", underlying: "XYZ", kind: "wheel", shape: "naked put", legs: ["-1 2026-11-20 50P"],
-          scope: "trade", suggested: "wheel", evidence: ["2 completed wheel cycles on XYZ"], note: null,
+          trade_id: "XYZ-261001-1",
+          underlying: "XYZ",
+          kind: "wheel",
+          shape: "naked put",
+          legs: ["-1 2026-11-20 50P"],
+          scope: "trade",
+          suggested: "wheel",
+          evidence: ["2 completed wheel cycles on XYZ"],
+          note: null,
         },
-        { trade_id: null, underlying: "ABC", kind: "pmcc", shape: "diagonal", legs: [], scope: "contract", suggested: null, evidence: [], note: null },
+        {
+          trade_id: null,
+          underlying: "ABC",
+          kind: "pmcc",
+          shape: "diagonal",
+          legs: [],
+          scope: "contract",
+          suggested: null,
+          evidence: [],
+          note: null,
+        },
         { trade_id: "BAD-1", underlying: "BAD", kind: "other", scope: "trade" }, // not a question manage asks
         { trade_id: "BAD-2", underlying: "BAD", kind: "pmcc", scope: "name" }, // a pairing manage never writes
         { trade_id: "BAD-3", underlying: "BAD", kind: "wheel", scope: "contract" },
@@ -265,8 +332,15 @@ describe("readManage", () => {
     const got = readManage(config).accounts[0]!.attention!.intent!;
     expect(got).toHaveLength(2);
     expect(got[0]).toEqual({
-      tradeId: "XYZ-261001-1", underlying: "XYZ", kind: "wheel", shape: "naked put", legs: ["-1 2026-11-20 50P"],
-      scope: "trade", suggested: "wheel", evidence: ["2 completed wheel cycles on XYZ"], note: null,
+      tradeId: "XYZ-261001-1",
+      underlying: "XYZ",
+      kind: "wheel",
+      shape: "naked put",
+      legs: ["-1 2026-11-20 50P"],
+      scope: "trade",
+      suggested: "wheel",
+      evidence: ["2 completed wheel cycles on XYZ"],
+      note: null,
     });
     expect(got[1]).toMatchObject({ tradeId: null, kind: "pmcc", scope: "contract", suggested: null });
     // An evaluation written before it carries none.
@@ -279,9 +353,25 @@ describe("readManage", () => {
     const doc = evalDoc("2026-11-21");
     const [account] = doc["accounts"] as Array<Record<string, unknown>>;
     const row = {
-      underlying: "AAA", shares: 100, contracts: 1, effective_cost: 49.06, spot: 49.0, min_bid_pct: 0.02,
-      expiration: "2026-11-20", dte: 38, window: "standard", strike: 50.0, symbol: ".AAA261120C50", bid: 1.2, ask: 1.3,
-      bid_pct: 0.0245, credit: 120.0, source: "stream cache", status: "pays", pays: true, why: "the call bids 1.20",
+      underlying: "AAA",
+      shares: 100,
+      contracts: 1,
+      effective_cost: 49.06,
+      spot: 49.0,
+      min_bid_pct: 0.02,
+      expiration: "2026-11-20",
+      dte: 38,
+      window: "standard",
+      strike: 50.0,
+      symbol: ".AAA261120C50",
+      bid: 1.2,
+      ask: 1.3,
+      bid_pct: 0.0245,
+      credit: 120.0,
+      source: "stream cache",
+      status: "pays",
+      pays: true,
+      why: "the call bids 1.20",
     };
     account!["attention"] = {
       near_pct: 0.03,
@@ -298,7 +388,15 @@ describe("readManage", () => {
     fs.writeFileSync(path.join(tmp, "manage", "eval-2026-11-21.json"), JSON.stringify(doc));
     const c = readManage(config).accounts[0]!.attention!.costCall!;
     expect(c).toMatchObject({ enabled: true, minBidPct: 0.02, takenAt: "2026-11-21T10:00:00-0500" });
-    expect(c.rows[0]).toMatchObject({ underlying: "AAA", effectiveCost: 49.06, strike: 50, bid: 1.2, bidPct: 0.0245, credit: 120, status: "pays" });
+    expect(c.rows[0]).toMatchObject({
+      underlying: "AAA",
+      effectiveCost: 49.06,
+      strike: 50,
+      bid: 1.2,
+      bidPct: 0.0245,
+      credit: 120,
+      status: "pays",
+    });
     expect(c.rows[1]).toMatchObject({ underlying: "BBB", status: "no quote", bid: null, credit: null });
     // An evaluation from before it carries none.
     account!["attention"] = { near_pct: 0.03, expiring_days: 7, items: [], expiring: [] };
@@ -441,7 +539,16 @@ describe("readManage", () => {
     expect(b.buyingPower).toEqual({ low: 0, high: 0.8, value: 0.25, vix: 19.5, inside: true, basis: "cash" });
     expect(b.stockExposure).toEqual({ low: 0, high: 0.65, value: 0.3, inside: true, puts: 3000, shares: 1000 });
     expect(b.spreadRisk).toEqual({ low: 0, high: 0.35, value: 0.25, inside: true, dollars: 2500 });
-    expect(b.cashStress).toEqual({ low: -0.2, high: null, value: -0.17, inside: true, move: -0.2, ivShift: 0.1, pnl: -1700, leftOut: ["ABC"] });
+    expect(b.cashStress).toEqual({
+      low: -0.2,
+      high: null,
+      value: -0.17,
+      inside: true,
+      move: -0.2,
+      ivShift: 0.1,
+      pnl: -1700,
+      leftOut: ["ABC"],
+    });
   });
 
   it("passes the portfolio reading through, and an older evaluation has none", () => {
@@ -526,7 +633,16 @@ describe("readManage", () => {
             legs: [{ strike: 11, right: "P", quantity: -1, bid: 0.31, ask: 0.35, delta: -0.4 }],
             units: 1,
             binding: "per-trade risk",
-            per_unit: { credit: 0.33, natural: 0.31, cash: 33, max_loss: 1067, buying_power: 1067, stress_loss: 251.07, theta: 0.87, bwd: null },
+            per_unit: {
+              credit: 0.33,
+              natural: 0.31,
+              cash: 33,
+              max_loss: 1067,
+              buying_power: 1067,
+              stress_loss: 251.07,
+              theta: 0.87,
+              bwd: null,
+            },
             theta_per_bp: 0.00082,
             earnings_date: "2026-10-22",
             earnings_unknown: false,
@@ -566,11 +682,25 @@ describe("readManage", () => {
         error: null,
       },
       guidance: [
-        { rule: "portfolio.theta", action: "REVIEW", confidence: 40, reason: "above the ceiling", drivers: [{ underlying: "GOOGL", theta: 9.06 }] },
+        {
+          rule: "portfolio.theta",
+          action: "REVIEW",
+          confidence: 40,
+          reason: "above the ceiling",
+          drivers: [{ underlying: "GOOGL", theta: 9.06 }],
+        },
       ],
       underlyings: [
-        { underlying: "FXI", beta: 0.274, bwd: -0.61, theta: -1.34, vega_30: 3.93, bwd_share: 0.011, theta_share: 0.029,
-          beta_doubt: "beta +0.27 but three-month correlation -0.75: opposite signs" },
+        {
+          underlying: "FXI",
+          beta: 0.274,
+          bwd: -0.61,
+          theta: -1.34,
+          vega_30: 3.93,
+          bwd_share: 0.011,
+          theta_share: 0.029,
+          beta_doubt: "beta +0.27 but three-month correlation -0.75: opposite signs",
+        },
       ],
       hedges: null,
       broker_check: {
@@ -583,9 +713,28 @@ describe("readManage", () => {
         theta_ours: 43.68,
         theta_broker: 41.2,
         theta_gap: 2.48,
-        underlyings: [{ underlying: "META", legs: 4, bwd_ours: 6.2, bwd_broker: 7.0, bwd_gap: -0.8, theta_ours: 6.4, theta_broker: 6.0, theta_gap: 0.4 }],
+        underlyings: [
+          {
+            underlying: "META",
+            legs: 4,
+            bwd_ours: 6.2,
+            bwd_broker: 7.0,
+            bwd_gap: -0.8,
+            theta_ours: 6.4,
+            theta_broker: 6.0,
+            theta_gap: 0.4,
+          },
+        ],
         legs_on_broker_iv: 7,
-        expiring: { legs: ["-2 SPCX 160C"], bwd_ours: 0, bwd_broker: -30.69, bwd_gap: 30.69, theta_ours: 180.5, theta_broker: 554.55, theta_gap: -374.05 },
+        expiring: {
+          legs: ["-2 SPCX 160C"],
+          bwd_ours: 0,
+          bwd_broker: -30.69,
+          bwd_gap: 30.69,
+          theta_ours: 180.5,
+          theta_broker: 554.55,
+          theta_gap: -374.05,
+        },
       },
     };
     fs.writeFileSync(path.join(tmp, "manage", "eval-2026-10-19.json"), JSON.stringify(doc));
@@ -637,7 +786,13 @@ describe("readManage", () => {
     expect(p.scenarios?.horizons).toEqual([]);
     expect(p.scenarios?.realistic).toBeNull();
     expect(p.ideas).toEqual([]);
-    expect(p.ladder?.expiries[0]).toEqual({ expiration: "2026-11-20", trades: ["META"], downside: -6837, downsideUnknown: 1, theta: 77.27 });
+    expect(p.ladder?.expiries[0]).toEqual({
+      expiration: "2026-11-20",
+      trades: ["META"],
+      downside: -6837,
+      downsideUnknown: 1,
+      theta: 77.27,
+    });
     expect(p.ladder?.earnings.thetaShare).toBe(0.724);
     expect(p.ladder?.earnings.byDate).toEqual([{ date: "2026-10-28", trades: ["META"], downside: -4292.5 }]);
     const c = p.candidates!;
@@ -671,7 +826,15 @@ describe("readManage", () => {
       thetaGap: 2.48,
       underlyings: [{ underlying: "META", legs: 4, bwdGap: -0.8, thetaGap: 0.4 }],
       legsOnBrokerIv: 7,
-      expiring: { legs: ["-2 SPCX 160C"], bwdOurs: 0, bwdBroker: -30.69, bwdGap: 30.69, thetaOurs: 180.5, thetaBroker: 554.55, thetaGap: -374.05 },
+      expiring: {
+        legs: ["-2 SPCX 160C"],
+        bwdOurs: 0,
+        bwdBroker: -30.69,
+        bwdGap: 30.69,
+        thetaOurs: 180.5,
+        thetaBroker: 554.55,
+        thetaGap: -374.05,
+      },
     });
     // An evaluation from before the reading existed has no portfolio, not an empty one.
     expect(readManage(config, "2026-10-16").accounts[0]!.portfolio).toBeNull();
@@ -711,7 +874,13 @@ describe("readManage", () => {
     const [delta, conc, vol] = readManage(config).accounts[0]!.portfolio!.guidance;
     expect(delta!.drivers).toEqual([{ underlying: "META", figures: [{ kind: "bwd", value: 6.22 }] }]);
     expect(conc!.drivers).toEqual([
-      { underlying: "SPY", figures: [{ kind: "bwd_share", value: 0.31 }, { kind: "theta_share", value: 0.128 }] },
+      {
+        underlying: "SPY",
+        figures: [
+          { kind: "bwd_share", value: 0.31 },
+          { kind: "theta_share", value: 0.128 },
+        ],
+      },
     ]);
     expect(vol!.drivers).toEqual([{ underlying: "SPY", figures: [{ kind: "vega_30", value: -412.5 }] }]);
   });
@@ -774,7 +943,16 @@ describe("readManage", () => {
     const acct = (doc["accounts"] as Array<Record<string, unknown>>)[0]!;
     const odds = { p_loss: 0.2, p_max_loss: 0.11, break_even: 23.66, entry_cost: 4.74, entry_cost_share: 0.13 };
     const cand = { underlying: "CCL", kind: "put_spread", legs: [], units: 1, per_unit: {} };
-    acct["portfolio"] = { benchmark: "SPY", candidates: { fits: [{ ...cand, odds }, { ...cand, underlying: "OLD" }], too_big: [] } };
+    acct["portfolio"] = {
+      benchmark: "SPY",
+      candidates: {
+        fits: [
+          { ...cand, odds },
+          { ...cand, underlying: "OLD" },
+        ],
+        too_big: [],
+      },
+    };
     fs.writeFileSync(path.join(tmp, "manage", "eval-2026-10-19.json"), JSON.stringify(doc));
     const fits = readManage(config).accounts[0]!.portfolio!.candidates!.fits;
     expect(fits[0]!.odds).toEqual({ pLoss: 0.2, pMaxLoss: 0.11, breakEven: 23.66, entryCost: 4.74, entryCostShare: 0.13 });
@@ -785,8 +963,20 @@ describe("readManage", () => {
     const doc = evalDoc("2026-10-19");
     const acct = (doc["accounts"] as Array<Record<string, unknown>>)[0]!;
     const cand = (u: string, units: number) => ({ underlying: u, kind: "put_spread", legs: [], units, per_unit: {} });
-    const ex = { trades: ["NFLX", "UAL"], unpriced: [], dollars: 595, error: null, fits: [cand("SLV", 2)], too_big: [], waiting: [], bp_used_pct: 0.39 };
-    acct["portfolio"] = { benchmark: "SPY", candidates: { fits: [], too_big: [], waiting: [cand("SLV", 0)], bp_used_pct: 0.43, ex_earnings: ex } };
+    const ex = {
+      trades: ["NFLX", "UAL"],
+      unpriced: [],
+      dollars: 595,
+      error: null,
+      fits: [cand("SLV", 2)],
+      too_big: [],
+      waiting: [],
+      bp_used_pct: 0.39,
+    };
+    acct["portfolio"] = {
+      benchmark: "SPY",
+      candidates: { fits: [], too_big: [], waiting: [cand("SLV", 0)], bp_used_pct: 0.43, ex_earnings: ex },
+    };
     fs.writeFileSync(path.join(tmp, "manage", "eval-2026-10-19.json"), JSON.stringify(doc));
     const c = readManage(config).accounts[0]!.portfolio!.candidates!;
     expect(c.bpUsedPct).toBe(0.43);
@@ -817,7 +1007,13 @@ describe("readManage", () => {
     const none = readManage(config).accounts[0]!.portfolio!.candidates!.waiting;
     expect(none.map((c) => c.leveraged)).toEqual([null, null]);
     fs.mkdirSync(path.join(tech, "income-lists"), { recursive: true });
-    const lists = { "short-puts": [{ symbol: "TSLL", leveraged: "leveraged" }, { symbol: "SLV", leveraged: null }], "covered-calls": [] };
+    const lists = {
+      "short-puts": [
+        { symbol: "TSLL", leveraged: "leveraged" },
+        { symbol: "SLV", leveraged: null },
+      ],
+      "covered-calls": [],
+    };
     fs.writeFileSync(path.join(tech, "income-lists", "2026-10-19.json"), JSON.stringify({ lists }));
     const badged = readManage(config).accounts[0]!.portfolio!.candidates!.waiting;
     expect(badged.map((c) => [c.underlying, c.leveraged])).toEqual([
@@ -869,12 +1065,23 @@ describe("readManage", () => {
       error: null,
       intent_candidates: [
         {
-          trade_id: "XYZ-261001-1", underlying: "XYZ", legs: ["-1 2026-11-20 50P"], contracts: 1, strikes: [50.0],
-          expiration: "2026-11-20", dte: 38, cash_secured: 5000.0, net_if_assigned: 49.0, earnings: null,
-          history: { cycles_complete: 2, assignments: 0 }, wheel_path: true,
+          trade_id: "XYZ-261001-1",
+          underlying: "XYZ",
+          legs: ["-1 2026-11-20 50P"],
+          contracts: 1,
+          strikes: [50.0],
+          expiration: "2026-11-20",
+          dte: 38,
+          cash_secured: 5000.0,
+          net_if_assigned: 49.0,
+          earnings: null,
+          history: { cycles_complete: 2, assignments: 0 },
+          wheel_path: true,
           now: { action: "CLOSE", rule: "credit.breached", reason: "short strike in the money" },
           as_wheel: { action: "ROLL_OR_CLOSE", rule: "wheel.tested", reason: "roll, close or take the assignment" },
-          changes: true, suggested: "wheel", evidence: ["2 completed wheel cycles on XYZ"],
+          changes: true,
+          suggested: "wheel",
+          evidence: ["2 completed wheel cycles on XYZ"],
           note: "the name's intent 'pmcc' is for another trade on XYZ, not this put",
           key: "trades.XYZ-261001-1.intent",
         },
@@ -883,12 +1090,23 @@ describe("readManage", () => {
     fs.writeFileSync(path.join(tmp, "manage", "eval-2026-10-20.json"), JSON.stringify(doc));
     const [c] = readManage(config).accounts[0]!.wheel!.intentCandidates;
     expect(c).toEqual({
-      tradeId: "XYZ-261001-1", underlying: "XYZ", legs: ["-1 2026-11-20 50P"], contracts: 1, strikes: [50],
-      expiration: "2026-11-20", dte: 38, cashSecured: 5000, netIfAssigned: 49, earnings: null,
-      history: { cyclesComplete: 2, assignments: 0 }, wheelPath: true,
+      tradeId: "XYZ-261001-1",
+      underlying: "XYZ",
+      legs: ["-1 2026-11-20 50P"],
+      contracts: 1,
+      strikes: [50],
+      expiration: "2026-11-20",
+      dte: 38,
+      cashSecured: 5000,
+      netIfAssigned: 49,
+      earnings: null,
+      history: { cyclesComplete: 2, assignments: 0 },
+      wheelPath: true,
       now: { action: "CLOSE", rule: "credit.breached", reason: "short strike in the money" },
       asWheel: { action: "ROLL_OR_CLOSE", rule: "wheel.tested", reason: "roll, close or take the assignment" },
-      changes: true, suggested: "wheel", evidence: ["2 completed wheel cycles on XYZ"],
+      changes: true,
+      suggested: "wheel",
+      evidence: ["2 completed wheel cycles on XYZ"],
       note: "the name's intent 'pmcc' is for another trade on XYZ, not this put",
       key: "trades.XYZ-261001-1.intent",
     });
@@ -898,13 +1116,24 @@ describe("readManage", () => {
     const doc = evalDoc("2026-10-20");
     const acct = (doc["accounts"] as Array<Record<string, unknown>>)[0]!;
     acct["wheel"] = {
-      cycles: [], flagged: [], outside: {}, left_out: [], error: null,
+      cycles: [],
+      flagged: [],
+      outside: {},
+      left_out: [],
+      error: null,
       intent_candidates: [
         {
-          trade_id: "XYZ-261001-1", underlying: "XYZ", legs: ["-1 2026-11-20 50P"], contracts: 1, strikes: [50.0],
-          history: { cycles_complete: 0, assignments: 0 }, wheel_path: false,
-          now: { action: null, rule: null, reason: null }, as_wheel: { action: null, rule: null, reason: null },
-          changes: false, key: "positions.XYZ.intent",
+          trade_id: "XYZ-261001-1",
+          underlying: "XYZ",
+          legs: ["-1 2026-11-20 50P"],
+          contracts: 1,
+          strikes: [50.0],
+          history: { cycles_complete: 0, assignments: 0 },
+          wheel_path: false,
+          now: { action: null, rule: null, reason: null },
+          as_wheel: { action: null, rule: null, reason: null },
+          changes: false,
+          key: "positions.XYZ.intent",
         },
       ],
     };
@@ -928,36 +1157,96 @@ describe("readManage", () => {
     acct["wheel"] = {
       cycles: [
         {
-          underlying: "XYZ", status: "open", reconciled: true, problems: [], flat: false, start: "2026-10-01",
-          start_known: true, end: null, days: 12, assignments: 0, called_away: 0, shares: 0.0, basis_known: true,
-          lots: [], open_options: [{ symbol: "XYZ 261120P00050000", leg: "2026-11-20 50P", quantity: -1.0 }],
-          credits: 100.0, debits: 0, net_cash: 100.0, fees: -1.1, net_premium: 100.0, dividends: 0.0,
-          tax_basis: null, wheel_basis: null, breakeven: { price: 49.011, basis: "put strike less net cash" },
-          option_pnl: { realised: 0.0, unrealised: -20.0 }, stock_pnl: { realised: 0.0, unrealised: 0.0 },
+          underlying: "XYZ",
+          status: "open",
+          reconciled: true,
+          problems: [],
+          flat: false,
+          start: "2026-10-01",
+          start_known: true,
+          end: null,
+          days: 12,
+          assignments: 0,
+          called_away: 0,
+          shares: 0.0,
+          basis_known: true,
+          lots: [],
+          open_options: [{ symbol: "XYZ 261120P00050000", leg: "2026-11-20 50P", quantity: -1.0 }],
+          credits: 100.0,
+          debits: 0,
+          net_cash: 100.0,
+          fees: -1.1,
+          net_premium: 100.0,
+          dividends: 0.0,
+          tax_basis: null,
+          wheel_basis: null,
+          breakeven: { price: 49.011, basis: "put strike less net cash" },
+          option_pnl: { realised: 0.0, unrealised: -20.0 },
+          stock_pnl: { realised: 0.0, unrealised: 0.0 },
           pnl_net: -21.1,
-          skate_yield: { value: -0.128, capped: false, capital: 5000.0, basis: "comparison figure: net P&L / time-weighted capital x 365 / days" },
+          skate_yield: {
+            value: -0.128,
+            capped: false,
+            capital: 5000.0,
+            basis: "comparison figure: net P&L / time-weighted capital x 365 / days",
+          },
           events: [{ date: "2026-10-01", what: "open", legs: ["STO 1 2026-11-20 50P @ 1.00"], cash: 100.0, fees: -1.1 }],
           today: [
             {
-              leg: "2026-11-20 50P", symbol: "XYZ 261120P00050000", right: "P", strike: 50.0, expiration: "2026-11-20",
-              dte: 38, quantity: -1.0, spot: 50.0, mid: 1.2, open_price: 1.0, wide: null, tested: true,
-              intrinsic: 0.0, extrinsic: 1.2, extrinsic_dollars: 120.0, band: null,
-              band_missing: "no band for the name in the snapshot", beyond_band: null,
+              leg: "2026-11-20 50P",
+              symbol: "XYZ 261120P00050000",
+              right: "P",
+              strike: 50.0,
+              expiration: "2026-11-20",
+              dte: 38,
+              quantity: -1.0,
+              spot: 50.0,
+              mid: 1.2,
+              open_price: 1.0,
+              wide: null,
+              tested: true,
+              intrinsic: 0.0,
+              extrinsic: 1.2,
+              extrinsic_dollars: 120.0,
+              band: null,
+              band_missing: "no band for the name in the snapshot",
+              beyond_band: null,
               resting_btc: [{ order_id: 9, status: "Live", price: 0.1, quantity: 1, time_in_force: "GTC", legs: 1 }],
-              btc_price: 0.1, mark_at_or_under_btc: false,
+              btc_price: 0.1,
+              mark_at_or_under_btc: false,
             },
           ],
           trade_ids: ["KO"],
         },
         {
-          underlying: "ABC", status: "unreconciled", reconciled: false,
-          problems: ["the history starts after the cycle did"], start: "2026-09-01", start_known: false, end: null,
-          days: null, shares: 100, basis_known: false, lots: [{ date: null, shares: 100, price: null, source: "before the history" }],
-          open_options: [], credits: null, debits: null, net_cash: null, fees: 0, net_premium: null, dividends: null,
-          tax_basis: null, wheel_basis: null, breakeven: null,
-          option_pnl: { realised: null, unrealised: null }, stock_pnl: { realised: null, unrealised: null },
-          pnl_net: null, skate_yield: { value: null, capped: false, capital: null, basis: "comparison figure" },
-          events: [], today: [], trade_ids: [],
+          underlying: "ABC",
+          status: "unreconciled",
+          reconciled: false,
+          problems: ["the history starts after the cycle did"],
+          start: "2026-09-01",
+          start_known: false,
+          end: null,
+          days: null,
+          shares: 100,
+          basis_known: false,
+          lots: [{ date: null, shares: 100, price: null, source: "before the history" }],
+          open_options: [],
+          credits: null,
+          debits: null,
+          net_cash: null,
+          fees: 0,
+          net_premium: null,
+          dividends: null,
+          tax_basis: null,
+          wheel_basis: null,
+          breakeven: null,
+          option_pnl: { realised: null, unrealised: null },
+          stock_pnl: { realised: null, unrealised: null },
+          pnl_net: null,
+          skate_yield: { value: null, capped: false, capital: null, basis: "comparison figure" },
+          events: [],
+          today: [],
+          trade_ids: [],
         },
       ],
       flagged: [{ underlying: "ABC", date: "2026-09-03", kind: "share delivery", row: "Receive Deliver 100 ABC" }],
@@ -970,15 +1259,31 @@ describe("readManage", () => {
     const ko = (acct["trades"] as Array<Record<string, unknown>>)[0]!;
     ko["wheel"] = [
       {
-        underlying: "XYZ", start: "2026-10-01", status: "open",
+        underlying: "XYZ",
+        start: "2026-10-01",
+        status: "open",
         take_profit: [{ leg: "2026-11-20 50P", mid: 1.2, btc_price: 0.03, source: "the default", hit: false }],
         rolls: [
           {
-            leg: "2026-11-20 50P", expiration: "2026-12-18", quoted_at: "2026-10-12T18:45:00Z", why: null,
+            leg: "2026-11-20 50P",
+            expiration: "2026-12-18",
+            quoted_at: "2026-10-12T18:45:00Z",
+            why: null,
             net_zero: {
-              close_price: 1.2, open: { strike: 47.0, bid: 1.7, ask: 1.9, mid: 1.8 }, net: 0.6, expiration: "2026-12-18",
+              close_price: 1.2,
+              open: { strike: 47.0, bid: 1.7, ask: 1.9, mid: 1.8 },
+              net: 0.6,
+              expiration: "2026-12-18",
               legs: ["BTC 1 2026-11-20 50P @ 1.20", "STO 1 2026-12-18 47P @ 1.80 (quoted 1.70/1.90)"],
-              check: { verdict: "ok", credit: 60, max_loss_before: 4850, max_loss_after: null, problems: [], notes: ["n"], after: ["-1 2026-12-18 47P"] },
+              check: {
+                verdict: "ok",
+                credit: 60,
+                max_loss_before: 4850,
+                max_loss_after: null,
+                problems: [],
+                notes: ["n"],
+                after: ["-1 2026-12-18 47P"],
+              },
               check_error: null,
             },
             premium_gambit: null,
@@ -998,8 +1303,16 @@ describe("readManage", () => {
     expect(w.leftOut).toEqual(["SPX"]);
     const [xyz, abc] = w.cycles;
     expect(xyz).toMatchObject({
-      underlying: "XYZ", status: "open", netCash: 100, fees: -1.1, netPremium: 100, pnlNet: -21.1, days: 12,
-      breakeven: { price: 49.011, basis: "put strike less net cash" }, tradeIds: ["KO"], basisKnown: true,
+      underlying: "XYZ",
+      status: "open",
+      netCash: 100,
+      fees: -1.1,
+      netPremium: 100,
+      pnlNet: -21.1,
+      days: 12,
+      breakeven: { price: 49.011, basis: "put strike less net cash" },
+      tradeIds: ["KO"],
+      basisKnown: true,
     });
     expect(xyz!.optionPnl).toEqual({ realised: 0, unrealised: -20 });
     expect(xyz!.today[0]).toMatchObject({ tested: true, extrinsicDollars: 120, btcPrice: 0.1, markAtOrUnderBtc: false });
@@ -1046,48 +1359,114 @@ describe("readManage", () => {
     acct["pmcc"] = {
       positions: [
         {
-          underlying: "XYZ", recognized: true, recognition: "pmcc", recognized_by: "entered at 0.82 delta (at least 0.80)", intent: "pmcc",
-          intent_source: "contract", intent_key: "XYZ 280121C00040000",
-          chain_since: "2026-04-01", continued: ["XYZ 271217C00035000"],
+          underlying: "XYZ",
+          recognized: true,
+          recognition: "pmcc",
+          recognized_by: "entered at 0.82 delta (at least 0.80)",
+          intent: "pmcc",
+          intent_source: "contract",
+          intent_key: "XYZ 280121C00040000",
+          chain_since: "2026-04-01",
+          continued: ["XYZ 271217C00035000"],
           possible_roll: { symbol: "XYZ 270115C00038000", leg: "2027-01-15 38C", closed: "2026-03-30" },
-          reconciled: true, problems: [], spot: 43.0, div_yield: 0.0,
+          reconciled: true,
+          problems: [],
+          spot: 43.0,
+          div_yield: 0.0,
           long: {
-            symbol: "XYZ 280121C00040000", leg: "2028-01-21 40C", strike: 40.0, expiration: "2028-01-21", dte: 465,
-            quantity: 1.0, mid: 8.0, opened: "2026-04-01", days_at_entry: 660, delta_at_entry: 0.8248,
+            symbol: "XYZ 280121C00040000",
+            leg: "2028-01-21 40C",
+            strike: 40.0,
+            expiration: "2028-01-21",
+            dte: 465,
+            quantity: 1.0,
+            mid: 8.0,
+            opened: "2026-04-01",
+            days_at_entry: 660,
+            delta_at_entry: 0.8248,
             delta_at_entry_why: null,
-            entry_fills: [{ date: "2026-04-01", price: 15.12, close: 50.0, div_yield: 0.0, iv: 0.30, delta: 0.8248 }],
-            delta: 0.7075, intrinsic: 3.0, extrinsic: 5.0, extrinsic_share: 0.625, roll: [], roll_delta_unknown: false,
+            entry_fills: [{ date: "2026-04-01", price: 15.12, close: 50.0, div_yield: 0.0, iv: 0.3, delta: 0.8248 }],
+            delta: 0.7075,
+            intrinsic: 3.0,
+            extrinsic: 5.0,
+            extrinsic_share: 0.625,
+            roll: [],
+            roll_delta_unknown: false,
           },
           short: {
-            symbol: "XYZ 261120C00045000", leg: "2026-11-20 45C", strike: 45.0, expiration: "2026-11-20", dte: 38,
-            quantity: -1.0, mid: 0.8, open_price: 6.0, tested: false, intrinsic: 0.0, extrinsic: 0.8, prob_itm: 0.3038,
-            band: null, band_missing: "band not in the snapshot", beyond_band: null,
+            symbol: "XYZ 261120C00045000",
+            leg: "2026-11-20 45C",
+            strike: 45.0,
+            expiration: "2026-11-20",
+            dte: 38,
+            quantity: -1.0,
+            mid: 0.8,
+            open_price: 6.0,
+            tested: false,
+            intrinsic: 0.0,
+            extrinsic: 0.8,
+            prob_itm: 0.3038,
+            band: null,
+            band_missing: "band not in the snapshot",
+            beyond_band: null,
             assignment: { near_zero: false, dividend: false, exposed: false, why: null },
             earnings: { date: null, inside: null, past: null, why: "no report date in the snapshot" },
           },
           width: {
-            width: 5.0, net_cost: 762.0, net_cost_per_share: 7.62, basis: "linked orders", passes: false,
-            cost_share: 1.524, warn_share: 0.75, thin: false,
-            pnl_if_assigned: -262.0, pnl_if_assigned_net: -265.3, assumes: "the long exercised to deliver the shares",
+            width: 5.0,
+            net_cost: 762.0,
+            net_cost_per_share: 7.62,
+            basis: "linked orders",
+            passes: false,
+            cost_share: 1.524,
+            warn_share: 0.75,
+            thin: false,
+            pnl_if_assigned: -262.0,
+            pnl_if_assigned_net: -265.3,
+            assumes: "the long exercised to deliver the shares",
           },
           shorts: [
-            { symbol: "XYZ 260515C00055000", leg: "2026-05-15 55C", sold: "2026-04-01", sold_price: 1.5, cash: 150.0, fees: -1.1, status: "expiration" },
-            { symbol: "XYZ 261120C00045000", leg: "2026-11-20 45C", sold: "2026-09-25", sold_price: 6.0, cash: 600.0, fees: -1.1, status: "open" },
+            {
+              symbol: "XYZ 260515C00055000",
+              leg: "2026-05-15 55C",
+              sold: "2026-04-01",
+              sold_price: 1.5,
+              cash: 150.0,
+              fees: -1.1,
+              status: "expiration",
+            },
+            {
+              symbol: "XYZ 261120C00045000",
+              leg: "2026-11-20 45C",
+              sold: "2026-09-25",
+              sold_price: 6.0,
+              cash: 600.0,
+              fees: -1.1,
+              status: "open",
+            },
           ],
           orders: [1, 2],
-          net_cash: -762.0, fees: -3.3, long_cost: 1512.0, premiums: 750.0,
+          net_cash: -762.0,
+          fees: -3.3,
+          long_cost: 1512.0,
+          premiums: 750.0,
           skate_yield: { value: 0.829, capped: false, basis: "comparison figure" },
           rolls: {
             candidates: [
               {
-                expiration: "2026-12-18", open: { strike: 48.0, bid: 0.75, ask: 0.85, mid: 0.8 }, delta: 0.246,
-                close_price: 0.8, net: 0.0,
+                expiration: "2026-12-18",
+                open: { strike: 48.0, bid: 0.75, ask: 0.85, mid: 0.8 },
+                delta: 0.246,
+                close_price: 0.8,
+                net: 0.0,
                 legs: ["BTC 1 2026-11-20 45C @ 0.80", "STO 1 2026-12-18 48C @ 0.80 (quoted 0.75/0.85)"],
                 check: { verdict: "ok", credit: 0.0, max_loss_before: 762.0, max_loss_after: 762.0, problems: [], notes: [], after: [] },
                 check_error: null,
               },
             ],
-            why: null, quoted_expiries: ["2026-12-18"], quoted_at: "2026-10-12T18:45:00Z",
+            why: null,
+            quoted_expiries: ["2026-12-18"],
+            quoted_at: "2026-10-12T18:45:00Z",
           },
           trade_ids: ["KO"],
         },
@@ -1097,28 +1476,57 @@ describe("readManage", () => {
       error: null,
     };
     (acct["trades"] as Array<Record<string, unknown>>)[0]!["pmcc"] = {
-      underlying: "XYZ", long: "2028-01-21 40C", short: "2026-11-20 45C", recognized: true,
-      recognized_by: "entered at 0.82 delta (at least 0.80)", reconciled: true, width_passes: false,
-      pnl_if_assigned: -262.0, assignment_exposed: false, roll_long: [],
+      underlying: "XYZ",
+      long: "2028-01-21 40C",
+      short: "2026-11-20 45C",
+      recognized: true,
+      recognized_by: "entered at 0.82 delta (at least 0.80)",
+      reconciled: true,
+      width_passes: false,
+      pnl_if_assigned: -262.0,
+      assignment_exposed: false,
+      roll_long: [],
     };
     fs.writeFileSync(path.join(tmp, "manage", "eval-2026-10-20.json"), JSON.stringify(doc));
     const a = readManage(config).accounts[0]!;
     const p = a.pmcc!.positions[0]!;
     expect(a.pmcc!.error).toBeNull();
     expect(a.pmcc!.bandsMissing).toBe("band not in the snapshot");
-    expect(p).toMatchObject({ underlying: "XYZ", recognized: true, recognition: "pmcc", reconciled: true, longCost: 1512, premiums: 750, orders: ["1", "2"], tradeIds: ["KO"] });
+    expect(p).toMatchObject({
+      underlying: "XYZ",
+      recognized: true,
+      recognition: "pmcc",
+      reconciled: true,
+      longCost: 1512,
+      premiums: 750,
+      orders: ["1", "2"],
+      tradeIds: ["KO"],
+    });
     expect(p).toMatchObject({ intent: "pmcc", intentSource: "contract", intentKey: "XYZ 280121C00040000" });
     expect(p).toMatchObject({
       chainSince: "2026-04-01",
       continued: ["XYZ 271217C00035000"],
       possibleRoll: { symbol: "XYZ 270115C00038000", leg: "2027-01-15 38C", closed: "2026-03-30" },
     });
-    expect(p.width).toMatchObject({ passes: false, pnlIfAssigned: -262, pnlIfAssignedNet: -265.3, netCostPerShare: 7.62, basis: "linked orders" });
+    expect(p.width).toMatchObject({
+      passes: false,
+      pnlIfAssigned: -262,
+      pnlIfAssignedNet: -265.3,
+      netCostPerShare: 7.62,
+      basis: "linked orders",
+    });
     expect(p.width).toMatchObject({ costShare: 1.524, warnShare: 0.75, thin: false });
     expect(p.long).toMatchObject({ deltaAtEntry: 0.8248, deltaAtEntryWhy: null, extrinsicShare: 0.625, roll: [], rollDeltaUnknown: false });
     // Written before the record: no basis, never guessed.
     expect(p.long.entryFills[0]).toMatchObject({ divYield: 0, iv: 0.3, basis: null, gapSeconds: null, deltaLow: null });
-    expect(p.short.assignment).toEqual({ nearZero: false, dividend: false, exposed: false, why: null, exDividendDate: null, dividendAmount: null });
+    expect(p.short.assignment).toEqual({
+      nearZero: false,
+      dividend: false,
+      exposed: false,
+      why: null,
+      exDividendDate: null,
+      dividendAmount: null,
+    });
     expect(p.short.earnings).toEqual({ date: null, inside: null, past: null, why: "no report date in the snapshot" });
     expect(p.short.band).toBeNull();
     expect(p.short.probItm).toBeCloseTo(0.3038);
@@ -1135,13 +1543,36 @@ describe("readManage", () => {
     acct["pmcc"] = {
       positions: [
         {
-          underlying: "ABC", recognized: false, recognized_by: "delta at entry unknown (no close for 2026-04-01 in the snapshot)",
-          reconciled: false, problems: ["the long's opening predates the history"],
-          long: { symbol: "L", leg: "L", delta_at_entry: null, delta_at_entry_why: "no close for 2026-04-01 in the snapshot", delta: null, roll: [] },
-          short: { symbol: "S", leg: "S", tested: null, assignment: { near_zero: null, dividend: null, exposed: null, why: null }, earnings: {} },
+          underlying: "ABC",
+          recognized: false,
+          recognized_by: "delta at entry unknown (no close for 2026-04-01 in the snapshot)",
+          reconciled: false,
+          problems: ["the long's opening predates the history"],
+          long: {
+            symbol: "L",
+            leg: "L",
+            delta_at_entry: null,
+            delta_at_entry_why: "no close for 2026-04-01 in the snapshot",
+            delta: null,
+            roll: [],
+          },
+          short: {
+            symbol: "S",
+            leg: "S",
+            tested: null,
+            assignment: { near_zero: null, dividend: null, exposed: null, why: null },
+            earnings: {},
+          },
           width: { passes: null, pnl_if_assigned: null, pnl_if_assigned_net: null, basis: "open_legs" },
-          shorts: [], orders: [], net_cash: null, fees: 0, long_cost: null, premiums: null,
-          skate_yield: { value: null, capped: false, basis: "comparison figure" }, rolls: null, trade_ids: [],
+          shorts: [],
+          orders: [],
+          net_cash: null,
+          fees: 0,
+          long_cost: null,
+          premiums: null,
+          skate_yield: { value: null, capped: false, basis: "comparison figure" },
+          rolls: null,
+          trade_ids: [],
         },
       ],
       underlying_history_error: "the snapshot carries no underlying history (taken before v13)",
@@ -1195,29 +1626,76 @@ describe("readManage", () => {
     const acct = (doc["accounts"] as Array<Record<string, unknown>>)[0]!;
     const trades = acct["trades"] as Array<Record<string, unknown>>;
     trades[0]!["legs"] = [
-      { label: "-1 2026-11-20 42C", quantity: -1, mid: 0.92, iv: 0.19, iv_source: "broker", wide: true, div_yield: 0.031, div_source: "history" },
-      { label: "+1 2029-01-19 80C", quantity: 1, mid: 7.1, iv: null, iv_source: "unpriceable", wide: false, div_yield: 0, div_source: "none" },
+      {
+        label: "-1 2026-11-20 42C",
+        quantity: -1,
+        mid: 0.92,
+        iv: 0.19,
+        iv_source: "broker",
+        wide: true,
+        div_yield: 0.031,
+        div_source: "history",
+      },
+      {
+        label: "+1 2029-01-19 80C",
+        quantity: 1,
+        mid: 7.1,
+        iv: null,
+        iv_source: "unpriceable",
+        wide: false,
+        div_yield: 0,
+        div_source: "none",
+      },
       { label: "+1 2026-11-20 87.5P", quantity: 1, mid: 1.22, iv: 0.21 },
     ];
     trades[0]!["wheel"] = [
       {
-        underlying: "KO", start: "2026-10-01", status: "open", problems: null, take_profit: [],
+        underlying: "KO",
+        start: "2026-10-01",
+        status: "open",
+        problems: null,
+        take_profit: [],
         rolls: [
           {
-            leg: "2026-11-20 50P", expiration: "2026-12-04", quoted_at: "2026-10-21T14:35:47-0600", source: "roll-out chains",
-            considered: [{ expiration: "2026-11-27", net_zero: false }, { expiration: "2026-12-04", net_zero: true }],
-            why: null, net_zero: null, premium_gambit: null,
+            leg: "2026-11-20 50P",
+            expiration: "2026-12-04",
+            quoted_at: "2026-10-21T14:35:47-0600",
+            source: "roll-out chains",
+            considered: [
+              { expiration: "2026-11-27", net_zero: false },
+              { expiration: "2026-12-04", net_zero: true },
+            ],
+            why: null,
+            net_zero: null,
+            premium_gambit: null,
           },
           { leg: "2026-11-20 55P", expiration: "2026-12-18", quoted_at: "2026-10-21T18:45:01+00:00", why: null },
         ],
-        next_leg: { strike: 60, band: 59.4, band_kind: "fixed", expiration: "2026-12-18", quote: { strike: 60, bid: 1, ask: 1.2, mid: 1.1 }, quoted_at: "2026-10-21T18:45:01+00:00", contracts: 1 },
+        next_leg: {
+          strike: 60,
+          band: 59.4,
+          band_kind: "fixed",
+          expiration: "2026-12-18",
+          quote: { strike: 60, bid: 1, ask: 1.2, mid: 1.1 },
+          quoted_at: "2026-10-21T18:45:01+00:00",
+          contracts: 1,
+        },
       },
     ];
     acct["pmcc"] = {
       positions: [
         {
-          underlying: "XYZ", long: {}, short: {}, width: {},
-          rolls: { candidates: [], why: null, quoted_expiries: [], quoted_at: "2026-10-21T18:45:01+00:00", chains_taken_at: "2026-10-21T14:35:47-0600" },
+          underlying: "XYZ",
+          long: {},
+          short: {},
+          width: {},
+          rolls: {
+            candidates: [],
+            why: null,
+            quoted_expiries: [],
+            quoted_at: "2026-10-21T18:45:01+00:00",
+            chains_taken_at: "2026-10-21T14:35:47-0600",
+          },
         },
       ],
     };

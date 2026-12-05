@@ -2,7 +2,18 @@ import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { BuilderRunCard, BuilderRunRobustness, BuilderRuns } from "@console/shared";
-import { changeLine, chartPaths, closesHow, clock, entriesLine, ExploreRunsList, legChain, RunCardView, runLabel, stoppedByPreflight } from "../src/pages/Builder/BuilderRunCard";
+import {
+  changeLine,
+  chartPaths,
+  closesHow,
+  clock,
+  entriesLine,
+  ExploreRunsList,
+  legChain,
+  RunCardView,
+  runLabel,
+  stoppedByPreflight,
+} from "../src/pages/Builder/BuilderRunCard";
 
 const html = (el: React.ReactElement) =>
   renderToString(<QueryClientProvider client={new QueryClient()}>{el}</QueryClientProvider>).replace(/<!--\s*-->/g, "");
@@ -25,8 +36,26 @@ describe("the explore-runs list", () => {
   const data: BuilderRuns = {
     name: "mine",
     tasks: [
-      { id: 403, run: "builder-mine-2611161900", status: "queued", queued_at: null, started_at: null, finished_at: null, exit_code: null, note: null },
-      { id: 402, run: "builder-mine-2611161800", status: "failed", queued_at: null, started_at: null, finished_at: null, exit_code: 2, note: "no source covers" },
+      {
+        id: 403,
+        run: "builder-mine-2611161900",
+        status: "queued",
+        queued_at: null,
+        started_at: null,
+        finished_at: null,
+        exit_code: null,
+        note: null,
+      },
+      {
+        id: 402,
+        run: "builder-mine-2611161800",
+        status: "failed",
+        queued_at: null,
+        started_at: null,
+        finished_at: null,
+        exit_code: 2,
+        note: "no source covers",
+      },
     ],
     runs: [
       { ...RUN, run: "builder-mine-2611161730", changes: [{ key: "exit.stop", before: 1.5, after: 2 }] },
@@ -75,7 +104,10 @@ describe("the explore-runs list", () => {
     expect(clock(630)).toBe("10:30");
     expect(clock(965)).toBe("16:05");
     expect(clock("12:00")).toBe("12:00");
-    const legs = [{ side: -1, right: "P", strike: 5900 }, { side: 1, right: "P", strike: 5880 }];
+    const legs = [
+      { side: -1, right: "P", strike: 5900 },
+      { side: 1, right: "P", strike: 5880 },
+    ];
     const t = { legs, quantity: 2, expiry: "2026-11-16" } as unknown as Parameters<typeof legChain>[0];
     expect(legChain(t).split("\n")).toEqual(["STO 2 2026-11-16 5900P", "BTO 2 2026-11-16 5880P"]);
     expect(changeLine([], false)).toBe("first run");
@@ -142,7 +174,26 @@ describe("one run's card", () => {
       ...card,
       tiles: { ...card.tiles, net: -300, floor_settled: 2, net_priced: 150 },
       years: card.years.map((y) => ({ ...y, floor_settled: 2, net_priced: 150 })),
-      trades: [{ session: "2026-01-02", entry_minute: 600, exit_session: "2026-01-16", exit_minute: 945, exit_kind: "settlement", expiry: null, legs: [], quantity: 1, entry_mid: null, exit_mid: null, gross: -90, fees: 1, settlement: 0, slippage: 1, net: -92, floor_settled: true }],
+      trades: [
+        {
+          session: "2026-01-02",
+          entry_minute: 600,
+          exit_session: "2026-01-16",
+          exit_minute: 945,
+          exit_kind: "settlement",
+          expiry: null,
+          legs: [],
+          quantity: 1,
+          entry_mid: null,
+          exit_mid: null,
+          gross: -90,
+          fees: 1,
+          settlement: 0,
+          slippage: 1,
+          net: -92,
+          floor_settled: true,
+        },
+      ],
     };
     const out = html(<RunCardView card={floor} />);
     expect(out).toContain("Settled at a floor");
@@ -150,7 +201,9 @@ describe("one run's card", () => {
     expect(out).toContain("-$300.00");
     expect(out).toContain("2025 2, $150.00");
     expect(html(<RunCardView card={card} />)).not.toContain("Settled at a floor");
-    expect(html(<RunCardView card={{ ...card, tiles: { ...card.tiles, floor_settled: 0, net_priced: 10 } }} />)).not.toContain("Settled at a floor");
+    expect(html(<RunCardView card={{ ...card, tiles: { ...card.tiles, floor_settled: 0, net_priced: 10 } }} />)).not.toContain(
+      "Settled at a floor",
+    );
   });
 
   it("puts the worst drawdown lowest and the zero line between the net's high and low", () => {
@@ -252,7 +305,8 @@ describe("what a run read and how it was sized (#1702-#1705)", () => {
       share: 0.2,
       floor: 0.5,
       lost: [{ step: "limits", sessions: 12, causes: [{ reason: "no_far_expiry", sessions: 12 }] }],
-      warning: "entered 5 of the 25 sessions open to it (20%), under the 50% floor; most were lost at limits (12), chiefly no_far_expiry (12)",
+      warning:
+        "entered 5 of the 25 sessions open to it (20%), under the 50% floor; most were lost at limits (12), chiefly no_far_expiry (12)",
     },
     fill_model: {
       net: { mid: -25.5, verdict: -28, stress: -30.5 },
@@ -306,7 +360,16 @@ describe("what a run read and how it was sized (#1702-#1705)", () => {
     const data: BuilderRuns = {
       name: "mine",
       tasks: [
-        { id: 9, run: "builder-mine-2611161900", status: "failed", queued_at: null, started_at: null, finished_at: null, exit_code: 2, note: "exit 2: pre-flight: most sampled sessions fail mine: expiry" },
+        {
+          id: 9,
+          run: "builder-mine-2611161900",
+          status: "failed",
+          queued_at: null,
+          started_at: null,
+          finished_at: null,
+          exit_code: 2,
+          note: "exit 2: pre-flight: most sampled sessions fail mine: expiry",
+        },
       ],
       runs: [
         { ...RUN, run: "builder-mine-2611161730", changes: [], sizing: "one_contract", entry_warning: "entered 5 of the 25" },

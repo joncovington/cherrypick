@@ -36,7 +36,14 @@ export function AttentionChip({
   if (items.length === 0) return <span className="chip">needs attention · 0</span>;
   return (
     <span className="att-wrap" ref={box}>
-      <button ref={toggle} type="button" className="chip chip-bad att-chip" aria-expanded={open} aria-controls={listId} onClick={() => setOpen((o) => !o)}>
+      <button
+        ref={toggle}
+        type="button"
+        className="chip chip-bad att-chip"
+        aria-expanded={open}
+        aria-controls={listId}
+        onClick={() => setOpen((o) => !o)}
+      >
         needs attention · {items.length} <span aria-hidden="true">{open ? "▴" : "▾"}</span>
       </button>
       {open && (

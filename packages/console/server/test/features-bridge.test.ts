@@ -243,7 +243,11 @@ describe("the merged log tail", () => {
     fs.writeFileSync(path.join(logs, "meic", "paper_loop.log"), "2026-09-30 10:00:01 INFO meic tick\n");
     const features = parseFeatures(REPLY);
     expect(readLogTail(config, 50, undefined, features).map((l) => l.source)).toEqual(["meic"]);
-    expect(readLogTail(config, 50, undefined, undefined).map((l) => l.source).sort()).toEqual(["earnings", "meic"]);
+    expect(
+      readLogTail(config, 50, undefined, undefined)
+        .map((l) => l.source)
+        .sort(),
+    ).toEqual(["earnings", "meic"]);
     expect(readLogTail(config, 50, "earnings", features).map((l) => l.source)).toEqual(["earnings"]);
   });
 });

@@ -6,12 +6,7 @@ import { spawnSync } from "node:child_process";
 import { suitePython } from "@console/shared/paths";
 import type { ConsoleConfig } from "../src/config.js";
 import { spawnModuleCli } from "../src/services/moduleCli.js";
-import {
-  readBwbLiveGap,
-  readBwbVol,
-  resetBwbEvidenceCache,
-  setBwbEvidenceCaller,
-} from "../src/services/bwbEvidenceBridge.js";
+import { readBwbLiveGap, readBwbVol, resetBwbEvidenceCache, setBwbEvidenceCaller } from "../src/services/bwbEvidenceBridge.js";
 import {
   readImpliedVarChecks,
   readQuoteHistoryCoverage,

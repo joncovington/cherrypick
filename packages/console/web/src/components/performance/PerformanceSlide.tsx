@@ -81,8 +81,8 @@ export function armHelp(): CardHelpContent {
       <>
         <HelpSection title="The tiles">
           <p>
-            One calibration reading per arm, from the suite&apos;s one metric vocabulary. Net figures are after fees; a tile&apos;s footer is
-            the sample it was computed over. The histogram is each trade&apos;s net.
+            One calibration reading per arm, from the suite&apos;s one metric vocabulary. Net figures are after fees; a tile&apos;s footer
+            is the sample it was computed over. The histogram is each trade&apos;s net.
           </p>
         </HelpSection>
         <GuideLink to="/help/reading-results#provisional-and-the-minimum-number-of-sessions" />
@@ -113,7 +113,11 @@ export function cumulativeHelp(live: boolean, era: EraStamp, arm: string | null,
             <p>
               Scoped to the suite&apos;s current evidence window ({era.from ?? "all time"}): {era.note}
               {era.moduleEra !== null && (
-                <> This module&apos;s own {era.moduleEra} era is read by the era stamped on each position; earlier eras are in the history tab.</>
+                <>
+                  {" "}
+                  This module&apos;s own {era.moduleEra} era is read by the era stamped on each position; earlier eras are in the history
+                  tab.
+                </>
               )}
             </p>
           </HelpWarn>
@@ -251,7 +255,9 @@ export function PerformanceSlide({
         <Section concept="stand" tag="the record" question={recordQuestion(arm)}>
           <Card title="performance" updatedAt={dataUpdatedAt}>
             <p className="muted">
-              {arm !== null && data.groups.length > 0 ? `no closed trades for ${arm} in this window` : "no closed trades in this window yet"}
+              {arm !== null && data.groups.length > 0
+                ? `no closed trades for ${arm} in this window`
+                : "no closed trades in this window yet"}
               {data.era.moduleEra !== null && <> (the {data.era.moduleEra} era)</>}
             </p>
           </Card>
@@ -263,29 +269,25 @@ export function PerformanceSlide({
               Each arm&apos;s card is on its own page, opened from the arm&apos;s name where the arms are listed.
             </p>
           )}
-          {listing && <ArmListSection module={module} groups={shown} href={armLink} updatedAt={dataUpdatedAt} question={recordQuestion(null)} />}
+          {listing && (
+            <ArmListSection module={module} groups={shown} href={armLink} updatedAt={dataUpdatedAt} question={recordQuestion(null)} />
+          )}
           {armCards && !listing && (
-          <Section concept="stand" tag="the record" question={recordQuestion(arm)}>
-            {shown.map((g) => (
-              <Card
-                key={g.tag}
-                title={g.tag}
-                collapseKey={`performance-${module}-${g.tag}`}
-                updatedAt={dataUpdatedAt}
-                help={armHelp()}
-              >
-                {only === g && g.strip !== undefined ? (
-                  <>
-                    <ArmStrip module={module} g={g} until={calendarUntil(g)} />
-                    <MetricTiles reading={g.reading} peakRisk={g.peakRisk} underStrip />
-                  </>
-                ) : (
-                  <MetricTiles reading={g.reading} peakRisk={g.peakRisk} />
-                )}
-                <TradeNetHistogram nets={g.tradeNets} />
-              </Card>
-            ))}
-          </Section>
+            <Section concept="stand" tag="the record" question={recordQuestion(arm)}>
+              {shown.map((g) => (
+                <Card key={g.tag} title={g.tag} collapseKey={`performance-${module}-${g.tag}`} updatedAt={dataUpdatedAt} help={armHelp()}>
+                  {only === g && g.strip !== undefined ? (
+                    <>
+                      <ArmStrip module={module} g={g} until={calendarUntil(g)} />
+                      <MetricTiles reading={g.reading} peakRisk={g.peakRisk} underStrip />
+                    </>
+                  ) : (
+                    <MetricTiles reading={g.reading} peakRisk={g.peakRisk} />
+                  )}
+                  <TradeNetHistogram nets={g.tradeNets} />
+                </Card>
+              ))}
+            </Section>
           )}
 
           {only !== undefined ? (
@@ -296,7 +298,12 @@ export function PerformanceSlide({
               <Card title="cumulative net by regime" collapseKey={`performance-${module}-regime`} updatedAt={dataUpdatedAt}>
                 <RegimeCard sessionNets={only.sessionNets} regime={data.regime} byRegime={only.byRegime} />
               </Card>
-              <Card title="session nets and the tail" collapseKey={`performance-${module}-tail`} updatedAt={dataUpdatedAt} flag="report-only">
+              <Card
+                title="session nets and the tail"
+                collapseKey={`performance-${module}-tail`}
+                updatedAt={dataUpdatedAt}
+                flag="report-only"
+              >
                 <TailCard
                   sessionNets={only.sessionNets}
                   tail={only.tail}
@@ -305,7 +312,9 @@ export function PerformanceSlide({
               </Card>
             </Section>
           ) : (
-            !listing && <p className="muted pf-pointer">Pick an arm for its rolling, regime and tail cards: each reads one arm&apos;s sessions.</p>
+            !listing && (
+              <p className="muted pf-pointer">Pick an arm for its rolling, regime and tail cards: each reads one arm&apos;s sessions.</p>
+            )
           )}
 
           <Section concept="hist" tag="over time" question="How did it get here?">

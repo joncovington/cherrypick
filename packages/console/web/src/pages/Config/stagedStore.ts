@@ -77,7 +77,11 @@ export function clearAllStaged(): void {
 /** Re-render on any staged change. The version number is the snapshot — the Map is mutable. */
 export function useStagedVersion(): number {
   // The same snapshot on the server: a server render (the tests') reads the staged edits as they are.
-  return useSyncExternalStore(subscribe, () => snapshotVersion, () => snapshotVersion);
+  return useSyncExternalStore(
+    subscribe,
+    () => snapshotVersion,
+    () => snapshotVersion,
+  );
 }
 
 export function useDirtyCount(): number {
@@ -105,7 +109,10 @@ export function sameValue(a: unknown, b: unknown): boolean {
     const kb = Object.keys(b);
     return (
       ka.length === kb.length &&
-      ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && sameValue((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
+      ka.every(
+        (k) =>
+          Object.prototype.hasOwnProperty.call(b, k) && sameValue((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]),
+      )
     );
   }
   return false;

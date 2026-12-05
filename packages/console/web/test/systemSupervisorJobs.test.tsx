@@ -12,23 +12,52 @@ import { SupervisorTab } from "../src/pages/System/SystemTabs";
 
 function job(id: string, over: Partial<SupervisorJob> = {}): SupervisorJob {
   return {
-    id, kind: "interval", enabled: true, enabledReason: null, schedule: "every 60s", state: "idle", level: "ok",
-    runningPid: null, pidStartedAt: null, lastStart: null, lastExitCode: 0, lastExitAt: null, lastExitRequested: false,
-    consecutiveFailures: 0, backoffUntil: null, nextRun: null, lastFireDay: null, missed: null, lastError: null,
-    lastRestart: null, stderrLog: null, ...over,
-  };  // fmt: skip
+    id,
+    kind: "interval",
+    enabled: true,
+    enabledReason: null,
+    schedule: "every 60s",
+    state: "idle",
+    level: "ok",
+    runningPid: null,
+    pidStartedAt: null,
+    lastStart: null,
+    lastExitCode: 0,
+    lastExitAt: null,
+    lastExitRequested: false,
+    consecutiveFailures: 0,
+    backoffUntil: null,
+    nextRun: null,
+    lastFireDay: null,
+    missed: null,
+    lastError: null,
+    lastRestart: null,
+    stderrLog: null,
+    ...over,
+  }; // fmt: skip
 }
 
 function payload(jobs: SupervisorJob[]): SystemSupervisorPayload {
   return {
-    heartbeat: { present: true, alive: true, ageSeconds: 3, pid: 1, pidAlive: true, startedAt: null, loopSeq: 1, jobs: jobs.length, residentChildren: 0, rssMb: 50 },
+    heartbeat: {
+      present: true,
+      alive: true,
+      ageSeconds: 3,
+      pid: 1,
+      pidAlive: true,
+      startedAt: null,
+      loopSeq: 1,
+      jobs: jobs.length,
+      residentChildren: 0,
+      rssMb: 50,
+    },
     registry: { writtenAt: null, ageSeconds: 3, deriveErrors: {} },
     jobs,
     holds: [],
     restartRequests: [],
     daemons: [],
     anchor: { status: "OK", message: "ok", probeFailures: 0 },
-  };  // fmt: skip
+  }; // fmt: skip
 }
 
 function render(p: SystemSupervisorPayload): string {
@@ -47,7 +76,14 @@ const rows = (html: string) => [...html.matchAll(/<tr><td>([a-z0-9-]+)<\/td>/g)]
 
 describe("the supervisor's jobs table", () => {
   it("opens on the jobs that need attention, the rest behind the filter", () => {
-    const html = render(payload([job("watchdog"), job("meic-paper", { state: "failing", level: "warn", consecutiveFailures: 3 }), job("review-final"), job("streamer", { state: "failing", level: "critical" })]));
+    const html = render(
+      payload([
+        job("watchdog"),
+        job("meic-paper", { state: "failing", level: "warn", consecutiveFailures: 3 }),
+        job("review-final"),
+        job("streamer", { state: "failing", level: "critical" }),
+      ]),
+    );
     expect(rows(html).sort()).toEqual(["meic-paper", "streamer"]);
     expect(html).toContain("jobs needing attention");
     expect(html).toContain("2 of 4");

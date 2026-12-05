@@ -46,11 +46,14 @@ describe("Profile tab view", () => {
     const full = buildProfile(SPX, { rowSize: 2, barSeconds: 900, session: "2026-11-13" })!;
     expect(partialPeriods(full)).toBeNull();
     // the oldest recorded session, cut by the feed's cap at 13:30 (period I: A is 09:30, H 13:00)
-    const late = buildProfile(SPX.filter((b) => b.t >= Date.parse("2026-11-13T18:30:00Z") / 1000), {
-      rowSize: 2,
-      barSeconds: 900,
-      session: "2026-11-13",
-    })!;
+    const late = buildProfile(
+      SPX.filter((b) => b.t >= Date.parse("2026-11-13T18:30:00Z") / 1000),
+      {
+        rowSize: 2,
+        barSeconds: 900,
+        session: "2026-11-13",
+      },
+    )!;
     expect(partialPeriods(late)).toBe("I–M");
   });
 

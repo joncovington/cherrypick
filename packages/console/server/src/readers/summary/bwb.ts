@@ -123,9 +123,8 @@ export function readBwbSummary(config: ConsoleConfig, q: SummaryQuery): ModuleSu
       openParams.push(win.to);
     }
     const open = Number(
-      db
-        .prepare<string[], { n: number }>(`SELECT COUNT(*) AS n FROM bwb_positions WHERE ${openWhere.join(" AND ")}`)
-        .get(...openParams)?.n ?? 0,
+      db.prepare<string[], { n: number }>(`SELECT COUNT(*) AS n FROM bwb_positions WHERE ${openWhere.join(" AND ")}`).get(...openParams)
+        ?.n ?? 0,
     );
     return { sessions, resolvedDay, win, extras, open };
   });
@@ -154,18 +153,21 @@ export function readBwbSummary(config: ConsoleConfig, q: SummaryQuery): ModuleSu
     if (page.rows.length < MAX_PAGE || rows.length >= page.total) break;
   }
 
-  const trades: BwbSummaryTrade[] = scopeTrades(rows.map((r): BwbSummaryTrade => ({
-    session: (r.closedSession ?? r.entrySession).slice(0, 10),
-    entry: r.entrySession,
-    arm: r.arm,
-    gross: r.grossPnl ?? 0,
-    fees: r.fees,
-    settlement: r.settlementFees,
-    slippage: r.slippage,
-    net: r.netPnl ?? 0,
-    row: r,
-    extra: extras.get(r.positionId),
-  })), q);
+  const trades: BwbSummaryTrade[] = scopeTrades(
+    rows.map((r): BwbSummaryTrade => ({
+      session: (r.closedSession ?? r.entrySession).slice(0, 10),
+      entry: r.entrySession,
+      arm: r.arm,
+      gross: r.grossPnl ?? 0,
+      fees: r.fees,
+      settlement: r.settlementFees,
+      slippage: r.slippage,
+      net: r.netPnl ?? 0,
+      row: r,
+      extra: extras.get(r.positionId),
+    })),
+    q,
+  );
 
   const live = mode === "live";
   const hero = heroOf(trades, !live, open, (t) =>
@@ -193,8 +195,7 @@ export function readBwbSummary(config: ConsoleConfig, q: SummaryQuery): ModuleSu
         rorRaw === null
           ? "n/r: no settled position in the window recorded its widths and credit"
           : `net ÷ $${capital.toLocaleString("en-US")} of the fly's worst case at entry (${capRows.length}/${n} positions); a fired add-on's extra risk is not in it`,
-      dollars:
-        rorRaw === null ? null : { amount: round2(netRaw), of: capital, ofLabel: "worst case at entry", worst: worstNet(trades) },
+      dollars: rorRaw === null ? null : { amount: round2(netRaw), of: capital, ofLabel: "worst case at entry", worst: worstNet(trades) },
     },
   ];
 

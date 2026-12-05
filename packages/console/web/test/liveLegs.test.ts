@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { ManageLiveAccount, ManageLivePayload, ManageLiveTrade, ManagePmccPosition, ManageTrade, ManageWheelCheck } from "@console/shared";
+import type {
+  ManageLiveAccount,
+  ManageLivePayload,
+  ManageLiveTrade,
+  ManagePmccPosition,
+  ManageTrade,
+  ManageWheelCheck,
+} from "@console/shared";
 import { intrinsic, liveAccountOf, livePmcc, liveTrade, liveWheelCheck } from "../src/pages/Live/liveLegs";
 import { liveGreekLine } from "../src/pages/Live/PortfolioCards";
 
@@ -10,7 +17,17 @@ import { liveGreekLine } from "../src/pages/Live/PortfolioCards";
  */
 
 function payload(over: Partial<ManageLivePayload> = {}): ManageLivePayload {
-  return { session: "2026-11-09", oldestQuoteAt: 0, maxAgeSeconds: 120, closedMarks: false, trades: [], accounts: [], spots: {}, marks: {}, ...over };
+  return {
+    session: "2026-11-09",
+    oldestQuoteAt: 0,
+    maxAgeSeconds: 120,
+    closedMarks: false,
+    trades: [],
+    accounts: [],
+    spots: {},
+    marks: {},
+    ...over,
+  };
 }
 
 function check(over: Partial<ManageWheelCheck> = {}): ManageWheelCheck {
@@ -51,7 +68,17 @@ describe("intrinsic", () => {
 
 describe("liveTrade", () => {
   const t = { tradeId: "XYZ", value: -100, pnlGross: 50, pnlNet: 48, capture: 0.3, fees: -2 } as unknown as ManageTrade;
-  const whole: ManageLiveTrade = { tradeId: "XYZ", value: -60, pnlGross: 90, pnlNet: 88, capture: 0.6, atTakeProfit: false, atStop: false, legsQuoted: 2, legsTotal: 2 };
+  const whole: ManageLiveTrade = {
+    tradeId: "XYZ",
+    value: -60,
+    pnlGross: 90,
+    pnlNet: 88,
+    capture: 0.6,
+    atTakeProfit: false,
+    atStop: false,
+    legsQuoted: 2,
+    legsTotal: 2,
+  };
 
   it("puts the trade on its live value, P&L and capture, keeping the evaluation's net beside it", () => {
     const out = liveTrade(t, whole);
@@ -116,7 +143,17 @@ describe("livePmcc", () => {
 });
 
 describe("the portfolio's live greeks", () => {
-  const acct: ManageLiveAccount = { account: "****1234", bwd: -12.3, theta: 41.5, legsWithGreeks: 6, legsTotal: 6, legsMarked: 6, dayPl: 10, netLiqEstimate: 1000, legsLeftOut: 0 };
+  const acct: ManageLiveAccount = {
+    account: "****1234",
+    bwd: -12.3,
+    theta: 41.5,
+    legsWithGreeks: 6,
+    legsTotal: 6,
+    legsMarked: 6,
+    dayPl: 10,
+    netLiqEstimate: 1000,
+    legsLeftOut: 0,
+  };
 
   it("finds the account's figures and says the band is the evaluation's", () => {
     const live = payload({ accounts: [acct] });

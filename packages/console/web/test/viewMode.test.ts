@@ -44,7 +44,15 @@ describe("the simple and detail views", () => {
     const slides = NAV_DECL.meic.slides;
     expect(viewSlides("meic", slides, "detail").map((s) => s.id)).toEqual(slides.map((s) => s.id));
     // Tab order: the tables sit right after today's tabs (2026-10-18), so positions comes before performance.
-    expect(viewSlides("meic", slides, "simple").map((s) => s.id)).toEqual(["summary", "arms", "forest", "positions", "history", "changes", "guide"]);
+    expect(viewSlides("meic", slides, "simple").map((s) => s.id)).toEqual([
+      "summary",
+      "arms",
+      "forest",
+      "positions",
+      "history",
+      "changes",
+      "guide",
+    ]);
   });
 
   it("gives every live module the same short simple view: today, arms, positions, history, changes, help, and one of its own", () => {

@@ -84,9 +84,7 @@ function usePerformance(mode: TradingMode, granularity: string, filter: FliesFil
   return useQuery<Performance>({
     queryKey: ["flies-performance", mode, granularity, filter.arm, filter.symbol, filter.era],
     queryFn: async () => {
-      return getJson<Performance>(
-        `/api/flies/performance?${fliesQuery(mode, { ...filter, date: null })}&granularity=${granularity}`,
-      );
+      return getJson<Performance>(`/api/flies/performance?${fliesQuery(mode, { ...filter, date: null })}&granularity=${granularity}`);
     },
     refetchInterval: 60_000,
   });
@@ -126,10 +124,17 @@ function PnlBars({ series, cumulative }: { series: Performance["series"]; cumula
   const Y = (v: number) => m.t + ((yMax - v) / span) * (height - m.t - m.b);
   const bw = (width - m.l - m.r) / series.length;
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="P&L over time" style={{ width: "100%", height: "auto", display: "block" }}>
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      role="img"
+      aria-label="P&L over time"
+      style={{ width: "100%", height: "auto", display: "block" }}
+    >
       <line x1={m.l} y1={Y(0)} x2={width - m.r} y2={Y(0)} stroke="var(--chart-grid-strong)" />
       {[yMax, 0, yMin].map((v, i) => (
-        <text key={i} x={4} y={Y(v) + 3} fontSize={9} fill="var(--text-muted)" fontFamily="Consolas, monospace">{fmtMoney(v)}</text>
+        <text key={i} x={4} y={Y(v) + 3} fontSize={9} fill="var(--text-muted)" fontFamily="Consolas, monospace">
+          {fmtMoney(v)}
+        </text>
       ))}
       {series.map((s, i) => (
         <rect
@@ -153,7 +158,9 @@ function PnlBars({ series, cumulative }: { series: Performance["series"]; cumula
       )}
       {series.length > 0 && (
         <>
-          <text x={m.l} y={height - 6} fontSize={9} fill="var(--text-muted)" fontFamily="Consolas, monospace">{series[0]!.bucket}</text>
+          <text x={m.l} y={height - 6} fontSize={9} fill="var(--text-muted)" fontFamily="Consolas, monospace">
+            {series[0]!.bucket}
+          </text>
           <text x={width - m.r} y={height - 6} fontSize={9} fill="var(--text-muted)" textAnchor="end" fontFamily="Consolas, monospace">
             {series[series.length - 1]!.bucket}
           </text>
@@ -172,15 +179,25 @@ export function CompletionTrend({ trend }: { trend: Performance["completionTrend
   const X = (i: number) => m.l + (i / Math.max(trend.length - 1, 1)) * (width - m.l - m.r);
   const Y = (pct: number) => m.t + ((100 - pct) / 100) * (height - m.t - m.b);
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="completion trend" style={{ width: "100%", height: "auto", display: "block" }}>
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      role="img"
+      aria-label="completion trend"
+      style={{ width: "100%", height: "auto", display: "block" }}
+    >
       {[0, 50, 100].map((p) => (
         <g key={p}>
           <line x1={m.l} y1={Y(p)} x2={width - m.r} y2={Y(p)} stroke="var(--chart-grid)" />
-          <text x={4} y={Y(p) + 3} fontSize={9} fill="var(--text-muted)" fontFamily="Consolas, monospace">{p}%</text>
+          <text x={4} y={Y(p) + 3} fontSize={9} fill="var(--text-muted)" fontFamily="Consolas, monospace">
+            {p}%
+          </text>
         </g>
       ))}
       <polyline
-        points={trend.filter((t) => t.ratePct !== null).map((t, i) => `${X(i).toFixed(1)},${Y(t.ratePct!).toFixed(1)}`).join(" ")}
+        points={trend
+          .filter((t) => t.ratePct !== null)
+          .map((t, i) => `${X(i).toFixed(1)},${Y(t.ratePct!).toFixed(1)}`)
+          .join(" ")}
         fill="none"
         stroke="var(--pos)"
         strokeWidth={1.6}
@@ -192,8 +209,12 @@ export function CompletionTrend({ trend }: { trend: Performance["completionTrend
           </circle>
         ) : null,
       )}
-      <text x={m.l} y={height - 4} fontSize={9} fill="var(--text-muted)" fontFamily="Consolas, monospace">{trend[0]!.day}</text>
-      <text x={width - m.r} y={height - 4} fontSize={9} fill="var(--text-muted)" textAnchor="end" fontFamily="Consolas, monospace">{trend[trend.length - 1]!.day}</text>
+      <text x={m.l} y={height - 4} fontSize={9} fill="var(--text-muted)" fontFamily="Consolas, monospace">
+        {trend[0]!.day}
+      </text>
+      <text x={width - m.r} y={height - 4} fontSize={9} fill="var(--text-muted)" textAnchor="end" fontFamily="Consolas, monospace">
+        {trend[trend.length - 1]!.day}
+      </text>
     </svg>
   );
 }
@@ -212,15 +233,30 @@ function CompletionStats({ c }: { c: Completion }) {
     <div className="table-scroll">
       <table className="data-table">
         <tbody>
-          <tr><td className="muted">legged entries</td><td>{c.leggedEntries}</td></tr>
-          <tr><td className="muted">completed into flies</td><td>{c.completed}</td></tr>
-          <tr><td className="muted">completion rate</td><td>{c.completionRatePct !== null ? `${c.completionRatePct.toFixed(1)}%` : "—"}</td></tr>
-          <tr><td className="muted">median latency</td><td>{c.medianLatencyMin !== null ? `${c.medianLatencyMin.toFixed(0)}m` : "—"}</td></tr>
+          <tr>
+            <td className="muted">legged entries</td>
+            <td>{c.leggedEntries}</td>
+          </tr>
+          <tr>
+            <td className="muted">completed into flies</td>
+            <td>{c.completed}</td>
+          </tr>
+          <tr>
+            <td className="muted">completion rate</td>
+            <td>{c.completionRatePct !== null ? `${c.completionRatePct.toFixed(1)}%` : "—"}</td>
+          </tr>
+          <tr>
+            <td className="muted">median latency</td>
+            <td>{c.medianLatencyMin !== null ? `${c.medianLatencyMin.toFixed(0)}m` : "—"}</td>
+          </tr>
           <tr>
             <td className="muted">latency range</td>
             <td>{c.minLatencyMin !== null ? `${c.minLatencyMin.toFixed(0)}–${c.maxLatencyMin?.toFixed(0)}m` : "—"}</td>
           </tr>
-          <tr><td className="muted">median spot move to complete</td><td>{c.medianSpotMove !== null ? c.medianSpotMove.toFixed(2) : "—"}</td></tr>
+          <tr>
+            <td className="muted">median spot move to complete</td>
+            <td>{c.medianSpotMove !== null ? c.medianSpotMove.toFixed(2) : "—"}</td>
+          </tr>
         </tbody>
       </table>
     </div>
@@ -234,18 +270,30 @@ function MissesTable({ c }: { c: Completion }) {
       <table className="data-table">
         <tbody>
           <tr>
-            <td className="muted" title="the best debit ever seen was still above the credit — no buffer would have helped">market never offered it</td>
+            <td className="muted" title="the best debit ever seen was still above the credit — no buffer would have helped">
+              market never offered it
+            </td>
             <td>{c.neverOffered}</td>
           </tr>
           <tr>
-            <td className="muted" title="the debit beat the credit but not fee_buffer — our price gate cost us the fly">blocked by fee_buffer</td>
+            <td className="muted" title="the debit beat the credit but not fee_buffer — our price gate cost us the fly">
+              blocked by fee_buffer
+            </td>
             <td>{c.bufferBlocked}</td>
           </tr>
           <tr>
-            <td className="muted" title="cleared the buffer but the post-fee floor missed min_floor_dollars — read from the decisions journal">blocked by min_floor_dollars</td>
+            <td
+              className="muted"
+              title="cleared the buffer but the post-fee floor missed min_floor_dollars — read from the decisions journal"
+            >
+              blocked by min_floor_dollars
+            </td>
             <td>{c.floorBlocked}</td>
           </tr>
-          <tr><td className="muted">never priced</td><td>{c.unknown}</td></tr>
+          <tr>
+            <td className="muted">never priced</td>
+            <td>{c.unknown}</td>
+          </tr>
         </tbody>
       </table>
     </div>
@@ -277,7 +325,9 @@ function AbortBadge({ lvp }: { lvp: Lvp }) {
   ) : lvp.abort.armed ? (
     <span className="chain-badge">abort rule armed</span>
   ) : (
-    <span className="chain-badge">{lvp.live.entries}/{lvp.abort.minLiveEntries} entries to arm abort rule</span>
+    <span className="chain-badge">
+      {lvp.live.entries}/{lvp.abort.minLiveEntries} entries to arm abort rule
+    </span>
   );
 }
 
@@ -296,11 +346,23 @@ function LiveVsPaperBody({ lvp, rule = true }: { lvp: Lvp; rule?: boolean }) {
       <div className="table-scroll">
         <table className="data-table">
           <thead>
-            <tr><th></th><th>live</th><th>paper (same sessions)</th></tr>
+            <tr>
+              <th></th>
+              <th>live</th>
+              <th>paper (same sessions)</th>
+            </tr>
           </thead>
           <tbody>
-            <tr><td className="muted">entries</td><td>{lvp.live.entries}</td><td>{paper?.entries ?? "—"}</td></tr>
-            <tr><td className="muted">completed</td><td>{lvp.live.completed}</td><td>{paper?.completed ?? "—"}</td></tr>
+            <tr>
+              <td className="muted">entries</td>
+              <td>{lvp.live.entries}</td>
+              <td>{paper?.entries ?? "—"}</td>
+            </tr>
+            <tr>
+              <td className="muted">completed</td>
+              <td>{lvp.live.completed}</td>
+              <td>{paper?.completed ?? "—"}</td>
+            </tr>
             <tr>
               <td className="muted">completion rate</td>
               <td>{pct(lvp.live.completionRatePct)}</td>
@@ -327,8 +389,8 @@ function LiveVsPaperBody({ lvp, rule = true }: { lvp: Lvp; rule?: boolean }) {
       </div>
       {paper === null && (
         <p className="muted" style={{ fontSize: 12, margin: "0.4rem 0 0" }}>
-          No paper figures to compare against ({lvp.degraded?.reason ?? "paper ledger unreadable"}), so the gap and the
-          abort verdict cannot be evaluated.
+          No paper figures to compare against ({lvp.degraded?.reason ?? "paper ledger unreadable"}), so the gap and the abort verdict cannot
+          be evaluated.
         </p>
       )}
       {/* The rule is prose and `.data-table td` is nowrap by house rule: inside the cell it pushed
@@ -359,15 +421,30 @@ function RollBody({ roll }: { roll: Roll }) {
       <div className="table-scroll">
         <table className="data-table">
           <tbody>
-            <tr><td className="muted">bwb entries</td><td>{roll.leggedEntries}</td></tr>
-            <tr><td className="muted">rolled into flies</td><td>{roll.completed}</td></tr>
-            <tr><td className="muted">roll rate</td><td>{roll.completionRatePct !== null ? `${roll.completionRatePct.toFixed(1)}%` : "—"}</td></tr>
-            <tr><td className="muted">median latency</td><td>{roll.medianLatencyMin !== null ? `${roll.medianLatencyMin.toFixed(0)}m` : "—"}</td></tr>
+            <tr>
+              <td className="muted">bwb entries</td>
+              <td>{roll.leggedEntries}</td>
+            </tr>
+            <tr>
+              <td className="muted">rolled into flies</td>
+              <td>{roll.completed}</td>
+            </tr>
+            <tr>
+              <td className="muted">roll rate</td>
+              <td>{roll.completionRatePct !== null ? `${roll.completionRatePct.toFixed(1)}%` : "—"}</td>
+            </tr>
+            <tr>
+              <td className="muted">median latency</td>
+              <td>{roll.medianLatencyMin !== null ? `${roll.medianLatencyMin.toFixed(0)}m` : "—"}</td>
+            </tr>
             <tr>
               <td className="muted">latency range</td>
               <td>{roll.minLatencyMin !== null ? `${roll.minLatencyMin.toFixed(0)}–${roll.maxLatencyMin?.toFixed(0)}m` : "—"}</td>
             </tr>
-            <tr><td className="muted">median spot move to roll</td><td>{roll.medianSpotMove !== null ? roll.medianSpotMove.toFixed(2) : "—"}</td></tr>
+            <tr>
+              <td className="muted">median spot move to roll</td>
+              <td>{roll.medianSpotMove !== null ? roll.medianSpotMove.toFixed(2) : "—"}</td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -384,10 +461,22 @@ function RollBody({ roll }: { roll: Roll }) {
       <div className="table-scroll">
         <table className="data-table">
           <tbody>
-            <tr><td className="muted">never cheap enough</td><td>{roll.neverOffered}</td></tr>
-            <tr><td className="muted">our buffer refused it</td><td>{roll.bufferBlocked}</td></tr>
-            <tr><td className="muted">our floor refused it</td><td>{roll.floorBlocked}</td></tr>
-            <tr><td className="muted">unknown</td><td>{roll.unknown}</td></tr>
+            <tr>
+              <td className="muted">never cheap enough</td>
+              <td>{roll.neverOffered}</td>
+            </tr>
+            <tr>
+              <td className="muted">our buffer refused it</td>
+              <td>{roll.bufferBlocked}</td>
+            </tr>
+            <tr>
+              <td className="muted">our floor refused it</td>
+              <td>{roll.floorBlocked}</td>
+            </tr>
+            <tr>
+              <td className="muted">unknown</td>
+              <td>{roll.unknown}</td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -405,18 +494,41 @@ function LeftOnTableBody({ lot }: { lot: LeftOnTable }) {
       <div className="table-scroll">
         <table className="data-table">
           <tbody>
-            <tr><td className="muted">completions tracked</td><td>{lot.overall.n}</td></tr>
-            <tr><td className="muted">improved by waiting</td><td>{lot.overall.improved}</td></tr>
-            <tr><td className="muted">median improvement</td><td>{lot.overall.medianImprovementDollars !== null ? fmtMoney(lot.overall.medianImprovementDollars) : "—"}</td></tr>
-            <tr><td className="muted">total left on table</td><td>{lot.overall.totalImprovementDollars !== null ? fmtMoney(lot.overall.totalImprovementDollars) : "—"}</td></tr>
-            <tr><td className="muted">untracked (pre-2026-08-03, or iron/bwb)</td><td className="muted">{lot.untracked}</td></tr>
+            <tr>
+              <td className="muted">completions tracked</td>
+              <td>{lot.overall.n}</td>
+            </tr>
+            <tr>
+              <td className="muted">improved by waiting</td>
+              <td>{lot.overall.improved}</td>
+            </tr>
+            <tr>
+              <td className="muted">median improvement</td>
+              <td>{lot.overall.medianImprovementDollars !== null ? fmtMoney(lot.overall.medianImprovementDollars) : "—"}</td>
+            </tr>
+            <tr>
+              <td className="muted">total left on table</td>
+              <td>{lot.overall.totalImprovementDollars !== null ? fmtMoney(lot.overall.totalImprovementDollars) : "—"}</td>
+            </tr>
+            <tr>
+              <td className="muted">untracked (pre-2026-08-03, or iron/bwb)</td>
+              <td className="muted">{lot.untracked}</td>
+            </tr>
           </tbody>
         </table>
       </div>
       {Object.keys(lot.byGexBucket).length > 0 && (
         <div className="table-scroll">
           <table className="data-table data-table-labelled" style={{ marginTop: "0.6rem" }}>
-            <thead><tr><th>gex bucket at completion</th><th>n</th><th>improved</th><th>median</th><th>total</th></tr></thead>
+            <thead>
+              <tr>
+                <th>gex bucket at completion</th>
+                <th>n</th>
+                <th>improved</th>
+                <th>median</th>
+                <th>total</th>
+              </tr>
+            </thead>
             <tbody>
               {Object.entries(lot.byGexBucket).map(([bucket, s]) => (
                 <tr key={bucket}>
@@ -444,7 +556,9 @@ const PERFORMANCE_HELP: CardHelpContent = {
   title: "Performance",
   body: (
     <HelpSection title="The tiles">
-      <p>Net P&amp;L is net of fees. Win rate and profit factor are over settled trades; completion is the legged entries that became flies.</p>
+      <p>
+        Net P&amp;L is net of fees. Win rate and profit factor are over settled trades; completion is the legged entries that became flies.
+      </p>
     </HelpSection>
   ),
 };
@@ -526,7 +640,9 @@ export function PerformanceTab({ mode, filter }: { mode: TradingMode; filter: Fl
         case "lvp":
           return lvp !== null ? (
             <>
-              <p className="muted pf-caption" style={{ marginTop: 0 }}>{lvp.arm} arm, contemporaneous</p>
+              <p className="muted pf-caption" style={{ marginTop: 0 }}>
+                {lvp.arm} arm, contemporaneous
+              </p>
               <LiveVsPaperBody lvp={lvp} />
             </>
           ) : null;
@@ -539,7 +655,9 @@ export function PerformanceTab({ mode, filter }: { mode: TradingMode; filter: Fl
         default:
           return c !== undefined ? (
             <>
-              <p className="muted pf-caption" style={{ marginTop: 0 }}>Opposite remedies: do not lump them.</p>
+              <p className="muted pf-caption" style={{ marginTop: 0 }}>
+                Opposite remedies: do not lump them.
+              </p>
               <MissesTable c={c} />
             </>
           ) : null;
@@ -552,7 +670,11 @@ export function PerformanceTab({ mode, filter }: { mode: TradingMode; filter: Fl
       <Section concept="stand" tag="the record" question="How has it done?">
         <Card title="performance" collapseKey="flies-performance" help={PERFORMANCE_HELP}>
           <TileGrid count={6}>
-            <Tile label="net P&L" value={t !== undefined ? fmtMoney(t.netPnl) : "—"} tone={t !== undefined && t.netPnl >= 0 ? "pos" : "neg"} />
+            <Tile
+              label="net P&L"
+              value={t !== undefined ? fmtMoney(t.netPnl) : "—"}
+              tone={t !== undefined && t.netPnl >= 0 ? "pos" : "neg"}
+            />
             <Tile label="trades" value={String(t?.trades ?? "—")} />
             <Tile label="win rate" value={t?.winRatePct != null ? `${t.winRatePct.toFixed(0)}%` : "—"} />
             <Tile label="profit factor" value={t?.profitFactor != null ? t.profitFactor.toFixed(2) : "—"} />
@@ -572,7 +694,12 @@ export function PerformanceTab({ mode, filter }: { mode: TradingMode; filter: Fl
             <>
               <div className="mode-toggle">
                 {GRANULARITIES.map((g) => (
-                  <button key={g} type="button" className={granularity === g ? "mode-btn active" : "mode-btn"} onClick={() => setGranularity(g)}>
+                  <button
+                    key={g}
+                    type="button"
+                    className={granularity === g ? "mode-btn active" : "mode-btn"}
+                    onClick={() => setGranularity(g)}
+                  >
                     {g}
                   </button>
                 ))}
@@ -583,7 +710,11 @@ export function PerformanceTab({ mode, filter }: { mode: TradingMode; filter: Fl
             </>
           }
         >
-          {isLoading ? <span className="skeleton skeleton-text" style={{ width: "40%" }} /> : <PnlBars series={data?.series ?? []} cumulative={cumulative} />}
+          {isLoading ? (
+            <span className="skeleton skeleton-text" style={{ width: "40%" }} />
+          ) : (
+            <PnlBars series={data?.series ?? []} cumulative={cumulative} />
+          )}
         </Card>
 
         {/* The same pair MEIC's performance tab carries, from the same shared module so the two
@@ -594,7 +725,15 @@ export function PerformanceTab({ mode, filter }: { mode: TradingMode; filter: Fl
         <Card
           title="equity and drawdown"
           collapseKey="flies-equity"
-          help={{ title: EQUITY_HELP.title, body: <>{EQUITY_HELP.body}{dailyRiskNote(data?.risk)}</> }}
+          help={{
+            title: EQUITY_HELP.title,
+            body: (
+              <>
+                {EQUITY_HELP.body}
+                {dailyRiskNote(data?.risk)}
+              </>
+            ),
+          }}
           flag={dailyRiskFlag(data?.risk) ?? "1-lot samples"}
         >
           {isLoading ? (
@@ -629,7 +768,13 @@ export function PerformanceTab({ mode, filter }: { mode: TradingMode; filter: Fl
           )}
           <div className="pf-mores pf-push">
             {tabs.map((x) => (
-              <BoxOpen key={x.id} lb={lb} id="detail" tab={x.id === "missed" ? undefined : x.id} hot={x.id === "lvp" && lvp !== null && lvp.abort.triggered}>
+              <BoxOpen
+                key={x.id}
+                lb={lb}
+                id="detail"
+                tab={x.id === "missed" ? undefined : x.id}
+                hot={x.id === "lvp" && lvp !== null && lvp.abort.triggered}
+              >
                 {x.label}
               </BoxOpen>
             ))}

@@ -6,7 +6,21 @@ import { Card } from "../../components/DataTable";
 import { ListViewContext, ViewSwitch, useListView, useViewChoice } from "../../components/ViewSwitch";
 import { BtRows, type BtRow } from "./BtRows";
 import { fmtCash, fmtCount } from "../../lib/format";
-import { ArmsTable, LicenceFlag, PairingTable, RefusedSessions, RunCardsSection, RunPlainEnglish, WithOverview, etStamp, measure, span, trialsLine, useRun, useRunChoices } from "./BacktestPage";
+import {
+  ArmsTable,
+  LicenceFlag,
+  PairingTable,
+  RefusedSessions,
+  RunCardsSection,
+  RunPlainEnglish,
+  WithOverview,
+  etStamp,
+  measure,
+  span,
+  trialsLine,
+  useRun,
+  useRunChoices,
+} from "./BacktestPage";
 import { CardLightbox, LightboxFrame, useOpenParam, type LightboxTab } from "./CardLightbox";
 import { ago, etMs, etNowMs } from "./QueueTab";
 import { HealthChecks, MonthGrid, settingsLine } from "./RunCards";
@@ -32,7 +46,9 @@ type StudyHit = { row: StudyRow; result: StudyResult };
 
 /** Newest first, filtered to one module or none. */
 export function orderedRuns(runs: BacktestRunListing[], module: string | null): BacktestRunListing[] {
-  return [...runs].filter((r) => module === null || r.module === module).sort((a, b) => b.created_at - a.created_at || b.run_id.localeCompare(a.run_id));
+  return [...runs]
+    .filter((r) => module === null || r.module === module)
+    .sort((a, b) => b.created_at - a.created_at || b.run_id.localeCompare(a.run_id));
 }
 
 /** Each module with a run, in the order runs first appear newest first. */
@@ -55,10 +71,28 @@ function VerdictLine({ hit }: { hit: StudyHit | undefined }) {
   );
 }
 
-export function RunTile({ r, hit, hero, nowMs, onOpen }: { r: BacktestRunListing; hit?: StudyHit; hero: boolean; nowMs: number; onOpen: () => void }) {
+export function RunTile({
+  r,
+  hit,
+  hero,
+  nowMs,
+  onOpen,
+}: {
+  r: BacktestRunListing;
+  hit?: StudyHit;
+  hero: boolean;
+  nowMs: number;
+  onOpen: () => void;
+}) {
   const arms = r.arms.filter((a) => a !== "control");
   return (
-    <button type="button" className={hero ? "study-tile study-hero r-tile" : "study-tile r-tile"} data-run={r.run_id} aria-label={`Open run ${r.run_id}`} onClick={onOpen}>
+    <button
+      type="button"
+      className={hero ? "study-tile study-hero r-tile" : "study-tile r-tile"}
+      data-run={r.run_id}
+      aria-label={`Open run ${r.run_id}`}
+      onClick={onOpen}
+    >
       <span className="r-chips">
         <span className="chip muted">{r.module}</span>
         <span className="chip">{r.window}</span>
@@ -103,7 +137,8 @@ export function runRow(r: BacktestRunListing, hit: StudyHit | undefined, nowMs: 
     title: hit ? splitTitle(hit.row.title)[0] : r.run_id,
     meta: (
       <>
-        {hit ? <span className={verdictChip(hit.result.summary)}>{hit.result.summary ?? "no verdict word"}</span> : "no study"} {span(r.span)}
+        {hit ? <span className={verdictChip(hit.result.summary)}>{hit.result.summary ?? "no verdict word"}</span> : "no study"}{" "}
+        {span(r.span)}
       </>
     ),
     end: `${fmtCount(r.sessions)} sessions · ${String(arms.length)} arm${arms.length === 1 ? "" : "s"} · ${runAge(r.created_at, nowMs)}`,
@@ -145,18 +180,37 @@ export function ArmIntervals({ report, result }: { report: BacktestRunReport; re
           return (
             <div key={arm} className="study-arm r-interval-row">
               <span className="study-arm-name">{arm}</span>
-              <span className={`study-arm-mean ${a.summary.mean === null ? "" : a.summary.mean < 0 ? "pnl-neg" : "pnl-pos"}`}>{fmtCash(a.summary.mean)} / session</span>
+              <span className={`study-arm-mean ${a.summary.mean === null ? "" : a.summary.mean < 0 ? "pnl-neg" : "pnl-pos"}`}>
+                {fmtCash(a.summary.mean)} / session
+              </span>
               <span className="muted">{per === null ? "" : `${fmtTrades(per)} trades / session`}</span>
-              <span className="r-bar" aria-label={v?.ci ? `${arm} against control: ${fmtCash(v.ci[0])} to ${fmtCash(v.ci[1])}` : `${arm}: not paired`}>
+              <span
+                className="r-bar"
+                aria-label={v?.ci ? `${arm} against control: ${fmtCash(v.ci[0])} to ${fmtCash(v.ci[1])}` : `${arm}: not paired`}
+              >
                 <span className="r-bar-zero" />
                 {arm !== "control" && v?.ci ? (
                   <>
-                    <span className="r-bar-ci" style={{ left: `${String(at(v.ci[0], scale))}%`, width: `${String(Math.max(0.5, at(v.ci[1], scale) - at(v.ci[0], scale)))}%` }} />
+                    <span
+                      className="r-bar-ci"
+                      style={{
+                        left: `${String(at(v.ci[0], scale))}%`,
+                        width: `${String(Math.max(0.5, at(v.ci[1], scale) - at(v.ci[0], scale)))}%`,
+                      }}
+                    />
                     {v.mean_diff !== null ? <span className="r-bar-pt" style={{ left: `${String(at(v.mean_diff, scale))}%` }} /> : null}
                   </>
                 ) : null}
               </span>
-              <span>{arm === "control" ? <span className="chip muted">control</span> : verdict ? <span className={verdictChip(verdict)}>{verdict}</span> : a.no_exposure ? <span className="chip muted">measured nothing</span> : null}</span>
+              <span>
+                {arm === "control" ? (
+                  <span className="chip muted">control</span>
+                ) : verdict ? (
+                  <span className={verdictChip(verdict)}>{verdict}</span>
+                ) : a.no_exposure ? (
+                  <span className="chip muted">measured nothing</span>
+                ) : null}
+              </span>
             </div>
           );
         })}
@@ -268,7 +322,11 @@ export function RunDialogBody({
     { id: "arms", label: "Arms" },
     { id: "paired", label: "Paired with control" },
     { id: "cards", label: "Run cards" },
-    { id: "refused", label: "Refused", badge: report !== null && Object.keys(report.refused).length > 0 ? String(Object.keys(report.refused).length) : null },
+    {
+      id: "refused",
+      label: "Refused",
+      badge: report !== null && Object.keys(report.refused).length > 0 ? String(Object.keys(report.refused).length) : null,
+    },
   ];
   return (
     <LightboxFrame
@@ -318,7 +376,11 @@ export function RunDialogBody({
               <>
                 <ArmPicker arms={armNames} arm={chosen} onPick={onArm} />
                 {tab === "health" ? (
-                  cards[chosen]?.health ? <HealthChecks c={cards[chosen]!} /> : <p className="muted">No health checks for this arm (an older backtest package).</p>
+                  cards[chosen]?.health ? (
+                    <HealthChecks c={cards[chosen]!} />
+                  ) : (
+                    <p className="muted">No health checks for this arm (an older backtest package).</p>
+                  )
                 ) : (
                   <MonthGrid c={cards[chosen]!} />
                 )}
@@ -341,13 +403,30 @@ export function initialRunTab(params: URLSearchParams): RunTab {
   return params.get("full") === "1" ? "cards" : "summary";
 }
 
-function RunDialog({ runs, index, studies, onStep, onClose }: { runs: BacktestRunListing[]; index: number; studies: StudyIndex; onStep: (to: number) => void; onClose: () => void }) {
+function RunDialog({
+  runs,
+  index,
+  studies,
+  onStep,
+  onClose,
+}: {
+  runs: BacktestRunListing[];
+  index: number;
+  studies: StudyIndex;
+  onStep: (to: number) => void;
+  onClose: () => void;
+}) {
   const [params] = useSearchParams();
   const [tab, setTab] = useState<RunTab>(initialRunTab(params));
   const [arm, setArm] = useState<string | null>(null);
   const listing = runs[index];
   const choices = useRunChoices();
-  const { data, isLoading, isError, error } = useRun(listing?.run_id ?? null, { capital: choices.capital, risk: choices.risk, unit: choices.unit, dd: choices.dd });
+  const { data, isLoading, isError, error } = useRun(listing?.run_id ?? null, {
+    capital: choices.capital,
+    risk: choices.risk,
+    unit: choices.unit,
+    dd: choices.dd,
+  });
   if (listing === undefined) return null;
   const report = data?.ok && data.data && data.data.run_id === listing.run_id ? data.data : null;
   const status = isLoading ? (
@@ -401,11 +480,22 @@ export function RunsMosaic({ d, studies, nowMs = etNowMs() }: { d: BacktestOverv
   return (
     <>
       <div className="history-controls study-chips" role="group" aria-label="Module">
-        <button type="button" className={module === null ? "chip chip-ok" : "chip"} aria-pressed={module === null} onClick={() => pickModule(null)}>
+        <button
+          type="button"
+          className={module === null ? "chip chip-ok" : "chip"}
+          aria-pressed={module === null}
+          onClick={() => pickModule(null)}
+        >
           All {d.runs.length}
         </button>
         {modules.map((m) => (
-          <button key={m} type="button" className={module === m ? "chip chip-ok" : "chip"} aria-pressed={module === m} onClick={() => pickModule(m)}>
+          <button
+            key={m}
+            type="button"
+            className={module === m ? "chip chip-ok" : "chip"}
+            aria-pressed={module === m}
+            onClick={() => pickModule(m)}
+          >
             {m}
           </button>
         ))}
@@ -415,11 +505,26 @@ export function RunsMosaic({ d, studies, nowMs = etNowMs() }: { d: BacktestOverv
       ) : (
         <div className="study-tiles">
           {runs.map((r, i) => (
-            <RunTile key={r.run_id} r={r} hit={studies.byRun.get(r.run_id)} hero={i === 0} nowMs={nowMs} onOpen={() => lightbox.show(r.run_id)} />
+            <RunTile
+              key={r.run_id}
+              r={r}
+              hit={studies.byRun.get(r.run_id)}
+              hero={i === 0}
+              nowMs={nowMs}
+              onOpen={() => lightbox.show(r.run_id)}
+            />
           ))}
         </div>
       )}
-      {index >= 0 ? <RunDialog runs={stepRuns} index={index} studies={studies} onStep={(to) => lightbox.step(stepRuns[to]?.run_id ?? "")} onClose={lightbox.close} /> : null}
+      {index >= 0 ? (
+        <RunDialog
+          runs={stepRuns}
+          index={index}
+          studies={studies}
+          onStep={(to) => lightbox.step(stepRuns[to]?.run_id ?? "")}
+          onClose={lightbox.close}
+        />
+      ) : null}
     </>
   );
 }

@@ -48,11 +48,48 @@ function row(over: Partial<TechnicalsWatchlistRow>): TechnicalsWatchlistRow {
 const ROWS = [
   row({}),
   // Entered 12 sessions ago, exited 2 ago: an exit in the 5-day window, its entry outside it.
-  row({ symbol: "ABBV", setup: "pullback", setupName: "Pullback", family: "pullback", entryDate: "2026-09-16", entryAgo: 12, exitDate: "2026-09-30", exitPrice: 240, exitAgo: 2, reason: "target", status: "closed", rs: 5, trend6mLabel: "Neutral", trendAgrees: false }),
+  row({
+    symbol: "ABBV",
+    setup: "pullback",
+    setupName: "Pullback",
+    family: "pullback",
+    entryDate: "2026-09-16",
+    entryAgo: 12,
+    exitDate: "2026-09-30",
+    exitPrice: 240,
+    exitAgo: 2,
+    reason: "target",
+    status: "closed",
+    rs: 5,
+    trend6mLabel: "Neutral",
+    trendAgrees: false,
+  }),
   // Open for 30 sessions: only in the open view.
-  row({ symbol: "ABT", setup: "reversion", setupName: "Mean reversion", family: "reversion", entryDate: "2026-08-19", entryAgo: 30, rs: 3, trendAgrees: false }),
+  row({
+    symbol: "ABT",
+    setup: "reversion",
+    setupName: "Mean reversion",
+    family: "reversion",
+    entryDate: "2026-08-19",
+    entryAgo: 30,
+    rs: 3,
+    trendAgrees: false,
+  }),
   // A short, entered today and still open; its trends agree (both below zero).
-  row({ symbol: "NKE", setup: "trend-short", setupName: "Trend following (short)", family: "trend", side: "short", entryDate: "2026-10-02", entryAgo: 0, rs: 2, trend1m: -3, trend6m: -4, trend1mLabel: "Bearish", trend6mLabel: "Bearish" }),
+  row({
+    symbol: "NKE",
+    setup: "trend-short",
+    setupName: "Trend following (short)",
+    family: "trend",
+    side: "short",
+    entryDate: "2026-10-02",
+    entryAgo: 0,
+    rs: 2,
+    trend1m: -3,
+    trend6m: -4,
+    trend1mLabel: "Bearish",
+    trend6mLabel: "Bearish",
+  }),
 ];
 
 let payload: TechnicalsWatchlist = { session: "2026-10-02", generatedAt: null, window: 20, optionsLabelDay: null, rows: ROWS };
@@ -71,7 +108,10 @@ function render(url: string): string {
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  return html.replace(/<!-- -->/g, "").replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
+  return html
+    .replace(/<!-- -->/g, "")
+    .replace(/&#x27;/g, "'")
+    .replace(/&amp;/g, "&");
 }
 
 const symbols = (html: string) =>
@@ -126,8 +166,28 @@ describe("the setups watchlist page", () => {
   // The tested rule's rows sit beside the setup rows they overlap: ABT's reversion is in both.
   const TESTED = [
     ...ROWS,
-    row({ symbol: "ABT", setup: "reversion", setupName: "Mean reversion", family: "reversion", tested: "mr-300m", entryDate: "2026-10-01", entryAgo: 1, trendAgrees: false, dollarVolume: 8.5e8 }),
-    row({ symbol: "HD", setup: "reversion", setupName: "Mean reversion", family: "reversion", tested: "mr-300m", entryDate: "2026-10-02", entryAgo: 0, trendAgrees: false, dollarVolume: 1.3e9 }),
+    row({
+      symbol: "ABT",
+      setup: "reversion",
+      setupName: "Mean reversion",
+      family: "reversion",
+      tested: "mr-300m",
+      entryDate: "2026-10-01",
+      entryAgo: 1,
+      trendAgrees: false,
+      dollarVolume: 8.5e8,
+    }),
+    row({
+      symbol: "HD",
+      setup: "reversion",
+      setupName: "Mean reversion",
+      family: "reversion",
+      tested: "mr-300m",
+      entryDate: "2026-10-02",
+      entryAgo: 0,
+      trendAgrees: false,
+      dollarVolume: 1.3e9,
+    }),
   ];
 
   it("the tested view lists only the confirmed rule's rows, whatever the setup, side and agree filters say", () => {
@@ -173,7 +233,11 @@ describe("the setups watchlist page", () => {
   });
 
   it("sorts by dollar volume, largest first", () => {
-    const rows = [row({ symbol: "AAA", dollarVolume: 1e8 }), row({ symbol: "BBB", dollarVolume: 2e9 }), row({ symbol: "CCC", dollarVolume: null })];
+    const rows = [
+      row({ symbol: "AAA", dollarVolume: 1e8 }),
+      row({ symbol: "BBB", dollarVolume: 2e9 }),
+      row({ symbol: "CCC", dollarVolume: null }),
+    ];
     payload = { session: "2026-10-02", generatedAt: null, window: 20, optionsLabelDay: null, rows };
     expect(symbols(render("/charts/setups?view=open&sort=dvol"))).toEqual(["BBB:trend", "AAA:trend", "CCC:trend"]);
     expect(symbols(render("/charts/setups?view=open&sort=dvol&dir=asc"))).toEqual(["AAA:trend", "BBB:trend", "CCC:trend"]);
@@ -192,7 +256,13 @@ describe("the setups watchlist page", () => {
     expect(symbols(render("/charts/setups?view=open&sort=last"))).toEqual(["AAA:trend", "BBB:trend", "CCC:trend"]);
     expect(symbols(render("/charts/setups?view=open&sort=last&dir=asc"))).toEqual(["BBB:trend", "AAA:trend", "CCC:trend"]);
     // An exit line sorts by its exit close, not the entry's.
-    payload = { ...payload, rows: [row({ symbol: "AAA", entryPrice: 10, exitDate: "2026-10-02", exitPrice: 99, exitAgo: 0, entryAgo: 30, status: "closed" }), row({ symbol: "BBB", entryPrice: 50 })] };
+    payload = {
+      ...payload,
+      rows: [
+        row({ symbol: "AAA", entryPrice: 10, exitDate: "2026-10-02", exitPrice: 99, exitAgo: 0, entryAgo: 30, status: "closed" }),
+        row({ symbol: "BBB", entryPrice: 50 }),
+      ],
+    };
     expect(symbols(render("/charts/setups?sort=price"))).toEqual(["AAA:trend", "BBB:trend"]);
     // Entry and Last left the row for its expanded line on 2026-10-30; the URL still sorts by them.
     const html = render("/charts/setups?view=open");
@@ -238,8 +308,17 @@ describe("the read behind a row", () => {
     record: { entries: 56634, netR: -0.058, edgeR: -0.202, t: -8.8, verdict: "worse than random", hit: null, medianHold: null },
     direction: { verdict: "conflicts", counterTrend: false, trendAgrees: false, trendAgainst: true, board: null },
     volatility: {
-      iv: 40, ivRank: 70, ivPct: 80, hv30: 25, ivHv: 1.6, regime: "rich", cycle: { expiry: "2026-11-20", days: 35 },
-      expectedMove: { dollars: 12.4, pct: 12.4 }, earnings: "2026-11-05", earningsInCycle: true, exDividend: null,
+      iv: 40,
+      ivRank: 70,
+      ivPct: 80,
+      hv30: 25,
+      ivHv: 1.6,
+      regime: "rich",
+      cycle: { expiry: "2026-11-20", days: 35 },
+      expectedMove: { dollars: 12.4, pct: 12.4 },
+      earnings: "2026-11-05",
+      earningsInCycle: true,
+      exDividend: null,
     },
     levels: { atr14: 2, support: { value: 95, pct: -5, atr: -2.5, sigma: -0.4 }, resistance: null, target: null },
     lean: {

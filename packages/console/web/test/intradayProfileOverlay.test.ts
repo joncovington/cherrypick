@@ -152,12 +152,23 @@ describe("Intraday profile overlay", () => {
   it("writes ?hide= back in a stable order and empty when nothing is hidden", () => {
     expect(hideParam(hiddenRoles("pva,ib"))).toBe("ib,pva");
     expect(hideParam(new Set())).toBe("");
-    expect(OPTIONAL_LINES.map((o) => o.role)).toEqual(["ib", "prior-poc", "prior-va", "untested-poc", "overnight", "composite-poc", "composite-va"]);
+    expect(OPTIONAL_LINES.map((o) => o.role)).toEqual([
+      "ib",
+      "prior-poc",
+      "prior-va",
+      "untested-poc",
+      "overnight",
+      "composite-poc",
+      "composite-va",
+    ]);
   });
 
   it("draws each untested POC through its row's middle, named by its session, hidden by ?hide=npoc", () => {
     const p = sessionProfiles(SPX, at(20, 0));
-    const lines = profileLines(p, new Set(), [["2026-11-06", 6800], ["2026-11-10", 6850]]);
+    const lines = profileLines(p, new Set(), [
+      ["2026-11-06", 6800],
+      ["2026-11-10", 6850],
+    ]);
     const npoc = lines.filter((l) => l.role === "untested-poc");
     expect(npoc.map((l) => [l.title, l.price])).toEqual([
       ["nPOC Nov 6", 6801],

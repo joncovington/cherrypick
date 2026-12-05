@@ -50,7 +50,21 @@ function clockOf(entryTime: string | null): string | null {
  * sort through it; the unpaged live history sorts in the browser by each column's `sortValue`.
  */
 export const MEIC_TRADE_SORTS = [
-  "date", "time", "sym", "put", "call", "wing", "qty", "price", "entry", "exit", "gross", "fees", "settle", "slip", "net",
+  "date",
+  "time",
+  "sym",
+  "put",
+  "call",
+  "wing",
+  "qty",
+  "price",
+  "entry",
+  "exit",
+  "gross",
+  "fees",
+  "settle",
+  "slip",
+  "net",
 ] as const;
 
 const POSITION_HEADERS: Array<string | SortHeader> = [
@@ -117,7 +131,9 @@ export function MeicPositionsTable({ mode, scope }: { mode: TradingMode; scope: 
           <td>{fmtPrice(t.netCredit)}</td>
           <td>{fmtCash(t.entryCash)}</td>
           <td className="muted">{fmtIvr(t.ivRankAtEntry)}</td>
-          <td><StatusBadge status={t.status} /></td>
+          <td>
+            <StatusBadge status={t.status} />
+          </td>
         </tr>
       ))}
     </DataCard>
@@ -130,7 +146,14 @@ export function MeicPositionsTable({ mode, scope }: { mode: TradingMode; scope: 
  */
 export const HISTORY_COLUMNS: ColumnDef<MeicTradeRow>[] = [
   { id: "date", header: "date", kind: "describe", sortValue: (r) => `${r.tradeDate} ${r.entryTime ?? ""}`, render: (r) => r.tradeDate },
-  { id: "time", header: "time", kind: "describe", className: "muted", sortValue: (r) => clockOf(r.entryTime), render: (r) => r.entryTime?.slice(11, 16) ?? "—" },
+  {
+    id: "time",
+    header: "time",
+    kind: "describe",
+    className: "muted",
+    sortValue: (r) => clockOf(r.entryTime),
+    render: (r) => r.entryTime?.slice(11, 16) ?? "—",
+  },
   { id: "sym", header: "sym", kind: "describe", sortValue: (r) => r.symbol, render: (r) => r.symbol },
   { id: "put", header: "put", kind: "describe", numeric: true, sortValue: (r) => r.putStrike, render: (r) => fmtNum(r.putStrike, 0) },
   { id: "call", header: "call", kind: "describe", numeric: true, sortValue: (r) => r.callStrike, render: (r) => fmtNum(r.callStrike, 0) },
@@ -163,7 +186,14 @@ export const HISTORY_COLUMNS: ColumnDef<MeicTradeRow>[] = [
     kind: "money",
     render: (r) => fmtCash(r.exitCash),
   },
-  { id: "gross", header: "gross", title: "entry + exit, before any cost", kind: "money", sortValue: (r) => r.gross, render: (r) => fmtMoney(r.gross) },
+  {
+    id: "gross",
+    header: "gross",
+    title: "entry + exit, before any cost",
+    kind: "money",
+    sortValue: (r) => r.gross,
+    render: (r) => fmtMoney(r.gross),
+  },
   {
     id: "fees",
     sortValue: (r) => r.fees,
@@ -220,7 +250,14 @@ export const HISTORY_COLUMNS: ColumnDef<MeicTradeRow>[] = [
  * The totals chip's net and fees: the figure when every trade recorded its fees, else n/r with the
  * recorded share and how many trades it covers -- never a partial sum dressed as the total.
  */
-export function feesNetWords(t: { trades: number; fees: number | null; net: number | null; feesTrades: number; feesRecorded: number; netRecorded: number }): {
+export function feesNetWords(t: {
+  trades: number;
+  fees: number | null;
+  net: number | null;
+  feesTrades: number;
+  feesRecorded: number;
+  netRecorded: number;
+}): {
   net: string | null;
   fees: string;
 } {
@@ -232,15 +269,7 @@ export function feesNetWords(t: { trades: number; fees: number | null; net: numb
   };
 }
 
-export function MeicHistoryTable({
-  mode,
-  scope,
-  reasons,
-}: {
-  mode: TradingMode;
-  scope: MeicScope;
-  reasons: string[];
-}) {
+export function MeicHistoryTable({ mode, scope, reasons }: { mode: TradingMode; scope: MeicScope; reasons: string[] }) {
   const [outcome, setOutcome] = useState<(typeof OUTCOMES)[number]>("all");
   const [reason, setReason] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -254,7 +283,16 @@ export function MeicHistoryTable({
   const { from, to } = useUrlDateRange();
   const ranged = from !== null || to !== null;
   const { page, setOffset, setLimit, toggleSort } = usePage([
-    mode, scope.day, scope.symbol, scope.profile, scope.era, outcome, reason, debounced, from, to,
+    mode,
+    scope.day,
+    scope.symbol,
+    scope.profile,
+    scope.era,
+    outcome,
+    reason,
+    debounced,
+    from,
+    to,
   ]);
   const { data, isLoading, isError, isPlaceholderData, dataUpdatedAt } = useMeic(mode, {
     ...scope,
@@ -312,14 +350,14 @@ export function MeicHistoryTable({
           title: "open this trade: how far it went, where its money came from, how it got in",
         };
       }}
-      expanded={(r) => (r.icOrderId != null && open === r.icOrderId ? <TradeDrill module="meic" position={r.icOrderId} mode={mode} /> : null)}
+      expanded={(r) =>
+        r.icOrderId != null && open === r.icOrderId ? <TradeDrill module="meic" position={r.icOrderId} mode={mode} /> : null
+      }
       detailClassName="trade-detail"
       loading={isLoading}
       isError={isError}
       busy={isPlaceholderData}
-      empty={
-        ranged ? "nothing closed in this date range matches these filters" : "nothing closed on this session matches these filters"
-      }
+      empty={ranged ? "nothing closed in this date range matches these filters" : "nothing closed on this session matches these filters"}
       updatedAt={dataUpdatedAt}
       allLabel="session"
       allTitle="the session picked in the header, as every other page on this frame shows"
@@ -339,9 +377,13 @@ export function MeicHistoryTable({
             aria-label="exit reason"
           >
             <option value="">all reasons</option>
-            {reasons.filter((r) => r !== "open").map((r) => (
-              <option key={r} value={r}>{r}</option>
-            ))}
+            {reasons
+              .filter((r) => r !== "open")
+              .map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
           </select>
           <input
             className="text-input"
@@ -373,7 +415,8 @@ export function MeicHistoryTable({
                     : ".")
                 }
               >
-                net {feesNetWords(t).net ?? <PnlCell v={t.net} />} · {t.trades.toLocaleString()} trades · {t.sessions.toLocaleString()} session
+                net {feesNetWords(t).net ?? <PnlCell v={t.net} />} · {t.trades.toLocaleString()} trades · {t.sessions.toLocaleString()}{" "}
+                session
                 {t.sessions === 1 ? "" : "s"} · gross {fmtMoney(t.gross)} · fees {feesNetWords(t).fees} · settlement{" "}
                 {t.settlementFees === null
                   ? `n/r (recorded on ${t.settlementTrades.toLocaleString()} of ${t.trades.toLocaleString()})`

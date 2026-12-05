@@ -83,23 +83,9 @@ export function Spark({
     : { width: "100%", maxWidth: width, height: "auto", display: "block" };
 
   return (
-    <svg
-      viewBox={`0 0 ${width} ${height}`}
-      role="img"
-      aria-label={label}
-      style={style}
-      preserveAspectRatio={stretch ? "none" : undefined}
-    >
+    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} style={style} preserveAspectRatio={stretch ? "none" : undefined}>
       {lo < 0 && hi > 0 && (
-        <line
-          x1={0}
-          y1={Y(0)}
-          x2={width}
-          y2={Y(0)}
-          stroke="var(--text-muted)"
-          strokeWidth={0.5}
-          strokeDasharray="2 2"
-        />
+        <line x1={0} y1={Y(0)} x2={width} y2={Y(0)} stroke="var(--text-muted)" strokeWidth={0.5} strokeDasharray="2 2" />
       )}
       <polyline
         fill="none"

@@ -156,12 +156,28 @@ function shapeModule(name: string, raw: unknown): ReviewModule {
       module: name,
       ok: false,
       reason: typeof m["reason"] === "string" ? (m["reason"] as string) : "unreadable",
-      loopTicked: null, iterations: null, errors: null,
-      closed: 0, net: 0, gross: 0, cost: 0, wins: 0,
-      capitalAtRisk: null, onMaxRisk: null, n: null, events: null, singleEvent: false,
-      breaks: null, suspectedBreak: null,
-      expectedBasis: null, expected: null, observed: null,
-      carriedPositions: 0, carriedCapital: null, carriedCapitalUnknown: 0, arms: [],
+      loopTicked: null,
+      iterations: null,
+      errors: null,
+      closed: 0,
+      net: 0,
+      gross: 0,
+      cost: 0,
+      wins: 0,
+      capitalAtRisk: null,
+      onMaxRisk: null,
+      n: null,
+      events: null,
+      singleEvent: false,
+      breaks: null,
+      suspectedBreak: null,
+      expectedBasis: null,
+      expected: null,
+      observed: null,
+      carriedPositions: 0,
+      carriedCapital: null,
+      carriedCapitalUnknown: 0,
+      arms: [],
     };
   }
   const results = rec(m["results"]);
@@ -190,8 +206,7 @@ function shapeModule(name: string, raw: unknown): ReviewModule {
     events: num(sample["effective_n"]),
     // The writer's flag since 2026-09-24. Sets written before it carry none; for those the same
     // exactly-one-event rule is applied here, so the picker's older sessions keep their chip.
-    singleEvent:
-      typeof sample["single_event"] === "boolean" ? sample["single_event"] : num(sample["effective_n"]) === 1,
+    singleEvent: typeof sample["single_event"] === "boolean" ? sample["single_event"] : num(sample["effective_n"]) === 1,
     // Preserve null-vs-empty: null means the module tracks no breaks at all.
     breaks: Array.isArray(sample["breaks"]) ? (sample["breaks"] as string[]) : null,
     suspectedBreak: num(suspected["ratio"])

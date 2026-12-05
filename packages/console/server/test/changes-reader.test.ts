@@ -14,7 +14,9 @@ const DOC = { ok: true, module: "meic", status: "ok", reason: null, min_sessions
 
 function features(results: boolean) {
   invalidateFeatures();
-  setBridgeCaller(() => ({ ok: true, capabilities: {}, modules: {}, services: {}, features: { backtest_results: results } }) as unknown as BridgeResult);
+  setBridgeCaller(
+    () => ({ ok: true, capabilities: {}, modules: {}, services: {}, features: { backtest_results: results } }) as unknown as BridgeResult,
+  );
 }
 
 let coreArgv: string[][] = [];
@@ -52,7 +54,10 @@ describe("the changes read", () => {
 
   it("hands the automations' declared items to core", async () => {
     features(true);
-    const items = [{ item: "vix_high", licensed: true }, { item: "stop_2x", licensed: false }];
+    const items = [
+      { item: "vix_high", licensed: true },
+      { item: "stop_2x", licensed: false },
+    ];
     callers(items);
     const out = await readModuleChanges("automations", 2);
     expect(coreArgv).toEqual([["--module", "automations", "--declares", JSON.stringify({ items })]]);
@@ -63,7 +68,9 @@ describe("the changes read", () => {
     features(false);
     callers([{ item: "vix_high", licensed: true }, { item: "unsure" }, { item: "stop_2x", licensed: false }]);
     const out = await readModuleChanges("automations", 3);
-    expect(coreArgv).toEqual([["--module", "automations", "--declares", JSON.stringify({ items: [{ item: "stop_2x", licensed: false }] })]]);
+    expect(coreArgv).toEqual([
+      ["--module", "automations", "--declares", JSON.stringify({ items: [{ item: "stop_2x", licensed: false }] })],
+    ]);
     expect(out.withheld).toBe(2);
   });
 

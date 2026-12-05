@@ -83,7 +83,12 @@ describe("readEarningsRecord", () => {
   it("carries the summary and the rows, newest first", () => {
     const p = readEarningsRecord(config);
     expect(p.asOf).toBe("2026-10-23");
-    expect(p.summary).toMatchObject({ compared: 2, insideEm: 0.5, directionRight: 0.5, react: { n: 1, net: 130.3, won: 1, returnOnRisk: 0.4311 } });
+    expect(p.summary).toMatchObject({
+      compared: 2,
+      insideEm: 0.5,
+      directionRight: 0.5,
+      react: { n: 1, net: 130.3, won: 1, returnOnRisk: 0.4311 },
+    });
     expect(p.rows.map((r) => r.symbol)).toEqual(["META", "NFLX"]);
   });
 

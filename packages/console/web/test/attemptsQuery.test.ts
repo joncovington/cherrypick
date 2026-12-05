@@ -14,9 +14,7 @@ describe("the attempts fetch URL carries the page scope", () => {
   });
 
   it("sends session, arm, symbol and era", () => {
-    const q = new URLSearchParams(
-      attemptsQuery("live", "2026-10-07", { arm: "control", symbol: "SPX", era: "sample" }),
-    );
+    const q = new URLSearchParams(attemptsQuery("live", "2026-10-07", { arm: "control", symbol: "SPX", era: "sample" }));
     expect(q.get("mode")).toBe("live");
     expect(q.get("date")).toBe("2026-10-07");
     expect(q.get("arm")).toBe("control");

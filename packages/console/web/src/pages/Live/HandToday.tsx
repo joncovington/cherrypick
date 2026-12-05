@@ -117,7 +117,12 @@ export function handModel(o: LiveTodayHandOrder, underlying: string): TradeCardM
     open: { date: clock, price: priceWords, role: KIND_ROLE[o.kind] },
     legs: o.legs.map((l) => {
       const tag = legTag(l.action);
-      return { buy: !l.action.startsWith("Sell"), ...(tag === null ? {} : { tag }), text: legText(l.symbol, l.quantity, l.price), quote: null };
+      return {
+        buy: !l.action.startsWith("Sell"),
+        ...(tag === null ? {} : { tag }),
+        text: legText(l.symbol, l.quantity, l.price),
+        quote: null,
+      };
     }),
     after: [o.orderId === null ? "no order id" : `order ${o.orderId}`],
     foot: [`fees ${fmtMoney(o.fees)}`, "not in the loops' total"],
@@ -136,8 +141,8 @@ export const HAND_HELP: CardHelpContent = {
       </HelpWarn>
       <HelpSection title="The money">
         <p>
-          Net is gross less fees less settlement, the held legs at mid until they settle. It sits beside the loops&apos; total and is never added to it. Expired legs the broker
-          still lists are not counted.
+          Net is gross less fees less settlement, the held legs at mid until they settle. It sits beside the loops&apos; total and is never
+          added to it. Expired legs the broker still lists are not counted.
         </p>
       </HelpSection>
       <GuideLink to="/help/live#today" />
@@ -162,9 +167,12 @@ export function HandCard({
   const [view, setView] = useViewChoice("today-hand");
   const warnings = [
     ...h.unreconciled.map(
-      (u) => `${u.symbol.trim()}: ${u.held} held, but today's fills explain ${u.loopFills + u.handFills} (loops ${u.loopFills}, hand ${u.handFills}); mark and net are not stated`,
+      (u) =>
+        `${u.symbol.trim()}: ${u.held} held, but today's fills explain ${u.loopFills + u.handFills} (loops ${u.loopFills}, hand ${u.handFills}); mark and net are not stated`,
     ),
-    ...(h.afterPublish.length > 0 ? [`filled after the loops last listed their orders, so possibly a loop's: ${h.afterPublish.join(", ")}`] : []),
+    ...(h.afterPublish.length > 0
+      ? [`filled after the loops last listed their orders, so possibly a loop's: ${h.afterPublish.join(", ")}`]
+      : []),
   ];
   const expired = expiredWords(h.expiredHeld);
   const ok = h.status === "ok";
@@ -187,17 +195,33 @@ export function HandCard({
       {note ? <StateLine>{note}</StateLine> : null}
       {handHasTrades(h) ? (
         <div className="pf-tiles pf-tiles-4">
-          <Tile label="net" value={h.net === null ? "n/r" : fmtMoney(h.net)} tone={h.net === null ? "dim" : h.net >= 0 ? "pos" : "neg"} title={h.netBasis ?? undefined} />
-          <Tile label="gross" value={h.gross === null ? "—" : fmtMoney(h.gross)} title="signed cash from today's hand fills, plus the held legs at mid" />
+          <Tile
+            label="net"
+            value={h.net === null ? "n/r" : fmtMoney(h.net)}
+            tone={h.net === null ? "dim" : h.net >= 0 ? "pos" : "neg"}
+            title={h.netBasis ?? undefined}
+          />
+          <Tile
+            label="gross"
+            value={h.gross === null ? "—" : fmtMoney(h.gross)}
+            title="signed cash from today's hand fills, plus the held legs at mid"
+          />
           <Tile label="fees" value={h.fees === null ? "—" : fmtMoney(h.fees)} />
-          <Tile label="settlement" value={h.settlement === null ? "n/r" : fmtMoney(h.settlement)} title="n/r while a held leg has still to settle (booked the next morning)" />
+          <Tile
+            label="settlement"
+            value={h.settlement === null ? "n/r" : fmtMoney(h.settlement)}
+            title="n/r while a held leg has still to settle (booked the next morning)"
+          />
         </div>
       ) : null}
       {h.openLegs.length > 0 ? (
         <StateLine>
           Held:{" "}
           {h.openLegs.map((l) => (
-            <span key={l.symbol} title={`${l.markSource ?? "?"} mark${l.markAgeSeconds !== null ? `, ${Math.round(l.markAgeSeconds)}s old` : ""}`}>
+            <span
+              key={l.symbol}
+              title={`${l.markSource ?? "?"} mark${l.markAgeSeconds !== null ? `, ${Math.round(l.markAgeSeconds)}s old` : ""}`}
+            >
               {legLabel(l.symbol, l.quantity < 0 ? "Sell" : "Buy", Math.abs(l.quantity))} @ {fmtMid(l.mid)}{" "}
             </span>
           ))}

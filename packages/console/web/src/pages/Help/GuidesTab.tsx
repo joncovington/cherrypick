@@ -70,7 +70,13 @@ export function GuidesTab() {
   return (
     <div className="guide-layout">
       <nav className={tocOpen ? "guide-toc open" : "guide-toc"} aria-label="guides">
-        <button type="button" className="guide-toc-toggle" aria-expanded={tocOpen} aria-controls="guide-toc-body" onClick={() => setTocOpen((o) => !o)}>
+        <button
+          type="button"
+          className="guide-toc-toggle"
+          aria-expanded={tocOpen}
+          aria-controls="guide-toc-body"
+          onClick={() => setTocOpen((o) => !o)}
+        >
           <span className="guide-toc-toggle-label">Guides</span>
           <span className="guide-toc-toggle-current">{at >= 0 ? pages[at]!.title : ""}</span>
           <span aria-hidden="true">{tocOpen ? "▴" : "▾"}</span>
@@ -89,7 +95,12 @@ export function GuidesTab() {
               <div className="guide-toc-title">{g.title}</div>
               {g.pages.map((p) => (
                 <div key={p.slug}>
-                  <Link to={pageHref(p.slug)} className="guide-toc-link" aria-current={p.slug === slug ? "page" : undefined} title={p.description}>
+                  <Link
+                    to={pageHref(p.slug)}
+                    className="guide-toc-link"
+                    aria-current={p.slug === slug ? "page" : undefined}
+                    title={p.description}
+                  >
                     {p.title}
                   </Link>
                   {matchingHeadings(p, query).map((h) => (

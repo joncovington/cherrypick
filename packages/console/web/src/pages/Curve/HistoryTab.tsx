@@ -76,47 +76,41 @@ export function HistoryTab() {
   return (
     <div className="pf-layout">
       <Section concept="hist" tag="the record" question="How did each completed cycle end?">
-      <HistoryTable
-        table="curve-history"
-        title="completed cycles"
-        className="view-fade"
-        defs={COLUMNS}
-        sort={page}
-        onSort={toggleSort}
-        serverSorts={CURVE_HISTORY_SORTS}
-        rows={data?.rows ?? []}
-        rowKey={(r) => r.positionId}
-        loading={isLoading}
-        isError={isError}
-        busy={isPlaceholderData}
-        empty={
-          from !== null || to !== null
-            ? "no cycle closed in this date range"
-            : "no completed cycles yet -- one position per arm at ~30-45 DTE, so the first closes a month in"
-        }
-        updatedAt={data === undefined ? undefined : dataUpdatedAt}
-        dateBasis="closed"
-        filters={
-          <>
-            <ArmSelect module="curve" value={arm} options={meta.data?.arms} onChange={setArm} />
-            <ScopeSelect
-              label="symbol filter"
-              value={symbol}
-              options={meta.data?.symbols}
-              onChange={setSymbol}
-              allLabel="all symbols"
-            />
-          </>
-        }
-        footer={
-          data !== undefined && (
+        <HistoryTable
+          table="curve-history"
+          title="completed cycles"
+          className="view-fade"
+          defs={COLUMNS}
+          sort={page}
+          onSort={toggleSort}
+          serverSorts={CURVE_HISTORY_SORTS}
+          rows={data?.rows ?? []}
+          rowKey={(r) => r.positionId}
+          loading={isLoading}
+          isError={isError}
+          busy={isPlaceholderData}
+          empty={
+            from !== null || to !== null
+              ? "no cycle closed in this date range"
+              : "no completed cycles yet -- one position per arm at ~30-45 DTE, so the first closes a month in"
+          }
+          updatedAt={data === undefined ? undefined : dataUpdatedAt}
+          dateBasis="closed"
+          filters={
             <>
-              <TradeTotalsChip totals={data.totals} noun="cycles" />
-              <Pager offset={data.offset} limit={data.limit} total={data.total} onOffset={setOffset} onLimit={setLimit} />
+              <ArmSelect module="curve" value={arm} options={meta.data?.arms} onChange={setArm} />
+              <ScopeSelect label="symbol filter" value={symbol} options={meta.data?.symbols} onChange={setSymbol} allLabel="all symbols" />
             </>
-          )
-        }
-      />
+          }
+          footer={
+            data !== undefined && (
+              <>
+                <TradeTotalsChip totals={data.totals} noun="cycles" />
+                <Pager offset={data.offset} limit={data.limit} total={data.total} onOffset={setOffset} onLimit={setLimit} />
+              </>
+            )
+          }
+        />
       </Section>
     </div>
   );

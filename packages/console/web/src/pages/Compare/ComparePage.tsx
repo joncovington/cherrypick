@@ -89,8 +89,8 @@ export function ComparePage() {
       <div className="cmp-page">
         <section className="card cmp-method">
           <p>
-            Live ledgers: each live arm's risk over its own window, from core.analysis. The paired comparison is paper only, since a
-            live arm has no control to pair with; the paper toggle shows it.
+            Live ledgers: each live arm's risk over its own window, from core.analysis. The paired comparison is paper only, since a live
+            arm has no control to pair with; the paper toggle shows it.
           </p>
         </section>
         <section className="card">
@@ -181,17 +181,17 @@ export function CompareBody({
       <section className="card cmp-method">
         <p>
           Session {doc.session}, scope <strong>{doc.scope === "era" ? "each module's own era" : "all rows, pooled across breaks"}</strong>.
-          Intervals are {levelPct} session-bootstrap intervals ({doc.resamples.toLocaleString("en-US")} resamples, seeded with {doc.seed}, so a
-          re-run gives the same interval). The paired figures use {doc.pairing}; a session only one side closed is counted, never filled
-          with zero. "Sessions until" is a projection at the observed mean and spread — how many more sessions the interval would need to
-          exclude zero if neither moved — not a forecast. Nothing here is labelled better or worse.
+          Intervals are {levelPct} session-bootstrap intervals ({doc.resamples.toLocaleString("en-US")} resamples, seeded with {doc.seed},
+          so a re-run gives the same interval). The paired figures use {doc.pairing}; a session only one side closed is counted, never
+          filled with zero. "Sessions until" is a projection at the observed mean and spread — how many more sessions the interval would
+          need to exclude zero if neither moved — not a forecast. Nothing here is labelled better or worse.
         </p>
         <p className="muted">{doc.costs_note}</p>
         <p className="muted">
           The risk columns are each arm's core.analysis reading over its own window ("read from"), not this scope: its era where its
-          module's breaks name one, else the suite window. Peak risk is the most it had at risk at once; blocks 95th is the drawdown
-          with its sessions reordered in blocks of five; slippage breakeven is the multiple of the modelled slippage at which its net
-          reaches zero. A module's analysis tab has the detail.
+          module's breaks name one, else the suite window. Peak risk is the most it had at risk at once; blocks 95th is the drawdown with
+          its sessions reordered in blocks of five; slippage breakeven is the multiple of the modelled slippage at which its net reaches
+          zero. A module's analysis tab has the detail.
           {riskUnavailable
             ? " The risk reading could not be read, so its columns are empty."
             : risk === undefined && " The risk reading is still loading; its columns fill in when it arrives."}
@@ -252,7 +252,9 @@ function EraBlock({ m, scope, session }: { m: CompareModule; scope: CompareScope
         </p>
       )}
       {scope === "era" && armStarts.length > 0 && (
-        <p className="muted">Arms added inside the era start on their own date: {armStarts.map(([a, d]) => `${a} from ${d}`).join(", ")}.</p>
+        <p className="muted">
+          Arms added inside the era start on their own date: {armStarts.map(([a, d]) => `${a} from ${d}`).join(", ")}.
+        </p>
       )}
       {era.caveats.length > 0 && (
         <details className="cmp-caveats">
@@ -369,7 +371,11 @@ function ModuleSection({
       ) : (
         <>
           <EraBlock m={m} scope={scope} session={session} />
-          {failed !== null && <p className="muted">The risk reading of {m.module} could not be read — {failed}</p>}
+          {failed !== null && (
+            <p className="muted">
+              The risk reading of {m.module} could not be read — {failed}
+            </p>
+          )}
           {arms.length === 0 ? (
             <p className="muted">
               {scope === "era" && m.era?.start != null
@@ -385,12 +391,22 @@ function ModuleSection({
                     <th colSpan={vs.length} className="cmp-group" title="this arm against its control, over the sessions both closed">
                       vs control
                     </th>
-                    <th colSpan={rk.length} className="cmp-group" title="core.analysis's reading of this arm, over its own window (read from), not this scope">
+                    <th
+                      colSpan={rk.length}
+                      className="cmp-group"
+                      title="core.analysis's reading of this arm, over its own window (read from), not this scope"
+                    >
                       risk, own window
                     </th>
                   </tr>
                   <tr>
-                    {th(ARM_COL, "arm", "the configured variant, run as its own portfolio; select one for its per-trade net histogram", true, false)}
+                    {th(
+                      ARM_COL,
+                      "arm",
+                      "the configured variant, run as its own portfolio; select one for its per-trade net histogram",
+                      true,
+                      false,
+                    )}
                     {row.map((c) => th(c.id, c.header, c.title, c.sort !== undefined, c.num === true))}
                   </tr>
                 </thead>
@@ -412,7 +428,15 @@ function ModuleSection({
                             >
                               {open ? "▾" : "▸"} {a.arm}
                             </button>
-                            {a.history && <span className="muted cmp-sub" title="not in the config now: read on its own, never against an arm that runs"> history</span>}
+                            {a.history && (
+                              <span
+                                className="muted cmp-sub"
+                                title="not in the config now: read on its own, never against an arm that runs"
+                              >
+                                {" "}
+                                history
+                              </span>
+                            )}
                             {note !== "" && <div className="muted cmp-sub">{note}</div>}
                           </td>
                           {row.map((c) => (

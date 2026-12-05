@@ -100,7 +100,10 @@ function gapOnVolume(bars: Bar[]): "up" | "down" | null {
   if (bars.length < 31) return null;
   const today = bars[bars.length - 1]!;
   const prev = bars[bars.length - 2]!;
-  const volumes = bars.slice(-31, -1).map((b) => b.v).filter((v) => Boolean(v));
+  const volumes = bars
+    .slice(-31, -1)
+    .map((b) => b.v)
+    .filter((v) => Boolean(v));
   if (volumes.length === 0 || !today.v) return null;
   const avg = volumes.reduce((a, b) => a + b, 0) / volumes.length;
   if (today.v < GAP_VOLUME_RATIO * avg) return null;
@@ -159,10 +162,8 @@ export function priceAction(
   const closes = bars.map((b) => b.c);
   const suffix = earningsSuffix(earnings, today);
   const last = closes.length > 0 ? closes[closes.length - 1]! : null;
-  const supports =
-    last === null ? [] : levels.filter((lv) => lv.kind === "support" && lv.price < last);
-  const resistances =
-    last === null ? [] : levels.filter((lv) => lv.kind === "resistance" && lv.price > last);
+  const supports = last === null ? [] : levels.filter((lv) => lv.kind === "support" && lv.price < last);
+  const resistances = last === null ? [] : levels.filter((lv) => lv.kind === "resistance" && lv.price > last);
 
   for (const period of [200, 50]) {
     const cross = smaCrossToday(closes, period);
@@ -181,10 +182,7 @@ export function priceAction(
   const brk = levelBreak(bars, levels);
   if (brk) {
     const [dir, price] = brk;
-    const role =
-      dir === "above"
-        ? "resistance, which now becomes support"
-        : "support, which now becomes resistance";
+    const role = dir === "above" ? "resistance, which now becomes support" : "support, which now becomes resistance";
     return `${name} broke ${dir} its ${fixed(price, 2)} ${role}${suffix}.`;
   }
 
@@ -317,11 +315,7 @@ export function technicalBullet(name: string, bars: Bar[]): string | null {
  * The strongest options/market-context observation from the metrics fields — the layer a price-only
  * narrative lacks, and the one an options tool should lead with.
  */
-export function optionsBullet(
-  name: string,
-  info: MetricsInfo | null,
-  skewEdge: number | null = null,
-): string | null {
+export function optionsBullet(name: string, info: MetricsInfo | null, skewEdge: number | null = null): string | null {
   const i = info ?? {};
   const iv = i.iv_30d;
   const hv = i.hv_30d;
@@ -346,8 +340,7 @@ export function optionsBullet(
     }
   }
   if (skewEdge !== null && Math.abs(skewEdge) > 0) {
-    const lean =
-      skewEdge > 0 ? "calls pricing richer than puts" : "puts pricing richer than calls";
+    const lean = skewEdge > 0 ? "calls pricing richer than puts" : "puts pricing richer than calls";
     return `${name}'s option chain shows ${lean} at matched distances from spot.`;
   }
   return null;
@@ -357,11 +350,7 @@ export function optionsBullet(
  * True relative performance vs a benchmark (SPX) over ~3 months — unlike the reference platform's
  * "Relative Strength" score, which its own docs describe as a trend composite.
  */
-export function relativeStrengthBullet(
-  name: string,
-  closes: number[],
-  benchmarkCloses: number[] | null,
-): string | null {
+export function relativeStrengthBullet(name: string, closes: number[], benchmarkCloses: number[] | null): string | null {
   if (!benchmarkCloses || closes.length < 64 || benchmarkCloses.length < 64) return null;
   const symRet = closes[closes.length - 1]! / closes[closes.length - 64]! - 1;
   const benchRet = benchmarkCloses[benchmarkCloses.length - 1]! / benchmarkCloses[benchmarkCloses.length - 64]! - 1;
@@ -391,9 +380,7 @@ export function eventWarnings(
 
   const report = earnings?.expected_report_date;
   if (report && inWindow(String(report))) {
-    warnings.push(
-      `An earnings report (${String(report)}) lands inside this expiration -- gap and IV-crush risk apply.`,
-    );
+    warnings.push(`An earnings report (${String(report)}) lands inside this expiration -- gap and IV-crush risk apply.`);
   }
   for (const field of ["dividend_ex_date", "dividend_next_date"] as const) {
     const raw = info?.[field];
@@ -402,8 +389,7 @@ export function eventWarnings(
     const rate = info?.dividend_rate_per_share;
     const amount = rate ? ` ($${Number(rate).toFixed(2)}/share)` : "";
     warnings.push(
-      `Goes ex-dividend ${String(raw)}${amount} before this expiration -- ` +
-        "short in-the-money calls carry early-assignment risk.",
+      `Goes ex-dividend ${String(raw)}${amount} before this expiration -- ` + "short in-the-money calls carry early-assignment risk.",
     );
     break;
   }

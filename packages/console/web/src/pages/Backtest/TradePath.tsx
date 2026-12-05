@@ -61,7 +61,12 @@ function Panel({
   const Y = (v: number) => M.t + (1 - (v - lo) / span) * (height - M.t - M.b);
   const step = (W - M.l - M.r) / Math.max(points.length, 1);
   return (
-    <svg viewBox={`0 0 ${String(W)} ${String(height)}`} role="img" aria-label={label} style={{ width: "100%", height: "auto", display: "block" }}>
+    <svg
+      viewBox={`0 0 ${String(W)} ${String(height)}`}
+      role="img"
+      aria-label={label}
+      style={{ width: "100%", height: "auto", display: "block" }}
+    >
       {lines.map((l) => (
         <g key={l.text}>
           <line x1={M.l} x2={W - M.r} y1={Y(l.v)} y2={Y(l.v)} stroke="currentColor" strokeOpacity={0.35} strokeDasharray="4 3" />
@@ -110,7 +115,16 @@ function Panel({
       </text>
       {/* Hit targets wider than the line: one column per sample. */}
       {points.map((p, i) => (
-        <rect key={p.ts} x={X(i) - step / 2} y={0} width={step} height={height} fill="transparent" onMouseEnter={() => onHover(i)} onMouseLeave={() => onHover(null)} />
+        <rect
+          key={p.ts}
+          x={X(i) - step / 2}
+          y={0}
+          width={step}
+          height={height}
+          fill="transparent"
+          onMouseEnter={() => onHover(i)}
+          onMouseLeave={() => onHover(null)}
+        />
       ))}
     </svg>
   );
@@ -141,7 +155,18 @@ export function TradePathChart({ path }: { path: BacktestTradePath }) {
           ? `${String(pts.length)} samples${path.gaps > 0 ? `, ${String(path.gaps)} with a leg outside the stored strikes (the line breaks there)` : ""}. Hover for a minute's values.`
           : `${h.time} · P&L ${h.pnl === null ? "a leg not stored" : fmtCash(h.pnl)} · put side ${h.put_mark ?? "—"} · call side ${h.call_mark ?? "—"} · SPX ${h.spot ?? "—"} · VIX ${h.vix ?? "—"}`}
       </div>
-      <Panel points={pts} pick={(p) => p.pnl} height={150} label="position P&L" lines={[{ v: 0, text: "$0" }]} exits={exits} colour="var(--pos)" fmt={fmtCash} hover={hover} onHover={setHover} />
+      <Panel
+        points={pts}
+        pick={(p) => p.pnl}
+        height={150}
+        label="position P&L"
+        lines={[{ v: 0, text: "$0" }]}
+        exits={exits}
+        colour="var(--pos)"
+        fmt={fmtCash}
+        hover={hover}
+        onHover={setHover}
+      />
       <Panel
         points={pts}
         pick={(p) => p.spot}

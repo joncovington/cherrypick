@@ -18,15 +18,15 @@ const HELP: CardHelpContent = {
     <>
       <HelpSection title="How its trades ended">
         <p>
-          Each way a paper trade closed, how many did and what they netted, beside the share of the pinned run's trades that closed the same way.
-          The paper loop records the engine's own exit, so both columns count the same thing. A stop share well above the run's is worth a look
-          long before the money says so.
+          Each way a paper trade closed, how many did and what they netted, beside the share of the pinned run's trades that closed the same
+          way. The paper loop records the engine's own exit, so both columns count the same thing. A stop share well above the run's is
+          worth a look long before the money says so.
         </p>
       </HelpSection>
       <HelpSection title="Where the premium went">
         <p>
-          Gross is what the structures made at the fills; fees, settlement and slippage are each their own row and each subtracted once, so the
-          rows add up to the net. Paper fills at the mid, so its slippage is the suite's model by construction, not a measured cost.
+          Gross is what the structures made at the fills; fees, settlement and slippage are each their own row and each subtracted once, so
+          the rows add up to the net. Paper fills at the mid, so its slippage is the suite's model by construction, not a measured cost.
         </p>
       </HelpSection>
     </>

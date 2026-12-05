@@ -127,10 +127,7 @@ export const RATIO_MIN_OBSERVATIONS = 30;
  * downside days, no drawdown to recover from. A 0 there reads as "measured, and it was zero",
  * which is the misleadingly-precise zero this suite's ledgers already refuse to write.
  */
-export function riskSummary(
-  equity: EquityPoint[],
-  periodsPerYear: number = PERIODS.TRADING_SESSIONS,
-): RiskSummary {
+export function riskSummary(equity: EquityPoint[], periodsPerYear: number = PERIODS.TRADING_SESSIONS): RiskSummary {
   const returns = equity.map((b) => b.netPnl / BANKROLL_BASE);
   const n = returns.length;
   if (n === 0) return EMPTY_RISK;

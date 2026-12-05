@@ -45,32 +45,76 @@ const scope = { day: null, symbol: null, profile: null, era: null };
 describe("server-sorted history headers", () => {
   it("MEIC history offers every column its reader sorts, and nothing else", () => {
     const sortable = buttons(render(<MeicHistoryTable mode="paper" scope={scope} reasons={[]} />));
-    expect(sortable).toEqual(["date", "time", "sym", "put", "call", "wing", "qty", "price", "entry", "exit", "gross", "fees", "settle", "slip", "net"]);
+    expect(sortable).toEqual([
+      "date",
+      "time",
+      "sym",
+      "put",
+      "call",
+      "wing",
+      "qty",
+      "price",
+      "entry",
+      "exit",
+      "gross",
+      "fees",
+      "settle",
+      "slip",
+      "net",
+    ]);
     expect(sortable.every((h) => (MEIC_TRADE_SORTS as readonly string[]).includes(h!))).toBe(true);
   });
 
   it("MEIC positions sort through the same reader; IVR and status stay plain", () => {
     expect(buttons(render(<MeicPositionsTable mode="paper" scope={scope} />))).toEqual([
-      "time", "sym", "put", "call", "wing", "qty", "price", "entry",
+      "time",
+      "sym",
+      "put",
+      "call",
+      "wing",
+      "qty",
+      "price",
+      "entry",
     ]);
   });
 
   it("earnings history sorts its reader's columns once the page can toggle the sort", () => {
     const page = { offset: 0, limit: 100, setOffset: () => {}, setLimit: () => {} };
-    expect(buttons(render(<EarningsHistory data={undefined} loading={false} isError={false} busy={false} ranged={false} page={page} />))).toEqual([]);
+    expect(
+      buttons(render(<EarningsHistory data={undefined} loading={false} isError={false} busy={false} ranged={false} page={page} />)),
+    ).toEqual([]);
     const sortable = buttons(
       render(
-        <EarningsHistory data={undefined} loading={false} isError={false} busy={false} ranged={false} page={{ ...page, toggleSort: () => {} }} />,
+        <EarningsHistory
+          data={undefined}
+          loading={false}
+          isError={false}
+          busy={false}
+          ranged={false}
+          page={{ ...page, toggleSort: () => {} }}
+        />,
       ),
     );
-    expect(sortable).toEqual(["opened", "closed", "sym", "strategy", "qty", "price", "entry", "exit", "gross", "fees", "settle", "slip", "net"]);
+    expect(sortable).toEqual([
+      "opened",
+      "closed",
+      "sym",
+      "strategy",
+      "qty",
+      "price",
+      "entry",
+      "exit",
+      "gross",
+      "fees",
+      "settle",
+      "slip",
+      "net",
+    ]);
     expect(sortable).toEqual(HISTORY_SORTS.map((id) => id));
   });
 
   it("the flies trade log sorts its money and identity columns; kind, wing, window, how and pinned stay plain", () => {
-    const html = render(
-      <HistoryTab mode="paper" filter={{ arm: null, date: null, symbol: null, era: null }} onReplayDay={() => {}} />,
-    );
+    const html = render(<HistoryTab mode="paper" filter={{ arm: null, date: null, symbol: null, era: null }} onReplayDay={() => {}} />);
     const sortable = buttons(html);
     // The tab's summary cards sort too, so the log's own headers are the ones only it carries.
     for (const h of ["date", "time", "sym", "centre", "latency", "price", "entry", "exit", "slip"]) expect(sortable).toContain(h);

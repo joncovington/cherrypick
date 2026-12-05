@@ -2,7 +2,16 @@ import { describe, expect, it } from "vitest";
 import type { CreditSpreadRow } from "@console/shared";
 import { DEFAULT_SELECTION, rowsFor } from "../src/pages/Screeners/CreditSpreadTab";
 
-const price = (long: number) => ({ long, width: 5, credit: 1, creditMid: 1.05, creditWidth: 0.2, maxLoss: 4, creditMaxLoss: 0.25, passes: true });
+const price = (long: number) => ({
+  long,
+  width: 5,
+  credit: 1,
+  creditMid: 1.05,
+  creditWidth: 0.2,
+  maxLoss: 4,
+  creditMaxLoss: 0.25,
+  passes: true,
+});
 const short = (strike: number, delta: number) => ({ strike, delta, iv: 0.3, bid: 1, ask: 1.1 });
 
 function row(symbol: string, sel: Record<string, unknown> | undefined): CreditSpreadRow {

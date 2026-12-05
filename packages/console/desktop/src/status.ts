@@ -8,12 +8,7 @@
  */
 import fs from "node:fs";
 import http from "node:http";
-import {
-  BIND_HOST,
-  consoleHeartbeatPath,
-  supervisorHeartbeatPath,
-  supervisorJobsPath,
-} from "@console/shared/paths";
+import { BIND_HOST, consoleHeartbeatPath, supervisorHeartbeatPath, supervisorJobsPath } from "@console/shared/paths";
 
 /** How stale the supervisor's heartbeat may be before it counts as dead. Matches the daemon's own
  *  `HEARTBEAT_FRESH_SECONDS`, which tolerates a slow pass without flapping. */
@@ -49,13 +44,10 @@ function readJson(file: string): Record<string, unknown> | null {
  *  connection and a timeout are the same answer here. */
 export function probeHealth(port: number, timeoutMs = 2000): Promise<boolean> {
   return new Promise((resolve) => {
-    const req = http.get(
-      { host: BIND_HOST, port, path: "/api/health", timeout: timeoutMs },
-      (res) => {
-        res.resume();
-        resolve(res.statusCode === 200);
-      },
-    );
+    const req = http.get({ host: BIND_HOST, port, path: "/api/health", timeout: timeoutMs }, (res) => {
+      res.resume();
+      resolve(res.statusCode === 200);
+    });
     req.on("timeout", () => {
       req.destroy();
       resolve(false);
@@ -82,16 +74,12 @@ export function diagnose(home?: string): ConsoleStatus {
   }
 
   const jobs = readJson(supervisorJobsPath(home));
-  const job = ((jobs?.["jobs"] as Record<string, unknown>)?.["console"] ?? null) as Record<
-    string,
-    unknown
-  > | null;
+  const job = ((jobs?.["jobs"] as Record<string, unknown>)?.["console"] ?? null) as Record<string, unknown> | null;
 
   if (job === null) {
     return {
       state: "down",
-      headline:
-        "The supervisor is running but has no console job — it is probably running older code than this checkout.",
+      headline: "The supervisor is running but has no console job — it is probably running older code than this checkout.",
       fix: "restart the supervisor so it re-derives its job table",
     };
   }
@@ -102,9 +90,7 @@ export function diagnose(home?: string): ConsoleStatus {
     return {
       state: "down",
       headline: `The console job is disabled: ${reason}.`,
-      fix: unbuilt
-        ? "cd packages/console && pnpm install && pnpm build"
-        : 'set "console": {"enabled": true} in ~/.cherrypick/config.json',
+      fix: unbuilt ? "cd packages/console && pnpm install && pnpm build" : 'set "console": {"enabled": true} in ~/.cherrypick/config.json',
     };
   }
 

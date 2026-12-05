@@ -65,7 +65,9 @@ export async function readLiveArm(config: ConsoleConfig): Promise<LiveArmPayload
         .map((a) => record(a))
         .filter((a) => str(a["arm"]) !== null)
         .map((a) => ({ arm: str(a["arm"])!, twin: str(a["twin"]) ?? "", settings: plainSettings(profiles[str(a["arm"])!]) }));
-      const blockers = Array.isArray(options["blockers"]) ? (options["blockers"] as unknown[]).filter((b): b is string => typeof b === "string") : [];
+      const blockers = Array.isArray(options["blockers"])
+        ? (options["blockers"] as unknown[]).filter((b): b is string => typeof b === "string")
+        : [];
       loops.push({
         loop: "meic",
         label: symbol === null ? "meic" : `meic · ${symbol}`,
@@ -112,7 +114,9 @@ export async function readLiveArm(config: ConsoleConfig): Promise<LiveArmPayload
 
   const ladderLive = record(readJson(path.join(config.paths.cherrypick, "config", "ladder.json"))?.["live"]);
   if (readModuleGate(config, "ladder").moduleEnabled === true && Object.keys(ladderLive).length > 0) {
-    const symbols = Array.isArray(ladderLive["symbols"]) ? (ladderLive["symbols"] as unknown[]).filter((s): s is string => typeof s === "string") : [];
+    const symbols = Array.isArray(ladderLive["symbols"])
+      ? (ladderLive["symbols"] as unknown[]).filter((s): s is string => typeof s === "string")
+      : [];
     loops.push({
       loop: "ladder",
       label: "ladder",

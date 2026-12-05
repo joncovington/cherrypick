@@ -31,8 +31,36 @@ const CYCLES = {
       expiration: "2026-11-06",
       entry_session: "2026-10-30",
       names: {
-        SPX: { status: "closed", strike: 6350, entry_delta: 0.1, entry_value: 184, exit_value: 0, gross_pnl: 184, fees: 0.65, settlement: 0, slippage: 5, net_pnl: 178.35, net_bp: 2.7, exit_reason: "expired", assignment_exposed: false },
-        SPY: { status: "closed", strike: 640, entry_delta: 0.1, entry_value: 90, exit_value: -240, gross_pnl: -150, fees: 0.65, settlement: 2, slippage: 3, net_pnl: -155.65, net_bp: -23.9, exit_reason: "assigned", assignment_exposed: true },
+        SPX: {
+          status: "closed",
+          strike: 6350,
+          entry_delta: 0.1,
+          entry_value: 184,
+          exit_value: 0,
+          gross_pnl: 184,
+          fees: 0.65,
+          settlement: 0,
+          slippage: 5,
+          net_pnl: 178.35,
+          net_bp: 2.7,
+          exit_reason: "expired",
+          assignment_exposed: false,
+        },
+        SPY: {
+          status: "closed",
+          strike: 640,
+          entry_delta: 0.1,
+          entry_value: 90,
+          exit_value: -240,
+          gross_pnl: -150,
+          fees: 0.65,
+          settlement: 2,
+          slippage: 3,
+          net_pnl: -155.65,
+          net_bp: -23.9,
+          exit_reason: "assigned",
+          assignment_exposed: true,
+        },
       },
       unentered: { IWM: { outcome: "missed", refusal: "delta_not_bracketed" } },
       finished: true,
@@ -74,7 +102,20 @@ describe("weeklyputBridge normalisation", () => {
   });
 
   it("keeps an unfinished cycle's mean null, never zero", () => {
-    const [c] = normaliseCycles({ cycles: [{ arm: "a", expiration: "2026-11-20", entry_session: "2026-11-13", names: {}, unentered: {}, finished: false, cycle_net_bp: null, net_pnl: null }] });
+    const [c] = normaliseCycles({
+      cycles: [
+        {
+          arm: "a",
+          expiration: "2026-11-20",
+          entry_session: "2026-11-13",
+          names: {},
+          unentered: {},
+          finished: false,
+          cycle_net_bp: null,
+          net_pnl: null,
+        },
+      ],
+    });
     expect(c!.cycleNetBp).toBeNull();
     expect(c!.netPnl).toBeNull();
   });
@@ -84,9 +125,22 @@ describe("weeklyputBridge normalisation", () => {
       ok: true,
       arms: {
         unhedged: {
-          cycles: 2, mean_bp: 3.1, stdev_bp: 1.2, positive_share: 0.5, worst: { expiration: "2026-11-06", cycle_net_bp: -10.6 },
+          cycles: 2,
+          mean_bp: 3.1,
+          stdev_bp: 1.2,
+          positive_share: 0.5,
+          worst: { expiration: "2026-11-06", cycle_net_bp: -10.6 },
           by_name: { SPX: { trades: 2, mean_bp: 2.7 } },
-          money: { entry_value: 274, exit_value: -240, fees: 1.3, settlement: 2, slippage: 8, gross_pnl: 34, net_pnl: 22.7, fee_drag: 0.012 },
+          money: {
+            entry_value: 274,
+            exit_value: -240,
+            fees: 1.3,
+            settlement: 2,
+            slippage: 8,
+            gross_pnl: 34,
+            net_pnl: 22.7,
+            fee_drag: 0.012,
+          },
           missed: 1,
         },
       },
@@ -129,16 +183,62 @@ const env = {
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "weeklyput-bridge-test-"));
 const ledger = path.join(dir, "paper_trades.db");
 const built =
-  spawnSync("python", ["-c", `from cherrypick.weeklyput import db; db.connect(r"${ledger}")`], { encoding: "utf-8", timeout: 60_000, env }).status === 0;
+  spawnSync("python", ["-c", `from cherrypick.weeklyput import db; db.connect(r"${ledger}")`], { encoding: "utf-8", timeout: 60_000, env })
+    .status === 0;
 
 describe.skipIf(!built)("the bridge over the module's own CLI", () => {
   it("reads the module's cycle mean for a ledger its own schema built", async () => {
     const db = new Database(ledger);
     const cols = `position_id, arm, symbol, root, settlement_style, expiration, entry_session, strike, entry_forward, entry_value,
       notional, status, exit_value, gross_pnl, fees, settlement, slippage, net_pnl, net_bp`;
-    const ins = db.prepare(`INSERT INTO weeklyput_positions (${cols}, streamer_symbol) VALUES (${cols.split(",").map(() => "?").join(",")}, 'x')`);
-    ins.run("unhedged:SPX:2026-11-06", "unhedged", "SPX", "SPXW", "cash", "2026-11-06", "2026-10-30", 6350, 6501, 184, 650100, "closed", 0, 184, 0.65, 0, 5, 178.35, 2.7);
-    ins.run("unhedged:SPY:2026-11-06", "unhedged", "SPY", "SPY", "physical", "2026-11-06", "2026-10-30", 640, 650, 90, 65000, "closed", -240, -150, 0.65, 2, 3, -155.65, -23.9);
+    const ins = db.prepare(
+      `INSERT INTO weeklyput_positions (${cols}, streamer_symbol) VALUES (${cols
+        .split(",")
+        .map(() => "?")
+        .join(",")}, 'x')`,
+    );
+    ins.run(
+      "unhedged:SPX:2026-11-06",
+      "unhedged",
+      "SPX",
+      "SPXW",
+      "cash",
+      "2026-11-06",
+      "2026-10-30",
+      6350,
+      6501,
+      184,
+      650100,
+      "closed",
+      0,
+      184,
+      0.65,
+      0,
+      5,
+      178.35,
+      2.7,
+    );
+    ins.run(
+      "unhedged:SPY:2026-11-06",
+      "unhedged",
+      "SPY",
+      "SPY",
+      "physical",
+      "2026-11-06",
+      "2026-10-30",
+      640,
+      650,
+      90,
+      65000,
+      "closed",
+      -240,
+      -150,
+      0.65,
+      2,
+      3,
+      -155.65,
+      -23.9,
+    );
     db.close();
     setWeeklyputCaller();
     process.env["PYTHONPATH"] = env.PYTHONPATH;

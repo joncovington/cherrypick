@@ -7,13 +7,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import type {
-  ManageTimeSpreads,
-  TimeSpreadLeg,
-  TimeSpreadStructure,
-  TimeSpreadTerm,
-  TimeSpreadsPayload,
-} from "@console/shared";
+import type { ManageTimeSpreads, TimeSpreadLeg, TimeSpreadStructure, TimeSpreadTerm, TimeSpreadsPayload } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { accountName } from "./accountName.js";
 import { counts, num, str, obj as rec } from "./db.js";

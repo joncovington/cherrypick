@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { AutomationsLine } from "@console/shared";
 import { floorFoot } from "../src/pages/Automations/automationsModels";
 
-const line = (over: Partial<AutomationsLine>): AutomationsLine => ({ trades: 3, net: -900, floorSettled: 0, netPriced: -900, ...over }) as AutomationsLine;
+const line = (over: Partial<AutomationsLine>): AutomationsLine =>
+  ({ trades: 3, net: -900, floorSettled: 0, netPriced: -900, ...over }) as AutomationsLine;
 
 describe("floorFoot", () => {
   it("adds the count and the P&L without them only when some trades settled at a floor", () => {

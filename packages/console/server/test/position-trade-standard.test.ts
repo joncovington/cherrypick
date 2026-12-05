@@ -47,7 +47,9 @@ beforeAll(() => {
   ins.run("c-asg", "hook", "shares_disposed", 1.1, -390, 3.0 + 0.4 + 10.24, 1, 0.4, 0, 10.24, 2);
   // Expired worthless, split never recorded.
   ins.run("c-exp", "noflip", "expired", 0.9, 90, 3.44, 1, 0.3, null, null, 0);
-  db.prepare("INSERT INTO curve_assignments (position_id, fees, status) VALUES ('c-asg', 5.12, 'disposed'), ('c-asg', 5.12, 'disposed')").run();
+  db.prepare(
+    "INSERT INTO curve_assignments (position_id, fees, status) VALUES ('c-asg', 5.12, 'disposed'), ('c-asg', 5.12, 'disposed')",
+  ).run();
   db.prepare(
     `INSERT INTO curve_positions (position_id, symbol, arm, entry_session, status, entry_credit, quantity, fees)
      VALUES ('c-open', 'VXX', 'control', '2026-09-20', 'open', 1.0, 1, 3.0)`,
@@ -119,8 +121,7 @@ describe("positionCash", () => {
 });
 
 describe("curve's history date range", () => {
-  const ranged = (from: string | null, to: string | null) =>
-    readCurveHistory(config, { arm: null, symbol: null, range: { from, to } });
+  const ranged = (from: string | null, to: string | null) => readCurveHistory(config, { arm: null, symbol: null, range: { from, to } });
 
   it("bounds the close, not the entry", () => {
     // Entered 2026-09-01, closed 2026-09-20.

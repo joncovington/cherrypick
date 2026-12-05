@@ -112,10 +112,7 @@ function recordReaderFailure(path: string, err: unknown): void {
  * where "no rows" and "the query threw" would be read differently by whoever sees the page — takes
  * this and says which it got. Migration is per call site and needs no sweep.
  */
-export type ReadOutcome<T> =
-  | { status: "ok"; value: T }
-  | { status: "absent" }
-  | { status: "failed"; error: string };
+export type ReadOutcome<T> = { status: "ok"; value: T } | { status: "absent" } | { status: "failed"; error: string };
 
 /**
  * The single implementation. `withReadOnlyDb` is a wrapper over this rather than a second copy of
@@ -471,9 +468,7 @@ export function hasTable(db: Database.Database, table: string): boolean {
   const stamp = fileStamp(db.name);
   let hit = columnCache.get(key);
   if (hit === undefined || hit.stamp !== stamp) {
-    const row = db
-      .prepare<[string], { name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?")
-      .get(table);
+    const row = db.prepare<[string], { name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
     hit = { stamp, columns: new Set(row === undefined ? [] : [table]) };
     columnCache.set(key, hit);
   }

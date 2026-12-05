@@ -24,7 +24,9 @@ function home(live: boolean): { cfg: ConsoleConfig; db: Database.Database } {
        status TEXT, pnl REAL, fees REAL, net_credit REAL, quantity INTEGER, exit_reason TEXT, entry_time TEXT, put_strike REAL, call_strike REAL, wing_width REAL, put_credit REAL, call_credit REAL, iv_rank_at_entry REAL);
      CREATE TABLE entry_attempts (id INTEGER PRIMARY KEY, ic_order_id TEXT, arm TEXT, outcome TEXT)`,
   );
-  const trade = db.prepare("INSERT INTO ic_trades (ic_order_id, trade_date, symbol, arm, era, status, pnl, fees, net_credit, quantity, entry_time, exit_reason) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)");
+  const trade = db.prepare(
+    "INSERT INTO ic_trades (ic_order_id, trade_date, symbol, arm, era, status, pnl, fees, net_credit, quantity, entry_time, exit_reason) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+  );
   const attempt = db.prepare("INSERT INTO entry_attempts (ic_order_id, arm, outcome) VALUES (?,?,?)");
   const tag = live ? "live" : null;
   const rows: Array<[string, string, string, string, number]> = [

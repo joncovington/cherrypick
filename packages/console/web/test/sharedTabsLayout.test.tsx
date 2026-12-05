@@ -94,8 +94,17 @@ describe("regime cuts help and boxes", () => {
     expect(text(<>{crossTabHelp(tab, 3).body}</>)).toContain("Colour is win rate");
   });
 
-  const arm = (dims: RegimeArm["dimensions"]): RegimeArm => ({ arm: "control", dimensions: dims } as unknown as RegimeArm);
-  const pair = { a: "x", b: "y", sessions: 6, aBetterSessions: 4, bBetterSessions: 2, meanDiffPerTrade: 5, medianDiffPerTrade: 4, signTestP: 0.3 };
+  const arm = (dims: RegimeArm["dimensions"]): RegimeArm => ({ arm: "control", dimensions: dims }) as unknown as RegimeArm;
+  const pair = {
+    a: "x",
+    b: "y",
+    sessions: 6,
+    aBetterSessions: 4,
+    bBetterSessions: 2,
+    meanDiffPerTrade: 5,
+    medianDiffPerTrade: 4,
+    signTestP: 0.3,
+  };
   const cuts = {
     module: "flies",
     dimensions: ["gex", "trend"],

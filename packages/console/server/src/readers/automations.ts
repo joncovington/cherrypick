@@ -254,15 +254,23 @@ export function readAutomations(config: ConsoleConfig): AutomationsPayload {
     const marks = latestMarks(db);
     const spots = latestSpots(db);
     const positions = hasTable(db, "automations_positions")
-      ? rows(db, "SELECT * FROM automations_positions ORDER BY status = 'open' DESC, entry_session DESC, arm").map((r) => position(r, legs, marks, spots))
+      ? rows(db, "SELECT * FROM automations_positions ORDER BY status = 'open' DESC, entry_session DESC, arm").map((r) =>
+          position(r, legs, marks, spots),
+        )
       : [];
     const counts = session === null ? new Map() : refusalCounts(db, session);
     const today =
       session !== null && hasTable(db, "automations_entries")
-        ? rows(db, "SELECT * FROM automations_entries WHERE entry_session = ? ORDER BY arm, symbol", session).map((r) => entryRow(r, counts))
+        ? rows(db, "SELECT * FROM automations_entries WHERE entry_session = ? ORDER BY arm, symbol", session).map((r) =>
+            entryRow(r, counts),
+          )
         : [];
     const iteration = hasTable(db, "automations_loop_iterations")
-      ? db.prepare<[], Record<string, unknown>>("SELECT ran_at, phase, status FROM automations_loop_iterations ORDER BY ran_at DESC LIMIT 1").get()
+      ? db
+          .prepare<[], Record<string, unknown>>(
+            "SELECT ran_at, phase, status FROM automations_loop_iterations ORDER BY ran_at DESC LIMIT 1",
+          )
+          .get()
       : undefined;
     const ranAt = iteration === undefined ? null : num(iteration["ran_at"]);
     return {
@@ -432,19 +440,21 @@ export function readAutomationsPerformance(config: ConsoleConfig): AutomationsPe
   const empty: AutomationsPerformance = { dbPresent: false, arms: {}, combined: lineOf([]) };
   return withReadOnlyDb<AutomationsPerformance>(dbPath(config), empty, (db) => {
     if (!hasTable(db, "automations_positions")) return { ...empty, dbPresent: true };
-    const closed: ClosedRow[] = rows(db, "SELECT * FROM automations_positions WHERE status = 'closed' AND net_pnl IS NOT NULL").map((r) => ({
-      arm: str(r["arm"]) ?? "",
-      entrySession: str(r["entry_session"]) ?? "",
-      exitSession: str(r["exit_session"]) ?? "",
-      net: num(r["net_pnl"]) ?? 0,
-      gross: num(r["gross_pnl"]) ?? 0,
-      fees: num(r["fees"]) ?? 0,
-      settlement: num(r["settlement"]) ?? 0,
-      slippage: num(r["slippage"]) ?? 0,
-      netStress: num(r["net_stress"]) ?? 0,
-      netMid: num(r["net_mid"]) ?? 0,
-      floorSettled: (num(r["floor_settled"]) ?? 0) > 0,
-    }));
+    const closed: ClosedRow[] = rows(db, "SELECT * FROM automations_positions WHERE status = 'closed' AND net_pnl IS NOT NULL").map(
+      (r) => ({
+        arm: str(r["arm"]) ?? "",
+        entrySession: str(r["entry_session"]) ?? "",
+        exitSession: str(r["exit_session"]) ?? "",
+        net: num(r["net_pnl"]) ?? 0,
+        gross: num(r["gross_pnl"]) ?? 0,
+        fees: num(r["fees"]) ?? 0,
+        settlement: num(r["settlement"]) ?? 0,
+        slippage: num(r["slippage"]) ?? 0,
+        netStress: num(r["net_stress"]) ?? 0,
+        netMid: num(r["net_mid"]) ?? 0,
+        floorSettled: (num(r["floor_settled"]) ?? 0) > 0,
+      }),
+    );
     const byArm = new Map<string, ClosedRow[]>();
     for (const r of closed) byArm.set(r.arm, [...(byArm.get(r.arm) ?? []), r]);
     // An arm with entries but no closed trade yet is still a line, of nothing.
@@ -456,4 +466,3 @@ export function readAutomationsPerformance(config: ConsoleConfig): AutomationsPe
     };
   });
 }
-

@@ -138,7 +138,13 @@ describe("readCreditSpreadList", () => {
   });
 
   it("an unknown earnings state is unknown, and a row missing its short is dropped", () => {
-    write("2026-10-23.json", doc("2026-10-23", [{ ...ROW, earnings: "maybe" }, { ...ROW, symbol: "BAD", short: {} }]));
+    write(
+      "2026-10-23.json",
+      doc("2026-10-23", [
+        { ...ROW, earnings: "maybe" },
+        { ...ROW, symbol: "BAD", short: {} },
+      ]),
+    );
     const rows = readCreditSpreadList(config, null).rows;
     expect(rows.map((r) => [r.symbol, r.earnings])).toEqual([["AAA", "unknown"]]);
   });
@@ -157,7 +163,17 @@ describe("readCreditSpreadList", () => {
 
 describe("the credit-spread selections (2026-10-25)", () => {
   it("names each selection and parses each row's own short and spread, null where it does not apply", () => {
-    const pick = { long: 83, long_option: "P83", width: 5, credit: 1.1, credit_mid: 1.15, credit_width: 0.22, max_loss: 3.9, credit_max_loss: 0.28, passes: true };
+    const pick = {
+      long: 83,
+      long_option: "P83",
+      width: 5,
+      credit: 1.1,
+      credit_mid: 1.15,
+      credit_width: 0.22,
+      max_loss: 3.9,
+      credit_max_loss: 0.28,
+      passes: true,
+    };
     const row = {
       ...ROW,
       selections: {
@@ -175,4 +191,3 @@ describe("the credit-spread selections (2026-10-25)", () => {
     expect(sel["reversion-d20-s5"]).toMatchObject({ short: { strike: 88, delta: -0.2 }, price: { long: 83, width: 5 } });
   });
 });
-

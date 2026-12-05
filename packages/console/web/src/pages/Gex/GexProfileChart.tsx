@@ -110,12 +110,17 @@ export function GexProfileChart({ series, view, spot, zeroGamma, callWall, putWa
 
   const nonZero = series.filter((s) => s.abs_gex !== 0 || s.net_gex_vol !== 0 || s.total_vol !== 0);
   if (nonZero.length === 0) return <p className="muted">no strikes with GEX data</p>;
-  const magnitude = (r: GexStrikeRow): number =>
-    Math.max(Math.abs(r.net_gex), Math.abs(r.abs_gex), Math.abs(r.net_gex_vol));
+  const magnitude = (r: GexStrikeRow): number => Math.max(Math.abs(r.net_gex), Math.abs(r.abs_gex), Math.abs(r.net_gex_vol));
   // Windowed on the FULL ladder: windowing the non-zero strikes alone skipped every zero-GEX strike
   // in between, so the ladder jumped (7715 straight to 7515) and the spot trail was stretched
   // across the gap.
-  const rows = gexStrikeWindow(series, spot, range, magnitude, (spotHistory ?? []).map((h) => h.spot));
+  const rows = gexStrikeWindow(
+    series,
+    spot,
+    range,
+    magnitude,
+    (spotHistory ?? []).map((h) => h.spot),
+  );
   const rangeControl = (
     <div className="gex-range-row">
       <label className="muted lbl" title="auto fits the strikes carrying GEX, spot and today's spot trail; a band is ± that share of spot">
@@ -148,8 +153,7 @@ export function GexProfileChart({ series, view, spot, zeroGamma, callWall, putWa
   const rowH = Math.max(13, Math.min(26, Math.floor((availH - m.t - m.b) / rows.length)));
   const height = m.t + m.b + rows.length * rowH;
   const plotW = width - m.l - m.r;
-  const values = (r: GexStrikeRow): number[] =>
-    view === "net" ? [r.net_gex] : view === "abs" ? [r.abs_gex] : [r.net_gex, r.net_gex_vol];
+  const values = (r: GexStrikeRow): number[] => (view === "net" ? [r.net_gex] : view === "abs" ? [r.abs_gex] : [r.net_gex, r.net_gex_vol]);
   const maxAbs = Math.max(...rows.flatMap((r) => values(r).map(Math.abs)), 1);
   const zeroX = m.l + plotW / 2;
   const sx = (v: number) => zeroX + (v / maxAbs) * (plotW / 2) * 0.96;
@@ -178,228 +182,248 @@ export function GexProfileChart({ series, view, spot, zeroGamma, callWall, putWa
   // zero-gamma ride the right edge as outlined value tags.
   const overlays: Overlay[] = [];
   const spotY = strikeY(spot);
-  if (spotY !== null)
-    overlays.push({ y: spotY, color: "var(--accent)", label: `$${spot.toFixed(2)}`, side: "right", filled: false });
+  if (spotY !== null) overlays.push({ y: spotY, color: "var(--accent)", label: `$${spot.toFixed(2)}`, side: "right", filled: false });
   if (zeroGamma !== null) {
     const y = strikeY(zeroGamma);
     if (y !== null)
-      overlays.push({ y, color: "var(--amber-line)", dash: "3 3", label: `Zero Γ: $${zeroGamma.toFixed(2)}`, side: "right", filled: false });
+      overlays.push({
+        y,
+        color: "var(--amber-line)",
+        dash: "3 3",
+        label: `Zero Γ: $${zeroGamma.toFixed(2)}`,
+        side: "right",
+        filled: false,
+      });
   }
   if (callWall !== null) {
     const y = strikeY(callWall);
-    if (y !== null)
-      overlays.push({ y, color: "var(--pos)", dash: "6 4", label: callWall.toFixed(2), side: "left", filled: true });
+    if (y !== null) overlays.push({ y, color: "var(--pos)", dash: "6 4", label: callWall.toFixed(2), side: "left", filled: true });
   }
   if (putWall !== null) {
     const y = strikeY(putWall);
-    if (y !== null)
-      overlays.push({ y, color: "var(--neg)", dash: "3 3", label: putWall.toFixed(2), side: "left", filled: true });
+    if (y !== null) overlays.push({ y, color: "var(--neg)", dash: "3 3", label: putWall.toFixed(2), side: "left", filled: true });
   }
 
   const seriesMeta = (j: number): { label: string; color: string } => {
     if (view === "abs") return { label: "Abs GEX", color: "var(--accent)" };
     if (view === "net") return { label: "Net GEX", color: "var(--pos)" };
-    return j === 0 ? { label: "Net GEX (OI)", color: "var(--pos)" } : { label: "Net GEX (Volume)", color: "color-mix(in srgb, var(--pos) 55%, var(--surface))" };
+    return j === 0
+      ? { label: "Net GEX (OI)", color: "var(--pos)" }
+      : { label: "Net GEX (Volume)", color: "color-mix(in srgb, var(--pos) 55%, var(--surface))" };
   };
   const barColor = (v: number, j: number): string =>
-    view === "abs" ? "var(--accent)" : v >= 0 ? (j === 0 ? "var(--pos)" : "color-mix(in srgb, var(--pos) 55%, var(--surface))") : j === 0 ? "var(--neg)" : "color-mix(in srgb, var(--neg) 55%, var(--surface))";
+    view === "abs"
+      ? "var(--accent)"
+      : v >= 0
+        ? j === 0
+          ? "var(--pos)"
+          : "color-mix(in srgb, var(--pos) 55%, var(--surface))"
+        : j === 0
+          ? "var(--neg)"
+          : "color-mix(in srgb, var(--neg) 55%, var(--surface))";
 
   const hovered = hover !== null ? rows[hover.index] : undefined;
 
   return (
     <>
-    {rangeControl}
-    <div className="gex-chart-fit" ref={hostRef} style={{ position: "relative" }}>
-    <svg
-      viewBox={`0 0 ${width} ${height}`}
-      role="img"
-      aria-label="GEX by strike"
-      width={width}
-      height={height}
-      style={{ display: "block", maxWidth: "100%" }}
-      onMouseLeave={() => setHover(null)}
-    >
-      {/* faint vertical gridlines, chart.js-style */}
-      {[0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875].map((f) => (
-        <line key={f} x1={m.l + f * plotW} y1={m.t} x2={m.l + f * plotW} y2={height - m.b} stroke="var(--chart-grid)" />
-      ))}
-      <line x1={zeroX} y1={m.t} x2={zeroX} y2={height - m.b} stroke="var(--chart-grid-mid)" />
-      <text
-        x={12}
-        y={m.t + (height - m.t - m.b) / 2}
-        fontSize={11}
-        fill={AXIS_MUTED}
-        textAnchor="middle"
-        transform={`rotate(-90 12 ${m.t + (height - m.t - m.b) / 2})`}
-      >
-        Strike Price
-      </text>
-      {rows.map((r, i) => {
-        const yMid = m.t + (i + 0.5) * rowH;
-        const vals = values(r);
-        return (
-          <g key={r.strike}>
-            <text x={m.l - 8} y={yMid + 4} textAnchor="end" fontSize={rowH >= 18 ? 12.5 : 11.5} fill={AXIS_MUTED} fontFamily="Consolas, monospace">
-              {r.strike}
-            </text>
-            {vals.map((v, j) => {
-              const barH = vals.length > 1 ? Math.max(4, Math.round(rowH * 0.3)) : Math.max(5, Math.round(rowH * 0.45));
-              const gap = vals.length > 1 ? 1 : 0;
-              const total = vals.length * barH + (vals.length - 1) * gap;
-              const y = yMid - total / 2 + j * (barH + gap);
-              return (
+      {rangeControl}
+      <div className="gex-chart-fit" ref={hostRef} style={{ position: "relative" }}>
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          role="img"
+          aria-label="GEX by strike"
+          width={width}
+          height={height}
+          style={{ display: "block", maxWidth: "100%" }}
+          onMouseLeave={() => setHover(null)}
+        >
+          {/* faint vertical gridlines, chart.js-style */}
+          {[0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875].map((f) => (
+            <line key={f} x1={m.l + f * plotW} y1={m.t} x2={m.l + f * plotW} y2={height - m.b} stroke="var(--chart-grid)" />
+          ))}
+          <line x1={zeroX} y1={m.t} x2={zeroX} y2={height - m.b} stroke="var(--chart-grid-mid)" />
+          <text
+            x={12}
+            y={m.t + (height - m.t - m.b) / 2}
+            fontSize={11}
+            fill={AXIS_MUTED}
+            textAnchor="middle"
+            transform={`rotate(-90 12 ${m.t + (height - m.t - m.b) / 2})`}
+          >
+            Strike Price
+          </text>
+          {rows.map((r, i) => {
+            const yMid = m.t + (i + 0.5) * rowH;
+            const vals = values(r);
+            return (
+              <g key={r.strike}>
+                <text
+                  x={m.l - 8}
+                  y={yMid + 4}
+                  textAnchor="end"
+                  fontSize={rowH >= 18 ? 12.5 : 11.5}
+                  fill={AXIS_MUTED}
+                  fontFamily="Consolas, monospace"
+                >
+                  {r.strike}
+                </text>
+                {vals.map((v, j) => {
+                  const barH = vals.length > 1 ? Math.max(4, Math.round(rowH * 0.3)) : Math.max(5, Math.round(rowH * 0.45));
+                  const gap = vals.length > 1 ? 1 : 0;
+                  const total = vals.length * barH + (vals.length - 1) * gap;
+                  const y = yMid - total / 2 + j * (barH + gap);
+                  return (
+                    <rect
+                      key={j}
+                      x={Math.min(zeroX, sx(v))}
+                      y={y}
+                      width={Math.max(1, Math.abs(sx(v) - zeroX))}
+                      height={barH}
+                      fill={barColor(v, j)}
+                    />
+                  );
+                })}
+                {/* row-wide hover target */}
                 <rect
-                  key={j}
-                  x={Math.min(zeroX, sx(v))}
-                  y={y}
-                  width={Math.max(1, Math.abs(sx(v) - zeroX))}
-                  height={barH}
-                  fill={barColor(v, j)}
+                  x={m.l}
+                  y={m.t + i * rowH}
+                  width={plotW}
+                  height={rowH}
+                  fill="transparent"
+                  onMouseEnter={(e) => {
+                    const host = (e.currentTarget.ownerSVGElement?.parentElement ?? null) as HTMLElement | null;
+                    const rect = host?.getBoundingClientRect();
+                    if (rect !== undefined) {
+                      setHover({ index: i, px: e.clientX - rect.left, py: e.clientY - rect.top, w: rect.width, h: rect.height });
+                    }
+                  }}
                 />
-              );
-            })}
-            {/* row-wide hover target */}
-            <rect
-              x={m.l}
-              y={m.t + i * rowH}
-              width={plotW}
-              height={rowH}
-              fill="transparent"
-              onMouseEnter={(e) => {
-                const host = (e.currentTarget.ownerSVGElement?.parentElement ?? null) as HTMLElement | null;
-                const rect = host?.getBoundingClientRect();
-                if (rect !== undefined) {
-                  setHover({ index: i, px: e.clientX - rect.left, py: e.clientY - rect.top, w: rect.width, h: rect.height });
-                }
-              }}
-            />
-          </g>
-        );
-      })}
-      {hasTimeAxis && (() => {
-        // Trail across the plot width, anchored to the ET trading session:
-        // x = (ts − 9:30 ET) / (16:00 − 9:30), y = spot interpolated on the
-        // strike axis. A full session records thousands of ticks — decimate
-        // to ~400 points so the SVG stays light.
-        const { openTs, closeTs } = spotSession!;
-        const span = Math.max(closeTs - openTs, 1);
-        const stride = Math.max(1, Math.floor(spotHistory.length / 400));
-        const sampled = spotHistory.filter((_, i) => i % stride === 0 || i === spotHistory.length - 1);
-        const pts = sampled
-          .map((h) => {
-            const y = strikeY(h.spot);
-            if (y === null) return null;
-            const frac = Math.min(1, Math.max(0, (h.ts - openTs) / span));
-            return `${(m.l + frac * plotW).toFixed(1)},${y.toFixed(1)}`;
-          })
-          .filter((s): s is string => s !== null);
-        const hours = [
-          ["9:30", 0],
-          ["10:30", 1 / 6.5],
-          ["11:30", 2 / 6.5],
-          ["12:30", 3 / 6.5],
-          ["13:30", 4 / 6.5],
-          ["14:30", 5 / 6.5],
-          ["15:30", 6 / 6.5],
-          ["16:00", 1],
-        ] as const;
-        return (
-          <>
-            {pts.length > 1 && (
-              <polyline points={pts.join(" ")} fill="none" stroke="var(--accent)" strokeWidth={1} opacity={0.45} />
-            )}
-            {hours.map(([label, frac]) => {
-              const x = m.l + frac * plotW;
+              </g>
+            );
+          })}
+          {hasTimeAxis &&
+            (() => {
+              // Trail across the plot width, anchored to the ET trading session:
+              // x = (ts − 9:30 ET) / (16:00 − 9:30), y = spot interpolated on the
+              // strike axis. A full session records thousands of ticks — decimate
+              // to ~400 points so the SVG stays light.
+              const { openTs, closeTs } = spotSession!;
+              const span = Math.max(closeTs - openTs, 1);
+              const stride = Math.max(1, Math.floor(spotHistory.length / 400));
+              const sampled = spotHistory.filter((_, i) => i % stride === 0 || i === spotHistory.length - 1);
+              const pts = sampled
+                .map((h) => {
+                  const y = strikeY(h.spot);
+                  if (y === null) return null;
+                  const frac = Math.min(1, Math.max(0, (h.ts - openTs) / span));
+                  return `${(m.l + frac * plotW).toFixed(1)},${y.toFixed(1)}`;
+                })
+                .filter((s): s is string => s !== null);
+              const hours = [
+                ["9:30", 0],
+                ["10:30", 1 / 6.5],
+                ["11:30", 2 / 6.5],
+                ["12:30", 3 / 6.5],
+                ["13:30", 4 / 6.5],
+                ["14:30", 5 / 6.5],
+                ["15:30", 6 / 6.5],
+                ["16:00", 1],
+              ] as const;
               return (
-                <g key={label}>
-                  <line x1={x} y1={height - m.b} x2={x} y2={height - m.b + 4} stroke={AXIS_MUTED} />
-                  <text
-                    x={x}
-                    y={height - m.b + 18}
-                    textAnchor={frac === 0 ? "start" : frac === 1 ? "end" : "middle"}
-                    fontSize={11.5}
-                    fill={AXIS_MUTED}
-                    fontFamily="Consolas, monospace"
-                  >
-                    {label}
+                <>
+                  {pts.length > 1 && <polyline points={pts.join(" ")} fill="none" stroke="var(--accent)" strokeWidth={1} opacity={0.45} />}
+                  {hours.map(([label, frac]) => {
+                    const x = m.l + frac * plotW;
+                    return (
+                      <g key={label}>
+                        <line x1={x} y1={height - m.b} x2={x} y2={height - m.b + 4} stroke={AXIS_MUTED} />
+                        <text
+                          x={x}
+                          y={height - m.b + 18}
+                          textAnchor={frac === 0 ? "start" : frac === 1 ? "end" : "middle"}
+                          fontSize={11.5}
+                          fill={AXIS_MUTED}
+                          fontFamily="Consolas, monospace"
+                        >
+                          {label}
+                        </text>
+                      </g>
+                    );
+                  })}
+                  <text x={m.l + 4} y={m.t + 12} fontSize={11.5} fill="var(--accent)" opacity={0.8}>
+                    spot trail — {spotSession!.date} ET
                   </text>
-                </g>
+                </>
+              );
+            })()}
+          {overlays.map((o, i) => {
+            const tagH = 17;
+            const tagW = o.label.length * 7 + 12;
+            const tagX = o.side === "left" ? m.l - 4 : width - m.r - tagW;
+            const tagY = o.y - tagH / 2;
+            return (
+              <g key={i}>
+                <line x1={m.l} y1={o.y} x2={width - m.r} y2={o.y} stroke={o.color} strokeWidth={1.2} strokeDasharray={o.dash} />
+                <rect
+                  x={tagX}
+                  y={tagY}
+                  width={tagW}
+                  height={tagH}
+                  rx={3}
+                  fill={o.filled ? o.color : "var(--surface-sunken)"}
+                  stroke={o.color}
+                  strokeWidth={1}
+                />
+                <text
+                  x={tagX + tagW / 2}
+                  y={o.y + 4}
+                  textAnchor="middle"
+                  fontSize={11.5}
+                  fontWeight={700}
+                  fill={o.filled ? "var(--canvas)" : o.color}
+                  fontFamily="Consolas, monospace"
+                >
+                  {o.label}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+        {hovered !== undefined && hover !== null && (
+          <div
+            style={{
+              position: "absolute",
+              // Kept inside the chart: above the cursor in its lower half, left of it in its right
+              // part. Hanging below the cursor at the bottom strikes overflowed the card and gave the
+              // page a vertical scrollbar.
+              ...(hover.py > hover.h / 2 ? { bottom: hover.h - hover.py + 10 } : { top: hover.py + 10 }),
+              ...(hover.px > hover.w * 0.6 ? { right: hover.w - hover.px + 14 } : { left: hover.px + 14 }),
+              background: "var(--surface-sunken)",
+              border: "1px solid var(--border)",
+              borderRadius: 6,
+              padding: "6px 10px",
+              pointerEvents: "none",
+              fontSize: 13,
+              fontFamily: "Consolas, monospace",
+              whiteSpace: "nowrap",
+              zIndex: 5,
+            }}
+          >
+            <div style={{ fontWeight: 700, marginBottom: 2 }}>{hovered.strike}</div>
+            {values(hovered).map((v, j) => {
+              const meta = seriesMeta(j);
+              return (
+                <div key={j} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <span style={{ width: 9, height: 9, background: barColor(v, j), display: "inline-block", borderRadius: 2 }} />
+                  <span>
+                    {meta.label}: {fmtGexDollars(v)}
+                  </span>
+                </div>
               );
             })}
-            <text x={m.l + 4} y={m.t + 12} fontSize={11.5} fill="var(--accent)" opacity={0.8}>
-              spot trail — {spotSession!.date} ET
-            </text>
-          </>
-        );
-      })()}
-      {overlays.map((o, i) => {
-        const tagH = 17;
-        const tagW = o.label.length * 7 + 12;
-        const tagX = o.side === "left" ? m.l - 4 : width - m.r - tagW;
-        const tagY = o.y - tagH / 2;
-        return (
-          <g key={i}>
-            <line x1={m.l} y1={o.y} x2={width - m.r} y2={o.y} stroke={o.color} strokeWidth={1.2} strokeDasharray={o.dash} />
-            <rect
-              x={tagX}
-              y={tagY}
-              width={tagW}
-              height={tagH}
-              rx={3}
-              fill={o.filled ? o.color : "var(--surface-sunken)"}
-              stroke={o.color}
-              strokeWidth={1}
-            />
-            <text
-              x={tagX + tagW / 2}
-              y={o.y + 4}
-              textAnchor="middle"
-              fontSize={11.5}
-              fontWeight={700}
-              fill={o.filled ? "var(--canvas)" : o.color}
-              fontFamily="Consolas, monospace"
-            >
-              {o.label}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
-    {hovered !== undefined && hover !== null && (
-      <div
-        style={{
-          position: "absolute",
-          // Kept inside the chart: above the cursor in its lower half, left of it in its right
-          // part. Hanging below the cursor at the bottom strikes overflowed the card and gave the
-          // page a vertical scrollbar.
-          ...(hover.py > hover.h / 2 ? { bottom: hover.h - hover.py + 10 } : { top: hover.py + 10 }),
-          ...(hover.px > hover.w * 0.6 ? { right: hover.w - hover.px + 14 } : { left: hover.px + 14 }),
-          background: "var(--surface-sunken)",
-          border: "1px solid var(--border)",
-          borderRadius: 6,
-          padding: "6px 10px",
-          pointerEvents: "none",
-          fontSize: 13,
-          fontFamily: "Consolas, monospace",
-          whiteSpace: "nowrap",
-          zIndex: 5,
-        }}
-      >
-        <div style={{ fontWeight: 700, marginBottom: 2 }}>{hovered.strike}</div>
-        {values(hovered).map((v, j) => {
-          const meta = seriesMeta(j);
-          return (
-            <div key={j} style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <span style={{ width: 9, height: 9, background: barColor(v, j), display: "inline-block", borderRadius: 2 }} />
-              <span>
-                {meta.label}: {fmtGexDollars(v)}
-              </span>
-            </div>
-          );
-        })}
+          </div>
+        )}
       </div>
-    )}
-    </div>
     </>
   );
 }
@@ -454,9 +478,16 @@ export function StrikeBarsChart({
               const v = b.value(r);
               if (v === 0) return null;
               const barH = Math.max(2, (rowH * 0.75) / bars.length);
-              const y = yMid - (rowH * 0.375) + j * barH;
+              const y = yMid - rowH * 0.375 + j * barH;
               return (
-                <rect key={j} x={Math.min(zeroX, sx(v))} y={y} width={Math.max(1, Math.abs(sx(v) - zeroX))} height={barH - 0.5} fill={b.color}>
+                <rect
+                  key={j}
+                  x={Math.min(zeroX, sx(v))}
+                  y={y}
+                  width={Math.max(1, Math.abs(sx(v) - zeroX))}
+                  height={barH - 0.5}
+                  fill={b.color}
+                >
                   <title>{`${r.strike} ${b.label}: ${Math.abs(v).toLocaleString()}`}</title>
                 </rect>
               );
@@ -465,7 +496,14 @@ export function StrikeBarsChart({
         );
       })}
       {spotIdx >= 0 && (
-        <line x1={m.l} y1={m.t + (spotIdx + 1) * rowH} x2={width - m.r} y2={m.t + (spotIdx + 1) * rowH} stroke="var(--accent)" strokeWidth={1.2} />
+        <line
+          x1={m.l}
+          y1={m.t + (spotIdx + 1) * rowH}
+          x2={width - m.r}
+          y2={m.t + (spotIdx + 1) * rowH}
+          stroke="var(--accent)"
+          strokeWidth={1.2}
+        />
       )}
     </svg>
   );
@@ -497,10 +535,18 @@ export function IvSkewChart({ series, spot, height = 240 }: { series: GexStrikeR
       )}
       <polyline points={line("call_iv")} fill="none" stroke="var(--pos)" strokeWidth={1.6} />
       <polyline points={line("put_iv")} fill="none" stroke="var(--neg)" strokeWidth={1.6} />
-      <text x={m.l} y={height - 6} fontSize={10} fill={AXIS_MUTED}>{x0}</text>
-      <text x={width - m.r} y={height - 6} textAnchor="end" fontSize={10} fill={AXIS_MUTED}>{x1}</text>
-      <text x={m.l} y={m.t + 8} fontSize={10} fill="var(--pos)">call IV%</text>
-      <text x={m.l + 60} y={m.t + 8} fontSize={10} fill="var(--neg)">put IV%</text>
+      <text x={m.l} y={height - 6} fontSize={10} fill={AXIS_MUTED}>
+        {x0}
+      </text>
+      <text x={width - m.r} y={height - 6} textAnchor="end" fontSize={10} fill={AXIS_MUTED}>
+        {x1}
+      </text>
+      <text x={m.l} y={m.t + 8} fontSize={10} fill="var(--pos)">
+        call IV%
+      </text>
+      <text x={m.l + 60} y={m.t + 8} fontSize={10} fill="var(--neg)">
+        put IV%
+      </text>
     </svg>
   );
 }

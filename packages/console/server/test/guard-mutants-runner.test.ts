@@ -11,8 +11,10 @@ type Run = (workspace: string, tests: string[], mutantId?: string | null) => { c
 
 const m = (id: string, workspace = "server") => ({ id, breaks: id, workspace, tests: ["test/a.test.ts"] });
 
-const fake = (byId: Record<string, { code: number; out: string }>, clean = { code: 0, out: "ok" }): Run =>
-  (_w, _t, id) => (id ? byId[id] : clean);
+const fake =
+  (byId: Record<string, { code: number; out: string }>, clean = { code: 0, out: "ok" }): Run =>
+  (_w, _t, id) =>
+    id ? byId[id] : clean;
 
 describe("the guard mutant runner", () => {
   it("kills a mutant only on an assertion", () => {

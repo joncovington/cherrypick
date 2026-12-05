@@ -52,17 +52,22 @@ export function headline(doc: AutomationsDay): string {
   const parts: string[] = [];
   if (c.due === 0) parts.push(doc.isToday && !doc.sessionOver ? "No automation is due today." : "No automation was due.");
   else {
-    const took = c.entered === 0 ? "None of the automations due entered" : `${cap(n2w(c.entered))} ${plural(c.entered, "automation")} entered`;
-    const rest = [c.passed > 0 ? `${n2w(c.passed)} stayed out` : null, c.noData > 0 ? `${n2w(c.noData)} had no data` : null, c.pending > 0 ? `${n2w(c.pending)} ${plural(c.pending, "is", "are")} still to decide` : null].filter(
-      (x): x is string => x !== null,
-    );
+    const took =
+      c.entered === 0 ? "None of the automations due entered" : `${cap(n2w(c.entered))} ${plural(c.entered, "automation")} entered`;
+    const rest = [
+      c.passed > 0 ? `${n2w(c.passed)} stayed out` : null,
+      c.noData > 0 ? `${n2w(c.noData)} had no data` : null,
+      c.pending > 0 ? `${n2w(c.pending)} ${plural(c.pending, "is", "are")} still to decide` : null,
+    ].filter((x): x is string => x !== null);
     const all = [took, ...rest];
     parts.push(`${all.length === 1 ? took : `${all.slice(0, -1).join(", ")} and ${all[all.length - 1]!}`}.`);
   }
   const closed = c.closed + c.settled;
   if (closed > 0) parts.push(`${cap(n2w(closed))} ${plural(closed, "position")} closed.`);
   if (c.settling > 0) {
-    parts.push(`${cap(n2w(c.settling))} of the day's positions expired at the close and ${plural(c.settling, "settles", "settle")} when the close posts, usually the next morning.`);
+    parts.push(
+      `${cap(n2w(c.settling))} of the day's positions expired at the close and ${plural(c.settling, "settles", "settle")} when the close posts, usually the next morning.`,
+    );
   }
   return parts.join(" ");
 }
@@ -136,13 +141,19 @@ function Row({ k, v, cls, strong, dim }: { k: string; v: string; cls?: string; s
 }
 
 function PositionMoney({ v }: { v: AutomationDayPosition }) {
-  const entry = <Row k={v.entryValue >= 0 ? "Entry, credit received" : "Entry, debit paid"} v={money(v.entryValue)} cls={tone(v.entryValue)} />;
+  const entry = (
+    <Row k={v.entryValue >= 0 ? "Entry, credit received" : "Entry, debit paid"} v={money(v.entryValue)} cls={tone(v.entryValue)} />
+  );
   if (v.exit !== null) {
     const x = v.exit;
     return (
       <div className="ad-money">
         {entry}
-        <Row k={x.reason === "settlement" ? `Settled at ${price(x.settlePrice)}` : `Closed${x.time ? ` at ${x.time}` : ""}`} v={money(x.exitValue)} cls={tone(x.exitValue)} />
+        <Row
+          k={x.reason === "settlement" ? `Settled at ${price(x.settlePrice)}` : `Closed${x.time ? ` at ${x.time}` : ""}`}
+          v={money(x.exitValue)}
+          cls={tone(x.exitValue)}
+        />
         <Row k="Fees" v={money(x.fees === null ? null : -x.fees)} dim />
         <Row k="Settlement" v={money(x.settlement === null ? null : -x.settlement)} dim />
         <Row k="Slippage" v={money(x.slippage === null ? null : -x.slippage)} dim />
@@ -166,7 +177,10 @@ function PositionMoney({ v }: { v: AutomationDayPosition }) {
   return (
     <div className="ad-money">
       {entry}
-      <Row k={v.mark?.time ? `Marked at ${v.mark.time}` : "Marked"} v={v.mark === null ? "—" : `$${Math.abs(v.mark.value).toLocaleString("en-US", { minimumFractionDigits: 2 })}`} />
+      <Row
+        k={v.mark?.time ? `Marked at ${v.mark.time}` : "Marked"}
+        v={v.mark === null ? "—" : `$${Math.abs(v.mark.value).toLocaleString("en-US", { minimumFractionDigits: 2 })}`}
+      />
       <Row k="Change today" v={money(v.changeToday)} cls={tone(v.changeToday)} />
       <Row k="Unrealized at mid" v={money(v.unrealised)} cls={tone(v.unrealised)} strong />
       <Row k="Fees paid" v={money(v.entryFees === null ? null : -v.entryFees)} dim />
@@ -175,9 +189,11 @@ function PositionMoney({ v }: { v: AutomationDayPosition }) {
 }
 
 function positionNote(v: AutomationDayPosition, session: string): string | null {
-  if (v.state === "settling") return v.settling === null ? "No price was recorded to estimate its settlement from." : "Estimated: it settles at the posted close.";
+  if (v.state === "settling")
+    return v.settling === null ? "No price was recorded to estimate its settlement from." : "Estimated: it settles at the posted close.";
   if (v.state === "settled") return "Settled at the posted close.";
-  if (v.closesAt !== null && (v.state === "entered" || v.state === "held")) return `Closes ${v.expiration === session ? "today" : v.expiration} at ${v.closesAt}.`;
+  if (v.closesAt !== null && (v.state === "entered" || v.state === "held"))
+    return `Closes ${v.expiration === session ? "today" : v.expiration} at ${v.closesAt}.`;
   return null;
 }
 
@@ -185,7 +201,8 @@ function when(card: AutomationDayCard, session: string): string {
   const v = card.positions[0];
   if (v === undefined) return card.decision?.window ? `checked ${card.decision.window}` : "";
   const entered = v.entrySession === session ? `in ${v.entryTime ?? ""}` : `in ${v.entrySession} ${v.entryTime ?? ""}`;
-  if (v.state === "settling" || v.state === "settled") return `${entered} · expired ${v.expiration === session ? "at the close" : v.expiration}`;
+  if (v.state === "settling" || v.state === "settled")
+    return `${entered} · expired ${v.expiration === session ? "at the close" : v.expiration}`;
   if (v.state === "closed") return `${entered} · out ${v.exit?.time ?? ""}`;
   return `${entered} · open`;
 }
@@ -209,7 +226,11 @@ function AutomationCard({ card, session }: { card: AutomationDayCard; session: s
         <>
           <p className="ad-what">{d?.state === "pending" ? `Due: its window is ${d.window ?? "later today"}.` : "No entry."}</p>
           {d?.words ? <p className="ad-why">{minus(d.words)}</p> : null}
-          {d?.checks ? <p className="muted ad-foot">Checked {String(d.checks)} {plural(d.checks, "time")} in its window{d.window ? `, ${d.window}` : ""}.</p> : null}
+          {d?.checks ? (
+            <p className="muted ad-foot">
+              Checked {String(d.checks)} {plural(d.checks, "time")} in its window{d.window ? `, ${d.window}` : ""}.
+            </p>
+          ) : null}
         </>
       ) : (
         card.positions.map((v) => (
@@ -247,12 +268,30 @@ interface Mark {
 
 /** One underlying through the session: its path, the day's short strikes from the minute each was
  * sold, the entries, the last mark of a settling position and the last price. Drawn to scale. */
-export function DayChart({ symbol, path, cards, session }: { symbol: string; path: AutomationDayPath; cards: AutomationDayCard[]; session: string }) {
+export function DayChart({
+  symbol,
+  path,
+  cards,
+  session,
+}: {
+  symbol: string;
+  path: AutomationDayPath;
+  cards: AutomationDayCard[];
+  session: string;
+}) {
   const views = cards.flatMap((c) => c.positions.map((v) => ({ c, v }))).filter(({ v }) => v.symbol === symbol);
   const today = views.filter(({ v }) => v.entrySession === session);
   const strikes = views
     .filter(({ v }) => v.expiration === session)
-    .flatMap(({ c, v }) => v.legs.filter((l) => (l.side ?? 0) < 0 && !l.far && l.strike !== null).map((l) => ({ name: c.name, strike: l.strike as number, from: v.entrySession === session ? (v.entryMinute ?? path.openMinute) : path.openMinute })));
+    .flatMap(({ c, v }) =>
+      v.legs
+        .filter((l) => (l.side ?? 0) < 0 && !l.far && l.strike !== null)
+        .map((l) => ({
+          name: c.name,
+          strike: l.strike as number,
+          from: v.entrySession === session ? (v.entryMinute ?? path.openMinute) : path.openMinute,
+        })),
+    );
   const values = [...path.points.map((p) => p[1]), ...strikes.map((s) => s.strike)];
   let lo = Math.min(...values);
   let hi = Math.max(...values);
@@ -265,12 +304,19 @@ export function DayChart({ symbol, path, cards, session }: { symbol: string; pat
   const toMin = (t: string | null): number | null => (t === null ? null : Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)));
   const marks: Mark[] = [];
   for (const { c, v } of today) {
-    if (v.entryMinute !== null && v.entrySpot !== null) marks.push({ x: x(v.entryMinute), y: y(v.entrySpot), cls: "ad-mk-in", label: `${c.name} entered at ${v.entryTime ?? ""}` });
+    if (v.entryMinute !== null && v.entrySpot !== null)
+      marks.push({ x: x(v.entryMinute), y: y(v.entrySpot), cls: "ad-mk-in", label: `${c.name} entered at ${v.entryTime ?? ""}` });
   }
   const settling = views.find(({ v }) => v.state === "settling" && v.mark !== null && v.mark.spot !== null);
   const markMin = settling ? toMin(settling.v.mark!.time) : null;
-  if (settling && markMin !== null) marks.push({ x: x(markMin), y: y(settling.v.mark!.spot!), cls: "ad-mk-mark", label: `last mark at ${settling.v.mark!.time ?? ""}` });
-  marks.push({ x: x(path.last.minute), y: y(path.last.spot), cls: "ad-mk-last", label: `last price ${price(path.last.spot)} at ${path.last.time}` });
+  if (settling && markMin !== null)
+    marks.push({ x: x(markMin), y: y(settling.v.mark!.spot!), cls: "ad-mk-mark", label: `last mark at ${settling.v.mark!.time ?? ""}` });
+  marks.push({
+    x: x(path.last.minute),
+    y: y(path.last.spot),
+    cls: "ad-mk-last",
+    label: `last price ${price(path.last.spot)} at ${path.last.time}`,
+  });
   const ticks = [];
   for (let m = path.openMinute; m <= path.closeMinute; m += 60) ticks.push(m);
   const uniq = [...new Map(strikes.map((s) => [`${s.name}-${String(s.strike)}`, s])).values()];
@@ -280,13 +326,28 @@ export function DayChart({ symbol, path, cards, session }: { symbol: string; pat
       <div className="ad-chart-head">
         <span className="mono ad-sym">{symbol}</span>
         <span className="muted">
-          opened {price(path.first.spot)} · low {price(path.low)} · high {price(path.high)} · last {price(path.last.spot)} at {path.last.time}
+          opened {price(path.first.spot)} · low {price(path.low)} · high {price(path.high)} · last {price(path.last.spot)} at{" "}
+          {path.last.time}
         </span>
       </div>
-      <svg viewBox={`0 0 ${String(W)} ${String(H)}`} role="img" aria-label={`${symbol} through the session with the day's entries and short strikes`} className="ad-svg">
-        {path.gap ? <rect className="ad-gap" x={x(path.gap.fromMinute)} y={0} width={x(path.gap.toMinute) - x(path.gap.fromMinute)} height={H} /> : null}
+      <svg
+        viewBox={`0 0 ${String(W)} ${String(H)}`}
+        role="img"
+        aria-label={`${symbol} through the session with the day's entries and short strikes`}
+        className="ad-svg"
+      >
+        {path.gap ? (
+          <rect className="ad-gap" x={x(path.gap.fromMinute)} y={0} width={x(path.gap.toMinute) - x(path.gap.fromMinute)} height={H} />
+        ) : null}
         {uniq.map((s) => (
-          <line key={`${s.name}-${String(s.strike)}`} className={`ad-strike ${colourOf(s.name)}`} x1={x(s.from)} x2={W - PAD} y1={y(s.strike)} y2={y(s.strike)} />
+          <line
+            key={`${s.name}-${String(s.strike)}`}
+            className={`ad-strike ${colourOf(s.name)}`}
+            x1={x(s.from)}
+            x2={W - PAD}
+            y1={y(s.strike)}
+            y2={y(s.strike)}
+          />
         ))}
         <polyline className="ad-path" points={line} />
         {marks.map((m) => (
@@ -306,7 +367,11 @@ export function DayChart({ symbol, path, cards, session }: { symbol: string; pat
         {[...new Set(uniq.map((s) => s.name))].map((name) => (
           <span key={name} className="ad-leg">
             <span className={`ad-leg-line ${colourOf(name)}`} />
-            {name} short {uniq.filter((s) => s.name === name).map((s) => price(s.strike).replace(/\.00$/, "")).join(" / ")}
+            {name} short{" "}
+            {uniq
+              .filter((s) => s.name === name)
+              .map((s) => price(s.strike).replace(/\.00$/, ""))
+              .join(" / ")}
           </span>
         ))}
         {today.length > 0 ? (
@@ -342,10 +407,10 @@ const HELP: CardHelpContent = {
   body: (
     <HelpSection title="Where the figures come from">
       <p>
-        Every state and figure is the automations module&apos;s own. Realized net is gross less fees, settlement and slippage on what closed or settled. A position past its
-        expiry&apos;s close that has not settled is estimated by the engine&apos;s own settlement at the last price the loop recorded, and the estimate is replaced by the
-        settled figures once the close posts. Open positions are marked at the mid, before the cost of closing. Each automation holds its own positions, so the book is
-        their sum.
+        Every state and figure is the automations module&apos;s own. Realized net is gross less fees, settlement and slippage on what closed
+        or settled. A position past its expiry&apos;s close that has not settled is estimated by the engine&apos;s own settlement at the
+        last price the loop recorded, and the estimate is replaced by the settled figures once the close posts. Open positions are marked at
+        the mid, before the cost of closing. Each automation holds its own positions, so the book is their sum.
       </p>
     </HelpSection>
   ),
@@ -449,16 +514,52 @@ export function DayView({ doc }: { doc: AutomationsDay }) {
             </p>
           ))}
           <div className="ad-tiles">
-            <Tile k="Entered" v={c.due === 0 ? "—" : `${String(c.entered)} of ${String(c.due)}`} foot={[c.passed ? `${String(c.passed)} stayed out` : null, c.noData ? `${String(c.noData)} no data` : null, c.pending ? `${String(c.pending)} pending` : null].filter(Boolean).join(" · ") || "due this session"} />
-            <Tile k="Closed or settled" v={String(c.closed + c.settled)} foot={c.settling > 0 ? `${String(c.settling)} expired, settling` : "nothing waiting to settle"} />
-            <Tile k="Realized net" v={money(doc.book.realised)} cls={tone(doc.book.realised)} foot={doc.book.realised === null ? "the session is not over" : c.closed + c.settled === 0 ? "nothing closed or settled" : "closed and settled today"} />
+            <Tile
+              k="Entered"
+              v={c.due === 0 ? "—" : `${String(c.entered)} of ${String(c.due)}`}
+              foot={
+                [
+                  c.passed ? `${String(c.passed)} stayed out` : null,
+                  c.noData ? `${String(c.noData)} no data` : null,
+                  c.pending ? `${String(c.pending)} pending` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || "due this session"
+              }
+            />
+            <Tile
+              k="Closed or settled"
+              v={String(c.closed + c.settled)}
+              foot={c.settling > 0 ? `${String(c.settling)} expired, settling` : "nothing waiting to settle"}
+            />
+            <Tile
+              k="Realized net"
+              v={money(doc.book.realised)}
+              cls={tone(doc.book.realised)}
+              foot={
+                doc.book.realised === null
+                  ? "the session is not over"
+                  : c.closed + c.settled === 0
+                    ? "nothing closed or settled"
+                    : "closed and settled today"
+              }
+            />
             <Tile
               k="Settling, estimated"
               v={doc.book.settling === null ? "—" : money(doc.book.settling)}
               cls={tone(doc.book.settling)}
-              foot={firstSettling === null ? "nothing expired unsettled" : `at ${settlingSym} ${price(firstSettling.spot)}, ${firstSettling.time ?? ""}`}
+              foot={
+                firstSettling === null
+                  ? "nothing expired unsettled"
+                  : `at ${settlingSym} ${price(firstSettling.spot)}, ${firstSettling.time ?? ""}`
+              }
             />
-            <Tile k="Open: change today" v={money(doc.book.change)} cls={tone(doc.book.change)} foot={`${String(c.open)} open, at the mid`} />
+            <Tile
+              k="Open: change today"
+              v={money(doc.book.change)}
+              cls={tone(doc.book.change)}
+              foot={`${String(c.open)} open, at the mid`}
+            />
           </div>
           {chartSymbols.map(([sym, path]) => (
             <DayChart key={sym} symbol={sym} path={path} cards={doc.cards} session={session} />
@@ -474,7 +575,9 @@ export function DayView({ doc }: { doc: AutomationsDay }) {
           doc.cards.map((card) => <AutomationCard key={card.name} card={card} session={session} />)
         )}
         <p className="ad-also muted">
-          {notDue.length > 0 ? `Not due on ${DAY_NAMES[doc.weekday ?? ""] ?? doc.weekday ?? "this day"}: ${notDue.map((n) => `${n.name} (${n.weekdays})`).join(", ")}. ` : ""}
+          {notDue.length > 0
+            ? `Not due on ${DAY_NAMES[doc.weekday ?? ""] ?? doc.weekday ?? "this day"}: ${notDue.map((n) => `${n.name} (${n.weekdays})`).join(", ")}. `
+            : ""}
           {doc.off > 0 ? `${String(doc.off)} ${plural(doc.off, "automation is", "automations are")} switched off` : ""}
           {doc.retired > 0 ? `${doc.off > 0 ? " and " : ""}${String(doc.retired)} retired` : ""}
           {doc.off > 0 || doc.retired > 0 ? ". " : ""}
@@ -517,8 +620,9 @@ export function DayView({ doc }: { doc: AutomationsDay }) {
             </table>
           </div>
           <p className="muted ad-foot">
-            Each automation holds its own positions, so the rows add up to the book. Net is gross less fees, settlement and slippage. A settling figure is worked out at the
-            last price and becomes the settled one when the close posts. Marks are at the mid, before the cost of closing.
+            Each automation holds its own positions, so the rows add up to the book. Net is gross less fees, settlement and slippage. A
+            settling figure is worked out at the last price and becomes the settled one when the close posts. Marks are at the mid, before
+            the cost of closing.
           </p>
         </Card>
       </Section>
@@ -536,7 +640,9 @@ export function DayView({ doc }: { doc: AutomationsDay }) {
                     </Link>
                   )}
                   <span className="ad-ahead-w">
-                    {i.kind === "due" && i.maxOpen != null && (i.holds ?? 0) > 0 ? `${i.words} It holds ${String(i.holds)} of ${String(i.maxOpen)}.` : i.words}
+                    {i.kind === "due" && i.maxOpen != null && (i.holds ?? 0) > 0
+                      ? `${i.words} It holds ${String(i.holds)} of ${String(i.maxOpen)}.`
+                      : i.words}
                   </span>
                 </li>
               ))}

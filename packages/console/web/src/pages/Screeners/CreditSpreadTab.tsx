@@ -7,7 +7,17 @@ import { useViewChoice } from "../../components/ViewSwitch";
 import { useCreditSpreadList } from "../../lib/api";
 import { TradeCards, dayMonth, type TradeCardModel } from "../Live/TradeCard";
 import { FAIR_TITLE, earningsText, fairText } from "./OwnListTab";
-import { BoxOpenButton, PanelChoice, ScreenerCard, ScreenerLayout, SessionSelect, SymbolSearch, useParamState, useScreenerBoxes, type ScreenerBox } from "./ScreenerParts";
+import {
+  BoxOpenButton,
+  PanelChoice,
+  ScreenerCard,
+  ScreenerLayout,
+  SessionSelect,
+  SymbolSearch,
+  useParamState,
+  useScreenerBoxes,
+  type ScreenerBox,
+} from "./ScreenerParts";
 import { Section } from "../../components/Section";
 import { GuideLink } from "../../components/GuideLink";
 import { chartHref } from "../Chart/chartRoute";
@@ -77,7 +87,10 @@ function setupsText(r: CreditSpreadRow): string {
 function LiquidCell({ p }: { p: CreditSpreadPrice | null }) {
   if (p === null || p.passes === null) return <td className="muted">—</td>;
   return (
-    <td className={p.passes ? undefined : "muted"} title="The leg bars on the spread as one order: every leg two-sided with its open interest, and its cost to trade within the bars">
+    <td
+      className={p.passes ? undefined : "muted"}
+      title="The leg bars on the spread as one order: every leg two-sided with its open interest, and its cost to trade within the bars"
+    >
       {p.passes ? "liquid" : "thin"}
     </td>
   );
@@ -99,7 +112,9 @@ export function SetupBody({ r }: { r: CreditSpreadRow }) {
       </thead>
       <tbody>
         <tr>
-          <td title={r.signals.map((s) => `${SETUP_LABEL[s.setup] ?? s.setup}: entered on the ${s.date} close`).join("\n")}>{setupsText(r)}</td>
+          <td title={r.signals.map((s) => `${SETUP_LABEL[s.setup] ?? s.setup}: entered on the ${s.date} close`).join("\n")}>
+            {setupsText(r)}
+          </td>
           <td className="num">{fmtGrouped(r.spot)}</td>
           <td className="muted">{fairText(r.fair).replace(/^vs fair /, "")}</td>
           <td className={ex === null ? "muted" : undefined}>{ex ?? "—"}</td>
@@ -121,11 +136,21 @@ export function WidthsBody({ r }: { r: CreditSpreadRow }) {
             <th className="num">Long</th>
             <th className="num">Δ</th>
             <th className="num">Width $</th>
-            <th className="num" title="Per share at the working price">Credit</th>
-            <th className="num" title="Per share at the mid">Mid</th>
-            <th className="num" title="Credit ÷ width">Credit %</th>
-            <th className="num" title="Whole contract: (width − credit) × 100">Max loss</th>
-            <th className="num" title="Credit ÷ max loss">Cr / ML</th>
+            <th className="num" title="Per share at the working price">
+              Credit
+            </th>
+            <th className="num" title="Per share at the mid">
+              Mid
+            </th>
+            <th className="num" title="Credit ÷ width">
+              Credit %
+            </th>
+            <th className="num" title="Whole contract: (width − credit) × 100">
+              Max loss
+            </th>
+            <th className="num" title="Credit ÷ max loss">
+              Cr / ML
+            </th>
             <th>Liquid</th>
           </tr>
         </thead>
@@ -136,7 +161,13 @@ export function WidthsBody({ r }: { r: CreditSpreadRow }) {
             const picked = p !== null && r.pick !== null && p.long === r.pick.long;
             return (
               <tr key={`${w.unit}-${w.size}`}>
-                <td title={w.unit === "move" && r.move !== null ? `The listed long nearest ${w.size} × the 1-SD move (${fmtGrouped(r.move)}) beyond the short` : undefined}>
+                <td
+                  title={
+                    w.unit === "move" && r.move !== null
+                      ? `The listed long nearest ${w.size} × the 1-SD move (${fmtGrouped(r.move)}) beyond the short`
+                      : undefined
+                  }
+                >
                   {label}
                   {picked ? (
                     <>
@@ -246,7 +277,8 @@ export function nearestWidth(r: CreditSpreadRow, share: [number, number]): { lab
     const p = w.price;
     if (p === null || p.creditWidth === null) continue;
     const miss = p.creditWidth < share[0] ? share[0] - p.creditWidth : p.creditWidth > share[1] ? p.creditWidth - share[1] : 0;
-    if (best === null || miss < best.miss || (miss === best.miss && p.width < best.price.width)) best = { label: widthLabel(w), price: p, miss };
+    if (best === null || miss < best.miss || (miss === best.miss && p.width < best.price.width))
+      best = { label: widthLabel(w), price: p, miss };
   }
   return best === null ? null : { label: best.label, price: best.price };
 }
@@ -282,7 +314,10 @@ export function creditModel(
     chips: (
       <>
         {p === null ? (
-          <span className="chip chip-warn" title="No listed width gives that share of the width at the working price; open the widths for each one's credit">
+          <span
+            className="chip chip-warn"
+            title="No listed width gives that share of the width at the working price; open the widths for each one's credit"
+          >
             no {shareLabel} width
           </span>
         ) : (
@@ -290,7 +325,10 @@ export function creditModel(
         )}
         {p !== null && p.passes === false ? <span className="chip chip-warn">thin</span> : null}
         {r.window === "45-60" ? (
-          <span className="chip chip-warn" title="No standard monthly fell 30-45 days out, so this is the 45-60 day monthly: outside the window item 17 studied">
+          <span
+            className="chip chip-warn"
+            title="No standard monthly fell 30-45 days out, so this is the 45-60 day monthly: outside the window item 17 studied"
+          >
             45-60
           </span>
         ) : null}
@@ -328,7 +366,13 @@ export function creditModel(
       ...(p !== null
         ? [{ buy: true, text: `1 ${r.expiry} ${p.long}${right}`, quote: `Δ ${Math.abs(p.longDelta).toFixed(2)}` }]
         : near !== null
-          ? [{ buy: true, text: `1 ${r.expiry} ${near.price.long}${right}`, quote: `Δ ${Math.abs(near.price.longDelta).toFixed(2)} · nearest width, short of the ${shareLabel} rule` }]
+          ? [
+              {
+                buy: true,
+                text: `1 ${r.expiry} ${near.price.long}${right}`,
+                quote: `Δ ${Math.abs(near.price.longDelta).toFixed(2)} · nearest width, short of the ${shareLabel} rule`,
+              },
+            ]
           : []),
     ],
     after: [`setup: ${setupsText(r)}`],
@@ -337,7 +381,15 @@ export function creditModel(
   };
 }
 
-export function creditHelp(tested: string | null, selection: { label: string; rule: string } | undefined, shareLabel: string, dropped: [string, number][], recent: number, unpicked: number, total: number): CardHelpContent {
+export function creditHelp(
+  tested: string | null,
+  selection: { label: string; rule: string } | undefined,
+  shareLabel: string,
+  dropped: [string, number][],
+  recent: number,
+  unpicked: number,
+  total: number,
+): CardHelpContent {
   return {
     title: "Where these come from",
     body: (
@@ -345,8 +397,8 @@ export function creditHelp(tested: string | null, selection: { label: string; ru
         <HelpWarn title="No tested edge">
           <p>
             Item 17 of the edge-hypotheses plan tested every setup, side, short and width on 2020-2025 and none passed after costs
-            {tested ? ` (${tested})` : ""}. The selections are rules to read the cards by, not recommendations: the {shareLabel} credit rule you
-            trade, and the two mean-reversion put cells the study found least bad.
+            {tested ? ` (${tested})` : ""}. The selections are rules to read the cards by, not recommendations: the {shareLabel} credit rule
+            you trade, and the two mean-reversion put cells the study found least bad.
             {selection && selection.label ? ` Showing: ${selection.rule}.` : ""}
           </p>
         </HelpWarn>
@@ -360,8 +412,8 @@ export function creditHelp(tested: string | null, selection: { label: string; ru
         </HelpSection>
         <HelpSection title="Widths and money">
           <p>
-            Open a card's other widths for 1, 2, 3 and 5 strikes, and a quarter, a half and three quarters of the expected move. Credits
-            are per share at the working price; max loss is per contract.
+            Open a card's other widths for 1, 2, 3 and 5 strikes, and a quarter, a half and three quarters of the expected move. Credits are
+            per share at the working price; max loss is per contract.
           </p>
         </HelpSection>
         {dropped.length > 0 ? (
@@ -393,8 +445,15 @@ export function CreditSpreadTab() {
   const current = selections.find((s) => s.id === selection);
   const all = useMemo(() => rowsFor(data?.rows ?? [], selection), [data, selection]);
   const { shown, hidden } = applyFilters(all, { side, allEarnings, allTrades, pickedOnly, q, hideLeveraged });
-  const sorted = sortRows(shown, CREDIT_SORTS.find((s) => s.id === sort.id), sort.reversed);
-  const { page, setOffset, setLimit } = usePage([data?.day, selection, side, allEarnings, allTrades, pickedOnly, hideLeveraged, q, sort.id, sort.reversed], 48);
+  const sorted = sortRows(
+    shown,
+    CREDIT_SORTS.find((s) => s.id === sort.id),
+    sort.reversed,
+  );
+  const { page, setOffset, setLimit } = usePage(
+    [data?.day, selection, side, allEarnings, allTrades, pickedOnly, hideLeveraged, q, sort.id, sort.reversed],
+    48,
+  );
   const rows = sorted.slice(page.offset, page.offset + page.limit);
   const latest = data?.days[0] ?? null;
   const dropped = Object.entries(data?.dropped ?? {});
@@ -418,7 +477,14 @@ export function CreditSpreadTab() {
 
   const sortChanged = sort.id !== "symbol" || sort.reversed;
   const changed =
-    (sortChanged ? 1 : 0) + (selection !== DEFAULT_SELECTION ? 1 : 0) + (side !== "both" ? 1 : 0) + (allEarnings ? 1 : 0) + (allTrades ? 1 : 0) + (pickedOnly ? 1 : 0) + (hideLeveraged ? 1 : 0) + (q !== "" ? 1 : 0);
+    (sortChanged ? 1 : 0) +
+    (selection !== DEFAULT_SELECTION ? 1 : 0) +
+    (side !== "both" ? 1 : 0) +
+    (allEarnings ? 1 : 0) +
+    (allTrades ? 1 : 0) +
+    (pickedOnly ? 1 : 0) +
+    (hideLeveraged ? 1 : 0) +
+    (q !== "" ? 1 : 0);
   const reset = () => {
     void setSort({ id: "symbol", reversed: false });
     clear(["selection", "side", "earnings", "trade", "picked", "leveraged", "q"]);
@@ -438,13 +504,28 @@ export function CreditSpreadTab() {
       <Section concept="dir" tag="setups" question="Which setups make a spread worth sizing?">
         <ScreenerCard
           title="credit spreads"
-          help={creditHelp(data?.rule.tested ?? null, current, shareLabel, dropped, data?.rule.recentSessions ?? 5, unpickedAll, all.length)}
+          help={creditHelp(
+            data?.rule.tested ?? null,
+            current,
+            shareLabel,
+            dropped,
+            data?.rule.recentSessions ?? 5,
+            unpickedAll,
+            all.length,
+          )}
           flag="no tested edge"
-          extra={data ? <SessionSelect days={data.days} day={data.day} latest={latest} label="Session" onChange={(d) => set("day", d)} /> : null}
+          extra={
+            data ? <SessionSelect days={data.days} day={data.day} latest={latest} label="Session" onChange={(d) => set("day", d)} /> : null
+          }
           view={{ value: view, onChange: setView }}
           filter={{
             changed,
-            parts: [current ? current.label : `${shareLabel} credit`, side === "both" ? "both sides" : side === "put" ? "put spreads" : "call spreads", `by ${sortLabel}${sort.reversed ? ", reversed" : ""}`, ...(hideLeveraged ? ["no leveraged funds"] : [])],
+            parts: [
+              current ? current.label : `${shareLabel} credit`,
+              side === "both" ? "both sides" : side === "put" ? "put spreads" : "call spreads",
+              `by ${sortLabel}${sort.reversed ? ", reversed" : ""}`,
+              ...(hideLeveraged ? ["no leveraged funds"] : []),
+            ],
             note: `${shown.length} setups of ${all.length}${hiddenParts.length > 0 ? ` · ${hiddenParts.join(" · ")} hidden` : ""}`,
             onReset: reset,
             panel: (
@@ -508,7 +589,9 @@ export function CreditSpreadTab() {
           {data?.day && (
             <p className="muted pf-caption" style={{ marginTop: 0 }}>
               session {data.day}
-              {data.chainTakenAt ? ` · quoted ${new Date(data.chainTakenAt).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" })} ET` : ""}
+              {data.chainTakenAt
+                ? ` · quoted ${new Date(data.chainTakenAt).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" })} ET`
+                : ""}
             </p>
           )}
           {data?.chainComplete === false && (
@@ -525,13 +608,20 @@ export function CreditSpreadTab() {
           )}
           {data && data.day !== null && !data.built && (
             <p className="muted">
-              No credit-spread list for this session: it was built before the list existed (2026-10-24), or without the history
-              store the setups are read from.
+              No credit-spread list for this session: it was built before the list existed (2026-10-24), or without the history store the
+              setups are read from.
             </p>
           )}
           <TradeCards models={rows.map((r) => creditModel(r, share, largest, box.open))} />
           {shown.length > PAGE_SIZES[0] && (
-            <Pager offset={page.offset} limit={page.limit} total={shown.length} pageSizes={PAGE_SIZES} onOffset={setOffset} onLimit={setLimit} />
+            <Pager
+              offset={page.offset}
+              limit={page.limit}
+              total={shown.length}
+              pageSizes={PAGE_SIZES}
+              onOffset={setOffset}
+              onLimit={setLimit}
+            />
           )}
           {data && data.built && all.length > 0 && shown.length === 0 && <p className="muted">Nothing matches these filters.</p>}
           {data && data.built && all.length === 0 && <p className="muted">No setup entered on a recent close for any name this session.</p>}

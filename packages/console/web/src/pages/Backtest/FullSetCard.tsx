@@ -21,7 +21,10 @@ export function pct(p: FullSetPart): string {
 function Meter({ p, label }: { p: FullSetPart; label?: string }) {
   const width = p.share === null ? 0 : Math.min(100, p.share * 100);
   return (
-    <span className="q-meter fullset-meter" title={`${fmtCount(p.done)} of ${fmtCount(p.total)} finished${p.refused ? `, ${fmtCount(p.refused)} refused` : ""}`}>
+    <span
+      className="q-meter fullset-meter"
+      title={`${fmtCount(p.done)} of ${fmtCount(p.total)} finished${p.refused ? `, ${fmtCount(p.refused)} refused` : ""}`}
+    >
       {label !== undefined ? <span className="q-meter-name">{label}</span> : null}
       <span className="q-meter-track" aria-hidden="true">
         <span className="q-meter-fill" style={{ width: `${width.toFixed(1)}%` }} />
@@ -115,13 +118,16 @@ export function FullSetCard() {
           <>
             <HelpSection title="What it is">
               <p>
-                The option history for SPX, QQQ, XSP, SPY, IWM, GLD and TLT from 2020, fetched by the research queue in the order the columns
-                read, one underlying at a time. Each share is the requests its store records finished (an empty answer counts: the vendor held
-                nothing) out of those planned.
+                The option history for SPX, QQQ, XSP, SPY, IWM, GLD and TLT from 2020, fetched by the research queue in the order the
+                columns read, one underlying at a time. Each share is the requests its store records finished (an empty answer counts: the
+                vendor held nothing) out of those planned.
               </p>
             </HelpSection>
             <HelpSection title="Refused">
-              <p>A refused request is asked again by the chain&apos;s second pass. The queue tab shows the row that is running, per underlying.</p>
+              <p>
+                A refused request is asked again by the chain&apos;s second pass. The queue tab shows the row that is running, per
+                underlying.
+              </p>
             </HelpSection>
           </>
         ),

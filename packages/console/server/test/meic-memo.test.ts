@@ -49,7 +49,11 @@ describe("MEIC's memoised page reads", () => {
     expect(readMeicScope(config, "paper", "ALL").symbols).toEqual(["SPX", "XSP"]);
     expect(trades()).toBe(2);
     expect(readMeicSummary(config, "paper", ALL, "all", DAY, undefined).hero.trades).toBe(2);
-    expect(readMeicDeepAnalytics(config, "paper", ALL).bySymbol.map((r) => r.bucket).sort()).toEqual(["SPX", "XSP"]);
+    expect(
+      readMeicDeepAnalytics(config, "paper", ALL)
+        .bySymbol.map((r) => r.bucket)
+        .sort(),
+    ).toEqual(["SPX", "XSP"]);
     db.close();
   });
 

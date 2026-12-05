@@ -92,13 +92,7 @@ export function CapitalTiles({ c }: { c: CapitalReading }) {
   return (
     <>
       <TileGrid count={6}>
-        <Tile
-          label="peak risk"
-          value={fmtMoney(p.peak)}
-          tone="dim"
-          n={p.capital_known}
-          title={peakTitle}
-        />
+        <Tile label="peak risk" value={fmtMoney(p.peak)} tone="dim" n={p.capital_known} title={peakTitle} />
         <Tile
           label="net / largest peak"
           value={fmtFrac(c.return_on_peak_risk, 1)}
@@ -106,7 +100,7 @@ export function CapitalTiles({ c }: { c: CapitalReading }) {
           afterFees
           title={
             "the arm's whole net over the most it ever had at risk at once. Not the performance slide's " +
-            "\"return on peak risk\", which divides by every session's peak summed and so reads per day of risk"
+            '"return on peak risk", which divides by every session\'s peak summed and so reads per day of risk'
           }
         />
         <Tile
@@ -147,14 +141,14 @@ export function CapitalTiles({ c }: { c: CapitalReading }) {
       )}
       {p.withheld === null && p.capital_known < p.trades && (
         <p className="muted" style={{ fontSize: 11 }}>
-          capital recorded on {String(p.capital_known)} of {String(p.trades)} trades: the peak is over those, and the
-          ratios beside it are withheld
+          capital recorded on {String(p.capital_known)} of {String(p.trades)} trades: the peak is over those, and the ratios beside it are
+          withheld
         </p>
       )}
       {declared && a.uncovered > 0 && (
         <p className="muted" style={{ fontSize: 11 }}>
-          {String(a.uncovered)} of {String(a.sessions)} sessions come before the first declared allocation and join
-          neither allocation figure
+          {String(a.uncovered)} of {String(a.sessions)} sessions come before the first declared allocation and join neither allocation
+          figure
         </p>
       )}
     </>
@@ -229,9 +223,7 @@ function BucketRows({ t, head, minSessions }: { t: BucketTable; head: string; mi
           <tr>
             <th>{head}</th>
             <th>trades</th>
-            <th title={`a row with fewer than ${String(minSessions)} sessions is thin: shown, never a finding`}>
-              sessions
-            </th>
+            <th title={`a row with fewer than ${String(minSessions)} sessions is thin: shown, never a finding`}>sessions</th>
             <th>net</th>
             <th>win rate</th>
             <th>avg net</th>
@@ -452,8 +444,8 @@ const RUNS_HELP: CardHelpContent = {
     <>
       <HelpSection title="Two kinds of run">
         <p>
-          Session runs count days in a row up or down. Trade runs count trade by trade, and where a session holds several
-          positions the session runs are the ones that say how many days in a row.
+          Session runs count days in a row up or down. Trade runs count trade by trade, and where a session holds several positions the
+          session runs are the ones that say how many days in a row.
         </p>
       </HelpSection>
       <HelpSection title="Best and worst">
@@ -469,14 +461,14 @@ const DRAWDOWN_HELP: CardHelpContent = {
     <>
       <HelpSection title="Drawdowns">
         <p>
-          A drawdown is a fall below a previous high, by session, shown as the loss it is. The open one, if any, has not
-          yet recovered to a new high.
+          A drawdown is a fall below a previous high, by session, shown as the loss it is. The open one, if any, has not yet recovered to a
+          new high.
         </p>
       </HelpSection>
       <HelpSection title="The stress test">
         <p>
-          The same sessions are reordered, and again moved in blocks so a bad stretch stays together, and the 95th
-          percentile drawdown is read off. It is withheld where the arm has too few sessions to resample.
+          The same sessions are reordered, and again moved in blocks so a bad stretch stays together, and the 95th percentile drawdown is
+          read off. It is withheld where the arm has too few sessions to resample.
         </p>
       </HelpSection>
     </>
@@ -488,8 +480,8 @@ const DURABILITY_HELP: CardHelpContent = {
   body: (
     <HelpWarn title="The strategy is not re-run">
       <p>
-        Winners are removed from the result, not from the trading. An arm whose entries depend on earlier ones would have
-        traded differently without them.
+        Winners are removed from the result, not from the trading. An arm whose entries depend on earlier ones would have traded differently
+        without them.
       </p>
     </HelpWarn>
   ),
@@ -500,8 +492,8 @@ const EXECUTION_HELP: CardHelpContent = {
   body: (
     <HelpSection title="What the ladder does">
       <p>
-        The net at multiples of the slippage the module modelled; 1× is what was recorded. Over a part of the arm&apos;s
-        trades it says so, and the net it starts from is those trades&apos; own.
+        The net at multiples of the slippage the module modelled; 1× is what was recorded. Over a part of the arm&apos;s trades it says so,
+        and the net it starts from is those trades&apos; own.
       </p>
     </HelpSection>
   ),
@@ -512,8 +504,8 @@ const CAPITAL_HELP: CardHelpContent = {
   body: (
     <HelpSection title="Two ways">
       <p>
-        The risk the arm was observed to carry at once, and the allocation a person declared for it in
-        arm_capital.json. Hover a tile for how it was made.
+        The risk the arm was observed to carry at once, and the allocation a person declared for it in arm_capital.json. Hover a tile for
+        how it was made.
       </p>
     </HelpSection>
   ),
@@ -525,15 +517,14 @@ const BREAKDOWN_HELP: CardHelpContent = {
     <>
       <HelpWarn title="Associations, not predictions">
         <p>
-          Historical associations over this window&apos;s trades. A row with too few sessions is thin: shown, dimmed, and
-          never a finding.
+          Historical associations over this window&apos;s trades. A row with too few sessions is thin: shown, dimmed, and never a finding.
         </p>
       </HelpWarn>
       <HelpSection title="Unknown and unmeasured">
         <p>
-          A release day the calendar cannot vouch for reads &quot;unknown&quot;, never &quot;none&quot;: every day before
-          2025-01-01, where the bundled FOMC dates begin, and any year whose release files are not on disk. An entry the regime
-          recorder did not cover (before 2026-08-24, or an outage) reads &quot;unmeasured&quot;, never a calm day.
+          A release day the calendar cannot vouch for reads &quot;unknown&quot;, never &quot;none&quot;: every day before 2025-01-01, where
+          the bundled FOMC dates begin, and any year whose release files are not on disk. An entry the regime recorder did not cover (before
+          2026-08-24, or an outage) reads &quot;unmeasured&quot;, never a calm day.
         </p>
       </HelpSection>
     </>
@@ -546,16 +537,15 @@ const HELD_HELP: CardHelpContent = {
     <>
       <HelpWarn title="Set by the exits">
         <p>
-          How long a trade is held is decided by how it was closed, so this is not something to choose an entry by. Winners
-          closed early sit in the short rows; a loser left to run, or held to expiry, lands in the long ones for that reason
-          alone. Read it as a check on the exit rules: a long row that loses most of what the short rows make says the losers
-          are being held.
+          How long a trade is held is decided by how it was closed, so this is not something to choose an entry by. Winners closed early sit
+          in the short rows; a loser left to run, or held to expiry, lands in the long ones for that reason alone. Read it as a check on the
+          exit rules: a long row that loses most of what the short rows make says the losers are being held.
         </p>
       </HelpWarn>
       <HelpSection title="The rows">
         <p>
-          Calendar days in ET from entry to exit: same day, 1-6, 7-20 and 21 or more. A trade with no recorded entry or exit
-          time is counted as not bucketed. A row with too few sessions is thin: shown, dimmed, and never a finding.
+          Calendar days in ET from entry to exit: same day, 1-6, 7-20 and 21 or more. A trade with no recorded entry or exit time is counted
+          as not bucketed. A row with too few sessions is thin: shown, dimmed, and never a finding.
         </p>
       </HelpSection>
     </>
@@ -593,7 +583,9 @@ export function ArmCard({
   // Breakdown dimensions that have rows, one lightbox tab each.
   const cuts = a.buckets;
   const cutTabs: Array<{ id: BreakdownKey; label: string }> =
-    cuts === undefined ? [] : DIMENSION_LABELS.filter(([k]) => cuts[k] !== undefined).map(([k, title, head]) => ({ id: k, label: head || title }));
+    cuts === undefined
+      ? []
+      : DIMENSION_LABELS.filter(([k]) => cuts[k] !== undefined).map(([k, title, head]) => ({ id: k, label: head || title }));
 
   const boxes: FliesBox[] = [];
   if (dd.deepest.length > 0) {
@@ -608,8 +600,8 @@ export function ArmCard({
           {dd.longest_closed !== null && (
             <p className="muted" style={{ fontSize: 11 }}>
               longest recovered: {dd.longest_closed.peak_session ?? "start"} → {dd.longest_closed.recovered_session},{" "}
-              {String(dd.longest_closed.sessions_falling)} sessions falling and{" "}
-              {String(dd.longest_closed.sessions_recovering ?? 0)} recovering
+              {String(dd.longest_closed.sessions_falling)} sessions falling and {String(dd.longest_closed.sessions_recovering ?? 0)}{" "}
+              recovering
             </p>
           )}
         </>
@@ -646,8 +638,20 @@ export function ArmCard({
               n={cov.trades}
               title="longest runs counted trade by trade; where a session holds several positions the session runs are the ones that say how many days in a row"
             />
-            <Tile label="best trade" value={fmtMoney(a.best_trade?.net ?? null)} tone={tone(a.best_trade?.net ?? null)} afterFees title={a.best_trade?.session ?? undefined} />
-            <Tile label="worst trade" value={fmtMoney(a.worst_trade?.net ?? null)} tone={tone(a.worst_trade?.net ?? null)} afterFees title={a.worst_trade?.session ?? undefined} />
+            <Tile
+              label="best trade"
+              value={fmtMoney(a.best_trade?.net ?? null)}
+              tone={tone(a.best_trade?.net ?? null)}
+              afterFees
+              title={a.best_trade?.session ?? undefined}
+            />
+            <Tile
+              label="worst trade"
+              value={fmtMoney(a.worst_trade?.net ?? null)}
+              tone={tone(a.worst_trade?.net ?? null)}
+              afterFees
+              title={a.worst_trade?.session ?? undefined}
+            />
           </TileGrid>
           {(cov.entry_spot < cov.trades || cov.entry_time < cov.trades) && (
             <p className="muted" style={{ fontSize: 11 }}>
@@ -679,13 +683,21 @@ export function ArmCard({
               tone={dd.open === null ? "dim" : lossTone(dd.open.depth)}
               title={dd.open !== null ? `below the ${dd.open.peak_session ?? "start"} high since ${dd.open.low_session}'s low` : undefined}
             />
-            <Tile label="max drawdown (session)" value={fmtMoney(loss(s.historical))} tone={lossTone(s.historical)} n={s.sessions} nUnit="sessions" />
+            <Tile
+              label="max drawdown (session)"
+              value={fmtMoney(loss(s.historical))}
+              tone={lossTone(s.historical)}
+              n={s.sessions}
+              nUnit="sessions"
+            />
             <Tile label="reordered, 95th pct" value={fmtMoney(loss(s.reordered))} tone={lossTone(s.reordered)} title={stressTitle} />
             <Tile
               label={`blocks of ${String(s.block)}, 95th pct`}
               value={fmtMoney(loss(s.grouped))}
               tone={lossTone(s.grouped)}
-              title={s.withheld !== null ? stressTitle : `${stressTitle}, moved in blocks of ${String(s.block)} so a bad stretch stays together`}
+              title={
+                s.withheld !== null ? stressTitle : `${stressTitle}, moved in blocks of ${String(s.block)} so a bad stretch stays together`
+              }
             />
           </TileGrid>
           {s.withheld !== null && (
@@ -695,7 +707,9 @@ export function ArmCard({
           )}
           {dd.deepest.length > 0 && (
             <div className="pf-mores pf-push">
-              <BoxOpen lb={lb} id={`${tag}~drawdowns`}>deepest drawdowns</BoxOpen>
+              <BoxOpen lb={lb} id={`${tag}~drawdowns`}>
+                deepest drawdowns
+              </BoxOpen>
             </div>
           )}
         </Card>
@@ -708,7 +722,13 @@ export function ArmCard({
       </Section>
 
       <Section concept="edge" tag="edge" question="Does the edge survive the biggest winners and worse fills?">
-        <Card title="without the biggest winners" collapseKey={key("durability")} updatedAt={updatedAt} help={DURABILITY_HELP} flag="not re-run">
+        <Card
+          title="without the biggest winners"
+          collapseKey={key("durability")}
+          updatedAt={updatedAt}
+          help={DURABILITY_HELP}
+          flag="not re-run"
+        >
           <DurabilityTable d={a.durability} />
         </Card>
 
@@ -762,8 +782,8 @@ const PICKER_HELP: CardHelpContent = {
     <HelpSection title="Picking an arm">
       <p>
         Every arm read, each over its own window, under where it stands: trading, retired (still configured, opens nothing new) and history
-        (no longer in the config, folded until shown). The tab opens on the first arm still trading. Pick a row to show that arm&apos;s runs,
-        drawdowns, durability and what was known at entry below. Picking an arm in the header narrows the page to it instead.
+        (no longer in the config, folded until shown). The tab opens on the first arm still trading. Pick a row to show that arm&apos;s
+        runs, drawdowns, durability and what was known at entry below. Picking an arm in the header narrows the page to it instead.
       </p>
     </HelpSection>
   ),
@@ -778,18 +798,23 @@ function readingHelp(era: { from: string | null; note: string | null; moduleEra:
         {era.note !== null && (
           <HelpSection title="The window">
             <p>
-              Each arm is read over its own era where this module&apos;s measurement breaks name arms (its latest break, else
-              the module&apos;s latest book-wide one), and otherwise over the suite&apos;s evidence window (
-              {era.from ?? "all time"}) — {era.note}
-              {era.moduleEra !== null && <> — and to this module&apos;s own <strong>{era.moduleEra}</strong> era</>}. Every arm
-              says which. The performance tab reads the suite window, so the two can differ.
+              Each arm is read over its own era where this module&apos;s measurement breaks name arms (its latest break, else the
+              module&apos;s latest book-wide one), and otherwise over the suite&apos;s evidence window ({era.from ?? "all time"}) —{" "}
+              {era.note}
+              {era.moduleEra !== null && (
+                <>
+                  {" "}
+                  — and to this module&apos;s own <strong>{era.moduleEra}</strong> era
+                </>
+              )}
+              . Every arm says which. The performance tab reads the suite window, so the two can differ.
             </p>
           </HelpSection>
         )}
         <HelpSection title="What the cards add">
           <p>
-            Per arm, what the headline reading does not say: runs, drawdowns, how the result holds up without its biggest winners
-            and under worse fills, and what was known at entry.
+            Per arm, what the headline reading does not say: runs, drawdowns, how the result holds up without its biggest winners and under
+            worse fills, and what was known at entry.
           </p>
         </HelpSection>
       </>
@@ -882,7 +907,12 @@ export function AnalysisSlide({
       </Section>
       {picking && (
         <Section concept="stand" tag="the arms" question="Which arm?">
-          <Card title={`arms · ${String(matching.length)}`} collapseKey={`analysis-${module}-arms`} updatedAt={dataUpdatedAt} help={PICKER_HELP}>
+          <Card
+            title={`arms · ${String(matching.length)}`}
+            collapseKey={`analysis-${module}-arms`}
+            updatedAt={dataUpdatedAt}
+            help={PICKER_HELP}
+          >
             <ArmList rows={rows} worstHead="worst trade" picked={picked} onPick={pickArm} />
           </Card>
         </Section>

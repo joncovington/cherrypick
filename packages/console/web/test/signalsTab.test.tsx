@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import type { SignalStudyResult } from "@console/shared";
-import { distanceLabel, droppedSentence, fmtPct, fmtShare, horizonLabel, horizonSentence, minuteLabel, StudyBody } from "../src/pages/Compare/SignalsTab";
+import {
+  distanceLabel,
+  droppedSentence,
+  fmtPct,
+  fmtShare,
+  horizonLabel,
+  horizonSentence,
+  minuteLabel,
+  StudyBody,
+} from "../src/pages/Compare/SignalsTab";
 
 /**
  * Compare → signals (#1179): the module's figures in words and tables. Synthetic figures only; the
@@ -53,7 +62,16 @@ const DOC: SignalStudyResult = {
       ],
     },
   ],
-  firings: [{ session: "2011-02-01", minute: 960, price: 130.5, value: 1.4, h1: { move_pct: 0.3, up_pct: 0.5, down_pct: 0.2, range_em: 0.6 }, h5: null }],
+  firings: [
+    {
+      session: "2011-02-01",
+      minute: 960,
+      price: 130.5,
+      value: 1.4,
+      h1: { move_pct: 0.3, up_pct: 0.5, down_pct: 0.2, range_em: 0.6 },
+      h5: null,
+    },
+  ],
   source: { store: "technicals/history.db", em_file: "market-files/cboe/VIX.csv" },
 };
 

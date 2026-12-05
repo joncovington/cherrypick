@@ -35,8 +35,7 @@ export function PremiumPaceCard({ premium, thetaBand }: { premium: ManagePremium
 /** The pace, the week and the months; the portfolio tab shows it in the income card's lightbox. */
 export function PremiumPaceBody({ premium, thetaBand }: { premium: ManagePremium; thetaBand: ManageBand | null }) {
   const { target, months, week } = premium;
-  const sum = (pick: (m: (typeof months)[number]) => number | null) =>
-    months.reduce((s, m) => s + (pick(m) ?? 0), 0);
+  const sum = (pick: (m: (typeof months)[number]) => number | null) => months.reduce((s, m) => s + (pick(m) ?? 0), 0);
   const scaleTop = Math.max(thetaBand?.high ?? 0, thetaBand?.value ?? 0, target.pctNlv ?? 0) * 1.25 || 0.004;
   return (
     <>
@@ -50,8 +49,7 @@ export function PremiumPaceBody({ premium, thetaBand }: { premium: ManagePremium
           label={`theta ${fmtFrac(thetaBand?.value ?? null, 2)} of net liq per day against a target of ${fmtFrac(target.pctNlv, 2)}`}
         />
         <p className="pp-line">
-          theta {fmtMoney(target.theta)} per day against a target of {fmtMoney(target.dollars)} ({fmtFrac(target.pctNlv, 2)} of net
-          liq)
+          theta {fmtMoney(target.theta)} per day against a target of {fmtMoney(target.dollars)} ({fmtFrac(target.pctNlv, 2)} of net liq)
           {target.ratio !== null && <span className="muted"> · {(target.ratio * 100).toFixed(0)}% of target</span>}
         </p>
       </div>
@@ -100,13 +98,13 @@ export function PremiumPaceBody({ premium, thetaBand }: { premium: ManagePremium
         </>
       )}
       <p className="muted pf-caption">
-        collected is an opening order's net credit before fees (a roll at its net), in the month it filled; kept is an
-        option leg's net cash after fees, in the month it went flat, so compare them over the months, not within one
+        collected is an opening order's net credit before fees (a roll at its net), in the month it filled; kept is an option leg's net cash
+        after fees, in the month it went flat, so compare them over the months, not within one
         {premium.zeroDte && premium.zeroDte.legs > 0 && (
           <>
             {" "}
-            · left out: {premium.zeroDte.legs} 0DTE leg{premium.zeroDte.legs === 1 ? "" : "s"} on{" "}
-            {premium.zeroDte.underlyings.join(", ")} (the live loops' own, {fmtMoney(premium.zeroDte.net)})
+            · left out: {premium.zeroDte.legs} 0DTE leg{premium.zeroDte.legs === 1 ? "" : "s"} on {premium.zeroDte.underlyings.join(", ")}{" "}
+            (the live loops' own, {fmtMoney(premium.zeroDte.net)})
           </>
         )}
         {premium.unmatched && premium.unmatched.legs > 0 && (

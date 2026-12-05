@@ -38,25 +38,155 @@ beforeAll(() => {
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   // p1, sold on DAY: -9950 + 10149 = 199 gross; 199 - 0.06 - 4.02 = 194.92 net.
-  ins.run("control:SVXY:2026-10-12", "control", "SVXY", "risk", 199, "2026-10-12", 50.0, -9950.0, 0, 1.99, "closed",
-    DAY, 51.0, 10149.0, 0.06, 2.03, "switch_to_cash", 0, 199.0, 0.06, 4.02, 194.92);
-  // p2, same week, with a distribution: -10046.4 + 10050 + 12.5 = 16.1 gross; 12.03 net.
-  ins.run("flipexit:SHV:2026-09-28", "flipexit", "SHV", "cash", 91, "2026-09-28", 110.4, -10046.4, 0, 2.01, "closed",
-    "2026-10-13", 110.44, 10050.0, 0.05, 2.01, "switch_to_risk", 12.5, 16.1, 0.05, 4.02, 12.03);
-  // p3, same week, on a retired arm, slippage never recorded: -100 gross, -100.03 net.
-  ins.run("oldarm:SVXY:2026-10-09", "oldarm", "SVXY", "risk", 100, "2026-10-09", 50.0, -5000.0, 0, null, "closed",
-    "2026-10-13", 49.0, 4900.0, 0.03, null, "switch_to_cash", 0, -100.0, 0.03, null, -100.03);
-  // p4, a month earlier: -10000 + 10010 + 5 = 15 gross; 15 - 0.05 - 2 = 12.95 net.
-  ins.run("control:SHV:2026-09-01", "control", "SHV", "cash", 90, "2026-09-01", 111.11, -10000.0, 0, 1.0, "closed",
-    "2026-09-15", 111.22, 10010.0, 0.05, 1.0, "switch_to_risk", 5, 15.0, 0.05, 2.0, 12.95);
-  // Open stints: no money anywhere in the summary.
-  ins.run("control:SHV:2026-10-14", "control", "SHV", "cash", 91, DAY, 110.4, -10046.4, 0, 2.01, "open",
-    null, null, null, null, null, null, 0, null, null, null, null);
-  ins.run("flipexit:SVXY:2026-10-13", "flipexit", "SVXY", "risk", 200, "2026-10-13", 50.0, -10000.0, 0, 2.0, "open",
-    null, null, null, null, null, null, 0, null, null, null, null);
-  const s = db.prepare(
-    "INSERT INTO contango_sessions (trade_date, arm, action, state_after, holding_symbol) VALUES (?, ?, ?, ?, ?)",
+  ins.run(
+    "control:SVXY:2026-10-12",
+    "control",
+    "SVXY",
+    "risk",
+    199,
+    "2026-10-12",
+    50.0,
+    -9950.0,
+    0,
+    1.99,
+    "closed",
+    DAY,
+    51.0,
+    10149.0,
+    0.06,
+    2.03,
+    "switch_to_cash",
+    0,
+    199.0,
+    0.06,
+    4.02,
+    194.92,
   );
+  // p2, same week, with a distribution: -10046.4 + 10050 + 12.5 = 16.1 gross; 12.03 net.
+  ins.run(
+    "flipexit:SHV:2026-09-28",
+    "flipexit",
+    "SHV",
+    "cash",
+    91,
+    "2026-09-28",
+    110.4,
+    -10046.4,
+    0,
+    2.01,
+    "closed",
+    "2026-10-13",
+    110.44,
+    10050.0,
+    0.05,
+    2.01,
+    "switch_to_risk",
+    12.5,
+    16.1,
+    0.05,
+    4.02,
+    12.03,
+  );
+  // p3, same week, on a retired arm, slippage never recorded: -100 gross, -100.03 net.
+  ins.run(
+    "oldarm:SVXY:2026-10-09",
+    "oldarm",
+    "SVXY",
+    "risk",
+    100,
+    "2026-10-09",
+    50.0,
+    -5000.0,
+    0,
+    null,
+    "closed",
+    "2026-10-13",
+    49.0,
+    4900.0,
+    0.03,
+    null,
+    "switch_to_cash",
+    0,
+    -100.0,
+    0.03,
+    null,
+    -100.03,
+  );
+  // p4, a month earlier: -10000 + 10010 + 5 = 15 gross; 15 - 0.05 - 2 = 12.95 net.
+  ins.run(
+    "control:SHV:2026-09-01",
+    "control",
+    "SHV",
+    "cash",
+    90,
+    "2026-09-01",
+    111.11,
+    -10000.0,
+    0,
+    1.0,
+    "closed",
+    "2026-09-15",
+    111.22,
+    10010.0,
+    0.05,
+    1.0,
+    "switch_to_risk",
+    5,
+    15.0,
+    0.05,
+    2.0,
+    12.95,
+  );
+  // Open stints: no money anywhere in the summary.
+  ins.run(
+    "control:SHV:2026-10-14",
+    "control",
+    "SHV",
+    "cash",
+    91,
+    DAY,
+    110.4,
+    -10046.4,
+    0,
+    2.01,
+    "open",
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    0,
+    null,
+    null,
+    null,
+    null,
+  );
+  ins.run(
+    "flipexit:SVXY:2026-10-13",
+    "flipexit",
+    "SVXY",
+    "risk",
+    200,
+    "2026-10-13",
+    50.0,
+    -10000.0,
+    0,
+    2.0,
+    "open",
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    0,
+    null,
+    null,
+    null,
+    null,
+  );
+  const s = db.prepare("INSERT INTO contango_sessions (trade_date, arm, action, state_after, holding_symbol) VALUES (?, ?, ?, ?, ?)");
   s.run("2026-10-13", "flipexit", "switch", "risk", "SVXY");
   s.run("2026-10-13", "oldarm", "switch", "cash", "SHV");
   s.run(DAY, "control", "switch", "cash", "SHV");
@@ -75,10 +205,8 @@ beforeAll(() => {
 
 afterAll(() => closePooledDbs());
 
-const summary = (range: string | undefined, day: string | null) =>
-  readContangoSummary(config, { mode: "live", range, day });
-const historyTotals = (from: string | null, to: string | null) =>
-  readContangoHistory(config, { arm: null, range: { from, to } }).totals;
+const summary = (range: string | undefined, day: string | null) => readContangoSummary(config, { mode: "live", range, day });
+const historyTotals = (from: string | null, to: string | null) => readContangoHistory(config, { arm: null, range: { from, to } }).totals;
 
 describe("contango summary money", () => {
   it("equals the history reader's totals for the same window", () => {

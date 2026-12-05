@@ -102,7 +102,10 @@ describe("the workspace", () => {
   });
 
   it("keeps a new automation and a copy editable", () => {
-    for (const mode of [{ kind: "new" as const, n: 1 }, { kind: "copy" as const, from: "mine" }]) {
+    for (const mode of [
+      { kind: "new" as const, n: 1 },
+      { kind: "copy" as const, from: "mine" },
+    ]) {
       const out = html(<Workspace a={BASE} schema={SCHEMA} mode={mode} onSaved={() => {}} />);
       expect(out).toContain(">Check</button>");
       expect(out).toContain(">Save (off)</button>");
@@ -126,13 +129,25 @@ describe("the sections a workspace opens with", () => {
 
   it("says the automation in the module's words above the sections", () => {
     const out = html(<Workspace a={null} schema={WORDED} mode={{ kind: "new", n: 1 }} onSaved={() => {}} />);
-    expect(out).toMatch(/<p class="b-para">Any legs on <span class="said">SPX<\/span>, expiring <span class="said">0<\/span> days out\. Enter at <span class="said">10:00<\/span> ET/);
+    expect(out).toMatch(
+      /<p class="b-para">Any legs on <span class="said">SPX<\/span>, expiring <span class="said">0<\/span> days out\. Enter at <span class="said">10:00<\/span> ET/,
+    );
   });
 });
 
 describe("the action row", () => {
   it("checks and saves off; declaring and switching on are never buttons that work", () => {
-    const out = html(<ActionRow busy={false} canCheck canRun={false} runWhy="save the automation first" onCheck={() => {}} onSave={() => {}} onRun={() => {}} />);
+    const out = html(
+      <ActionRow
+        busy={false}
+        canCheck
+        canRun={false}
+        runWhy="save the automation first"
+        onCheck={() => {}}
+        onSave={() => {}}
+        onRun={() => {}}
+      />,
+    );
     expect(out).toContain(">Check</button>");
     expect(out).toContain(">Save (off)</button>");
     expect(out).toMatch(/<button[^>]*disabled[^>]*>Explore run<\/button>/);
@@ -161,10 +176,22 @@ describe("the action row", () => {
 describe("the window picker", () => {
   it("lists each window with its store, a thin span's share and a licensed one, the chosen one explained", () => {
     const out = html(
-      <ActionRow busy={false} canCheck canRun runWhy={null} windows={[DOLT_YEAR, DOLT_ALL, VENDOR]} chosen={DOLT_ALL.key} onCheck={() => {}} onSave={() => {}} onRun={() => {}} />,
+      <ActionRow
+        busy={false}
+        canCheck
+        canRun
+        runWhy={null}
+        windows={[DOLT_YEAR, DOLT_ALL, VENDOR]}
+        chosen={DOLT_ALL.key}
+        onCheck={() => {}}
+        onSave={() => {}}
+        onRun={() => {}}
+      />,
     );
     expect(out).toContain(">2025-11-13 → 2026-11-13 · dolt-chains</option>");
-    expect(out).toContain(`<option value="${DOLT_ALL.key}" selected="">2019-02-11 → 2026-11-13 · dolt-chains · thin: 67% of sessions</option>`);
+    expect(out).toContain(
+      `<option value="${DOLT_ALL.key}" selected="">2019-02-11 → 2026-11-13 · dolt-chains · thin: 67% of sessions</option>`,
+    );
     expect(out).toContain(">2016-01-04 → 2026-11-13 · vendor-eod-chains · licensed</option>");
     expect(out).toContain("A thin span: sessions it lacks are skipped, not filled.");
     expect(windowLabel(VENDOR)).toBe("2016-01-04 → 2026-11-13 · vendor-eod-chains · licensed");
@@ -195,8 +222,15 @@ describe("the coverage line", () => {
           possible: false,
           licensed: false,
           needs: [
-            { field: "chain", expiry: "0dte", cadence: "1m", covered: false, source: null, licensed: false,
-              nearest: { source: "recorded-0dte", first: "2026-10-13", last: "2026-11-13", why: "starts 2026-10-13" } },
+            {
+              field: "chain",
+              expiry: "0dte",
+              cadence: "1m",
+              covered: false,
+              source: null,
+              licensed: false,
+              nearest: { source: "recorded-0dte", first: "2026-10-13", last: "2026-11-13", why: "starts 2026-10-13" },
+            },
             { field: "spot", cadence: "1m", covered: true, source: "spot-trail", licensed: false },
           ],
         }}

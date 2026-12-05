@@ -94,4 +94,3 @@ describe("the multi-day overlap note", () => {
     );
   });
 });
-

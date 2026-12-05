@@ -2,7 +2,15 @@ import { afterEach, describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { LiveFliesPayload, LiveMeicOpenRow, LiveMeicPayload, LivePosition, LiveTodayHandOrder, ManagePayload, MeicLiveGapPayload } from "@console/shared";
+import type {
+  LiveFliesPayload,
+  LiveMeicOpenRow,
+  LiveMeicPayload,
+  LivePosition,
+  LiveTodayHandOrder,
+  ManagePayload,
+  MeicLiveGapPayload,
+} from "@console/shared";
 import { ListViewContext, useViewChoice } from "../src/components/ViewSwitch";
 import { writePref } from "../src/lib/prefs";
 import { LivePage, positionModel } from "../src/pages/Live/LivePage";
@@ -19,7 +27,11 @@ import { TradeCard } from "../src/pages/Live/TradeCard";
  * said once, the live-vs-paper flag, the state lines, and the ruleset leaving the page.
  */
 
-const text = (html: string) => html.replace(/<!-- -->/g, "").replace(/&#x27;/g, "'").replace(/&quot;/g, '"');
+const text = (html: string) =>
+  html
+    .replace(/<!-- -->/g, "")
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"');
 
 const MADE_UP_IC = "LIVE-XYZ-1 XYZ 100p/120c 10w, credit 1.8, holds call, stop 2.0x credit";
 
@@ -53,13 +65,35 @@ function meicPayload(over: Partial<LiveMeicPayload> = {}): LiveMeicPayload {
     session: "2026-11-06",
     ledger: "ok",
     ledgerError: null,
-    arm: { armed: true, date: "2026-11-06", at: null, stale: false, disarmTime: "15:45", pastDisarm: false, halted: false, liveEnabled: true, symbol: "XYZ" },
+    arm: {
+      armed: true,
+      date: "2026-11-06",
+      at: null,
+      stale: false,
+      disarmTime: "15:45",
+      pastDisarm: false,
+      halted: false,
+      liveEnabled: true,
+      symbol: "XYZ",
+    },
     orphans: { at: null, orders: [] },
     held: { unresolved: [], unrecorded: [] },
     brokerHealth: null,
     open: [openRow()],
     history: [],
-    totals: { trades: 0, sessions: 0, gross: 0, fees: 0, settlementFees: 0, settlementRecorded: 0, settlementTrades: 0, net: 0, feesTrades: 0, feesRecorded: 0, netRecorded: 0 },
+    totals: {
+      trades: 0,
+      sessions: 0,
+      gross: 0,
+      fees: 0,
+      settlementFees: 0,
+      settlementRecorded: 0,
+      settlementTrades: 0,
+      net: 0,
+      feesTrades: 0,
+      feesRecorded: 0,
+      netRecorded: 0,
+    },
     readiness: { ok: true, ready: true, blockers: [], warnings: [], openIcs: [MADE_UP_IC], criticals: [] },
     ...over,
   };
@@ -91,7 +125,11 @@ afterEach(() => {
 });
 
 describe("Live → meic", () => {
-  const page = () => renderIn(<MeicLivePage />, [[["live-meic", "main"], meicPayload()], [["live-meic-gap"], gapPayload]]);
+  const page = () =>
+    renderIn(<MeicLivePage />, [
+      [["live-meic", "main"], meicPayload()],
+      [["live-meic-gap"], gapPayload],
+    ]);
 
   it("leads with readiness, then what is open, then the record", () => {
     const html = page();
@@ -119,7 +157,10 @@ describe("Live → meic", () => {
     const html = page();
     expect(html).not.toContain("holds call, stop");
     // the module's line for a condor the board does not show stays in the readiness card
-    const other = renderIn(<MeicLivePage />, [[["live-meic", "main"], meicPayload({ open: [] })], [["live-meic-gap"], gapPayload]]);
+    const other = renderIn(<MeicLivePage />, [
+      [["live-meic", "main"], meicPayload({ open: [] })],
+      [["live-meic-gap"], gapPayload],
+    ]);
     expect(other).toContain(MADE_UP_IC);
   });
 
@@ -136,7 +177,12 @@ describe("Live → meic", () => {
   });
 
   it("draws the credit kept against the entry credit from the mark, and prints each leg at its mid", () => {
-    const mark = { at: "2026-11-06T17:45:00.000Z", mids: { shortPut: 0.5, longPut: 0.1, shortCall: 0.35, longCall: 0.05 }, closeCost: 0.7, exitCash: -70 };
+    const mark = {
+      at: "2026-11-06T17:45:00.000Z",
+      mids: { shortPut: 0.5, longPut: 0.1, shortCall: 0.35, longCall: 0.05 },
+      closeCost: 0.7,
+      exitCash: -70,
+    };
     const r = openRow({ mark });
     // entry +$180, close at the mark −$70: $110 kept, 61% of the credit.
     expect(keptShare(r)).toEqual({ dollars: 110, share: (110 / 180) * 100 });
@@ -150,8 +196,23 @@ describe("Live → meic", () => {
   });
 
   it("puts the history's net rule behind its ?, and its totals in chips that wrap inside the card", () => {
-    const totals = { trades: 3, sessions: 2, gross: 300, fees: 12, settlementFees: 1.5, settlementRecorded: 1.5, settlementTrades: 3, net: 286.5, feesTrades: 3, feesRecorded: 12, netRecorded: 286.5 };
-    const html = renderIn(<MeicLivePage />, [[["live-meic", "main"], meicPayload({ totals })], [["live-meic-gap"], gapPayload]]);
+    const totals = {
+      trades: 3,
+      sessions: 2,
+      gross: 300,
+      fees: 12,
+      settlementFees: 1.5,
+      settlementRecorded: 1.5,
+      settlementTrades: 3,
+      net: 286.5,
+      feesTrades: 3,
+      feesRecorded: 12,
+      netRecorded: 286.5,
+    };
+    const html = renderIn(<MeicLivePage />, [
+      [["live-meic", "main"], meicPayload({ totals })],
+      [["live-meic-gap"], gapPayload],
+    ]);
     expect(html).toContain('aria-label="About History — 0 resolved live"');
     expect(html).not.toContain("Gross less fees less settlement");
     const foot = html.slice(html.indexOf('class="lv-totals"'));
@@ -168,7 +229,10 @@ describe("Live → meic", () => {
   });
 
   it("still says readiness is unknown when the bridge failed, never ready", () => {
-    const html = renderIn(<MeicLivePage />, [[["live-meic", "main"], meicPayload({ readiness: { ok: false, error: "status unavailable" } })], [["live-meic-gap"], gapPayload]]);
+    const html = renderIn(<MeicLivePage />, [
+      [["live-meic", "main"], meicPayload({ readiness: { ok: false, error: "status unavailable" } })],
+      [["live-meic-gap"], gapPayload],
+    ]);
     expect(html).toContain("Readiness unknown");
     expect(html).not.toContain("Ready to arm");
   });
@@ -192,7 +256,13 @@ describe("cards or rows, with a default", () => {
   it("falls back to cards, or to the rows a list asked for, until one is chosen", () => {
     expect(renderToString(<Probe />)).toContain(">cards<");
     expect(renderToString(<Probe fallback="rows" />)).toContain(">rows<");
-    expect(renderToString(<ListViewContext.Provider value="rows"><Probe /></ListViewContext.Provider>)).toContain(">cards<");
+    expect(
+      renderToString(
+        <ListViewContext.Provider value="rows">
+          <Probe />
+        </ListViewContext.Provider>,
+      ),
+    ).toContain(">cards<");
   });
 });
 
@@ -210,7 +280,22 @@ describe("Live → positions", () => {
       rulesSource: "shipped default",
       ruleWarnings: [],
       rules: { risk: { oversize_multiple: 2 }, take_profit: [0.5] },
-      accounts: [{ account: "****1234", netLiq: 100000, maintenance: null, buyingPower: null, riskBudget: 3000, pnlGross: 0, counts: {}, trades: [], excluded: [{ underlying: "ABC", legs: 4, reason: "0DTE left out by the ruleset" }], portfolio: null, wheel: null, pmcc: null }],
+      accounts: [
+        {
+          account: "****1234",
+          netLiq: 100000,
+          maintenance: null,
+          buyingPower: null,
+          riskBudget: 3000,
+          pnlGross: 0,
+          counts: {},
+          trades: [],
+          excluded: [{ underlying: "ABC", legs: 4, reason: "0DTE left out by the ruleset" }],
+          portfolio: null,
+          wheel: null,
+          pmcc: null,
+        },
+      ],
       snapshotStale: null,
       preOpen: null,
       early: null,
@@ -369,8 +454,27 @@ describe("Live → flies", () => {
   });
 
   it("holds the ratio caveat behind a flag on performance and the long tables in a lightbox", () => {
-    const perf = { tiles: { netPnl: 0, trades: 0, sessions: 0, winRatePct: null, profitFactor: null, feeDragPct: null, completionRatePct: null }, risk: { sharpe: null, sortino: null, calmar: null, recoveryFactor: null, sampleSize: 3, sharpeOverfitFlag: false }, equity: [], sessions: [], completion: {}, completionTrend: [], liveVsPaper: null, calibration: { reading: null, error: null, from: null }, onRisk: { ratio: null, net: 0, peakRisk: 0, sessions: 0, of: 0 }, maxDrawdown: null, arm: null } as never;
-    const periods = { trades: 0, net: 0, sessions: 0, paperNet: null, paperSessions: null, onRisk: { ratio: null, net: 0, peakRisk: 0, sessions: 0, of: 0 } };
+    const perf = {
+      tiles: { netPnl: 0, trades: 0, sessions: 0, winRatePct: null, profitFactor: null, feeDragPct: null, completionRatePct: null },
+      risk: { sharpe: null, sortino: null, calmar: null, recoveryFactor: null, sampleSize: 3, sharpeOverfitFlag: false },
+      equity: [],
+      sessions: [],
+      completion: {},
+      completionTrend: [],
+      liveVsPaper: null,
+      calibration: { reading: null, error: null, from: null },
+      onRisk: { ratio: null, net: 0, peakRisk: 0, sessions: 0, of: 0 },
+      maxDrawdown: null,
+      arm: null,
+    } as never;
+    const periods = {
+      trades: 0,
+      net: 0,
+      sessions: 0,
+      paperNet: null,
+      paperSessions: null,
+      onRisk: { ratio: null, net: 0, peakRisk: 0, sessions: 0, of: 0 },
+    };
     const d = {
       session: "2026-11-06",
       sessionBasis: "today",

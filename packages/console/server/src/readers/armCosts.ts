@@ -71,17 +71,17 @@ function attemptSessions(db: DatabaseHandle, table: string): AttemptSession[] {
 
 function groupAttempts(db: DatabaseHandle, table: string): AttemptSession[] {
   return db
-      .prepare<[], Record<string, unknown>>(
-        `SELECT arm, trade_date, outcome, MAX(id) AS last_id, SUM(outcome = 'filled') AS fills
+    .prepare<[], Record<string, unknown>>(
+      `SELECT arm, trade_date, outcome, MAX(id) AS last_id, SUM(outcome = 'filled') AS fills
            FROM ${table} WHERE trade_date IS NOT NULL GROUP BY arm, trade_date`,
-      )
-      .all()
-      .map((r) => ({
-        arm: str(r["arm"]) ?? "",
-        tradeDate: str(r["trade_date"]) ?? "",
-        outcome: str(r["outcome"]) ?? "unknown",
-        fills: Number(r["fills"] ?? 0),
-      }));
+    )
+    .all()
+    .map((r) => ({
+      arm: str(r["arm"]) ?? "",
+      tradeDate: str(r["trade_date"]) ?? "",
+      outcome: str(r["outcome"]) ?? "unknown",
+      fills: Number(r["fills"] ?? 0),
+    }));
 }
 
 /** Entry outcomes per arm per session from `table` (an `*_entry_attempts` ledger table), from
@@ -122,7 +122,16 @@ export function concededArmMoney(rows: Array<Record<string, unknown>>): ArmMoney
     const total = num(r["fees_total"]) ?? 0;
     const settle = num(r["settlement_fees"]) ?? 0;
     const t = byArm.get(arm) ?? {
-      arm, positions: 0, wins: 0, premium: 0, grossPnl: 0, fees: 0, settlementFees: 0, slippage: 0, netPnl: 0, winRate: null,
+      arm,
+      positions: 0,
+      wins: 0,
+      premium: 0,
+      grossPnl: 0,
+      fees: 0,
+      settlementFees: 0,
+      slippage: 0,
+      netPnl: 0,
+      winRate: null,
     };
     t.positions += 1;
     t.wins += gross - total > 0 ? 1 : 0;

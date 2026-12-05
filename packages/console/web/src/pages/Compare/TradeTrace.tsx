@@ -103,7 +103,9 @@ export function TraceView({ t }: { t: PnlTrace }) {
                   <td className="mono">{o.at === null ? "—" : o.at.slice(11, 16)}</td>
                   <td>{String(o["leg"] ?? "")}</td>
                   <td>{String(o["outcome"] ?? "")}</td>
-                  <td className="muted">{brief({ limit: o["limit_price"], mid: o["mid_at_submit"], fill: o["broker_fill_price"], gap: o["fill_mid_gap"] })}</td>
+                  <td className="muted">
+                    {brief({ limit: o["limit_price"], mid: o["mid_at_submit"], fill: o["broker_fill_price"], gap: o["fill_mid_gap"] })}
+                  </td>
                 </tr>
               ))}
             </tbody>

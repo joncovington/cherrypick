@@ -62,16 +62,12 @@ describe("curve's open-position P&L", () => {
     const db = ledger();
     db.exec(`INSERT INTO curve_legs (position_id, leg_role, action, entry_mid, status) VALUES
       ('P', 'short_call', 'Sell to Open', 2.0, 'open'), ('P', 'long_call', 'Buy to Open', 1.0, 'open')`);
-    db.prepare(
-      "INSERT INTO curve_marks (position_id, close_cost, spot, usable, marked_at) VALUES ('P', 1.0, 45.0, 1, 1)",
-    ).run();
+    db.prepare("INSERT INTO curve_marks (position_id, close_cost, spot, usable, marked_at) VALUES ('P', 1.0, 45.0, 1, 1)").run();
     db.close();
     expect(openPosition().unrealisedGross).toBe(0);
 
     const again = new Database(path.join(dir, "paper_trades.db"));
-    again.prepare(
-      "INSERT INTO curve_marks (position_id, close_cost, spot, usable, marked_at) VALUES ('P', 0.4, 44.0, 1, 2)",
-    ).run();
+    again.prepare("INSERT INTO curve_marks (position_id, close_cost, spot, usable, marked_at) VALUES ('P', 0.4, 44.0, 1, 2)").run();
     again.close();
     closePooledDbs();
     const p = openPosition();
@@ -85,9 +81,7 @@ describe("curve's open-position P&L", () => {
     db.exec(`INSERT INTO curve_legs (position_id, leg_role, action, entry_mid, status, close_value) VALUES
       ('P', 'short_call', 'Sell to Open', 2.0, 'settled', 10.0), ('P', 'long_call', 'Buy to Open', 1.0, 'settled', 5.0)`);
     // The last pre-expiry mark: a close_cost the old reader kept pricing from.
-    db.prepare(
-      "INSERT INTO curve_marks (position_id, close_cost, spot, usable, marked_at) VALUES ('P', 4.5, 58.0, 1, 1)",
-    ).run();
+    db.prepare("INSERT INTO curve_marks (position_id, close_cost, spot, usable, marked_at) VALUES ('P', 4.5, 58.0, 1, 1)").run();
     // Both legs assigned at the 60 settlement: short 200 shares, long 200 shares -- they cancel.
     db.exec(`INSERT INTO curve_assignments (position_id, leg_role, direction, shares, basis, status) VALUES
       ('P', 'short_call', 'short', 200, 60.0, 'open'), ('P', 'long_call', 'long', 200, 60.0, 'open')`);

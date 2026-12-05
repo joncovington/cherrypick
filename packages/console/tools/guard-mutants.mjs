@@ -45,7 +45,12 @@ export function killedByAnAssertion(out) {
   return /AssertionError/.test(out);
 }
 
-const tail = (out, n = 6) => out.split("\n").filter((l) => l.trim()).slice(-n).join("\n");
+const tail = (out, n = 6) =>
+  out
+    .split("\n")
+    .filter((l) => l.trim())
+    .slice(-n)
+    .join("\n");
 
 export function check(mutants, run = runVitest) {
   const baseline = {};

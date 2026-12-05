@@ -39,8 +39,20 @@ function CloseCostCell({ cost, credit }: { cost: number | null; credit: number |
 }
 
 const OPEN_HEADERS = [
-  "symbol", "arm", "opened", "expiry", "mark (net of costs to date)", "short/long", "spot", "qty", "price",
-  "entry", "max loss", "credit % of width", "ratio/regime", "assignment",
+  "symbol",
+  "arm",
+  "opened",
+  "expiry",
+  "mark (net of costs to date)",
+  "short/long",
+  "spot",
+  "qty",
+  "price",
+  "entry",
+  "max loss",
+  "credit % of width",
+  "ratio/regime",
+  "assignment",
 ];
 
 function PositionRows({ rows }: { rows: CurveOpenPosition[] }) {
@@ -133,10 +145,7 @@ export function OpenTradesCard({ data, updatedAt }: { data: CurvePayload | undef
   // split was a card whose title repeated the only value the column could hold; symbol and expiry
   // moved onto the row, where they identify the trade rather than the container.
   const rows = [...data.openPositions].sort(
-    (a, b) =>
-      b.entrySession.localeCompare(a.entrySession) ||
-      a.symbol.localeCompare(b.symbol) ||
-      a.arm.localeCompare(b.arm),
+    (a, b) => b.entrySession.localeCompare(a.entrySession) || a.symbol.localeCompare(b.symbol) || a.arm.localeCompare(b.arm),
   );
   return (
     <Card title="open trades" collapseKey="curve-open-trades" updatedAt={updatedAt}>
@@ -194,13 +203,12 @@ export function RegimeCard({
         <p className="muted">no regime row for the current session yet</p>
       ) : !today.usable ? (
         <p className="integrity-warn">
-          today's reading is unusable{today.refusal !== null && <> ({today.refusal})</>} -- a stale or missing quote
-          refuses rather than freezing the last value forward
+          today's reading is unusable{today.refusal !== null && <> ({today.refusal})</>} -- a stale or missing quote refuses rather than
+          freezing the last value forward
         </p>
       ) : (
         <p>
-          ratio <strong>{fmtNum(today.ratio, 3)}</strong> ({today.regime}) -- VIX {fmtNum(today.vix, 2)} / VIX3M{" "}
-          {fmtNum(today.vix3m, 2)}
+          ratio <strong>{fmtNum(today.ratio, 3)}</strong> ({today.regime}) -- VIX {fmtNum(today.vix, 2)} / VIX3M {fmtNum(today.vix3m, 2)}
           {today.hook === true && (
             <span className="chip chip-warn integrity-chip" title="the two-day-confirmed deep-backwardation hook signal">
               hook
@@ -348,7 +356,10 @@ export function ArmComparison({
         <p className="muted">
           no completed cycles yet -- per-arm results fill in as positions close
           {data !== undefined && data.openCount > 0 && (
-            <> ({data.openCount} open position{data.openCount === 1 ? "" : "s"} so far)</>
+            <>
+              {" "}
+              ({data.openCount} open position{data.openCount === 1 ? "" : "s"} so far)
+            </>
           )}
         </p>
       ) : (
@@ -387,29 +398,29 @@ export function ArmComparison({
               {flipExits === 1 ? "" : "s"} in total)
             </p>
             <p className="integrity-note">
-              Both arms enter from the same plan on the same tick, so until a flip fires they are byte-identical
-              and every shared cycle counts twice. Only the diverged positions say anything about the flip rule.
+              Both arms enter from the same plan on the same tick, so until a flip fires they are byte-identical and every shared cycle
+              counts twice. Only the diverged positions say anything about the flip rule.
             </p>
           </section>
 
           <section className="pmcc-compare">
             <h3>net by arm</h3>
             <div className="table-scroll">
-            <table className="data-table num-from-1">
-              <tbody>
-                {arms.map((c) => (
-                  <tr key={c.arm}>
-                    <td>{c.arm}</td>
-                    <td style={{ width: "50%" }}>
-                      <SignedBar value={c.netPnl} maxAbs={maxAbs} compact />
-                    </td>
-                    <td>
-                      <PnlCell v={c.netPnl} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+              <table className="data-table num-from-1">
+                <tbody>
+                  {arms.map((c) => (
+                    <tr key={c.arm}>
+                      <td>{c.arm}</td>
+                      <td style={{ width: "50%" }}>
+                        <SignedBar value={c.netPnl} maxAbs={maxAbs} compact />
+                      </td>
+                      <td>
+                        <PnlCell v={c.netPnl} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </section>
         </>

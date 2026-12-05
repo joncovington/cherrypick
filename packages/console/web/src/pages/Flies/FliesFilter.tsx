@@ -65,11 +65,27 @@ export function TabLink({ to, children }: { to: string; children: ReactNode }) {
 }
 
 /** One of several, as a track of buttons in a panel (the direction toggle's look). */
-export function ChoiceGroup<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: ReadonlyArray<{ id: T; label: string }>; onChange: (v: T) => void }) {
+export function ChoiceGroup<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: ReadonlyArray<{ id: T; label: string }>;
+  onChange: (v: T) => void;
+}) {
   return (
     <span className="mode-toggle fs-dir fl-choice" role="group" aria-label={label}>
       {options.map((o) => (
-        <button key={o.id} type="button" className={value === o.id ? "mode-btn active" : "mode-btn"} aria-pressed={value === o.id} onClick={() => onChange(o.id)}>
+        <button
+          key={o.id}
+          type="button"
+          className={value === o.id ? "mode-btn active" : "mode-btn"}
+          aria-pressed={value === o.id}
+          onClick={() => onChange(o.id)}
+        >
           {o.label}
         </button>
       ))}
@@ -107,7 +123,12 @@ export function FliesScopeFilter({
         {(meta?.symbols.length ?? 0) > 1 && (
           <FilterGroup title="symbol">
             <div className="fl-field">
-              <select className="chip review-session-select" value={scope.symbol ?? ""} onChange={(e) => set({ symbol: e.target.value === "" ? null : e.target.value })} aria-label="symbol filter">
+              <select
+                className="chip review-session-select"
+                value={scope.symbol ?? ""}
+                onChange={(e) => set({ symbol: e.target.value === "" ? null : e.target.value })}
+                aria-label="symbol filter"
+              >
                 <option value="">all symbols</option>
                 {meta?.symbols.map((sym) => (
                   <option key={sym} value={sym}>
@@ -121,7 +142,14 @@ export function FliesScopeFilter({
         {(meta?.eras.length ?? 0) > 1 && (
           <FilterGroup title="era">
             <div className="fl-field">
-              <EraSelect value={scope.era} eras={meta?.eras} currentEra={meta?.currentEra} onChange={(v) => set({ era: v })} pooledLabel="all eras, pooled" title={ERA_CAVEAT} />
+              <EraSelect
+                value={scope.era}
+                eras={meta?.eras}
+                currentEra={meta?.currentEra}
+                onChange={(v) => set({ era: v })}
+                pooledLabel="all eras, pooled"
+                title={ERA_CAVEAT}
+              />
             </div>
             <HelpWarn title="Different trade">
               <p>{ERA_CAVEAT}</p>
@@ -130,7 +158,12 @@ export function FliesScopeFilter({
         )}
         <FilterGroup title="date" note="the session the day tabs show">
           <div className="fl-field">
-            <select className="chip review-session-select" value={scope.date ?? ""} onChange={(e) => set({ date: e.target.value === "" ? null : e.target.value })} aria-label="date filter">
+            <select
+              className="chip review-session-select"
+              value={scope.date ?? ""}
+              onChange={(e) => set({ date: e.target.value === "" ? null : e.target.value })}
+              aria-label="date filter"
+            >
               <option value="">latest day</option>
               {meta?.dates.map((d) => (
                 <option key={d} value={d}>

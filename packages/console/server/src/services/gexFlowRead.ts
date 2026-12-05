@@ -10,9 +10,7 @@ import Database from "better-sqlite3";
 import { readSignedFlow, type SignedFlow } from "../analytics/gexFlow.js";
 
 export type FlowRead =
-  | { status: "absent" | "empty"; reason: string }
-  | { status: "failed"; reason: string }
-  | { status: "ok"; flow: SignedFlow };
+  { status: "absent" | "empty"; reason: string } | { status: "failed"; reason: string } | { status: "ok"; flow: SignedFlow };
 
 export interface FlowJob {
   dbPath: string;

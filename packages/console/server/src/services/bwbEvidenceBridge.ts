@@ -1,12 +1,5 @@
 import path from "node:path";
-import type {
-  BridgedResult,
-  BwbEntryContext,
-  BwbIvPremium,
-  BwbLiveGap,
-  BwbRegimeSplit,
-  BwbVolEvidence,
-} from "@console/shared";
+import type { BridgedResult, BwbEntryContext, BwbIvPremium, BwbLiveGap, BwbRegimeSplit, BwbVolEvidence } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { AsyncMemo } from "./asyncMemo.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";

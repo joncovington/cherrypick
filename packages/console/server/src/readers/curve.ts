@@ -57,33 +57,131 @@ const KNOWN_COLUMNS: Record<string, string[]> = {
   curve_positions: [
     // The advisor stamps (2026-09-16/17, missing here until 2026-09-25, so every ledger reported
     // them as drift) and the settlement part of `fees` (2026-09-25).
-    "experiment_id", "advice_base", "settlement_fees",
-    "id", "position_id", "symbol", "arm", "entry_session", "quantity", "expiration", "short_strike",
-    "long_strike", "entry_time", "entry_spot", "entry_short_mid", "entry_long_mid", "entry_credit",
-    "entry_width", "entry_max_loss", "entry_credit_pct_of_width", "entry_short_delta",
-    "short_selected_by", "entry_dte", "entry_ratio", "entry_regime", "entry_hook", "entry_cost",
-    "entry_slippage", "advice_params", "exposure_ticks", "status", "exit_reason", "closed_at",
-    "closed_session", "exit_value", "exit_cost", "exit_slippage", "settlement_spot",
-    "itm_settlements", "gross_pnl", "fees", "created_at", "updated_at",
+    "experiment_id",
+    "advice_base",
+    "settlement_fees",
+    "id",
+    "position_id",
+    "symbol",
+    "arm",
+    "entry_session",
+    "quantity",
+    "expiration",
+    "short_strike",
+    "long_strike",
+    "entry_time",
+    "entry_spot",
+    "entry_short_mid",
+    "entry_long_mid",
+    "entry_credit",
+    "entry_width",
+    "entry_max_loss",
+    "entry_credit_pct_of_width",
+    "entry_short_delta",
+    "short_selected_by",
+    "entry_dte",
+    "entry_ratio",
+    "entry_regime",
+    "entry_hook",
+    "entry_cost",
+    "entry_slippage",
+    "advice_params",
+    "exposure_ticks",
+    "status",
+    "exit_reason",
+    "closed_at",
+    "closed_session",
+    "exit_value",
+    "exit_cost",
+    "exit_slippage",
+    "settlement_spot",
+    "itm_settlements",
+    "gross_pnl",
+    "fees",
+    "created_at",
+    "updated_at",
   ],
   curve_legs: [
-    "id", "position_id", "leg_role", "occ_symbol", "streamer_symbol", "expiration", "strike",
-    "option_type", "action", "quantity", "entry_bid", "entry_ask", "entry_mid", "entry_iv",
-    "entry_delta", "status", "close_kind", "closed_at", "close_bid", "close_ask", "close_value",
-    "created_at", "updated_at",
+    "id",
+    "position_id",
+    "leg_role",
+    "occ_symbol",
+    "streamer_symbol",
+    "expiration",
+    "strike",
+    "option_type",
+    "action",
+    "quantity",
+    "entry_bid",
+    "entry_ask",
+    "entry_mid",
+    "entry_iv",
+    "entry_delta",
+    "status",
+    "close_kind",
+    "closed_at",
+    "close_bid",
+    "close_ask",
+    "close_value",
+    "created_at",
+    "updated_at",
   ],
   curve_marks: [
-    "id", "position_id", "leg_role", "marked_at", "session_date", "bid", "ask", "mid", "delta", "iv",
-    "spot", "close_cost", "short_tv", "assignment_exposed", "quote_age_s", "usable", "refusal",
+    "id",
+    "position_id",
+    "leg_role",
+    "marked_at",
+    "session_date",
+    "bid",
+    "ask",
+    "mid",
+    "delta",
+    "iv",
+    "spot",
+    "close_cost",
+    "short_tv",
+    "assignment_exposed",
+    "quote_age_s",
+    "usable",
+    "refusal",
   ],
   curve_regime: [
-    "id", "trade_date", "tick", "recorded_at", "ratio", "regime", "hook", "vix", "vix3m",
-    "vix_age_s", "vix3m_age_s", "usable", "refusal", "created_at", "updated_at",
+    "id",
+    "trade_date",
+    "tick",
+    "recorded_at",
+    "ratio",
+    "regime",
+    "hook",
+    "vix",
+    "vix3m",
+    "vix_age_s",
+    "vix3m_age_s",
+    "usable",
+    "refusal",
+    "created_at",
+    "updated_at",
   ],
   curve_assignments: [
-    "id", "position_id", "leg_role", "symbol", "assigned_session", "assigned_at", "direction",
-    "shares", "basis", "strike", "option_type", "status", "disposed_session", "disposed_at",
-    "disposal_price", "share_pnl", "fees", "created_at", "updated_at",
+    "id",
+    "position_id",
+    "leg_role",
+    "symbol",
+    "assigned_session",
+    "assigned_at",
+    "direction",
+    "shares",
+    "basis",
+    "strike",
+    "option_type",
+    "status",
+    "disposed_session",
+    "disposed_at",
+    "disposal_price",
+    "share_pnl",
+    "fees",
+    "created_at",
+    "updated_at",
   ],
 };
 
@@ -121,9 +219,7 @@ function loadParams(config: ConsoleConfig): CurveParams {
  * verbatim: the loop ticks on days that take no position at all, and `curve_regime` is written every
  * session too, so either is a fair fallback naming "the last day the module RAN". */
 function latestSession(db: DatabaseHandle): string | null {
-  const fromLoop = db
-    .prepare<[], { d: string | null }>("SELECT MAX(session_date) AS d FROM curve_loop_iterations")
-    .get()?.d;
+  const fromLoop = db.prepare<[], { d: string | null }>("SELECT MAX(session_date) AS d FROM curve_loop_iterations").get()?.d;
   if (fromLoop != null) return fromLoop;
   const fromRegime = db.prepare<[], { d: string | null }>("SELECT MAX(trade_date) AS d FROM curve_regime").get()?.d;
   if (fromRegime != null) return fromRegime;
@@ -202,12 +298,14 @@ function readOpenPositions(db: DatabaseHandle): CurveOpenPosition[] {
   }
   // A position with no open leg is past expiry and waiting on share disposal: its last close_cost
   // is a pre-expiry price for legs that no longer exist. Priced from settled legs plus held shares.
-  const settledPnl = !haveLegs ? new Map() : unrealisedByPosition(db, {
-    positionsTable: "curve_positions",
-    legsTable: "curve_legs",
-    marksTable: "curve_marks",
-    assignmentsTable: "curve_assignments",
-  });
+  const settledPnl = !haveLegs
+    ? new Map()
+    : unrealisedByPosition(db, {
+        positionsTable: "curve_positions",
+        legsTable: "curve_legs",
+        marksTable: "curve_marks",
+        assignmentsTable: "curve_assignments",
+      });
   const latestMark = db.prepare<[string], Record<string, unknown>>(
     `SELECT close_cost, spot, marked_at FROM curve_marks
       WHERE position_id = ? AND close_cost IS NOT NULL AND usable = 1
@@ -235,9 +333,7 @@ function readOpenPositions(db: DatabaseHandle): CurveOpenPosition[] {
         entryMaxLoss: num(p["entry_max_loss"]),
         quantity: num(p["quantity"]),
         entryCash:
-          num(p["entry_credit"]) === null
-            ? null
-            : Math.round(Number(p["entry_credit"]) * 100 * (num(p["quantity"]) ?? 1) * 100) / 100,
+          num(p["entry_credit"]) === null ? null : Math.round(Number(p["entry_credit"]) * 100 * (num(p["quantity"]) ?? 1) * 100) / 100,
         entryCreditPctOfWidth: num(p["entry_credit_pct_of_width"]),
         entryRatio: num(p["entry_ratio"]),
         entryRegime: str(p["entry_regime"]),
@@ -274,27 +370,29 @@ function readArms(db: DatabaseHandle): CurveArmCell[] {
  *  not bound, and the reason the paper net is an upper bound. */
 function readAssignments(db: DatabaseHandle): CurveAssignmentRow[] {
   if (!hasTable(db, "curve_assignments")) return [];
-  return db
-    // SELECT * and sort here: an ORDER BY on a named column would fail the whole payload on a
-    // ledger (or fixture) that lacks it, for the sake of a sort key.
-    .prepare<[], Record<string, unknown>>("SELECT * FROM curve_assignments ORDER BY id DESC")
-    .all()
-    .map((r) => ({
-      positionId: str(r["position_id"]) ?? "",
-      legRole: str(r["leg_role"]) ?? "",
-      symbol: str(r["symbol"]) ?? "",
-      assignedSession: str(r["assigned_session"]) ?? "",
-      direction: str(r["direction"]) ?? "",
-      shares: num(r["shares"]) ?? 0,
-      basis: num(r["basis"]),
-      strike: num(r["strike"]),
-      status: str(r["status"]) ?? "",
-      disposedSession: str(r["disposed_session"]),
-      disposalPrice: num(r["disposal_price"]),
-      sharePnl: num(r["share_pnl"]),
-      fees: num(r["fees"]),
-    }))
-    .sort((a, b) => b.assignedSession.localeCompare(a.assignedSession));
+  return (
+    db
+      // SELECT * and sort here: an ORDER BY on a named column would fail the whole payload on a
+      // ledger (or fixture) that lacks it, for the sake of a sort key.
+      .prepare<[], Record<string, unknown>>("SELECT * FROM curve_assignments ORDER BY id DESC")
+      .all()
+      .map((r) => ({
+        positionId: str(r["position_id"]) ?? "",
+        legRole: str(r["leg_role"]) ?? "",
+        symbol: str(r["symbol"]) ?? "",
+        assignedSession: str(r["assigned_session"]) ?? "",
+        direction: str(r["direction"]) ?? "",
+        shares: num(r["shares"]) ?? 0,
+        basis: num(r["basis"]),
+        strike: num(r["strike"]),
+        status: str(r["status"]) ?? "",
+        disposedSession: str(r["disposed_session"]),
+        disposalPrice: num(r["disposal_price"]),
+        sharePnl: num(r["share_pnl"]),
+        fees: num(r["fees"]),
+      }))
+      .sort((a, b) => b.assignedSession.localeCompare(a.assignedSession))
+  );
 }
 
 /**
@@ -372,9 +470,7 @@ function readMarkCoverage(db: DatabaseHandle, session: string | null): CurvePayl
  * module's rule that a session is written whether or not any arm traded (its second product). */
 function readRegimeToday(db: DatabaseHandle, session: string | null): CurvePayload["integrity"]["regimeToday"] {
   if (session === null) return { present: false, usable: false, refusal: null };
-  const row = db
-    .prepare<[string], Record<string, unknown>>("SELECT usable, refusal FROM curve_regime WHERE trade_date = ?")
-    .get(session);
+  const row = db.prepare<[string], Record<string, unknown>>("SELECT usable, refusal FROM curve_regime WHERE trade_date = ?").get(session);
   if (row === undefined) return { present: false, usable: false, refusal: null };
   return { present: true, usable: row["usable"] === 1, refusal: str(row["refusal"]) };
 }
@@ -433,9 +529,7 @@ export function readCurve(config: ConsoleConfig): CurvePayload {
     const exposureRows = [...exposureByPosition(db).values()];
 
     const iteration = db
-      .prepare<[], Record<string, unknown>>(
-        "SELECT ran_at, phase, status FROM curve_loop_iterations ORDER BY ran_at DESC LIMIT 1",
-      )
+      .prepare<[], Record<string, unknown>>("SELECT ran_at, phase, status FROM curve_loop_iterations ORDER BY ran_at DESC LIMIT 1")
       .get();
     const ranAt = iteration === undefined ? null : num(iteration["ran_at"]);
 
@@ -512,11 +606,7 @@ export const CURVE_HISTORY_SORTS: SortAccessors<CurveCycleRow> = {
 };
 
 /** Completed cycles, newest first. */
-export function readCurveHistory(
-  config: ConsoleConfig,
-  filter: CurveHistoryFilter,
-  page: PageRequest = FIRST_PAGE,
-): CurveHistory {
+export function readCurveHistory(config: ConsoleConfig, filter: CurveHistoryFilter, page: PageRequest = FIRST_PAGE): CurveHistory {
   const clauses = ["status = 'closed'"];
   const params: string[] = [];
   if (filter.arm !== null) {

@@ -43,8 +43,8 @@ function experimentHelp(what: string): CardHelpContent {
         </HelpSection>
         <HelpSection title="What the card holds">
           <p>
-            The paper-only experiments are a card each: the money so far and links into the module's own pages, where what history found
-            is written.
+            The paper-only experiments are a card each: the money so far and links into the module's own pages, where what history found is
+            written.
           </p>
         </HelpSection>
         <GuideLink to="/help/strategy-pages#experiments-experiments" />
@@ -93,7 +93,12 @@ export function ExperimentCard({ id, label, what }: { id: string; label: string;
         <p className="muted">The summary could not be read.</p>
       ) : (
         <div className="stat-row">
-          <Figure label="net, all time" value={n.value} tone={n.tone} foot={a ? `${String(a.hero.trades)} settled, after every cost` : undefined} />
+          <Figure
+            label="net, all time"
+            value={n.value}
+            tone={n.tone}
+            foot={a ? `${String(a.hero.trades)} settled, after every cost` : undefined}
+          />
           {/* The last traded day is the status line's, above: a tile would say it twice. */}
           <Figure label="open now" value={a ? String(a.hero.open) : "…"} />
         </div>
@@ -124,12 +129,21 @@ function FliesRecord() {
       </div>
       <p className="muted">
         <strong>Retired by the developer in the live config on 2026-10-19; may be reinstated at a later date</strong>{" "}
-        (packages/flies/CLAUDE.md). Its pages are off while the module is; its arms stay on{" "}
-        <Link to="/compare/arms">Compare</Link>.
+        (packages/flies/CLAUDE.md). Its pages are off while the module is; its arms stay on <Link to="/compare/arms">Compare</Link>.
       </p>
       <div className="stat-row">
-        <Figure label="paper net, all time" value={p.value} tone={p.tone} foot={paper.data ? `${String(paper.data.hero.trades)} settled` : undefined} />
-        <Figure label="live pilot net" value={l.value} tone={l.tone} foot={live.data ? `${String(live.data.hero.trades)} settled` : undefined} />
+        <Figure
+          label="paper net, all time"
+          value={p.value}
+          tone={p.tone}
+          foot={paper.data ? `${String(paper.data.hero.trades)} settled` : undefined}
+        />
+        <Figure
+          label="live pilot net"
+          value={l.value}
+          tone={l.tone}
+          foot={live.data ? `${String(live.data.hero.trades)} settled` : undefined}
+        />
       </div>
     </section>
   );

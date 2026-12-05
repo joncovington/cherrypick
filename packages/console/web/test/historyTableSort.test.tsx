@@ -42,7 +42,8 @@ function render(props: Partial<Parameters<typeof HistoryTable<Row>>[0]>): string
     </MemoryRouter>,
   );
 }
-const buttons = (html: string) => [...html.replace(/<!-- -->/g, "").matchAll(/<button type="button" class="th-sort">([^<]*)/g)].map((m) => m[1]);
+const buttons = (html: string) =>
+  [...html.replace(/<!-- -->/g, "").matchAll(/<button type="button" class="th-sort">([^<]*)/g)].map((m) => m[1]);
 
 describe("history table sort headers", () => {
   it("sorts nothing unless the table chooses a mode", () => {

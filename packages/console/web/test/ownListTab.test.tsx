@@ -228,12 +228,23 @@ describe("our short-put list", () => {
   });
 
   it("hides leveraged funds only when asked: the toggle is off by default and says what it hid", () => {
-    payload = base([row({ symbol: "TQQQ", leveraged: "leveraged" }), row({ symbol: "SQQQ", leveraged: "inverse" }), row({ symbol: "AAA" })]);
+    payload = base([
+      row({ symbol: "TQQQ", leveraged: "leveraged" }),
+      row({ symbol: "SQQQ", leveraged: "inverse" }),
+      row({ symbol: "AAA" }),
+    ]);
     expect(symbols(render())).toEqual(["AAA", "SQQQ", "TQQQ"]); // off: every row stays
     const on = render("/screeners/short-puts?leveraged=hide");
     expect(symbols(on)).toEqual(["AAA"]);
     expect(on).toContain("2 leveraged hidden");
-    const { shown, hidden } = applyFilters(payload.rows, { allTrades: true, allEarnings: true, allFit: true, minPremium: 0, q: "", hideLeveraged: true });
+    const { shown, hidden } = applyFilters(payload.rows, {
+      allTrades: true,
+      allEarnings: true,
+      allFit: true,
+      minPremium: 0,
+      q: "",
+      hideLeveraged: true,
+    });
     expect(shown.map((r) => r.symbol)).toEqual(["AAA"]);
     expect(hidden.leveraged).toBe(2);
   });
@@ -244,7 +255,13 @@ describe("our short-put list", () => {
     // The sorts on offer are name, timing, distance and delta: none on credit or yield.
     expect(INCOME_LIST_SORTS.map((s) => s.id)).toEqual(["symbol", "expiry", "distance", "delta"]);
     const rows = [row({ symbol: "NEAR", distanceFraction: -0.05 }), row({ symbol: "FAR", distanceFraction: -0.2 })];
-    expect(sortRows(rows, INCOME_LIST_SORTS.find((s) => s.id === "distance"), false).map((r) => r.symbol)).toEqual(["FAR", "NEAR"]);
+    expect(
+      sortRows(
+        rows,
+        INCOME_LIST_SORTS.find((s) => s.id === "distance"),
+        false,
+      ).map((r) => r.symbol),
+    ).toEqual(["FAR", "NEAR"]);
   });
 
   it("flags the rule as untested in amber, rows or none, with its text behind the ?", () => {
@@ -265,8 +282,14 @@ describe("our short-put list", () => {
   it("shows the fair-value gap in the card's foot, states a non-valued name, and never orders by it", () => {
     // The builder's order (by symbol): the cheap name after the rich one, whatever the gap says.
     const rows = [
-      row({ symbol: "AAA", fair: { fairValue: 80, fairLow: 60, fairHigh: 95, fairGap: 0.25, fairState: "valued", fairFlags: ["terminal_heavy"] } }),
-      row({ symbol: "FUND", fair: { fairValue: null, fairLow: null, fairHigh: null, fairGap: null, fairState: "not-applicable", fairFlags: [] } }),
+      row({
+        symbol: "AAA",
+        fair: { fairValue: 80, fairLow: 60, fairHigh: 95, fairGap: 0.25, fairState: "valued", fairFlags: ["terminal_heavy"] },
+      }),
+      row({
+        symbol: "FUND",
+        fair: { fairValue: null, fairLow: null, fairHigh: null, fairGap: null, fairState: "not-applicable", fairFlags: [] },
+      }),
       row({ symbol: "OLD", fair: null }),
       row({ symbol: "ZZZ", fair: { fairValue: 150, fairLow: 120, fairHigh: 180, fairGap: -0.3333, fairState: "valued", fairFlags: [] } }),
     ];
