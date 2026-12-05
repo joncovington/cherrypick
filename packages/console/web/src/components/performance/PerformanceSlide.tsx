@@ -224,17 +224,6 @@ export function exitsAndBreaks(
   return { tabs, box };
 }
 
-/**
- * The suite-wide performance slide: one calibration reading per arm, via
- * `GET /api/performance/:module` (`server/src/readers/performance.ts`). Generic over every module
- * this reads (curve/pmcc/calendars/bwb/meic/flies/earnings all share ONE schema registry and ONE
- * metric vocabulary -- `core.metrics.calibration_reading`), so this component is not written per
- * module the way each module's OWN richer tab is.
- *
- * Laid out under the questions it answers (2026-11-07): how each arm did, how it got there, how far
- * positions swung. The exit-reason tally and the
- * measurement breaks are lightboxes from the cumulative card (`?perf=`).
- */
 /** The shape cards, read over one arm's sessions: rolling, regime and the tail. */
 export function ShapeCards({
   module,
@@ -271,6 +260,17 @@ export function recordQuestion(arm: string | null): string {
   return arm === null ? "How has each arm done?" : `How has ${arm} done?`;
 }
 
+/**
+ * The suite-wide performance slide: one calibration reading per arm, via
+ * `GET /api/performance/:module` (`server/src/readers/performance.ts`). Generic over every module
+ * this reads (curve/pmcc/calendars/bwb/meic/flies/earnings all share ONE schema registry and ONE
+ * metric vocabulary -- `core.metrics.calibration_reading`), so this component is not written per
+ * module the way each module's OWN richer tab is.
+ *
+ * Laid out under the questions it answers (2026-11-07): how each arm did, how it got there, how far
+ * positions swung. The exit-reason tally and the
+ * measurement breaks are lightboxes from the cumulative card (`?perf=`).
+ */
 export function PerformanceSlide({
   module,
   mode = "paper",

@@ -106,6 +106,8 @@ export function statisticsLine(reading: Record<string, unknown>, unit: string): 
   const psr = num(reading, "psr");
   const worst = worstSession(reading);
   const maxDrawdown = num(reading, "max_drawdown");
+  // The arms the PSR was picked among sit beside it, as on its tile: read alone it is the selection-bias case.
+  const trials = trialsNote(reading);
   const parts = [
     winRate === null ? null : `win rate ${fmtPct(winRate * 100, 1)}${breakeven === null ? "" : ` (${payoffNote(breakeven) ?? ""})`}`,
     expectancy === null ? null : `expectancy ${fmtMoney(expectancy)} per ${unit}`,
@@ -113,7 +115,7 @@ export function statisticsLine(reading: Record<string, unknown>, unit: string): 
     roc === null ? null : `return on capital ${fmtPct(roc * 100, 1)}`,
     capture === null ? null : `capture ${fmtPct(capture * 100, 1)}`,
     sharpe === null && sessionSharpe === null ? null : `Sharpe ${fmtNum(sharpe)} per trade, ${fmtNum(sessionSharpe)} per session`,
-    psr === null ? null : `P(Sharpe > 0) ${fmtPct(psr * 100, 1)}`,
+    psr === null ? null : `P(Sharpe > 0) ${fmtPct(psr * 100, 1)}${trials === undefined ? "" : ` (${trials.join(", ")})`}`,
     worst === null ? null : `worst session ${fmtMoney(worst.net)}`,
     maxDrawdown === null ? null : `max drawdown per trade ${fmtMoney(-maxDrawdown)}`,
   ];

@@ -965,7 +965,7 @@ last close (its retirement, for a retired arm), its sessions with a close, every
 mode. The performance read takes neither the header's era nor its symbol, so the line names neither.
 Under it, one line per changes row of the arm's: the gap per condor (per session where the row is
 read so) with its interval, the sessions, the reading and the sessions to a decision, linking to the
-changes tab; the control says it is the control. The record then puts the strip in a card of its own
+changes tab; the control says it is the control. The record then puts the strip (where core names one) in a card of its own
 beside the calendar, which shows the last six weeks until asked for every week; the reading's tiles
 folded into one statistics line over the per-trade histogram (open, the tiles themselves); and the
 cumulative chart, where changes within three sessions of each other share one numbered marker,

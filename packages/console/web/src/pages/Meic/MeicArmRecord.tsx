@@ -121,7 +121,20 @@ function ControlLines({ name }: { name: string }) {
   }
   if (q.data.error !== null) return <p className="muted ar-line">Against control: {q.data.error}</p>;
   const lines = controlLines(q.data.rows, name, UNIT);
-  if (lines.length === 0) return <p className="muted ar-line">Nothing is under test for it.</p>;
+  const withheld = q.data.withheld;
+  const hidden = withheld > 0 && (
+    <p className="muted ar-line">
+      {withheld} declared {withheld === 1 ? "item is" : "items are"} not shown: {withheld === 1 ? "its run is" : "their runs are"} licensed,
+      and licensed results are hidden now.
+    </p>
+  );
+  if (lines.length === 0)
+    return (
+      <>
+        <p className="muted ar-line">Nothing is under test for it.</p>
+        {hidden}
+      </>
+    );
   return (
     <>
       {lines.map((l, i) => (
@@ -136,6 +149,7 @@ function ControlLines({ name }: { name: string }) {
           )}
         </p>
       ))}
+      {hidden}
     </>
   );
 }
@@ -154,6 +168,8 @@ function RecordCards({
   const lb = useOpenParam("perf");
   const [everyWeek, setEveryWeek] = useState(false);
   const until = calendarUntil(g);
+  // No strip where core names none (`ArmStrip`): the tiles then keep their sample and net.
+  const strip = g.strip !== undefined;
   const ref = chartReference(data.groups, name, "control");
   const referenceNote = referenceWords(ref);
   const onAxis = useMemo(() => (ref.drawn !== undefined ? [g, ref.drawn] : [g]), [g, ref.drawn]);
@@ -162,9 +178,11 @@ function RecordCards({
   const weeksHeld = calendarWeeks(until === null ? days : days.filter((d) => d.date <= until)).length;
   return (
     <>
-      <Card title="where it stands" className="lv-4" collapseKey="meic-arm-strip" updatedAt={updatedAt}>
-        <ArmStrip module="meic" g={g} until={until} ruled={false} />
-      </Card>
+      {strip && (
+        <Card title="where it stands" className="lv-4" collapseKey="meic-arm-strip" updatedAt={updatedAt}>
+          <ArmStrip module="meic" g={g} until={until} ruled={false} />
+        </Card>
+      )}
       {days.length > 0 && (
         <Card
           title="closed net by session"
@@ -186,7 +204,7 @@ function RecordCards({
           <summary>
             statistics <span className="muted">· {statisticsLine(g.reading, UNIT)}</span>
           </summary>
-          <MetricTiles reading={g.reading} peakRisk={g.peakRisk} underStrip />
+          <MetricTiles reading={g.reading} peakRisk={g.peakRisk} underStrip={strip} />
         </details>
         <TradeNetHistogram nets={g.tradeNets} />
       </Card>

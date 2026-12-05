@@ -157,6 +157,11 @@ describe("the statistics line", () => {
     );
   });
 
+  it("keeps beside P(Sharpe > 0) the arms it was picked among, as its tile does", () => {
+    const line = statisticsLine({ psr: 0.97, dsr: 0.4, trials: { arms: 21, scored: 8, sessions: 71 } }, "condor");
+    expect(line).toBe("P(Sharpe > 0) 97.0% (picked from 8 arms over 71 sessions, 13 more too short to count, deflated for them 40.0%)");
+  });
+
   it("leaves out a figure the reading lacks", () => {
     expect(statisticsLine({ win_rate: 0.5, sharpe: 0.1 }, "trade")).toBe("win rate 50.0% · Sharpe 0.10 per trade, — per session");
   });
@@ -430,6 +435,27 @@ describe("a MEIC arm's record", () => {
     const o = record("bp-25k", { perf: perf(group()), changes: changes([row()]), readingFailed: true });
     expect(o).toContain("Could not read its backtest.");
     expect(o).not.toContain("vs its backtest:");
+  });
+
+  it("says when licensed change results are hidden, whatever rows are shown", () => {
+    const w = (rows: ChangeRow[]) => ({ ...changes(rows), withheld: 2 }) as ModuleChanges;
+    expect(record("bp-25k", { perf: perf(group()), changes: w([]), reading: noRun })).toContain(
+      "2 declared items are not shown: their runs are licensed, and licensed results are hidden now.",
+    );
+    expect(record("bp-25k", { perf: perf(group()), changes: w([row()]), reading: noRun })).toContain("2 declared items are not shown");
+    expect(out).not.toContain("declared items are not shown");
+  });
+
+  it("draws no strip where core names none, and the tiles then keep their sample and net", () => {
+    const o = record("bp-25k", {
+      perf: perf(group({ strip: undefined } as Partial<ModulePerformanceGroup>)),
+      changes: changes([row()]),
+      reading: noRun,
+    });
+    expect(o).not.toContain("where it stands");
+    expect(o).toContain("tile-grid-12");
+    expect(out).toContain("where it stands");
+    expect(out).toContain("tile-grid-10");
   });
 
   it("draws no calendar for an arm with no calendar days", () => {

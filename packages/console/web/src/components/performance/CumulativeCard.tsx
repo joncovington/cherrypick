@@ -75,7 +75,8 @@ export function CumulativeCard({
   );
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<Map<string, ISeriesApi<"Line">>>(new Map());
-  const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  // One markers plugin, on the host line: updated in place, and moved when the host changes.
+  const markersRef = useRef<{ tag: string; plugin: ISeriesMarkersPluginApi<Time> } | null>(null);
 
   useEffect(() => {
     const el = hostRef.current;
@@ -131,7 +132,7 @@ export function CumulativeCard({
       }
       line.setData(points);
 
-      // The first group's own series carries the break markers -- see the component docstring.
+      // The host line (`markerHost`) carries the break markers -- see the component docstring.
       if (i === host) {
         const marks = grouped
           ? breakGroups.map((gr, n) => ({ time: gr.session, text: String(n + 1) }))
@@ -143,7 +144,11 @@ export function CumulativeCard({
           shape: "circle",
           text: m.text,
         }));
-        markersRef.current = createSeriesMarkers(line, markers);
+        if (markersRef.current?.tag === g.tag) markersRef.current.plugin.setMarkers(markers);
+        else {
+          markersRef.current?.plugin.detach();
+          markersRef.current = { tag: g.tag, plugin: createSeriesMarkers(line, markers) };
+        }
       }
     });
 
