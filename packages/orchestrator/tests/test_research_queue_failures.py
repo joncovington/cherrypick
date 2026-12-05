@@ -91,6 +91,20 @@ def test_a_rerun_that_failed_too_leaves_the_first_open_and_names_it(db):
     assert _states(db)[a] == {"state": "open", "by": b}
 
 
+def test_the_newest_done_run_is_the_one_named(db):
+    a = _insert(db, "study", "failed")
+    _insert(db, "study", "done")
+    c = _insert(db, "study", "done")
+    assert _states(db)[a] == {"state": "resolved", "by": c}
+
+
+def test_the_newest_later_row_decides_between_retrying_and_open(db):
+    a = _insert(db, "study", "failed")
+    _insert(db, "study", "failed")
+    c = _insert(db, "study", "queued")
+    assert _states(db)[a] == {"state": "retrying", "by": c}
+
+
 # --------------------------------------------------------------------------- dismiss
 def test_dismiss_sets_a_failure_aside_with_its_reason(db):
     a = _insert(db, "study", "failed")
@@ -134,6 +148,31 @@ def test_a_later_done_run_outranks_a_dismissal(db):
     rq.dismiss(a, "no longer wanted", db)
     b = _insert(db, "study", "done")
     assert _states(db)[a] == {"state": "resolved", "by": b}
+
+
+def test_a_dismissed_failure_that_failed_again_since_is_open(db):
+    a = _insert(db, "study", "failed")
+    rq.dismiss(a, "no longer wanted", db)
+    b = _insert(db, "study", "failed")
+    assert _states(db)[a] == {"state": "open", "by": b}
+
+
+def test_dismiss_refuses_while_a_rerun_is_live(db):
+    a = _insert(db, "study", "failed")
+    b = _insert(db, "study", "queued")
+    out = rq.dismiss(a, "no longer wanted", db)
+    assert not out["ok"] and f"live again as task {b}" in out["error"]
+    assert _row(db, a)["dismissed_at"] is None
+
+
+def test_only_queued_rows_are_named_as_waiting_oldest_first(db):
+    a = _insert(db, "fetch", "failed")
+    _insert(db, "plan", "done", after="item17/fetch")
+    _insert(db, "smoke", "cancelled", after="item17/fetch")
+    _insert(db, "study", "queued", after="item17/fetch")
+    _insert(db, "report", "queued", after="item17/fetch")
+    assert rq.dismiss(a, "the data is not coming", db)["holds"] == ["item17/study", "item17/report"]
+    assert rq.retry(a, db)["releases"] == ["item17/study", "item17/report"]
 
 
 def test_dismiss_says_which_rows_it_leaves_held(db):
@@ -209,8 +248,22 @@ def test_retry_refuses_while_a_rerun_is_live(db):
     a = _insert(db, "study", "failed")
     b = _insert(db, "study", "queued")
     out = rq.retry(a, db)
-    assert not out["ok"] and f"task {b}" in out["error"]
+    assert not out["ok"] and f"live again as task {b}" in out["error"]
     assert len(rq.rows(db)) == 2
+
+
+def test_retry_refuses_arguments_a_new_row_would_not_take(db):
+    a = _insert(db, "study", "failed", priority=1)
+    with rq.connect(db) as conn:
+        conn.execute("UPDATE tasks SET study = 'Item 17' WHERE id = ?", (a,))
+    out = rq.retry(a, db)
+    assert not out["ok"] and "slug" in out["error"]
+
+
+def test_a_refusal_names_what_was_asked(db):
+    a = _insert(db, "study", "done")
+    assert "is retried" in rq.retry(a, db)["error"]
+    assert "is dismissed" in rq.dismiss(a, "no longer wanted", db)["error"]
 
 
 def test_retry_goes_through_the_same_checks_as_a_new_row(db, monkeypatch):
@@ -230,6 +283,7 @@ def test_retry_clears_a_dismissal_by_being_newer(db):
     rq.dismiss(a, "no longer wanted", db)
     out = rq.retry(a, db)
     assert out["ok"]
+    assert _states(db)[a] == {"state": "retrying", "by": out["id"]}
 
 
 # --------------------------------------------------------------------------- an older table
