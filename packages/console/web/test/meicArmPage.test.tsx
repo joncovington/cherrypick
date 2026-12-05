@@ -55,6 +55,9 @@ describe("a MEIC arm's page", () => {
     expect(out).not.toContain("What did it enter on this session?");
     expect(out).not.toContain("What does its book pay at expiry?");
     expect(out).toContain("Reading the era");
+    for (const id of ["meic-arm-greeks", "meic-arm-today", "meic-arm-history"]) {
+      expect(out).toMatch(new RegExp(`id="${id}"( class="pf-layout")?></div>`));
+    }
     for (const j of MEIC_ARM_JUMPS) expect(out).toContain(`id="${j.id}"`);
   });
 });

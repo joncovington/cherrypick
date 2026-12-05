@@ -210,6 +210,11 @@ describe("the cumulative chart's grouped changes", () => {
     expect(markerHost([short, group({ tag: "x" })])).toBe(0);
   });
 
+  it("joins a change exactly three sessions after the group's first, and starts a new group at four", () => {
+    expect(groupBreaks([brk("2026-09-29", "a"), brk("2026-10-05", "b")], sessions)).toHaveLength(1);
+    expect(groupBreaks([brk("2026-09-29", "a"), brk("2026-10-06", "b")], sessions)).toHaveLength(2);
+  });
+
   it("draws none on a line with no sessions", () => {
     expect(groupBreaks([brk("2026-10-03", "cadence")], [])).toEqual([]);
   });
@@ -235,6 +240,9 @@ describe("what folds into the waiting line", () => {
       "excursions: none of its 1,319 condors priced yet",
     );
     expect(excursionsWaiting(data([], {}), "bp-25k", "condor")).toBe("excursions: none of its condors priced yet");
+    expect(excursionsWaiting(data([], { "bp-25k": { "not priced yet": 1 } }), "bp-25k", "condor")).toBe(
+      "excursions: none of its 1 condor priced yet",
+    );
     expect(excursionsWaiting(data([{ tag: "bp-25k" }], {}), "bp-25k", "condor")).toBeNull();
     expect(excursionsWaiting({ ok: false, error: "x", data: null } as never, "bp-25k", "condor")).toBeNull();
   });
@@ -263,8 +271,8 @@ const perf = (g: ModulePerformanceGroup, over: Partial<ModulePerformanceResult> 
       error: null,
       data: {
         positions: [],
-        maeDistribution: null,
-        mfeDistribution: null,
+        maeDistribution: { median: null, p90: null, n: 0 },
+        mfeDistribution: { median: null, p90: null, n: 0 },
         notPriced: {},
         notPricedByTag: { "bp-25k": { "not priced yet": 3 } },
       },
@@ -278,8 +286,33 @@ const perf = (g: ModulePerformanceGroup, over: Partial<ModulePerformanceResult> 
 const changes = (rows: ChangeRow[]): ModuleChanges => ({ rows, error: null, withheld: 0, min_sessions: 10 }) as unknown as ModuleChanges;
 const noRun = { arm: "bp-25k", chosen: null, error: null, withheld: false, matches: [], reading: null } as unknown as ArmBacktestReading;
 
-const record = (name: string, seed: { perf?: ModulePerformanceResult; changes?: ModuleChanges; reading?: ArmBacktestReading }) => {
-  const qc = new QueryClient();
+const record = (
+  name: string,
+  seed: { perf?: ModulePerformanceResult; changes?: ModuleChanges; reading?: ArmBacktestReading; readingFailed?: boolean },
+) => {
+  // A failed read stays failed on mount (no retry), as a client that already gave up on it reads.
+  const qc = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } });
+  if (seed.readingFailed) {
+    const error = new Error("down");
+    qc.getQueryCache().build(
+      qc,
+      { queryKey: ["arm-reading", "meic", name] },
+      {
+        data: undefined,
+        dataUpdateCount: 0,
+        dataUpdatedAt: 0,
+        error,
+        errorUpdateCount: 1,
+        errorUpdatedAt: 1,
+        fetchFailureCount: 1,
+        fetchFailureReason: error,
+        fetchMeta: null,
+        isInvalidated: false,
+        status: "error",
+        fetchStatus: "idle",
+      },
+    );
+  }
   if (seed.perf) qc.setQueryData(["performance", "meic", "current", "paper"], seed.perf);
   if (seed.changes) qc.setQueryData(["changes", "meic"], seed.changes);
   if (seed.reading) qc.setQueryData(["arm-reading", "meic", name], seed.reading);
@@ -376,6 +409,47 @@ describe("a MEIC arm's record", () => {
     );
     expect(record("bp-25k", { perf: perf(group()), reading: noRun })).toContain("Against control: reading the changes…");
     expect(record("bp-25k", { perf: perf(group()), changes: changes([]), reading: noRun })).toContain("Nothing is under test for it.");
+  });
+
+  it("puts the statistics in the folded line, and lists the grouped changes under the chart", () => {
+    const summary = out.slice(out.indexOf('<details class="ar-stats">'), out.indexOf("</summary>"));
+    expect(summary).toContain("win rate 79.1% (break-even 77.3%)");
+    expect(out).toContain('<ol class="ar-breaks">');
+    expect(out).toContain("29 Sept</b> arm added");
+  });
+
+  it("links to the changes tab once, however many rows the arm has", () => {
+    const two = record("bp-25k", { perf: perf(group()), changes: changes([row(), row({ against: "bp-10k" })]), reading: noRun });
+    expect(two).toContain("Against bp-10k:");
+    expect(two.split('href="/meic/changes"').length - 1).toBe(1);
+  });
+
+  it("says the changes reader's error, and keeps a failed backtest read as its card", () => {
+    const failed = { ...changes([row()]), error: "core.changes failed" } as ModuleChanges;
+    expect(record("bp-25k", { perf: perf(group()), changes: failed, reading: noRun })).toContain("Against control: core.changes failed");
+    const o = record("bp-25k", { perf: perf(group()), changes: changes([row()]), readingFailed: true });
+    expect(o).toContain("Could not read its backtest.");
+    expect(o).not.toContain("vs its backtest:");
+  });
+
+  it("draws no calendar for an arm with no calendar days", () => {
+    const o = record("bp-25k", {
+      perf: perf(group({ calendar: [] } as Partial<ModulePerformanceGroup>)),
+      changes: changes([row()]),
+      reading: noRun,
+    });
+    expect(o).not.toContain("closed net by session");
+    expect(out).toContain("closed net by session");
+  });
+
+  it("folds neither excursions nor the worst open loss when the excursions read failed", () => {
+    const o = record("bp-25k", {
+      perf: perf(group(), { excursions: { ok: false, error: "x", data: null } } as unknown as Partial<ModulePerformanceResult>),
+      changes: changes([row()]),
+      reading: noRun,
+    });
+    expect(o).not.toContain("excursions:");
+    expect(o).not.toContain("worst open loss");
   });
 
   it("says when the arm has no closed trades in the window", () => {
