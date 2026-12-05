@@ -234,7 +234,7 @@ const BUCKET_HELP: CardHelpContent = {
 };
 
 /** A cut's table, or the reason it is withheld. */
-function PoweredTable({ rows, head }: { rows: BreakdownRow[]; head: string }) {
+export function PoweredTable({ rows, head }: { rows: BreakdownRow[]; head: string }) {
   const note = powerNote(rows);
   return note !== null ? <WithheldNote note={note} /> : <BucketTable rows={rows} head={head} />;
 }

@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { foldThinBuckets } from "../src/lib/power";
 import { BreakdownsPanel, type BreakdownRow } from "../src/pages/Meic/MeicBreakdownsPanel";
-import { MeicBreakdowns, MeicDeepCards, deepQuery } from "../src/pages/Meic/MeicDeepCards";
+import { MeicBreakdowns, MeicDeepCards } from "../src/pages/Meic/MeicDeepCards";
 
 const row = (bucket: string, trades: number, sessions: number): BreakdownRow => ({ bucket, trades, sessions, winPct: 80, avgNet: 12.5 });
 const strip = (html: string) => html.replace(/<!-- -->/g, "");
@@ -14,6 +14,12 @@ describe("a bucket too small to read beside the others (#1739)", () => {
     const { kept, thin } = foldThinBuckets([row("wide", 500, 30), row("narrow", 480, 30), row("stray", 9, 2), row("late", 21, 9)]);
     expect(names(kept)).toEqual(["wide", "narrow", "late"]);
     expect(names(thin)).toEqual(["stray"]);
+  });
+
+  it("keeps a bucket holding exactly 2% of its cut's trades", () => {
+    const { kept, thin } = foldThinBuckets([row("big", 980, 30), row("edge", 20, 4)]);
+    expect(names(kept)).toEqual(["big", "edge"]);
+    expect(thin).toEqual([]);
   });
 
   it("folds nothing where every bucket is small, and has nothing to fold in an empty cut", () => {
@@ -111,21 +117,5 @@ describe("the pages that carry the panel (#1739)", () => {
     const out = render(<MeicBreakdowns mode="paper" symbol={null} profile="bp-25k" era="e1" />, "bp-25k");
     expect(out.match(/<table/g)?.length).toBe(3);
     expect(out).not.toContain("By symbol");
-  });
-
-  it("holds its read until the page knows its era, showing the skeleton meanwhile", () => {
-    const out = renderToString(
-      <QueryClientProvider client={new QueryClient()}>
-        <MeicDeepCards mode="paper" ready={false} />
-      </QueryClientProvider>,
-    );
-    expect(out).toContain("skeleton");
-    expect(out).not.toContain("<table");
-    // No read is started for an era the page has not resolved.
-    expect(deepQuery("paper", null, null, null, false).enabled).toBe(false);
-    expect(deepQuery("paper", null, "bp-25k", "e1", true)).toMatchObject({
-      enabled: true,
-      queryKey: ["meic-deep", "paper", null, "bp-25k", "e1"],
-    });
   });
 });

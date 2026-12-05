@@ -19,24 +19,20 @@ interface DeepAnalytics {
   byHour: BreakdownRow[];
 }
 
-/** The deep read's query. `ready` false holds it: the page does not know its era yet, and a read
- *  for the era it would then drop is a second pass over the ledger for nothing. */
-export function deepQuery(mode: TradingMode, symbol: string | null, profile: string | null, era: string | null, ready: boolean) {
+/** The scope's deep read. `ready` false holds it: the page does not know its era yet, and a read
+ *  for the era it would then drop is a second pass over the ledger for nothing. `loading` covers a
+ *  held read as well as one in flight: neither has anything to draw. */
+function useDeep(mode: TradingMode, symbol: string | null, profile: string | null, era: string | null, ready = true) {
   const params = new URLSearchParams({ mode });
   if (symbol !== null) params.set("symbol", symbol);
   if (profile !== null) params.set("profile", profile);
   if (era !== null) params.set("era", era);
-  return {
+  const { data, isPending } = useQuery<DeepAnalytics>({
     queryKey: ["meic-deep", mode, symbol, profile, era],
     queryFn: () => getJson<DeepAnalytics>(`/api/meic/deep?${params.toString()}`),
     refetchInterval: 60_000,
     enabled: ready,
-  };
-}
-
-/** `loading` covers a held read as well as one in flight: neither has anything to draw. */
-function useDeep(mode: TradingMode, symbol: string | null, profile: string | null, era: string | null, ready = true) {
-  const { data, isPending } = useQuery<DeepAnalytics>(deepQuery(mode, symbol, profile, era, ready));
+  });
   return { data, loading: isPending };
 }
 
