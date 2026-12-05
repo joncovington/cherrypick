@@ -164,6 +164,7 @@ from __future__ import annotations
 import sqlite3
 from contextlib import contextmanager
 from datetime import date, datetime
+from pathlib import Path
 
 from cherrypick.core import db as core_db
 from cherrypick.core.clock import ET as _ET
@@ -1393,7 +1394,7 @@ def sessions_run(db_path: str, schema: str) -> list[str] | None:
     if table is None:
         return None
     try:
-        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        conn = sqlite3.connect(f"{Path(db_path).resolve().as_uri()}?mode=ro", uri=True)
         try:
             rows = conn.execute(f"SELECT DISTINCT session_date FROM {table} WHERE session_date IS NOT NULL")
             return [r[0] for r in rows]

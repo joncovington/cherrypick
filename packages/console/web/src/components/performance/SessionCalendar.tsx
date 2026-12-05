@@ -3,6 +3,8 @@ import { weekOf } from "../CalendarHeatmap";
 import { fmtCash } from "../../lib/format";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+/** Half a year of weeks: older ones are in the cumulative chart. */
+const MAX_WEEKS = 26;
 
 /** `16 Nov` from an ISO date. */
 function dayMonth(iso: string): string {
@@ -10,7 +12,7 @@ function dayMonth(iso: string): string {
 }
 
 /** The weeks of `days`, oldest first: each its Monday and its five weekdays (undefined where absent). */
-export function calendarWeeks(days: SessionDay[]): Array<{ monday: string; cells: Array<SessionDay | undefined>; net: number }> {
+export function calendarWeeks(days: SessionDay[]): Array<{ monday: string; cells: Array<SessionDay | undefined>; net: number | null }> {
   const weeks = new Map<string, Array<SessionDay | undefined>>();
   for (const d of days) {
     const { monday, weekday } = weekOf(d.date);
@@ -24,7 +26,11 @@ export function calendarWeeks(days: SessionDay[]): Array<{ monday: string; cells
   }
   return [...weeks.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([monday, cells]) => ({ monday, cells, net: Math.round(cells.reduce((s, c) => s + (c?.net ?? 0), 0) * 100) / 100 }));
+    .map(([monday, cells]) => ({
+      monday,
+      cells,
+      net: cells.some((c) => c?.net !== undefined) ? Math.round(cells.reduce((s, c) => s + (c?.net ?? 0), 0) * 100) / 100 : null,
+    }));
 }
 
 function Cell({ d, maxAbs }: { d: SessionDay | undefined; maxAbs: number }) {
@@ -69,12 +75,15 @@ function Cell({ d, maxAbs }: { d: SessionDay | undefined; maxAbs: number }) {
  * A session that ran and closed nothing reads $0; a holiday reads closed; an early close carries ½.
  * Display only: the metrics count the sessions with a close (`core.analysis.session_calendar`).
  */
-export function SessionCalendar({ days }: { days: SessionDay[] }) {
-  const weeks = calendarWeeks(days);
+export function SessionCalendar({ days: all, until = null }: { days: SessionDay[]; until?: string | null }) {
+  // An arm no longer trading ends at its last day: the loop log is the module's, not the arm's.
+  const days = until === null ? all : all.filter((d) => d.date <= until);
+  const weeks = calendarWeeks(days).slice(-MAX_WEEKS);
   if (weeks.length === 0) return <p className="muted">no sessions yet</p>;
-  const maxAbs = Math.max(...days.map((d) => Math.abs(d.net ?? 0)), 1);
-  const ran = days.filter((d) => d.net !== undefined).length;
-  const closed = days.filter((d) => d.net !== undefined && d.quiet !== true).length;
+  const shown = weeks.flatMap((w) => w.cells).filter((d): d is SessionDay => d !== undefined);
+  const maxAbs = Math.max(...shown.map((d) => Math.abs(d.net ?? 0)), 1);
+  const ran = shown.filter((d) => d.net !== undefined).length;
+  const closed = shown.filter((d) => d.net !== undefined && d.quiet !== true).length;
   return (
     <>
       <div className="sc-wrap">
@@ -93,14 +102,14 @@ export function SessionCalendar({ days }: { days: SessionDay[] }) {
           ])}
           <div className="sc-wd">week</div>
           {weeks.map((w) => (
-            <div key={`t-${w.monday}`} className={`sc-t${w.net < 0 ? " neg" : w.net > 0 ? " pos" : ""}`}>
-              {fmtCash(w.net)}
+            <div key={`t-${w.monday}`} className={`sc-t${w.net === null ? "" : w.net < 0 ? " neg" : w.net > 0 ? " pos" : ""}`}>
+              {w.net === null ? "—" : fmtCash(w.net)}
             </div>
           ))}
         </div>
       </div>
       <p className="muted sc-note">
-        {ran} sessions, {closed} with a close. Green deepens with the day&apos;s net; $0 ran and closed nothing; closed: no market; ½: closed early.
+        {ran} sessions, {closed} with a close. Green for a gain and red for a loss, deeper the larger; $0 ran and closed nothing; closed: no market; ½: closed early.
       </p>
     </>
   );

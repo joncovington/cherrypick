@@ -36,3 +36,13 @@ describe("an arm's sessions as a calendar", () => {
     expect(out).toContain("5 sessions, 4 with a close");
   });
 });
+
+describe("an arm no longer trading", () => {
+  it("ends its calendar at its last day, and a week with nothing known totals a dash", () => {
+    const days: SessionDay[] = [...DAYS, { date: "2026-12-07" }, { date: "2026-12-08", net: 0, quiet: true }];
+    const cut = html(<SessionCalendar days={days} until="2026-11-30" />);
+    expect(cut).not.toContain("7 Dec");
+    expect(cut).toContain("5 sessions, 4 with a close");
+    expect(calendarWeeks([{ date: "2026-12-07" }])[0].net).toBeNull();
+  });
+});

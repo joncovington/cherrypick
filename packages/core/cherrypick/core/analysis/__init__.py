@@ -201,10 +201,10 @@ def session_calendar(
         if day.weekday() < 5:
             iso = day.isoformat()
             cell: dict = {"date": iso}
-            if day in holidays:
-                cell["holiday"] = True
-            elif iso in nets:
+            if iso in nets:  # a recorded close stands, so the cells add up to the week
                 cell["net"] = nets[iso]
+            elif day in holidays:
+                cell["holiday"] = True
             elif iso in runs:
                 cell.update(net=0.0, quiet=True)
             if day in early:
