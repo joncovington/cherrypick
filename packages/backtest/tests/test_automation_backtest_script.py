@@ -502,10 +502,10 @@ def test_the_placebo_replays_every_session_and_writes_its_answer_once(placebo_ru
     )
     assert written["kind"] == placebo.KIND and written["rule"] == placebo.RULE
     assert len(placebo_run["seen"]) == 40 and all(
-        len(a) == placebo.RULE["draws"] for a in placebo_run["seen"]
+        1 <= len(a) <= placebo.RULE["draws"] for a in placebo_run["seen"]
     )
     a = written["arms"]["a"]
-    assert a["answer"] == placebo.YES and a["placebo_trades"] == 40 * placebo.RULE["draws"]
+    assert a["answer"] == placebo.YES and a["placebo_draws_filled"] == 40 * placebo.RULE["draws"]
     capsys.readouterr()
     assert ab.main(["placebo", "--name", "builder-a-2612041000"]) == 1
     assert "write-once" in json.loads(capsys.readouterr().out)["error"]

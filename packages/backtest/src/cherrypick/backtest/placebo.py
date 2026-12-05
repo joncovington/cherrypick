@@ -26,6 +26,7 @@ import math
 import random
 import statistics
 from collections.abc import Iterable, Mapping
+from pathlib import Path
 from typing import Any
 
 from . import exitgrid
@@ -108,27 +109,45 @@ def plan(
 
 def arms_for(
     session: str, arms: Mapping[str, Mapping[str, Any]], drawn: Mapping[str, Mapping[str, list[int]]]
-):
-    """The placebo arms to replay on `session`, by name: each arm's draws for it."""
+) -> tuple[dict[str, dict[str, Any]], dict[str, int]]:
+    """The placebo arms to replay on `session`, by name, and how many draws each stands for. A minute
+    drawn twice is replayed once: the replay is deterministic, so its trade counts for every draw."""
     todays: dict[str, dict[str, Any]] = {}
+    weights: dict[str, int] = {}
     for name, arm in arms.items():
+        first: dict[int, str] = {}
         for i, minute in enumerate((drawn.get(name) or {}).get(session) or []):
-            p = placebo_arm(arm, i + 1, minute)
-            todays[p["name"]] = p
-    return todays
+            if minute not in first:
+                p = placebo_arm(arm, i + 1, minute)
+                todays[p["name"]] = p
+                first[minute] = p["name"]
+            weights[first[minute]] = weights.get(first[minute], 0) + 1
+    return todays, weights
 
 
-def rows(trades: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """Each trade as the answer reads it: its entry session and its net after fees and slippage."""
-    return [{"date": str(t["session"])[:10], "net": exitgrid._net(t)} for t in trades]
+def rows(
+    trades: Iterable[Mapping[str, Any]], weights: Mapping[tuple[str, str], int] | None = None
+) -> list[dict[str, Any]]:
+    """Each trade as the answer reads it: its entry session, its net after fees and slippage, and how
+    many draws it stands for (`weights`, by session and arm name; one when not given)."""
+    out = []
+    for t in trades:
+        day = str(t["session"])[:10]
+        out.append(
+            {"date": day, "net": exitgrid._net(t), "weight": (weights or {}).get((day, t.get("arm")), 1)}
+        )
+    return out
 
 
 def per_session_means(rows: list[dict]) -> list[dict]:
     """Placebo rows pooled per session: one row a session, its draws' mean net."""
     by: dict[str, list[float]] = {}
     for r in rows:
-        by.setdefault(r["date"], []).append(r["net"])
-    return [{"date": d, "net": statistics.fmean(v)} for d, v in sorted(by.items())]
+        w = r.get("weight", 1)
+        acc = by.setdefault(r["date"], [0.0, 0])
+        acc[0] += r["net"] * w
+        acc[1] += w
+    return [{"date": d, "net": total / n} for d, (total, n) in sorted(by.items())]
 
 
 def welch(a: list[float], b: list[float]) -> dict:
@@ -172,6 +191,39 @@ def answer(arm_rows: list[dict], placebo_rows: list[dict], rule: Mapping[str, An
         and all(h["diff"] is not None and h["diff"] > 0 for h in out["halves"].values())
     )
     return {**out, "answer": YES if ok else NO}
+
+
+def file_for(result: Path) -> Path:
+    """A result's placebo file, beside it."""
+    return result.with_name(f"{result.stem}{SUFFIX}")
+
+
+def document(
+    run: str,
+    sessions: list[str],
+    trades: Mapping[str, list[Mapping[str, Any]]],
+    placebo_trades: Iterable[Mapping[str, Any]],
+    weights: Mapping[tuple[str, str], int],
+    *,
+    now: str,
+) -> dict[str, Any]:
+    """The placebo file of run `run`: each arm's trades (`trades`) against its placebo's replayed trades,
+    each counted for the draws it stands for (`weights`)."""
+    by_arm: dict[str, list[Mapping[str, Any]]] = {n: [] for n in trades}
+    for t in placebo_trades:
+        by_arm[base_arm(t["arm"])].append(t)
+    arms = {}
+    for n, ts in trades.items():
+        prow = rows(by_arm[n], weights)
+        arms[n] = {**answer(rows(ts), prow), "placebo_draws_filled": sum(r["weight"] for r in prow)}
+    return {
+        "kind": KIND,
+        "run": run,
+        "rule": RULE,
+        "sessions": [sessions[0], sessions[-1]] if sessions else None,
+        "arms": arms,
+        "generated_at": now,
+    }
 
 
 def of(arm: Mapping[str, Any] | None, doc: Mapping[str, Any] | None, name: str) -> dict | None:

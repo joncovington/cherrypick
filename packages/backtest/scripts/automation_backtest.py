@@ -686,27 +686,24 @@ def find_result(run: str) -> Path | None:
     return None
 
 
-def placebo_path(result: Path) -> Path:
-    return result.with_name(f"{result.stem}{placebo.SUFFIX}")
-
-
 def cmd_placebo(args) -> int:
     """Replay each signal-entered arm of run `args.name` at random entry minutes and write the answer."""
     path = find_result(args.name)
     if path is None:
         print(json.dumps({"ok": False, "error": f"no result {args.name!r}"}))
         return 1
-    out = placebo_path(path)
+    out = placebo.file_for(path)
     if out.exists():
         print(json.dumps({"ok": False, "error": f"{out.name} is written already: a placebo is write-once"}))
         return 1
     doc = json.loads(path.read_text(encoding="utf-8"))
-    chosen = {n: a for n, a in (doc.get("arms") or {}).items() if placebo.is_signal(a)}
-    if not chosen:
+    one = doc.get("sizing") == automationcards.ONE_CONTRACT
+    replayed = {
+        n: one_contract(a) if one else a for n, a in (doc.get("arms") or {}).items() if placebo.is_signal(a)
+    }
+    if not replayed:
         print(json.dumps({"ok": True, "path": None, "why": "no arm enters on a signal"}))
         return 0
-    one = doc.get("sizing") == automationcards.ONE_CONTRACT
-    replayed = {n: one_contract(a) for n, a in chosen.items()} if one else chosen
     first, last = doc["sessions"]
     s = settings.load(None)
     cfg = ens_config.load_config()
@@ -723,38 +720,21 @@ def cmd_placebo(args) -> int:
         calendar = events.load_calendar((cfg.get("events") or {}).get("path"))
         trades = {n: [t for t in doc.get("trades") or [] if t.get("arm") == n] for n in replayed}
         drawn = placebo.plan(trades, sessions)
-        book = driver.Book()
+        book, weights = driver.Book(), {}
         rep.split("placebo", [doc["symbol"]] * len(sessions), unit="days")
         for session in sessions:
             rep.at("placebo", session)
-            todays = placebo.arms_for(session, replayed, drawn)
+            todays, counts = placebo.arms_for(session, replayed, drawn)
+            weights.update({(session, n): c for n, c in counts.items()})
             if todays:
                 book = driver.run(todays, h, [session], events=calendar, costs=cfg, vix_daily=vix_daily,
                                   volumes=volumes, book=book)  # fmt: skip
             rep.advance("placebo", key=doc["symbol"], current=session)
-    by_arm: dict[str, list[dict]] = {n: [] for n in replayed}
-    for t in book.trades:
-        by_arm[placebo.base_arm(t["arm"])].append(t)
-    result = {
-        "kind": placebo.KIND,
-        "run": args.name,
-        "rule": placebo.RULE,
-        "sessions": [sessions[0], sessions[-1]] if sessions else None,
-        "arms": {
-            n: {
-                **placebo.answer(placebo.rows(trades[n]), placebo.rows(by_arm[n])),
-                "placebo_trades": len(by_arm[n]),
-            }
-            for n in replayed
-        },
-        "generated_at": datetime.now(ET).isoformat(timespec="seconds"),
-    }
+    now = datetime.now(ET).isoformat(timespec="seconds")
+    result = placebo.document(args.name, sessions, trades, book.trades, weights, now=now)
     jsonio.write_json_atomic(out, result)
-    print(
-        json.dumps(
-            {"ok": True, "path": str(out), "answers": {n: a["answer"] for n, a in result["arms"].items()}}
-        )
-    )
+    answers = {n: a["answer"] for n, a in result["arms"].items()}
+    print(json.dumps({"ok": True, "path": str(out), "answers": answers}))
     return 0
 
 

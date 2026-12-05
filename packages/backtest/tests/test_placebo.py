@@ -62,9 +62,21 @@ def test_the_draws_match_item_90_on_its_own_arms():
         theirs[n] = item90.draw_minutes(sessions, {k: sorted(v) for k, v in pool.items()}, split, draws, rng)
     ours = placebo.plan(trades, sessions, draws=draws, seed=item90.CONTROL_RULE["seed"], split=split)
     assert ours == theirs
-    todays = placebo.arms_for(sessions[0], item90.ARMS, ours)
-    assert len(todays) == draws * len(item90.ARMS)
+    todays, weights = placebo.arms_for(sessions[0], item90.ARMS, ours)
+    assert sum(weights.values()) == draws * len(item90.ARMS) and set(weights) == set(todays)
+    assert len(todays) == sum(len(set(ours[n][sessions[0]])) for n in item90.ARMS)
     assert {placebo.base_arm(n) for n in todays} == set(item90.ARMS)
+
+
+def test_a_minute_drawn_twice_is_replayed_once_and_counted_twice():
+    arm = {"name": "a", "entry": {"kind": "orb"}}
+    todays, weights = placebo.arms_for("2025-01-02", {"a": arm}, {"a": {"2025-01-02": [600, 610, 600]}})
+    assert sorted(todays) == ["a~p01", "a~p02"] and weights == {"a~p01": 2, "a~p02": 1}
+    assert todays["a~p01"]["entry"]["at"] == "10:00"
+    trades = [{"arm": "a~p01", "session": "2025-01-02", "net": {"verdict": 30.0}},
+              {"arm": "a~p02", "session": "2025-01-02", "net": {"verdict": 0.0}}]  # fmt: skip
+    rows = placebo.rows(trades, {("2025-01-02", n): w for n, w in weights.items()})
+    assert placebo.per_session_means(rows) == [{"date": "2025-01-02", "net": 20.0}]
 
 
 def test_without_a_split_every_session_draws_from_every_entry():
@@ -116,7 +128,7 @@ def test_a_thin_run_is_too_few_not_a_no():
 
 def test_rows_take_the_net_after_fees_and_slippage():
     t = {"session": "2025-01-02T10:00", "net": {"verdict": -12.5, "mid": 3.0}}
-    assert placebo.rows([t]) == [{"date": "2025-01-02", "net": -12.5}]
+    assert placebo.rows([t]) == [{"date": "2025-01-02", "net": -12.5, "weight": 1}]
 
 
 def test_a_card_reads_nothing_for_a_fixed_time_not_run_before_the_file_and_the_answer_after():

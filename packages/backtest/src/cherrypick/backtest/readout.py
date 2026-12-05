@@ -387,9 +387,8 @@ def _placebo_doc(run: str, licensed: bool) -> dict | None:
     from . import placebo
 
     try:
-        doc = json.loads(
-            (paths.automations_dir(licensed) / f"{run}{placebo.SUFFIX}").read_text(encoding="utf-8")
-        )
+        path = placebo.file_for(paths.automations_dir(licensed) / f"{run}.json")
+        doc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return doc if isinstance(doc, dict) else None
