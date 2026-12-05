@@ -1263,13 +1263,15 @@ def attention(path: Path | None = None) -> dict | None:
     row that nothing has fixed, retried or set aside (`failure_state` open), newest first; and `held`,
     each queued row its prerequisite holds back, with why, oldest first. The table is opened
     read-only with a short wait, so a reader on a timer (the watchdog) never creates or migrates it
-    and never queues behind a writer. None when there is no table yet or it cannot be read."""
+    and never queues behind a writer. None when there is no file or it cannot be read."""
     conn = None
     try:
         # `as_uri` escapes a `?`, `#` or `%` in the path, which a bare `file:` name would misread.
         uri = f"{(path or db_path()).resolve().as_uri()}?mode=ro"
         conn = sqlite3.connect(uri, uri=True, timeout=1)
         conn.row_factory = sqlite3.Row
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'tasks'").fetchone():
+            return {"failed": [], "held": []}  # a file with no table yet: an empty queue, not a fault
         table = [dict(r) for r in conn.execute("SELECT * FROM tasks ORDER BY id DESC")]
         by_name: dict[tuple, list[dict]] = {}
         for r in table:

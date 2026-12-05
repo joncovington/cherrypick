@@ -115,6 +115,7 @@ def test_the_finding_lists_each_row_once_with_what_to_do(db):
     assert f"item17/fetch failed (task {a})" in f.message
     assert f"item17/study held (task {b}): item17/fetch is failed" in f.message
     assert "queue-retry" in f.message and "queue-dismiss" in f.message
+    assert "queue-list" in f.message  # where each row's log is, now the runner sends no notice
     assert f.members == (f"failed:{a}", f"held:{b}")
 
 
@@ -152,7 +153,27 @@ def test_a_table_that_did_not_open_is_read_once_more_before_it_is_said(db, monke
         ("research.queue.read", wd.OK),
     ]
     calls.clear()
-    assert [f.status for f in wd._check_research_queue()] == [wd.WARN] and len(calls) == 2
+    paused = []
+    monkeypatch.setattr(wd, "_QUEUE_REREAD_SECONDS", 0.5)
+    monkeypatch.setattr(wd, "_pause", paused.append)
+    assert [f.status for f in wd._check_research_queue()] == [wd.WARN]
+    assert len(calls) == 2 and paused == [0.5]  # a pause between the two, or the second is the first again
+
+
+@pytest.fixture(autouse=True)
+def no_pause(monkeypatch):
+    monkeypatch.setattr(wd, "_QUEUE_REREAD_SECONDS", 0)
+
+
+def test_a_file_with_no_table_yet_needs_no_one(tmp_path, monkeypatch):
+    empty = tmp_path / "q.db"
+    empty.write_bytes(b"")  # a first connect interrupted before the schema
+    assert rq.attention(empty) == {"failed": [], "held": []}
+    monkeypatch.setattr(rq, "db_path", lambda: empty)
+    assert [(f.key, f.status) for f in wd._check_research_queue()] == [
+        ("research.queue", wd.OK),
+        ("research.queue.read", wd.OK),
+    ]
 
 
 def test_a_queue_that_is_there_and_cannot_be_read_is_said(tmp_path, monkeypatch):
@@ -187,7 +208,7 @@ def test_the_watchdog_run_includes_the_check():
     assert "findings += _check_research_queue()" in inspect.getsource(wd.run)
 
 
-def test_an_empty_list_is_an_all_clear_and_an_unreadable_table_is_silence(db):
+def test_an_empty_list_is_an_all_clear_and_no_reading_is_no_finding_here(db):
     rq.rows(db)
     (f,) = wd._research_queue_findings(rq.attention(db))
     assert (f.key, f.status, f.members) == ("research.queue", wd.OK, ())
@@ -203,4 +224,6 @@ def test_the_check_reads_the_queue_and_survives_its_failure(db, monkeypatch):
         raise RuntimeError("x")
 
     monkeypatch.setattr(rq, "attention", boom)
-    assert [(f.key, f.status) for f in wd._check_research_queue()] == [("research.queue.read", wd.WARN)]
+    (f,) = wd._check_research_queue()
+    assert (f.key, f.status) == ("research.queue.read", wd.WARN)
+    assert "RuntimeError: x" in f.message  # a fault in the reading is named, not passed off as a lock

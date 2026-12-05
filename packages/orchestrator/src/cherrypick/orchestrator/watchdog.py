@@ -2824,11 +2824,21 @@ def _research_queue_findings(found: dict | None) -> list[Finding]:
             WARN,
             f"{len(rows)} research task(s) need someone",
             _first_few([line for _, line in rows], sep="; ")
-            + ". `run.py queue-retry --task-id N` runs a failed one again; "
+            + ". `run.py queue-list` has each row's log; `queue-retry --task-id N` runs a failed one again; "
             '`queue-dismiss --task-id N --why "..."` sets it aside.',
             members=tuple(member for member, _ in rows),
         )
     ]
+
+
+#: How long the check waits before reading a queue that did not open a second time.
+_QUEUE_REREAD_SECONDS = 2.0
+
+
+def _pause(seconds: float) -> None:
+    import time
+
+    time.sleep(seconds)
 
 
 def _check_research_queue() -> list[Finding]:
@@ -2837,22 +2847,26 @@ def _check_research_queue() -> list[Finding]:
     (`research.queue.read`), never silence; no queue yet is nothing to say."""
     from . import researchqueue
 
+    found, fault = None, ""
     try:
         if not researchqueue.db_path().exists():
             return []
-        # A table that did not open is read once more before saying so: a writer in the middle of a
-        # commit is over in a moment.
-        found = researchqueue.attention() or researchqueue.attention()
-    except Exception:
-        found = None
+        found = researchqueue.attention()
+        if found is None:
+            # A table that did not open is read once more, a moment on, before saying so: a writer
+            # in the middle of a commit is over by then.
+            _pause(_QUEUE_REREAD_SECONDS)
+            found = researchqueue.attention()
+    except Exception as exc:  # a fault in the reading itself, named so it is not taken for a lock
+        fault = f" ({type(exc).__name__}: {exc})"
     if found is None:
         return [
             Finding(
                 "research.queue.read",
                 WARN,
                 "The research queue could not be read",
-                "state/research_queue.db is there but did not open: a failed or held research task "
-                "would go unsaid until it does. `run.py queue-list` shows the error.",
+                f"state/research_queue.db is there but was not read{fault}: a failed or held research "
+                "task would go unsaid until it is. `run.py queue-list` reads it the long way.",
             )
         ]
     return [
