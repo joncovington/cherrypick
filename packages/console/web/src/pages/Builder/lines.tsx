@@ -334,33 +334,47 @@ export function TriggerLines({
               }
             />
           </Row>
-          {only.map((o, i) => (
-            <Row key={i} lead="Only if">
-              <SignalControls
-                W={W}
-                schema={schema}
-                sig={o}
-                id={`${id}-only-${i}`}
-                onChange={(next) =>
-                  setSig(
-                    withKey(
-                      sig,
-                      "only_when",
-                      only.map((x, j) => (j === i ? next : x)),
-                    ),
-                  )
-                }
-              />
-              <button
-                type="button"
-                className="b-x"
-                aria-label="Remove condition"
-                onClick={() => setSig(withKey(sig, "only_when", only.length > 1 ? only.filter((_, j) => j !== i) : undefined))}
-              >
-                ×
-              </button>
-            </Row>
-          ))}
+          {only.map((o, i) => {
+            const setOnly = (next: Obj) =>
+              setSig(
+                withKey(
+                  sig,
+                  "only_when",
+                  only.map((x, j) => (j === i ? next : x)),
+                ),
+              );
+            // A filter's own keys (the width of its bars) stay when its signal changes kind.
+            const own = Object.fromEntries(Object.entries(o).filter(([k]) => (schema.filter_rules ?? []).includes(k)));
+            const more: MoreItem[] = (schema.filter_rules ?? []).flatMap((r) => {
+              const rw = W.filter_rules?.[r];
+              return rw
+                ? [
+                    {
+                      key: r,
+                      phrase: rw.sentence,
+                      t: schema.types?.signals.filter_rules?.[r],
+                      w: rw,
+                      value: o[r],
+                      set: (v: unknown) => setOnly(withKey(o, r, v)),
+                    },
+                  ]
+                : [];
+            });
+            return (
+              <Row key={i} lead="Only if">
+                <SignalControls W={W} schema={schema} sig={o} id={`${id}-only-${i}`} onChange={(next) => setOnly({ ...next, ...own })} />
+                <button
+                  type="button"
+                  className="b-x"
+                  aria-label="Remove condition"
+                  onClick={() => setSig(withKey(sig, "only_when", only.length > 1 ? only.filter((_, j) => j !== i) : undefined))}
+                >
+                  ×
+                </button>
+                {more.length > 0 && <More title="More options" id={`${id}-only-${i}-more`} items={more} />}
+              </Row>
+            );
+          })}
           <div>
             <button type="button" className="btn btn-ghost" onClick={() => setSig(withKey(sig, "only_when", [...only, { kind: "" }]))}>
               + Add a condition

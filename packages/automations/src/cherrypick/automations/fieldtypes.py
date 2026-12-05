@@ -183,7 +183,8 @@ def signal_types(event_labels=()) -> dict:
     """Each core signal kind's parameters and the rules any kind takes, typed from core's validators and
     marked `required` as core requires them. A candle's pattern is one of core's patterns, and an event
     signal's event one of the event labels. A candle also lists every pattern's own parameters, none
-    marked required, since each pattern needs only its own (the schema's `candle_params`)."""
+    marked required, since each pattern needs only its own (the schema's `candle_params`). The keys an
+    `only_when` filter takes beyond its signal are typed under `filter_rules`."""
     kinds = {
         k: {
             **{p: {**probe(fn), "required": True} for p, fn in kind.params.items()},
@@ -198,7 +199,8 @@ def signal_types(event_labels=()) -> dict:
     if event_labels:
         kinds["event"]["event"] = {**_enum(event_labels), "required": True}
     rules = {r: {**probe(fn), "required": False} for r, fn in signals._RULES.items()}
-    return {"kinds": kinds, "rules": rules}
+    filter_rules = {r: {**probe(fn), "required": False} for r, fn in signals.FILTER_RULES.items()}
+    return {"kinds": kinds, "rules": rules, "filter_rules": filter_rules}
 
 
 def gate_types() -> dict:

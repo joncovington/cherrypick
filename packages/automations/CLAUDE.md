@@ -207,7 +207,10 @@ keep their `time` and `orb` entries: the opening-range entry fires on the minute
 signal at a bar's close a minute later, so moving them would be a measurement change. An **event signal**
 (on, before or after an event date, at a time) reads the event calendar's dates (`engine.events_for`):
 a label whose stretch around the session is not wholly known is left out, so core refuses the signal
-and the entry reads `event_dates_unknown`, never quiet.
+and the entry reads `event_dates_unknown`, never quiet. An `only_when` filter may read bars of its own
+width (`"bar_minutes": 15` on the filter; core puts the trigger's bars together and reads only the last
+one completed): a whole multiple of the entry's `bar_minutes`, and never on a daily signal, or the arm
+is refused at load.
 
 **A daily signal** (a trigger with `"daily": true`, entry or exit, no `bar_minutes`) reads completed
 daily bars only: the snapshot carries the symbol's daily bars before the session (`Snapshot.daily`, only

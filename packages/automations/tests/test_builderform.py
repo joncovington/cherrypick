@@ -40,6 +40,9 @@ def test_the_schema_is_the_engines_own_tables():
     assert s["candle_params"]["morning_doji_star"] == ["body_pct", "penetration"]
     pen = {"type": "number", "min": 0, "max": 1, "required": False}  # a fraction, typed as one
     assert s["types"]["signals"]["kinds"]["candle"]["penetration"] == pen
+    # An `only_when` filter may read bars of its own width; the trigger's signal takes no such key.
+    assert s["filter_rules"] == ["bar_minutes"] and "bar_minutes" not in s["signal_rules"]
+    assert s["types"]["signals"]["filter_rules"]["bar_minutes"]["type"] == "int"
 
 
 def test_each_event_label_is_named_with_when_it_falls_and_its_next_rule_day():

@@ -459,6 +459,29 @@ describe("the exits", () => {
     expect(left).toContain("% of its range");
   });
 
+  it("gives a condition bars of its own width, and says them", () => {
+    const schema = {
+      ...SCHEMA,
+      filter_rules: ["bar_minutes"],
+      types: {
+        ...SCHEMA.types!,
+        signals: { ...SCHEMA.types!.signals, filter_rules: { bar_minutes: { type: "int", min: 1, required: false } } },
+      },
+      words: { ...W, filter_rules: { bar_minutes: { label: "Its own bars", sentence: "on {bar_minutes}-minute bars" } } },
+    } as BuilderSchema;
+    const sig = IC.entry.trigger.signal;
+    const wide = { ...sig.only_when[0]!, bar_minutes: 15 };
+    const spec = { ...IC, entry: { ...IC.entry, trigger: { ...IC.entry.trigger, signal: { ...sig, only_when: [wide] } } } };
+    const out = form({ schema, open: { entry: true }, spec });
+    expect(out).toMatch(/<input id="e-only-0-more-bar_minutes"[^>]*value="15"/);
+    expect(out).toContain("-minute bars");
+    const said = plain(automationWords(schema.words!, schema, spec, STRATEGY).entry);
+    expect(said).toContain("only while the close crosses above the 200-bar simple average on 15-minute bars holds");
+    // Without its own width the condition reads as before, and an older module's schema offers none.
+    expect(plain(automationWords(schema.words!, schema, IC, STRATEGY).entry)).not.toContain("-minute bars");
+    expect(form({ open: { entry: true } })).not.toContain("more-bar_minutes");
+  });
+
   it("draws a signal exit with the entry's own trigger lines", () => {
     const sig = {
       trigger: {
