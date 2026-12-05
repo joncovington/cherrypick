@@ -498,6 +498,18 @@ def external_report_checks(cfg: dict[str, Any]) -> list[Check]:
     ]
 
 
+def _research_queue_checks() -> list[Check]:
+    """The research tasks that need someone, and whether the queue could be read: the watchdog's own
+    findings (`watchdog._check_research_queue`), so the two surfaces cannot disagree. Nothing when
+    there is no queue yet."""
+    from . import watchdog  # local import avoids a cycle at module load
+
+    return [
+        Check(f.key, OK if f.status == watchdog.OK else WARN, f"{f.title}: {f.message}")
+        for f in watchdog._check_research_queue()
+    ]
+
+
 def run(cfg: dict[str, Any] | None = None, fast: bool = False) -> list[Check]:
     """Run the readiness checks. `fast=True` skips the broker/keyring check — the only one that makes
     an authenticated broker round-trip (a 35s-timeout subprocess) — so it's safe to poll on a short
@@ -787,6 +799,7 @@ def run(cfg: dict[str, Any] | None = None, fast: bool = False) -> list[Check]:
             )
 
     checks.extend(_supervisor_checks(cfg, fast))
+    checks.extend(_research_queue_checks())
     checks.extend(_suite_task_checks(cfg))
     checks.append(_backup_check(cfg))
     checks.append(_config_backup_check(cfg))

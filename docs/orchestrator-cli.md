@@ -151,6 +151,7 @@ sends none of its own, so one arrives within a watchdog tick. (A row stopped at 
 gets the runner's note of what it had finished by then, as a row that ends done does.) The finding is posted again only when a
 new row joins the list, and says all-clear once when the list empties. It reads the queue's table
 read-only. A queue that is there and cannot be read is a finding of its own, `research.queue.read`.
+`run.py doctor` shows both findings as its own lines, read the same way.
 
 **A failed or stopped row** carries `failure` in `queue-list`, read from the rows each time and never
 stored (`researchqueue.failure_state`). A later row of the same `study/step` is the same job run again (a cancelled one never ran, and counts for nothing),

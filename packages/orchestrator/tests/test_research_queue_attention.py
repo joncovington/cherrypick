@@ -227,3 +227,34 @@ def test_the_check_reads_the_queue_and_survives_its_failure(db, monkeypatch):
     (f,) = wd._check_research_queue()
     assert (f.key, f.status) == ("research.queue.read", wd.WARN)
     assert "RuntimeError: x" in f.message  # a fault in the reading is named, not passed off as a lock
+
+
+# --------------------------------------------------------------------------- doctor's line
+def test_doctor_shows_the_watchdogs_reading_of_the_queue(db, monkeypatch):
+    from cherrypick.orchestrator import doctor
+
+    monkeypatch.setattr(rq, "db_path", lambda: db)
+    rq.rows(db)
+    assert [(c.name, c.status) for c in doctor._research_queue_checks()] == [
+        ("research.queue", doctor.OK),
+        ("research.queue.read", doctor.OK),
+    ]
+    a = _insert(db, "study", "failed")
+    queue, _read = doctor._research_queue_checks()
+    assert (queue.name, queue.status) == ("research.queue", doctor.WARN)
+    assert queue.detail.startswith("1 research task(s) need someone: ")
+    assert f"item17/study failed (task {a})" in queue.detail and "queue-retry" in queue.detail
+
+
+def test_doctor_says_nothing_of_a_queue_that_is_not_there(tmp_path, monkeypatch):
+    from cherrypick.orchestrator import doctor
+
+    monkeypatch.setattr(rq, "db_path", lambda: tmp_path / "none.db")
+    assert doctor._research_queue_checks() == []
+
+
+def test_doctor_runs_the_queue_check():
+    from cherrypick.orchestrator import doctor
+
+    # `run` gathers every check by name; one left out raises nothing and says nothing.
+    assert "checks.extend(_research_queue_checks())" in inspect.getsource(doctor.run)
