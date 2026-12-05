@@ -207,13 +207,13 @@ export function setApartWords(lines: StudyArm[]): string {
 
 /** One axis of study lines with its legend. */
 function StudyLines({ lines }: { lines: StudyArm[] }) {
-  const color = (i: number) => SERIES_COLORS[i % SERIES_COLORS.length]!;
+  const colour = (i: number) => SERIES_COLORS[i % SERIES_COLORS.length]!;
   return (
     <>
       <TimeLineChart
-        series={lines.map((a, i) => ({ label: a.arm, color: color(i), points: a.points.map((p) => ({ x: p.date, y: p.cumulative })) }))}
+        series={lines.map((a, i) => ({ label: a.arm, color: colour(i), points: a.points.map((p) => ({ x: p.date, y: p.cumulative })) }))}
       />
-      <SeriesLegend items={lines.map((a, i) => ({ label: a.arm, color: color(i) }))} />
+      <SeriesLegend items={lines.map((a, i) => ({ label: a.arm, color: colour(i) }))} />
     </>
   );
 }
