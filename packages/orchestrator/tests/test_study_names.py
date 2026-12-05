@@ -87,3 +87,20 @@ def test_queue_list_rows_carry_title_and_purpose(tmp_path, monkeypatch, register
     tasks = {t["study"]: t for t in json.loads(capsys.readouterr().out)["tasks"]}
     assert (tasks["item17"]["title"], tasks["item17"]["purpose"]) == ("A rule at the open", CARD["purpose"])
     assert (tasks["gate-oracle"]["title"], tasks["gate-oracle"]["purpose"]) == (None, None)
+
+
+def test_a_register_of_an_odd_shape_costs_the_names_never_the_caller(register_rows):
+    register_rows(
+        [{"id": 7, "study": "item7", "title": "Odd", "status": "declared", "card": "words"}, "not a row"]
+    )
+    assert hy.names() == {"item7": {"title": "Odd", "purpose": None}}
+    hy.register_path().write_text('{"hypotheses": null}', encoding="utf-8")
+    assert hy.names() == {}
+    hy.register_path().write_text("[1, 2]", encoding="utf-8")
+    assert hy.names() == {}
+
+
+def test_a_purpose_opens_a_notice_as_one_sentence():
+    assert hy.opening({"purpose": "Find out\n  whether it pays"}) == "Find out whether it pays. "
+    assert hy.opening({"purpose": "Does it pay?"}) == "Does it pay? "
+    assert hy.opening({"purpose": "  "}) == "" and hy.opening(None) == ""

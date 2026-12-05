@@ -1578,8 +1578,7 @@ def run_next(
             # Named by its study's title; the notice opens with what the study is for.
             known = hypotheses.names()
             title = hypotheses.shown(pick, known)
-            purpose = str((known.get(pick["study"]) or {}).get("purpose") or "").strip()
-            purpose = f"{purpose} " if purpose else ""
+            purpose = hypotheses.opening(known.get(pick["study"]))
             where = result.get("output") or result.get("input") or str(log)
             said = f"{purpose}{_summary(report) or 'finished'}; {where}"
             doc = output_doc(pick) if status == "done" and pick["kind"] == "script" else None
