@@ -130,6 +130,9 @@ describe("the MEIC summary's money", () => {
     expect(aug.hero.feesMissing).toBe(1);
     expect(aug.hero.net).toBeNull();
     expect(aug.captureRawPct).toBeNull();
+    expect(aug.returnOnRisk.capitalAtRisk).toBe(400); // the row has capital, so only the net guard nulls the ratio
+    expect(aug.returnOnRisk.rorRawPct).toBeNull();
+    expect(aug.returnOnRisk.rorPct).toBeNull();
   });
 
   it("widens week, month and year from the page's session, not from today", () => {
@@ -163,7 +166,11 @@ describe("the MEIC summary's money", () => {
       expect(Math.round(arms * 100)).toBe(Math.round(s.hero.net! * 100));
     }
     // Every era takes in t6, whose fees were never recorded: its net is n/r, with nothing to foot to.
-    expect(readMeicSummary(config, "paper", ALL_ERAS, "all", DAY, 1).hero.net).toBeNull();
+    const all = readMeicSummary(config, "paper", ALL_ERAS, "all", DAY, 1);
+    expect(all.hero.net).toBeNull();
+    // The arm rows keep their own sums rather than being plugged to a null total.
+    expect(all.arms.find((a) => a.arm === "bp-25k")!.net).toBe(173); // 90 + 17 + 36 + 30
+    expect(all.arms.find((a) => a.arm === "live-shadow")!.net).toBe(45);
     const bp = readMeicSummary(config, "paper", ALL_ERAS, "day", DAY, 1).arms.find((a) => a.arm === "bp-25k")!;
     expect(bp.net).toBe(90); // t1's 100 - 10; t2's 4 of entry fees wait for it to settle
   });

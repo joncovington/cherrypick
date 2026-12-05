@@ -359,6 +359,27 @@ describe("MeicSummary (trade summary, the one-read slide)", () => {
     expect(words).toContain("10 filled of 772 evaluated"); // the gate's ledger has figures, so it keeps its card
   });
 
+  it("a window with condors held and none closed is not waiting: its cards stay", () => {
+    const heldOnly = {
+      ...slice().hero,
+      trades: 0,
+      net: 0,
+      gross: 0,
+      fees: 0,
+      wins: 0,
+      winPct: null,
+      openTrades: 2,
+      openRisk: 820,
+      shape: undefined,
+    };
+    useMeicSummaryMock.mockReturnValue({ data: slice({ hero: heldOnly }), isLoading: false, isError: false, error: null });
+    const words = text(render("/", <MeicSummary {...PROPS} />));
+    expect(words).not.toContain("Waiting on a close");
+    expect(words).toContain("open, marked2 held");
+    expect(words).toContain("10 filled of 772 evaluated");
+    expect(words).toContain("the comparison card does not narrow"); // by arm
+  });
+
   it("the entries sit behind a fold that names their count, open when a page is asked for", () => {
     const shut = render("/", <MeicSummary {...PROPS} />);
     expect(text(shut)).toContain("entries · 10 condors");
@@ -371,6 +392,9 @@ describe("MeicSummary (trade summary, the one-read slide)", () => {
     const words = text(render("/", <MeicSummary {...PROPS} scope={{ era: "advisor" }} />));
     expect(words).toContain("Paper · the arms · era advisor");
     expect(words).not.toContain("trade summary");
+    useMeicSummaryMock.mockReturnValue({ data: slice({ mode: "live" }), isLoading: false, isError: false, error: null });
+    const live = text(render("/", <MeicSummary {...PROPS} mode="live" scope={{ profile: "pm-200", symbol: "SPX" }} />));
+    expect(live).toContain("Live · pm-200 · SPX · every era");
   });
 
   it("nav still pins the summary slide in MEIC's today group", () => {
