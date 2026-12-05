@@ -4,7 +4,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { MeicArmPage, meicArmHref } from "../../pages/Meic/MeicArmPage";
 import { ModuleCosts } from "../../components/costs/ModuleCosts";
 import { useQuery } from "@tanstack/react-query";
-import type { TradingMode } from "@console/shared";
+import { meicSetApartGroup, type TradingMode } from "@console/shared";
 import { useMeic, getJson } from "../../lib/api";
 import { useMode } from "../../lib/useMode";
 import { ModeToggle } from "../../components/ModeToggle";
@@ -330,7 +330,7 @@ export function MeicLightbox({ slide }: { slide: string }) {
       label: MEIC_LABEL.performance,
       render: () => (
         <>
-          <PerformanceSlide module="meic" mode={mode} arm={profile} armCards={false} />
+          <PerformanceSlide module="meic" mode={mode} arm={profile} armCards={false} setApart={meicSetApartGroup} />
           <MeicPerformanceTab mode={mode} symbol={symbol} profile={profile} era={resolvedEra} />
         </>
       ),

@@ -64,6 +64,10 @@ of and `set_apart` one line per group left out. `results`, `by_arm` and `concent
 ledger, and the render's module table gives each line a row. The console's set-apart test runs this
 rule over the same arm names as its own.
 
+A trend reads the arm rows through the same rule: `arms` holds the pooled arms' closed, net and win
+rate, and `set_apart` each group's. The render's Trend row is the arms', with each group on a line
+under the table.
+
 **Concentration** (fact set v6) rides beside it: each arm's contribution, the largest, the net without
 it, and `sign_flips_without_largest`. **Read `sign_flips_without_largest` first** — a total that
 changes sign without its biggest contributor measures that arm, not the module; being *dominated* is

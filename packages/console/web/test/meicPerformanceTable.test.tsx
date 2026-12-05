@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ChangeRow, ModulePerformanceResult } from "@console/shared";
+import { meicSetApartGroup, type ChangeRow, type ModulePerformanceResult } from "@console/shared";
 import { MeicPerformanceTab, VsControl, setApartWords, splitStudyArms, vsControlByArm } from "../src/pages/Meic/MeicPerformanceTab";
 import { MEIC_SLIDES, NAV_DECL } from "../src/lightbox/navGroups";
 import { PerformanceSlide } from "../src/components/performance/PerformanceSlide";
@@ -82,6 +82,12 @@ describe("MEIC's arms in one table", () => {
       return c;
     };
     expect(html(<PerformanceSlide module="meic" />, client())).toContain("How has each arm done?");
+    // With every arm and MEIC's rule, control draws beneath on an axis of its own (#1779); a picked arm,
+    // or a module with no rule, keeps one axis.
+    expect(html(<PerformanceSlide module="meic" armCards={false} setApart={meicSetApartGroup} />, client())).toContain(
+      "set apart, on an axis of their own",
+    );
+    expect(html(<PerformanceSlide module="meic" armCards={false} />, client())).not.toContain("set apart, on an axis");
     const out = html(<PerformanceSlide module="meic" armCards={false} />, client());
     expect(out).not.toContain("How has each arm done?");
     expect(out).toContain("cumulative net P&amp;L");
