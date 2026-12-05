@@ -35,13 +35,13 @@ function seed(db: Database.Database): void {
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1.0, 100, 1, 5, 0.5, 0.5, ?, ?, 0.12)`,
   );
   const leg = db.prepare("INSERT INTO ic_spread_legs (ic_order_id, side, status) VALUES (?, ?, ?)");
-  // settled control SPX, put side stopped at an exit price of 1.50 a share
-  t.run("t1", DAY, "control", "SPX", "stopped", 100, 10, 2, 1.5, `${DAY}T12:10:00`);
+  // settled bp-25k SPX, put side stopped at an exit price of 1.50 a share
+  t.run("t1", DAY, "bp-25k", "SPX", "stopped", 100, 10, 2, 1.5, `${DAY}T12:10:00`);
   leg.run("t1", "put", "stopped");
   leg.run("t1", "call", "expired");
-  // an OPEN control SPX condor in the same hour: no money, no leg counts, no average dilution.
+  // an OPEN bp-25k SPX condor in the same hour: no money, no leg counts, no average dilution.
   // Its entry fees are on the row already, as the ledger writes them at the fill.
-  t.run("t2", DAY, "control", "SPX", "open", null, 4, null, null, `${DAY}T12:20:00`);
+  t.run("t2", DAY, "bp-25k", "SPX", "open", null, 4, null, null, `${DAY}T12:20:00`);
   leg.run("t2", "put", "open");
   leg.run("t2", "call", "open");
   // settled live-shadow XSP
@@ -49,9 +49,9 @@ function seed(db: Database.Database): void {
   leg.run("t3", "put", "expired");
   leg.run("t3", "call", "expired");
   // same week, settlement split never recorded
-  t.run("t4", "2026-10-13", "control", "SPX", "expired", 20, 3, null, null, "2026-10-13T12:40:00");
+  t.run("t4", "2026-10-13", "bp-25k", "SPX", "expired", 20, 3, null, null, "2026-10-13T12:40:00");
   // a month earlier, outside the week
-  t.run("t5", "2026-09-01", "control", "SPX", "expired", 40, 4, 1, null, "2026-09-01T12:40:00");
+  t.run("t5", "2026-09-01", "bp-25k", "SPX", "expired", 40, 4, 1, null, "2026-09-01T12:40:00");
 }
 
 beforeAll(() => {
@@ -66,10 +66,10 @@ beforeAll(() => {
     gex_net REAL, iv_rank REAL, session_quality TEXT)`);
   seed(paper);
   const a = paper.prepare("INSERT INTO entry_attempts (trade_date, arm, symbol, outcome) VALUES (?, ?, ?, ?)");
-  a.run(DAY, "control", "SPX", "filled");
-  a.run(DAY, "control", "SPX", "gate_blocked");
-  a.run(DAY, "control", "SPX", "gate_blocked");
-  for (let i = 0; i < 5; i += 1) a.run(DAY, "control", "XSP", "gate_blocked");
+  a.run(DAY, "bp-25k", "SPX", "filled");
+  a.run(DAY, "bp-25k", "SPX", "gate_blocked");
+  a.run(DAY, "bp-25k", "SPX", "gate_blocked");
+  for (let i = 0; i < 5; i += 1) a.run(DAY, "bp-25k", "XSP", "gate_blocked");
   a.run(DAY, "live-shadow", "XSP", "filled");
   paper.close();
 
@@ -136,13 +136,13 @@ describe("the MEIC summary's money", () => {
   });
 
   it("keeps every arm on the by-arm card when an arm is selected, with gate counts per arm and symbol", () => {
-    const s = readMeicSummary(config, "paper", { ...ALL_ERAS, profile: "control" }, "day", DAY, 1);
-    expect(s.hero.trades).toBe(1); // the hero DOES narrow to control
+    const s = readMeicSummary(config, "paper", { ...ALL_ERAS, profile: "bp-25k" }, "day", DAY, 1);
+    expect(s.hero.trades).toBe(1); // the hero DOES narrow to bp-25k
     const rows = s.arms.map((a) => `${a.arm}/${a.symbol}`).sort();
-    expect(rows).toEqual(["control/SPX", "live-shadow/XSP"]);
-    const control = s.arms.find((a) => a.arm === "control")!;
-    expect(control.evaluated).toBe(3); // SPX only; its 5 XSP refusals belong to no row here
-    expect(control.filled).toBe(1);
+    expect(rows).toEqual(["bp-25k/SPX", "live-shadow/XSP"]);
+    const bp = s.arms.find((a) => a.arm === "bp-25k")!;
+    expect(bp.evaluated).toBe(3); // SPX only; its 5 XSP refusals belong to no row here
+    expect(bp.filled).toBe(1);
   });
 
   it("foots the by-arm card to the hero, leaving an open condor's entry fees out of both", () => {
@@ -151,14 +151,14 @@ describe("the MEIC summary's money", () => {
       const arms = s.arms.reduce((sum, a) => sum + a.net, 0);
       expect(Math.round(arms * 100)).toBe(Math.round(s.hero.net * 100));
     }
-    const control = readMeicSummary(config, "paper", ALL_ERAS, "day", DAY, 1).arms.find((a) => a.arm === "control")!;
-    expect(control.net).toBe(90); // t1's 100 - 10; t2's 4 of entry fees wait for it to settle
+    const bp = readMeicSummary(config, "paper", ALL_ERAS, "day", DAY, 1).arms.find((a) => a.arm === "bp-25k")!;
+    expect(bp.net).toBe(90); // t1's 100 - 10; t2's 4 of entry fees wait for it to settle
   });
 
   it("reads a ledger with no entry_attempts table instead of blanking the slide", () => {
     const s = readMeicSummary(config, "live", ALL_ERAS, "day", DAY, 1);
     expect(s.hero.trades).toBe(2);
     expect(s.evaluations.evaluated).toBe(0);
-    expect(s.arms.map((a) => a.arm).sort()).toEqual(["control", "live-shadow"]);
+    expect(s.arms.map((a) => a.arm).sort()).toEqual(["bp-25k", "live-shadow"]);
   });
 });

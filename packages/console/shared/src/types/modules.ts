@@ -1,3 +1,4 @@
+import type { MeicSetApartGroup } from "../meicArms.js";
 import type { ArmMoneyRow, EntryOutcomes } from "./costs.js";
 import type { SummaryShape } from "./summary.js";
 import type { TradingMode } from "./status.js";
@@ -1649,6 +1650,10 @@ export interface MeicSummarySlice {
   };
   /** By arm over the window: the hero's money per arm plus the arm's own slice of the gate. */
   arms: Array<{ arm: string; symbol: string; evaluated: number; filled: number; refused: number; dominant: string | null; net: number }>;
+  /** What the pooled figures above left out (`meicSetApartGroup`): one line per group that traded
+   *  in the window, its settled trades and net over the same rows the hero sums. Empty when an arm
+   *  is picked, and optional so an older server's payload still renders. */
+  setApart?: Array<{ group: MeicSetApartGroup; arms: number; trades: number; net: number }>;
   /** Era-window signal breakdowns — the module's own buckets and measures. */
   delta: MeicSummaryBreakdown[];
   wing: MeicSummaryBreakdown[];

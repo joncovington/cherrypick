@@ -541,11 +541,12 @@ export function controlScale(report: BacktestRunReport): number | null {
   return controlScaleOf(Object.fromEntries(Object.keys(report.arms).map((a) => [a, tradesPerSession(report, a)])));
 }
 
-/** `controlScale` over each arm's trades a session, however they were read. */
-export function controlScaleOf(rates: Record<string, number | null>): number | null {
-  const ctl = rates["control"] ?? null;
+/** `controlScale` over each arm's trades a session, however they were read; `control` names the
+ *  reference arm where a module calls it something else (calendars' `friday:control`). */
+export function controlScaleOf(rates: Record<string, number | null>, control = "control"): number | null {
+  const ctl = rates[control] ?? null;
   const others = Object.entries(rates)
-    .filter(([a]) => a !== "control")
+    .filter(([a]) => a !== control)
     .map(([, r]) => r)
     .filter((x): x is number => x !== null && x > 0)
     .sort((a, b) => a - b);

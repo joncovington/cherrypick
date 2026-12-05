@@ -362,6 +362,11 @@ export function MeicLightbox({ slide }: { slide: string }) {
                   />
                 ))}
               </TileGrid>
+              <p className="muted pf-pointer">
+                {profile === null
+                  ? "Every trade figure on this tab is the arms' alone (the NLV below is the whole account): control and the past advisor arms trade hundreds of condors a session and are left out. Pick one in the arm picker to read it alone."
+                  : `Every trade figure on this tab is ${profile}'s alone, picked in the header (the NLV below is the whole account).`}
+              </p>
             </Card>
           </Section>
           <MeicDeepCards mode={mode} symbol={symbol} profile={profile} era={resolvedEra} />

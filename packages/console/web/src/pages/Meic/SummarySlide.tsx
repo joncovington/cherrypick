@@ -31,7 +31,8 @@
 import { useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMeicSummary } from "../../lib/api";
-import type { MeicSummarySlice } from "@console/shared";
+import { plural } from "../../lib/format";
+import { meicSetApartGroup, type MeicSummarySlice } from "@console/shared";
 import type { TradingMode } from "@console/shared";
 import type { MeicScope } from "./MeicTables";
 import { StatusLine } from "../../components/summary/ModuleSummary";
@@ -71,6 +72,28 @@ export interface MeicSummaryProps {
 /* ---------------------------------------------------------------------------
  * Hero net card
  * ------------------------------------------------------------------------- */
+
+/**
+ * What the pooled figures left out, in words (#1738): each set-apart group's net and trades over the
+ * window, from the reader's own lines, which the by-arm card's rows foot to.
+ */
+export function setApartWords(lines: NonNullable<MeicSummarySlice["setApart"]>): string[] {
+  return lines.map((l) => {
+    const who = l.group === "control" ? "control" : plural(l.arms, "past advisor arm");
+    return `${who} ${fmtUsd(l.net)} on ${l.trades.toLocaleString("en-US")} trade${l.trades === 1 ? "" : "s"}`;
+  });
+}
+
+/** The set-apart line under the hero: what every figure on the slide but the by-arm card leaves out. */
+function SetApartLine({ s }: { s: MeicSummarySlice }) {
+  const words = setApartWords(s.setApart ?? []);
+  if (words.length === 0) return null;
+  return (
+    <p className="muted ts-setapart">
+      Left out of every figure here, and on its own row in by arm: {words.join(" · ")}. Pick one in the arm picker to read it alone.
+    </p>
+  );
+}
 
 function NetCard({ s }: { s: MeicSummarySlice }) {
   const { hero } = s;
@@ -549,7 +572,10 @@ function ByArm({ s }: { s: MeicSummarySlice }) {
           <tbody>
             {arms.map((a) => (
               <tr key={`${a.arm}|${a.symbol}`}>
-                <td>{a.arm}</td>
+                <td>
+                  {a.arm}
+                  {meicSetApartGroup(a.arm) !== null && <span className="ts-muted"> · set apart</span>}
+                </td>
                 <td>{a.symbol}</td>
                 <td className="num">{a.evaluated.toLocaleString("en-US")}</td>
                 <td className="num">{a.filled}</td>
@@ -724,6 +750,7 @@ export function MeicSummary({ mode, scope, day, onDayStep, canStepDay, today }: 
             <ReturnOnRiskGauge s={s} />
             <WinRateArcs s={s} />
           </div>
+          <SetApartLine s={s} />
           {oneDay(s) ? (
             // One session's split by wing, delta or weekday is one day's noise (and one weekday): those read
             // over the whole era, on the sessions tab and each arm's page.
