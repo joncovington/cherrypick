@@ -3,6 +3,7 @@ held behind a prerequisite. The watchdog reads it without ever writing to the qu
 
 from __future__ import annotations
 
+import inspect
 import sqlite3
 from datetime import datetime, timedelta
 
@@ -64,6 +65,14 @@ def test_held_rows_are_listed_with_why(db):
     ]
 
 
+def test_only_a_queued_row_is_held(db):
+    _insert(db, "fetch", "failed")
+    for status in ("running", "done", "cancelled", "failed"):
+        _insert(db, f"was-{status}", status, after="item17/fetch")
+    b = _insert(db, "study", "queued", after="item17/fetch")
+    assert [r["id"] for r, _ in rq.attention(db)["held"]] == [b]
+
+
 def test_a_dismissed_failure_still_shows_what_it_holds(db):
     a = _insert(db, "fetch", "failed")
     b = _insert(db, "study", "queued", after="item17/fetch")
@@ -100,6 +109,19 @@ def test_the_finding_lists_each_row_once_with_what_to_do(db):
     assert f"item17/study held (task {b}): item17/fetch is failed" in f.message
     assert "queue-retry" in f.message and "queue-dismiss" in f.message
     assert f.members == (f"failed:{a}", f"held:{b}")
+
+
+def test_a_long_list_is_cut_short_in_words_and_whole_in_members(db):
+    ids = [_insert(db, f"step-{i}", "failed") for i in range(11)]
+    (f,) = wd._research_queue_findings(rq.attention(db))
+    assert f.title == "11 research task(s) need someone"
+    assert "and 3 more" in f.message and f.message.count("(task ") == 8
+    assert f.members == tuple(f"failed:{i}" for i in reversed(ids))
+
+
+def test_the_watchdog_run_includes_the_check():
+    # `run` gathers every check by name; one left out raises nothing and says nothing.
+    assert "findings += _check_research_queue()" in inspect.getsource(wd.run)
 
 
 def test_an_empty_list_is_an_all_clear_and_an_unreadable_table_is_silence(db):
