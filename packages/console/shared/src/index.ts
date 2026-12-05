@@ -16,6 +16,7 @@ export * from "./types/ladderDay.js";
 export * from "./types/automations.js";
 export * from "./types/automationsDay.js";
 export * from "./types/builderForm.js";
+export * from "./types/library.js";
 export * from "./types/moduleLists.js";
 export * from "./types/costs.js";
 export * from "./types/ws-protocol.js";

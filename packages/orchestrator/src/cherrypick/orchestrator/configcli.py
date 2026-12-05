@@ -228,6 +228,13 @@ def handle(req: dict[str, Any]) -> dict[str, Any]:
         # The library screen of one scout batch (#1729): each candidate planned (split fixed, points
         # counted) and its design-only replay queued. Saves no automation and writes no config.
         return libraryqueue.queue(cfg, req)
+    if op == "library_results":
+        # Every library result's rows, rank and placebo (#1733). Reads only.
+        return libraryqueue.results(cfg, req)
+    if op == "library_declare":
+        # Declare: one passing point's register row drafted into its library result. No config or
+        # register write; the backtest refuses a signal entry its placebo has not answered yes for.
+        return libraryqueue.declare(cfg, req)
     if op == "automation_grids":
         # That automation's settings grids: queue rows and results in brief. Reads only.
         return gridqueue.grids(cfg, req)

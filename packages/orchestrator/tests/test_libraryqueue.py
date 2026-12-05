@@ -88,3 +88,38 @@ def test_a_batch_whose_candidates_are_not_objects_is_refused_and_queues_nothing(
     path.write_text(json.dumps({"kind": lq.KIND_BATCH, "candidates": ["c1"]}), encoding="utf-8")
     q = _Queue()
     assert lq.queue({}, {"batch": STAMP}, add=q.add)["code"] == "invalid" and not q.added
+
+
+# --------------------------------------------------------------------------- results and Declare (#1733)
+class _Backtest:
+    def __init__(self, answer):
+        self.calls, self.answer = [], answer
+
+    def __call__(self, argv):
+        self.calls.append(argv)
+        return self.answer
+
+
+def test_results_are_the_backtest_packages_own_read():
+    bt = _Backtest({"ok": True, "results": [], "library_trials": 0, "ranking": []})
+    assert lq.results({}, {}, backtest=bt) == bt.answer and bt.calls == [["library", "results"]]
+    assert lq.results({}, {}, backtest=_Backtest(None))["code"] == "unavailable"
+
+
+def test_declare_passes_one_result_and_point_checked_by_shape():
+    """Shown to fail: a name or a point passed on unchecked reaches the backtest's command line."""
+    name = f"library-{STAMP}-c1"
+    bt = _Backtest({"ok": True, "id": name, "point": "base"})
+    assert lq.declare({}, {"id": name, "point": "width=x1.5"}, backtest=bt)["ok"]
+    assert bt.calls == [["library", "declare", "--id", name, "--point", "width=x1.5"]]
+    for bad in ({"id": "library-x", "point": "base"}, {"id": name, "point": "--id"}, {"id": name}, {}):
+        out = lq.declare({}, bad, backtest=bt)
+        assert out["code"] == "bad_request", bad
+    assert len(bt.calls) == 1, "a refused request asks the backtest nothing"
+
+
+def test_a_refused_declare_carries_the_backtests_reason():
+    why = "a signal entry is declared only once it beats a random entry time (it reads no)"
+    bt = _Backtest({"ok": False, "error": why})
+    out = lq.declare({}, {"id": f"library-{STAMP}-c1", "point": "base"}, backtest=bt)
+    assert out == {"ok": False, "error": why, "code": "invalid"}
