@@ -375,8 +375,9 @@ export function MeicLightbox({ slide }: { slide: string }) {
             symbol={symbol}
             profile={profile}
             era={resolvedEra}
-            // The era comes with the scope read: until it answers, a read would be for the wrong one.
-            ready={!scope.isPending}
+            // The default era comes with the scope read: until it answers, a read would be for the wrong
+            // one. An era picked in the header is known already, and a scope read that failed resolves none.
+            ready={resolvedEra !== null || !scope.isPending}
             onPickSession={(date) => {
               // The header's session select names the day; the today tab reads it.
               setDay(date);
