@@ -38,8 +38,8 @@ seen false, so a series that is already above 70 when its window fills has not c
 With `seed: false` its indicator is computed within each session and arming starts over each
 session; with `seed: true` earlier sessions' bars warm the indicator and arming carries across the
 close. An N-bar window spans the close by definition, so its arming always carries. A *candle*
-pattern is a fact about one bar (and the bar before it), so it is armed on every bar: two inside
-bars in a row are two firings. A candle takes no `confirm` and no `reset`.
+pattern is a fact about one bar (and the one or two bars before it), so it is armed on every bar:
+two inside bars in a row are two firings. A candle takes no `confirm` and no `reset`.
 
 **The gap** is the session's first bar against the previous session's close, in percent. It reads the
 first bar's open by default; with `at: "first_bar_close"` it reads that bar's close instead (9:35 on
@@ -69,9 +69,15 @@ calendar days before or after it. A calendar-day target that is not a trading da
   is its mirror.
 - `inside_bar`: a high under the bar before's high and a low over its low. `outside_bar`: a high over
   it and a low under it.
+- `morning_star`, on three bars: the first closes down; the second's body sits wholly under the
+  first's (its top under the first close) and is smaller than each of the other two; the third closes
+  up, more than `penetration` (a fraction from 0 to 1, as TA-Lib's) of the first body above the first
+  close. `morning_doji_star` wants the middle bar a doji at `body_pct` instead of merely smaller.
+  `evening_star` and `evening_doji_star` are their mirrors. The gap between bodies is TA-Lib's rule
+  and is rare on intraday bars, where a bar opens where the one before closed.
 
-A pattern says nothing about the trend it appears in; that is what `only_when` is for. The bar
-before is the previous bar in the series, across the close for intraday bars.
+A pattern says nothing about the trend it appears in; that is what `only_when` is for. The bars
+before are the previous bars in the series, across the close for intraday bars.
 
 **Swing breaks** read swing points: a swing high is a bar whose high is above each of the `k` bars
 before it and not passed by any of the `k` after (`core.indicators.swing_points`, the rule the
@@ -255,6 +261,9 @@ _SOURCES: dict[str, tuple[str, ...]] = {
     "rsi": ("n",),
     "cci": ("n",),
     "adx": ("n",),
+    "adxr": ("n",),
+    "plus_di": ("n",),
+    "minus_di": ("n",),
     "atr": ("n",),
     "stochastic": ("k_period", "k_smooth", "d_smooth", "output"),
     "macd": ("fast", "slow", "signal", "output"),
@@ -495,6 +504,11 @@ def _source_series(src: Mapping, bars: Sequence[Bar]) -> list[float | None]:
         return ind.cci(highs, lows, closes, src["n"])
     if name == "adx":
         return ind.adx(highs, lows, closes, src["n"])
+    if name == "adxr":
+        return ind.adxr(highs, lows, closes, src["n"])
+    if name in ("plus_di", "minus_di"):
+        plus, minus = ind.directional(highs, lows, closes, src["n"])
+        return plus if name == "plus_di" else minus
     if name == "atr":
         return ind.atr(highs, lows, closes, src["n"])
     if name == "stochastic":
@@ -759,11 +773,37 @@ def _candle_parts(b: Bar) -> tuple[float, float, float, float]:
     return abs(b.close - b.open), b.high - b.low, b.high - max(b.open, b.close), min(b.open, b.close) - b.low
 
 
-def _is_pattern(spec: Mapping, prev: Bar | None, b: Bar) -> bool | None:
+def _is_doji(b: Bar, body_pct: float) -> bool:
+    body, rng, _, _ = _candle_parts(b)
+    return rng > 0 and body <= body_pct / 100.0 * rng
+
+
+def _is_star(spec: Mapping, first: Bar, star: Bar, b: Bar) -> bool:
+    """A morning star (an evening star mirrored): a falling bar, a small bar whose body sits wholly
+    under the first's, and a rising bar closing more than `penetration` of the first body above its
+    close. The doji forms want the middle bar a doji (`body_pct`)."""
+    morning = spec["pattern"].startswith("morning")
+    sense = 1.0 if morning else -1.0
+    body1, body2, body3 = (abs(x.close - x.open) for x in (first, star, b))
+    small = _is_doji(star, spec["body_pct"]) if "doji" in spec["pattern"] else body2 < min(body1, body3)
+    if morning:
+        gap = max(star.open, star.close) < first.close
+    else:
+        gap = min(star.open, star.close) > first.close
+    return (
+        sense * (first.close - first.open) < 0
+        and sense * (b.close - b.open) > 0
+        and small
+        and gap
+        and sense * (b.close - first.close) > spec["penetration"] * body1
+    )
+
+
+def _is_pattern(spec: Mapping, prev2: Bar | None, prev: Bar | None, b: Bar) -> bool | None:
     p = spec["pattern"]
     body, rng, upper, lower = _candle_parts(b)
     if p == "doji":
-        return rng > 0 and body <= spec["body_pct"] / 100.0 * rng
+        return _is_doji(b, spec["body_pct"])
     if p in ("hammer", "shooting_star"):
         long, short = (lower, upper) if p == "hammer" else (upper, lower)
         return (
@@ -774,6 +814,8 @@ def _is_pattern(spec: Mapping, prev: Bar | None, b: Bar) -> bool | None:
         )
     if prev is None:
         return None
+    if "star" in p:
+        return None if prev2 is None else _is_star(spec, prev2, prev, b)
     if p == "inside_bar":
         return b.high < prev.high and b.low > prev.low
     if p == "outside_bar":
@@ -797,7 +839,10 @@ def _is_pattern(spec: Mapping, prev: Bar | None, b: Bar) -> bool | None:
 
 
 def _candle(spec: Mapping, bars: Sequence[Bar]) -> Series:
-    return [_is_pattern(spec, bars[i - 1] if i else None, bars[i]) for i in range(len(bars))], None
+    return [
+        _is_pattern(spec, bars[i - 2] if i > 1 else None, bars[i - 1] if i else None, bars[i])
+        for i in range(len(bars))
+    ], None
 
 
 def _confirmed_swings(bars: Sequence[Bar], k: int, high: bool) -> list[list[int]]:
@@ -867,7 +912,13 @@ CANDLES: dict[str, tuple[str, ...]] = {
     "bearish_engulfing": (),
     "inside_bar": (),
     "outside_bar": (),
+    "morning_star": ("penetration",),
+    "evening_star": ("penetration",),
+    "morning_doji_star": ("penetration", "body_pct"),
+    "evening_doji_star": ("penetration", "body_pct"),
 }
+#: A candle parameter's check, where it is narrower than a number not below zero.
+_CANDLE_CHECKS: dict[str, Callable[[object], bool]] = {"penetration": lambda v: _num(v) and 0 <= v <= 1}
 
 
 @dataclass(frozen=True)
@@ -1085,7 +1136,9 @@ def validate(spec: object, path: str = "signal") -> None:
     keys = set(spec) - {"kind"}
     params = dict(kind.params)
     if spec["kind"] == "candle" and spec.get("pattern") in CANDLES:
-        params.update({p: lambda v: _num(v) and v >= 0 for p in CANDLES[spec["pattern"]]})
+        params.update(
+            {p: _CANDLE_CHECKS.get(p, lambda v: _num(v) and v >= 0) for p in CANDLES[spec["pattern"]]}
+        )
     optional = OPTIONAL.get(spec["kind"], {})
     unknown = keys - set(params) - set(optional) - set(_RULES)
     if unknown:

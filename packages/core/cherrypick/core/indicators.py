@@ -1,9 +1,9 @@
 """The standard indicators, as pure functions over a list of closes (or highs, lows and closes).
 
 Each returns a list the same length as its input, with None where the window is not yet full, so a
-reading is never taken from a partial window. ATR, ADX and Supertrend are the textbook (Wilder)
-definitions, not fitted to any vendor; the Vortex and the RSI divergence are in their authors'
-definitions. The stochastic and MACD series serve `core.signals`.
+reading is never taken from a partial window. ATR, +DI and -DI, ADX, ADXR and Supertrend are the
+textbook (Wilder) definitions, not fitted to any vendor; the Vortex and the RSI divergence are in their
+authors' definitions. The stochastic and MACD series, the DIs and ADXR serve `core.signals`.
 
 The suite's one copy: `cherrypick.technicals.indicators` re-exports these names, and `core.signals`
 reads them, so a chart, a scan rule and an entry signal can never disagree about what RSI(14) is.
@@ -126,10 +126,13 @@ def atr(highs: list[float], lows: list[float], closes: list[float], n: int = 14)
     return _wilder(true_range(highs, lows, closes), n, 1)
 
 
-def adx(highs: list[float], lows: list[float], closes: list[float], n: int = 14) -> list[float | None]:
-    """Wilder's ADX: +DM and -DM against the true range, each Wilder-smoothed over `n`, give +DI and
-    -DI; DX is their spread over their sum, and ADX is DX Wilder-smoothed over `n` again. The first
-    value is at index 2n - 1."""
+def directional(
+    highs: list[float], lows: list[float], closes: list[float], n: int = 14
+) -> tuple[list[float | None], list[float | None]]:
+    """(+DI, -DI): Wilder's directional indicators. +DM is the rise in the high and -DM the fall in the
+    low, whichever is larger and positive (the other is 0); each is Wilder-smoothed over `n` and read
+    in percent of the true range smoothed the same way. The first value is at index n. Where the
+    smoothed range is zero both read 0: no range has no direction."""
     size = len(closes)
     plus: list[float | None] = [None] * size
     minus: list[float | None] = [None] * size
@@ -139,17 +142,36 @@ def adx(highs: list[float], lows: list[float], closes: list[float], n: int = 14)
         minus[i] = down if down > up and down > 0 else 0.0
     tr = _wilder(true_range(highs, lows, closes), n, 1)
     sp, sm = _wilder(plus, n, 1), _wilder(minus, n, 1)
-    dx: list[float | None] = [None] * size
+    di_p: list[float | None] = [None] * size
+    di_m: list[float | None] = [None] * size
     for i in range(size):
         if tr[i] is None:
             continue
-        if tr[i] == 0:  # no range at all: no direction either, and a gap here would stop the smoothing
-            dx[i] = 0.0
-            continue
-        di_p, di_m = 100.0 * sp[i] / tr[i], 100.0 * sm[i] / tr[i]
-        dx[i] = 0.0 if di_p + di_m == 0 else 100.0 * abs(di_p - di_m) / (di_p + di_m)
-    first = next((i for i, v in enumerate(dx) if v is not None), size)
+        di_p[i] = 0.0 if tr[i] == 0 else 100.0 * sp[i] / tr[i]
+        di_m[i] = 0.0 if tr[i] == 0 else 100.0 * sm[i] / tr[i]
+    return di_p, di_m
+
+
+def adx(highs: list[float], lows: list[float], closes: list[float], n: int = 14) -> list[float | None]:
+    """Wilder's ADX: DX is the spread of +DI and -DI (`directional`) over their sum, and ADX is DX
+    Wilder-smoothed over `n` again. The first value is at index 2n - 1."""
+    dx = [
+        None if p is None else 0.0 if p + m == 0 else 100.0 * abs(p - m) / (p + m)
+        for p, m in zip(*directional(highs, lows, closes, n), strict=True)
+    ]
+    first = next((i for i, v in enumerate(dx) if v is not None), len(dx))
     return _wilder(dx, n, first)
+
+
+def adxr(highs: list[float], lows: list[float], closes: list[float], n: int = 14) -> list[float | None]:
+    """Wilder's ADXR: the mean of ADX and ADX `n - 1` bars before, TA-Lib's lag for Wilder's "ADX
+    n days ago" (the two count the bar itself differently). The first value is at index 3n - 2."""
+    a = adx(highs, lows, closes, n)
+    lag = n - 1
+    return [
+        None if i < lag or a[i] is None or a[i - lag] is None else (a[i] + a[i - lag]) / 2.0
+        for i in range(len(a))
+    ]
 
 
 def supertrend(

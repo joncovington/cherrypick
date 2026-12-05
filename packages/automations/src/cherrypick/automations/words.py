@@ -236,7 +236,10 @@ SIGNALS: dict[str, Words] = {
     "candle": {
         "label": "Candle pattern",
         "group": "Price",
-        "about": "One bar's shape, such as a hammer or an engulfing bar.",
+        "about": (
+            "The shape of one bar, or of two or three together, such as a hammer, an engulfing bar "
+            "or a morning star."
+        ),
         "sentence": "a {pattern} bar closes",
         "values": {
             "pattern": {
@@ -247,6 +250,10 @@ SIGNALS: dict[str, Words] = {
                 "bearish_engulfing": "bearish engulfing",
                 "inside_bar": "inside",
                 "outside_bar": "outside",
+                "morning_star": "morning star",
+                "evening_star": "evening star",
+                "morning_doji_star": "morning doji star",
+                "evening_doji_star": "evening doji star",
             }
         },
     },
@@ -301,6 +308,9 @@ SOURCES: dict[str, Words] = {
         "values": {"output": {"line": "line", "signal": "signal line", "histogram": "histogram"}},
     },
     "adx": {"label": "ADX", "group": "Trend strength", "sentence": "ADX({n})"},
+    "adxr": {"label": "ADXR", "group": "Trend strength", "sentence": "ADXR({n})"},
+    "plus_di": {"label": "+DI", "group": "Trend strength", "sentence": "+DI({n})"},
+    "minus_di": {"label": "-DI", "group": "Trend strength", "sentence": "-DI({n})"},
     "atr": {"label": "ATR", "group": "Trend strength", "sentence": "ATR({n})"},
     "relative_volume": {
         "label": "Relative volume",
