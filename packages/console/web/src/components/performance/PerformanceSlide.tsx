@@ -12,6 +12,7 @@ import { ExcursionsCard } from "./ExcursionsCard";
 import { CumulativeCard } from "./CumulativeCard";
 import { TradeNetHistogram } from "./TradeNetHistogram";
 import { ArmListSection } from "./ArmListSection";
+import { SessionCalendar } from "./SessionCalendar";
 import { UnderwaterCard } from "./UnderwaterCard";
 import { MaeNetCard, RegimeCard, RollingCard, TailCard } from "./PerformanceViews";
 import { GuideLink } from "../GuideLink";
@@ -315,6 +316,14 @@ export function PerformanceSlide({
               )}
             </Card>
           </Section>
+
+          {only?.calendar !== undefined && only.calendar.length > 0 && (
+            <Section concept="hist" tag="calendar" question="Which days made money?">
+              <Card title="closed net by session" collapseKey={`performance-${module}-calendar`} updatedAt={dataUpdatedAt}>
+                <SessionCalendar days={only.calendar} />
+              </Card>
+            </Section>
+          )}
         </>
       )}
 

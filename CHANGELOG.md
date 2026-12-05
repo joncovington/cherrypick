@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### What's new
 
+- **An arm's page has a calendar of its sessions** (#1722). A row a weekday, a column a week from the arm's
+  first entry, each cell the day's closed net and each week's net along the bottom. Sessions the loop ran
+  and closed nothing read $0; holidays and early closes are marked. The metrics still count sessions
+  with a close.
 - **Ladder lots have MAE and MFE.** Each sold lot is now priced from the ladder's own minute
   snapshots, at the fund's bid, from its buy to its sale. The MAE/MFE card on ladder's performance
   tab and arm pages used to leave every lot out as "not recorded". The stored MEIC excursions are

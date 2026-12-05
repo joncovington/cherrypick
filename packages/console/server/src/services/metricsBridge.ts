@@ -1,4 +1,4 @@
-import type { CvarTail, MaeNetResult, RegimeNet, RollingEra, SessionRegime, GroupMoney, PnlTrade, Underwater } from "@console/shared";
+import type { CvarTail, MaeNetResult, RegimeNet, RollingEra, SessionRegime, GroupMoney, PnlTrade, SessionDay, Underwater } from "@console/shared";
 import { spawnModuleCli, spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
 import { AsyncMemo } from "./asyncMemo.js";
 
@@ -33,6 +33,8 @@ export interface ModuleMetricsGroup {
   by_regime?: Record<string, RegimeNet>;
   /** The fall from the running high per session (`core.analysis.underwater`). */
   underwater?: Underwater;
+  /** Each weekday from the arm's first entry (`core.analysis.session_calendar`). */
+  calendar?: SessionDay[];
 }
 
 export interface ModuleMetrics {

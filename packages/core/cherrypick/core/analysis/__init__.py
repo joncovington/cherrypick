@@ -35,8 +35,9 @@ import math
 import random
 import statistics
 from collections.abc import Mapping, Sequence
-from datetime import date
+from datetime import date, timedelta
 
+from cherrypick.core import calendar as _calendar
 from cherrypick.core.analysis import buckets, capital
 from cherrypick.core.metrics import _scored, calibration_reading, max_drawdown, session_nets_dated
 
@@ -174,6 +175,40 @@ def _episode_summary(episodes: list[dict]) -> dict:
         "deepest": sorted(episodes, key=lambda e: e["depth"], reverse=True)[:EPISODES_LISTED],
         "longest_closed": max(closed, key=length) if closed else None,
     }
+
+
+def session_calendar(
+    dated: Sequence[tuple[str, float]], first: str | None, ran: Sequence[str] | None, last: str | None = None
+) -> list[dict]:
+    """Every weekday from `first` (the arm's first entry) to `last` (default: the latest session the
+    loop ran or closed), for a calendar of the arm's sessions. A day is `{"date", "net"}` where it
+    closed something; a day the loop ran that closed nothing has `net` 0.0 and `quiet` set. A day the
+    market was shut has `holiday`; a day it closed early has `early_close`. A trading day neither in
+    `dated` nor in `ran` has no `net`: nothing is known of it (the loop did not run, or the module
+    keeps no record of its runs, `ran` None). Display only: the metrics read sessions with a close."""
+    if first is None:
+        return []
+    nets = dict(dated)
+    runs = set(ran or ())
+    end = last or max([*nets, *runs], default=first)
+    out: list[dict] = []
+    day = date.fromisoformat(first)
+    stop = date.fromisoformat(end)
+    while day <= stop:
+        if day.weekday() < 5:
+            iso = day.isoformat()
+            cell: dict = {"date": iso}
+            if _calendar.is_holiday(day):
+                cell["holiday"] = True
+            elif iso in nets:
+                cell["net"] = nets[iso]
+            elif iso in runs:
+                cell.update(net=0.0, quiet=True)
+            if _calendar.is_early_close(day):
+                cell["early_close"] = True
+            out.append(cell)
+        day += timedelta(days=1)
+    return out
 
 
 def underwater(dated: Sequence[tuple[str, float]]) -> dict:
