@@ -7,7 +7,7 @@ import ast
 import json
 import re
 import sqlite3
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -214,3 +214,70 @@ def test_the_overview_and_the_freshness_read_carry_each_refreshed_stores_state_w
     assert cli.main(["read", "freshness"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] is True and out["through"] == "2026-12-04" and len(out["stores"]) == len(by)
+
+
+def test_a_store_not_on_disk_or_unreadable_is_unknown_whatever_its_last_count_said():
+    tables = _ledger("intraday_chain_requests", SPX="2026-12-04")
+    out = _judged(
+        [
+            {**_row("SPX-near-1m.db", tables), "present": False},
+            _row("SPX-mid-5m.db", tables, error="database is locked"),
+        ]
+    )
+    assert {f: r["state"] for f, r in out.items()} == {
+        "SPX-near-1m.db": "unknown",
+        "SPX-mid-5m.db": "unknown",
+    }
+
+
+def test_a_symbol_is_as_far_as_its_furthest_answered_table():
+    # The sessions ledger is ahead of the days with no same-day expiry: the later of the two counts.
+    tables = {
+        **_ledger("vendor_sessions", GLD="2026-12-04"),
+        **_ledger("vendor_unlisted_days", GLD="2026-11-20"),
+    }
+    assert _judged([_row("GLD-60s-full.db", tables)])["GLD-60s-full.db"]["last"] == "2026-12-04"
+
+
+def test_open_interest_and_an_additions_store_are_judged_on_their_own_symbols_only():
+    roots = {fullset.SPEC[s]["root"]: "2026-12-04" for s in fullset.SYMBOLS}
+    oi = _row("open_interest.db", _ledger("oi_days", AAPL="2024-01-02", **roots))
+    assert _judged([oi])["open_interest.db"]["state"] == "fresh"
+    added = _row(fullset.ADDED_NEAR, _ledger("intraday_chain_requests", ABC="2026-12-04", OLD="2024-01-02"))
+    out = _judged([added], additions={"ABC": {"from": "2024-01-02"}})[fullset.ADDED_NEAR]
+    assert out["state"] == "fresh" and set(out["symbols"]) == {"ABC"}
+
+
+def test_the_latest_closed_session_is_read_in_eastern_time():
+
+    # 20:30 UTC on a December Friday is 15:30 ET: before the close, so the day before.
+    assert stores.latest_closed(datetime(2026, 12, 4, 20, 30, tzinfo=UTC)) == "2026-12-03"
+
+
+@pytest.mark.parametrize(
+    "source, reads",
+    [
+        ('a = store.tagged(s, "added")\n', []),
+        ('a = store.tagged(s, "wide")\nb = store.tagged(s, "wide")\n', ["store tag wide"]),
+    ],
+)
+def test_the_full_sets_additions_tag_is_refreshed_and_a_tag_is_named_once(source, reads):
+    assert stores.unrefreshed_reads(source) == reads
+
+
+def test_the_read_judges_what_is_on_disk_and_the_recorded_additions_without_counting(monkeypatch):
+    from cherrypick.backtest import fullsetadd
+
+    s = _settings()
+    vendor = paths.vendor_dir(s)
+    vendor.mkdir(parents=True, exist_ok=True)
+    sqlite3.connect(vendor / "GLD-near-1m.db").close()  # on disk, never counted: its count is pending
+    monkeypatch.setattr(stores, "_shape", lambda p: pytest.fail(f"the read counted {p.name}"))
+    monkeypatch.setattr(stores, "latest_closed", lambda now: "2026-12-04")
+    monkeypatch.setattr(fullsetadd, "load", lambda where=None: {"ABC": {"from": "2024-01-02"}})
+    fresh = readout.store_freshness(s)
+    by = {r["file"]: r for r in fresh["stores"]}
+    assert set(by) == stores.REFRESHED  # an underlying is added: its stores are judged too
+    assert by["GLD-near-1m.db"]["state"] == "unknown"
+    over = {r["file"]: r for r in readout.overview(s)["inventory"]["freshness"]["stores"]}
+    assert set(over) == stores.REFRESHED
