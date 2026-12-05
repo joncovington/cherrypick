@@ -7,7 +7,7 @@ import { useAutomationsReadings } from "../../lib/api";
 import { fmtMoney, fmtFrac } from "../../lib/format";
 import { automationHref } from "./automationsModels";
 import { standingLabel, useArmStandings } from "../../components/performance/ArmList";
-import { PLACE_CHIP, sampleTarget, STATE_WORDS } from "./AutomationWorking";
+import { PLACE_CHIP, STATE_WORDS } from "./AutomationWorking";
 
 /**
  * Automations › vs backtest: every automation's paper record against the Builder run pinned as its
@@ -86,7 +86,7 @@ export function VsBacktestTable({ data }: { data: AutomationsReadings | undefine
       {rows.map((r) => {
         const p = r.paper;
         const c = p?.counts ?? null;
-        const { needed } = sampleTarget(r.sample, r.reference?.trades);
+        const needed = r.sample?.needed ?? null;
         const standing = standingLabel(standings.get(r.name));
         return (
           <tr key={r.name}>

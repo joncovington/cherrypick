@@ -3,7 +3,7 @@ import { Card } from "../DataTable";
 import { HelpSection, type CardHelpContent } from "../CardHelp";
 import { Section } from "../Section";
 import { FliesTile } from "../../pages/Flies/FliesSession";
-import { BandChart, sampleTarget, STATE_WORDS, Strip } from "../../pages/Automations/AutomationWorking";
+import { BandChart, beyondRun, STATE_WORDS, Strip } from "../../pages/Automations/AutomationWorking";
 import { useArmReading } from "../../lib/api";
 import { fmtMoney } from "../../lib/format";
 
@@ -80,7 +80,7 @@ export function ArmBacktestBody({ data }: { data: ArmBacktestReading }) {
   }
   const rows = r.paper.rows ?? [];
   const counts = r.paper.counts ?? { below: 0, inside: 0, above: 0 };
-  const { needed, beyond } = sampleTarget(r.sample, ref.trades);
+  const needed = r.sample?.needed ?? null;
   return (
     <>
       <FliesTile
@@ -95,8 +95,8 @@ export function ArmBacktestBody({ data }: { data: ArmBacktestReading }) {
         value={needed === null ? String(r.sample?.have ?? 0) : `${String(r.sample?.have ?? 0)} of ${String(needed)}`}
         tone="dim"
         foot={
-          beyond
-            ? `the run's mean is too small beside its spread for its own ${String(ref.trades)} sessions to tell it from zero; a forward read only`
+          r.sample?.basis === "beyond_run"
+            ? beyondRun(ref.trades, "sessions")
             : needed === null
               ? "the run's mean is not above zero, so no sample is computed"
               : "the run's spread needs this many; until then a forward read"

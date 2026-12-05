@@ -38,16 +38,11 @@ const FULL: ArmBacktestReading = {
 };
 
 describe("a module arm against its backtest", () => {
-  it("shows no target when the run's spread needs more sessions than the run itself has", () => {
-    const reading = { ...FULL.reading!, sample: { needed: 738662, basis: "computed" as const, have: 22 } };
+  it("shows no target when the run's own sessions could not tell its mean from zero", () => {
+    const reading = { ...FULL.reading!, sample: { needed: null, basis: "beyond_run" as const, have: 22 } };
     const out = html(<ArmBacktestBody data={{ ...FULL, reading }} />);
-    expect(out).not.toContain("738662");
+    expect(out).not.toContain("22 of");
     expect(out).toContain("for its own 778 sessions to tell it from zero; a forward read only");
-  });
-
-  it("keeps a declared sample however large", () => {
-    const reading = { ...FULL.reading!, sample: { needed: 5000, basis: "declared" as const, have: 22 } };
-    expect(html(<ArmBacktestBody data={{ ...FULL, reading }} />)).toContain("22 of 5000");
   });
 
   it("says no stored run has tried its settings, with nothing standing in", () => {

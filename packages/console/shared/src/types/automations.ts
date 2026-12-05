@@ -1093,7 +1093,7 @@ export interface AutomationReading {
       /** The run's band of the next trades, started from paper's running net now; empty before a trade. */
       ahead?: ReferenceBandPoint[];
     };
-    sample?: { needed: number | null; basis: "declared" | "computed" | null; have: number };
+    sample?: { needed: number | null; basis: "declared" | "computed" | "beyond_run" | null; have: number };
   } | null;
 }
 
@@ -1114,7 +1114,7 @@ export interface AutomationReadingRow {
     mean: number | null;
     entry_rate: number | null;
   } | null;
-  sample: { needed: number | null; basis: "declared" | "computed" | null; have: number } | null;
+  sample: { needed: number | null; basis: "declared" | "computed" | "beyond_run" | null; have: number } | null;
   reference: { trades: number; mean: number | null; entry_rate: number | null; min_trades: number | null } | null;
 }
 

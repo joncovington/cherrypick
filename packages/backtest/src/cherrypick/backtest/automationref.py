@@ -238,7 +238,15 @@ def reading(
     at = ref["band"][n - 1] if n else None
     running_place = place(total, at["p10"], at["p90"]) if at else None
     state = "no_trades" if n == 0 else "too_few" if n < MIN_PAPER else running_place
-    needed = declared if isinstance(declared, int) and declared > 0 else ref["sample_computed"]
+    if isinstance(declared, int) and declared > 0:
+        needed, basis = declared, "declared"
+    elif ref["sample_computed"] is None:
+        needed, basis = None, None
+    elif ref["sample_computed"] > ref["trades"]:
+        # The run's own trades could not tell its mean from zero: no count paper could reach.
+        needed, basis = None, "beyond_run"
+    else:
+        needed, basis = ref["sample_computed"], "computed"
     return {
         "reference": ref,
         "state": state,
@@ -256,11 +264,7 @@ def reading(
         },
         "sample": {
             "needed": needed,
-            "basis": "declared"
-            if needed is not None and needed == declared
-            else "computed"
-            if needed is not None
-            else None,
+            "basis": basis,
             "have": n,
         },
     }
