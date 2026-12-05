@@ -507,7 +507,8 @@ def _paper_line(
         if completions:
             s += f" ({completions} done)"
         parts.append(s)
-        if block.get("settles_intraday") and not closed:
+        # Whether anything closed at all, set-apart arms included: their closes are not still to settle.
+        if block.get("settles_intraday") and not (block.get("results") or {}).get("closed"):
             parts.append("settles at the close")
     if closed:
         s = _closed_bit(closed, results.get("net"), results.get("wins"), results.get("losses"))
@@ -533,7 +534,8 @@ def _paper_line(
     if health and not health.get("loop_ticked") and not off:
         # A module switched off in config has no loop to tick; only one that should run is flagged.
         flags.append("⚠ loop not ticked")
-    conc = block.get("concentration") or {}
+    # Concentration is over the whole ledger, so it says nothing of a line that counts the pooled arms.
+    conc = {} if "pooled" in block else block.get("concentration") or {}
     if conc.get("sign_flips_without_largest"):
         # `arm` from fact_version 8, `profile` in the sets written before it.
         largest = _first_present(conc.get("largest"), "arm", "profile") or "largest arm"
@@ -542,7 +544,7 @@ def _paper_line(
     apart = _set_apart_line(block)
     if not parts and not flags and apart is None:
         return name, True
-    line = f"**{name}** " + " · ".join(parts + flags)
+    line = " ".join(x for x in (f"**{name}**", " · ".join(parts + flags)) if x)
     return (line + "\n" + apart if apart else line), False
 
 

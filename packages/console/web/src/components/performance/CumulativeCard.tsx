@@ -16,6 +16,11 @@ import { canvasPalette as _pal, resolveColor } from "../chart/cssvars";
 
 const PAL = _pal();
 
+/** The palette slot of a card's `i`th line, `firstColour` along, wrapping round the palette. */
+export function colourSlot(firstColour: number, i: number): number {
+  return (firstColour + i) % ARM_COLORS.length;
+}
+
 /**
  * Cumulative net P&L per arm, one line per tag -- the mount/teardown-once, update-via-setData
  * pattern the Overview's suite equity card established (removed 2026-10-01; this is now its
@@ -27,13 +32,10 @@ const PAL = _pal();
  * date visually). The first group is deliberately the module's own first-listed tag (usually
  * `control`), not chosen by net or sample size, so which line carries the markers stays stable
  * across polls.
+ *
+ * `firstColour` offsets the line colours, so a second chart on one card names no arm in a colour the
+ * first used.
  */
-/** The palette slot of a card's `i`th line, `firstColour` along, wrapping round the palette. */
-export function colourSlot(firstColour: number, i: number): number {
-  return (firstColour + i) % ARM_COLORS.length;
-}
-
-/** `firstColour` offsets the line colours, so a second chart on one card names no arm in a colour the first used. */
 export function CumulativeCard({
   groups,
   breaks,

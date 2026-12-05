@@ -61,10 +61,12 @@ strategy is not an independent observation: `centred_by` and the render's collap
 sampling arm `control` and the past advisor arms `advised:*`, whose hundreds of condors a session would
 make any pooled MEIC figure theirs. MEIC's `return` is the arms' own; `pooled` holds the figures it is
 of and `set_apart` one line per group left out. `results`, `by_arm` and `concentration` stay the whole
-ledger, and the render's module table gives each line a row. A trend reads the arm rows through the
-same rule: `arms` holds the pooled arms' closed, net and win rate, and `set_apart` each group's; the
-render's Trend row is the arms', with each group on a line under the table. The console's set-apart test runs this
+ledger, and the render's module table gives each line a row. The console's set-apart test runs this
 rule over the same arm names as its own.
+
+A trend reads the arm rows through the same rule: `arms` holds the pooled arms' closed, net and win
+rate, and `set_apart` each group's. The render's Trend row is the arms', with each group on a line
+under the table.
 
 **Concentration** (fact set v6) rides beside it: each arm's contribution, the largest, the net without
 it, and `sign_flips_without_largest`. **Read `sign_flips_without_largest` first** — a total that

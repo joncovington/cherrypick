@@ -525,10 +525,25 @@ def test_a_whole_ledger_snapshot_is_no_baseline_for_the_arms():
 
 
 def test_a_day_only_the_set_apart_arms_traded_is_not_quiet():
-    doc = facts(meic=_meic_v11(health={"loop_ticked": True, "entries": 0}, pooled={"closed": 0, "net": 0.0}))
+    doc = facts(
+        meic=_meic_v11(
+            health={"loop_ticked": True, "entries": 1},
+            pooled={"closed": 0, "net": 0.0},
+            settles_intraday=True,
+            concentration={"sign_flips_without_largest": True, "largest": {"arm": "control"}},
+        )
+    )
     paper = field(build(doc)[2], "Paper")
-    assert "**meic** \n  set apart: advised 2 closed" in paper
+    assert "**meic** 1 entered\n  set apart: advised 2 closed" in paper
     assert "quiet" not in paper
+    # Control closed, so nothing is still to settle; and the whole ledger's concentration is not this line's.
+    assert "settles at the close" not in paper
+    assert "rests on" not in paper
+
+
+def test_a_line_of_set_apart_closes_alone_has_no_dangling_space():
+    doc = facts(meic=_meic_v11(health={"loop_ticked": True, "entries": 0}, pooled={"closed": 0, "net": 0.0}))
+    assert "**meic**\n  set apart: advised 2 closed" in field(build(doc)[2], "Paper")
 
 
 def test_unchanged_module_shows_no_delta():

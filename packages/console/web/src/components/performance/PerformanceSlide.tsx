@@ -119,10 +119,10 @@ export function chartReference(
   return scale === null ? { drawn: ref, leftOff: null } : { drawn: undefined, leftOff: { tag: reference, scale } };
 }
 
-/** The cumulative chart's lines split for its two axes: the arms, and those `setApart` names beneath. */
-/** The set-apart chart draws no breaks; one list, so its effect does not re-run on every render. */
+/** The set-apart chart draws no breaks (they mark the arms' chart); one list, so its effect does not re-run on every render. */
 const NO_BREAKS: MeasurementBreak[] = [];
 
+/** The cumulative chart's lines split for its two axes: the arms, and those `setApart` names beneath. */
 export function splitCharted(
   groups: ModulePerformanceGroup[],
   setApart: ((arm: string) => string | null) | undefined,
