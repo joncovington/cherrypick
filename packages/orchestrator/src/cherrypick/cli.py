@@ -106,6 +106,9 @@ Subcommands:
                        Rows held behind the failure wait on the new row.
   queue-dismiss        Set a failed or stopped task aside (--task-id, --why "..."): it stays
                        failed and stops asking for attention.
+  study-card           A study's card (--study itemN): why it exists and what its result would
+                       change. --card '{json}' writes an older study's card; --acted
+                       proposed|done|declined|none (--link, --note) records what was done.
   queue-priority       Reorder a queued task (--task-id, --priority N): the ready row with the
                        highest priority runs next, the oldest among equals.
   queue-run            Run ready tasks one after another, each to its end; --lane vendor|local
@@ -2055,6 +2058,33 @@ def cmd_queue_dismiss(args) -> None:
         sys.exit(1)
 
 
+def cmd_study_card(args) -> None:
+    """A study's card, and the two things written beside its declaration on this machine: an older
+    row's card (`--card`) and what was done about its result (`--acted`)."""
+    if not args.study:
+        _emit({"ok": False, "error": "study-card needs --study"})
+        sys.exit(2)
+    try:
+        card = json.loads(args.card) if args.card else None
+    except ValueError as exc:
+        _emit({"ok": False, "error": f"--card is not JSON ({exc})"})
+        sys.exit(2)
+    try:
+        row = hypotheses.write_card(args.study, card=card, acted=args.acted, link=args.link, note=args.note)
+    except hypotheses.Refused as exc:
+        _emit({"ok": False, "error": str(exc)})
+        sys.exit(1)
+    _emit(
+        {
+            "ok": True,
+            "study": args.study,
+            "title": row.get("title"),
+            "card": row.get("card"),
+            "acted": row.get("acted"),
+        }
+    )
+
+
 def cmd_queue_priority(args) -> None:
     from cherrypick.orchestrator import researchqueue as rq
 
@@ -2421,6 +2451,8 @@ def cmd_hypotheses(cfg, args) -> None:
         "awaiting_verdict": hypotheses.awaiting_verdict(reg, tasks),
         # From item 78 on, a declaration's pass rule is data (a RULE literal); listed, not yet a failure.
         "rule_missing": hypotheses.rule_missing(reg),
+        # Rows declared before the card existed that have none yet (#1765); listed, never a failure.
+        "card_missing": hypotheses.card_missing(reg),
         # Forward retest results written but not yet recorded in the register (#1085).
         "forward_unread": hypotheses.forward_unread(reg),
         # How many passes chance alone would give at the usual per-item bar (#1079); reported only.
@@ -3102,6 +3134,7 @@ def build_parser() -> argparse.ArgumentParser:
             "queue-list",
             "queue-cancel",
             "queue-dismiss",
+            "study-card",
             "queue-priority",
             "queue-retry",
             "queue-run",
@@ -3477,7 +3510,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--renotify-hours", type=float, default=None, help="For remind-add: push again this often while open"
     )
     parser.add_argument("--reminder-id", type=int, default=None, help="For remind-done/remind-cancel")
-    parser.add_argument("--note", default=None, help="For remind-done: why it is closed")
+    parser.add_argument(
+        "--note", default=None, help="For remind-done: why it is closed; study-card: why it was declined"
+    )
+    parser.add_argument("--card", default=None, help="For study-card: the five card fields as JSON")
+    parser.add_argument("--acted", default=None, help="For study-card: proposed, done, declined or none")
+    parser.add_argument("--link", default=None, help="For study-card: where the action is (a PR, an issue)")
     return parser
 
 
@@ -3595,6 +3633,7 @@ def main() -> None:
         "queue-list": lambda: cmd_queue_list(cfg, args),
         "queue-cancel": lambda: cmd_queue_cancel(args),
         "queue-dismiss": lambda: cmd_queue_dismiss(args),
+        "study-card": lambda: cmd_study_card(args),
         "queue-priority": lambda: cmd_queue_priority(args),
         "queue-retry": lambda: cmd_queue_retry(args),
         "queue-run": lambda: cmd_queue_run(cfg, args.lane),

@@ -276,6 +276,7 @@ def register_block(paths: list[Path]) -> str:
         "sample": "",
         "rule": "",
         "mechanism": "",
+        "card": {"purpose": "", "hypothesis": "", "hope": "", "if_pass": "", "if_fail": ""},
         "rivals": [{"explanation": "", "check": ""}],
         "scripts": [paths[0].as_posix()],
         "tests": [paths[1].as_posix()],
