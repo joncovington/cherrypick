@@ -1963,14 +1963,6 @@ def cmd_queue_chain(args) -> None:
     _emit(out)
 
 
-def _research_notify(cfg):
-    """`notify(level, title, msg)` to the suite's channels, as the research queue's own notices go."""
-    from cherrypick.notify.notifier import Notifier
-
-    notifier = Notifier((cfg or {}).get("notify"))
-    return lambda level, title, msg: notifier.notify(level, "research-queue", title, msg)
-
-
 def cmd_queue_auto(cfg, args) -> None:
     """The research-auto-queue job: queue each due study's chain (orchestrator/studyautoqueue.py) and
     record the ones it could not, for the watchdog's standing list."""
@@ -1979,7 +1971,7 @@ def cmd_queue_auto(cfg, args) -> None:
     from cherrypick.orchestrator import researchqueue as rq
     from cherrypick.orchestrator import studyautoqueue
 
-    out = studyautoqueue.run(hypotheses.load(), notify=_research_notify(cfg))
+    out = studyautoqueue.run(hypotheses.load(), notify=rq.notifier(cfg))
     studyautoqueue.save(out, at=datetime.now(rq.ET).isoformat(timespec="seconds"))
     _emit({"ok": True, **out})
 

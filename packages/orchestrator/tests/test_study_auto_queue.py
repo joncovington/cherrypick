@@ -52,7 +52,7 @@ def _run(repo, tmp_path, reg, on_main=lambda root, rel: None, sent=None):
         reg,
         path=tmp_path / "q.db",
         root=repo,
-        on_main=on_main,
+        check=on_main,
         tracked=lambda root, p: True,
         results=lambda study: tmp_path / "res" / study,
         notify=lambda level, title, msg: (sent if sent is not None else []).append((level, title, msg)),
@@ -197,7 +197,7 @@ def test_the_verb_queues_saves_what_it_held_and_tells(repo, tmp_path, monkeypatc
     monkeypatch.setattr(rq, "repo_root", lambda: repo)
     monkeypatch.setattr(rq, "db_path", lambda: tmp_path / "q.db")
     sent = []
-    monkeypatch.setattr(cli, "_research_notify", lambda cfg: lambda *a: sent.append(a))
+    monkeypatch.setattr(rq, "notifier", lambda cfg: lambda *a: sent.append(a))
     cli.cmd_queue_auto({}, SimpleNamespace())
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] and out["queued"] == [] and out["held"][0]["study"] == f"item{N}"

@@ -30,9 +30,9 @@ from cherrypick.core.jsonio import write_json_atomic
 
 from . import hypotheses, studychain
 from . import researchqueue as rq
+from .util import CREATE_NO_WINDOW
 
 AUTO_FROM = hypotheses.CARD_FROM
-CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess:
@@ -74,14 +74,27 @@ def _due(row: dict, studies_queued: set[str]) -> bool:
     )
 
 
-def _why_not(row: dict, root: Path, on_main: Callable[[Path, str], str | None]) -> str | None:
+def _why_not(row: dict, root: Path, check: Callable[[Path, str], str | None]) -> str | None:
     """Why a due row cannot be queued before its chain is tried, or None."""
     if hypotheses.card_problems(row.get("card")):
         return "its card is not whole: `run.py hypotheses` names what is missing"
     rel = row["scripts"][0]
     if not isinstance(rel, str) or not (root / rel).is_file():
         return f"{rel} is not in this checkout"
-    return on_main(root, rel)
+    return check(root, rel)
+
+
+def _queue(row: dict, root: Path, path, tracked, results) -> tuple[list[str], str | None]:
+    """Queue a row's chain: its step names, or why it was refused."""
+    try:
+        out = studychain.queue_chain(
+            row["scripts"][0], study=row["study"], path=path, root=root, tracked=tracked, results=results
+        )
+    except studychain.BadChain as exc:
+        return [], str(exc)
+    except (rq.Refused, OSError, SyntaxError) as exc:
+        return [], f"its chain was refused: {exc}"
+    return [a["name"].split("/", 1)[1] for a in out["added"]], None
 
 
 def run(
@@ -89,7 +102,7 @@ def run(
     *,
     path: Path | None = None,
     root: Path | None = None,
-    on_main: Callable[[Path, str], str | None] = on_main,
+    check: Callable[[Path, str], str | None] = on_main,
     tracked=None,
     results: Callable[[str], Path] = studychain.results_for,
     notify: Callable[[str, str, str], object] = lambda *a: None,
@@ -103,25 +116,11 @@ def run(
         if not _due(row, seen):
             continue
         study = row["study"]
-        why = _why_not(row, root, on_main)
-        if why is None:
-            try:
-                out = studychain.queue_chain(
-                    row["scripts"][0],
-                    study=study,
-                    path=path,
-                    root=root,
-                    tracked=tracked,
-                    results=results(study),
-                )
-            except studychain.BadChain as exc:
-                why = str(exc)
-            except (rq.Refused, OSError, SyntaxError) as exc:
-                why = f"its chain was refused: {exc}"
+        why = _why_not(row, root, check)
+        steps, why = ([], why) if why else _queue(row, root, path, tracked, results(study))
         if why is not None:
             held.append({"study": study, "why": why})
             continue
-        steps = [a["name"].split("/", 1)[1] for a in out["added"]]
         queued.append({"study": study, "steps": steps})
         about = {"title": row.get("title"), "purpose": (row.get("card") or {}).get("purpose")}
         notify(
