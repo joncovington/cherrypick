@@ -94,7 +94,10 @@ def result_name(stamp: str, cid: str) -> str:
 def window(first: str, last: str) -> dict[str, str]:
     """The candidate's window and its split: the design part is `first`..`design_last`, the held-out
     part from `split` to `last`, never replayed here."""
-    split = ideasearch.split_date(first, last)
+    try:
+        split = ideasearch.split_date(first, last)
+    except (TypeError, ValueError) as exc:
+        raise Refused(f"a window's days are YYYY-MM-DD: {exc}") from exc
     if not first < split <= last:
         raise Refused(f"the window {first}..{last} is too short to split")
     design_last = (date.fromisoformat(split) - timedelta(days=1)).isoformat()
@@ -106,19 +109,21 @@ def design_only(sessions: Iterable[str], split: str) -> list[str]:
     return [d for d in sessions if d < split]
 
 
-def trials(base: Mapping[str, Any], grid: Mapping[str, Mapping[str, Any]]) -> dict[str, str]:
-    """Each point the plan replays, by id, with its trade's hash: the candidate as written and every
-    setting of its grid."""
+def trials(base_sha: str, grid: Mapping[str, Mapping[str, Any]]) -> dict[str, str]:
+    """Each point the plan replays, by id, with its trade's hash: the candidate as the scout admitted it
+    (its written spelling's hash, `base_sha`, so a row matches its batch) and every setting of its grid
+    (the loaded form the grid writes)."""
     return {
-        BASE: automationkey.spec_sha(base),
+        BASE: base_sha,
         **{vid: automationkey.spec_sha(row["arm"]) for vid, row in grid.items()},
     }
 
 
 # --------------------------------------------------------------------------- the ledger
 DDL = (
-    "CREATE TABLE IF NOT EXISTS trials (trade_sha TEXT PRIMARY KEY, batch TEXT NOT NULL, "
-    "candidate TEXT NOT NULL, point TEXT NOT NULL, planned_at REAL NOT NULL)"
+    "CREATE TABLE IF NOT EXISTS trials (trade_sha TEXT NOT NULL, first TEXT NOT NULL, last TEXT NOT NULL, "
+    "batch TEXT NOT NULL, candidate TEXT NOT NULL, point TEXT NOT NULL, planned_at REAL NOT NULL, "
+    "PRIMARY KEY (trade_sha, first, last))"
 )
 
 
@@ -132,13 +137,17 @@ def _ledger():
     return closing(conn)
 
 
-def record(batch: str, cid: str, points: Mapping[str, str]) -> int:
-    """Count each point's trade once in the library: the rows added (a trade already tried adds none)."""
+def record(batch: str, cid: str, points: Mapping[str, str], win: Mapping[str, str]) -> int:
+    """Count each point's trade once per window in the library: the rows added. The same trade on the
+    same window adds none; on another window it is another look at the data, so another trial."""
     with _ledger() as conn, conn:
         return conn.executemany(
-            "INSERT OR IGNORE INTO trials (trade_sha, batch, candidate, point, planned_at) "
-            "VALUES (?,?,?,?,?)",
-            [(sha, batch, cid, point, time.time()) for point, sha in points.items()],
+            "INSERT OR IGNORE INTO trials (trade_sha, first, last, batch, candidate, point, planned_at) "
+            "VALUES (?,?,?,?,?,?,?)",
+            [
+                (sha, win["first"], win["last"], batch, cid, point, time.time())
+                for point, sha in points.items()
+            ],
         ).rowcount
 
 

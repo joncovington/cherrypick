@@ -97,6 +97,8 @@ def test_the_design_part_ends_the_day_before_the_split():
     assert library.design_only(["2025-08-29", w["split"], "2025-12-01"], w["split"]) == ["2025-08-29"]
     with pytest.raises(library.Refused, match="too short"):
         library.window(FIRST, FIRST)
+    with pytest.raises(library.Refused, match="YYYY-MM-DD"):
+        library.window("2024-1-2", LAST)
 
 
 def test_a_library_name_is_no_other_tools_and_its_folder_is_its_own():
@@ -111,12 +113,14 @@ def test_a_library_name_is_no_other_tools_and_its_folder_is_its_own():
         library.result_name(STAMP, "../x")
 
 
-def test_the_ledger_counts_each_distinct_trade_once_across_the_library():
+def test_the_ledger_counts_each_trade_once_per_window_across_the_library():
+    w, other = library.window(FIRST, LAST), library.window("2023-01-03", "2024-12-31")
     assert library.count() == 0
-    assert library.record(STAMP, "c1", {"base": "a", "x=1": "b"}) == 2
-    assert library.record(STAMP, "c1", {"base": "a", "x=1": "b"}) == 0, "the same plan again adds nothing"
-    assert library.record("2612051800", "c3", {"base": "b", "x=1": "c"}) == 1, "a trade tried already"
-    assert library.count() == 3
+    assert library.record(STAMP, "c1", {"base": "a", "x=1": "b"}, w) == 2
+    assert library.record(STAMP, "c1", {"base": "a", "x=1": "b"}, w) == 0, "the same plan again adds nothing"
+    assert library.record("2612051800", "c3", {"base": "b", "x=1": "c"}, w) == 1, "a trade tried already"
+    assert library.record("2612051800", "c3", {"base": "b"}, other) == 1, "another window is another look"
+    assert library.count() == 4
 
 
 def test_the_ledger_survives_a_purge_of_derived_results():
@@ -186,6 +190,7 @@ def test_a_plan_counts_the_candidate_and_every_setting_of_its_grid(world):
     assert out["added"] == len(plan["points"]) == library.count()
     assert plan["candidate"]["sources"] and plan["candidate"]["mechanism"] == "puts are dear"
     assert plan["window"]["split"] == library.window(FIRST, LAST)["split"]
+    assert plan["points"][library.BASE] == automationkey.spec_sha(TRADE), "the scout's own hash"
     code, again = _plan(batch)
     assert code == 1 and "write-once" in again["error"] and library.count() == len(plan["points"])
 
@@ -216,12 +221,44 @@ def test_a_held_out_session_never_reaches_a_library_result(world):
     assert code == 1 and "write-once" in again["error"]
 
 
+def _edit_plan(planned, change, *, reseal):
+    path = Path(planned["plan"])
+    plan = json.loads(path.read_text(encoding="utf-8"))
+    change(plan)
+    if reseal:
+        plan["sha256"] = library.sealed(plan)
+    path.write_text(json.dumps(plan), encoding="utf-8")
+
+
 def test_an_edited_plan_replays_nothing(world):
     batch, seen = world
     _, planned = _plan(batch)
-    plan = json.loads(Path(planned["plan"]).read_text(encoding="utf-8"))
-    plan["points"].pop(next(k for k in plan["points"] if k != library.BASE))
-    Path(planned["plan"]).write_text(json.dumps(plan), encoding="utf-8")
+    _edit_plan(
+        planned, lambda p: p["points"].pop(next(k for k in p["points"] if k != library.BASE)), reseal=False
+    )
+    code, out = _main("run", "--plan", planned["plan"])
+    assert code == 1 and "changed after it was written" in out["error"] and not seen["days"]
+
+
+def test_a_later_split_is_refused_even_in_a_resealed_plan(world):
+    """Shown to fail: dropping the window check in `the_plan` replays sessions the split held out."""
+    batch, seen = world
+    _, planned = _plan(batch)
+
+    def later(p):
+        p["window"].update(split="2025-12-01", design_last="2025-11-30")
+
+    _edit_plan(planned, later, reseal=True)
+    code, out = _main("run", "--plan", planned["plan"])
+    assert code == 1 and "split is not the one its window fixes" in out["error"] and not seen["days"]
+
+
+def test_a_grid_whose_points_changed_is_refused(world):
+    batch, seen = world
+    _, planned = _plan(batch)
+    _edit_plan(
+        planned, lambda p: p["points"].pop(next(k for k in p["points"] if k != library.BASE)), reseal=True
+    )
     code, out = _main("run", "--plan", planned["plan"])
     assert code == 1 and "plan the candidate again" in out["error"] and not seen["days"]
 
@@ -260,3 +297,20 @@ def test_a_point_that_did_not_pass_is_not_declared():
     out = library.declare(library.result_name(STAMP, "c1"), library.BASE, now="x")
     assert not out["ok"] and "passed" in out["error"]
     assert copy.deepcopy(json.loads(path.read_text(encoding="utf-8")))["declared"] == []
+
+
+def test_a_plan_the_ledger_could_not_count_is_never_written(world, monkeypatch):
+    """Shown to fail: writing the plan before `library.record`."""
+    batch, _ = world
+
+    def locked(*_a, **_k):
+        raise RuntimeError("ledger locked")
+
+    monkeypatch.setattr(ls.library, "record", locked)
+    with pytest.raises(RuntimeError):
+        _plan(batch)
+    assert (
+        not list(paths.library_plans_dir().glob("*.plan.json"))
+        if paths.library_plans_dir().exists()
+        else True
+    )

@@ -75,7 +75,7 @@ def cmd_plan(args) -> int:
     except library.Refused as exc:
         return exit_grid.fail(exit_grid.Stop(str(exc)))
     grid, refused = exit_grid.checked(exitgrid.variants(arm))
-    points = library.trials(arm, grid)
+    points = library.trials(cand["trade_sha256"], grid)
     plan = {
         "name": name,
         "kind": library.KIND_PLAN,
@@ -94,8 +94,10 @@ def cmd_plan(args) -> int:
     out = paths.library_plans_dir() / f"{name}.plan.json"
     if out.exists():
         return exit_grid.fail(exit_grid.Stop(f"{out.name} is planned already: a plan is write-once"))
+    # Counted before the plan is written: a plan on disk is always in the ledger.
+    added = library.record(m.group(1), args.candidate, points, win)
+    plan["sha256"] = library.sealed(plan)
     jsonio.write_json_atomic(out, plan)
-    added = library.record(m.group(1), args.candidate, points)
     print(json.dumps({"ok": True, "plan": str(out), "name": name, "points": len(points), "added": added,
                       "library_trials": library.count()}))  # fmt: skip
     return 0
@@ -111,7 +113,16 @@ def the_plan(path: Path) -> tuple[dict, dict, dict]:
     if why := exit_grid.refusal(base):
         raise exit_grid.Stop(f"the module's check refuses the planned candidate: {why}")
     grid = {vid: row for vid, row in exitgrid.variants(base).items() if vid in (plan.get("grid") or {})}
-    if library.trials(base, grid) != plan.get("points"):
+    if plan.get("sha256") != library.sealed(plan):
+        raise exit_grid.Stop("the plan was changed after it was written")
+    w = plan.get("window") or {}
+    try:
+        if library.window(w.get("first"), w.get("last")) != w:
+            raise exit_grid.Stop("the plan's split is not the one its window fixes")
+    except library.Refused as exc:
+        raise exit_grid.Stop(str(exc)) from exc
+    base_sha = (plan.get("candidate") or {}).get("trade_sha256")
+    if library.trials(base_sha, grid) != plan.get("points"):
         raise exit_grid.Stop("the grid no longer gives the points the plan counted: plan the candidate again")
     return plan, base, grid
 
