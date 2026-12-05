@@ -666,6 +666,25 @@ def cmd_variants(args) -> int:
     return 0 if out.get("ok") else 1
 
 
+def cmd_library(args) -> int:
+    """The library screen's two verbs (`library`): `results` (every candidate's design read, never its
+    trades, and the library's trial count) and `declare` (draft one passing point's register row into
+    its result). JSON on stdout. The plan and the replay are `scripts/library_screen.py`, which needs
+    the automations engine."""
+    from cherrypick.core.clock import now_et
+
+    from . import library
+
+    if args.verb == "results":
+        out = library.results()
+    elif not (args.id and args.point):
+        out = {"ok": False, "error": "declare needs --id and --point"}
+    else:
+        out = library.declare(args.id, args.point, now=now_et().isoformat(timespec="seconds"))
+    _emit(out)
+    return 0 if out.get("ok") else 1
+
+
 def cmd_inventory(args) -> int:
     """Count every store changed since its last count (the supervisor's backtest-inventory job). The
     console's overview never counts, so this is what moves the Data tab's numbers. Names only out."""
@@ -920,6 +939,11 @@ def main(argv: list[str] | None = None) -> int:
     vx.add_argument("--id", required=True, help="the variant batch's result name")
     vx.add_argument("--variant", required=True, help="the variant's id in that result")
     vx.set_defaults(fn=cmd_variants)
+    lx = sub.add_parser("library", help="the library screen: its results, declare a passing point")
+    lx.add_argument("verb", choices=("results", "declare"))
+    lx.add_argument("--id", default=None, help="with `declare`: the library result's name")
+    lx.add_argument("--point", default=None, help="with `declare`: `base` or a setting's id there")
+    lx.set_defaults(fn=cmd_library)
     sub.add_parser(
         "inventory", help="count every store changed since its last count (the Data tab's numbers)"
     ).set_defaults(fn=cmd_inventory)

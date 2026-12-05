@@ -182,7 +182,9 @@ what it may write. The package's own CLAUDE.md holds the detail.
   **The licence outranks everything:** vendor data and every result derived from it stay under
   `~/.cherrypick` and never enter this public repo, a PR, an issue or a published artifact; the data
   must stay purgeable (a marked directory the backup skips). The network is reached by the fetch only,
-  the key lives in the keyring only, and a run is a pure function of the local store. No AI, no broker.
+  the key lives in the keyring only, and a run is a pure function of the local store. No AI, no broker. The
+  library screen's trial ledger and plans (`data/library/trials.db`, `data/library/plans/`) hold
+  hashes and names only; its results over our own recording sit beside them, with their trades.
 
 `cherrypick.core` is **`packages/core`**, an editable dependency of every package. A user installs with
 the root `install.cmd`/`install.ps1`/`install.sh` (a `.venv`, every package, the console, the

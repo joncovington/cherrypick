@@ -642,6 +642,34 @@ grid's own code (`gridfiles.declare_item`, `holdout_item`). `read declared` list
 beside the ideas and settings. A held-out pass is a reason to try the variant in paper, saved as an
 automation and switched off, never a verdict.
 
+**The library screen** (`library.py`; `scripts/library_screen.py`; #1729). Every candidate the advisor's
+scout admitted (`advisor scout-admit`, a sealed batch under `data/advisor/scout/`) is an explore run, never a
+register item, replayed on the **design part of its window only**. `library_screen.py plan --batch
+--candidate --from --to [--source]` reads the candidate from its batch (`library.candidate`: the scout's
+kind, still sealed, and the automation still hashing to the trade it was admitted as), loads it as the
+module would from no config of this machine's, runs the module's check (`exit_grid.refusal`), names the
+grid's settings the check accepts (`exitgrid.variants`, each a trial of its own here beside the
+candidate as written, `base`), fixes the split two thirds of the way through the window (`window`, the
+idea search's own `split_date`) and writes the plan (`data/library/plans/library-<stamp>-<id>.plan.json`,
+no figure in it, write-once). It then counts every point in **the library's trial ledger**
+(`data/library/trials.db`: one row per trade hash and window across every batch, the candidate's own
+hash as the scout admitted it, hashes and names only), before the plan is written, so a plan on disk is
+always counted and a run that never finishes still counts. The ledger sits outside `results/`, so `purge --derived` does
+not reset the count. `library_screen.py run --plan` replays the plan's points in one pass
+(`automation_backtest.prepare` and `exit_grid.replay`) over the sessions up to the day before the split,
+and refuses a plan that was changed (it is sealed), whose split is not the one its window fixes, or
+whose points the grid's code no longer gives. A held-out session never reaches a
+library result. The result, `library-<stamp>-<id>.json`, goes to its own folder (`paths.library_dir`:
+under `results/` when the store was the vendor's), never beside Builder runs, so no Builder reader takes
+it for a whole run, and is write-once. Each point's row is its design read (`library.read`): trades,
+sessions entered, net after fees and slippage, the net at 1.5x those costs, and **a provisional pass**
+(`passes`: at least 30 trades and 20 sessions, both nets positive). #1730's corrected rank and
+random-entry placebo replace that pass. `library results` lists every result's rows and the ledger's
+count, never a trade; `library declare --id --point` drafts a passing point's register row into its
+result once (`declaration`: `side` `entry`, the scout's sources and mechanism, the split, the library's
+trial count as the rival's check). The held-out test of a declared point is a later replay of the
+sessions from the split.
+
 **The flow fetch** (`fetch-flow`, `flowfetch.py`; `research/flow-signal-plan.md` step 1): each stock's
 day of option prints with the quote at each, grouped into orders by `flow.py` (pure, and the same
 rules the broker's nightly feed will import), every order of `flow.KEEP_PREMIUM` or more kept with
