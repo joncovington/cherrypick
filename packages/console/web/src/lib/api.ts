@@ -1302,10 +1302,11 @@ export function useRegimeCuts(module: RegimeCutsModule, session: string | null =
 }
 
 /** Daily-series readings (core.metrics.nav) -- slow-moving (one point per session), so a minute's staleness is fine. */
-export function useCurveEquity() {
+export function useCurveEquity(enabled = true) {
   return useQuery<CurveEquity>({
     queryKey: ["curve-equity"],
     queryFn: () => getJson<CurveEquity>("/api/curve/equity"),
+    enabled,
     staleTime: 60_000,
     refetchInterval: 300_000,
   });
