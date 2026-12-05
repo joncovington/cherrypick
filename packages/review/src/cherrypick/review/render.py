@@ -286,15 +286,27 @@ def render(session: str, window: int = _trends.DEFAULT_WINDOW) -> str:
     L.append("")
     L.append("| Module | Sessions | Stopped at break | Closed | Net | Win rate | Events |")
     L.append("|---|---:|---|---:|---:|---:|---:|")
+    apart_lines = []
     for name in _facts.MODULES:
         t = _trends.trend(name, session, window)
         stopped = t["stopped_at_break"] or ("— (none tracked)" if t["tracks_breaks"] is False else "—")
+        # A module that sets arms apart (MEIC, #1738) reads its pooled arms in the row, as its section
+        # does; each group set apart gets a line of its own under the table.
+        row = t["arms"] or t
         L.append(
             f"| {name} | {t['sessions_used']}/{t['sessions_requested']} | {stopped} | "
-            f"{_count(t['closed'])} | {_money(t['net'])} | {_pct(t['win_rate'])} | "
+            f"{_count(row['closed'])} | {_money(row['net'])} | {_pct(row['win_rate'])} | "
             f"{_count(t['effective_n'])} |"
         )
+        for group, g in t["set_apart"].items():
+            apart_lines.append(
+                f"- {name}, set apart: **{group}** ({', '.join(g['arms'])}) — {_count(g['closed'])} closed, "
+                f"{_money(g['net'])}, win rate {_pct(g['win_rate'])}"
+            )
     L.append("")
+    if apart_lines:
+        L.extend(apart_lines)
+        L.append("")
 
     L.append("---")
     L.append("")

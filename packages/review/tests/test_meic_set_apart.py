@@ -157,3 +157,38 @@ def test_the_render_puts_each_group_on_a_row_of_its_own(store, meic):
     assert "| meic · advised | 1 | -100.00 | 400.00 | -25.0% | 0 | 1 | 1 |" in text
     assert "| meic | 6 |" not in text
     assert "**meic** is split" in text
+
+
+def test_the_trend_counts_the_arms_and_each_group_set_apart(store, meic):
+    """#1779: the window's closed, net and win rate for MEIC's pooled arms and for each group on its own,
+    from the arm rows, so a set that pooled every arm reads the same way."""
+    v10 = {k: v for k, v in meic.items() if k not in ("pooled", "set_apart")}
+    _write_set(store, "2026-12-03", v10)
+    _write_set(store, DAY, meic)
+    t = trends.trend("meic", DAY)
+    assert t["arms"] == {"closed": 6, "net": 40.0, "wins": 4, "win_rate": round(4 / 6, 4)}
+    assert t["set_apart"] == {
+        "advised": {
+            "arms": ["advised:entry-window-1330"],
+            "closed": 2,
+            "net": -200.0,
+            "wins": 0,
+            "win_rate": 0.0,
+        },
+        "control": {"arms": ["control"], "closed": 4, "net": 1200.0, "wins": 4, "win_rate": 1.0},
+    }
+    assert (t["closed"], t["net"]) == (12, 1040.0)  # the whole ledger stays in the trend
+    assert (trends.trend("flies", DAY)["arms"], trends.trend("flies", DAY)["set_apart"]) == (None, {})
+
+
+def test_the_trend_row_is_the_arms_with_each_group_set_apart_beneath(store, meic):
+    # The whole ledger's win rate made to differ from the arms' 2 of 3.
+    _write_set(store, DAY, {**meic, "results": {**meic["results"], "wins": 5}})
+    trend = render.render(DAY).split("## Trend", 1)[1]
+    row = next(line for line in trend.splitlines() if line.startswith("| meic |"))
+    assert "| 3 | 20.00 | 66.7% |" in row
+    assert (
+        "- meic, set apart: **advised** (advised:entry-window-1330) — 1 closed, -100.00, win rate 0.0%"
+        in trend
+    )
+    assert "- meic, set apart: **control** (control) — 2 closed, 600.00, win rate 100.0%" in trend

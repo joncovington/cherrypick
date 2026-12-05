@@ -212,3 +212,32 @@ describe("the evidence clock", () => {
     expect(meic?.lastBreakReason).toContain("1 arm-scoped break");
   });
 });
+
+describe("MEIC in the suite report (#1779)", () => {
+  const arm = (net: number, closed: number, wins: number) => ({ net, closed, wins, losses: closed - wins, gross: net, cost: 0 });
+
+  it("counts the arms alone, from a v11 set's pooled block or a pre-v11 set's arm rows", async () => {
+    const { readFactSet } = await import("../src/services/report.js");
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "console-report-meic-"));
+    const config = configFor(tmp);
+    fs.mkdirSync(config.paths.reviewDir, { recursive: true });
+    const whole = { net: 1000, closed: 10, wins: 9, losses: 1 };
+    const write = (session: string, meic: Record<string, unknown>) =>
+      fs.writeFileSync(
+        path.join(config.paths.reviewDir, `eod-${session}.json`),
+        JSON.stringify({ modules: { meic: { ok: true, results: whole, ...meic } } }),
+      );
+    // v11: the writer's own pooled block.
+    write("2026-12-03", { pooled: { net: 40, closed: 3, wins: 2, losses: 1 }, set_apart: {} });
+    // Before v11: control and an advised arm set apart from the arm rows by name.
+    write("2026-12-04", {
+      by_arm: { control: arm(700, 5, 5), "advised:late": arm(200, 2, 2), "bp-25k": arm(60, 2, 1), unassigned: arm(40, 1, 1) },
+    });
+
+    expect(readFactSet(config, "2026-12-03")?.["meic"]).toEqual({ net: 40, closed: 3, wins: 2, losses: 1 });
+    expect(readFactSet(config, "2026-12-04")?.["meic"]).toEqual({ net: 100, closed: 3, wins: 2, losses: 1 });
+    const report = buildSuiteReport(config);
+    expect(report.modules["meic"]).toEqual({ net: 140, trades: 6, wins: 4, losses: 2 });
+    expect(report.daily.map((d) => d.byModule["meic"])).toEqual([40, 100]);
+  });
+});

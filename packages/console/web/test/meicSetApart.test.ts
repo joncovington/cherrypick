@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import type { ModulePerformanceGroup } from "@console/shared";
-import { chartReference } from "../src/components/performance/PerformanceSlide";
+import { meicSetApartGroup, type ModulePerformanceGroup } from "@console/shared";
+import { chartReference, setApartNote, splitCharted } from "../src/components/performance/PerformanceSlide";
 import { pooledAttemptRows } from "../src/pages/Meic/MeicSession";
 import { setApartWords } from "../src/pages/Meic/SummarySlide";
 
@@ -39,6 +39,24 @@ describe("the cumulative chart's reference line", () => {
     const groups = [group("control", 10, 2700), group("bp-25k", 10, 300)];
     expect(chartReference(groups, null, "control")).toEqual({ drawn: undefined, leftOff: null });
     expect(chartReference(groups, "control", "control")).toEqual({ drawn: undefined, leftOff: null });
+  });
+});
+
+describe("the cumulative chart with every arm (#1779)", () => {
+  const groups = [group("control", 10, 2700), group("bp-25k", 10, 300), group("advised:late", 10, 900), group("bp-10k", 10, 130)];
+
+  it("draws MEIC's set-apart arms beneath, on an axis of their own", () => {
+    const { onAxis, beneath } = splitCharted(groups, meicSetApartGroup);
+    expect(onAxis.map((g) => g.tag)).toEqual(["bp-25k", "bp-10k"]);
+    expect(beneath.map((g) => g.tag)).toEqual(["control", "advised:late"]);
+    expect(setApartNote(beneath)).toContain("These 2 arms trade on another scale");
+    expect(setApartNote(beneath.slice(0, 1))).toContain("control trades on another scale");
+  });
+
+  it("keeps every arm on one axis in a module with no set-apart rule", () => {
+    const { onAxis, beneath } = splitCharted(groups, undefined);
+    expect(onAxis).toEqual(groups);
+    expect(beneath).toEqual([]);
   });
 });
 

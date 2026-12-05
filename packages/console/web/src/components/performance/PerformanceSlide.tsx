@@ -1,6 +1,6 @@
 import { Card, SortTh, sortRows, useSort } from "../DataTable";
 import { fmtMoney, fmtPct } from "../../lib/format";
-import type { ExitReasonRow, ModulePerformanceGroup, TradingMode } from "@console/shared";
+import type { ExitReasonRow, MeasurementBreak, ModulePerformanceGroup, TradingMode } from "@console/shared";
 import { useModulePerformance, type PerformanceModuleId } from "../../lib/api";
 import { matchesArm } from "../../lib/armTag";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../CardHelp";
@@ -119,6 +119,25 @@ export function chartReference(
   return scale === null ? { drawn: ref, leftOff: null } : { drawn: undefined, leftOff: { tag: reference, scale } };
 }
 
+/** The set-apart chart draws no breaks (they mark the arms' chart); one list, so its effect does not re-run on every render. */
+const NO_BREAKS: MeasurementBreak[] = [];
+
+/** The cumulative chart's lines split for its two axes: the arms, and those `setApart` names beneath. */
+export function splitCharted(
+  groups: ModulePerformanceGroup[],
+  setApart: ((arm: string) => string | null) | undefined,
+): { onAxis: ModulePerformanceGroup[]; beneath: ModulePerformanceGroup[] } {
+  const apart = (g: ModulePerformanceGroup) => setApart?.(g.tag) != null;
+  return { onAxis: groups.filter((g) => !apart(g)), beneath: groups.filter(apart) };
+}
+
+/** Who the second axis holds, and why. */
+export function setApartNote(beneath: ModulePerformanceGroup[]): string {
+  const one = beneath.length === 1;
+  const who = one ? beneath[0]!.tag : `These ${String(beneath.length)} arms`;
+  return `${who} ${one ? "trades" : "trade"} on another scale from the arms above, set apart from their pooled figures; on one axis ${one ? "it" : "they"} would flatten them.`;
+}
+
 /** What the chart says of its reference line, as a sentence; null when there is none to speak of. */
 function referenceWords(ref: ReturnType<typeof chartReference>): string | null {
   if (ref.drawn !== undefined) return `The reference, ${ref.drawn.tag}, is drawn beside it.`;
@@ -201,6 +220,7 @@ export function PerformanceSlide({
   armCards = true,
   reference = "control",
   armLink,
+  setApart,
 }: {
   module: PerformanceModuleId;
   mode?: TradingMode;
@@ -213,6 +233,9 @@ export function PerformanceSlide({
   /** Each arm's page, for a module whose arms have pages and no arms table to open them from: with no
    *  arm picked, the slide lists the arms (`ArmList`), each row leading here, in place of a card each. */
   armLink?: (arm: string) => string;
+  /** The module's rule for the arms its pooled figures leave out (MEIC: `meicSetApartGroup`). With no arm
+   *  picked, the cumulative chart draws them beneath the arms, on an axis of their own (#1779). */
+  setApart?: (arm: string) => string | null;
   /** The page's arm picker (flies, MEIC): narrows the arm cards and exit reasons to that arm.
    *  The cumulative chart keeps the reference beside it (`chartReference`). null is every arm. */
   arm?: string | null;
@@ -255,6 +278,9 @@ export function PerformanceSlide({
   const ref = chartReference(data.groups, arm, reference);
   const referenceNote = referenceWords(ref);
   const charted = ref.drawn !== undefined ? [...shown, ref.drawn] : shown;
+  // Every arm at once: a module's set-apart arms trade on another scale (MEIC's control, ~$983k beside
+  // bp-25k's $15.7k), so on the arms' axis they would flatten every other line into the floor.
+  const { onAxis, beneath } = splitCharted(charted, arm === null ? setApart : undefined);
 
   const exitRows = Array.isArray(data.exitReasons) ? data.exitReasons.filter((r) => matchesArm(r.tag, arm)) : [];
   const tabs: Array<{ id: keyof typeof HERE; label: string }> = [];
@@ -358,7 +384,14 @@ export function PerformanceSlide({
               help={cumulativeHelp(data.mode === "live", data.era, arm, referenceNote)}
               flag={data.mode === "live" ? "live ledger" : data.era.note !== null ? "evidence window" : undefined}
             >
-              <CumulativeCard groups={charted} breaks={data.breaks} />
+              <CumulativeCard groups={onAxis} breaks={data.breaks} />
+              {beneath.length > 0 && (
+                <>
+                  <h3 className="card-subhead">set apart, on an axis of their own</h3>
+                  <p className="muted pf-pointer">{setApartNote(beneath)}</p>
+                  <CumulativeCard groups={beneath} breaks={NO_BREAKS} firstColour={onAxis.length} />
+                </>
+              )}
               {ref.leftOff !== null && <p className="muted pf-pointer">{referenceNote}</p>}
               {only?.underwater !== undefined && only.underwater.series.length > 0 && <UnderwaterCard u={only.underwater} />}
               {tabs.length > 0 && (

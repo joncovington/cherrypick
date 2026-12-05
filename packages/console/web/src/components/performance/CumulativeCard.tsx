@@ -16,6 +16,11 @@ import { canvasPalette as _pal, resolveColor } from "../chart/cssvars";
 
 const PAL = _pal();
 
+/** The palette slot of a card's `i`th line, `firstColour` along, wrapping round the palette. */
+export function colourSlot(firstColour: number, i: number): number {
+  return (firstColour + i) % ARM_COLORS.length;
+}
+
 /**
  * Cumulative net P&L per arm, one line per tag -- the mount/teardown-once, update-via-setData
  * pattern the Overview's suite equity card established (removed 2026-10-01; this is now its
@@ -27,8 +32,19 @@ const PAL = _pal();
  * date visually). The first group is deliberately the module's own first-listed tag (usually
  * `control`), not chosen by net or sample size, so which line carries the markers stays stable
  * across polls.
+ *
+ * `firstColour` offsets the line colors, so a second chart on one card names no arm in a color the
+ * first used.
  */
-export function CumulativeCard({ groups, breaks }: { groups: ModulePerformanceGroup[]; breaks: MeasurementBreak[] }) {
+export function CumulativeCard({
+  groups,
+  breaks,
+  firstColour = 0,
+}: {
+  groups: ModulePerformanceGroup[];
+  breaks: MeasurementBreak[];
+  firstColour?: number;
+}) {
   const hostRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<Map<string, ISeriesApi<"Line">>>(new Map());
@@ -79,7 +95,7 @@ export function CumulativeCard({ groups, breaks }: { groups: ModulePerformanceGr
       let line = series.get(g.tag);
       if (line === undefined) {
         line = chart.addSeries(LineSeries, {
-          color: resolveColor(ARM_COLORS[i % ARM_COLORS.length]!),
+          color: resolveColor(ARM_COLORS[colourSlot(firstColour, i)]!),
           lineWidth: 1,
           title: g.tag,
           priceLineVisible: false,
@@ -102,7 +118,7 @@ export function CumulativeCard({ groups, breaks }: { groups: ModulePerformanceGr
     });
 
     if (hadNoSeriesYet) chart.timeScale().fitContent();
-  }, [groups, breaks]);
+  }, [groups, breaks, firstColour]);
 
   return (
     <div ref={hostRef} style={{ height: "18rem" }}>

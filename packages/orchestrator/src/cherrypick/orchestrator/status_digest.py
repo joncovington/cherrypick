@@ -333,6 +333,22 @@ def _attention_lines(watchdog: dict | None) -> list[str]:
     return lines
 
 
+def _arm_results(block: dict) -> dict:
+    """The results a module's line counts: its pooled arms' where the fact set sets arms apart (MEIC,
+    #1738: `pooled` from fact set v11), else the whole ledger's."""
+    return (block["pooled"] if "pooled" in block else block.get("results")) or {}
+
+
+def _set_apart_line(block: dict) -> str | None:
+    """The groups a module sets apart from its pooled arms (MEIC's control and advised arms), each
+    closed count and net, on a line of their own under the module's; None where none closed."""
+    bits = []
+    for group, g in sorted((block.get("set_apart") or {}).items()):
+        if g.get("closed"):
+            bits.append(f"{group} " + _closed_bit(g["closed"], g.get("net"), g.get("wins"), g.get("losses")))
+    return "  set apart: " + " · ".join(bits) if bits else None
+
+
 def _closed_bit(trades, net, wins, losses) -> str:
     wl = f" {wins}W/{losses}L" if wins is not None and losses is not None else ""
     return f"{trades} closed{wl} {_money(net)}"
@@ -475,7 +491,7 @@ def _paper_line(
         return f"**{name}** ⚠ unreadable: {block.get('reason') or 'unknown'}", False
     prev_mod = prev_mod or {}
     health = block.get("health") or {}
-    results = block.get("results") or {}
+    results = _arm_results(block)
     carried = block.get("carried_overnight") or {}
     entries, completions, closed = health.get("entries"), health.get("completions"), results.get("closed")
 
@@ -491,13 +507,18 @@ def _paper_line(
         if completions:
             s += f" ({completions} done)"
         parts.append(s)
-        if block.get("settles_intraday") and not closed:
+        # Whether anything closed at all, set-apart arms included: their closes are not still to settle.
+        if block.get("settles_intraday") and not (block.get("results") or {}).get("closed"):
             parts.append("settles at the close")
     if closed:
         s = _closed_bit(closed, results.get("net"), results.get("wins"), results.get("losses"))
         prev_closed, prev_net = prev_mod.get("closed"), prev_mod.get("net")
+        # A snapshot of the whole ledger (before the digest read the arms alone) is no baseline for
+        # the arms' figures.
+        same_basis = bool(prev_mod.get("pooled")) == ("pooled" in block)
         if (
-            prev_closed is not None
+            same_basis
+            and prev_closed is not None
             and closed != prev_closed
             and results.get("net") is not None
             and prev_net is not None
@@ -513,15 +534,18 @@ def _paper_line(
     if health and not health.get("loop_ticked") and not off:
         # A module switched off in config has no loop to tick; only one that should run is flagged.
         flags.append("⚠ loop not ticked")
-    conc = block.get("concentration") or {}
+    # Concentration is over the whole ledger, so it says nothing of a line that counts the pooled arms.
+    conc = {} if "pooled" in block else block.get("concentration") or {}
     if conc.get("sign_flips_without_largest"):
         # `arm` from fact_version 8, `profile` in the sets written before it.
         largest = _first_present(conc.get("largest"), "arm", "profile") or "largest arm"
         flags.append(f"⚠ net sign rests on {largest}")
 
-    if not parts and not flags:
+    apart = _set_apart_line(block)
+    if not parts and not flags and apart is None:
         return name, True
-    return f"**{name}** " + " · ".join(parts + flags), False
+    line = " ".join(x for x in (f"**{name}**", " · ".join(parts + flags)) if x)
+    return (line + "\n" + apart if apart else line), False
 
 
 _MAX_ACTING = 3  # trades needing action listed per account; the manage post has the rest
@@ -659,10 +683,12 @@ def build_digest(
             (switched_off if is_off else quiet).append(line)
         else:
             paper_lines.append(line)
-        results = block.get("results") or {}
+        results = _arm_results(block)
         if block.get("ok"):
-            # Only what the next post's "since last" reads.
+            # Only what the next post's "since last" reads, and whether those were the pooled arms'.
             snapshot["modules"][name] = {"closed": results.get("closed"), "net": results.get("net")}
+            if "pooled" in block:
+                snapshot["modules"][name]["pooled"] = True
             closed = results.get("closed")
             if closed:
                 msg_bits.append(f"{name} {_money(results.get('net'))}/{closed}")
