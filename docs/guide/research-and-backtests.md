@@ -147,7 +147,8 @@ supervisor's two queue jobs each take their lane's next ready row every minute.
 
 A row is named `study/step`, such as `item69/study`. Rows run in priority order, oldest first among equals.
 A row can wait on another (`--after`), for a time (`--not-before`), or for a free vendor session. A fetch
-that reaches its stop time or the nightly window stops and is queued again to resume.
+that reaches its stop time or the nightly window stops and is queued again to resume, and so is one
+that found its store locked by another writer, once.
 
 | Command | What it does |
 | --- | --- |

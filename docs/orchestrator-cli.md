@@ -159,6 +159,12 @@ newest later row is queued or running, `dismissed` after `queue-dismiss` with no
 otherwise: it still needs someone, who retries it or dismisses it. A step with another name
 (`study-2` beside `study`) is another job and resolves nothing.
 
+**A fetch that found its store locked is queued once more.** A vendor fetch that fails with
+`database is locked` (another writer held its store) goes back to `queued` with a note, once per
+row (`lock_retries`), and resumes where it stopped on a later pass. A second lock fails it for good,
+as any other failure does at once. A script is never queued again by itself: it is not known to be
+safe to run twice.
+
 **A row that did nothing is not done.** Exit 0 is not enough. A session fetch that reports a symbol
 other than its row's `dataset` has failed, and so has a fetch that had requests to work through and
 fetched none of them. A fetch with nothing left to do (a resume over a complete store) is done, and so is a repeat pass whose every request the vendor refused again with the fixed answer it gave before (`settled` in the report: `stream_removed`, `permission_denied` or `corrupt_data`, the same reason as last time), with a warning, since nothing is left it will serve. A

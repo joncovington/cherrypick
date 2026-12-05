@@ -20,6 +20,7 @@ beyond the latest release.
   (`research.queue`): it posts when a new row joins, with why each failed, and says all-clear when the
   list empties. That list is the one notice a failed or held task gets, in place of the runner's own
   messages and the daily "still held" reminder; a queue that cannot be read is said too.
+  A fetch that fails because another writer held its store is queued once more by itself.
 - **An arm's record leads with a strip** (#1722): closed net, open at its mark, marked net, the deepest
   it fell below its high and its sessions. Ladder's arms are marked from the minute bids, so the session
   arm's fall reads -$1,484.98 (24 Nov high to 25 Nov 11:44), where by closes it read $0. MEIC and
