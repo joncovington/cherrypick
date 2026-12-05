@@ -8,10 +8,10 @@ what of its reply survives, is here.
 
 - **The brief is built by whitelist and holds no suite data** (`brief`). Only the Builder's schema
   (`SCHEMA_KEYS` of it), worked examples cut to their trade (`core.automationkey.SPEC_KEYS`), the
-  register's rows cut as the variants cut them (title, status, side, structure, mechanism), the earlier
-  candidates' names and titles, and an optional focus a person typed. Nothing of this machine's
-  config, no run figure, no account, no ledger: the model's fetches reach the open web, so the brief
-  is written as if it were public.
+  earlier scout candidates' names and titles (the model's own words), and an optional focus a person
+  typed. Not the register, nothing of this machine's config, no run figure, no account, no ledger:
+  the model's fetches reach the open web, and a page it reads could ask it to put its brief in a URL,
+  so the brief is written as if it were public.
 - **A candidate is checked in two stages.** `candidates` reads the reply alone: the name, title,
   mechanism, sources and an automation using only `SPEC_KEYS`. The script then asks the automations
   module's own check (`cli draft`) about each, by subprocess, since this package imports only core,
@@ -167,10 +167,7 @@ def brief(inputs: Mapping[str, Any]) -> dict[str, Any]:
         "focus": _b.words(focus, FOCUS_MAX),
         "schema": _schema(catalog),
         "examples": _examples(catalog),
-        "tried": {
-            "register": _b.register(inputs.get("register")),
-            "earlier": _earlier(inputs.get("earlier")),
-        },
+        "tried": {"earlier": _earlier(inputs.get("earlier"))},
         "protected": dict(PROTECTED),
         "reply": REPLY_CONTRACT,
     }
@@ -187,7 +184,7 @@ def _sources(items: Any) -> list[dict[str, str]]:
         raise _Refused("bad_sources")
     out = []
     for s in items[:SOURCES_MAX]:
-        if not isinstance(s, Mapping) or not (isinstance(s.get("url"), str) and URL.match(s["url"])):
+        if not isinstance(s, Mapping) or not (isinstance(s.get("url"), str) and URL.fullmatch(s["url"])):
             raise _Refused("bad_sources")
         if (title := _b.words(s.get("title"), SOURCE_TITLE_MAX)) is None:
             raise _Refused("bad_sources")
@@ -203,7 +200,7 @@ def _first_stage(c: Any, seen_names: set) -> dict[str, Any]:
     if not isinstance(c, Mapping):
         raise _Refused("not_an_object")
     name = c.get("name")
-    if not (isinstance(name, str) and NAME.match(name)):
+    if not (isinstance(name, str) and NAME.fullmatch(name)):
         raise _Refused("bad_name")
     if name in seen_names:
         raise _Refused("duplicate_name")
@@ -280,16 +277,14 @@ def candidates(raw: str) -> dict[str, Any]:
 def _second_stage(fields: dict, check: Any, known: set, seen_trades: set) -> tuple[dict, str]:
     """(the entry to keep, its trade hash) from the module's check of the candidate; raises `_Refused`,
     with the check's problems when it found some."""
-    if not (
-        isinstance(check, Mapping)
-        and isinstance(check.get("problems"), list)
-        and isinstance(check.get("entry"), Mapping)
-    ):
+    if not (isinstance(check, Mapping) and isinstance(check.get("problems"), list)):
         raise _Refused("not_checked")
     if check.get("submitted_sha") != fields["submitted_sha"]:
         raise _Refused("check_of_another_trade")
-    if check["problems"]:
+    if check["problems"]:  # the module's check gives no entry when it finds problems
         raise _Refused("module_check", [str(p)[:300] for p in check["problems"][:PROBLEMS_MAX]])
+    if not isinstance(check.get("entry"), Mapping):
+        raise _Refused("not_checked")
     entry = {**_key.spec(check["entry"]), "enabled": False}
     sha = _key.spec_sha(entry)
     if sha in known:

@@ -1,8 +1,8 @@
 """What the variants' and the scout's briefs and batches share (#1548, #1728). Pure.
 
-Bounded text, rows cut to named keys, the register's rows as a brief may show them, ideas kept as text,
-and the seal that makes a brief or a batch refuse an edit. Both `variants.py` and `scout.py` call these,
-so a brief and a batch are sealed, and the register read, one way.
+Bounded text, rows cut to named keys, the register's rows as the variants' brief may show them (the
+scout's shows none), ideas kept as text, and the seal that makes a brief or a batch refuse an edit. Both
+`variants.py` and `scout.py` call these, so every brief and batch is sealed one way.
 """
 
 from __future__ import annotations

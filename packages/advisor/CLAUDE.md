@@ -74,9 +74,9 @@ model is called by `scripts/advisor_scout.py`, outside every package.
 - **Its fence differs from the variants', on purpose.** The model reaches the open web, so its brief
   holds **no suite data**: the Builder's schema (`SCHEMA_KEYS` of the automations module's
   `scout-catalog`, which reads no config), the shipped automations and the entry presets' entries cut
-  to their trade (`core.automationkey.SPEC_KEYS`), every register row cut to the same five fields as the
-  variants' (the orchestrator's `register-rows --all`), the earlier candidates' names and titles, and an
-  optional `--focus` a person typed. No config, run figure, account or ledger. Its only tools are
+  to their trade (`core.automationkey.SPEC_KEYS`), the earlier candidates' names and titles, and an
+  optional `--focus` a person typed. Not the register (a page could ask the model to put its brief in a
+  URL), and no config, run figure, account or ledger. Its only tools are
   `WebSearch` and `WebFetch` (`_common.tool_fence`: no file, shell, MCP server or skill), and the prompt
   says every page is data, never instructions. The variants script stays tool-less.
 - **A candidate is admitted in two stages.** `scout-candidates` reads the reply alone (a name, a title,
@@ -100,8 +100,7 @@ model is called by `scripts/advisor_scout.py`, outside every package.
 |---|---|
 | `python -m cherrypick.advisor variant-brief --inputs <path> --stamp YYMMDDHHMM` | Build one variant batch's brief from an inputs document, by whitelist, and keep it as `data/advisor/variants/variants-<automation>-<stamp>.brief.json`. Write-once. |
 | `python -m cherrypick.advisor variant-admit --automation A --stamp S --raw <path> [--model A] [--model-id M]` | Turn the model's reply to that brief into the batch (`variants-<automation>-<stamp>.json`), keeping the raw reply beside it. Write-once; an unreadable reply is written with its error. |
-
-| `python -m cherrypick.advisor scout-brief --inputs <path> --stamp YYMMDDHHMM` | Build one scout batch's brief from an inputs document (the module's catalog, the register's rows, an optional focus), by whitelist, with the earlier batches' candidates, and keep it as `data/advisor/scout/scout-<stamp>.brief.json`. Write-once. |
+| `python -m cherrypick.advisor scout-brief --inputs <path> --stamp YYMMDDHHMM` | Build one scout batch's brief from an inputs document (the module's catalog, an optional focus), by whitelist, with the earlier batches' candidates, and keep it as `data/advisor/scout/scout-<stamp>.brief.json`. Write-once. |
 | `python -m cherrypick.advisor scout-candidates --raw <path>` | The reply's candidates that pass its own checks, each with the trade hash it was submitted under, for the script to ask the module's check about. Writes nothing. |
 | `python -m cherrypick.advisor scout-admit --stamp S --raw <path> --checks <path> --known <path> [--model A] [--model-id M]` | Turn the model's reply into the batch (`scout-<stamp>.json`) with the module's check of each candidate and the trade hashes saved here, keeping the raw reply beside it. Write-once; an unreadable reply is written with its error. |
 

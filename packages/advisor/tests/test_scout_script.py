@@ -1,6 +1,6 @@
 """`scripts/advisor_scout.py` end to end against a fake `claude` on PATH (#1728). No paid call.
 
-The catalog, the register's rows, the module's check and the saved trades come from other packages,
+The catalog, the module's check and the saved trades come from other packages,
 which this package's CI job does not install, so `_inputs`, `_checks` and `_known` are stubbed. The
 advisor's own verbs run for real, by subprocess, as the script runs them.
 """
@@ -31,7 +31,6 @@ TRADE = {
 }
 INPUTS = {
     "catalog": {"ok": True, "schema": {"signals": {}}, "examples": [TRADE]},
-    "register": [],
     "focus": None,
 }
 REPLY = json.dumps(
@@ -78,7 +77,7 @@ def _checks(found):
             c["name"]: {
                 "submitted_sha": c["submitted_sha"],
                 "problems": ["scout-bad-check.symbol: no chain"] if c["name"] == "bad-check" else [],
-                "entry": {**c["automation"], "enabled": False},
+                **({} if c["name"] == "bad-check" else {"entry": {**c["automation"], "enabled": False}}),
             }
             for c in found
         },
@@ -150,21 +149,18 @@ def test_a_dry_run_prints_the_prompt_and_inputs_and_writes_nothing(script, tmp_h
     assert not (tmp_home / "data" / "advisor" / "scout").exists()
 
 
-def test_the_inputs_are_the_catalog_and_every_register_row_and_nothing_else(monkeypatch):
+def test_the_inputs_are_the_catalog_and_the_focus_and_nothing_else(monkeypatch):
     module = _module()
     seen = []
 
     def fake(argv, label, payload=None):
         seen.append((label, argv[-2:]))
-        return (
-            {"ok": True, "schema": {}} if "catalog" in label else {"ok": True, "rows": [{"title": "t"}]}
-        ), None
+        return {"ok": True, "schema": {}}, None
 
     monkeypatch.setattr(module, "_json", fake)
     got, error = module._inputs("SPX")
-    assert error is None and set(got) == {"catalog", "register", "focus"}
-    assert seen == [("automations scout-catalog", ["cherrypick.automations.cli", "scout-catalog"]),
-                    ("register-rows", ["register-rows", "--all"])]  # fmt: skip
+    assert error is None and set(got) == {"catalog", "focus"}
+    assert seen == [("automations scout-catalog", ["cherrypick.automations.cli", "scout-catalog"])]
 
 
 def test_each_candidate_is_checked_under_the_scout_prefix_and_writes_nothing(monkeypatch):

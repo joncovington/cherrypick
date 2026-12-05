@@ -35,10 +35,7 @@ def _inputs(**over):
             "entry_examples": [{"preset": "orb", "entry": {"kind": "orb", "minutes": 30}, "note": SECRET}],
             "config": {"automations": {SECRET: {}}},
         },
-        "register": [
-            {"title": "fly: a stop at 3x", "status": "failed", "outcome": SECRET, "sample": SECRET},
-            {"title": "no status"},
-        ],
+        "register": [{"title": SECRET, "status": "failed", "mechanism": SECRET}],
         "focus": "SPX 0DTE",
         "accounts": SECRET,
     }
@@ -47,14 +44,14 @@ def _inputs(**over):
 
 
 def test_no_suite_data_reaches_the_brief_wherever_the_inputs_carry_it():
-    """Shown to fail: adding `event_about` to `SCHEMA_KEYS`, or keeping an example's `group`, puts the
-    secret in the brief."""
+    """Shown to fail: adding `event_about` to `SCHEMA_KEYS`, keeping an example's `group`, or showing
+    the register's rows puts the secret in the brief."""
     brief = scout.brief(_inputs())
     assert SECRET not in json.dumps(brief)
     assert brief["schema"] == {"signals": {"cross": ["a", "b"]}, "words": {"signals": {}}}
     assert brief["examples"]["automations"] == [TRADE]
     assert brief["examples"]["entries"] == [{"preset": "orb", "entry": {"kind": "orb", "minutes": 30}}]
-    assert brief["tried"]["register"] == [{"title": "fly: a stop at 3x", "status": "failed"}]
+    assert set(brief["tried"]) == {"earlier"}
     assert brief["focus"] == "SPX 0DTE" and scout.intact(brief)
 
 
@@ -89,7 +86,7 @@ def _checks(raw, problems=None, entry=lambda a: {**a, "enabled": False}):
     """The module's check as the script builds it: every first-stage candidate checked."""
     return {
         c["name"]: {"submitted_sha": c["submitted_sha"], "problems": (problems or {}).get(c["name"], []),
-                    "entry": entry(c["automation"])}
+                    **({} if (problems or {}).get(c["name"]) else {"entry": entry(c["automation"])})}
         for c in scout.candidates(raw)["candidates"]
     }  # fmt: skip
 
@@ -107,10 +104,12 @@ def test_each_candidate_is_admitted_switched_off_or_refused_with_its_reason():
     cands = [
         _cand("pin-seller"),
         _cand("Bad Name"),
+        _cand("newline\n", later),
         _cand("pin-seller", later),
         _cand("no-why", later, mechanism=""),
         _cand("no-source", later, sources=[]),
         _cand("bad-url", later, sources=[{"url": "ftp://x", "title": "t"}]),
+        _cand("url-newline", later, sources=[{"url": "https://example.org/x\n", "title": "t"}]),
         _cand("switched-on", {**later, "enabled": True}),
         _cand("colour", {**later, "colour": "red"}),
         _cand("no-legs", {k: v for k, v in later.items() if k != "legs"}),
@@ -126,10 +125,12 @@ def test_each_candidate_is_admitted_switched_off_or_refused_with_its_reason():
     )
     assert [(r["name"], r["reason"]) for r in batch["refused"]] == [
         ("Bad Name", "bad_name"),
+        ("newline\n", "bad_name"),
         ("pin-seller", "duplicate_name"),
         ("no-why", "no_mechanism"),
         ("no-source", "bad_sources"),
         ("bad-url", "bad_sources"),
+        ("url-newline", "bad_sources"),
         ("switched-on", "protected_key:enabled"),
         ("colour", "unknown_key:colour"),
         ("no-legs", "missing_key:legs"),
