@@ -683,11 +683,12 @@ sessions entered, net after fees and slippage, the net at 1.5x those costs, and 
 the library's luck. **The rank** (`library.ranks`, read by `library results`, never stored since the
 count only grows) is each point's deflated Sharpe on its per-session net after fees and slippage
 (`stats.dsr`), at the ledger's trial count, the spread of luck taken from every point's own Sharpe;
-under 30 trades or 20 sessions a point reads "too few", never a rank, and `ranking` lists the ranked
-points best first. Return on drawdown, win rate and profit factor never rank alone. **The placebo**
+under 30 trades or 20 sessions a point reads "too few", never a rank, one whose sessions have no
+spread reads "no rank", and `ranking` lists the ranked points best first. Return on drawdown, win rate and profit factor never rank alone. **The placebo**
 (`library_screen.py placebo --result`, queued by `screen` once its result is written, only for a
-candidate that enters on a signal) replays the candidate as published and each passing setting at
-random entry minutes on the same design sessions (`automation_backtest.replay_placebo`, `placebo.py`)
+candidate that enters on a signal, and again by a retried `screen` while no placebo file exists) replays the candidate as published and each passing setting at
+random entry minutes on the same design sessions of the store the result records
+(`automation_backtest.replay_placebo`, `placebo.py`)
 and writes `library-<stamp>-<id>.placebo.json` beside the result, by point, once; each row's
 `placebo` reads "beats a random entry time?" or `not run` until then. `library_screen.py screen --batch --candidate` is the
 research queue's job for one candidate (queued by the orchestrator's `library_queue`): its window and

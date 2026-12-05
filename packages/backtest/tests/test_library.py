@@ -447,7 +447,7 @@ def test_results_rank_every_point_and_list_the_ranked_best_first(world):
     _main("run", "--plan", planned["plan"])
     out = library.results()
     rows = out["results"][0]["rows"]
-    assert all(r["rank"]["read"] in (library.RANKED, library.TOO_FEW) for r in rows)
+    assert all(r["rank"]["read"] in (library.RANKED, library.TOO_FEW, library.NO_RANK) for r in rows)
     dsrs = [p["dsr"] for p in out["ranking"]]
     assert dsrs == sorted(dsrs, reverse=True)
     assert all(r["placebo"] is None for r in rows), "a fixed-time candidate has no placebo"
@@ -552,3 +552,46 @@ def test_a_thin_point_still_counts_as_a_try():
     alone = library.ranks(pts, 14)["p2"]["dsr"]
     pts["thin"] = {"trades": 5, "values": _values(5, 400.0, 1.0)}
     assert library.ranks(pts, 14)["p2"]["dsr"] != alone
+
+
+def test_a_point_with_no_spread_reads_no_rank_and_is_not_ranked():
+    pts = {"flat": {"trades": 30, "values": [5.0] * 20}, "live": {"trades": 30, "values": _values(20, 5.0)}}
+    out = library.ranks(pts, 14)
+    assert out["flat"]["read"] == library.NO_RANK and out["flat"]["dsr"] is None
+    assert out["live"]["read"] == library.RANKED
+
+
+def test_a_placebo_the_queue_refused_is_queued_by_a_retried_screen(world, monkeypatch):
+    batch, seen = world
+    _signal_batch(batch)
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, "own"))
+    queue = eg.ab.queue_add
+
+    def down(*a, **k):
+        raise RuntimeError("the queue is down")
+
+    monkeypatch.setattr(eg.ab, "queue_add", down)
+    code, first = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and first["placebo"]["queued"] is False
+    monkeypatch.setattr(eg.ab, "queue_add", queue)
+    code, retry = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and retry["already"] and retry["placebo"] == {"queued": True, "task": 9}, retry
+    code, done = _main("placebo", "--result", library.result_name(STAMP, "c1"))
+    assert code == 0, done
+    code, after = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and "placebo" not in after, "a written placebo is never queued again"
+
+
+def test_a_placebo_on_another_store_than_its_results_is_refused(world, monkeypatch):
+    batch, seen = world
+    _signal_batch(batch)
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, "own"))
+    _main("screen", "--batch", str(batch), "--candidate", "c1")
+    name = library.result_name(STAMP, "c1")
+    path = paths.library_dir(False) / f"{name}.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    assert doc["store"] == "x"
+    path.write_text(json.dumps({**doc, "store": "elsewhere"}), encoding="utf-8")
+    code, out = _main("placebo", "--result", name)
+    assert code == 2 and "store" in out["error"], out
+    assert not placebo.file_for(path).exists()

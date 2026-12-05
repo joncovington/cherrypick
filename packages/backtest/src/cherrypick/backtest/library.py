@@ -248,7 +248,7 @@ def declaration(result: Mapping[str, Any], row: Mapping[str, Any], *, result_pat
 
 
 # --------------------------------------------------------------------------- the rank
-RANKED, TOO_FEW = "ranked", "too few"
+RANKED, TOO_FEW, NO_RANK = "ranked", "too few", "no rank"
 
 
 def session_values(trades: list[Mapping[str, Any]], split: str) -> list[float]:
@@ -258,7 +258,8 @@ def session_values(trades: list[Mapping[str, Any]], split: str) -> list[float]:
 
 def ranks(points: Mapping[Any, Mapping[str, Any]], trials: int) -> dict[Any, dict[str, Any]]:
     """Each point's rank (`{"trades": n, "values": [per-session net, ...]}` by key): its per-session
-    Sharpe and its deflated Sharpe at `trials`, or "too few" under the floor. The spread of luck is
+    Sharpe and its deflated Sharpe at `trials`; "too few" under the floor, "no rank" for sessions with no
+    spread (no deflated Sharpe exists). The spread of luck is
     every point's own Sharpe, thin ones included: each was a try."""
     sharpes = {k: (stats.moments(p["values"]) or {}).get("sharpe") for k, p in points.items()}
     out: dict[Any, dict[str, Any]] = {}
@@ -270,6 +271,14 @@ def ranks(points: Mapping[Any, Mapping[str, Any]], trials: int) -> dict[Any, dic
             out[k] = {"read": TOO_FEW, "why": why, "sharpe": sr, "dsr": None}
             continue
         d = stats.dsr(p["values"], trials, list(sharpes.values()))
+        if d is None:
+            out[k] = {
+                "read": NO_RANK,
+                "why": "its sessions have no spread to read",
+                "sharpe": sr,
+                "dsr": None,
+            }
+            continue
         out[k] = {"read": RANKED, "sharpe": sr, "dsr": d}
     return out
 

@@ -227,6 +227,7 @@ def run_plan(path: Path) -> dict:
         "candidate": plan["candidate"],
         "symbol": symbol,
         "source": source.name,
+        "store": ab.stored(store),
         "licensed": source.licensed,
         "window": win,
         "replayed": {"first": sessions[0], "last": sessions[-1], "count": len(sessions)}
@@ -267,18 +268,20 @@ def cmd_run(args) -> int:
 def screen(batch_path: Path, cid: str) -> dict:
     """One candidate from batch to result, as the research queue runs it: its window from the module's
     suggestion, its plan (kept from an earlier attempt, so a retry replays the same plan), its run. A
-    candidate already screened answers with its result and does nothing."""
+    candidate already screened answers with its result and replays nothing. A signal candidate whose
+    placebo is not written yet has it queued, on a retry too: the queue refuses a second live row."""
     stamp, _batch, cand = the_batch(batch_path, cid)
     name = library.result_name(stamp, cid)
     done = next((p for lic in (True, False) if (p := paths.library_dir(lic) / f"{name}.json").exists()), None)
     if done is not None:
-        return {"ok": True, "path": str(done), "already": True}
-    path = plan_path(stamp, cid)
-    planned = None
-    if not path.exists():
-        planned = plan_candidate(batch_path, cid, *suggested(cand))
-    out = {**run_plan(path), "planned": planned is not None}
-    if library.signal_entry(name):
+        out = {"ok": True, "path": str(done), "already": True}
+    else:
+        path = plan_path(stamp, cid)
+        planned = None
+        if not path.exists():
+            planned = plan_candidate(batch_path, cid, *suggested(cand))
+        out = {**run_plan(path), "planned": planned is not None}
+    if library.signal_entry(name) and not placebo.file_for(Path(out["path"])).exists():
         out["placebo"] = ab.queue_step(STUDY, DRIVER, ["placebo", "--result", name], f"{stamp}-{cid}-placebo")
     return out
 
@@ -304,7 +307,7 @@ def run_placebo(name: str) -> dict:
     try:
         sessions, book = ab.replay_placebo(
             arms, trades, doc["symbol"], win["first"], win["design_last"], doc.get("source"),
-            job=PLACEBO_JOB, count=(doc.get("replayed") or {}).get("count"),
+            job=PLACEBO_JOB, store=doc.get("store"), count=(doc.get("replayed") or {}).get("count"),
         )  # fmt: skip
     except ab.Refused as exc:
         raise exit_grid.Stop(str(exc), 2) from exc
