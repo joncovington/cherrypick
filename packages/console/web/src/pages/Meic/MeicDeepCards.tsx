@@ -1,21 +1,13 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { TradingMode } from "@console/shared";
-import { powerNote } from "../../lib/power";
-import { Card, DataCard, PnlCell } from "../../components/DataTable";
+import { Card } from "../../components/DataTable";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
 import { SessionCalendar, calendarUntil } from "../../components/performance/SessionCalendar";
 import { getJson, useModulePerformance } from "../../lib/api";
 import { scopedSessionDays } from "../../lib/sessionDays";
-
-interface BreakdownRow {
-  bucket: string;
-  trades: number;
-  sessions: number;
-  winPct: number | null;
-  avgNet: number | null;
-}
+import { BreakdownsPanel, type BreakdownCut, type BreakdownRow } from "./MeicBreakdownsPanel";
 
 interface DeepAnalytics {
   calendar: Array<{ date: string; net: number; trades: number }>;
@@ -27,18 +19,25 @@ interface DeepAnalytics {
   byHour: BreakdownRow[];
 }
 
-function useDeep(mode: TradingMode, symbol: string | null, profile: string | null, era: string | null) {
+/** The deep read's query. `ready` false holds it: the page does not know its era yet, and a read
+ *  for the era it would then drop is a second pass over the ledger for nothing. */
+export function deepQuery(mode: TradingMode, symbol: string | null, profile: string | null, era: string | null, ready: boolean) {
   const params = new URLSearchParams({ mode });
   if (symbol !== null) params.set("symbol", symbol);
   if (profile !== null) params.set("profile", profile);
   if (era !== null) params.set("era", era);
-  return useQuery<DeepAnalytics>({
+  return {
     queryKey: ["meic-deep", mode, symbol, profile, era],
-    queryFn: async () => {
-      return getJson<DeepAnalytics>(`/api/meic/deep?${params.toString()}`);
-    },
+    queryFn: () => getJson<DeepAnalytics>(`/api/meic/deep?${params.toString()}`),
     refetchInterval: 60_000,
-  });
+    enabled: ready,
+  };
+}
+
+/** `loading` covers a held read as well as one in flight: neither has anything to draw. */
+function useDeep(mode: TradingMode, symbol: string | null, profile: string | null, era: string | null, ready = true) {
+  const { data, isPending } = useQuery<DeepAnalytics>(deepQuery(mode, symbol, profile, era, ready));
+  return { data, loading: isPending };
 }
 
 function NlvChart({ points }: { points: Array<{ date: string; nlv: number }> }) {
@@ -69,59 +68,22 @@ function NlvChart({ points }: { points: Array<{ date: string; nlv: number }> }) 
   );
 }
 
-function BreakdownCard({
-  title,
-  rows,
-  loading,
-  className,
-}: {
-  title: string;
-  rows: BreakdownRow[] | undefined;
-  loading: boolean;
-  className?: string;
-}) {
-  const note = rows !== undefined && !loading ? powerNote(rows) : null;
-  if (note !== null) {
-    return (
-      <Card title={title} className={className}>
-        <p className="muted" style={{ fontSize: 12 }}>
-          {note}
-        </p>
-      </Card>
-    );
-  }
-  return (
-    <DataCard
-      title={title}
-      className={className}
-      headers={["bucket", "trades", "sessions", "win %", "avg net"]}
-      numFrom={1}
-      loading={loading}
-      rowCount={rows?.length ?? 0}
-    >
-      {rows?.map((r) => {
-        // A trailing "*" marks a bucket outside the regular session — rendered
-        // as a marker so one long label can't widen the whole column.
-        const off = r.bucket.endsWith(" *");
-        return (
-          <tr key={r.bucket}>
-            <td>
-              {off ? r.bucket.slice(0, -2) : r.bucket}
-              {off && (
-                <span className="muted" title="outside 09:00–16:00 ET — paper replay or practice, not a session entry">
-                  {" *"}
-                </span>
-              )}
-            </td>
-            <td>{r.trades}</td>
-            <td className="muted">{r.sessions}</td>
-            <td>{r.winPct !== null ? `${r.winPct.toFixed(0)}%` : "—"}</td>
-            <td>{r.avgNet !== null ? <PnlCell v={r.avgNet} /> : "—"}</td>
-          </tr>
-        );
-      })}
-    </DataCard>
-  );
+const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+
+/** The weekday cut as the week runs: the read hands it over by name, Fri first. */
+function inWeekOrder(rows: BreakdownRow[]): BreakdownRow[] {
+  return [...rows].sort((a, b) => WEEK.indexOf(a.bucket) - WEEK.indexOf(b.bucket));
+}
+
+/** The scope's cuts, in the order the panel draws them. An arm's page leaves the symbol cut out. */
+function cuts(data: DeepAnalytics | undefined, withSymbol: boolean): BreakdownCut[] {
+  return [
+    { title: "By short-call delta", head: "delta", rows: data?.byDelta },
+    { title: "By wing width", head: "wing", rows: data?.byWing },
+    ...(withSymbol ? [{ title: "By symbol", head: "symbol", rows: data?.bySymbol }] : []),
+    { title: "By weekday", head: "weekday", rows: data?.byWeekday === undefined ? undefined : inWeekOrder(data.byWeekday) },
+    { title: "By entry hour (ET) — * is off-session", head: "hour", rows: data?.byHour },
+  ];
 }
 
 const NLV_HELP: CardHelpContent = {
@@ -149,13 +111,10 @@ export function MeicBreakdowns({
   profile: string | null;
   era: string | null;
 }) {
-  const { data, isLoading } = useDeep(mode, symbol, profile, era);
+  const { data, loading } = useDeep(mode, symbol, profile, era);
   return (
     <Section concept="edge" tag="breakdowns" question="Where does its net come from, over the era?">
-      <BreakdownCard title="By short-call delta" rows={data?.byDelta} loading={isLoading} className="lv-4" />
-      <BreakdownCard title="By wing width" rows={data?.byWing} loading={isLoading} className="lv-4" />
-      <BreakdownCard title="By weekday" rows={data?.byWeekday} loading={isLoading} className="lv-4" />
-      <BreakdownCard title="By entry hour (ET) — * is off-session" rows={data?.byHour} loading={isLoading} className="lv-12" />
+      <BreakdownsPanel scope={profile ?? "the arms"} cuts={cuts(data, false)} loading={loading} />
     </Section>
   );
 }
@@ -170,14 +129,17 @@ function MeicSessionsCalendar({
   mode,
   profile,
   nets,
+  netsLoading,
   onPick,
 }: {
   mode: TradingMode;
   profile: string | null;
   nets: Array<{ date: string; net: number }>;
+  netsLoading: boolean;
   onPick?: (date: string) => void;
 }) {
-  // Every era: the marks are dates, and the page's era may reach past the current one.
+  // Every era: the marks are dates, and the page's era may reach past the current one. Read from
+  // the card's first draw, beside the nets and not after them: it is the slower of the two.
   const { data: perf, isLoading, isError } = useModulePerformance("meic", "ALL", mode);
   const groups = perf?.groups;
   const picked = profile === null ? undefined : groups?.find((g) => g.tag === profile);
@@ -190,7 +152,7 @@ function MeicSessionsCalendar({
     [nets, groups],
   );
   // Held until the marks land, so a holiday never reads unknown and then turns closed.
-  if (isLoading) return <span className="skeleton skeleton-text" style={{ width: "40%" }} />;
+  if (isLoading || netsLoading) return <span className="skeleton skeleton-text" style={{ width: "40%" }} />;
   return (
     <>
       <SessionCalendar days={days} until={picked === undefined ? null : calendarUntil(picked)} onPick={onPick} />
@@ -199,30 +161,37 @@ function MeicSessionsCalendar({
   );
 }
 
+const NO_NETS: Array<{ date: string; net: number }> = [];
+
 export function MeicDeepCards({
   mode,
   symbol = null,
   profile = null,
   era = null,
+  ready = true,
   onPickSession,
 }: {
   mode: TradingMode;
   symbol?: string | null;
   profile?: string | null;
   era?: string | null;
+  /** False until the page knows its era: the deep read waits. */
+  ready?: boolean;
   /** Opens a session from its calendar cell. */
   onPickSession?: (date: string) => void;
 }) {
-  const { data, isLoading } = useDeep(mode, symbol, profile, era);
+  const { data, loading } = useDeep(mode, symbol, profile, era, ready);
   return (
     <>
       <Section concept="hist" tag="calendar" question="Which days made money?">
         <Card title="Closed net by session (after every cost)" className="lv-12">
-          {isLoading ? (
-            <span className="skeleton skeleton-text" style={{ width: "40%" }} />
-          ) : (
-            <MeicSessionsCalendar mode={mode} profile={profile} nets={data?.calendar ?? []} onPick={onPickSession} />
-          )}
+          <MeicSessionsCalendar
+            mode={mode}
+            profile={profile}
+            nets={data?.calendar ?? NO_NETS}
+            netsLoading={loading}
+            onPick={onPickSession}
+          />
         </Card>
       </Section>
 
@@ -234,17 +203,13 @@ export function MeicDeepCards({
       {mode === "live" && (
         <Section concept="stand" tag="account" question="What is the account worth?">
           <Card title="Account value (NLV) over time" className="lv-12" help={NLV_HELP} flag="account-level · unscoped">
-            {isLoading ? <span className="skeleton skeleton-text" style={{ width: "40%" }} /> : <NlvChart points={data?.nlv ?? []} />}
+            {loading ? <span className="skeleton skeleton-text" style={{ width: "40%" }} /> : <NlvChart points={data?.nlv ?? []} />}
           </Card>
         </Section>
       )}
 
       <Section concept="edge" tag="breakdowns" question="Where does the net come from?">
-        <BreakdownCard title="By short-call delta" rows={data?.byDelta} loading={isLoading} className="lv-4" />
-        <BreakdownCard title="By wing width" rows={data?.byWing} loading={isLoading} className="lv-4" />
-        <BreakdownCard title="By symbol" rows={data?.bySymbol} loading={isLoading} className="lv-4" />
-        <BreakdownCard title="By weekday" rows={data?.byWeekday} loading={isLoading} className="lv-4" />
-        <BreakdownCard title="By entry hour (ET) — * is off-session" rows={data?.byHour} loading={isLoading} className="lv-8" />
+        <BreakdownsPanel scope={profile ?? "the arms"} cuts={cuts(data, true)} loading={loading} />
       </Section>
     </>
   );
