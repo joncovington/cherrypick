@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import type { MorningFuture, MorningPack } from "@console/shared";
 import { dayLabel, gateMarks, sectorCounts, sparkPoints, upcomingDays, type MorningView } from "./brief";
 import { chartHref } from "../Chart/chartRoute";
+import { ordinal } from "../../lib/format";
 
 /**
  * The morning report's Brief tab: the morning on one screen. The verdict strip (phase, each gate as a
@@ -28,12 +29,7 @@ function tone(v: number | null | undefined): string {
   return v > 0 ? "pnl-pos" : "pnl-neg";
 }
 
-export function ordinal(n: number): string {
-  const r = Math.round(n);
-  const t = r % 100;
-  if (t >= 11 && t <= 13) return `${String(r)}th`;
-  return `${String(r)}${["th", "st", "nd", "rd"][r % 10] ?? "th"}`;
-}
+export { ordinal };
 
 function phaseTone(phase: string | undefined): string {
   if (phase === "green") return "chip-ok";

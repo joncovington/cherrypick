@@ -18,7 +18,7 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 | GEX panel | `/gexpanel` | panel | Experimental, SPX only: a walls panel on the recorded data. |
 | Screeners | `/screeners` | two groups, eight tabs. Screens: earnings, earnings record, signal board, skate. Income lists: puts & calls, credit spreads, time spreads, fair value | The suite's own screens and income lists. The Dolt-backed tabs show a set-up card, not a blank, without Dolt. |
 | Compare | `/compare` | scorecard, arms, calendar, portfolio, slices, signals | Every arm and automation scored, every arm side by side, and signals studied on the underlying. The scorecard is the orchestrator's `scorecard` (`/api/compare/scorecard`, `readers/scorecard.ts`), passed through. Left off the rail in the simple view. |
-| Backtest | `/backtest` | studies, queue, runs, data | Research studies and the queue. Fails closed: hidden unless the suite says the backtest feature is on (licensed data). Left off the rail in the simple view. |
+| Backtest | `/backtest` | studies, library, queue, sources, runs, data | Research studies and the queue. Fails closed: hidden unless the suite says the backtest feature is on (licensed data). Left off the rail in the simple view. |
 | System | `/system` | health, supervisor, data, environment, logs | The suite's own health, read-only. Left off the rail in the simple view. |
 | Config | `/config` | live, arms, modules & symbols, timing & cadence, alerts, position rules, then prefs | The one place configuration is edited, through the orchestrator's config editor. Always lists every toggle. |
 
@@ -817,7 +817,7 @@ cherrypick.backtest read overview|run --id`, async, memoised 30 s) each 404 with
 unless the features answer says `backtest_results: true`; a run id is checked against the runner's shape
 (`BACKTEST_RUN_ID` in `@console/shared`) and anything else is a 400 that spawns nothing. A bridge,
 not a mirror: every check, the paired interval and `no_exposure` are the module's.
-Tabs (`studies` first, and the landing tab, then `queue`, `sources`, `runs`, `data`;
+Tabs (`studies` first, and the landing tab, then `library`, `queue`, `sources`, `runs`, `data`;
 an old `validation` link opens `data`, and `slices` is on Compare): `studies` (`pages/Backtest/StudiesTab.tsx`, `GET /api/backtest/studies` →
 `services/studiesBridge.ts` → `python -m cherrypick.cli hypotheses-board`, open to every reader:
 the register's words are public, and while the results gate is closed the orchestrator takes a
@@ -905,7 +905,23 @@ once the board has loaded) and opens a lightbox (`?task=`, outside the queue `?t
 file by its name only), result (exit, counts, input, store, output marked missing, log, each by
 name) and the log's tail. A study's finished rows are on its card in the studies tab. The lightbox is
 `pages/Backtest/CardLightbox.tsx`, shared by every Backtest tab. Rows are added on the command
-line (`run.py queue-add`), never from here. `sources` (`pages/Backtest/SourcesTab.tsx`, `GET /api/sources` and
+line (`run.py queue-add`), never from here. `library` (`pages/Backtest/LibraryTab.tsx`,
+`libraryView.ts`, `routes/library.ts`, #1733): every candidate the scout admitted and the library
+screened, through `GET /api/backtest/library` → configcli `library_results` → `backtest library
+results`. Each idea with its settings: structure, days to expiry and entry (read from the setting's
+automation, the entry in the Builder's own words), trades, net after fees and slippage on the design
+sessions only, the random-entry answer and the rank across every try. Tabs: worth a look (a setting
+passed and is not declared), declared, screened out; an idea with a declared setting and another to
+look at is on both. Filters and the sort are pure (`libraryView.ts`): an idea shows when any of its
+settings matches, with the settings that do. A licensed result is withheld by the server while
+`backtest_results` is not true: its rows and its place in the ranking never leave it, and only the
+count does. The library's count of tries and each shown setting's deflated Sharpe still count every
+try, a withheld one's included, so the deflation is never understated. Declare (`POST /api/backtest/library/declare`, configcli `library_declare`) passes the
+backtest's refusal on as worded, so a signal entry not yet beating a random entry time shows why;
+Save as automation (`POST /api/backtest/library/save`) takes the automation from the library's own
+read, never from the page, has the module check it, refuses a name already taken and saves it off
+through `automation_save`. Neither is offered on a withheld result. Wide screens read a table, phones
+cards. `sources` (`pages/Backtest/SourcesTab.tsx`, `GET /api/sources` and
 `/api/sources/coverage` → `services/sourcesBridge.ts` → `python -m cherrypick.core.sources list|coverage`,
 async, memoised 30 s, #1194): every data store the suite holds, ours and public, from the source
 registry, grouped by kind: what it holds, its cadence, fields and expiries, how many symbols, its

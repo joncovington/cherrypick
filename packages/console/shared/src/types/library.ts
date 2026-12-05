@@ -1,0 +1,72 @@
+/**
+ * The strategy library (#1733): every candidate the scout admitted and the library screened, as
+ * `backtest library results` reads it. Figures are the design sessions only; a held-out session never
+ * reaches a library result.
+ */
+
+/** One point's rank across every try in the library. */
+export interface LibraryRank {
+  read: "ranked" | "too few" | "no rank";
+  why?: string;
+  sharpe: number | null;
+  /** The chance its true Sharpe beats the best the library's every try would show by luck. */
+  dsr: number | null;
+}
+
+/** "Beats a random entry time?" for one point; absent for a fixed-time entry or a point not replayed. */
+export interface LibraryPlacebo {
+  question?: string;
+  answer: "yes" | "no" | "too few" | "not run";
+}
+
+/** One point: the candidate as published (`base`) or one setting of its grid. */
+export interface LibraryRow {
+  id: string;
+  words: string;
+  trades: number;
+  sessions: number;
+  /** After fees and slippage, whole-position dollars. */
+  net: number;
+  net_stressed: number;
+  passes: boolean;
+  rank: LibraryRank;
+  placebo: LibraryPlacebo | null;
+  /** The point as an automation that can be saved; null where its plan or batch could not be read. */
+  automation: Record<string, unknown> | null;
+  /** Why the point cannot be declared; null where it can. */
+  why_not: string | null;
+}
+
+export interface LibrarySource {
+  url?: string;
+  title?: string;
+  passage?: string;
+}
+
+export interface LibraryResult {
+  name: string;
+  symbol: string;
+  licensed: boolean;
+  generated_at: string | null;
+  candidate: { id: string; name: string; title: string; mechanism: string | null; sources: LibrarySource[] | null };
+  /** Whether the entry waits on a signal; null where its plan could not be read. */
+  signal: boolean | null;
+  automations_refused: string | null;
+  rows: LibraryRow[];
+  /** The ids of the points declared already. */
+  declared: string[];
+}
+
+export interface LibraryBoard {
+  results: LibraryResult[];
+  /** Every try counted across the library. */
+  library_trials: number;
+  /** Every ranked point, best first. */
+  ranking: { result: string; point: string; dsr: number }[];
+  /** Results not shown while licensed results are withheld. */
+  withheld: number;
+}
+
+/** A library result's name and one of its points, as the backtest package spells them. */
+export const LIBRARY_RESULT = /^library-\d{10}-c[1-9]\d*$/;
+export const LIBRARY_POINT = /^(base|[a-z_]+=(off|x?\d+(\.\d+)?))$/;
