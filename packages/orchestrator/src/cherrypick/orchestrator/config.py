@@ -975,7 +975,7 @@ def research_queue_settings(cfg: dict[str, Any]) -> dict[str, Any]:
         # `interval_minutes`; it only adds rows the queue's allow-list accepts.
         "auto_queue": {
             "enabled": bool(q.get("enabled", True)) and bool(aq.get("enabled", True)),
-            "interval_minutes": max(1, int(aq.get("interval_minutes", 30))),
+            "interval_minutes": max(1, int(aq.get("interval_minutes", 5))),
         },
         # The monthly forward retests of passed items (#1085): OFF by default, since each queues
         # vendor fetches; `day` of the month and `at` (local) as the log archive takes them.

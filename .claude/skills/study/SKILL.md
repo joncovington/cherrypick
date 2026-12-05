@@ -55,5 +55,5 @@ in, not a copy of those.
 12. The PR holds the plan section, the script and the test, and nothing from a run. The register,
     each Result and every result file stay under `~/.cherrypick/data/research/`; the research queue
     records the finished study there itself. Once the PR merges and the live checkout is on it, the
-    `research-auto-queue` job queues the chain within half an hour; a study it cannot queue is named
+    `research-auto-queue` job queues the chain within five minutes; a study it cannot queue is named
     with why on the watchdog's list. Never queue a chain before the PR merges.

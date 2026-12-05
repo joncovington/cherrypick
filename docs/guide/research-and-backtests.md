@@ -43,7 +43,7 @@ block inside it (`tools/study_new.py` prints one to fill). The register imports 
 it is read after the PR lands, and never changes a row it already holds. A commit that puts
 `research/hypotheses.json` back in the repo is refused, by CI and by the pre-commit hook.
 
-Once the PR is merged and the live checkout is on it, the study queues itself: every half hour the
+Once the PR is merged and the live checkout is on it, the study queues itself: every five minutes the
 `research-auto-queue` job queues the chain of each declared study from item 117 on whose card is
 whole, whose first script is committed on main in the checkout and declares a `CHAIN`, and that has
 never been queued; a chain you cancel stays cancelled. A study it cannot queue is named on the list

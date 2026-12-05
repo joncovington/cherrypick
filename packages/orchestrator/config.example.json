@@ -880,7 +880,7 @@
     "auto_queue": {
       "_comment": "A declared study queues itself (job research-auto-queue, `run.py queue-auto`; #1766): every interval_minutes, the chain of each declared study from item 117 on whose card is whole and whose script is committed on main in this checkout, once. One it cannot queue is named on the watchdog's research.queue list with why. On with the queue; it adds queue rows only.",
       "enabled": true,
-      "interval_minutes": 30
+      "interval_minutes": 5
     },
     "forward_retests": {
       "_comment": "The monthly forward retests of passed items (job research-retests, `run.py retests --forward --apply`; #1085): each passed register row that declares `retest_forward` has its chain queued over the sessions since it was declared, through the run's date, as rows forward-<YYYY-MM>-<step>. OFF by default: each run queues vendor fetches. `day` of the month and `at` (local time).",

@@ -184,14 +184,14 @@ def test_on_main_wants_the_main_branch_and_the_file_as_committed(tmp_path):
 
 
 # --------------------------------------------------------------------------- wiring
-def test_the_job_runs_every_half_hour_with_the_queue_and_can_be_switched_off():
+def test_the_job_runs_every_five_minutes_with_the_queue_and_can_be_switched_off():
     from datetime import datetime
     from zoneinfo import ZoneInfo
 
     from cherrypick.orchestrator import config as cfgmod
     from cherrypick.orchestrator import jobspec
 
-    assert cfgmod.research_queue_settings({})["auto_queue"] == {"enabled": True, "interval_minutes": 30}
+    assert cfgmod.research_queue_settings({})["auto_queue"] == {"enabled": True, "interval_minutes": 5}
     now = datetime(2026, 12, 2, 4, 0, tzinfo=ZoneInfo("America/New_York"))
     for cfg, enabled in (
         ({}, True),
@@ -200,7 +200,7 @@ def test_the_job_runs_every_half_hour_with_the_queue_and_can_be_switched_off():
     ):
         jobs, _ = jobspec.derive_jobs(cfg, pythonw="pythonw", launcher="run.py", now=now, pipelines=False)
         job = next(j for j in jobs if j.id == "research-auto-queue")
-        assert job.enabled is enabled and job.argv[-1] == "queue-auto" and job.interval_seconds == 1800
+        assert job.enabled is enabled and job.argv[-1] == "queue-auto" and job.interval_seconds == 300
 
 
 def test_the_verb_queues_saves_what_it_held_and_tells(repo, tmp_path, monkeypatch, register_rows, capsys):
