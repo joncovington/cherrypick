@@ -1,4 +1,4 @@
-import { ARM_SETTING_MODULES, type ArmSettingModule, type ArmSettings, type ArmSettingsResult } from "@console/shared";
+import { ARM_SECTIONS, type ArmSettingModule, type ArmSettings, type ArmSettingsResult } from "@console/shared";
 import { AsyncMemo } from "../services/asyncMemo.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "../services/moduleCli.js";
 
@@ -24,9 +24,7 @@ export function setArmSettingsCaller(fn?: Caller): void {
   memo.clear();
 }
 
-export const isArmSettingModule = (m: string): m is ArmSettingModule => (ARM_SETTING_MODULES as readonly string[]).includes(m);
-
-const SECTIONS = new Set(["TRADE", "ENTRY", "FILTERS", "EXITS", "SIZE", "OTHER"]);
+const SECTIONS = new Set<string>(ARM_SECTIONS);
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** One arm as the module printed it, or null when it is not that shape. */

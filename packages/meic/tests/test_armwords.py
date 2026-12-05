@@ -8,7 +8,7 @@ from pathlib import Path
 
 from cherrypick.core.armwords import unknown_keys
 
-from cherrypick.meic import armwords, paper
+from cherrypick.meic import armwords
 
 PKG = Path(__file__).resolve().parents[1]
 
@@ -46,7 +46,7 @@ PROFILES = {
 
 
 def _arms() -> dict:
-    doc = armwords.settings(BASE, PROFILES, ["control", "tight"], paper._merged_params)
+    doc = armwords.settings(BASE, PROFILES, ["control", "tight"])
     return {a["name"]: a for a in doc["arms"]}
 
 

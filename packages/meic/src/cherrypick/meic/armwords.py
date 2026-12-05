@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from cherrypick.core.armwords import Setting, arm_settings
+from cherrypick.core.armwords import Setting, arm_settings, automation_row
 
 S = Setting
 
@@ -159,28 +159,20 @@ def shared(params: Mapping) -> tuple[dict, list[dict]]:
     start = params.get("paper_entry_window_start") or params.get("entry_window_start", "10:00")
     end = params.get("entry_window_end", "14:30")
     rows = [
-        {
-            "section": "TRADE",
-            "key": "symbol",
-            "label": "Symbol",
-            "value": ", ".join(str(s).upper() for s in symbols),
-        },
-        {
-            "section": "TRADE",
-            "key": "legs",
-            "label": "Legs",
-            "value": "sell an iron condor, its short strikes by delta and its wings by width",
-        },
-        {"section": "TRADE", "key": "expiry", "label": "Expiry", "value": "expiring the same day"},
-        {"section": "ENTRY", "key": "when", "label": "When", "value": f"any time from {start} to {end} ET"},
+        automation_row("symbol", ", ".join(str(s).upper() for s in symbols)),
+        automation_row("legs", "sell an iron condor, its short strikes by delta and its wings by width"),
+        automation_row("expiry", "expiring the same day"),
+        automation_row("when", f"any time from {start} to {end} ET"),
     ]
     spec = {"weekdays": [0, 1, 2, 3, 4], "size": {"contracts": params.get("quantity", 1)}}
     return spec, rows
 
 
-def settings(base: Mapping, profiles: Mapping, names: list[str], merge) -> dict:
-    """Every running arm's settings, `merge(base, profile)` resolving each as the paper loop does."""
-    arms = [(n, merge(base, profiles[n]), profiles[n]) for n in names]
+def settings(base: Mapping, profiles: Mapping, names: list[str]) -> dict:
+    """Every running arm's settings, each resolved as the paper loop resolves it."""
+    from cherrypick.meic import paper
+
+    arms = [(n, paper._merged_params(base, profiles[n]), profiles[n]) for n in names]
     return arm_settings("meic", arms, TABLE, SKIP, shared)
 
 
@@ -188,6 +180,4 @@ def read() -> dict:
     from cherrypick.meic import paper
 
     profiles = paper.load_profiles()
-    return settings(
-        paper.load_base_config(), profiles, paper.all_profile_names(profiles), paper._merged_params
-    )
+    return settings(paper.load_base_config(), profiles, paper.all_profile_names(profiles))

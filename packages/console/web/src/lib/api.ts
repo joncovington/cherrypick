@@ -1835,7 +1835,7 @@ export function armSettingsQuery(module: string) {
 }
 
 export function useArmSettings(module: string, enabled = true) {
-  return useQuery<ArmSettingsResult>({ ...armSettingsQuery(module), enabled: enabled && module !== "" });
+  return useQuery<ArmSettingsResult>({ ...armSettingsQuery(module), enabled });
 }
 
 /** One Builder run's whole card. */

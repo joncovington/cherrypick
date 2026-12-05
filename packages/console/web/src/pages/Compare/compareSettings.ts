@@ -1,4 +1,4 @@
-import type { ArmSettingRow, BuilderSchema, BuilderWords } from "@console/shared";
+import { ARM_SECTIONS, type ArmSettingRow, type BuilderSchema, type BuilderWords } from "@console/shared";
 import type { Seg } from "../Builder/sentence";
 import {
   entrySegs,
@@ -193,11 +193,9 @@ export function settingRows(
   return [...shared, ...theirs];
 }
 
-const SECTIONS: SettingSection[] = ["TRADE", "ENTRY", "FILTERS", "EXITS", "SIZE", "OTHER"];
-
 /** The rows by section, a section with none left out: what both the table and the phone's blocks draw. */
 export function bySection(rows: SettingRow[]): Array<[SettingSection, SettingRow[]]> {
-  return SECTIONS.map((sec): [SettingSection, SettingRow[]] => [sec, rows.filter((r) => r.section === sec)]).filter(
+  return ARM_SECTIONS.map((sec): [SettingSection, SettingRow[]] => [sec, rows.filter((r) => r.section === sec)]).filter(
     ([, r]) => r.length > 0,
   );
 }

@@ -1,4 +1,4 @@
-import { ARM_NAME, ARM_SETTING_MODULES, LIBRARY_POINT, LIBRARY_RESULT } from "@console/shared";
+import { ARM_NAME, LIBRARY_POINT, LIBRARY_RESULT, isArmSettingModule } from "@console/shared";
 
 /**
  * A run as Compare › settings names it in its address (#1733): a library setting, a saved automation,
@@ -48,7 +48,7 @@ function parseRun(v: string): RunRef | null {
     const j = rest.indexOf(":");
     const module = rest.slice(0, j);
     const name = rest.slice(j + 1);
-    return j > 0 && (ARM_SETTING_MODULES as readonly string[]).includes(module) && ARM_NAME.test(name) ? { kind, module, name } : null;
+    return j > 0 && isArmSettingModule(module) && ARM_NAME.test(name) ? { kind, module, name } : null;
   }
   if (kind === "run") {
     const name = BUILDER_RUN.exec(rest)?.[1];

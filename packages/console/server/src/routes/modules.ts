@@ -1,6 +1,6 @@
 import { isoDate, parseDateRange } from "../readers/dateRange.js";
 import type { FastifyInstance } from "fastify";
-import type { TradingMode } from "@console/shared";
+import { isArmSettingModule, type TradingMode } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { readMeicForest, resolveMeicSession } from "../readers/meic.js";
 import { readEntryAttempts } from "../readers/attempts.js";
@@ -85,7 +85,7 @@ import { SESSION, readAutomationsDay } from "../readers/automationsDay.js";
 import { readAutomationConditionsFor } from "../readers/automationConditions.js";
 import { readGroupUnits } from "../readers/automationGroupsRead.js";
 import { readArmReading } from "../readers/armReading.js";
-import { isArmSettingModule, readArmSettings } from "../readers/armSettings.js";
+import { readArmSettings } from "../readers/armSettings.js";
 import { readSystemPanel } from "../services/suite.js";
 import { suiteEra } from "../readers/db.js";
 

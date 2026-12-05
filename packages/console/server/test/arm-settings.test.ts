@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { isArmSettingModule, readArmSettings, setArmSettingsCaller } from "../src/readers/armSettings.js";
+import { isArmSettingModule } from "@console/shared";
+import { readArmSettings, setArmSettingsCaller } from "../src/readers/armSettings.js";
 
 /** A module's arms in words (#1798): the module's own wording passed through, a row not of that shape dropped. */
 

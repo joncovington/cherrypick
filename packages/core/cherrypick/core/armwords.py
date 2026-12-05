@@ -18,15 +18,9 @@ row also has (`symbol`, `legs`, `expiry`, `when`) line up with it on one row.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
-
-SECTIONS = ("TRADE", "ENTRY", "FILTERS", "EXITS", "SIZE", "OTHER")
-
-# How a value is written. Each takes the raw value; None is handled before any of them.
-KINDS: dict[str, Callable[[Any], str]] = {}
 
 # What an arm reads when it leaves a setting to the module's default.
 DEFAULT = "the default"
@@ -40,69 +34,25 @@ def _num(v: Any) -> str:
     return str(v)
 
 
-def _kind(name: str):
-    def register(fn: Callable[[Any], str]) -> Callable[[Any], str]:
-        KINDS[name] = fn
-        return fn
-
-    return register
-
-
-@_kind("num")
-def _plain(v: Any) -> str:
-    return _num(v)
-
-
-@_kind("on")
-def _on(v: Any) -> str:
-    return "on" if v else "off"
-
-
-@_kind("frac")
 def _frac(v: Any) -> str:
     """A fraction as a percent: 0.015 reads 1.5%."""
     return f"{float(v) * 100:.4g}%" if isinstance(v, (int, float)) and not isinstance(v, bool) else _num(v)
 
 
-@_kind("pct")
-def _pct(v: Any) -> str:
-    """A value already in percent: 50 reads 50%."""
-    return f"{_num(v)}%"
-
-
-@_kind("x")
-def _times(v: Any) -> str:
-    return f"{_num(v)}×"
-
-
-@_kind("time")
-def _time(v: Any) -> str:
-    return f"{v} ET"
-
-
-@_kind("min")
-def _minutes(v: Any) -> str:
-    return f"{_num(v)} min"
-
-
-@_kind("sec")
-def _seconds(v: Any) -> str:
-    return f"{_num(v)} s"
-
-
-@_kind("pts")
-def _points(v: Any) -> str:
-    return f"{_num(v)} points"
-
-
-@_kind("usd")
-def _dollars(v: Any) -> str:
-    return f"${_num(v)}"
-
-
-@_kind("text")
-def _text(v: Any) -> str:
-    return str(v)
+# How a value is written. Each takes the raw value; None is handled before any of them.
+KINDS: dict[str, Callable[[Any], str]] = {
+    "num": _num,
+    "on": lambda v: _num(bool(v)),
+    "frac": _frac,
+    "pct": lambda v: f"{_num(v)}%",  # already in percent: 50 reads 50%
+    "x": lambda v: f"{_num(v)}×",
+    "time": lambda v: f"{v} ET",
+    "min": lambda v: f"{_num(v)} min",
+    "sec": lambda v: f"{_num(v)} s",
+    "pts": lambda v: f"{_num(v)} points",
+    "usd": lambda v: f"${_num(v)}",
+    "text": str,
+}
 
 
 def words(v: Any, kind: str = "num") -> str:
@@ -126,8 +76,27 @@ class Setting:
     kind: str = "num"
 
 
-def _row(module: str, s: Setting, value: str) -> dict:
-    return {"section": s.section, "key": f"{module}:{s.key}", "label": s.label, "value": value}
+# The automation rows a module's own words can fill (Compare › settings' own layout).
+AUTOMATION_ROWS = {
+    "symbol": ("TRADE", "Symbol"),
+    "legs": ("TRADE", "Legs"),
+    "expiry": ("TRADE", "Expiry"),
+    "when": ("ENTRY", "When"),
+}
+
+
+def automation_row(key: str, value: str) -> dict:
+    """A row on one of the automation's own rows (`AUTOMATION_ROWS`), so an arm lines up beside it."""
+    section, label = AUTOMATION_ROWS[key]
+    return {"section": section, "key": key, "label": label, "value": value}
+
+
+def _row(module: str, key: str, section: str, label: str, value: str) -> dict:
+    return {"section": section, "key": f"{module}:{key}", "label": label, "value": value}
+
+
+def _known(table: Iterable[Setting], skip: Iterable[str]) -> set[str]:
+    return {s.key for s in table} | set(skip)
 
 
 def arm_rows(
@@ -145,8 +114,8 @@ def arm_rows(
     def value(k: str, kind: str = "num") -> str:
         return words(params[k], kind) if k in params else DEFAULT
 
-    rows = [_row(module, s, value(s.key, s.kind)) for s in table if s.key in keys]
-    return rows + [_row(module, Setting(k, "OTHER", k), value(k)) for k in extras]
+    rows = [_row(module, s.key, s.section, s.label, value(s.key, s.kind)) for s in table if s.key in keys]
+    return rows + [_row(module, k, "OTHER", k, value(k)) for k in extras]
 
 
 def arm_settings(
@@ -164,7 +133,7 @@ def arm_settings(
     arms = list(arms)
     table = list(table)
     held = {s.key for s in table if any(s.key in params for _, params, _ in arms)}
-    known = {s.key for s in table} | set(skip)
+    known = _known(table, skip)
     set_by_arms = (k for _, _, own in arms for k in own)
     extras = list(dict.fromkeys(k for k in set_by_arms if not k.startswith("_") and k not in known))
     out = []
@@ -176,12 +145,7 @@ def arm_settings(
 
 def unknown_keys(keys: Iterable[str], table: Iterable[Setting], skip: Iterable[str]) -> list[str]:
     """The keys in `keys` neither worded nor skipped: what a module's completeness test refuses."""
-    known = {s.key for s in table} | set(skip)
+    known = _known(table, skip)
     return sorted(
         k for k in set(keys) if not k.startswith("_") and not k.endswith("_header") and k not in known
     )
-
-
-def emit(doc: Mapping) -> int:
-    print(json.dumps(doc, indent=2, default=str))
-    return 0

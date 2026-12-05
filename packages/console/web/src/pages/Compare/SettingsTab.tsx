@@ -20,6 +20,7 @@ import {
   useBuilderSchema,
   useLibraryBoard,
 } from "../../lib/api";
+import { MODULE_LABEL, isModuleId } from "../../lightbox/moduleOrder";
 import { MAX_RUNS, parseRuns, runParam, runWhen, type RunRef } from "../../lib/runRef";
 import { settingLabel } from "../Backtest/libraryView";
 import { baseOf, bySection, sameCount, settingRows, type SettingRow } from "./compareSettings";
@@ -82,7 +83,7 @@ function fromRun(q: UseQueryResult<BuilderRunCard>, ref: Extract<RunRef, { kind:
 }
 
 /** The module's name as the console's navigation spells it. */
-const moduleName = (m: string): string => m.toUpperCase();
+const moduleName = (m: string): string => (isModuleId(m) ? MODULE_LABEL[m] : m);
 
 function fromArm(q: UseQueryResult<ArmSettingsResult> | undefined, ref: Extract<RunRef, { kind: "arm" }>): Resolved {
   const label = `${moduleName(ref.module)} · ${ref.name}`;
@@ -141,7 +142,7 @@ function AddRun({ refs, add }: { refs: RunRef[]; add: (r: RunRef) => void }) {
   const board = useLibraryBoard();
   const autos = useAutomationsBuilder();
   const runs = useBuilderRuns(owner, kind === "run" && owner !== "");
-  const moduleArms = useArmSettings(owner, kind === "arm");
+  const moduleArms = useArmSettings(owner, kind === "arm" && owner !== "");
   const have = new Set(refs.map(runParam));
   const names = (autos.data?.automations ?? []).map((a) => a.name);
   const pick = (r: RunRef) => {
