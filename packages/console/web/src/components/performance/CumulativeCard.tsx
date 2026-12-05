@@ -33,7 +33,7 @@ export function colourSlot(firstColour: number, i: number): number {
  * `control`), not chosen by net or sample size, so which line carries the markers stays stable
  * across polls.
  *
- * `firstColour` offsets the line colours, so a second chart on one card names no arm in a colour the
+ * `firstColour` offsets the line colors, so a second chart on one card names no arm in a color the
  * first used.
  */
 export function CumulativeCard({

@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { meicSetApartGroup, type ModulePerformanceGroup, type ModulePerformanceResult } from "@console/shared";
 
-// Each cumulative card renders the arms it was handed and its first colour, so the split is readable
+// Each cumulative card renders the arms it was handed and its first color, so the split is readable
 // from the markup (the chart itself draws only in a browser).
 vi.mock("../src/components/performance/CumulativeCard", async (real) => ({
   ...(await real<typeof import("../src/components/performance/CumulativeCard")>()),
@@ -49,7 +49,7 @@ function render(el: React.ReactElement): string {
 const cards = (out: string) => [...out.matchAll(/data-arms="([^"]*)" data-first="(\d+)"/g)].map((m) => [m[1], m[2]]);
 
 describe("the cumulative cards MEIC's slide hands its arms to (#1779)", () => {
-  it("gives the arms the first card and the set-apart arms the second, coloured on from the first", () => {
+  it("gives the arms the first card and the set-apart arms the second, colored on from the first", () => {
     const out = render(<PerformanceSlide module="meic" armCards={false} setApart={meicSetApartGroup} />);
     expect(cards(out)).toEqual([
       ["bp-25k,bp-10k", "0"],
@@ -63,7 +63,7 @@ describe("the cumulative cards MEIC's slide hands its arms to (#1779)", () => {
     expect(out).not.toContain("set apart, on an axis");
   });
 
-  it("colours a second card's lines on from the first's, wrapping round the palette", () => {
+  it("colors a second card's lines on from the first's, wrapping round the palette", () => {
     expect([colourSlot(0, 1), colourSlot(2, 0), colourSlot(ARM_COLORS.length - 1, 1)]).toEqual([1, 2, 0]);
   });
 
