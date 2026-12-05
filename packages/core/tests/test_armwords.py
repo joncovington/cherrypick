@@ -29,6 +29,11 @@ def test_each_kind_writes_its_unit():
         "$1234568",
         "0.351%",
     )
+    # Never an exponent, never rounded: a tiny value, a huge one, and the float's own last digit.
+    assert words(0.00002) == "0.00002"
+    assert words(1234567890123.5, "usd") == "$1234567890123.5"
+    assert words(0.1 + 0.2) == "0.30000000000000004"
+    assert (words(1e-7, "frac"), words(0.015, "frac"), words(1, "frac")) == ("0.00001%", "1.5%", "100%")
     assert (words(5, "min"), words(45, "sec"), words(10, "pts"), words(0.05, "usd")) == (
         "5 min",
         "45 s",

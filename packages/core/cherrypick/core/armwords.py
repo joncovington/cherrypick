@@ -23,25 +23,33 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 # What an arm reads when it leaves a setting to the module's default.
 DEFAULT = "the default"
 
 
+def _fixed(d: Decimal) -> str:
+    """A decimal in plain notation with every digit it holds: never an exponent, never rounded."""
+    return format(d.normalize(), "f")
+
+
 def _num(v: Any) -> str:
     if isinstance(v, bool):
         return "on" if v else "off"
     if isinstance(v, float):
-        # Every digit the value holds, never an exponent a person reads past: two arms that differ
-        # in the seventh digit must not read the same.
-        return str(int(v)) if v.is_integer() else f"{v:.12g}"
+        # Every digit the value holds, as Python reads it back: two arms that differ in the seventh
+        # digit must not read the same.
+        return _fixed(Decimal(repr(v)))
     return str(v)
 
 
 def _frac(v: Any) -> str:
     """A fraction as a percent: 0.015 reads 1.5%."""
-    return f"{float(v) * 100:.10g}%" if isinstance(v, (int, float)) and not isinstance(v, bool) else _num(v)
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return f"{_fixed(Decimal(repr(v)) * 100)}%"
+    return _num(v)
 
 
 # How a value is written. Each takes the raw value; None is handled before any of them.

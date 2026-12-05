@@ -152,7 +152,8 @@ function AddRun({ refs, add }: { refs: RunRef[]; add: (r: RunRef) => void }) {
     setOwner("");
   };
   if (refs.length >= MAX_RUNS) return <span className="muted cs-sm">at most {MAX_RUNS} side by side</span>;
-  const choose = (label: string, options: Array<{ ref: RunRef; text: string }>) => (
+  /** `off` names what the list cannot offer, each shown greyed with its reason. */
+  const choose = (label: string, options: Array<{ ref: RunRef; text: string }>, off: Array<{ text: string; why: string }> = []) => (
     <select
       aria-label={label}
       value=""
@@ -169,6 +170,11 @@ function AddRun({ refs, add }: { refs: RunRef[]; add: (r: RunRef) => void }) {
             {o.text}
           </option>
         ))}
+      {off.map((o) => (
+        <option key={`off:${o.text}`} value="" disabled>
+          {o.text} ({o.why})
+        </option>
+      ))}
     </select>
   );
   return (
@@ -238,10 +244,13 @@ function AddRun({ refs, add }: { refs: RunRef[]; add: (r: RunRef) => void }) {
           {owner !== ""
             ? choose(
                 "which arm",
-                // Only a name the address can carry (`ARM_NAME`); a longer one would drop out of `?r=` on reload.
+                // Only a name the address can carry (`ARM_NAME`): another would drop out of `?r=` on reload.
                 (moduleArms.data?.arms ?? [])
                   .filter((a) => ARM_NAME.test(a.name))
                   .map((a) => ({ ref: { kind: "arm", module: owner, name: a.name } as RunRef, text: a.name })),
+                (moduleArms.data?.arms ?? [])
+                  .filter((a) => !ARM_NAME.test(a.name))
+                  .map((a) => ({ text: a.name, why: "its name cannot be carried in the address" })),
               )
             : null}
         </>
