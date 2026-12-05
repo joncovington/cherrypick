@@ -134,7 +134,9 @@ TABLE: tuple[Setting, ...] = (
 )
 
 # Worded by `shared` below (symbol, window, size), or not a setting of an arm: the live switch, the
-# live block and the live accounts are never printed.
+# live block and the live accounts never print under their own keys. A twin of live (`follows_live`,
+# `shadow_of`) does show the live block's narrowing (its symbol, cap, widths and window) on the rows
+# those settings read, because that is what the twin trades.
 SKIP = frozenset(
     {
         "symbols",

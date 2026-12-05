@@ -6,10 +6,13 @@ value is written. This module turns the module's resolved arms into rows through
 prints them. Pure: the module resolves its own arms (its own merge, its own defaults) and hands them
 here.
 
-The table is an allow-list: a key in neither the table nor the module's skip list is left out of the
-base config, so nothing the module keeps beside its settings (its live block, its accounts) is ever
-printed. A key an arm SETS itself that the table does not know still gets a row, under OTHER with the
-key as its label, so no difference between two arms is ever hidden.
+The table is an allow-list over the base config: a key in neither the table nor the module's skip
+list is left out, so nothing the module keeps beside its settings (its live block, its accounts) is
+printed under its own key. The one exception is a key an arm SETS itself that neither list names: it
+gets a row under OTHER with the key as its label, so no difference between two arms is ever hidden.
+A module that lets an arm carry something private skips it by name.
+
+Core holds this, not each module, because every module hands the console the one row shape it reads.
 
 A setting the automation format can say is handed over in that format (`spec`), so the console words
 it with the Builder's own words and it reads the same beside an automation. Row keys an automation
