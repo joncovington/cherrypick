@@ -283,9 +283,8 @@ def _strike_problems(where: str, rule, daily_entry: bool) -> list[str]:
             p.append(f"{where}: {kind} places the listed strike itself and takes no match mode")
     else:
         allowed = st.VALUE_MATCHES if kind in st.VALUE_RULES else st.MATCHES
-        default = st.VALUE_RULES.get(kind) if kind in st.VALUE_RULES else st.PRICE_RULES.get(kind)
-        m = st.match_of(rule)
-        if default is None and m is None:
+        m = st.match_of(rule)  # stated, in the old spelling, or the rule's default
+        if m is None:
             p.append(f"{where}.match: required for {kind} ({', '.join(allowed)})")
         elif m not in allowed:
             p.append(f"{where}.match: {m!r} ({', '.join(allowed)})")
