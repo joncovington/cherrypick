@@ -41,6 +41,8 @@ def _ladder_marked(conn, arm: str, closed: list[dict], cache: dict) -> dict | No
         if held_from is None or (status == "closed" and pid not in sold):
             continue
         until = as_et(sell_time) if status == "closed" else None
+        if status == "closed" and until is None:
+            continue  # sold, at a time the ledger does not say: never held open for good
         net = float(sold[pid]["net_pnl"]) if status == "closed" else None
         lots.append((held_from, until, symbol, float(qty), float(cost), net))
     if not lots:

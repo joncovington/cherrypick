@@ -4,7 +4,8 @@ bid, on every snapshot tick, and the deepest the two fell below their high.
 The guards, each broken on purpose while this was written: the high starts at zero, as
 `analysis.underwater`'s does; a lot sold in the window is priced at the bid until its sale and books
 its recorded net after; a stale tick is never priced; another arm's lot and a sold lot outside the
-read window are left out; and marked net is closed plus open to the cent.
+read window are left out; a sold lot with no sale time is never held open; and marked net is closed
+plus open to the cent.
 """
 
 from __future__ import annotations
@@ -78,3 +79,15 @@ def test_the_high_starts_at_zero(tmp_path):
 
 def test_a_schema_that_does_not_mark_its_arms_has_none(tmp_path):
     assert excursions.arm_marked(_ladder(tmp_path), "weeklyput_put", "a", CLOSED) is None
+
+
+def test_a_sold_lot_with_no_sale_time_is_never_held_open(tmp_path):
+    """A closed lot whose sale time the ledger lost is left out, not priced at the bid for good."""
+    conn = _ladder(tmp_path)
+    conn.execute(
+        "INSERT INTO ladder_positions VALUES ('L3','a','SOXL',10,50.0,?, 'closed', NULL)", (_iso(24, 10),)
+    )
+    m = excursions.arm_marked(
+        conn, "ladder_lot", "a", [*CLOSED, {"position_id": "L3", "arm": "a", "net_pnl": 5.0}]
+    )
+    assert (m["open"], m["open_n"]) == (-200.0, 1)
