@@ -31,7 +31,7 @@ import { ARM_COLORS, AXIS_FONT_FAMILY, AXIS_MUTED_HEX, SPOT_COLOR } from "../../
 import { CHART_GRID } from "../../components/Charts";
 import { niceTicks } from "../../components/chart/scales";
 import { hhmm, minuteOf } from "../../components/chart/time";
-import { fmtCash, fmtPct, fmtPrice } from "../../lib/format";
+import { fmtCash, fmtMoney, fmtPct, fmtPrice } from "../../lib/format";
 import { Tile } from "./PerformanceTab";
 import { Tile as CountTile } from "../../components/performance/Tile";
 import { useTimeline } from "./TimelineCard";
@@ -62,7 +62,7 @@ function useAgent(session: string | null) {
 }
 
 const clock = (ts: string | null): string => (ts === null ? "—" : ts.slice(11, 16));
-const usd = (v: number | null): string => (v === null ? "—" : `$${v.toFixed(2)}`);
+const usd = fmtMoney;
 const structure = (side: string | null, center: number | null, width: number | null): string =>
   `${side ?? "?"} ${center !== null ? center.toFixed(0) : "?"}${width !== null ? ` · ${width.toFixed(0)}w` : ""}`;
 

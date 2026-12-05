@@ -10,9 +10,20 @@
  * the misleadingly-precise zero the ledgers already refuse to write.
  */
 
-/** Dollars and cents with thousands grouped: `1,234.56`. Every dollar figure reads this way. */
-function dollars(v: number): string {
-  return Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** One formatter per precision, built once: `toLocaleString` builds a new one on every call, ~60x slower. */
+const GROUPED = new Map<number, Intl.NumberFormat>();
+function grouped(v: number, digits: number): string {
+  let f = GROUPED.get(digits);
+  if (f === undefined) {
+    f = new Intl.NumberFormat("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    GROUPED.set(digits, f);
+  }
+  return f.format(v);
+}
+
+/** Dollars and cents with thousands grouped, unsigned: `1,234.56`. Every dollar figure reads this way. */
+export function dollars(v: number): string {
+  return grouped(Math.abs(v), 2);
 }
 
 /** `-$1,234.50`, with the sign OUTSIDE the currency symbol. */
@@ -96,7 +107,7 @@ export function fmtPct(v: number | null, digits = 0): string {
 /** A plain number with thousands separators and fixed decimals: `1,234.50`. No currency sign: for a figure that
  *  is not a cash flow (a price level, a dollar-denominated stat in a table whose header carries the unit). */
 export function fmtGrouped(v: number | null | undefined, digits = 2): string {
-  return v === null || v === undefined ? "—" : v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return v === null || v === undefined ? "—" : grouped(v, digits);
 }
 
 /** The current run of sessions, `3 down`; a dash when there is none. */

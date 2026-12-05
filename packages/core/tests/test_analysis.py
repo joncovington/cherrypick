@@ -346,7 +346,8 @@ def test_session_calendar_marks_every_weekday_from_the_first_entry():
     from cherrypick.core.analysis import session_calendar
 
     dated = [("2026-11-23", 10.0), ("2026-11-27", 5.0)]
-    cells = session_calendar(dated, "2026-11-23", ["2026-11-23", "2026-11-24", "2026-11-27"])
+    ran = {d: _every_minute(d, "09:30", "16:00") for d in ("2026-11-23", "2026-11-24", "2026-11-27")}
+    cells = session_calendar(dated, "2026-11-23", ran)
     assert cells == [
         {"date": "2026-11-23", "net": 10.0},
         {"date": "2026-11-24", "net": 0.0, "quiet": True},
@@ -395,10 +396,12 @@ def test_sessions_run_reads_the_schemas_own_loop_log(tmp_path):
     )
     conn.commit()
     conn.close()
-    assert ledgers.sessions_run(str(db), "ladder_lot") == {
-        "2026-12-01": None,
-        "2026-12-02": {"from": "09:54", "to": "16:00"},
-    }
+    from cherrypick.core.analysis import loop_gap
+
+    ran = ledgers.sessions_run(str(db), "ladder_lot")
+    assert list(ran) == ["2026-12-01", "2026-12-02"]
+    assert loop_gap("2026-12-01", ran["2026-12-01"]) is None
+    assert loop_gap("2026-12-02", ran["2026-12-02"]) == {"from": "09:54", "to": "16:00"}
     assert ledgers.sessions_run(str(db), "meic_ic") is None  # MEIC keeps no loop log
     assert ledgers.sessions_run(str(db), "weeklyput_put") is None  # its table is not in this file
 
@@ -422,7 +425,11 @@ def test_a_partial_session_is_never_quiet():
     from cherrypick.core.analysis import session_calendar
 
     gap = {"from": "09:54", "to": "16:00"}
-    ran = {"2026-11-30": None, "2026-12-01": gap, "2026-12-02": gap}
+    ran = {
+        "2026-11-30": _every_minute("2026-11-30", "08:15", "19:59"),
+        "2026-12-01": _every_minute("2026-12-01", "08:15", "09:54"),
+        "2026-12-02": _every_minute("2026-12-02", "08:15", "09:54"),
+    }
     cells = session_calendar([("2026-12-02", -4533.14)], "2026-11-30", ran)
     assert cells == [
         {"date": "2026-11-30", "net": 0.0, "quiet": True},

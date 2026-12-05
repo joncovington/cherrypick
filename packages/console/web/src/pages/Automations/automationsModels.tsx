@@ -1,5 +1,5 @@
 import type { AutomationsEntryRow, AutomationsHistoryRow, AutomationsLeg, AutomationsLine, AutomationsPosition } from "@console/shared";
-import { fmtCash, fmtMoney } from "../../lib/format";
+import { dollars, fmtCash, fmtMoney } from "../../lib/format";
 import type { TradeCardLeg, TradeCardModel } from "../Live/TradeCard";
 
 /**
@@ -13,8 +13,7 @@ export function automationHref(name: string): string {
   return `/automations/automation/${encodeURIComponent(name)}`;
 }
 
-const money = (v: number | null): string =>
-  v === null ? "—" : `$${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (v: number | null): string => (v === null ? "—" : `$${dollars(v)}`);
 
 /**
  * A P&L tile's foot: `base`, then, when some closed trades settled with a far leg at its floor (held to

@@ -35,12 +35,13 @@ import math
 import random
 import statistics
 from collections.abc import Mapping, Sequence
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from itertools import pairwise
 
 from cherrypick.core import calendar as _calendar
 from cherrypick.core.analysis import buckets, capital
 from cherrypick.core.clock import ET as _ET
+from cherrypick.core.clock import RTH_OPEN_MINUTE, close_min
 from cherrypick.core.metrics import _scored, calibration_reading, max_drawdown, session_nets_dated
 
 #: The fact set's version. Bump it when a field changes meaning, so a stored reading is never
@@ -186,27 +187,28 @@ LOOP_GAP_MINUTES = 30
 def loop_gap(session: str, ticks: Sequence[float]) -> dict | None:
     """The longest stretch of the regular session (09:30 ET to its close, 13:00 on a half day) in which
     the loop made no pass, as `{"from", "to"}` ET HH:MM, where it runs past LOOP_GAP_MINUTES; None
-    where the loop ran throughout. `ticks` are the session's passes in epoch seconds. A session the
-    host or the loop was down for part of is partial: what it closed, or did not, is not the arm's
-    whole day."""
+    where the loop ran throughout. `ticks` are the session's passes in epoch seconds, ascending. A
+    session the host or the loop was down for part of is partial: what it closed, or did not, is not
+    the arm's whole day."""
     day = date.fromisoformat(session)
-    hh, mm = (int(x) for x in _calendar.session_close_hhmm(day).split(":"))
-    opens = datetime(day.year, day.month, day.day, 9, 30, tzinfo=_ET).timestamp()
-    closes = datetime(day.year, day.month, day.day, hh, mm, tzinfo=_ET).timestamp()
-    points = [opens, *sorted(t for t in ticks if opens <= t <= closes), closes]
+    midnight = datetime.combine(day, time(), _ET)
+    opens = (midnight + timedelta(minutes=RTH_OPEN_MINUTE)).timestamp()
+    closes = (midnight + timedelta(minutes=close_min(day))).timestamp()
+    points = [opens, *(t for t in ticks if opens <= t <= closes), closes]
     start, end = max(pairwise(points), key=lambda p: p[1] - p[0])
     if end - start <= LOOP_GAP_MINUTES * 60:
         return None
-    return {
-        "from": datetime.fromtimestamp(start, _ET).strftime("%H:%M"),
-        "to": datetime.fromtimestamp(end, _ET).strftime("%H:%M"),
-    }
+
+    def hhmm(t: float) -> str:
+        return datetime.fromtimestamp(t, _ET).strftime("%H:%M")
+
+    return {"from": hhmm(start), "to": hhmm(end)}
 
 
 def session_calendar(
     dated: Sequence[tuple[str, float]],
     first: str | None,
-    ran: Mapping[str, dict | None] | Sequence[str] | None,
+    ran: Mapping[str, Sequence[float]] | None,
     last: str | None = None,
 ) -> list[dict]:
     """Every weekday from `first` (the arm's first entry) to `last` (default: the latest session the
@@ -214,14 +216,14 @@ def session_calendar(
     closed something; a day the loop ran that closed nothing has `net` 0.0 and `quiet` set. A day the
     market was shut has `holiday`; a day it closed early has `early_close`. A trading day neither in
     `dated` nor in `ran` has no `net`: nothing is known of it (the loop did not run, or the module
-    keeps no record of its runs, `ran` None). `ran` maps each session the loop ran to its `loop_gap`
-    (`ledgers.sessions_run`); a session with a gap has `partial` (the gap's from and to), with or
-    without a close, and is never quiet. Display only: the metrics read sessions with a close."""
+    keeps no record of its runs, `ran` None). `ran` maps each session the loop ran to its passes
+    (`ledgers.sessions_run`); a session with a `loop_gap` has `partial` (the gap's from and to), with
+    or without a close, and is never quiet. Display only: the metrics read sessions with a close."""
     if first is None:
         return []
     nets = dict(dated)
-    gaps = {s: g for s, g in ran.items() if g} if isinstance(ran, Mapping) else {}
-    runs = set(ran or ())
+    runs = ran or {}
+    gaps = {session: gap for session, ticks in runs.items() if (gap := loop_gap(session, ticks))}
     end = last or max([*nets, *runs], default=first)
     out: list[dict] = []
     day = date.fromisoformat(first)

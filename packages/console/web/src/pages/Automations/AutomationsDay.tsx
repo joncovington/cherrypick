@@ -11,6 +11,7 @@ import { Card } from "../../components/DataTable";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
 import { useAutomationsDay } from "../../lib/api";
+import { dollars } from "../../lib/format";
 import { automationHref } from "./automationsModels";
 
 /**
@@ -29,8 +30,7 @@ const plural = (n: number, one: string, many = `${one}s`): string => (n === 1 ? 
 export function money(v: number | null | undefined): string {
   if (v === null || v === undefined) return "—";
   if (v === 0) return "$0.00";
-  const abs = Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return `${v > 0 ? "+" : "−"}$${abs}`;
+  return `${v > 0 ? "+" : "−"}$${dollars(v)}`;
 }
 
 const tone = (v: number | null | undefined): string => (v === null || v === undefined || v === 0 ? "muted" : v > 0 ? "pnl-pos" : "pnl-neg");

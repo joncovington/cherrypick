@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { SliceCell, SliceDimensionRead, SliceReport, SliceReports } from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { useBridged } from "../../lib/bridged";
+import { fmtMoney } from "../../lib/format";
 
 /**
  * The Compare page's slices tab (B5, docs/trading-book-review-plan.md (tag archive/docs-2026-11)): an arm's in-sample slice
@@ -18,7 +19,7 @@ import { useBridged } from "../../lib/bridged";
 
 export function fmtMean(c: SliceCell, unit: string): string {
   if (c.mean === null) return "n/r";
-  return unit === "R" ? `${c.mean.toFixed(3)}R` : `$${c.mean.toFixed(2)}`;
+  return unit === "R" ? `${c.mean.toFixed(3)}R` : fmtMoney(c.mean);
 }
 
 export function fmtCi(c: SliceCell, unit: string): string {
