@@ -1,6 +1,7 @@
-import type { LibraryResult, LibraryRow } from "@console/shared";
+import type { LibraryBoard, LibraryResult, LibraryRow } from "@console/shared";
 import { ordinal } from "../../lib/format";
 import { list, obj } from "../Builder/specWords";
+import { runParam } from "../../lib/runRef";
 
 /**
  * The library tab's reading of `backtest library results` (#1733), pure: each setting's facts read
@@ -261,4 +262,20 @@ export function safeUrl(url: string): string | null {
   } catch {
     return null;
   }
+}
+
+// ---------------------------------------------------------------------------------- selection
+/** A setting's key among the ticked ones. */
+export const pickKey = (r: LibraryResult, row: LibraryRow): string => `${r.name} ${row.id}`;
+
+/** The ticked settings still in the library: how many, named by idea, and the Compare › settings link. */
+export function selectionOf(board: LibraryBoard, picked: Set<string>): { count: number; named: string; href: string } {
+  const picks = board.results.flatMap((r) => r.rows.filter((row) => picked.has(pickKey(r, row))).map((row) => ({ r, row })));
+  const named = board.results
+    .map((r) => [r.candidate.title, picks.filter((p) => p.r === r).map((p) => settingLabel(p.row))] as const)
+    .filter(([, labels]) => labels.length > 0)
+    .map(([title, labels]) => `${title}: ${labels.join(", ")}`)
+    .join("; ");
+  const href = `/compare/settings?${picks.map((p) => `r=${encodeURIComponent(runParam({ kind: "library", result: p.r.name, point: p.row.id }))}`).join("&")}`;
+  return { count: picks.length, named, href };
 }

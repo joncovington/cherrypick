@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
+import { ARM_NAME } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { callConfigCli, statusForCode, type BridgeOk, type BridgeRequest, type BridgeResult } from "../services/configBridge.js";
 import { readLockStatus } from "../services/liveLock.js";
@@ -40,8 +41,7 @@ export const RESUME_CONFIRMATION = "RESUME LIVE";
 /** The literal that must be typed to change the arm MEIC's live loop runs. Checked here and again by the orchestrator. */
 export const CHANGE_ARM_CONFIRMATION = "CHANGE ARM";
 
-/** An arm's name as the registry spells one; checked by shape here, judged by the orchestrator. */
-export const ARM_NAME = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
+export { ARM_NAME };
 
 const MAX_PREF_KEY_CHARS = 64;
 const MAX_PREF_VALUE_CHARS = 16_384;

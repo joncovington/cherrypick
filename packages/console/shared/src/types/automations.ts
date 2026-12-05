@@ -674,6 +674,8 @@ export interface BuilderRunCard {
   fill_model?: { net: { mid: number; verdict: number; stress: number }; closes: BuilderRunCloses[] };
   /** The exit rules the automation ran with (its stored `exit`). */
   exit_rules?: Record<string, unknown> | null;
+  /** The whole automation as the run ran it (Compare › settings); absent on a card read before #1733. */
+  spec?: Record<string, unknown> | null;
   tiles: {
     net: number;
     /** The same trades at mid: gross - fees - settlement, before slippage (P&L + slippage). */

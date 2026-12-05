@@ -16248,14 +16248,64 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
 .lib-card-pt { padding: 0.6rem 0.75rem; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .lib-kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 12px; }
 .lib-kv > span { color: var(--text-muted); }
+/* A setting's tick for Compare › settings, and the bar that names the ticked ones. */
+.lib-table td.lib-pick-cell, .lib-table th.lib-pick-cell { width: 34px; padding-right: 0; }
+.lib-pick { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 28px; cursor: pointer; }
+.lib-pick input, .cs-toggle input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.lib-card-set { display: flex; align-items: center; gap: 6px; }
+.lib-selbar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 10px; padding: 10px 14px; margin-top: 0.7rem; font-size: 13px; }
+.lib-grow { flex: 1; }
+.lib-selbar .btn-primary { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 30%, transparent); font-weight: 600; text-decoration: none; color: var(--text); }
 @media (max-width: 900px) {
   .lib-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lib-act .btn, .lib-exp, .lib-link, .lib-panel select, .lib-panel input, .lib-name input { min-height: 44px; }
   /* A link inside a line of text keeps the line's height: its line is the target. */
   .lib-under .lib-link, .lib-card-head .lib-sm .lib-link { min-height: 0; padding: 6px 0; }
+  .lib-pick { min-width: 44px; min-height: 44px; }
+  .lib-pick input, .cs-toggle input { width: 22px; height: 22px; }
+  .lib-selbar .btn { min-height: 44px; display: inline-flex; align-items: center; }
 }
 @media (max-width: 560px) {
   .lib-panel { grid-template-columns: minmax(0, 1fr); }
   .lib-wide { display: none; }
   .lib-narrow { display: flex; }
+}
+
+/* Compare › settings (issue 1733): runs side by side, a value that differs from the first marked.
+   Wide screens read a table, phones one block per setting. */
+.cs-q { margin: 0 0 0.6rem; color: var(--text-muted); }
+.cs-lead { margin: 0 0 0.6rem; }
+.cs-sm { font-size: 12px; }
+.cs-runs, .cs-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cs-runs { margin-bottom: 0.6rem; }
+.cs-run { display: inline-flex; flex-wrap: wrap; max-width: 100%; align-items: center; gap: 8px; border: 1px solid var(--border); background: var(--surface-sunken); border-radius: 8px; padding: 4px 10px; font-size: 13px; }
+.cs-run b, .cs-val b { font: 600 11px var(--num-face); color: var(--canvas); background: var(--text-muted); border-radius: 4px; padding: 0 5px; flex: none; }
+.cs-run i { font: 11px var(--num-face); font-style: normal; color: var(--text-muted); }
+.cs-run button { background: none; border: 0; color: var(--text-muted); font: inherit; padding: 0 4px; min-height: 26px; cursor: pointer; }
+.cs-add select { font: 13px inherit; color: var(--text); background: var(--canvas); border: 1px solid var(--border-strong); border-radius: 5px; padding: 4px 8px; min-height: 32px; }
+.cs-why { margin: 0 0 0.6rem; padding-left: 18px; }
+.cs-bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 0.6rem; }
+.cs-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+.cs-link { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; }
+.cs-table { min-width: 900px; table-layout: fixed; }
+.cs-table th:first-child { width: 130px; }
+.cs-table td { white-space: normal; font-family: inherit; font-size: 13px; vertical-align: top; }
+.cs-table th { white-space: normal; vertical-align: bottom; }
+.cs-table th .cs-run { padding: 2px 8px; text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12px; color: var(--text); }
+.cs-table tr.cs-sec td { background: var(--surface-sunken); font-size: 11px; letter-spacing: 1.5px; color: var(--text-muted); font-weight: 600; }
+.cs-table td.cs-dif, .cs-val.cs-dif { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text); font-weight: 600; }
+.cs-table td.cs-same, .cs-val.cs-same { color: var(--text-muted); }
+.cs-narrow { display: none; flex-direction: column; gap: 10px; }
+.cs-stack-sec { letter-spacing: 1.5px; margin-top: 6px; }
+.cs-set { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.cs-set h5 { margin: 0; padding: 8px 12px; background: var(--surface-sunken); font-size: 11px; letter-spacing: 1px; color: var(--text-muted); font-weight: 600; text-transform: uppercase; }
+.cs-val { display: flex; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--border); font-size: 13px; align-items: baseline; }
+.cs-foot { margin: 0.7rem 0 0; }
+@media (max-width: 900px) {
+  .cs-run button, .cs-add select, .cs-link { min-height: 44px; min-width: 44px; }
+  .cs-toggle { min-height: 44px; }
+}
+@media (max-width: 560px) {
+  .cs-wide { display: none; }
+  .cs-narrow { display: flex; }
 }

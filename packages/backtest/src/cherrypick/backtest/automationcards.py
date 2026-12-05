@@ -393,6 +393,7 @@ def card(doc: dict, name: str, previous: dict | None = None, placebo_doc: dict |
     trades = [t for t in doc.get("trades") or [] if t.get("arm", name) == name]
     summary = (doc.get("summary") or {}).get(name) or {}
     one_contract = sizing_of(doc) == ONE_CONTRACT
+    spec = automation_of(doc, name)
     return {
         "run": doc.get("name"),
         "automation": name,
@@ -406,19 +407,21 @@ def card(doc: dict, name: str, previous: dict | None = None, placebo_doc: dict |
         "generated_at": doc.get("generated_at"),
         "signal_versions": doc.get("signal_versions"),
         "sizing": ONE_CONTRACT if one_contract else "as_saved",
-        "saved_size": (automation_of(doc, name) or {}).get("size") if one_contract else None,
+        "saved_size": (spec or {}).get("size") if one_contract else None,
         "preflight": doc.get("preflight"),
         "entries": entries_of(summary),
         "fill_model": fill_model(trades),
-        "exit_rules": (automation_of(doc, name) or {}).get("exit"),
+        "exit_rules": (spec or {}).get("exit"),
+        # The whole automation as the run ran it, for Compare › settings: the saved one may have changed.
+        "spec": spec,
         "tiles": tiles(trades, summary.get("sessions", doc.get("session_count"))),
         "curve": curve(trades),
         "years": years(trades),
         "robustness": robustness_reads(trades),
-        "placebo": placebo.of(automation_of(doc, name), placebo_doc, name),
+        "placebo": placebo.of(spec, placebo_doc, name),
         "skips": skips(summary.get("reasons")),
         "previous": previous.get("name") if previous else None,
-        "changes": changes(automation_of(previous, name) if previous else None, automation_of(doc, name)),
+        "changes": changes(automation_of(previous, name) if previous else None, spec),
         "trades": trade_log(trades),
     }
 
