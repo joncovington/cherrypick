@@ -25,16 +25,32 @@ if [ -n "$staged_console" ]; then
     if [ ! -x "$PRETTIER" ]; then
         echo "pre-commit: console scripts not formatted (no $PRETTIER; run pnpm install in packages/console)." >&2
     else
-        printf '%s\n' "$staged_console" | while IFS= read -r f; do
-            formatted=$(git show ":$f" | "$PRETTIER" --stdin-filepath "$f") || exit 1
-            [ "$formatted" = "$(git show ":$f")" ] && continue
-            if [ -n "$(git diff --name-only -- "$f")" ]; then
+        unstaged=$(git diff --name-only)
+        partly=$(printf '%s\n' "$staged_console" | grep -Fx -e "$unstaged" || true)
+        whole=$(printf '%s\n' "$staged_console" | grep -Fxv -e "$unstaged" || true)
+        # One prettier run for the fully staged files: their working copy is their staged text.
+        if [ -n "$whole" ]; then
+            # prettier exits 1 for "some differ" (xargs reports 123) and 2 on an error (mapped to 255,
+            # which xargs reports as 124).
+            unformatted=$(printf '%s\n' "$whole" | tr '\n' '\0' |
+                xargs -0 sh -c '"$0" --list-different "$@"; s=$?; [ $s -le 1 ] && exit $s; exit 255' "$PRETTIER")
+            rc=$?
+            [ $rc -eq 0 ] || [ $rc -eq 123 ] || exit 1
+            if [ -n "$unformatted" ]; then
+                printf '%s\n' "$unformatted" | tr '\n' '\0' | xargs -0 "$PRETTIER" --write --log-level warn || exit 1
+                printf '%s\n' "$unformatted" | tr '\n' '\0' | xargs -0 git add -- || exit 1
+            fi
+        fi
+        # A partly staged file is checked on its staged text, one file at a time.
+        if [ -n "$partly" ]; then
+            printf '%s\n' "$partly" | while IFS= read -r f; do
+                formatted=$(git show ":$f" | "$PRETTIER" --stdin-filepath "$f") || exit 1
+                [ "$formatted" = "$(git show ":$f")" ] && continue
                 echo "pre-commit: $f is partly staged and not prettier-formatted. Run pnpm format in" >&2
                 echo "packages/console, or stage the whole file, and commit again." >&2
                 exit 1
-            fi
-            "$PRETTIER" --write --log-level warn "$f" && git add -- "$f" || exit 1
-        done || exit 1
+            done || exit 1
+        fi
     fi
 fi
 
