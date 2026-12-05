@@ -158,23 +158,20 @@ def test_run_next_runs_a_row_whose_prerequisite_is_done_and_holds_a_cycle(runner
     assert result["ran"] is None and "cycle" in result["waiting"][a]
 
 
-def test_a_held_row_notifies_once_and_is_released_by_re_queuing_its_prerequisite(runner):
+def test_a_held_row_is_never_run_and_is_released_by_re_queuing_its_prerequisite(runner):
     db = runner
     rq.add("item17", "script", {}, step="fetch-chains", path=db)
     rq.add("item17", "script", {}, step="study", after="item17/fetch-chains", path=db)
     _set(db, "fetch-chains", "failed")
     sent, spawned = [], []
     assert _run(db, sent, spawned)["ran"] is None
-    assert [(lvl, title) for lvl, title, _ in sent] == [("WARNING", "Research task held: item17/study")]
-    assert "re-queue it" in sent[0][2]
-    # Every later pass is quiet, while a task runs or not.
+    # The runner says nothing of a hold: the watchdog's standing list does (`attention`).
     _run(db, sent, spawned)
-    _run(db, sent, spawned)
-    assert len(sent) == 1 and spawned == []
+    assert sent == [] and spawned == []
+    assert "re-queue it" in rq.attention(db)["held"][0][1]
     # Re-queuing the prerequisite releases the held row: the prerequisite runs, then the row.
     rq.add("item17", "script", {}, step="fetch-chains", path=db)
     assert _run(db, sent, spawned)["ran"] == 3
-    assert rq.rows(db)[-2]["held_at"] is None
     assert _run(db, sent, spawned)["ran"] == 2
     assert len(spawned) == 2 and not any("held" in title for _, title, _ in sent[1:])
 
@@ -202,10 +199,10 @@ def test_queue_list_shows_a_done_prerequisite_as_ready_and_a_cycle_as_held(db, m
 def test_an_older_queue_gains_the_columns(tmp_path):
     p = tmp_path / "old.db"
     con = sqlite3.connect(p)
-    con.executescript(rq.SCHEMA.replace("    after TEXT,\n", "").replace("    held_at TEXT,\n", ""))
+    con.executescript(rq.SCHEMA.replace("    after TEXT,\n", ""))
     con.close()
     with rq.connect(p) as conn:
-        assert {"after", "held_at"} <= {r[1] for r in conn.execute("PRAGMA table_info(tasks)")}
+        assert {"after", "dismissed_at"} <= {r[1] for r in conn.execute("PRAGMA table_info(tasks)")}
 
 
 def test_a_column_added_by_another_process_meanwhile_is_no_error(tmp_path, monkeypatch):
@@ -214,4 +211,4 @@ def test_a_column_added_by_another_process_meanwhile_is_no_error(tmp_path, monke
     # This process read the columns before the other added them: both look missing to it.
     monkeypatch.setattr(rq, "_columns", lambda conn: set())
     with rq.connect(p) as conn:
-        assert {"after", "held_at"} <= {r[1] for r in conn.execute("PRAGMA table_info(tasks)")}
+        assert {"after", "dismissed_at"} <= {r[1] for r in conn.execute("PRAGMA table_info(tasks)")}

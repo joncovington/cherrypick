@@ -2799,11 +2799,17 @@ def _research_queue_findings(found: dict | None) -> list[Finding]:
     """The research queue's rows that need someone (`researchqueue.attention`): failures nothing has
     fixed, retried or dismissed, and rows held behind a prerequisite. One member per row, so it is
     posted again only when a new row joins and says all-clear once when the list empties. Nothing
-    when the table could not be read: silence, not an all-clear."""
+    when there is no reading: `_check_research_queue` says so itself. A failed row carries the first
+    line of its note, since the runner sends no notice of its own."""
     if found is None:
         return []
+
+    def why_failed(r: dict) -> str:
+        said = (str(r.get("note") or "").strip().splitlines() or [""])[0][:120]
+        return f": {said}" if said else ""
+
     rows = [
-        (f"failed:{r['id']}", f"{r['study']}/{r['step']} {r['status']} (task {r['id']})")
+        (f"failed:{r['id']}", f"{r['study']}/{r['step']} {r['status']} (task {r['id']}){why_failed(r)}")
         for r in found["failed"]
     ]
     rows += [
@@ -2818,20 +2824,55 @@ def _research_queue_findings(found: dict | None) -> list[Finding]:
             WARN,
             f"{len(rows)} research task(s) need someone",
             _first_few([line for _, line in rows], sep="; ")
-            + ". `run.py queue-retry --task-id N` runs a failed one again; "
+            + ". `run.py queue-list` has each row's log; `queue-retry --task-id N` runs a failed one again; "
             '`queue-dismiss --task-id N --why "..."` sets it aside.',
             members=tuple(member for member, _ in rows),
         )
     ]
 
 
+#: How long the check waits before reading a queue that did not open a second time.
+_QUEUE_REREAD_SECONDS = 2.0
+
+
+def _pause(seconds: float) -> None:
+    import time
+
+    time.sleep(seconds)
+
+
 def _check_research_queue() -> list[Finding]:
+    """The standing list, and whether it could be read at all. The list is the only voice a failed or
+    held research task has, so a queue that is there and cannot be read is a finding of its own
+    (`research.queue.read`), never silence; no queue yet is nothing to say."""
     from . import researchqueue
 
+    found, fault = None, ""
     try:
-        return _research_queue_findings(researchqueue.attention())
-    except Exception:  # the queue's table is not the watchdog's to trip over
-        return []
+        if not researchqueue.db_path().exists():
+            return []
+        found = researchqueue.attention()
+        if found is None:
+            # A table that did not open is read once more, a moment on, before saying so: a writer
+            # in the middle of a commit is over by then.
+            _pause(_QUEUE_REREAD_SECONDS)
+            found = researchqueue.attention()
+    except Exception as exc:  # a fault in the reading itself, named so it is not taken for a lock
+        fault = f" ({type(exc).__name__}: {exc})"
+    if found is None:
+        return [
+            Finding(
+                "research.queue.read",
+                WARN,
+                "The research queue could not be read",
+                f"state/research_queue.db is there but was not read{fault}: a failed or held research "
+                "task would go unsaid until it is. `run.py queue-list` reads it the long way.",
+            )
+        ]
+    return [
+        *_research_queue_findings(found),
+        Finding("research.queue.read", OK, "Research queue read", "the queue's table opens"),
+    ]
 
 
 def _check_holds() -> list[Finding]:

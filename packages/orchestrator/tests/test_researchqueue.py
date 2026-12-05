@@ -475,7 +475,7 @@ def test_a_script_must_write_its_declared_output_to_be_done(files, tmp_path, mon
     _, _, sent = _run(db, "2026-10-26T10:00", out="")
     row = rq.rows(db)[0]
     assert row["status"] == "failed" and "was not written" in row["note"]
-    assert sent == [("WARNING", "Research task failed: item17/study")]
+    assert sent == []  # the watchdog's standing list says it (`attention`), not the runner
     # Written this time: done, and the row points at it.
     report.parent.mkdir()
     report.write_text("verdict", encoding="utf-8")
@@ -502,13 +502,13 @@ def test_a_script_must_write_its_declared_output_to_be_done(files, tmp_path, mon
     )
 
 
-def test_a_failure_notifies_and_a_stopped_fetch_goes_back_to_the_queue(files, tmp_path, monkeypatch):
+def test_a_failure_is_recorded_and_a_stopped_fetch_goes_back_to_the_queue(files, tmp_path, monkeypatch):
     monkeypatch.setattr(rq, "session_held", lambda state_dir=None: False)
     monkeypatch.setattr(rq, "log_dir", lambda: tmp_path / "logs")
     db = tmp_path / "q.db"
     rq.add("item17", "fetch-chains", {"requests": str(files["req"])}, step="bad", path=db)
     _, _, sent = _run(db, "2026-10-26T10:00", code=1, out="")
-    assert sent == [("WARNING", "Research task failed: item17/bad")]
+    assert sent == [] and rq.rows(db)[0]["status"] == "failed"
     rq.add("item17", "fetch-chains", {"requests": str(files["req"])}, step="long", path=db)
     _, _, sent = _run(db, "2026-10-26T10:00", out='{\n "stopped": true\n}\n')
     assert sent == []  # stopped for the window: no news, it resumes
@@ -612,7 +612,7 @@ def test_a_session_fetch_that_fetched_another_symbol_fails(queue):
     _sessions(queue, "QQQ")
     row, sent = _ran(queue, '{"symbol": "SPX", "sessions": 21, "fetched": 0, "refused": 0, "skipped": 21}')
     assert row["status"] == "failed" and "SPX" in row["note"] and "QQQ" in row["note"]
-    assert sent[0][:2] == ("WARNING", "Research task failed: item68/fetch")
+    assert sent == []
 
 
 def test_a_fetch_that_fetched_nothing_it_was_asked_for_fails(queue, files):
@@ -739,7 +739,8 @@ def test_a_failure_says_the_last_thing_the_task_wrote(queue, files, tmp_path):
                 notify=lambda level, title, msg: sent.append((level, title, msg)))  # fmt: skip
     row = rq.rows(queue)[0]
     assert row["status"] == "failed" and "TypeError: '<' not supported" in row["note"]
-    assert "TypeError" in sent[0][2] and str(log) in sent[0][2]
+    # The note is where the standing list reads why from; the runner sends no notice of its own.
+    assert sent == [] and json.loads(row["result"])["log"] == str(log)
 
 
 # --- the job restarts itself on new code ---------------------------------------------------------

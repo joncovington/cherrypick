@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import inspect
 import sqlite3
-from datetime import datetime, timedelta
 
 import pytest
 
@@ -116,7 +115,84 @@ def test_the_finding_lists_each_row_once_with_what_to_do(db):
     assert f"item17/fetch failed (task {a})" in f.message
     assert f"item17/study held (task {b}): item17/fetch is failed" in f.message
     assert "queue-retry" in f.message and "queue-dismiss" in f.message
+    assert "queue-list" in f.message  # where each row's log is, now the runner sends no notice
     assert f.members == (f"failed:{a}", f"held:{b}")
+
+
+def test_a_failed_row_carries_why_it_failed(db):
+    a = _insert(db, "study", "failed")
+    with rq.connect(db) as conn:
+        conn.execute(
+            "UPDATE tasks SET note = ? WHERE id = ?", ("exit 1: no such store" + chr(10) + "x" * 400, a)
+        )
+    (f,) = wd._research_queue_findings(rq.attention(db))
+    assert f"item17/study failed (task {a}): exit 1: no such store" in f.message
+    assert "x" * 130 not in f.message  # one line of it, cut to a readable length
+
+
+def test_a_long_first_line_is_cut_at_120_characters(db):
+    a = _insert(db, "study", "failed")
+    with rq.connect(db) as conn:
+        conn.execute("UPDATE tasks SET note = ? WHERE id = ?", ("x" * 400, a))
+    (f,) = wd._research_queue_findings(rq.attention(db))
+    assert f"(task {a}): " + "x" * 120 + "." in f.message
+
+
+def test_a_table_that_did_not_open_is_read_once_more_before_it_is_said(db, monkeypatch):
+    rq.rows(db)
+    monkeypatch.setattr(rq, "db_path", lambda: db)
+    answers, calls = [None, {"failed": [], "held": []}], []
+
+    def flaky(path=None):
+        calls.append(1)
+        return answers.pop(0) if answers else None
+
+    monkeypatch.setattr(rq, "attention", flaky)
+    assert [(f.key, f.status) for f in wd._check_research_queue()] == [
+        ("research.queue", wd.OK),
+        ("research.queue.read", wd.OK),
+    ]
+    calls.clear()
+    paused = []
+    monkeypatch.setattr(wd, "_QUEUE_REREAD_SECONDS", 0.5)
+    monkeypatch.setattr(wd, "_pause", paused.append)
+    assert [f.status for f in wd._check_research_queue()] == [wd.WARN]
+    assert len(calls) == 2 and paused == [0.5]  # a pause between the two, or the second is the first again
+
+
+@pytest.fixture(autouse=True)
+def no_pause(monkeypatch):
+    monkeypatch.setattr(wd, "_QUEUE_REREAD_SECONDS", 0)
+
+
+def test_a_file_with_no_table_yet_needs_no_one(tmp_path, monkeypatch):
+    empty = tmp_path / "q.db"
+    empty.write_bytes(b"")  # a first connect interrupted before the schema
+    assert rq.attention(empty) == {"failed": [], "held": []}
+    monkeypatch.setattr(rq, "db_path", lambda: empty)
+    assert [(f.key, f.status) for f in wd._check_research_queue()] == [
+        ("research.queue", wd.OK),
+        ("research.queue.read", wd.OK),
+    ]
+
+
+def test_a_queue_that_is_there_and_cannot_be_read_is_said(tmp_path, monkeypatch):
+    bad = tmp_path / "q.db"
+    monkeypatch.setattr(rq, "db_path", lambda: bad)
+    assert wd._check_research_queue() == []  # no queue yet: nothing to say
+    bad.write_text("not a database", encoding="utf-8")
+    (f,) = wd._check_research_queue()
+    assert (f.key, f.status) == ("research.queue.read", wd.WARN)
+    assert "failed or held" in f.message
+
+
+def test_a_queue_that_reads_clears_the_cannot_read_finding(db, monkeypatch):
+    rq.rows(db)
+    monkeypatch.setattr(rq, "db_path", lambda: db)
+    assert [(f.key, f.status) for f in wd._check_research_queue()] == [
+        ("research.queue", wd.OK),
+        ("research.queue.read", wd.OK),
+    ]
 
 
 def test_a_long_list_is_cut_short_in_words_and_whole_in_members(db):
@@ -132,7 +208,7 @@ def test_the_watchdog_run_includes_the_check():
     assert "findings += _check_research_queue()" in inspect.getsource(wd.run)
 
 
-def test_an_empty_list_is_an_all_clear_and_an_unreadable_table_is_silence(db):
+def test_an_empty_list_is_an_all_clear_and_no_reading_is_no_finding_here(db):
     rq.rows(db)
     (f,) = wd._research_queue_findings(rq.attention(db))
     assert (f.key, f.status, f.members) == ("research.queue", wd.OK, ())
@@ -142,31 +218,12 @@ def test_an_empty_list_is_an_all_clear_and_an_unreadable_table_is_silence(db):
 def test_the_check_reads_the_queue_and_survives_its_failure(db, monkeypatch):
     _insert(db, "study", "failed")
     monkeypatch.setattr(rq, "db_path", lambda: db)
-    assert [f.status for f in wd._check_research_queue()] == [wd.WARN]
+    assert [f.status for f in wd._check_research_queue()] == [wd.WARN, wd.OK]
 
     def boom(path=None):
         raise RuntimeError("x")
 
     monkeypatch.setattr(rq, "attention", boom)
-    assert wd._check_research_queue() == []
-
-
-# --------------------------------------------------------------------------- the runner's part
-def test_a_held_row_is_told_once_and_never_again_by_the_runner(db, tmp_path, monkeypatch):
-    monkeypatch.setattr(rq, "session_held", lambda state_dir=None: False)
-    monkeypatch.setattr(rq, "log_dir", lambda: tmp_path / "logs")
-    _insert(db, "fetch", "failed")
-    _insert(db, "study", "queued", after="item17/fetch")
-    sent = []
-    for days in (0, 2, 5):  # the standing list is the watchdog's, so the runner does not repeat itself
-        now = datetime(2026, 10, 25, 11, 0, tzinfo=rq.ET) + timedelta(days=days)
-        rq.run_next(
-            path=db,
-            now=lambda now=now: now,
-            is_trading_day=lambda d: False,
-            spawn=lambda *a, **k: None,
-            notify=lambda level, title, msg: sent.append(title),
-        )
-        with rq.connect(db) as conn:  # held since the first pass, on the test's clock
-            conn.execute("UPDATE tasks SET held_at = '2026-10-25T11:00:00' WHERE held_at IS NOT NULL")
-    assert sent == ["Research task held: item17/study"]
+    (f,) = wd._check_research_queue()
+    assert (f.key, f.status) == ("research.queue.read", wd.WARN)
+    assert "RuntimeError: x" in f.message  # a fault in the reading is named, not passed off as a lock
