@@ -14,18 +14,11 @@ import { TimeBarChart } from "../../components/chart/TimeBarChart";
 import { TabStrip } from "../../components/ScopeBar";
 import { Section } from "../../components/Section";
 import { powerNote, WithheldNote } from "../../lib/power";
+import { BucketTable, type BreakdownRow } from "./MeicBreakdownsPanel";
 import { DailyRiskTiles, dailyRiskFlag, dailyRiskNote } from "../../components/performance/DailyRiskTiles";
 import { tokenAlpha } from "../../components/chart/cssvars";
 import { useOpenParam } from "../Backtest/CardLightbox";
 import { BoxOpen, FliesBoxHost, type FliesBox } from "../Flies/FliesBoxes";
-
-interface BreakdownRow {
-  bucket: string;
-  trades: number;
-  sessions: number;
-  winPct: number | null;
-  avgNet: number | null;
-}
 
 interface Performance {
   arms: Array<{
@@ -240,35 +233,10 @@ const BUCKET_HELP: CardHelpContent = {
   ),
 };
 
-function BucketTable({ rows, head }: { rows: BreakdownRow[]; head: string }) {
+/** A cut's table, or the reason it is withheld. */
+export function PoweredTable({ rows, head }: { rows: BreakdownRow[]; head: string }) {
   const note = powerNote(rows);
-  if (note !== null) return <WithheldNote note={note} />;
-  return (
-    <div className="table-scroll">
-      <table className="data-table data-table-labelled num-from-1">
-        <thead>
-          <tr>
-            <th>{head}</th>
-            <th>trades</th>
-            <th>sessions</th>
-            <th>win %</th>
-            <th>avg net</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.bucket}>
-              <td>{r.bucket}</td>
-              <td>{r.trades}</td>
-              <td className="muted">{r.sessions}</td>
-              <td>{fmtPct(r.winPct)}</td>
-              <td>{r.avgNet !== null ? <PnlCell v={r.avgNet} /> : "—"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+  return note !== null ? <WithheldNote note={note} /> : <BucketTable rows={rows} head={head} />;
 }
 
 function Trends({ periods }: { periods: Performance["periods"] }) {
@@ -572,10 +540,10 @@ export function MeicPerformanceTab({
 
       <Section concept="dir" tag="what shaped it" question="When does it do better?">
         <Card title="by session quality" className="lv-4" collapseKey="meic-perf-session" updatedAt={dataUpdatedAt} help={BUCKET_HELP}>
-          {isLoading ? skeleton() : <BucketTable rows={data?.bySession ?? []} head="session" />}
+          {isLoading ? skeleton() : <PoweredTable rows={data?.bySession ?? []} head="session" />}
         </Card>
         <Card title="by IV-rank band" className="lv-4" collapseKey="meic-perf-ivr" updatedAt={dataUpdatedAt} help={BUCKET_HELP}>
-          {isLoading ? skeleton() : <BucketTable rows={data?.byIvRank ?? []} head="IV rank" />}
+          {isLoading ? skeleton() : <PoweredTable rows={data?.byIvRank ?? []} head="IV rank" />}
         </Card>
         <Card title="regime coverage" className="lv-4" collapseKey="meic-perf-coverage" updatedAt={dataUpdatedAt} help={BUCKET_HELP}>
           {isLoading ? (

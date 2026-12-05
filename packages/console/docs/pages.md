@@ -706,8 +706,16 @@ calendars share (holidays, early closes, and the sessions any arm closed on, whi
 with every arm, a session only the set-apart arms closed on reads $0, and one no arm closed on reads a
 dash. A cell the loop ran opens that session on the today tab (`/meic/summary`), naming it in the header's session
 select (`onPick`). The calendar periods above it are one line, and YEAR is left out where it equals
-ALL. The analysis slide's first section on the page is "the run", so it does not repeat
-the reading's "the record".
+ALL. Its breakdowns (short-call delta, wing width, symbol, weekday, entry hour) are one card for
+the same scope (`BreakdownsPanel` in `pages/Meic/MeicBreakdownsPanel.tsx`), which an arm's page draws
+too, without the symbol cut. A bucket holding under 2% of its cut's trades is too small to read beside
+the others (`foldThinBuckets` in `lib/power.tsx`): it has no row, and a line under the table names it
+with its trades and sessions. A cut left with nothing to compare is one line at the card's foot
+(`powerNote`). On the sessions tab the deep read waits until the page knows its era (`ready`), so it
+runs once, and the calendar's marks are read beside it, not after it.
+
+The analysis slide's first section on the page is "the run", so it does not repeat the reading's
+"the record".
 An automation's own page (`pages/Automations/AutomationRecord.tsx`) takes the same two pieces from
 the automations module's performance read: `StandingLine` under its path back, and the drawdown
 (`DrawdownCard`, the same `UnderwaterCard`) in "what it did", a full-width card under the tiles. It

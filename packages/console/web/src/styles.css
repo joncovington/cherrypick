@@ -16166,6 +16166,17 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
 .sc-t.pos { color: var(--pos); }
 .sc-t.neg { color: var(--neg); }
 .sc-note { margin: 0.4rem 0 0; font-size: 12px; }
+
+/* MEIC's breakdowns panel: every cut of one scope's trades in a single card, a table each. */
+.bk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 14px 28px; align-items: start; }
+.bk-cut { min-width: 0; }
+.bk-cut td:first-child, .bk-cut th:first-child { white-space: nowrap; }
+@media (max-width: 520px) {
+  .bk-cut .data-table th, .bk-cut .data-table td { padding-left: 6px; padding-right: 6px; }
+}
+.bk-title { margin: 0 0 4px; font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.bk-note { margin: 0.4rem 0 0; font-size: 12px; }
+.bk-grid + .bk-note { margin-top: 0.9rem; padding-top: 0.6rem; border-top: 1px solid var(--border); }
 @media (max-width: 520px) {
   .sc-grid { grid-template-columns: 32px repeat(var(--sc-weeks), 82px); gap: 4px; }
   .sc-wd, .sc-grid > .sc-hd:first-child { margin-right: -4px; }
