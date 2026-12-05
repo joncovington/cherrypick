@@ -161,7 +161,8 @@ otherwise: it still needs someone, who retries it or dismisses it. A step with a
 
 **A fetch that found its store locked is queued once more.** A vendor fetch that fails with
 `database is locked` (another writer held its store) goes back to `queued` with a note, once per
-row (`lock_retries`), and resumes where it stopped on a later pass. A second lock fails it for good,
+row (`lock_retries`), held back ten minutes (`--not-before`) so the other writer can finish, and
+resumes where it stopped. A second lock fails it for good,
 as any other failure does at once. A script is never queued again by itself: it is not known to be
 safe to run twice.
 

@@ -1089,12 +1089,26 @@ def test_a_fetch_that_found_its_store_locked_is_queued_once_more(queue, files):
     assert row["status"] == "queued" and row["finished_at"] is None and row["lock_retries"] == 1
     assert "locked" in row["note"] and "once more" in row["note"]
     assert sent == []
+    # Not at once: the writer that held the store is likely still at it a minute later.
+    assert row["not_before"] == "2026-10-24T20:10"
+    _, spawned, _ = _run(queue, "2026-10-24T20:09")
+    assert spawned == []
+    _, spawned, _ = _run(queue, "2026-10-24T20:10")
+    assert len(spawned) == 1
+
+
+def test_only_a_run_that_exited_badly_is_a_lock_failure():
+    row = {"kind": "fetch-chains", "lock_retries": 0}
+    said = "exit 1: sqlite3.OperationalError: database is locked"
+    assert rq.lock_retry(row, said, 1)
+    # A run that exited cleanly and was failed for what it reported is not a lock, whatever it quotes.
+    assert not rq.lock_retry(row, "nothing fetched: 2 of 2 refused (database is locked)", 0)
 
 
 def test_a_second_lock_fails_for_good(queue, files):
     rq.add("fullset", "fetch-chains", {"requests": str(files["req"])}, step="near", path=queue)
     _ran(queue, LOCKED, code=1)
-    row, _ = _ran(queue, LOCKED, code=1)
+    row, _ = _ran(queue, LOCKED, code=1, now="2026-10-24T20:10")
     assert row["status"] == "failed" and row["lock_retries"] == 1
     assert (
         row["note"] == "exit 1: sqlite3.OperationalError: database is locked (after being queued once more)"

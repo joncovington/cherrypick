@@ -693,9 +693,11 @@ def outcome(row: dict, exit_code: int, report: dict, now: datetime) -> str:
 LOCKED = "database is locked"
 #: How often a fetch that failed that way is queued again by itself.
 LOCK_RETRIES = 1
+#: How long that fetch waits first: the writer that held the store is likely still at it a minute on.
+LOCK_WAIT_MINUTES = 10
 
 
-def lock_retry(row: dict, note: str | None) -> bool:
+def lock_retry(row: dict, note: str | None, exit_code: int) -> bool:
     """Whether a failed row is queued once more by itself: a vendor fetch that found its store locked
     by another writer, and has not been queued again for that before. A fetch resumes where it
     stopped, so a second run costs nothing; a script is not known to be safe to run twice, and any
@@ -703,6 +705,7 @@ def lock_retry(row: dict, note: str | None) -> bool:
     raise it too."""
     return (
         lane_of(row) == "vendor"
+        and exit_code != 0  # a clean exit failed for what it reported is not a lock, whatever it quotes
         and LOCKED in (note or "").lower()
         and (row.get("lock_retries") or 0) < LOCK_RETRIES
     )
@@ -1494,10 +1497,13 @@ def run_next(
         if status == "failed" and note is None:
             said = report.get("refused") or report.get("error") or last_line(log)
             note = f"exit {proc.returncode}: {said}" if said else f"exit {proc.returncode}"
-        again = status == "failed" and lock_retry(pick, note)
+        again = status == "failed" and lock_retry(pick, note, proc.returncode)
+        not_before = pick["not_before"]
         if again:
-            # Back to the queue, as a fetch stopped by the blackout goes: it runs on a later pass.
+            # Back to the queue, as a fetch stopped by the blackout goes, to run a little later.
             status, note = "queued", "its store was locked by another writer; queued once more to resume"
+            wait_until = now().astimezone(ET) + timedelta(minutes=LOCK_WAIT_MINUTES)
+            not_before = wait_until.strftime("%Y-%m-%dT%H:%M")
         elif status == "failed" and pick.get("lock_retries") and LOCKED in (note or "").lower():
             note += " (after being queued once more)"
         if pick["kind"] == "script" and result.get("output_exists"):
@@ -1505,7 +1511,7 @@ def run_next(
         with conn:
             conn.execute(
                 "UPDATE tasks SET status = ?, finished_at = ?, pid = NULL, exit_code = ?, note = ?,"
-                " result = ?, lock_retries = lock_retries + ? WHERE id = ?",
+                " result = ?, lock_retries = lock_retries + ?, not_before = ? WHERE id = ?",
                 (
                     status,
                     _now_iso() if status != "queued" else None,
@@ -1513,6 +1519,7 @@ def run_next(
                     note,
                     json.dumps(result),
                     int(again),
+                    not_before,
                     pick["id"],
                 ),
             )
