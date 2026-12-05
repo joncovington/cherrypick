@@ -157,6 +157,8 @@ def declared_verdicts(doc: dict, script: str, root: Path | None = None) -> dict[
     script committed as it stands. `Refused` with why otherwise."""
     from . import researchqueue, studyautoqueue
 
+    if doc.get("smoke") is True:
+        raise Refused("the result is a smoke's: a smoke is never a verdict")
     root = root or researchqueue.repo_root()
     why = studyautoqueue.on_branch(root) or studyautoqueue.on_main(root, script)
     if why:
@@ -201,10 +203,13 @@ def record_finished(
     day = datetime.now(ET).date().isoformat()
     try:
         verdicts = kit_verdicts(doc)
-    except Refused:
+    except Refused as kit:
         if script is None or not studyautoqueue.records_itself(study):
             raise
-        verdicts = declared_verdicts(doc, script, root)
+        try:
+            verdicts = declared_verdicts(doc, script, root)
+        except Refused as exc:
+            raise Refused(f"{exc}; nor is it the study kit's block ({kit})") from None
         paragraph = declared_paragraph(status_of(verdicts), doc, day)
     else:
         where = "~/.cherrypick/" + result.removeprefix(RESULT_PREFIX).rsplit("/", 1)[0] + "/"

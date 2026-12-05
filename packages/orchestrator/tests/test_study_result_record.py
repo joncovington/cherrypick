@@ -240,3 +240,22 @@ def test_only_a_smoke_is_held_to_it_by_the_queue(repo):
 )
 def test_the_queue_records_by_itself_only_an_item_from_the_threshold_on(study, itself):
     assert aq.records_itself(study) is itself
+
+
+def test_a_smoke_is_never_recorded_as_a_verdict(repo, home):
+    with pytest.raises(vs.Refused, match="a smoke is never a verdict"):
+        vs.record_finished(
+            f"item{N}", _out(home), _doc(smoke=True, verdict="smoke"), item=N, by="q", script=REL, root=repo
+        )
+    assert _row(f"item{N}")["status"] == "declared"
+
+
+def test_a_refusal_names_the_kits_problem_too(repo, home):
+    doc = _doc(rule={**RULE, "alpha": 0.1})
+    with pytest.raises(vs.Refused, match="not the declared rule; nor is it the study kit's block"):
+        vs.record_finished(f"item{N}", _out(home), doc, item=N, by="q", script=REL, root=repo)
+
+
+@pytest.mark.parametrize("study", ["item²", "item١٢٣", "item 117", "item117x"])
+def test_an_odd_study_name_is_not_one_the_queue_records_by_itself(study):
+    assert aq.records_itself(study) is False

@@ -23,6 +23,7 @@ It places no order, writes no config, and runs nothing itself: it only adds rese
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from collections.abc import Callable
 from datetime import datetime, timedelta
@@ -54,7 +55,8 @@ def _git(root: Path, *args: str) -> subprocess.CompletedProcess:
 
 def records_itself(study: str) -> bool:
     """Whether `study` is one the queue queues and records by itself: an `itemNN` from `AUTO_FROM` on."""
-    return study.startswith("item") and study[4:].isdigit() and int(study[4:]) >= AUTO_FROM
+    m = re.fullmatch(r"item([0-9]+)", study)
+    return m is not None and int(m.group(1)) >= AUTO_FROM
 
 
 def on_branch(root: Path) -> str | None:

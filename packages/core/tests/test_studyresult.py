@@ -130,3 +130,10 @@ def test_the_declared_rule_is_read_from_the_source_never_run():
 def test_a_script_without_one_literal_rule_is_refused(source, said):
     with pytest.raises(sr.Unrecordable, match=said):
         sr.declared_rule(source)
+
+
+def test_only_a_result_marked_smoke_throughout_is_judged_as_a_smoke():
+    # `smoke: true` beside a verdict that is not "smoke" is no smoke: its verdict must name each arm.
+    assert sr.problems(_doc(smoke=True, verdict={"a": "fail", "b": "no verdict"}), RULE) == [
+        "the result's verdict does not name each arm's word"
+    ]

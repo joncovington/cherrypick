@@ -92,7 +92,7 @@ def problems(doc, rule) -> list[str]:
         if not isinstance(why, str) or not why.strip() or "\n" in why:
             out.append(f"arm {a}: its why is not one line")
         words[a] = b.get("verdict")
-    if doc.get("smoke") is not True and doc.get("verdict") != words:
+    if not (doc.get("smoke") is True and doc.get("verdict") == "smoke") and doc.get("verdict") != words:
         out.append("the result's verdict does not name each arm's word")
     return out
 
