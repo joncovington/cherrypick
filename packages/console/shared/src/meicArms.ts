@@ -3,7 +3,7 @@
  * own: the sampling arm `control` and the past advisor arms (`advised:<experiment>`) each trade
  * hundreds of condors a session against the arms' handful, so adding them in made the headline
  * theirs. They are set apart, never added to the arms, and each still reads alone when picked.
- * The server's SQL twin is `setApartSql` in the MEIC reader; the two must name the same arms.
+ * The server's SQL twin is `pooledArmClauses` in the MEIC reader; a test pins that the two name the same arms.
  */
 export type MeicSetApartGroup = "control" | "advised";
 
