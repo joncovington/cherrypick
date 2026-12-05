@@ -1,3 +1,9 @@
 {
-  "requirePragma": true
+  "requirePragma": true,
+  "overrides": [
+    {
+      "files": "packages/console/**/*.{ts,tsx,mts,mjs,js}",
+      "options": { "requirePragma": false, "printWidth": 140 }
+    }
+  ]
 }

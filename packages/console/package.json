@@ -9,8 +9,8 @@
     "test": "pnpm -r test",
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",
-    "format": "prettier --write \"{web,server,shared,desktop}/**/*.{ts,tsx,mts,mjs,js}\" \"tools/**/*.mjs\"",
-    "format:check": "prettier --check \"{web,server,shared,desktop}/**/*.{ts,tsx,mts,mjs,js}\" \"tools/**/*.mjs\"",
+    "format": "prettier --write \"**/*.{ts,tsx,mts,mjs,js}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,mts,mjs,js}\"",
     "ui-check": "node tools/ui-check.mjs",
     "state-preview": "node tools/state-preview.mjs"
   },

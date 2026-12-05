@@ -6,52 +6,34 @@
 #
 # Also refuse the research register in the repo (check_docs rule 13): it lives under the home, and a
 # new study's row is declared in its plan section's `register-row` block.
-if git diff --cached --name-only --diff-filter=ACMR | grep -qx 'research/hypotheses.json'; then
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+if printf '%s\n' "$staged" | grep -qx 'research/hypotheses.json'; then
     echo "pre-commit: research/hypotheses.json is not kept in the repo. Declare the study's row in its" >&2
     echo "plan section's register-row block (research/edge-hypotheses-plan.md); the register under the" >&2
     echo "home imports it. Unstage it with: git rm --cached research/hypotheses.json" >&2
     exit 1
 fi
 
-# Format the console's staged scripts with prettier (packages/console/.prettierrc.json), the same set
-# `pnpm format` covers and the console CI job checks. A file whose staged text is already formatted
-# passes. Otherwise a fully staged file is formatted and staged again; a partly staged one is refused,
-# because staging the formatted file would sweep in the unstaged hunks. A worktree without the
-# console's node_modules skips this with a warning, and CI catches what it lets through.
+# Prettier-format the staged console scripts (the root .prettierrc.json's console override). A partly
+# staged file is only checked, since restaging it would sweep in its unstaged hunks.
 PRETTIER=packages/console/node_modules/.bin/prettier
-CONSOLE_SCRIPTS='^packages/console/((web|server|shared|desktop)/.*\.(ts|tsx|mts|mjs|js)|tools/.*\.mjs)$'
-staged_console=$(git diff --cached --name-only --diff-filter=ACMR | grep -E "$CONSOLE_SCRIPTS" | grep -v -E '/(node_modules|dist)/')
-if [ -n "$staged_console" ]; then
-    if [ ! -x "$PRETTIER" ]; then
-        echo "pre-commit: console scripts not formatted (no $PRETTIER; run pnpm install in packages/console)." >&2
-    else
-        unstaged=$(git diff --name-only)
-        partly=$(printf '%s\n' "$staged_console" | grep -Fx -e "$unstaged" || true)
-        whole=$(printf '%s\n' "$staged_console" | grep -Fxv -e "$unstaged" || true)
-        # One prettier run for the fully staged files: their working copy is their staged text.
-        if [ -n "$whole" ]; then
-            # prettier exits 1 for "some differ" (xargs reports 123) and 2 on an error (mapped to 255,
-            # which xargs reports as 124).
-            unformatted=$(printf '%s\n' "$whole" | tr '\n' '\0' |
-                xargs -0 sh -c '"$0" --list-different "$@"; s=$?; [ $s -le 1 ] && exit $s; exit 255' "$PRETTIER")
-            rc=$?
-            [ $rc -eq 0 ] || [ $rc -eq 123 ] || exit 1
-            if [ -n "$unformatted" ]; then
-                printf '%s\n' "$unformatted" | tr '\n' '\0' | xargs -0 "$PRETTIER" --write --log-level warn || exit 1
-                printf '%s\n' "$unformatted" | tr '\n' '\0' | xargs -0 git add -- || exit 1
-            fi
-        fi
-        # A partly staged file is checked on its staged text, one file at a time.
-        if [ -n "$partly" ]; then
-            printf '%s\n' "$partly" | while IFS= read -r f; do
-                formatted=$(git show ":$f" | "$PRETTIER" --stdin-filepath "$f") || exit 1
-                [ "$formatted" = "$(git show ":$f")" ] && continue
-                echo "pre-commit: $f is partly staged and not prettier-formatted. Run pnpm format in" >&2
-                echo "packages/console, or stage the whole file, and commit again." >&2
-                exit 1
-            done || exit 1
-        fi
+console=$(printf '%s\n' "$staged" | grep -E '^packages/console/.*\.(ts|tsx|mts|mjs|js)$')
+if [ -n "$console" ] && [ ! -x "$PRETTIER" ]; then
+    echo "pre-commit: console scripts not formatted (no $PRETTIER; run pnpm install in packages/console)." >&2
+elif [ -n "$console" ]; then
+    unstaged=$(git diff --name-only -- packages/console | grep -Fx -e "$console")
+    whole=$(printf '%s\n' "$console" | grep -Fxv -e "$unstaged")
+    if [ -n "$whole" ]; then
+        changed=$(printf '%s\n' "$whole" | tr '\n' '\0' | xargs -0 "$PRETTIER" --write --list-different) || exit 1
+        [ -z "$changed" ] || printf '%s\n' "$changed" | tr '\n' '\0' | xargs -0 git add -- || exit 1
     fi
+    for f in $unstaged; do
+        text=$(git show ":$f")
+        [ "$(printf '%s\n' "$text" | "$PRETTIER" --stdin-filepath "$f")" = "$text" ] && continue
+        echo "pre-commit: $f is partly staged and not formatted. Run pnpm format in packages/console" >&2
+        echo "or stage the whole file, and commit again." >&2
+        exit 1
+    done
 fi
 
 if command -v python >/dev/null 2>&1; then
