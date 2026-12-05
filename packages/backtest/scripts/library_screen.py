@@ -56,34 +56,30 @@ def resolved(cand: dict) -> dict:
     try:
         return ens_config.load_arms({"automations": {name: cand["automation"]}})[name]
     except (ValueError, KeyError) as exc:
-        raise exit_grid.Stop(f"the module cannot load candidate {cand['id']}: {exc}") from exc
+        raise library.Refused(f"the module cannot load candidate {cand['id']}: {exc}") from exc
 
 
 def cmd_plan(args) -> int:
     batch_path = Path(args.batch)
     m = BATCH_FILE.match(batch_path.name)
+    if not m:
+        return exit_grid.fail(exit_grid.Stop("the batch is a scout batch file, scout-YYMMDDHHMM.json"))
     try:
-        if not m:
-            raise exit_grid.Stop("the batch is a scout batch file, scout-YYMMDDHHMM.json")
         batch = json.loads(batch_path.read_text(encoding="utf-8"))
-        try:
-            cand = library.candidate(batch, args.candidate)
-            name = library.result_name(m.group(1), args.candidate)
-            win = library.window(args.start, args.end)
-        except library.Refused as exc:
-            raise exit_grid.Stop(str(exc)) from exc
+        cand = library.candidate(batch, args.candidate)
+        name = library.result_name(m.group(1), args.candidate)
+        win = library.window(args.start, args.end)
         arm = resolved(cand)
         if why := exit_grid.refusal(arm):
-            raise exit_grid.Stop(f"the module's check refuses candidate {cand['id']}: {why}")
-    except exit_grid.Stop as exc:
-        return exit_grid.fail(exc)
+            raise library.Refused(f"the module's check refuses candidate {cand['id']}: {why}")
+    except library.Refused as exc:
+        return exit_grid.fail(exit_grid.Stop(str(exc)))
     grid, refused = exit_grid.checked(exitgrid.variants(arm))
     points = library.trials(arm, grid)
     plan = {
         "name": name,
         "kind": library.KIND_PLAN,
         "batch": ideafiles.home_path(batch_path),
-        "batch_stamp": m.group(1),
         "batch_sha256": batch["sha256"],
         "candidate": {k: cand.get(k) for k in CANDIDATE_KEYS},
         "symbol": str(arm["symbol"]).upper(),
@@ -127,8 +123,10 @@ def cmd_run(args) -> int:
     except exit_grid.Stop as exc:
         return exit_grid.fail(exc)
     win, symbol, name = plan["window"], plan["symbol"], plan["name"]
-    chosen = {base["name"]: {**base, "enabled": True}}
-    chosen.update({row["arm"]["name"]: {**row["arm"], "enabled": True} for row in grid.values()})
+    # Each point once: its id, its automation and its words, the candidate as written first.
+    points = [(library.BASE, base, "as published")]
+    points += [(vid, row["arm"], plan["grid"][vid]["words"]) for vid, row in grid.items()]
+    chosen = {arm["name"]: {**arm, "enabled": True} for _pid, arm, _words in points}
     with progress.Reporter(JOB) as rep:
         try:
             source, store, h, vix_daily, volumes = ab.prepare(
@@ -151,13 +149,16 @@ def cmd_run(args) -> int:
             chosen, h, sessions, vix_daily, volumes, symbol, rep, source=source, store=store, job=JOB,
             code=REPLAY_CODE,
         )  # fmt: skip
-    names = {library.BASE: base["name"], **{vid: row["arm"]["name"] for vid, row in grid.items()}}
-    words = {library.BASE: "as published", **{vid: g["words"] for vid, g in plan["grid"].items()}}
+    trades = {pid: by_arm.get(arm["name"], []) for pid, arm, _words in points}
     rows = [
-        {"id": pid, "words": words[pid], "trade_sha256": plan["points"][pid],
-         **library.read(by_arm.get(arm_name, []), win["split"])}
-        for pid, arm_name in names.items()
-    ]  # fmt: skip
+        {
+            "id": pid,
+            "words": words,
+            "trade_sha256": plan["points"][pid],
+            **library.read(trades[pid], win["split"]),
+        }
+        for pid, _arm, words in points
+    ]
     result = {
         "name": name,
         "kind": library.KIND_RESULT,
@@ -173,7 +174,7 @@ def cmd_run(args) -> int:
         if sessions
         else None,
         "rows": rows,
-        "trades": {pid: by_arm.get(arm_name, []) for pid, arm_name in names.items()},
+        "trades": trades,
         "library_trials": library.count(),
         "declared": [],
         "generated_at": _now(),

@@ -30,16 +30,16 @@ from __future__ import annotations
 import copy
 import json
 import re
-import sqlite3
 import time
 from collections.abc import Iterable, Mapping
+from contextlib import closing
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from cherrypick.core import automationkey, jsonio
+from cherrypick.core import automationkey, db, jsonio
 
-from . import exitgrid, ideasearch, paths
+from . import exitgrid, ideasearch, paths, variantgrid
 
 #: The scout's batch kind (`advisor.scout.KIND_BATCH`), held to its source by `tests/test_library.py`.
 KIND_BATCH = "advisor-scout-batch"
@@ -60,9 +60,8 @@ class Refused(ValueError):
     """A candidate, plan or result the screen will not use, with why."""
 
 
-def sealed(doc: Mapping[str, Any]) -> str:
-    """A batch's hash over everything but its own `sha256`, as the advisor seals one."""
-    return jsonio.canonical_sha256({k: v for k, v in doc.items() if k != "sha256"})
+#: A batch's hash over everything but its own `sha256`, as the advisor seals one.
+sealed = variantgrid.sealed
 
 
 def candidate(batch: Mapping[str, Any], cid: str) -> dict[str, Any]:
@@ -127,37 +126,28 @@ def ledger_path() -> Path:
     return paths.library_dir(False) / "trials.db"
 
 
-def _connect() -> sqlite3.Connection:
-    path = ledger_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path)
+def _ledger():
+    conn = db.connect(ledger_path(), row_factory=None)
     conn.execute(DDL)
-    return conn
+    return closing(conn)
 
 
 def record(batch: str, cid: str, points: Mapping[str, str]) -> int:
     """Count each point's trade once in the library: the rows added (a trade already tried adds none)."""
-    with _connect() as conn:
-        before = conn.total_changes
-        conn.executemany(
+    with _ledger() as conn, conn:
+        return conn.executemany(
             "INSERT OR IGNORE INTO trials (trade_sha, batch, candidate, point, planned_at) "
             "VALUES (?,?,?,?,?)",
             [(sha, batch, cid, point, time.time()) for point, sha in points.items()],
-        )
-        added = conn.total_changes - before
-    conn.close()
-    return added
+        ).rowcount
 
 
 def count() -> int:
     """Every distinct trade the library has planned: the trial count a ranking corrects for."""
     if not ledger_path().exists():
         return 0
-    conn = _connect()
-    try:
+    with _ledger() as conn:
         return conn.execute("SELECT COUNT(*) FROM trials").fetchone()[0]
-    finally:
-        conn.close()
 
 
 # --------------------------------------------------------------------------- the read
@@ -187,12 +177,10 @@ def passes(row: Mapping[str, Any]) -> bool:
     )
 
 
-def declaration(result: Mapping[str, Any], point: str, *, result_path: str) -> dict[str, Any]:
-    """A register row drafted from one passing point, its split already fixed. No figures: the id and
-    the study are the declarer's to write. The sources and the mechanism are the scout's."""
-    row = next((r for r in result.get("rows") or [] if r.get("id") == point), None)
-    if row is None:
-        raise ValueError(f"no point {point!r} in this result")
+def declaration(result: Mapping[str, Any], row: Mapping[str, Any], *, result_path: str) -> dict[str, Any]:
+    """A register row drafted from one passing point's row, its split already fixed. No figures: the id
+    and the study are the declarer's to write. The sources and the mechanism are the scout's."""
+    point = row["id"]
     c = result.get("candidate") or {}
     w = result.get("window") or {}
     setting = "" if point == BASE else f", {row.get('words') or point}"
@@ -250,7 +238,7 @@ def _docs() -> list[tuple[Path, dict[str, Any], bool]]:
                 doc = json.loads(path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
-            if doc.get("kind") == KIND_RESULT:
+            if isinstance(doc, dict) and doc.get("kind") == KIND_RESULT:
                 out.append((path, doc, licensed))
     return out
 
@@ -272,10 +260,28 @@ def results() -> dict[str, Any]:
     return {"ok": True, "results": rows, "library_trials": count()}
 
 
+RESULT_NAME = re.compile(rf"^{PREFIX}\d{{10}}-c[1-9][0-9]*$")
+
+
+def _named(rid: str) -> tuple[Path, dict[str, Any]] | None:
+    """One library result by its name, the licensed folder first: (path, document), or None."""
+    if not (isinstance(rid, str) and RESULT_NAME.match(rid)):
+        return None
+    for licensed in (True, False):
+        path = paths.library_dir(licensed) / f"{rid}.json"
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(doc, dict) and doc.get("kind") == KIND_RESULT:
+            return path, doc
+    return None
+
+
 def declare(rid: str, point: str, *, now: str) -> dict[str, Any]:
     """Draft one passing point's register row into its result, once. The row goes into the register by
     hand; its held-out test is a later replay of the sessions from the split."""
-    found = next(((p, d) for p, d, _lic in _docs() if d.get("name") == rid), None)
+    found = _named(rid)
     if found is None:
         return {"ok": False, "error": f"no library result {rid!r}"}
     path, doc = found
@@ -289,7 +295,7 @@ def declare(rid: str, point: str, *, now: str) -> dict[str, Any]:
         return {"ok": False, "error": "this point is declared already"}
     from . import ideafiles
 
-    draft = declaration(doc, point, result_path=ideafiles.home_path(path))
+    draft = declaration(doc, row, result_path=ideafiles.home_path(path))
     declared.append({"point": point, "at": now, "row": draft})
     jsonio.write_json_atomic(path, doc)
     return {"ok": True, "id": rid, "point": point, "declared_at": now, "row": draft}
