@@ -2841,10 +2841,11 @@ def _pause(seconds: float) -> None:
     time.sleep(seconds)
 
 
-def _check_research_queue() -> list[Finding]:
+def _check_research_queue(again: bool = True) -> list[Finding]:
     """The standing list, and whether it could be read at all. The list is the only voice a failed or
     held research task has, so a queue that is there and cannot be read is a finding of its own
-    (`research.queue.read`), never silence; no queue yet is nothing to say."""
+    (`research.queue.read`), never silence; no queue yet is nothing to say. `again=False` reads once
+    and does not wait: for a caller that reports what it sees now and is asked again soon (doctor)."""
     from . import researchqueue
 
     found, fault = None, ""
@@ -2852,7 +2853,7 @@ def _check_research_queue() -> list[Finding]:
         if not researchqueue.db_path().exists():
             return []
         found = researchqueue.attention()
-        if found is None:
+        if found is None and again:
             # A table that did not open is read once more, a moment on, before saying so: a writer
             # in the middle of a commit is over by then.
             _pause(_QUEUE_REREAD_SECONDS)

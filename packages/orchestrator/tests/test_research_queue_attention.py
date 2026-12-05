@@ -227,3 +227,64 @@ def test_the_check_reads_the_queue_and_survives_its_failure(db, monkeypatch):
     (f,) = wd._check_research_queue()
     assert (f.key, f.status) == ("research.queue.read", wd.WARN)
     assert "RuntimeError: x" in f.message  # a fault in the reading is named, not passed off as a lock
+
+
+# --------------------------------------------------------------------------- doctor's line
+def test_doctor_shows_the_watchdogs_reading_of_the_queue(db, monkeypatch):
+    from cherrypick.orchestrator import doctor
+
+    monkeypatch.setattr(rq, "db_path", lambda: db)
+    rq.rows(db)
+    assert [(c.name, c.status) for c in doctor._research_queue_checks()] == [
+        ("research.queue", doctor.OK),
+        ("research.queue.read", doctor.OK),
+    ]
+    a = _insert(db, "study", "failed")
+    queue, _read = doctor._research_queue_checks()
+    assert (queue.name, queue.status) == ("research.queue", doctor.WARN)
+    assert queue.detail.startswith("1 research task(s) need someone: ")
+    assert f"item17/study failed (task {a})" in queue.detail and "queue-retry" in queue.detail
+
+
+def test_doctor_says_nothing_of_a_queue_that_is_not_there(tmp_path, monkeypatch):
+    from cherrypick.orchestrator import doctor
+
+    monkeypatch.setattr(rq, "db_path", lambda: tmp_path / "none.db")
+    assert doctor._research_queue_checks() == []
+
+
+def test_doctor_reads_once_and_says_so_when_the_queue_does_not_open(db, monkeypatch):
+    from cherrypick.orchestrator import doctor
+
+    monkeypatch.setattr(rq, "db_path", lambda: db)
+    rq.rows(db)
+    reads = []
+    monkeypatch.setattr(rq, "attention", lambda: reads.append(1))
+    monkeypatch.setattr(wd, "_pause", lambda s: pytest.fail("doctor is asked for often and never waits"))
+    (c,) = doctor._research_queue_checks()
+    assert (c.name, c.status) == ("research.queue.read", doctor.WARN)
+    assert c.detail.startswith("The research queue could not be read: ")
+    assert reads == [1]
+
+
+def test_a_reading_that_raises_costs_doctor_one_line_not_the_report(monkeypatch):
+    from cherrypick.orchestrator import doctor
+
+    def boom(**_):
+        raise KeyError("study")
+
+    monkeypatch.setattr(wd, "_check_research_queue", boom)
+    (c,) = doctor._research_queue_checks()
+    assert (c.name, c.status) == ("research.queue.read", doctor.WARN)
+    assert "KeyError" in c.detail
+
+
+def test_doctor_runs_the_queue_check(monkeypatch):
+    from cherrypick.orchestrator import doctor
+
+    # `run` gathers every check by name; one left out raises nothing and says nothing. The fast run
+    # is the one asked for most often, so the line must hold there too.
+    row = doctor.Check("research.queue", doctor.WARN, "one task needs someone")
+    monkeypatch.setattr(doctor, "_research_queue_checks", lambda: [row])
+    cfg = {"timezone": "America/New_York", "modules": {}, "notify": {"channels": ["log"]}}
+    assert row in doctor.run(cfg, fast=True)
