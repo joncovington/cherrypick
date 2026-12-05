@@ -671,7 +671,7 @@ def queue_placebo(run: str, chosen: dict[str, dict]) -> dict | None:
         row = researchqueue.add(
             PLACEBO_STUDY, "script", {"path": DRIVER, "args": ["placebo", "--name", run]}, step=step
         )
-    except researchqueue.Refused as exc:
+    except Exception as exc:  # noqa: BLE001 — the result is written; a queue that refuses or fails costs the placebo, never the run
         print(f"placebo: not queued: {exc}", file=sys.stderr)
         return {"queued": False, "why": str(exc)}
     return {"queued": True, "task": row.get("id")}
@@ -704,6 +704,9 @@ def cmd_placebo(args) -> int:
     if not replayed:
         print(json.dumps({"ok": True, "path": None, "why": "no arm enters on a signal"}))
         return 0
+    if not doc.get("sessions"):
+        print(json.dumps({"ok": False, "error": f"{args.name} replayed no session"}))
+        return 1
     first, last = doc["sessions"]
     s = settings.load(None)
     cfg = ens_config.load_config()
@@ -720,18 +723,23 @@ def cmd_placebo(args) -> int:
         calendar = events.load_calendar((cfg.get("events") or {}).get("path"))
         trades = {n: [t for t in doc.get("trades") or [] if t.get("arm") == n] for n in replayed}
         drawn = placebo.plan(trades, sessions)
-        book, weights = driver.Book(), {}
+        book, weights, made = driver.Book(), {}, {}
         rep.split("placebo", [doc["symbol"]] * len(sessions), unit="days")
         for session in sessions:
             rep.at("placebo", session)
             todays, counts = placebo.arms_for(session, replayed, drawn)
             weights.update({(session, n): c for n, c in counts.items()})
+            made.update(todays)
+            todays = placebo.held(todays, made, (p.arm for p in book.open))
             if todays:
                 book = driver.run(todays, h, [session], events=calendar, costs=cfg, vix_daily=vix_daily,
                                   volumes=volumes, book=book)  # fmt: skip
             rep.advance("placebo", key=doc["symbol"], current=session)
     now = datetime.now(ET).isoformat(timespec="seconds")
     result = placebo.document(args.name, sessions, trades, book.trades, weights, now=now)
+    if out.exists():  # again: another placebo of this run may have finished while this one replayed
+        print(json.dumps({"ok": False, "error": f"{out.name} is written already: a placebo is write-once"}))
+        return 1
     jsonio.write_json_atomic(out, result)
     answers = {n: a["answer"] for n, a in result["arms"].items()}
     print(json.dumps({"ok": True, "path": str(out), "answers": answers}))

@@ -486,7 +486,9 @@ def placebo_run(monkeypatch, tmp_path):
         book = kw["book"]
         for n, a in arms.items():
             assert a["entry"]["kind"] == "time" and a["legs"] == arm["legs"]
-            book.trades.append({"arm": n, "session": sessions[0], "net": {"verdict": float(int(n[-2:]) % 5)}})
+            book.trades.append(
+                {"arm": n, "session": sessions[0], "net": {"verdict": float(int(n.split("~p")[1][:2]) % 5)}}
+            )
         return book
 
     monkeypatch.setattr(ab.driver, "run", run)
@@ -520,3 +522,22 @@ def test_a_run_with_no_signal_entry_writes_no_placebo(placebo_run, capsys):
     assert ab.main(["placebo", "--name", "builder-a-2612041000"]) == 0
     assert json.loads(capsys.readouterr().out)["path"] is None
     assert not (placebo_run["out"] / "builder-a-2612041000.placebo.json").exists()
+
+
+def test_a_placebo_held_overnight_is_handed_to_the_next_session_to_manage(placebo_run, monkeypatch):
+    first = "2026-03-01"
+    seen = []
+
+    def run(arms, hist, sessions, **kw):
+        book = kw["book"]
+        for p in book.open:  # the driver manages a position only through its arm: a missing one raises
+            assert p.arm in arms
+        seen.append(arms)
+        if sessions[0] == first:
+            book.open.append(SimpleNamespace(arm=sorted(arms)[0]))
+        return book
+
+    monkeypatch.setattr(ab.driver, "run", run)
+    assert ab.main(["placebo", "--name", "builder-a-2612041000"]) == 0
+    kept = sorted(seen[0])[0]
+    assert all(a[kept]["weekdays"] == [] for a in seen[1:])

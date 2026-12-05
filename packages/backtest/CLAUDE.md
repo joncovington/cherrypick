@@ -494,7 +494,9 @@ written once to `<run>.placebo.json` beside the result. The Builder's run queues
 when its result is written and an arm enters on a signal (`placebo.is_signal`: an opening-range break
 or a trigger that is not a fixed time). The answer (`placebo.answer`) is yes when the arm's mean net is
 above its placebo's per-session mean at t >= 2 and in each half of the run, no otherwise, too few under
-30 trades or 20 sessions; the card's `placebo` reads `not run` until the file is written, and is None
+30 trades or 20 sessions, a placebo filled on under 20 sessions, or a half with nothing to read. A minute
+drawn twice in a session is replayed once and counted for both draws, and a placebo held overnight keeps
+its arm until it closes; the card's `placebo` reads `not run` until the file is written, and is None
 for a fixed-time entry. Item 90's control is the reference (`tests/test_placebo.py` holds the draws and
 the read to its own); items 90 and 97 keep their copies. The Builder's runs (`builder-<name>-<stamp>.json`) are read back by `read automation-runs`
 and `read automation-run` (`automationcards.py`, pure): the net is the verdict kind's, every year row is

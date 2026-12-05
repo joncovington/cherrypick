@@ -111,7 +111,9 @@ def arms_for(
     session: str, arms: Mapping[str, Mapping[str, Any]], drawn: Mapping[str, Mapping[str, list[int]]]
 ) -> tuple[dict[str, dict[str, Any]], dict[str, int]]:
     """The placebo arms to replay on `session`, by name, and how many draws each stands for. A minute
-    drawn twice is replayed once: the replay is deterministic, so its trade counts for every draw."""
+    drawn twice is replayed once: the replay is deterministic, so its trade counts for every draw. Each
+    is named for its session too (`<arm>~p03@<session>`), so a structure held overnight is never
+    confused with the next session's draw of the same number."""
     todays: dict[str, dict[str, Any]] = {}
     weights: dict[str, int] = {}
     for name, arm in arms.items():
@@ -119,10 +121,24 @@ def arms_for(
         for i, minute in enumerate((drawn.get(name) or {}).get(session) or []):
             if minute not in first:
                 p = placebo_arm(arm, i + 1, minute)
+                p["name"] = f"{p['name']}@{session}"
                 todays[p["name"]] = p
                 first[minute] = p["name"]
             weights[first[minute]] = weights.get(first[minute], 0) + 1
     return todays, weights
+
+
+def held(
+    todays: Mapping[str, dict[str, Any]], made: Mapping[str, dict[str, Any]], open_arms: Iterable[str]
+) -> dict[str, dict[str, Any]]:
+    """`todays` with the arm of every placebo position still open (`open_arms`, from `made`: every
+    placebo arm replayed so far) added, entering on no weekday: the driver manages a position only
+    through its arm, so a structure held overnight keeps it until it closes."""
+    out = dict(todays)
+    for name in open_arms:
+        if name not in out and name in made:
+            out[name] = {**made[name], "weekdays": []}
+    return out
 
 
 def rows(
@@ -177,18 +193,26 @@ def answer(arm_rows: list[dict], placebo_rows: list[dict], rule: Mapping[str, An
 
     out = {"question": QUESTION, "whole": whole, "halves": {"first": half(True), "second": half(False)}}
     sessions = len({r["date"] for r in arm_rows})
+    floor = f"{rule['min_trades']} trades over {rule['min_sessions']} sessions"
     if whole["n"] < rule["min_trades"] or sessions < rule["min_sessions"]:
-        floor = f"{rule['min_trades']} trades over {rule['min_sessions']} sessions"
         return {
             **out,
             "answer": TOO_FEW,
             "why": f"{whole['n']} trades over {sessions} sessions, under {floor}",
         }
+    if len(means) < rule["min_sessions"]:
+        return {
+            **out,
+            "answer": TOO_FEW,
+            "why": f"the placebo filled on {len(means)} sessions, under {rule['min_sessions']}",
+        }
+    if any(h["diff"] is None for h in out["halves"].values()):
+        return {**out, "answer": TOO_FEW, "why": "a half of the run has too few trades on one side to read"}
     ok = (
         whole["t"] is not None
         and whole["diff"] > 0
         and whole["t"] >= rule["t_bar"]
-        and all(h["diff"] is not None and h["diff"] > 0 for h in out["halves"].values())
+        and all(h["diff"] > 0 for h in out["halves"].values())
     )
     return {**out, "answer": YES if ok else NO}
 

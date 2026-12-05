@@ -71,10 +71,11 @@ def test_the_draws_match_item_90_on_its_own_arms():
 def test_a_minute_drawn_twice_is_replayed_once_and_counted_twice():
     arm = {"name": "a", "entry": {"kind": "orb"}}
     todays, weights = placebo.arms_for("2025-01-02", {"a": arm}, {"a": {"2025-01-02": [600, 610, 600]}})
-    assert sorted(todays) == ["a~p01", "a~p02"] and weights == {"a~p01": 2, "a~p02": 1}
-    assert todays["a~p01"]["entry"]["at"] == "10:00"
-    trades = [{"arm": "a~p01", "session": "2025-01-02", "net": {"verdict": 30.0}},
-              {"arm": "a~p02", "session": "2025-01-02", "net": {"verdict": 0.0}}]  # fmt: skip
+    one, two = "a~p01@2025-01-02", "a~p02@2025-01-02"
+    assert sorted(todays) == [one, two] and weights == {one: 2, two: 1}
+    assert todays[one]["entry"]["at"] == "10:00"
+    trades = [{"arm": one, "session": "2025-01-02", "net": {"verdict": 30.0}},
+              {"arm": two, "session": "2025-01-02", "net": {"verdict": 0.0}}]  # fmt: skip
     rows = placebo.rows(trades, {("2025-01-02", n): w for n, w in weights.items()})
     assert placebo.per_session_means(rows) == [{"date": "2025-01-02", "net": 20.0}]
 
@@ -139,3 +140,20 @@ def test_a_card_reads_nothing_for_a_fixed_time_not_run_before_the_file_and_the_a
     doc = {"kind": placebo.KIND, "arms": {"a": {"answer": placebo.NO}}}
     assert placebo.of(signal, doc, "a") == {"answer": placebo.NO}
     assert placebo.of(signal, {"arms": {"a": {"answer": placebo.NO}}}, "a")["answer"] == placebo.NOT_RUN
+
+
+def test_a_structure_held_overnight_keeps_its_arm_and_enters_nothing_new():
+    made = {"a~p01@2025-01-02": {"name": "a~p01@2025-01-02", "weekdays": [0, 1, 2, 3, 4]}}
+    todays = {"a~p01@2025-01-03": {"name": "a~p01@2025-01-03", "weekdays": [0, 1, 2, 3, 4]}}
+    out = placebo.held(todays, {**made, **todays}, ["a~p01@2025-01-02", "a~p01@2025-01-03"])
+    assert out["a~p01@2025-01-02"]["weekdays"] == [] and out["a~p01@2025-01-03"] == todays["a~p01@2025-01-03"]
+    assert placebo.held({}, {}, ["gone"]) == {}
+
+
+def test_a_thin_placebo_is_too_few_not_a_no():
+    sessions = _sessions(60)
+    arm = _rows(sessions, lambda i: 100.0 + i % 4)
+    out = placebo.answer(arm, _rows(sessions[:5], lambda i: -500.0 + i))
+    assert out["answer"] == placebo.TOO_FEW and "placebo filled on 5 sessions" in out["why"]
+    late = placebo.answer(arm, _rows(sessions[30:], lambda i: float(i % 3)))
+    assert late["answer"] == placebo.TOO_FEW and "half" in late["why"]
