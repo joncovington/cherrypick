@@ -174,7 +174,9 @@ export function SignalControls({
   const kind = String(sig["kind"] ?? "");
   const w = W.signals[kind];
   const types = schema.types?.signals.kinds[kind];
-  const rules = Object.fromEntries(Object.entries(sig).filter(([k]) => schema.signal_rules.includes(k)));
+  // The firing rules, and a filter's own keys (the width of its bars), stay when the kind changes.
+  const keep = [...schema.signal_rules, ...(schema.filter_rules ?? [])];
+  const rules = Object.fromEntries(Object.entries(sig).filter(([k]) => keep.includes(k)));
   const events = Object.fromEntries(schema.event_labels.map((l) => [l, eventName(schema, l)]));
   const ww = w ? { ...w, values: { ...(w.values ?? {}), event: events } } : undefined;
   return (
@@ -343,26 +345,19 @@ export function TriggerLines({
                   only.map((x, j) => (j === i ? next : x)),
                 ),
               );
-            // A filter's own keys (the width of its bars) stay when its signal changes kind.
-            const own = Object.fromEntries(Object.entries(o).filter(([k]) => (schema.filter_rules ?? []).includes(k)));
-            const more: MoreItem[] = (schema.filter_rules ?? []).flatMap((r) => {
-              const rw = W.filter_rules?.[r];
-              return rw
-                ? [
-                    {
-                      key: r,
-                      phrase: rw.sentence,
-                      t: schema.types?.signals.filter_rules?.[r],
-                      w: rw,
-                      value: o[r],
-                      set: (v: unknown) => setOnly(withKey(o, r, v)),
-                    },
-                  ]
-                : [];
-            });
+            const more: MoreItem[] = (schema.filter_rules ?? [])
+              .filter((r) => W.filter_rules?.[r])
+              .map((r) => ({
+                key: r,
+                phrase: W.filter_rules![r]!.sentence,
+                t: schema.types?.signals.filter_rules?.[r],
+                w: W.filter_rules![r],
+                value: o[r],
+                set: (v: unknown) => setOnly(withKey(o, r, v)),
+              }));
             return (
               <Row key={i} lead="Only if">
-                <SignalControls W={W} schema={schema} sig={o} id={`${id}-only-${i}`} onChange={(next) => setOnly({ ...next, ...own })} />
+                <SignalControls W={W} schema={schema} sig={o} id={`${id}-only-${i}`} onChange={setOnly} />
                 <button
                   type="button"
                   className="b-x"

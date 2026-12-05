@@ -108,9 +108,12 @@ def _trigger_problems(
             return [f"{where}.trigger.signal: relative volume over more than {PRIOR_SESSIONS} sessions"]
     elif reads:
         return [f"{where}.trigger.signal: reads bar volume; declare `volume`, whose volume weighs the bars"]
-    filters = enumerate(trigger["signal"].get("only_when", ()))
-    at = f"{where}.trigger.signal.only_when"
-    wide = [(f"{at}[{i}].bar_minutes", o["bar_minutes"]) for i, o in filters if "bar_minutes" in o]
+    # Each `only_when` filter that reads bars of its own width: (its path, its minutes).
+    wide = [
+        (f"{where}.trigger.signal.only_when[{i}].bar_minutes", o["bar_minutes"])
+        for i, o in enumerate(trigger["signal"].get("only_when", ()))
+        if "bar_minutes" in o
+    ]
     if trigger.get("daily"):
         if wide:
             return [f"{wide[0][0]}: a daily signal's filters read daily bars"]
@@ -118,10 +121,7 @@ def _trigger_problems(
     bars = entry.get("bar_minutes")
     if not (isinstance(bars, int) and not isinstance(bars, bool) and bars > 0):
         return [f"{where}.bar_minutes: a signal trigger needs a positive number of minutes"]
-    for at, m in wide:
-        if m % bars:
-            return [f"{at}: a whole multiple of the trigger's {bars} minutes"]
-    return []
+    return [f"{path}: a whole multiple of the trigger's {bars} minutes" for path, m in wide if m % bars][:1]
 
 
 TOP_KEYS = {

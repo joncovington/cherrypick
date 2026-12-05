@@ -185,6 +185,11 @@ class Firing:
 # --- bars -------------------------------------------------------------------------------------------
 
 
+def _bucket_start(minute: int, size: int) -> int:
+    """The start of the `size`-minute bar from 09:30 that `minute` falls in."""
+    return OPEN_MINUTE + ((minute - OPEN_MINUTE) // size) * size
+
+
 def from_trail(
     session: str, trail: Iterable[tuple[int, float]], size: int, *, until: int | None = None
 ) -> list[Bar]:
@@ -201,7 +206,7 @@ def from_trail(
         minute, price = tick[0], tick[1]
         if not OPEN_MINUTE <= minute < CLOSE_MINUTE:
             continue
-        start = OPEN_MINUTE + ((minute - OPEN_MINUTE) // size) * size
+        start = _bucket_start(minute, size)
         buckets.setdefault(start, []).append(float(price))
         v = tick[2] if len(tick) > 2 else None
         if start not in volumes:
@@ -225,7 +230,7 @@ def widen(bars: Sequence[Bar], size: int) -> list[Bar]:
     is refused."""
     out: list[Bar] = []
     for b in bars:
-        start = OPEN_MINUTE + ((b.start - OPEN_MINUTE) // size) * size
+        start = _bucket_start(b.start, size)
         end = min(start + size, CLOSE_MINUTE)
         if b.start < OPEN_MINUTE or b.end > end:
             raise ValueError(f"the {b.start}-{b.end} bar on {b.session} does not fit in {size}-minute bars")
@@ -1205,11 +1210,10 @@ def validate(spec: object, path: str = "signal") -> None:
     for i, other in enumerate(spec.get("only_when", ())):
         where = f"{path}.only_when[{i}]"
         if isinstance(other, Mapping):
-            for key in set(other) & set(FILTER_RULES):
-                if not FILTER_RULES[key](other[key]):
+            for key, ok in FILTER_RULES.items():
+                if key in other and not ok(other[key]):
                     raise ValueError(f"{where}.{key}: must be a positive whole number")
-            other = _own(other)
-        validate(other, where)
+        validate(_own(other) if isinstance(other, Mapping) else other, where)
 
 
 def _own(spec: Mapping) -> dict:
