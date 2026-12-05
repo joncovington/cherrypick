@@ -958,6 +958,27 @@ the arm's page (`/meic/arm/<name>`, with the page's query), whose today section 
 card, its positions and its attempts; an old `?arm=` link goes to that page with the rest of its query.
 It sits after `today` and replaces `forest` in the simple view; `forest` and `attempts` stay as tabs.
 
+**A MEIC arm's page** (`pages/Meic/MeicArmPage.tsx`) leads with the arm's record
+(`pages/Meic/MeicArmRecord.tsx`), read from the same keys as the performance, changes and backtest
+reads. A line says what the record covers: from where the suite's evidence window opens to the arm's
+last close (its retirement, for a retired arm), its sessions with a close, every symbol and the
+mode. The performance read takes neither the header's era nor its symbol, so the line names neither.
+Under it, one line per changes row of the arm's: the gap per condor (per session where the row is
+read so) with its interval, the sessions, the reading and the sessions to a decision, linking to the
+changes tab; the control says it is the control. The record then puts the strip in a card of its own
+beside the calendar, which shows the last six weeks until asked for every week; the reading's tiles
+folded into one statistics line over the per-trade histogram (open, the tiles themselves); and the
+cumulative chart, where changes within three sessions of each other share one numbered marker,
+listed under the chart with their dates (`groupBreaks`). The markers ride the line with the most
+sessions, since a line that starts late would place them by its own count of points. A source with
+nothing yet for the arm folds into one "waiting on data" line instead of a card: the backtest when no
+stored run has tried its settings, the excursions when none of its condors is priced, the worst open
+loss when no marked position carries its tag. A matched or withheld run, a failed read, or a card
+with something to show keeps its card. Shape follows (rolling, regime, tail, then the drawdown as a
+card of its own), then breakdowns, Greeks, today, the sessions ahead, costs, regime cuts, analysis and
+history. The sections read under the header's era (breakdowns, Greeks, today, history) wait until
+that era resolves, so none is read first for no era.
+
 **Automations' `today` tab** (`pages/Automations/AutomationsDay.tsx` over `GET /api/automations/day?date=`
 → `readers/automationsDay.ts` → `python -m cherrypick.automations.cli day`) is one session as it
 happened. Every state and figure is the module's `day.read`; the page words and draws them and adds

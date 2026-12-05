@@ -89,6 +89,38 @@ export function payoffNote(breakeven: number | null): string | null {
 }
 
 /**
+ * The tiles under the strip as one line, for a page that folds them (an arm's page): each figure the
+ * reading carries, once, in the tiles' order. A figure the reading lacks is left out; the Sharpe pair
+ * stays a pair, its missing half a dash.
+ */
+export function statisticsLine(reading: Record<string, unknown>, unit: string): string {
+  const winRate = num(reading, "win_rate");
+  const breakeven = num(reading, "breakeven_win_rate");
+  const expectancy = num(reading, "expectancy");
+  const profitFactor = num(reading, "profit_factor");
+  const noLosses = profitFactor === null && num(reading, "avg_loss") === null && num(reading, "avg_win") !== null;
+  const roc = num(reading, "return_on_capital");
+  const capture = nested(reading, "capture_rate", "value").v;
+  const sharpe = num(reading, "sharpe");
+  const sessionSharpe = num(reading, "session_sharpe");
+  const psr = num(reading, "psr");
+  const worst = worstSession(reading);
+  const maxDrawdown = num(reading, "max_drawdown");
+  const parts = [
+    winRate === null ? null : `win rate ${fmtPct(winRate * 100, 1)}${breakeven === null ? "" : ` (${payoffNote(breakeven) ?? ""})`}`,
+    expectancy === null ? null : `expectancy ${fmtMoney(expectancy)} per ${unit}`,
+    noLosses ? "profit factor: no losses" : profitFactor === null ? null : `profit factor ${fmtNum(profitFactor)}`,
+    roc === null ? null : `return on capital ${fmtPct(roc * 100, 1)}`,
+    capture === null ? null : `capture ${fmtPct(capture * 100, 1)}`,
+    sharpe === null && sessionSharpe === null ? null : `Sharpe ${fmtNum(sharpe)} per trade, ${fmtNum(sessionSharpe)} per session`,
+    psr === null ? null : `P(Sharpe > 0) ${fmtPct(psr * 100, 1)}`,
+    worst === null ? null : `worst session ${fmtMoney(worst.net)}`,
+    maxDrawdown === null ? null : `max drawdown per trade ${fmtMoney(-maxDrawdown)}`,
+  ];
+  return parts.filter((p): p is string => p !== null).join(" · ");
+}
+
+/**
  * `peakRisk` is flies' stand-in for return on capital, which its ledger cannot carry (a legged
  * book's risk depends on completion): Σ net over Σ session peak risk. Passed, it takes that tile's
  * place; every other module passes nothing and keeps return on capital.

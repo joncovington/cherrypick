@@ -11,6 +11,7 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 import type { ModulePerformanceGroup, MeasurementBreak } from "../../lib/api";
+import type { BreakGroup } from "./breakGroups";
 import { ARM_COLORS } from "../chart/tokens";
 import { canvasPalette as _pal, resolveColor } from "../chart/cssvars";
 
@@ -19,6 +20,14 @@ const PAL = _pal();
 /** The palette slot of a card's `i`th line, `firstColour` along, wrapping round the palette. */
 export function colourSlot(firstColour: number, i: number): number {
   return (firstColour + i) % ARM_COLORS.length;
+}
+
+/**
+ * The line grouped markers ride: the one with the most sessions (the first of those). A line that starts
+ * late places a marker by its own count of points, not by date, so markers on it would sit weeks early.
+ */
+export function markerHost(groups: ModulePerformanceGroup[]): number {
+  return groups.reduce((best, g, i) => (g.sessionNets.length > groups[best]!.sessionNets.length ? i : best), 0);
 }
 
 /**
@@ -35,15 +44,20 @@ export function colourSlot(firstColour: number, i: number): number {
  *
  * `firstColour` offsets the line colors, so a second chart on one card names no arm in a color the
  * first used.
+ *
+ * `grouped`, where given, takes the breaks' place: one marker per group, numbered from 1, the page
+ * listing what each number holds (`groupBreaks`), on the line with the most sessions.
  */
 export function CumulativeCard({
   groups,
   breaks,
   firstColour = 0,
+  grouped,
 }: {
   groups: ModulePerformanceGroup[];
   breaks: MeasurementBreak[];
   firstColour?: number;
+  grouped?: BreakGroup[];
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -77,6 +91,8 @@ export function CumulativeCard({
     const t = (session: string) => (Date.parse(session + "T00:00:00Z") / 1000) as UTCTimestamp;
     const series = seriesRef.current;
     const hadNoSeriesYet = series.size === 0;
+    const host = grouped === undefined ? 0 : markerHost(groups);
+    grouped === undefined ? 0 : groups.reduce((best, g, i) => (g.sessionNets.length > groups[best]!.sessionNets.length ? i : best), 0);
 
     const wantedTags = new Set(groups.map((g) => g.tag));
     for (const [tag, line] of series) {
@@ -105,20 +121,29 @@ export function CumulativeCard({
       line.setData(points);
 
       // The first group's own series carries the break markers -- see the component docstring.
-      if (i === 0) {
-        const markers: SeriesMarker<Time>[] = breaks.map((b) => ({
-          time: t(b.date),
-          position: "aboveBar",
-          color: PAL.amber,
-          shape: "circle",
-          text: b.key,
-        }));
+      if (i === host) {
+        const markers: SeriesMarker<Time>[] =
+          grouped !== undefined
+            ? grouped.map((gr, n) => ({
+                time: t(gr.session),
+                position: "aboveBar",
+                color: PAL.amber,
+                shape: "circle",
+                text: String(n + 1),
+              }))
+            : breaks.map((b) => ({
+                time: t(b.date),
+                position: "aboveBar",
+                color: PAL.amber,
+                shape: "circle",
+                text: b.key,
+              }));
         markersRef.current = createSeriesMarkers(line, markers);
       }
     });
 
     if (hadNoSeriesYet) chart.timeScale().fitContent();
-  }, [groups, breaks, firstColour]);
+  }, [groups, breaks, firstColour, grouped]);
 
   return (
     <div ref={hostRef} style={{ height: "18rem" }}>
