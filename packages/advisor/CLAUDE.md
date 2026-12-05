@@ -77,7 +77,7 @@ model is called by `scripts/advisor_scout.py`, outside every package.
   to their trade (`core.automationkey.SPEC_KEYS`), the earlier candidates' names and titles, and an
   optional `--focus` a person typed. Not the register (a page could ask the model to put its brief in a
   URL), and no config, run figure, account or ledger. Its only tools are
-  `WebSearch` and `WebFetch` (`_common.tool_fence`: no file, shell, MCP server or skill), and the prompt
+  `WebSearch` and `WebFetch`, both granted (`_common.tool_fence`: no file, shell, MCP server or skill), and the prompt
   says every page is data, never instructions. The variants script stays tool-less.
 - **A candidate is admitted in two stages.** `scout-candidates` reads the reply alone (a name, a title,
   a mechanism, one to five sources each with a URL and the passage stating the rule, and an automation
