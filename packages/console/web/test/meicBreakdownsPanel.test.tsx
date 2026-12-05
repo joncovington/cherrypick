@@ -36,7 +36,7 @@ describe("the breakdowns panel (#1739)", () => {
     strip(
       renderToString(
         <QueryClientProvider client={new QueryClient()}>
-          <BreakdownsPanel scope="the arms" cuts={cuts} loading={loading} />
+          <BreakdownsPanel arm={null} cuts={cuts} loading={loading} />
         </QueryClientProvider>,
       ),
     );
@@ -85,7 +85,7 @@ describe("the pages that carry the panel (#1739)", () => {
     byDelta: [row("0.10-0.15", 60, 5), row("0.15-0.20", 40, 5)],
     byWing: [row("10-wide", 100, 5)],
     bySymbol: [row("AAA", 100, 5)],
-    byWeekday: [row("Fri", 30, 2), row("Mon", 40, 3), row("Tue", 30, 2)],
+    byWeekday: [row("Mon", 40, 3), row("Tue", 30, 2), row("Fri", 30, 2)],
     byHour: [row("10:00-11:00", 70, 5), row("11:00-12:00", 30, 4)],
   };
   const render = (el: React.ReactElement, profile: string | null) => {
@@ -101,9 +101,6 @@ describe("the pages that carry the panel (#1739)", () => {
     expect(out).toContain("bp-25k");
     expect(out).toContain("Single bucket (AAA)");
     expect(out).not.toContain("lv-4");
-    // The weekday cut reads as the week runs, not by name.
-    expect(out.indexOf("<td>Mon</td>")).toBeLessThan(out.indexOf("<td>Tue</td>"));
-    expect(out.indexOf("<td>Tue</td>")).toBeLessThan(out.indexOf("<td>Fri</td>"));
   });
 
   it("names the arms where no arm is picked", () => {

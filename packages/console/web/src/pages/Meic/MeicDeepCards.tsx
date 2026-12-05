@@ -68,20 +68,13 @@ function NlvChart({ points }: { points: Array<{ date: string; nlv: number }> }) 
   );
 }
 
-const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri"];
-
-/** The weekday cut as the week runs: the read hands it over by name, Fri first. */
-function inWeekOrder(rows: BreakdownRow[]): BreakdownRow[] {
-  return [...rows].sort((a, b) => WEEK.indexOf(a.bucket) - WEEK.indexOf(b.bucket));
-}
-
 /** The scope's cuts, in the order the panel draws them. An arm's page leaves the symbol cut out. */
 function cuts(data: DeepAnalytics | undefined, withSymbol: boolean): BreakdownCut[] {
   return [
     { title: "By short-call delta", head: "delta", rows: data?.byDelta },
     { title: "By wing width", head: "wing", rows: data?.byWing },
     ...(withSymbol ? [{ title: "By symbol", head: "symbol", rows: data?.bySymbol }] : []),
-    { title: "By weekday", head: "weekday", rows: data?.byWeekday === undefined ? undefined : inWeekOrder(data.byWeekday) },
+    { title: "By weekday", head: "weekday", rows: data?.byWeekday },
     { title: "By entry hour (ET) — * is off-session", head: "hour", rows: data?.byHour },
   ];
 }
@@ -114,7 +107,7 @@ export function MeicBreakdowns({
   const { data, loading } = useDeep(mode, symbol, profile, era);
   return (
     <Section concept="edge" tag="breakdowns" question="Where does its net come from, over the era?">
-      <BreakdownsPanel scope={profile ?? "the arms"} cuts={cuts(data, false)} loading={loading} />
+      <BreakdownsPanel arm={profile} cuts={cuts(data, false)} loading={loading} />
     </Section>
   );
 }
@@ -209,7 +202,7 @@ export function MeicDeepCards({
       )}
 
       <Section concept="edge" tag="breakdowns" question="Where does the net come from?">
-        <BreakdownsPanel scope={profile ?? "the arms"} cuts={cuts(data, true)} loading={loading} />
+        <BreakdownsPanel arm={profile} cuts={cuts(data, true)} loading={loading} />
       </Section>
     </>
   );

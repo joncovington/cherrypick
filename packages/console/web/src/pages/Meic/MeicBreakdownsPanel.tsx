@@ -64,12 +64,12 @@ const thinLine = (thin: BreakdownRow[]) =>
   `too few to read: ${thin.map((r) => `${r.bucket} (${fmtCount(r.trades)} trades over ${fmtCount(r.sessions)} sessions)`).join(", ")}`;
 
 /**
- * Every cut of one scope's trades in a single card. A cut with buckets to compare is a table; a
+ * Every cut of one scope's trades in a single card: the picked arm's, or with none picked the arms'. A cut with buckets to compare is a table; a
  * bucket too small to read beside the others (`foldThinBuckets`) is named in a line under it; a cut
  * left with nothing to compare (`powerNote`) is one line at the foot, and a cut with no trades is
  * not drawn.
  */
-export function BreakdownsPanel({ scope, cuts, loading }: { scope: string; cuts: BreakdownCut[]; loading: boolean }) {
+export function BreakdownsPanel({ arm, cuts, loading }: { arm: string | null; cuts: BreakdownCut[]; loading: boolean }) {
   const read = cuts.flatMap((c) => {
     if (c.rows === undefined || c.rows.length === 0) return [];
     const { kept, thin } = foldThinBuckets(c.rows);
@@ -78,7 +78,7 @@ export function BreakdownsPanel({ scope, cuts, loading }: { scope: string; cuts:
   const tables = read.filter((c) => c.note === null);
   const folded = read.filter((c) => c.note !== null);
   return (
-    <Card title={`Breakdowns · ${scope}`} collapseKey="meic-breakdowns" className="lv-12">
+    <Card title={`Breakdowns · ${arm ?? "the arms"}`} collapseKey="meic-breakdowns" className="lv-12">
       {loading ? (
         <span className="skeleton skeleton-text" style={{ width: "40%" }} />
       ) : read.length === 0 ? (
