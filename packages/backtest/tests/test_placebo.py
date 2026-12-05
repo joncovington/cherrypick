@@ -7,6 +7,8 @@ import random
 from datetime import date, timedelta
 from pathlib import Path
 
+import pytest
+
 from cherrypick.backtest import placebo
 
 _spec = importlib.util.spec_from_file_location(
@@ -148,3 +150,50 @@ def test_a_thin_placebo_is_too_few_not_a_no():
     assert out["answer"] == placebo.TOO_FEW and "placebo filled on 5 sessions" in out["why"]
     late = placebo.answer(arm, _rows(sessions[30:], lambda i: float(i % 3)))
     assert late["answer"] == placebo.TOO_FEW and "half" in late["why"]
+
+
+def test_welch_reads_nothing_under_two_on_a_side():
+    assert placebo.welch([1.0], [1.0, 2.0])["diff"] is None
+    assert placebo.welch([1.0, 3.0], [1.0, 2.0])["diff"] == 0.5
+
+
+def test_the_floor_is_thirty_trades_over_twenty_sessions():
+    sessions = _sessions(30)
+    pl = _rows(sessions, lambda i: float(i % 3))
+    assert placebo.answer(_rows(sessions, lambda i: 100.0 + i % 4), pl)["answer"] != placebo.TOO_FEW
+    assert placebo.answer(_rows(sessions[:29], lambda i: 100.0 + i % 4), pl)["answer"] == placebo.TOO_FEW
+    crowded = [{"date": s, "net": 100.0 + j} for s in sessions[:10] for j in range(3)]
+    out = placebo.answer(crowded, pl)
+    assert out["answer"] == placebo.TOO_FEW and "30 trades over 10 sessions" in out["why"]
+
+
+def test_above_the_placebo_in_both_halves_but_under_the_t_bar_is_a_no():
+    sessions = _sessions(60)
+    arm = _rows(sessions, lambda i: 1.0 + (i % 2) * 40.0 - 20.0)
+    pl = _rows(sessions, lambda i: (i % 2) * 40.0 - 20.0)
+    out = placebo.answer(arm, pl)
+    assert all(h["diff"] > 0 for h in out["halves"].values()) and 0 < out["whole"]["t"] < 2.0
+    assert out["answer"] == placebo.NO
+
+
+def test_the_document_reads_each_arm_against_its_own_streams():
+    sessions = _sessions(40)
+    trades = {
+        "a": [{"arm": "a", "session": s, "net": {"verdict": 90.0 + i % 5}} for i, s in enumerate(sessions)],
+        "b": [{"arm": "b", "session": s, "net": {"verdict": -5.0 + i % 3}} for i, s in enumerate(sessions)],
+    }
+    placebos = [
+        {"arm": f"{n}~p{k:02d}", "session": s, "net": {"verdict": float(k) if n == "a" else 2.0 * k}}
+        for n in ("a", "b")
+        for s in sessions
+        for k in (1, 3)
+    ]
+    placebos.append({"arm": "a~p01", "session": sessions[0], "net": {"verdict": 4.0}})
+    doc = placebo.document("run", sessions, trades, placebos, now="t")
+    a, b = doc["arms"]["a"], doc["arms"]["b"]
+    assert a["placebo_trades"] == 81 and b["placebo_trades"] == 80
+    assert doc["sessions"] == [sessions[0], sessions[-1]] and doc["kind"] == placebo.KIND
+    # Stream a~p01 traded twice on the first session (1 + 4), stream a~p03 once (3): their mean is 4.
+    assert a["whole"]["control_mean"] == pytest.approx((4.0 + 2.0 * 39) / 40)
+    assert b["whole"]["control_mean"] == pytest.approx(4.0)
+    assert a["answer"] == placebo.YES and b["answer"] == placebo.NO

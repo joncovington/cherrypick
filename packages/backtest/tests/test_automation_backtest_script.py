@@ -548,3 +548,50 @@ def test_the_placebo_refuses_a_store_that_moved_since_the_run(placebo_run, capsy
     assert ab.main(["placebo", "--name", "builder-a-2612041000"]) == 2
     assert "differ from the run's" in json.loads(capsys.readouterr().out)["error"]
     assert not (placebo_run["out"] / "builder-a-2612041000.placebo.json").exists()
+
+
+def test_a_run_of_signal_and_fixed_time_arms_queues_one_placebo(stub_run, monkeypatch):
+    base = ab.ens_config.load_arms({})["a"]
+    arms = {"a": {**base, "entry": ORB}, "b": {**base, "name": "b", "entry": {"kind": "time", "at": "10:00"}}}
+    monkeypatch.setattr(ab.ens_config, "load_arms", lambda cfg: arms)
+    added = []
+    monkeypatch.setattr(ab, "queue_add", lambda *a, **k: added.append(a) or {"id": 3})
+    assert ab.main(["run", "--arms", "b,a", "--symbol", "SPY", "--name", "builder-a-2612041000",
+                    "--from", "2026-03-02", "--to", "2026-03-05", "--queue-placebo"]) == 0  # fmt: skip
+    assert len(added) == 1
+
+
+def test_a_queue_that_fails_costs_the_placebo_never_the_written_run(stub_run, monkeypatch, capsys, tmp_path):
+    arm = {**ab.ens_config.load_arms({})["a"], "entry": ORB}
+    monkeypatch.setattr(ab.ens_config, "load_arms", lambda cfg: {"a": arm})
+
+    def broken(*_a, **_k):
+        raise OSError("the queue is locked")
+
+    monkeypatch.setattr(ab, "queue_add", broken)
+    assert ab.main(_args("--queue-placebo")) == 0
+    out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert out["placebo"] == {"queued": False, "why": "the queue is locked"}
+    assert any("placebo was not queued" in w for w in out["warnings"])
+    assert _result(tmp_path)["name"] == "builder-a-2612041000"
+
+
+def test_a_one_contract_run_has_its_placebo_replayed_at_one_contract(placebo_run):
+    doc = {**placebo_run["doc"], "sizing": "one_contract"}
+    doc["arms"] = {"a": {**doc["arms"]["a"], "size": {"max_risk": 900}, "budget": {"group_max_risk": 1}}}
+    (placebo_run["out"] / "builder-a-2612041000.json").write_text(json.dumps(doc), encoding="utf-8")
+    assert ab.main(["placebo", "--name", "builder-a-2612041000"]) == 0
+    assert all(
+        p["size"] == {"contracts": 1} and "budget" not in p
+        for arms in placebo_run["seen"]
+        for p in arms.values()
+    )
+
+
+def test_a_missing_run_or_a_moved_store_is_refused(placebo_run, capsys, monkeypatch, tmp_path):
+    assert ab.main(["placebo", "--name", "builder-a-2612041001"]) == 1
+    doc = {**placebo_run["doc"], "store": "vendor/elsewhere.db"}
+    (placebo_run["out"] / "builder-a-2612041000.json").write_text(json.dumps(doc), encoding="utf-8")
+    capsys.readouterr()
+    assert ab.main(["placebo", "--name", "builder-a-2612041000"]) == 2
+    assert "differ from the run's" in json.loads(capsys.readouterr().out)["error"]
