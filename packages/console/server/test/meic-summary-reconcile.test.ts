@@ -64,9 +64,6 @@ describe.skipIf(!available)("readMeicSummary reconciles", { timeout: 30_000 }, (
     // to the review artifact's own session whenever the review has written one for it.
     const s = readMeicSummary(config, "paper", { symbol: null, profile: null, era: null }, "day", null, 1);
     if (s.window.from === null || s.window.from !== s.window.to) return; // open window — nothing to compare
-    // The review's MEIC return pools every arm; the hero leaves the set-apart arms out (#1738), so
-    // the two answer the same question only on a session none of them traded.
-    if ((s.setApart ?? []).length > 0) return;
     const dir = path.join(os.homedir(), ".cherrypick", "data", "review");
     let raw: string;
     try {
@@ -78,6 +75,9 @@ describe.skipIf(!available)("readMeicSummary reconciles", { timeout: 30_000 }, (
     const mod = (facts["modules"] ?? {}) as Record<string, unknown>;
     const meic = mod["meic"] as Record<string, unknown> | undefined;
     if (meic === undefined || meic["ok"] !== true) return;
+    // Both are the arms' own from fact set v11 (#1762), which marks it with `pooled`: a set written
+    // before it pooled control and the advised arms into MEIC's return, as the hero does not (#1738).
+    if (meic["pooled"] === undefined) return;
     const ret = meic["return"] as Record<string, unknown> | undefined;
     const onMax = ret?.["on_max_risk"];
     if (typeof onMax !== "number") return;

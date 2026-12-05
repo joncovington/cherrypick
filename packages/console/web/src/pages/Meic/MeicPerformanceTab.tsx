@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import type { ChangeRow, TradingMode } from "@console/shared";
+import { meicSetApartGroup, type ChangeRow, type TradingMode } from "@console/shared";
 import { READING_CHIP, gapWords, readingWords } from "../../components/changes/ChangesSlide";
 import { useModuleChanges, getJson } from "../../lib/api";
 import { historyFoldLabel, standingLabel, useArmStandings } from "../../components/performance/ArmList";
@@ -135,15 +135,26 @@ export function VsControl({ row, arm }: { row: ChangeRow | undefined; arm: strin
 /* Cumulative NET, not "equity on a $100k base": the base is a display constant, not a bankroll these
    arms trade (an arm can take hundreds of one-lot entries in a session, a sampling stream rather than
    a book). The drawdown is real and stays. */
+/** Why the set-apart arms (`meicSetApartGroup`) are kept off the arms' figures and axis, said once for every card. */
+const SET_APART_WHY = "The sampling arm control and the past advisor arms trade hundreds of condors a session against the arms' handful";
+
 const CUMULATIVE_HELP: CardHelpContent = {
   title: "Cumulative net and drawdown",
   body: (
-    <HelpWarn title="1-lot samples, not a sized book">
-      <p>
-        The base under the curve is a drawing constant. These arms take one-lot entries and do not compound, so the line is cumulative net,
-        not equity. The drawdown below it is real.
-      </p>
-    </HelpWarn>
+    <>
+      <HelpWarn title="1-lot samples, not a sized book">
+        <p>
+          The base under the curve is a drawing constant. These arms take one-lot entries and do not compound, so the line is cumulative
+          net, not equity. The drawdown below it is real.
+        </p>
+      </HelpWarn>
+      <HelpSection title="With no arm picked">
+        <p>
+          The curve, the periods, the ratios and the breakdowns are the arms&apos; own. {SET_APART_WHY}, so they are left out. Pick one in
+          the header to read it alone.
+        </p>
+      </HelpSection>
+    </>
   ),
 };
 
@@ -162,11 +173,52 @@ const PERIOD_HELP: CardHelpContent = {
 const STUDY_HELP: CardHelpContent = {
   title: "Study arms",
   body: (
-    <HelpWarn title="Wider than the page's scope">
-      <p>Cumulative net per arm over every arm-tagged trade. It ignores the symbol and arm picked in the header, but not the era.</p>
-    </HelpWarn>
+    <>
+      <HelpWarn title="Wider than the page's scope">
+        <p>Cumulative net per arm over every arm-tagged trade. It ignores the symbol and arm picked in the header, but not the era.</p>
+      </HelpWarn>
+      <HelpSection title="Set apart">
+        <p>
+          {SET_APART_WHY}. On the arms&apos; axis their lines would flatten every other arm into the floor, so they are drawn beneath on an
+          axis of their own.
+        </p>
+      </HelpSection>
+    </>
   ),
 };
+
+type StudyArm = Performance["studyArms"][number];
+
+/** The study lines split for their two axes: the arms, and the set-apart arms (`meicSetApartGroup`) beneath. */
+export function splitStudyArms(lines: StudyArm[]): { arms: StudyArm[]; setApart: StudyArm[] } {
+  const split: { arms: StudyArm[]; setApart: StudyArm[] } = { arms: [], setApart: [] };
+  for (const a of lines) (meicSetApartGroup(a.arm) === null ? split.arms : split.setApart).push(a);
+  return split;
+}
+
+/** Who the second axis holds, by group: "control and 9 advised arms: each trades ...". */
+export function setApartWords(lines: StudyArm[]): string {
+  const control = lines.some((a) => meicSetApartGroup(a.arm) === "control");
+  const advised = lines.filter((a) => meicSetApartGroup(a.arm) === "advised").length;
+  const parts = [control ? "control" : null, advised > 0 ? `${String(advised)} advised arm${advised === 1 ? "" : "s"}` : null];
+  const who = parts.filter((x) => x !== null).join(" and ");
+  const [trades, flatten] = lines.length === 1 ? ["trades", "it would"] : ["each trades", "they would"];
+  return `${who.charAt(0).toUpperCase()}${who.slice(1)}: ${trades} hundreds of condors a session, so on the arms' axis ${flatten} flatten them.`;
+}
+
+/** One axis of study lines with its legend. */
+/** `first` offsets the colours, so no colour names two arms across the card's two axes. */
+function StudyLines({ lines, first = 0 }: { lines: StudyArm[]; first?: number }) {
+  const colour = (i: number) => SERIES_COLORS[(first + i) % SERIES_COLORS.length]!;
+  return (
+    <>
+      <TimeLineChart
+        series={lines.map((a, i) => ({ label: a.arm, color: colour(i), points: a.points.map((p) => ({ x: p.date, y: p.cumulative })) }))}
+      />
+      <SeriesLegend items={lines.map((a, i) => ({ label: a.arm, color: colour(i) }))} />
+    </>
+  );
+}
 
 const BUCKET_HELP: CardHelpContent = {
   title: "Breakdowns",
@@ -327,6 +379,7 @@ export function MeicPerformanceTab({
   const risk = data?.risk;
   const equity = data?.equity ?? [];
   const periods = data?.periods ?? [];
+  const study = splitStudyArms(data?.studyArms ?? []);
 
   const boxes: FliesBox[] = [
     {
@@ -500,16 +553,18 @@ export function MeicPerformanceTab({
             <p className="muted">no arm-tagged history</p>
           ) : (
             <>
-              <TimeLineChart
-                series={(data?.studyArms ?? []).map((a, i) => ({
-                  label: a.arm,
-                  color: SERIES_COLORS[i % SERIES_COLORS.length],
-                  points: a.points.map((p) => ({ x: p.date, y: p.cumulative })),
-                }))}
-              />
-              <SeriesLegend
-                items={(data?.studyArms ?? []).map((a, i) => ({ label: a.arm, color: SERIES_COLORS[i % SERIES_COLORS.length]! }))}
-              />
+              {study.arms.length > 0 ? (
+                <StudyLines lines={study.arms} />
+              ) : (
+                <p className="muted">no arm-tagged history beside the set-apart arms</p>
+              )}
+              {study.setApart.length > 0 && (
+                <>
+                  <h3 className="card-subhead">set apart, on an axis of their own</h3>
+                  <p className="muted">{setApartWords(study.setApart)}</p>
+                  <StudyLines lines={study.setApart} first={study.arms.length} />
+                </>
+              )}
             </>
           )}
         </Card>

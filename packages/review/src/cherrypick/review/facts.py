@@ -57,7 +57,12 @@ from cherrypick.review import paths as _paths
 # module carries its `slippage_basis` too. ADDITIVE: `cost` stays as the total, so a v9 reader (the
 # console's review page, `reconcile`) reads a v10 set unchanged, and a v10 reader of a v9 set finds
 # the parts absent and falls back to `cost`.
-FACT_VERSION = 10
+# 11 (2026-12-05): MEIC's `return` is the arms' own (#1762): `meic_set_apart_group` leaves out the
+# sampling arm `control` and the past advisor arms, as the console's MEIC figures have since #1738. The
+# module carries `pooled` (the arms' closed, net, return and sample, which `return` repeats) and
+# `set_apart` (each group left out, on its own line). `results`, `by_arm` and `concentration` stay the
+# whole ledger. A v10 set's MEIC `return` pools every arm; a reader tells them apart by `pooled`.
+FACT_VERSION = 11
 
 RESULT_FIELDS = (
     "closed",
@@ -77,10 +82,30 @@ RESULT_FIELDS = (
 STATUS_PROVISIONAL = "provisional"
 STATUS_FINAL = "final"
 
-# Module -> (ledger schema, does it settle within the session?). The 0DTE modules are complete at
-# the close; earnings carries overnight, which is the whole reason a session has two passes.
+MEIC_CONTROL_ARM = "control"
+MEIC_ADVISED_PREFIX = "advised:"
+
+
+def meic_set_apart_group(arm: str) -> str | None:
+    """The group a MEIC arm is set apart in, or None for one of the arms a pooled figure adds up (#1738).
+
+    The sampling arm `control` and the past advisor arms (`advised:<experiment>`) each trade hundreds of
+    condors a session against the arms' handful, so adding them in made MEIC's return theirs: on
+    2026-12-04 control was 319 of 388 settled condors. Case-sensitive. An arm never recorded
+    (`unassigned`) is none of them and stays in. The console's `meicSetApartGroup` is the same rule,
+    and its set-apart test runs this one over the same names."""
+    if arm == MEIC_CONTROL_ARM:
+        return "control"
+    if arm.startswith(MEIC_ADVISED_PREFIX):
+        return "advised"
+    return None
+
+
+# Module -> (ledger schema, does it settle within the session?, optionally the rule that sets arms apart
+# from its pooled figures). The 0DTE modules are complete at the close; earnings carries overnight,
+# which is the whole reason a session has two passes.
 MODULES = {
-    "meic": {"schema": "meic_ic", "settles_intraday": True},
+    "meic": {"schema": "meic_ic", "settles_intraday": True, "set_apart": meic_set_apart_group},
     "flies": {"schema": "fly_book", "settles_intraday": True},
     "earnings": {"schema": "earnings", "settles_intraday": False},
     # calendars carries a position Monday-to-Monday: a Friday short settlement leaves the long
@@ -974,6 +999,32 @@ def _by_arm(records: list[dict]) -> dict:
     return _group_by_tag(records, tag_key="arm", summarize=_summarize)
 
 
+# A group's line: the results' money, its cost split included (money-layout.md), with its return and sample.
+GROUP_FIELDS = (*RESULT_FIELDS, "return", "sample")
+
+
+def _line(records: list[dict]) -> dict:
+    return {k: v for k, v in _summarize(records).items() if k in GROUP_FIELDS}
+
+
+def _set_apart(records: list[dict], rule) -> dict:
+    """`pooled`, the line of the records a pooled figure adds up, and `set_apart`, each group's line
+    with the arms in it, for a module with a set-apart rule. A group that traded nothing has no line.
+    Grouped through `group_by_tag` on the group each record's arm falls in (none: the pooled arms)."""
+    pooled_key = "pooled"
+    grouped = _group_by_tag(
+        [{**r, "set_apart_group": rule(r["arm"])} for r in records],
+        tag_key="set_apart_group",
+        untagged=pooled_key,
+        summarize=lambda rows: {"arms": sorted({r["arm"] for r in rows}), **_line(rows)},
+    )
+    pooled = grouped.pop(pooled_key, None)
+    return {
+        "pooled": {k: v for k, v in pooled.items() if k != "arms"} if pooled else _line([]),
+        "set_apart": dict(sorted(grouped.items())),
+    }
+
+
 def build_module_facts(module: str, session: str, db_path=None) -> dict:
     """One module's slice of a session, or a structured reason it could not be read."""
     spec = MODULES[module]
@@ -1018,6 +1069,9 @@ def build_module_facts(module: str, session: str, db_path=None) -> dict:
         suspected = None  # already journaled; nothing to flag
 
     totals = _summarize(closed)
+    # A module with a set-apart rule (MEIC) states its return over the arms alone, the rest each on a
+    # line of its own; its `results` stay the whole ledger, which the money table and reconcile read.
+    grouping = _set_apart(closed, spec["set_apart"]) if "set_apart" in spec else {}
     return {
         "ok": True,
         "book": "paper",
@@ -1048,7 +1102,8 @@ def build_module_facts(module: str, session: str, db_path=None) -> dict:
             ),
             "capital_unknown": sum(1 for r in carried if r.get("capital") is None),
         },
-        "return": _returns(closed),
+        "return": grouping["pooled"]["return"] if grouping else _returns(closed),
+        **grouping,
         "expected_vs_observed": expected,
         "sample": {**_sample(closed), "breaks": breaks, "suspected_break": suspected},
     }

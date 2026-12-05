@@ -110,6 +110,16 @@ def trend(module: str, end_session: str, window: int = DEFAULT_WINDOW) -> dict:
             if capital:
                 acc["capital"] += capital
                 acc["capital_seen"] = True
+    # The window's return on risk. A module with a set-apart rule (MEIC, #1762) states it over its pooled
+    # arms, read from the arm rows through the rule: every set carries them, so a window that reaches
+    # back past fact_version 11 (whose MEIC `return` pooled every arm) reads one definition throughout.
+    rule = _facts.MODULES.get(module, {}).get("set_apart")
+    if rule is None:
+        return_net, return_capitals = net, capitals
+    else:
+        pooled = [acc for arm, acc in by_arm.items() if rule(arm) is None]
+        return_net = sum(acc["net"] for acc in pooled)
+        return_capitals = [acc["capital"] for acc in pooled if acc["capital_seen"]]
     for acc in by_arm.values():
         acc["net"] = round(acc["net"], 2)
         acc["win_rate"] = round(acc["wins"] / acc["closed"], 4) if acc["closed"] else None
@@ -132,8 +142,10 @@ def trend(module: str, end_session: str, window: int = DEFAULT_WINDOW) -> dict:
         "wins": wins,
         "win_rate": round(wins / closed, 4) if closed else None,
         "effective_n": effective,
-        "capital_at_risk": round(sum(capitals), 2) if capitals else None,
-        "on_max_risk": round(net / sum(capitals), 6) if capitals else None,
+        # The net the return is of: `net` itself, or the pooled arms' where some are set apart.
+        "return_net": round(return_net, 2),
+        "capital_at_risk": round(sum(return_capitals), 2) if return_capitals else None,
+        "on_max_risk": round(return_net / sum(return_capitals), 6) if return_capitals else None,
         "by_arm": by_arm,
     }
 

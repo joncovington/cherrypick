@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach } from "vitest";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -147,28 +148,57 @@ describe("MEIC's pooled figures, edge cases", () => {
   });
 });
 
+const RULE_ARMS = [
+  "control",
+  "Control",
+  "advised:entry-window-1330",
+  "advised:",
+  "bp-25k",
+  "live-shadow",
+  "control-2",
+  "my-advised:x",
+  "ADVISED:x",
+  "unassigned",
+  "",
+];
+
+/** The review fact set's own rule (`meic_set_apart_group`, #1762) over RULE_ARMS, from THIS checkout's
+ * source; null when Python or the package cannot be reached here. */
+function reviewRule(): Array<string | null> | null {
+  const repo = path.resolve(__dirname, "..", "..", "..", "..");
+  const script = [
+    "import json, os, sys",
+    "root = sys.argv[1]",
+    "sys.path.insert(0, os.path.join(root, 'packages', 'core'))",
+    "sys.path.insert(0, os.path.join(root, 'packages', 'review', 'src'))",
+    "from cherrypick.review.facts import meic_set_apart_group",
+    "print(json.dumps([meic_set_apart_group(a) for a in json.loads(sys.argv[2])]))",
+  ].join("\n");
+  const out = spawnSync("python", ["-c", script, repo, JSON.stringify(RULE_ARMS)], { encoding: "utf-8", timeout: 60_000 });
+  if (out.status !== 0 || typeof out.stdout !== "string") return null;
+  try {
+    return JSON.parse(out.stdout.trim().split("\n").pop() ?? "") as Array<string | null>;
+  } catch {
+    return null;
+  }
+}
+
 describe("the set-apart rule", () => {
   it("names the same arms in SQL as in @console/shared", () => {
     const db = new Database(":memory:");
     const clauses = pooledArmClauses("arm");
     const where = clauses.map(([clause]) => clause).join(" AND ");
     const params = clauses.map(([, param]) => param);
-    const arms = [
-      "control",
-      "Control",
-      "advised:entry-window-1330",
-      "advised:",
-      "bp-25k",
-      "live-shadow",
-      "control-2",
-      "my-advised:x",
-      "ADVISED:x",
-      "",
-    ];
-    for (const arm of arms) {
+    for (const arm of RULE_ARMS) {
       const pooled = db.prepare(`SELECT 1 FROM (SELECT ? AS arm) WHERE ${where}`).get(arm, ...params) !== undefined;
       expect([arm, pooled]).toEqual([arm, meicSetApartGroup(arm) === null]);
     }
     db.close();
+  });
+
+  it("names the same arms in the review fact set, whose MEIC return is the arms' own", (ctx) => {
+    const review = reviewRule();
+    if (review === null) ctx.skip();
+    expect(RULE_ARMS.map((arm, i) => [arm, review?.[i]])).toEqual(RULE_ARMS.map((arm) => [arm, meicSetApartGroup(arm)]));
   });
 });
