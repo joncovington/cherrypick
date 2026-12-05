@@ -12,6 +12,32 @@ if git diff --cached --name-only --diff-filter=ACMR | grep -qx 'research/hypothe
     echo "home imports it. Unstage it with: git rm --cached research/hypotheses.json" >&2
     exit 1
 fi
+
+# Format the console's staged scripts with prettier (packages/console/.prettierrc.json), the same set
+# `pnpm format` covers and the console CI job checks. A file whose staged text is already formatted
+# passes. Otherwise a fully staged file is formatted and staged again; a partly staged one is refused,
+# because staging the formatted file would sweep in the unstaged hunks. A worktree without the
+# console's node_modules skips this with a warning, and CI catches what it lets through.
+PRETTIER=packages/console/node_modules/.bin/prettier
+CONSOLE_SCRIPTS='^packages/console/((web|server|shared|desktop)/.*\.(ts|tsx|mts|mjs|js)|tools/.*\.mjs)$'
+staged_console=$(git diff --cached --name-only --diff-filter=ACMR | grep -E "$CONSOLE_SCRIPTS" | grep -v -E '/(node_modules|dist)/')
+if [ -n "$staged_console" ]; then
+    if [ ! -x "$PRETTIER" ]; then
+        echo "pre-commit: console scripts not formatted (no $PRETTIER; run pnpm install in packages/console)." >&2
+    else
+        printf '%s\n' "$staged_console" | while IFS= read -r f; do
+            formatted=$(git show ":$f" | "$PRETTIER" --stdin-filepath "$f") || exit 1
+            [ "$formatted" = "$(git show ":$f")" ] && continue
+            if [ -n "$(git diff --name-only -- "$f")" ]; then
+                echo "pre-commit: $f is partly staged and not prettier-formatted. Run pnpm format in" >&2
+                echo "packages/console, or stage the whole file, and commit again." >&2
+                exit 1
+            fi
+            "$PRETTIER" --write --log-level warn "$f" && git add -- "$f" || exit 1
+        done || exit 1
+    fi
+fi
+
 if command -v python >/dev/null 2>&1; then
     PY=python
 else

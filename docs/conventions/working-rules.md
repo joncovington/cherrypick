@@ -99,9 +99,12 @@ commit say why; the log is what lets a result say which replay produced it.
 
 ## Formatting
 
-Python is formatted by `ruff format`, which CI checks. TypeScript, CSS and Markdown have no formatter:
-they are formatted by hand, lines up to about 150 columns, and prose in JSX wrapped where it reads
-well. Prettier at any width rewrites much of every file, so the root `.prettierrc.json` sets
-`requirePragma`, and an editor's format-on-save or a stray `prettier --write` changes nothing. Keep an
-edit to the lines it means to change. Files are stored with LF line endings: a script that writes a
+Python is formatted by `ruff format`, which CI checks. The console's scripts (TypeScript and the
+`.mjs` tools) are formatted by prettier at 140 columns: `packages/console/.prettierrc.json`, applied
+by `pnpm format` in `packages/console`, by the pre-commit hook on staged files, and checked by
+`pnpm format:check` in the console CI job. Everything else (CSS, Markdown, JSON, HTML, YAML) has no
+formatter and is formatted by hand: the root `.prettierrc.json` and the
+console config's overrides set `requirePragma`, so an editor's format-on-save or a stray
+`prettier --write` leaves those files alone. Keep a hand-formatted edit to the lines it means to
+change. Files are stored with LF line endings: a script that writes a
 file on Windows passes `newline="\n"`, or it rewrites every line.
