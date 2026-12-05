@@ -41,6 +41,8 @@ export interface BuilderSchema {
   /** Each core signal kind's parameter names. Their types are core's validators: the check says. */
   signals: Record<string, string[]>;
   signal_rules: string[];
+  /** The keys each candle pattern takes beyond `pattern`; absent from an older module. */
+  candle_params?: Record<string, string[]>;
   weekdays: number[];
   event_labels: string[];
   /** Each event label's name, when it falls in words, and its next day (null where the calendar does

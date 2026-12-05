@@ -298,6 +298,36 @@ SPECS = [
     {"kind": "trendline_break", "side": "resistance", "k": 2},
     {"kind": "trendline_break", "side": "support", "k": 1, "reset": 0.2},
     {"kind": "consolidation_break", "n": 4, "max_pct": 0.8, "side": "above"},
+    {
+        "kind": "cross",
+        "a": {"name": "dmi", "n": 5, "output": "plus"},
+        "b": {"name": "dmi", "n": 5, "output": "minus"},
+        "direction": "above",
+        "seed": True,
+    },
+    {"kind": "cross", "a": {"name": "adxr", "n": 3}, "b": 30, "direction": "above", "seed": False},
+]
+
+
+def test_the_trend_strength_sources_read_the_indicators_by_name():
+    from cherrypick.core import indicators as ind
+
+    bs = random_bars(0)
+    hlc = ([b.high for b in bs], [b.low for b in bs], [b.close for b in bs])
+    plus, minus = ind.directional(*hlc, 5)
+    assert plus != minus
+    assert sg.source({"name": "dmi", "n": 5, "output": "plus"}, bs, seed=True) == plus
+    assert sg.source({"name": "dmi", "n": 5, "output": "minus"}, bs, seed=True) == minus
+    assert sg.source({"name": "adxr", "n": 5}, bs, seed=True) == ind.adxr(*hlc, 5)
+    assert ind.adxr(*hlc, 5) != ind.adx(*hlc, 5)
+    with pytest.raises(ValueError, match="output"):
+        sg.validate(cross({"name": "dmi", "n": 5, "output": "x"}))
+
+
+#: The stars want a body gap, which `random_bars` never has (each bar opens at the close before).
+STAR_SPECS = [
+    {"kind": "candle", "pattern": name, "penetration": 0.1, **({"body_pct": 40} if "doji" in name else {})}
+    for name in ("morning_star", "evening_star", "morning_doji_star", "evening_doji_star")
 ]
 
 EVENTS = {"fomc": [DAY2]}
@@ -316,30 +346,54 @@ def random_bars(seed):
     return out
 
 
+def gapped_bars(seed):
+    """Random bars each opening away from the close before, so bodies can gap as a star's do."""
+    rnd = random.Random(seed)
+    out, price = [], 100.0
+    for session in (DAY1, DAY2, DAY3):
+        for i in range(20):
+            o = price + rnd.uniform(-1.5, 1.5)
+            c = o + rnd.uniform(-2, 2)
+            hi, lo = max(o, c) + rnd.uniform(0, 0.5), min(o, c) - rnd.uniform(0, 0.5)
+            out.append(Bar(session, 570 + 5 * i, 575 + 5 * i, o, hi, lo, c))
+            price = c
+    return out
+
+
+#: Each family of specs, the random bars it is read on, and how many of them may never fire there.
+SERIES = {"plain": (SPECS, random_bars, 2), "gapped": (STAR_SPECS, gapped_bars, 0)}
+
+
+@pytest.mark.parametrize("series", sorted(SERIES))
 @pytest.mark.parametrize("seed", range(6))
-def test_the_event_form_fires_only_where_the_state_holds(seed):
-    bs = random_bars(seed)
-    for spec in SPECS:
+def test_the_event_form_fires_only_where_the_state_holds(seed, series):
+    specs, make, _ = SERIES[series]
+    bs = make(seed)
+    for spec in specs:
         st = sg.state(spec, bs, EVENTS)
         for f in sg.firings(spec, bs, EVENTS):
             assert st[f.index] is True, (spec, f)
 
 
+@pytest.mark.parametrize("series", sorted(SERIES))
 @pytest.mark.parametrize("seed", range(6))
-def test_no_firing_reads_a_later_bar(seed):
+def test_no_firing_reads_a_later_bar(seed, series):
     """Truncation invariance: what fired on the first k bars is exactly what the whole series says fired
     there. A signal that peeked at the next bar would change its past when the future is cut off."""
-    bs = random_bars(seed)
-    for spec in SPECS:
+    specs, make, _ = SERIES[series]
+    bs = make(seed)
+    for spec in specs:
         full = sg.firings(spec, bs, EVENTS)
         for k in range(1, len(bs) + 1, 3):
             assert sg.firings(spec, bs[:k], EVENTS) == [f for f in full if f.index < k], (spec, k)
 
 
-def test_the_random_specs_fire_at_all():
+@pytest.mark.parametrize("series", sorted(SERIES))
+def test_the_random_specs_fire_at_all(series):
     """The properties above mean little if nothing fires: most of the specs fire on some seed."""
-    hits = sum(any(sg.firings(spec, random_bars(s), EVENTS) for s in range(6)) for spec in SPECS)
-    assert hits >= len(SPECS) - 2
+    specs, make, silent = SERIES[series]
+    hits = sum(any(sg.firings(spec, make(s), EVENTS) for s in range(6)) for spec in specs)
+    assert hits >= len(specs) - silent
 
 
 # --- distance -----------------------------------------------------------------------------------------
@@ -403,6 +457,23 @@ def pattern(name, **params):
     return {"kind": "candle", "pattern": name, **params}
 
 
+def star_bars(middle=(99.0, 99.5, 98.0, 98.5), third_close=102.0):
+    """A down bar (body 105 to 100), a small bar whose body sits under it, and an up bar from 99."""
+    return [
+        bar(105, 105.5, 99.5, 100),
+        bar(*middle, 1),
+        bar(99, max(99.2, third_close + 0.2), 98.8, third_close, 2),
+    ]
+
+
+STARS = {
+    "morning_star": {"penetration": 0.3},
+    "evening_star": {"penetration": 0.3},
+    "morning_doji_star": {"penetration": 0.3, "body_pct": 10},
+    "evening_doji_star": {"penetration": 0.3, "body_pct": 10},
+}
+
+
 def test_each_pattern_on_a_bar_built_for_it_and_not_on_its_mirror():
     cases = {
         "doji": [bar(100, 101, 99, 100.05)],
@@ -412,14 +483,18 @@ def test_each_pattern_on_a_bar_built_for_it_and_not_on_its_mirror():
         "bearish_engulfing": [bar(100, 101.2, 99.8, 101), bar(101.1, 101.3, 99.5, 99.7, 1)],
         "inside_bar": [bar(100, 102, 98, 101), bar(100.5, 101, 99, 100, 1)],
         "outside_bar": [bar(100, 101, 99, 100.5), bar(100.5, 102, 98, 99, 1)],
+        "morning_star": star_bars(),
+        "morning_doji_star": star_bars((98.5, 99.0, 98.0, 98.55)),  # a 0.05 body in a 1.0 range
     }
-    params = {"doji": {"body_pct": 10}, "hammer": {"body_pct": 30, "shadow_ratio": 2}}
+    params = {"doji": {"body_pct": 10}, "hammer": {"body_pct": 30, "shadow_ratio": 2}, **STARS}
     params["shooting_star"] = params["hammer"]
     mirror_of = {
         "hammer": "shooting_star",
         "shooting_star": "hammer",
         "bullish_engulfing": "bearish_engulfing",
         "bearish_engulfing": "bullish_engulfing",
+        "morning_star": "evening_star",
+        "morning_doji_star": "evening_doji_star",
     }
     for name, bs in cases.items():
         spec = pattern(name, **params.get(name, {}))
@@ -428,6 +503,43 @@ def test_each_pattern_on_a_bar_built_for_it_and_not_on_its_mirror():
             assert fired(spec, mirror(bs)) == [], name
             other = mirror_of[name]
             assert fired(pattern(other, **params.get(other, {})), mirror(bs)) == [len(bs) - 1], name
+
+
+def test_a_star_needs_its_penetration_its_gap_and_a_small_middle():
+    star = pattern("morning_star", penetration=0.3)
+    # The third close must reach 30% into the first body: 100 + 0.3 x 5 = 101.5.
+    assert fired(star, star_bars(third_close=101.6)) == [2]
+    assert fired(star, star_bars(third_close=101.4)) == []
+    assert fired(star, star_bars(third_close=101.5)) == []  # reaching it exactly is not past it
+    assert fired(pattern("morning_star", penetration=0.2), star_bars(third_close=101.4)) == [2]
+    # The middle body must sit under the first (its top under 100), and be smaller than both others:
+    # 5.5 is over the first's 5 though under the third's 7; 3.5 is under the first's but over the third's 2.6.
+    assert fired(star, star_bars((100.2, 100.5, 98.0, 99.8))) == []
+    assert fired(star, star_bars((99.5, 99.6, 93.0, 94.0), third_close=106.0)) == []
+    assert fired(star, star_bars((99.5, 99.6, 95.5, 96.0), third_close=101.6)) == []
+    # The first bar must fall and the third rise.
+    rising_first = [bar(95, 100.5, 94.5, 100), *star_bars()[1:]]
+    falling_third = [*star_bars()[:2], bar(103, 103.2, 101.8, 102, 2)]
+    assert fired(star, rising_first) == [] and fired(star, falling_third) == []
+    # A doji star's middle bar is a doji; the plain star's 0.5 body in a 1.5 range is not one at 10%.
+    for name in ("morning_doji_star", "evening_doji_star"):
+        plain = star_bars() if name.startswith("morning") else mirror(star_bars())
+        assert fired(pattern(name, **STARS[name]), plain) == [], name
+
+
+def test_a_star_reads_the_two_bars_before_it_and_its_penetration_is_a_fraction():
+    star = pattern("morning_star", penetration=0.3)
+    assert fired(star, star_bars()[1:]) == []
+    # Until two bars lie before it, a star is not yet defined rather than false.
+    assert sg.state(star, star_bars())[:2] == [None, None]
+    # The second bar has one bar before it, never the series' last: rotated, the star's three bars
+    # would read as one at index 1 if the bar two back wrapped round to the end.
+    rotated = star_bars()[1:] + star_bars()[:1]
+    assert fired(star, rotated) == []
+    with pytest.raises(ValueError, match="signal.penetration"):
+        sg.validate(pattern("morning_star", penetration=30))
+    with pytest.raises(ValueError, match="needs 'body_pct'"):
+        sg.validate(pattern("morning_doji_star", penetration=0.3))
 
 
 def test_a_candle_fires_on_every_bar_it_appears_on():
