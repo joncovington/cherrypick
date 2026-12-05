@@ -35,6 +35,8 @@ const RATIO_HELP: CardHelpContent = {
  * product, not a footnote to the first. Tones are signs, never verdicts.
  */
 export function CurveSession({ data, loading }: { data: CurvePayload | undefined; loading: boolean }) {
+  // Before the early return: hooks run on every render, or the switch to the "not started" card throws.
+  const equity = useCurveEquity();
   if (data !== undefined && !data.dbPresent) {
     return (
       <div className="pf-layout">
@@ -67,7 +69,6 @@ export function CurveSession({ data, loading }: { data: CurvePayload | undefined
   const closedNet = armRows.reduce((n, [, t]) => n + t.net, 0);
   const closedPositions = armRows.reduce((n, [, t]) => n + t.positions, 0);
   const recent = (data?.regimeSeries ?? []).filter((r) => r.ratio !== null).slice(-10);
-  const equity = useCurveEquity();
   const equityLines = Object.entries(equity.data?.arms ?? {})
     .filter(([, e]) => e.series.length > 1)
     .map(([arm, e], i) => ({
