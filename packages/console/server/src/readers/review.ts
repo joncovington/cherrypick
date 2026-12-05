@@ -286,6 +286,7 @@ function sumArms(rows: Block[]): Block {
     cost: total("cost"),
     net,
     wins: total("wins"),
+    losses: total("losses"),
     return: { capital_at_risk: capital, on_max_risk: capital ? net / capital : null },
     sample: { n: total("closed") },
   };
@@ -295,9 +296,10 @@ function sumArms(rows: Block[]): Block {
  * A module's pooled arms and the groups set apart from them (#1738, #1762), or null where it sets none
  * apart. From fact set v11 the set says so (`pooled`, `set_apart`). An older MEIC set pooled every arm
  * into its `results` and `return`, so its lines are added up here from its arm rows (`by_arm`, or
- * `by_profile` before v8) through `meicSetApartGroup`, and its row and the era read the arms alone too.
+ * `by_profile` before v8) through `meicSetApartGroup`, and its row, the era and the suite report
+ * (`services/report.ts`) read the arms alone too.
  */
-function grouping(name: string, m: Block): { pooled: Block; setApart: Block } | null {
+export function grouping(name: string, m: Block): { pooled: Block; setApart: Block } | null {
   if (m["pooled"] !== undefined) return { pooled: rec(m["pooled"]), setApart: rec(m["set_apart"]) };
   const armRows = m["by_arm"] ?? m["by_profile"];
   if (name !== "meic" || armRows === undefined) return null;
