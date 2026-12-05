@@ -6,6 +6,16 @@ import { fmtMoney } from "../../lib/format";
 import type { MeicScope } from "./MeicTables";
 
 /**
+ * The attempt rows the evaluations tile adds up: the picked arm's alone, or with none picked the arms'
+ * alone, never control or the advised arms (#1738), whose hundreds of evaluations a session would be
+ * most of the count. The shared attempts read narrows to a picked arm itself; with none picked it
+ * holds every arm (its other readers draw one block per arm), so the pooled tile leaves them out here.
+ */
+export function pooledAttemptRows<T extends { arm: string }>(rows: T[], profile: string | null): T[] {
+  return rows.filter((r) => (profile !== null ? r.arm === profile : meicSetApartGroup(r.arm) === null));
+}
+
+/**
  * MEIC's session tab: one session, the one the header's day select resolves to — the same rule
  * flies' session tab follows, and the same session every other card on the frame is showing.
  *
@@ -16,19 +26,10 @@ import type { MeicScope } from "./MeicTables";
  * the history table cannot disagree. Tones are signs, never verdicts: no threshold is applied to
  * fee drag.
  */
-/**
- * The attempt rows the evaluations tile adds up: the picked arm's alone, or with none picked the arms'
- * alone, never control or the advised arms (#1738), whose hundreds of evaluations a session would be
- * most of the count. The attempts read is the shared one, every arm, so it narrows here.
- */
-export function pooledAttemptRows<T extends { arm: string }>(rows: T[], profile: string | null): T[] {
-  return rows.filter((r) => (profile !== null ? r.arm === profile : meicSetApartGroup(r.arm) === null));
-}
-
 export function MeicSession({ mode, scope }: { mode: TradingMode; scope: MeicScope }) {
   const closed = useMeic(mode, { ...scope, view: "history", outcome: "all", reason: null, search: "", limit: 1, offset: 0 });
   const held = useMeic(mode, { ...scope, view: "positions", outcome: "all", reason: null, search: "", limit: 1, offset: 0 });
-  const attempts = useAttempts("meic", mode, scope.day);
+  const attempts = useAttempts("meic", mode, scope.day, { arm: scope.profile, symbol: scope.symbol, era: scope.era });
 
   const t = closed.data?.totals;
   const entered = held.data?.trades.total;

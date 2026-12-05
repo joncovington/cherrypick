@@ -109,8 +109,9 @@ export function chartReference(
   arm: string | null,
   reference: string | null,
 ): { drawn: ModulePerformanceGroup | undefined; leftOff: { tag: string; scale: number } | null } {
-  const ref = arm !== null && reference !== null && arm !== reference ? groups.find((g) => g.tag === reference) : undefined;
-  if (ref === undefined || reference === null) return { drawn: undefined, leftOff: null };
+  if (reference === null || arm === null || arm === reference) return { drawn: undefined, leftOff: null };
+  const ref = groups.find((g) => g.tag === reference);
+  if (ref === undefined) return { drawn: undefined, leftOff: null };
   const rates = Object.fromEntries(
     groups.map((g) => [g.tag, g.sessionNets.length > 0 ? g.tradeNets.length / g.sessionNets.length : null] as const),
   );
@@ -118,11 +119,11 @@ export function chartReference(
   return scale === null ? { drawn: ref, leftOff: null } : { drawn: undefined, leftOff: { tag: reference, scale } };
 }
 
-/** What the chart says of its reference line. */
+/** What the chart says of its reference line, as a sentence; null when there is none to speak of. */
 function referenceWords(ref: ReturnType<typeof chartReference>): string | null {
-  if (ref.drawn !== undefined) return `${ref.drawn.tag} is drawn as the reference`;
+  if (ref.drawn !== undefined) return `The reference, ${ref.drawn.tag}, is drawn beside it.`;
   if (ref.leftOff !== null) {
-    return `${ref.leftOff.tag}, the reference, is left off: it trades ${ref.leftOff.scale.toFixed(0)} times as often a session as the arms' median, and on one axis it would flatten this arm's line`;
+    return `The reference, ${ref.leftOff.tag}, is left off: it trades ${ref.leftOff.scale.toFixed(0)} times as often a session as the arms' median, and on one axis it would flatten this arm's line.`;
   }
   return null;
 }
@@ -158,7 +159,7 @@ export function cumulativeHelp(live: boolean, era: EraStamp, arm: string | null,
             {arm !== null && (
               <>
                 {" "}
-                Showing {arm}, picked in the header{referenceNote !== null && `; ${referenceNote}`}.
+                Showing {arm}, picked in the header.{referenceNote !== null && ` ${referenceNote}`}
               </>
             )}
           </p>
@@ -358,9 +359,7 @@ export function PerformanceSlide({
               flag={data.mode === "live" ? "live ledger" : data.era.note !== null ? "evidence window" : undefined}
             >
               <CumulativeCard groups={charted} breaks={data.breaks} />
-              {ref.leftOff !== null && referenceNote !== null && (
-                <p className="muted pf-pointer">{`${referenceNote[0]!.toUpperCase()}${referenceNote.slice(1)}.`}</p>
-              )}
+              {ref.leftOff !== null && <p className="muted pf-pointer">{referenceNote}</p>}
               {only?.underwater !== undefined && only.underwater.series.length > 0 && <UnderwaterCard u={only.underwater} />}
               {tabs.length > 0 && (
                 <div className="pf-mores">

@@ -5,7 +5,15 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import { loadConfig } from "../src/config.js";
 import { closePooledDbs } from "../src/readers/db.js";
-import { readMeic, readMeicAnalytics, readMeicDeepAnalytics, readMeicSummary, NO_TRADE_QUERY } from "../src/readers/meic.js";
+import { meicSetApartGroup } from "@console/shared";
+import {
+  pooledArmClauses,
+  readMeic,
+  readMeicAnalytics,
+  readMeicDeepAnalytics,
+  readMeicSummary,
+  NO_TRADE_QUERY,
+} from "../src/readers/meic.js";
 
 /**
  * #1738: with no arm picked, a pooled MEIC figure is the arms' alone. The sampling arm `control`
@@ -104,6 +112,32 @@ describe("MEIC's pooled figures set control and the advised arms apart", () => {
     const control = readMeic(config, "paper", { ...NO_TRADE_QUERY, era: "ALL", day: DAY, profile: "control" });
     expect(control.totals.net).toBe(600);
     expect(control.summaries.map((r) => r.netPnl)).toEqual([600]);
+    db.close();
+  });
+});
+
+describe("the set-apart rule", () => {
+  it("names the same arms in SQL as in @console/shared", () => {
+    const db = new Database(":memory:");
+    const clauses = pooledArmClauses("arm");
+    const where = clauses.map(([clause]) => clause).join(" AND ");
+    const params = clauses.map(([, param]) => param);
+    const arms = [
+      "control",
+      "Control",
+      "advised:entry-window-1330",
+      "advised:",
+      "bp-25k",
+      "live-shadow",
+      "control-2",
+      "my-advised:x",
+      "ADVISED:x",
+      "",
+    ];
+    for (const arm of arms) {
+      const pooled = db.prepare(`SELECT 1 FROM (SELECT ? AS arm) WHERE ${where}`).get(arm, ...params) !== undefined;
+      expect([arm, pooled]).toEqual([arm, meicSetApartGroup(arm) === null]);
+    }
     db.close();
   });
 });

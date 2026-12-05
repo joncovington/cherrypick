@@ -121,12 +121,16 @@ function scopeSql(db: DatabaseHandle, scope: MeicScopeFilter): { and: string; pa
   return { and: clauses.length > 0 ? ` AND ${clauses.join(" AND ")}` : "", params };
 }
 
-/** Whether `arm` (an SQL expression) names a set-apart arm (`meicSetApartGroup`): two params. */
-function setApartSql(arm: string): { sql: string; params: string[] } {
-  return {
-    sql: `(COALESCE(${arm}, '') = ? OR COALESCE(${arm}, '') LIKE ?)`,
-    params: [MEIC_CONTROL_ARM, `${MEIC_ADVISED_PREFIX}%`],
-  };
+/**
+ * `meicSetApartGroup`'s rule in SQL, negated: `arm` (an SQL expression, never NULL) is one of the arms
+ * a pooled figure adds up. Each clause leads with `arm`, so the gate ledger's subquery can alias it.
+ */
+export function pooledArmClauses(arm: string): Array<[clause: string, param: string]> {
+  return [
+    [`${arm} != ?`, MEIC_CONTROL_ARM],
+    // GLOB, not LIKE: case-sensitive, as `startsWith` is (LIKE would set `ADVISED:x` apart too).
+    [`${arm} NOT GLOB ?`, `${MEIC_ADVISED_PREFIX}*`],
+  ];
 }
 
 /**
@@ -140,8 +144,12 @@ function pooledScopeSql(db: DatabaseHandle, scope: MeicScopeFilter): { and: stri
   const sc = scopeSql(db, scope);
   const arm = scope.profile === null ? icArmOrNull(db) : null;
   if (arm === null) return sc;
-  const apart = setApartSql(arm);
-  return { and: `${sc.and} AND NOT ${apart.sql}`, params: [...sc.params, ...apart.params] };
+  // An unrecorded arm (a live trade with no registry arm) is none of the set-apart arms: it stays.
+  const pooled = pooledArmClauses(`COALESCE(${arm}, '')`);
+  return {
+    and: `${sc.and}${pooled.map(([clause]) => ` AND ${clause}`).join("")}`,
+    params: [...sc.params, ...pooled.map(([, param]) => param)],
+  };
 }
 
 export type MeicOutcome = "all" | "wins" | "losses" | "open";
@@ -592,23 +600,17 @@ export function readMeic(config: ConsoleConfig, mode: TradingMode, query: MeicTr
           LIMIT 20`,
       )
       .all(...sc.params)
-      .flatMap((r) => {
-        const summaryDate = str(r["trade_date"]) ?? "";
-        return summaryDate === ""
-          ? []
-          : [
-              {
-                mode,
-                summaryDate,
-                symbol: str(r["symbol"]),
-                totalEntries: num(r["total_entries"]),
-                entriesFilled: num(r["entries_filled"]),
-                entriesStopped: num(r["entries_stopped"]),
-                netPnl: num(r["net_pnl"]),
-                winRatePct: num(r["win_rate_pct"]),
-              },
-            ];
-      });
+      .filter((r) => (str(r["trade_date"]) ?? "") !== "")
+      .map((r) => ({
+        mode,
+        summaryDate: str(r["trade_date"]) ?? "",
+        symbol: str(r["symbol"]),
+        totalEntries: num(r["total_entries"]),
+        entriesFilled: num(r["entries_filled"]),
+        entriesStopped: num(r["entries_stopped"]),
+        netPnl: num(r["net_pnl"]),
+        winRatePct: num(r["win_rate_pct"]),
+      }));
   });
 
   // What bounds how far the numbers above can be trusted. MEIC records five measurement breaks and
@@ -2395,10 +2397,7 @@ export function readMeicSummary(
         add(win.to !== null ? "trade_date <= ?" : null, win.to);
         if (withArm) add(scope.profile !== null ? `${attemptArm} = ?` : null, scope.profile);
         // The pooled gate's ledger leaves out the set-apart arms, as the hero does (#1738).
-        if (withArm && scope.profile === null) {
-          add(`${attemptArm} != ?`, MEIC_CONTROL_ARM);
-          add(`${attemptArm} NOT LIKE ?`, `${MEIC_ADVISED_PREFIX}%`);
-        }
+        if (withArm && scope.profile === null) for (const [clause, param] of pooledArmClauses(attemptArm)) add(clause, param);
         add(scope.symbol !== null ? "symbol = ?" : null, scope.symbol);
         if (attemptEraSql.sql !== null) {
           clauses.push(attemptEraSql.sql);
@@ -2537,39 +2536,34 @@ export function readMeicSummary(
       });
       // -- Set apart (#1738): what the pooled figures left out, one line per group, from the same
       //    settled rows the by-arm card sums. Only with no arm picked: a picked arm reads alone.
-      const apartLines = new Map<MeicSetApartGroup, { arms: Set<string>; trades: number; net: number }>();
-      for (const r of scope.profile === null ? armMoney : []) {
-        const arm = str(r["arm"]) ?? "";
-        const group = meicSetApartGroup(arm);
-        const trades = Number(r["trades"] ?? 0);
-        if (group === null || trades === 0) continue;
-        const line = apartLines.get(group) ?? { arms: new Set<string>(), trades: 0, net: 0 };
-        line.arms.add(arm);
-        line.trades += trades;
-        line.net += Number(r["gross"] ?? 0) - Number(r["fees_total"] ?? 0);
-        apartLines.set(group, line);
-      }
-      const setApart = (["control", "advised"] as const).flatMap((group) => {
-        const line = apartLines.get(group);
-        return line === undefined ? [] : [{ group, arms: line.arms.size, trades: line.trades, net: Math.round(line.net * 100) / 100 }];
-      });
-      // Footing. With no arm picked the card's rows foot to what the slide shows beside it: the
-      // pooled arms to the hero, each set-apart group to its own line, so the card's total is the
-      // hero plus those lines to the cent. With an arm picked the card (every arm) foots to its own
-      // total, not the hero's, which the arm select narrows.
+      const netOf = (r: Record<string, unknown>) => Number(r["gross"] ?? 0) - Number(r["fees_total"] ?? 0);
+      const setApart =
+        scope.profile !== null
+          ? []
+          : (["control", "advised"] as const satisfies readonly MeicSetApartGroup[]).flatMap((group) => {
+              const rows = armMoney.filter((r) => meicSetApartGroup(str(r["arm"]) ?? "") === group && Number(r["trades"] ?? 0) > 0);
+              if (rows.length === 0) return [];
+              return [
+                {
+                  group,
+                  arms: new Set(rows.map((r) => str(r["arm"]))).size,
+                  trades: rows.reduce((n, r) => n + Number(r["trades"] ?? 0), 0),
+                  net: Math.round(rows.reduce((n, r) => n + netOf(r), 0) * 100) / 100,
+                },
+              ];
+            });
       if (scope.profile === null) {
-        plugResidual(
-          arms.filter((a) => meicSetApartGroup(a.arm) === null),
-          hero.net,
-        );
-        for (const line of setApart) {
+        // The card's rows foot to what the slide shows beside them: the pooled arms to the hero, each
+        // set-apart group to its own line, so the card's total is the hero plus those lines to the cent.
+        for (const [group, total] of [[null, hero.net], ...setApart.map((l) => [l.group, l.net] as const)] as const) {
           plugResidual(
-            arms.filter((a) => meicSetApartGroup(a.arm) === line.group),
-            line.net,
+            arms.filter((a) => meicSetApartGroup(a.arm) === group),
+            total,
           );
         }
       } else {
-        const armsTotal = armMoney.reduce((sum, r) => sum + Number(r["gross"] ?? 0) - Number(r["fees_total"] ?? 0), 0);
+        // With an arm picked the card (every arm) foots to its own total, not the narrowed hero's.
+        const armsTotal = armMoney.reduce((sum, r) => sum + netOf(r), 0);
         plugResidual(arms, Math.round(armsTotal * 100) / 100);
       }
       arms.sort((a, b) => b.net - a.net);

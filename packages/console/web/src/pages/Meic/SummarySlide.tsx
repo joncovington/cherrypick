@@ -31,6 +31,7 @@
 import { useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMeicSummary } from "../../lib/api";
+import { plural } from "../../lib/format";
 import { meicSetApartGroup, type MeicSummarySlice } from "@console/shared";
 import type { TradingMode } from "@console/shared";
 import type { MeicScope } from "./MeicTables";
@@ -78,7 +79,7 @@ export interface MeicSummaryProps {
  */
 export function setApartWords(lines: NonNullable<MeicSummarySlice["setApart"]>): string[] {
   return lines.map((l) => {
-    const who = l.group === "control" ? "control" : `${l.arms} past advisor arm${l.arms === 1 ? "" : "s"}`;
+    const who = l.group === "control" ? "control" : plural(l.arms, "past advisor arm");
     return `${who} ${fmtUsd(l.net)} on ${l.trades.toLocaleString("en-US")} trade${l.trades === 1 ? "" : "s"}`;
   });
 }
