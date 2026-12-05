@@ -281,3 +281,47 @@ def test_the_read_judges_what_is_on_disk_and_the_recorded_additions_without_coun
     assert by["GLD-near-1m.db"]["state"] == "unknown"
     over = {r["file"]: r for r in readout.overview(s)["inventory"]["freshness"]["stores"]}
     assert set(over) == stores.REFRESHED
+
+
+def test_a_store_of_one_underlying_is_judged_on_its_own_symbol_only():
+    # A stray symbol in the ledger (an old fetch, a test row) never drags the store behind.
+    spx = _row("SPX-60s.db", _ledger("vendor_sessions", SPX="2026-12-04", TLT="2024-01-02"))
+    near = _row("SPX-near-1m.db", _ledger("intraday_chain_requests", SPXW="2026-12-04", SPX="2024-01-02"))
+    out = _judged([spx, near])
+    assert out["SPX-60s.db"]["state"] == "fresh" and set(out["SPX-60s.db"]["symbols"]) == {"SPX"}
+    assert out["SPX-near-1m.db"]["state"] == "fresh" and set(out["SPX-near-1m.db"]["symbols"]) == {"SPXW"}
+
+
+def test_every_refreshed_store_names_what_it_is_judged_on():
+    added = {"ABC": {"from": "2024-01-02"}}
+    assert all(stores.watched(f, added) for f in stores.REFRESHED)
+
+
+def test_a_count_from_before_the_answered_tables_were_read_per_symbol_is_unknown():
+    # A store counted before this change has its days with no same-day expiry without symbols.
+    tables = {
+        **_ledger("vendor_sessions", GLD="2026-11-30"),
+        "vendor_unlisted_days": {"rows": 3, "span": ["2026-12-01", "2026-12-04"]},
+    }
+    assert _judged([_row("GLD-60s-full.db", tables)])["GLD-60s-full.db"]["state"] == "unknown"
+
+
+@pytest.mark.parametrize(
+    "source, reads",
+    [
+        ('a = store.tagged(load(cfg), "wide")\n', ["store tag wide"]),
+        ('a = store.tagged(settings["x"], "wide")\n', ["store tag wide"]),
+        ("a = store.tagged(settings, tag)\n", ["store tag not a literal"]),
+        ('a = tagged(settings, tag="wide")\n', ["store tag wide"]),
+    ],
+)
+def test_the_guard_reads_each_tag_as_the_code_passes_it(source, reads):
+    assert stores.unrefreshed_reads(source) == reads
+
+
+def test_a_freshness_that_cannot_be_read_leaves_the_inventory_whole(monkeypatch):
+    s = _settings()
+    paths.vendor_dir(s).mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(stores, "freshness", lambda *a, **k: (_ for _ in ()).throw(ValueError("bad day")))
+    inv = readout.overview(s)["inventory"]
+    assert inv["stores"] and inv["freshness"] == {"error": "bad day"}

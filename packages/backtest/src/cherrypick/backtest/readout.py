@@ -127,7 +127,11 @@ def _stores_inventory(settings: dict) -> dict:
         # Never counts: the bridge's 30 s cannot hold a cold count (`stores.inventory`).
         additions = _additions()
         inv = stores.inventory(settings, recount=False, additions=additions)
-        return {**inv, "freshness": store_freshness(settings, inv, additions)}
+        try:
+            fresh = store_freshness(settings, inv, additions)
+        except Exception as exc:  # noqa: BLE001 -- freshness never takes the store list with it
+            fresh = {"error": str(exc)}
+        return {**inv, "freshness": fresh}
     except Exception as exc:  # noqa: BLE001 -- the inventory never breaks the overview
         return {"error": str(exc), "stores": [], "undeclared": []}
 

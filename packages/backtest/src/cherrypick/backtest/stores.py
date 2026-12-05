@@ -24,8 +24,8 @@ names one in a script's source, and a test holds new studies' scripts to it.
 
 from __future__ import annotations
 
+import ast
 import json
-import re
 import sqlite3
 from datetime import date, datetime
 from pathlib import Path
@@ -420,17 +420,32 @@ def _behind(last: str, through: str) -> int:
     return cal.trading_days_between(date.fromisoformat(last), date.fromisoformat(through))
 
 
-def watched(file: str, additions: dict) -> tuple[str, ...] | None:
-    """The symbols a shared store is judged on: the full set's and the additions' (by how its ledger
-    spells them), or None for a store of one underlying, judged on every symbol it holds."""
+#: The symbol each store of one underlying is judged on, as its ledger spells it: the same-day stores by
+#: the underlying, the intraday ones by its vendor root (SPX's are SPXW).
+OWN: dict[str, tuple[str, ...]] = {
+    "SPX-60s.db": ("SPX",),
+    **{fullset.zero_store(s): (s,) for s in fullset.SYMBOLS},
+    **{
+        f(s): (fullset.SPEC[s]["root"],)
+        for s in fullset.SYMBOLS
+        for f in (fullset.near_store, fullset.mid_store)
+    },
+}
+
+
+def watched(file: str, additions: dict) -> tuple[str, ...]:
+    """The symbols a refreshed store is judged on, as its ledger spells them: its own underlying's, or
+    for a shared store the full set's and the additions'. A symbol no longer fetched never counts."""
     added = tuple(sorted(additions))
     if file == "eod_chains.db":
         return tuple(r for s in (*fullset.SYMBOLS, *added) for r in fullset.spec_for(s)["eod"])
     if file == "open_interest.db":
         return tuple(fullset.spec_for(s)["root"] for s in (*fullset.SYMBOLS, *added))
+    if file == fullset.ADDED_ZERO:
+        return added
     if file in UNTIL_ADDED:
         return tuple(fullset.spec_for(s)["root"] for s in added)
-    return None
+    return OWN.get(file, ())
 
 
 def _answered(row: dict) -> dict[str, str]:
@@ -452,9 +467,11 @@ def _judge(row: dict, through: str, additions: dict) -> dict:
     }
     if not row.get("present") or row.get("error"):
         return judged
+    tables = row.get("tables") or {}
+    if any(tables.get(t, {}).get("rows") and "symbols" not in tables[t] for t in ANSWERED):
+        return judged  # counted before this table was read per symbol: recounted when the file changes
     answered = _answered(row)
-    names = watched(row["file"], additions)
-    for sym in sorted(answered) if names is None else names:
+    for sym in watched(row["file"], additions):
         last = answered.get(sym)
         judged["symbols"][sym] = {"last": last, "behind": _behind(last, through) if last else None}
     symbols = judged["symbols"].values()
@@ -479,12 +496,44 @@ def freshness(rows: list[dict], *, through: str, additions: dict) -> list[dict]:
 
 #: A store tag a new study may read (`store.tagged`): the full set's own.
 REFRESHED_TAGS = ("full", "added")
-_TAG = re.compile(r"""(?:tagged\([^)]*?|["']store_tag["']\s*:\s*)["'](\w+)["']""")
+
+
+def _tags(source: str) -> list[str]:
+    """Each store tag the source passes: the last argument (or `tag=`) of a `tagged(...)` call and a
+    `"store_tag"` key's value, `not a literal` where the code computes it. Unparsable source is read
+    as text by the caller's file check alone."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return []
+    out = []
+    for n in ast.walk(tree):
+        value = None
+        if (
+            isinstance(n, ast.Call)
+            and (getattr(n.func, "attr", None) or getattr(n.func, "id", None)) == "tagged"
+        ):
+            kw = next((k.value for k in n.keywords if k.arg == "tag"), None)
+            value = kw if kw is not None else (n.args[-1] if len(n.args) > 1 else None)
+        elif isinstance(n, ast.Dict):
+            value = next(
+                (v for k, v in zip(n.keys, n.values, strict=True)
+                 if isinstance(k, ast.Constant) and k.value == "store_tag"),
+                None,
+            )  # fmt: skip
+        if value is None:
+            continue
+        out.append(
+            value.value
+            if isinstance(value, ast.Constant) and isinstance(value.value, str)
+            else "not a literal"
+        )
+    return out
 
 
 def unrefreshed_reads(source: str) -> list[str]:
     """The stores a script's source names that nothing keeps current: a declared store's file that is
     not refreshed, or a store tag other than the full set's. Empty for a script a new study may be."""
     files = [e["file"] for e in STORES if not e.get("refreshed") and e["file"] in source]
-    tags = [f"store tag {t}" for t in dict.fromkeys(_TAG.findall(source)) if t not in REFRESHED_TAGS]
+    tags = [f"store tag {t}" for t in dict.fromkeys(_tags(source)) if t not in REFRESHED_TAGS]
     return files + tags
