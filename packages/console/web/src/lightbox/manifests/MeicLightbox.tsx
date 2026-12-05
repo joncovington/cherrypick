@@ -378,7 +378,7 @@ export function MeicLightbox({ slide }: { slide: string }) {
             onPickSession={(date) => {
               // The header's session select names the day; the today tab reads it.
               setDay(date);
-              navigate("/meic/today");
+              navigate("/meic/summary");
             }}
           />
           <Section concept="hist" tag="sessions" question="How did each recent session end?">

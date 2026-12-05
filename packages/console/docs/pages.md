@@ -704,7 +704,7 @@ MEIC's sessions tab draws the same calendar for the page's scope (`scopedSession
 pickers and the era narrow it as they narrow the periods beside it, laid over the marks the arms'
 calendars share (holidays, early closes, and the sessions any arm closed on, which the loop ran). So
 with every arm, a session only the set-apart arms closed on reads $0, and one no arm closed on reads a
-dash. A cell with a record opens that session on the today tab, naming it in the header's session
+dash. A cell the loop ran opens that session on the today tab (`/meic/summary`), naming it in the header's session
 select (`onPick`). The calendar periods above it are one line, and YEAR is left out where it equals
 ALL. The analysis slide's first section on the page is "the run", so it does not repeat
 the reading's "the record".
