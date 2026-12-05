@@ -788,7 +788,8 @@ def board(
                 r,
                 tasks,
                 forward=checks.get(str(r.get("study")), []),
-                # A result with a verdict word in it and no verdict recorded: one to record.
+                # A result with a verdict word in it and no verdict recorded: one to record. The
+                # board has read the files already; `awaiting_verdict` answers from the file names.
                 written=any(x["present"] and x["verdicts"] is not None for x in results),
                 has_script=has_script(r),
                 today=today,

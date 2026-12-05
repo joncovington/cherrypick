@@ -24,12 +24,12 @@ import math
 from datetime import date, timedelta
 
 from . import researchqueue as rq
+from .forwardcheck import COLLECTING, DRIFT, KILL
 from .hypotheses import VERDICTS
 
 ON = ("you", "queue", "forward", "code", "nothing")
 #: Paper sessions before a pace is read from them: fewer says nothing about when.
 PACE_FROM = 5
-COLLECTING = "collecting"
 WORD = {"passed": "It passed", "failed": "It failed", "no_verdict": "It reached no verdict"}
 
 
@@ -70,6 +70,11 @@ def _about(check: dict, today: date) -> str:
     return f", about {today + timedelta(days=math.ceil((need - n) * days / n))}"
 
 
+def _short(check: dict) -> bool:
+    """Whether a check has fewer sessions than it needs."""
+    return (check.get("n") or 0) < (check.get("min_obs") or 0)
+
+
 def _furthest_behind(checks: list[dict]) -> dict | None:
     """The collecting check with the smallest share of its count: the one the study waits for."""
     collecting = [c for c in checks if c.get("state") == COLLECTING]
@@ -107,11 +112,15 @@ def _waiting(row, tasks, forward, written, has_script, today) -> tuple[str, str]
         return "nothing", "An observation: nothing runs."
     if status in VERDICTS:
         return _after_verdict(row, forward, today)
-    open_ = [t for t in tasks if (rq.failure_state(t, tasks) or {}).get("state") == "open"]
-    # A name that failed twice is one job: its newest failure is the row to act on.
-    newest = {rq.name(t): t for t in sorted(open_, key=lambda t: t["id"])}
-    if newest:
-        t = min(newest.values(), key=lambda t: t["id"])
+    # An open failure with no later run of its name (`by`): a name that failed twice is one job, and
+    # its newest failure is the row to act on. The earliest step comes first.
+    states = ((t, rq.failure_state(t, tasks) or {}) for t in tasks)
+    t = min(
+        (t for t, s in states if s.get("state") == "open" and not s.get("by")),
+        key=lambda t: t["id"],
+        default=None,
+    )
+    if t is not None:
         return "you", f"Step {t.get('step')} failed (task {t['id']}): retry it or set it aside."
     live = sorted((t for t in tasks if t.get("status") in rq.LIVE), key=lambda t: t["id"])
     if live:
@@ -136,7 +145,7 @@ def _forward_only(forward: list[dict], today: date) -> tuple[str, str]:
     if behind is None:
         states = ", ".join(sorted({str(c.get("state")) for c in forward}))
         return "you", f"Its forward read is in ({states}): record the verdict."
-    if (behind.get("n") or 0) >= (behind.get("min_obs") or 0):
+    if not _short(behind):
         return "you", f"Its forward check cannot be read: {behind.get('why') or 'no reason given'}."
     return "forward", f"Paper sessions: {behind['n']} of {behind['min_obs']}{_about(behind, today)}."
 
@@ -145,11 +154,11 @@ def _after_verdict(row: dict, forward: list[dict], today: date) -> tuple[str, st
     if row.get("acted"):
         return _acted_line(row["acted"])
     behind = _furthest_behind(forward)
-    if behind is not None and (behind.get("n") or 0) < (behind.get("min_obs") or 0):
+    if behind is not None and _short(behind):
         return "forward", (
             f"Confirming on paper: {behind['n']} of {behind['min_obs']} sessions{_about(behind, today)}."
         )
-    against = sorted({str(c.get("state")) for c in forward} & {"kill", "drift"})
+    against = sorted({str(c.get("state")) for c in forward} & {KILL, DRIFT})
     if against:
         return "you", f"Paper reads {against[-1]} against the backtest: decide what to do and record it."
     if needs_decision(row):
