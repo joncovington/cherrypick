@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { ArmSettingRow, BuilderSchema } from "@console/shared";
 import FIXTURE from "./fixtures/builderSchema.json";
-import { NOT_A_SETTING, sameCount, settingRows, weekdayWords } from "../src/pages/Compare/compareSettings";
+import { NOT_A_SETTING, bySection, sameCount, settingRows, weekdayWords } from "../src/pages/Compare/compareSettings";
 import { MAX_RUNS, parseRuns, runParam, runWhen, type RunRef } from "../src/lib/runRef";
 
 /** Compare › settings (#1733): which runs the address names, and their settings row by row. Invented specs only. */
@@ -203,9 +203,24 @@ describe("a module's arm (#1798)", () => {
     expect(rows.filter((r) => r.differs.some(Boolean)).map((r) => r.key)).toEqual(["meic:min_iv_rank", "meic:stop"]);
   });
 
-  it("reads an arm whose module could not be read as a dash", () => {
-    const rows = settingRows(W, SCHEMA, [SPREAD, null], [undefined, []]);
-    expect(row(rows, "symbol").values).toEqual(["QQQ", "—"]);
+  it("reads an arm whose module could not be read as a dash, its rows or not", () => {
+    const rows = settingRows(W, SCHEMA, [SPREAD, null, null], [undefined, [], own()]);
+    expect(row(rows, "symbol").values).toEqual(["QQQ", "—", "—"]);
+    expect(row(rows, "meic:min_iv_rank").values).toEqual([NOT_A_SETTING, "—", "—"]);
     expect(rows.every((r) => !r.differs.some(Boolean))).toBe(true);
+  });
+
+  it("reads an arm with no rows of its own as an arm still", () => {
+    expect(row(settingRows(W, SCHEMA, [ARM], [[]]), "expiry").values).toEqual([NOT_A_SETTING]);
+  });
+
+  it("gives a setting one row however many arms set it, in the section the module names, OTHER drawn last", () => {
+    const novel: ArmSettingRow = { section: "OTHER", key: "meic:novel", label: "novel", value: "7" };
+    const rows = settingRows(W, SCHEMA, [ARM, ARM], [own([novel]), own([novel, { ...novel, key: "symbol", value: "XSP" }])]);
+    expect(rows.filter((r) => r.key === "meic:novel")).toHaveLength(1);
+    expect(rows.filter((r) => r.key === "symbol")).toHaveLength(1);
+    expect(row(rows, "meic:novel").section).toBe("OTHER");
+    expect(row(rows, "meic:min_iv_rank").section).toBe("FILTERS");
+    expect(bySection(rows).map(([sec]) => sec)).toEqual(["TRADE", "ENTRY", "FILTERS", "SIZE", "OTHER"]);
   });
 });

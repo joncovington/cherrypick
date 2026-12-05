@@ -8,7 +8,7 @@ from pathlib import Path
 
 from cherrypick.core.armwords import unknown_keys
 
-from cherrypick.meic import armwords
+from cherrypick.meic import armwords, paper
 
 PKG = Path(__file__).resolve().parents[1]
 
@@ -41,7 +41,13 @@ BASE = {
 }
 PROFILES = {
     "control": {"min_iv_rank": 0.0, "paper_entry_window_start": "09:45", "_summary": "x"},
-    "tight": {"stop_trigger_ratio": 0.5, "quantity": 2, "short_delta_target": 0.1, "novel_knob": 7},
+    "tight": {
+        "stop_trigger_ratio": 0.5,
+        "quantity": 2,
+        "short_delta_target": 0.1,
+        "novel_knob": 7,
+        "enabled": True,
+    },
 }
 
 
@@ -67,3 +73,30 @@ def test_the_live_block_and_the_accounts_never_print():
     text = json.dumps(_arms())
     for leaked in ("gate0", "someone", "live_accounts", "margin", "enable_live_trading", "XSP"):
         assert leaked not in text
+
+
+def test_a_key_skipped_on_purpose_never_prints_even_when_an_arm_sets_it():
+    rows = {r["key"] for r in _arms()["tight"]["rows"]}
+    assert not {"meic:quantity", "meic:enabled", "meic:symbols", "meic:entry_window_start"} & rows
+
+
+def test_a_twin_of_live_reads_what_live_trades(monkeypatch):
+    base = {**BASE, "live": {"arm": None, "symbol": "XSP", "entry_window_start": "11:00"}}
+    profiles = {
+        "control": {"min_iv_rank": 0.0},
+        "shadow": {"follows_live": True, "min_iv_rank": 0.2},
+        "twin": {"shadow_of": "control"},
+    }
+    monkeypatch.setattr(paper, "load_profiles", lambda: profiles)
+    doc = armwords.settings(base, profiles, ["control", "shadow", "twin"])
+    arms = {a["name"]: {r["key"]: r["value"] for r in a["rows"]} for a in doc["arms"]}
+    assert arms["control"]["symbol"] == "SPX"
+    assert (arms["shadow"]["symbol"], arms["shadow"]["when"]) == ("XSP", "any time from 11:00 to 14:30 ET")
+    assert (arms["twin"]["symbol"], arms["twin"]["meic:min_iv_rank"]) == ("XSP", "0%")
+    assert (arms["shadow"]["meic:follows_live"], arms["twin"]["meic:shadow_of"]) == ("on", "control")
+
+
+def test_the_window_and_the_symbol_read_the_module_defaults_and_the_old_single_symbol():
+    doc = armwords.settings({"symbol": "spx"}, {"control": {}}, ["control"])
+    rows = {r["key"]: r["value"] for r in doc["arms"][0]["rows"]}
+    assert (rows["symbol"], rows["when"]) == ("SPX", "any time from 10:00 to 14:30 ET")

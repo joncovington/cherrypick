@@ -19,8 +19,9 @@ describe("a module's arms in words", () => {
           {
             name: "control",
             spec: { size: { contracts: 1 } },
-            rows: [ROW, { section: "NOWHERE", key: "x", label: "x", value: "x" }, { key: 1 }],
+            rows: [ROW, { ...ROW, section: "NOWHERE" }, { ...ROW, key: 1 }, { ...ROW, label: null }, { ...ROW, value: 30 }, "row"],
           },
+          { name: "no-rows", spec: {} },
           { rows: [ROW] },
           { name: "tight", spec: "no", rows: [ROW] },
         ],

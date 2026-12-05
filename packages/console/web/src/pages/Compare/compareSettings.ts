@@ -180,14 +180,14 @@ export function settingRows(
     );
   });
   const sharedKeys = new Set(shared.map((r) => r.key));
-  const firsts = new Map<string, ArmSettingRow>();
-  for (const r of own.flatMap((rows) => rows ?? [])) if (!sharedKeys.has(r.key) && !firsts.has(r.key)) firsts.set(r.key, r);
-  const theirs = [...firsts.values()].map((first) =>
+  const byKey = new Map<string, ArmSettingRow>();
+  for (const r of own.flatMap((rows) => rows ?? [])) if (!sharedKeys.has(r.key)) byKey.set(r.key, r);
+  const theirs = [...byKey.values()].map((one) =>
     rowOf(
-      first.section,
-      first.key,
-      first.label,
-      specs.map((s, i) => (s === null ? null : (ownOf(i, first.key) ?? NOT_A_SETTING))),
+      one.section,
+      one.key,
+      one.label,
+      specs.map((s, i) => (s === null ? null : (ownOf(i, one.key) ?? NOT_A_SETTING))),
     ),
   );
   return [...shared, ...theirs];

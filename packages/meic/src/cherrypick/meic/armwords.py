@@ -147,7 +147,6 @@ SKIP = frozenset(
         "enable_live_trading",
         "live",
         "live_accounts",
-        "active_profile",
     }
 )
 
