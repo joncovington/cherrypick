@@ -63,6 +63,8 @@ export type BridgeRequest =
   | { op: "automation_idea_search"; name: string; id: string }
   | { op: "automation_idea_declare"; name: string; id: string; idea: string }
   | { op: "automation_idea_holdout"; name: string; id: string; idea: string }
+  | { op: "library_results" }
+  | { op: "library_declare"; id: string; point: string }
   | { op: "automation_grid"; name: string }
   | { op: "automation_grids"; name: string }
   | { op: "automation_grid_result"; name: string; id: string }
@@ -83,7 +85,7 @@ export type BridgeRequest =
       settings: Record<string, string | number | boolean>;
       filters: Array<{ filter: string; settings: Record<string, string | number | boolean> }>;
     }
-  | { op: "automation_save"; name: string; automation: Record<string, unknown> }
+  | { op: "automation_save"; name: string; automation: Record<string, unknown>; create_only?: boolean }
   | { op: "automation_groups" }
   | {
       op: "automation_groups_check";

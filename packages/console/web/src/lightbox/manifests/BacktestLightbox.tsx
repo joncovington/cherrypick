@@ -3,6 +3,7 @@ import { BacktestRunsTab } from "../../pages/Backtest/RunsCards";
 import { BacktestQueueTab } from "../../pages/Backtest/QueueTab";
 import { BacktestSourcesTab } from "../../pages/Backtest/SourcesTab";
 import { BacktestStudiesTab } from "../../pages/Backtest/StudiesTab";
+import { BacktestLibraryTab } from "../../pages/Backtest/LibraryTab";
 import { ModuleFrame } from "../ModuleFrame";
 import type { SlideDef } from "../types";
 
@@ -16,6 +17,10 @@ export const slides: SlideDef[] = [
   // What we tested and what we found (2026-10-29), first from 2026-11-03: one card per study, its
   // run's figures and its queue rows in the lightbox it opens.
   { id: "studies", label: "studies", render: () => <BacktestStudiesTab /> },
+  // Every candidate the scout admitted and the library screened (#1733): its settings, their design
+  // read, rank and random-entry answer, Declare and Save as automation. Licensed results withheld by the
+  // server while licensed results are.
+  { id: "library", label: "library", render: () => <BacktestLibraryTab /> },
   // What the queue is doing now (2026-10-24): running, queued, recent failures, runs by hand.
   { id: "queue", label: "queue", render: () => <BacktestQueueTab /> },
   // Every data store we hold and what it covers (#1194): always shown, the vendor's rows only while

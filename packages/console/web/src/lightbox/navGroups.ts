@@ -456,6 +456,7 @@ export const EXPERIMENTS_SLIDES = [{ id: "experiments", label: "experiments" }] 
  */
 export const BACKTEST_SLIDES = [
   { id: "studies", label: "studies" },
+  { id: "library", label: "library" },
   { id: "queue", label: "queue" },
   { id: "sources", label: "sources" },
   { id: "runs", label: "runs" },

@@ -147,6 +147,11 @@ what it may write. The package's own CLAUDE.md holds the detail.
   model's proposed changes and its replay, queued together, needing the `claude` capability); each
   has a Declare (one surviving row drafted into its result) and one held-out test per declared item,
   logged there.
+  The Backtest › library tab adds two, through the orchestrator: Declare on one library setting (its
+  register row drafted into its result; the backtest refuses a signal entry its random-entry placebo has
+  not answered yes for) and saving one library setting as a new automation, always off, under a name
+  not yet taken (the automation the library tested, never one the page sends). Neither is offered on a
+  licensed result while licensed results are withheld.
   The Automations › Groups tab adds one more: the automation groups (switch, start, allocation, cap,
   shares, membership) and each automation's own switch and start, written after the automations
   module's check; a switch turned on starts today while its entry is still more than the stream lead

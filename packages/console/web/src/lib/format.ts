@@ -145,3 +145,11 @@ export function ageLabel(seconds: number | null, compact = false): string {
 export function plural(n: number, word: string): string {
   return `${String(n)} ${word}${n === 1 ? "" : "s"}`;
 }
+
+/** `1st`, `2nd`, `11th`, `23rd`: a whole number's place. */
+export function ordinal(n: number): string {
+  const r = Math.round(n);
+  const t = r % 100;
+  if (t >= 11 && t <= 13) return `${String(r)}th`;
+  return `${String(r)}${["th", "st", "nd", "rd"][r % 10] ?? "th"}`;
+}

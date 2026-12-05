@@ -13,6 +13,12 @@ beyond the latest release.
 
 ### What's new
 
+- **The console's Backtest page has a library tab** (#1733). Every candidate the scout admitted and the
+  library screened, with each of its settings: structure, entry, trades, net after fees on the design
+  sessions, whether it beats a random entry time, and its rank across every try. Filter by symbol, days
+  to expiry, structure, signal kind, trades, exits, filters and the random-entry answer; an idea shows
+  when any of its settings matches. Declare drafts a passing setting's register row, and Save as
+  automation saves the setting the library tested, switched off, under a name of your choosing.
 - **A signal entry from the library is declared only once it beats a random entry time** (#1733).
   `backtest library declare` refuses a point whose entry waits on a signal until its placebo answers
   yes, and refuses any result whose plan can no longer be read. `backtest library results` now gives
