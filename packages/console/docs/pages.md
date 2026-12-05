@@ -1720,7 +1720,7 @@ on their own (`routes/signals.ts`, `backtestResultsOn`):
 **Compare → `settings`** (`pages/Compare/SettingsTab.tsx`, `compareSettings.ts`, #1733) sets up to six
 runs side by side, each setting in the Builder's own words (`Builder/specWords.ts`): trade (symbol,
 legs, expiry), entry (when, days, skipped events), each filter and each exit by kind, size and each
-limit. A value that differs from the first run's is marked, and only the differences show unless
+limit. A value that differs from the first readable run's is marked, and only the differences show unless
 "show them" is picked. Values are compared as worded, so the same rule however it is spelled reads the
 same, and a setting one run leaves out reads "none". The runs ride in the address (`?r=`, checked by
 shape): `library:<result>:<point>` through the library's withholding read, `automation:<name>` through
