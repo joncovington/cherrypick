@@ -1,0 +1,76 @@
+"""A module arm's settings in words (#1798): values written by kind, arms lined up row by row, and a
+key the table does not know still shown when an arm sets it. Invented settings only."""
+
+from cherrypick.core.armwords import DEFAULT, Setting, arm_rows, arm_settings, unknown_keys, words
+
+TABLE = (
+    Setting("delta", "TRADE", "Short delta"),
+    Setting("start", "ENTRY", "From", "time"),
+    Setting("floor", "FILTERS", "Least credit, of the width", "frac"),
+    Setting("stop", "EXITS", "Stop at", "x"),
+    Setting("cap", "SIZE", "Account cap", "pct"),
+    Setting("gate", "FILTERS", "Gate", "on"),
+)
+
+
+def test_each_kind_writes_its_unit():
+    assert words(0.015, "frac") == "1.5%"
+    assert words(50, "pct") == "50%"
+    assert words(1.5, "x") == "1.5×"
+    assert words("10:00", "time") == "10:00 ET"
+    assert words(True, "on") == "on" and words(False, "on") == "off"
+    assert words(None, "frac") == "off"
+    assert words(0.1) == "0.1"
+    assert words({"SPX": [5, 10], "QQQ": 5}) == "SPX: 5, 10 · QQQ: 5"
+    assert words([], "num") == "none"
+
+
+def test_a_setting_one_arm_leaves_to_the_default_reads_so_and_one_no_arm_holds_is_left_out():
+    doc = arm_settings(
+        "mod",
+        [("a", {"delta": 0.16, "stop": 2}, {}), ("b", {"delta": 0.1}, {})],
+        TABLE,
+        skip=(),
+    )
+    a, b = (dict((r["key"], r["value"]) for r in arm["rows"]) for arm in doc["arms"])
+    assert a == {"mod:delta": "0.16", "mod:stop": "2×"}
+    assert b == {"mod:delta": "0.1", "mod:stop": DEFAULT}
+
+
+def test_a_key_an_arm_sets_that_the_table_does_not_know_shows_in_every_arm_and_a_skipped_one_never():
+    doc = arm_settings(
+        "mod",
+        [
+            ("a", {"delta": 0.2, "secret": 1, "novel": 3}, {"novel": 3, "secret": 1, "_note": "x"}),
+            ("b", {"delta": 0.2, "secret": 1}, {}),
+        ],
+        TABLE,
+        skip={"secret"},
+    )
+    a, b = ([(r["section"], r["key"], r["value"]) for r in arm["rows"]] for arm in doc["arms"])
+    assert a == [("TRADE", "mod:delta", "0.2"), ("OTHER", "mod:novel", "3")]
+    assert b == [("TRADE", "mod:delta", "0.2"), ("OTHER", "mod:novel", DEFAULT)]
+
+
+def test_rows_for_the_keys_asked():
+    assert [r["key"] for r in arm_rows("mod", {"delta": 0.2, "stop": 2}, TABLE, {"stop"})] == ["mod:stop"]
+
+
+def test_the_shared_rows_and_the_automation_fragment_come_first():
+    doc = arm_settings(
+        "mod",
+        [("a", {"delta": 0.2}, {})],
+        TABLE,
+        skip=(),
+        shared=lambda p: (
+            {"size": {"contracts": 1}},
+            [{"section": "TRADE", "key": "symbol", "label": "S", "value": "SPX"}],
+        ),
+    )
+    arm = doc["arms"][0]
+    assert arm["spec"] == {"size": {"contracts": 1}}
+    assert [r["key"] for r in arm["rows"]] == ["symbol", "mod:delta"]
+
+
+def test_the_keys_neither_worded_nor_skipped():
+    assert unknown_keys(["delta", "secret", "novel", "_note", "x_header"], TABLE, {"secret"}) == ["novel"]

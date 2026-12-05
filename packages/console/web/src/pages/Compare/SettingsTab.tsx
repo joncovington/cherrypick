@@ -1,9 +1,25 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQueries, type UseQueryResult } from "@tanstack/react-query";
-import type { BuilderDraftResult, BuilderRunCard, LibraryBoard } from "@console/shared";
+import {
+  ARM_SETTING_MODULES,
+  type ArmSettingRow,
+  type ArmSettingsResult,
+  type BuilderDraftResult,
+  type BuilderRunCard,
+  type LibraryBoard,
+} from "@console/shared";
 import { Card } from "../../components/DataTable";
-import { builderDraft, builderRunCardQuery, useAutomationsBuilder, useBuilderRuns, useBuilderSchema, useLibraryBoard } from "../../lib/api";
+import {
+  armSettingsQuery,
+  builderDraft,
+  builderRunCardQuery,
+  useArmSettings,
+  useAutomationsBuilder,
+  useBuilderRuns,
+  useBuilderSchema,
+  useLibraryBoard,
+} from "../../lib/api";
 import { MAX_RUNS, parseRuns, runParam, runWhen, type RunRef } from "../../lib/runRef";
 import { settingLabel } from "../Backtest/libraryView";
 import { baseOf, bySection, sameCount, settingRows, type SettingRow } from "./compareSettings";
@@ -11,9 +27,9 @@ import { baseOf, bySection, sameCount, settingRows, type SettingRow } from "./co
 /**
  * Compare › settings (#1733): any runs side by side, their settings in the Builder's own words, a value
  * that differs from the first readable run marked, and only the differences by default. A run is a library
- * setting (through the server's withholding read), a saved automation, or one of its Builder explore
- * runs (the automation it ran with). The runs ride in the address (`?r=`), so the library's selection
- * bar is a link. Settings only: no figure, and no write.
+ * setting (through the server's withholding read), a saved automation, one of its Builder explore
+ * runs (the automation it ran with), or a module's arm (#1798, worded by its module). The runs ride in
+ * the address (`?r=`), so the library's selection bar is a link. Settings only: no figure, and no write.
  */
 
 type Obj = Record<string, unknown>;
@@ -22,6 +38,8 @@ interface Resolved {
   label: string;
   kind: string;
   spec: Obj | null;
+  /** A module arm's own rows, as its module words them; undefined for any other run. */
+  own?: ArmSettingRow[];
   /** Why the settings could not be read, or null. */
   why: string | null;
   loading: boolean;
@@ -63,7 +81,17 @@ function fromRun(q: UseQueryResult<BuilderRunCard>, ref: Extract<RunRef, { kind:
   return { label: `${ref.name} · run of ${runWhen(ref.run)}`, kind: "explore run", spec: card?.spec ?? null, why, loading: q.isLoading };
 }
 
-/** Each run's settings, read the way its kind is kept: the library's one read, a draft by name, a run card. */
+/** The module's name as the console's navigation spells it. */
+const moduleName = (m: string): string => m.toUpperCase();
+
+function fromArm(q: UseQueryResult<ArmSettingsResult> | undefined, ref: Extract<RunRef, { kind: "arm" }>): Resolved {
+  const label = `${moduleName(ref.module)} · ${ref.name}`;
+  const arm = q?.data?.arms.find((a) => a.name === ref.name);
+  const why = q?.isError ? errorText(q) : (q?.data?.error ?? (q?.data && !arm ? "not a running arm of the module" : null));
+  return { label, kind: "arm", spec: arm?.spec ?? null, own: arm?.rows ?? [], why, loading: q?.isLoading ?? true };
+}
+
+/** Each run's settings, read the way its kind is kept: the library's one read, a draft by name, a run card, a module's arms. */
 function useResolved(refs: RunRef[]): Resolved[] {
   const board = useLibraryBoard();
   const autos = useQueries({
@@ -74,6 +102,8 @@ function useResolved(refs: RunRef[]): Resolved[] {
     ),
   });
   const cards = useQueries({ queries: refs.flatMap((r) => (r.kind === "run" ? [builderRunCardQuery(r.name, r.run)] : [])) });
+  const modules = [...new Set(refs.flatMap((r) => (r.kind === "arm" ? [r.module] : [])))];
+  const arms = useQueries({ queries: modules.map(armSettingsQuery) });
   let a = 0;
   let c = 0;
   return refs.map((ref) =>
@@ -81,7 +111,9 @@ function useResolved(refs: RunRef[]): Resolved[] {
       ? fromLibrary(board, ref)
       : ref.kind === "automation"
         ? fromAutomation(autos[a++]!, ref.name)
-        : fromRun(cards[c++]!, ref),
+        : ref.kind === "arm"
+          ? fromArm(arms[modules.indexOf(ref.module)], ref)
+          : fromRun(cards[c++]!, ref),
   );
 }
 
@@ -100,7 +132,7 @@ function RunChip({ i, r, onRemove }: { i: number; r: Resolved; onRemove?: () => 
   );
 }
 
-type AddKind = "" | "library" | "run" | "automation";
+type AddKind = "" | "library" | "run" | "arm" | "automation";
 
 /** "+ add a run…": its kind, then which one. */
 function AddRun({ refs, add }: { refs: RunRef[]; add: (r: RunRef) => void }) {
@@ -109,6 +141,7 @@ function AddRun({ refs, add }: { refs: RunRef[]; add: (r: RunRef) => void }) {
   const board = useLibraryBoard();
   const autos = useAutomationsBuilder();
   const runs = useBuilderRuns(owner, kind === "run" && owner !== "");
+  const moduleArms = useArmSettings(owner, kind === "arm");
   const have = new Set(refs.map(runParam));
   const names = (autos.data?.automations ?? []).map((a) => a.name);
   const pick = (r: RunRef) => {
@@ -138,10 +171,18 @@ function AddRun({ refs, add }: { refs: RunRef[]; add: (r: RunRef) => void }) {
   );
   return (
     <span className="cs-add">
-      <select aria-label="add a run" value={kind} onChange={(e) => setKind(e.target.value as AddKind)}>
+      <select
+        aria-label="add a run"
+        value={kind}
+        onChange={(e) => {
+          setKind(e.target.value as AddKind);
+          setOwner("");
+        }}
+      >
         <option value="">+ add a run…</option>
         <option value="library">from the library</option>
         <option value="run">an explore run</option>
+        <option value="arm">an arm</option>
         <option value="automation">an automation</option>
       </select>
       {kind === "library"
@@ -178,6 +219,24 @@ function AddRun({ refs, add }: { refs: RunRef[]; add: (r: RunRef) => void }) {
                   ref: { kind: "run", name: owner, run: r.run } as RunRef,
                   text: `run of ${runWhen(r.run)}`,
                 })),
+              )
+            : null}
+        </>
+      ) : null}
+      {kind === "arm" ? (
+        <>
+          <select aria-label="whose arms" value={owner} onChange={(e) => setOwner(e.target.value)}>
+            <option value="">which module…</option>
+            {ARM_SETTING_MODULES.map((m) => (
+              <option key={m} value={m}>
+                {moduleName(m)}
+              </option>
+            ))}
+          </select>
+          {owner !== ""
+            ? choose(
+                "which arm",
+                (moduleArms.data?.arms ?? []).map((a) => ({ ref: { kind: "arm", module: owner, name: a.name } as RunRef, text: a.name })),
               )
             : null}
         </>
@@ -267,7 +326,15 @@ export function SettingsTab() {
       { replace: true },
     );
   const specs = runs.map((r) => r.spec);
-  const rows = schema && W ? settingRows(W, schema, specs) : [];
+  const rows =
+    schema && W
+      ? settingRows(
+          W,
+          schema,
+          specs,
+          runs.map((r) => r.own),
+        )
+      : [];
   const base = Math.max(0, baseOf(specs));
   const same = sameCount(rows);
   const shown = diffOnly && runs.length > 1 ? rows.filter((r) => r.differs.some(Boolean)) : rows;
@@ -282,7 +349,7 @@ export function SettingsTab() {
         <p className="cs-lead">
           {refs.length === 0
             ? "Pick runs to set side by side: tick settings in the library, or add any run here."
-            : `${COUNT[refs.length]} ${refs.length === 1 ? "run" : "runs"}, read in the Builder’s own words. A value that differs from ${LETTERS[base]} is marked.`}
+            : `${COUNT[refs.length]} ${refs.length === 1 ? "run" : "runs"}, read in the Builder’s own words${refs.some((r) => r.kind === "arm") ? ", each arm in its module’s" : ""}. A value that differs from ${LETTERS[base]} is marked.`}
         </p>
         <div className="cs-runs">
           {runs.map((r, i) => (
@@ -326,8 +393,8 @@ export function SettingsTab() {
           </>
         ) : null}
         <p className="muted cs-sm cs-foot">
-          Any runs can be set side by side: library settings, explore runs and automations. This tab reads settings only; their results are
-          on the other tabs.
+          Any runs can be set side by side: library settings, explore runs, arms and automations. This tab reads settings only; their
+          results are on the other tabs.
         </p>
       </Card>
     </>

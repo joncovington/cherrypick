@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import type { BuilderSchema } from "@console/shared";
+import type { ArmSettingRow, BuilderSchema } from "@console/shared";
 import FIXTURE from "./fixtures/builderSchema.json";
-import { sameCount, settingRows, weekdayWords } from "../src/pages/Compare/compareSettings";
+import { NOT_A_SETTING, sameCount, settingRows, weekdayWords } from "../src/pages/Compare/compareSettings";
 import { MAX_RUNS, parseRuns, runParam, runWhen, type RunRef } from "../src/lib/runRef";
 
 /** Compare › settings (#1733): which runs the address names, and their settings row by row. Invented specs only. */
@@ -159,5 +159,53 @@ describe("the days it enters", () => {
     expect(weekdayWords([4, 0])).toBe("Mondays and Fridays");
     expect(weekdayWords([])).toBe("no day");
     expect(weekdayWords([7])).toBe("no day");
+  });
+});
+
+describe("a module's arm (#1798)", () => {
+  it("reads an arm by its module and its whole name, a colon in the name kept, an unknown module refused", () => {
+    expect(parseRuns(["arm:meic:control", "arm:meic:advised:dc-35", "arm:flies:control", "arm:meic:", "arm:meic:../x"])).toEqual<RunRef[]>([
+      { kind: "arm", module: "meic", name: "control" },
+      { kind: "arm", module: "meic", name: "advised:dc-35" },
+    ]);
+    expect(runParam({ kind: "arm", module: "meic", name: "advised:dc-35" })).toBe("arm:meic:advised:dc-35");
+  });
+
+  const own = (extra: ArmSettingRow[] = []): ArmSettingRow[] => [
+    { section: "TRADE", key: "symbol", label: "Symbol", value: "SPX" },
+    { section: "TRADE", key: "legs", label: "Legs", value: "sell an iron condor" },
+    { section: "FILTERS", key: "meic:min_iv_rank", label: "Least IV rank", value: "30%" },
+    ...extra,
+  ];
+  const ARM = { weekdays: [0, 1, 2, 3, 4], size: { contracts: 1 } };
+
+  it("sets an arm on the automation's rows, its own settings on rows of their own", () => {
+    const rows = settingRows(W, SCHEMA, [{ ...SPREAD, symbol: "SPX" }, ARM], [undefined, own()]);
+    expect(row(rows, "symbol").values).toEqual(["SPX", "SPX"]);
+    expect(row(rows, "symbol").differs).toEqual([false, false]);
+    expect(row(rows, "legs").values[1]).toBe("sell an iron condor");
+    expect(row(rows, "size").differs).toEqual([false, false]);
+    expect(row(rows, "days").values).toEqual(["Fridays", "every weekday"]);
+    expect(row(rows, "expiry").values[1]).toBe(NOT_A_SETTING);
+    expect(row(rows, "gate:rsi:0").values[1]).toBe(NOT_A_SETTING);
+    expect(row(rows, "meic:min_iv_rank").values).toEqual([NOT_A_SETTING, "30%"]);
+    expect(row(rows, "meic:min_iv_rank").label).toBe("Least IV rank");
+  });
+
+  it("lines two arms up setting by setting, a setting only one has read as no such setting in the other", () => {
+    const tight = own([{ section: "EXITS", key: "meic:stop", label: "Stop at", value: "0.5×" }]).map((r) =>
+      r.key === "meic:min_iv_rank" ? { ...r, value: "0%" } : r,
+    );
+    const rows = settingRows(W, SCHEMA, [ARM, ARM], [own(), tight]);
+    expect(row(rows, "meic:min_iv_rank").differs).toEqual([false, true]);
+    expect(row(rows, "meic:stop").values).toEqual([NOT_A_SETTING, "0.5×"]);
+    expect(row(rows, "legs").differs).toEqual([false, false]);
+    expect(rows.filter((r) => r.differs.some(Boolean)).map((r) => r.key)).toEqual(["meic:min_iv_rank", "meic:stop"]);
+  });
+
+  it("reads an arm whose module could not be read as a dash", () => {
+    const rows = settingRows(W, SCHEMA, [SPREAD, null], [undefined, []]);
+    expect(row(rows, "symbol").values).toEqual(["QQQ", "—"]);
+    expect(rows.every((r) => !r.differs.some(Boolean))).toBe(true);
   });
 });

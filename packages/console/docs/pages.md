@@ -1744,5 +1744,11 @@ limit. A value that differs from the first readable run's is marked, and only th
 same, and a setting one run leaves out reads "none". A run whose settings cannot be read shows a dash and is never marked; an empty weekday list reads "no day". The runs ride in the address (`?r=`, checked by
 shape): `library:<result>:<point>` through the library's withholding read, `automation:<name>` through
 the Builder's draft by name, and `run:<run>` through the run card's `spec`, the automation as that
-explore run ran it. Module arms are not offered yet (#1798). It reads settings only, never a figure,
-and writes nothing.
+explore run ran it, and `arm:<module>:<arm>` (#1798, the module checked against `ARM_SETTING_MODULES`,
+MEIC today; the arm's name may hold colons) through `GET /api/arms/settings/:module` →
+`readers/armSettings.ts` → `python -m cherrypick.<module>.cli arm-settings`. The module words each
+running arm itself (`core.armwords`, its own table): what the automation format can say (weekdays,
+size) comes as that format and reads in the Builder's words, its symbol, legs, expiry and entry window
+fill the automation's own rows, and the rest are rows of their own under the five sections and OTHER.
+A setting a run has no such thing as reads "no such setting"; one an arm leaves to its module reads
+"the default". It reads settings only, never a figure, and writes nothing.
