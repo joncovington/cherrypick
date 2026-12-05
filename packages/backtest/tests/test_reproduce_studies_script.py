@@ -710,3 +710,4 @@ def test_diff_paths_reads_lists_missing_keys_and_exact_floats():
     assert m.diff_paths({"a": 1}, {"a": 1, "c": 2}) == ["c"]
     assert m.diff_paths({"x": 0.30000000000000004}, {"x": 0.3}) == ["x"]
     assert m.diff_paths({"at": 1, "y": [1]}, {"at": 2, "y": [1, 1]}) == ["y[len]"]
+    assert m.diff_paths({"written_at": "then", "y": 1}, {"written_at": "now", "y": 1}) == []
