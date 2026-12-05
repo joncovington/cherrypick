@@ -110,6 +110,11 @@ SIGNAL_RULES: dict[str, Words] = {
     "only_when": {"label": "Only when", "sentence": "only while {only_when} holds"},
 }
 
+#: What an `only_when` filter takes beyond its signal (`core.signals.FILTER_RULES`).
+FILTER_RULES: dict[str, Words] = {
+    "bar_minutes": {"label": "Its own bars", "sentence": "on {bar_minutes}-minute bars"},
+}
+
 _DIR_UD = {"up": "up", "down": "down"}
 _SIDE_HL = {"high": "high", "low": "low"}
 _SEED = {
@@ -941,6 +946,7 @@ def schema() -> dict:
         "entry": ENTRY,
         "trigger": TRIGGER,
         "signal_rules": SIGNAL_RULES,
+        "filter_rules": FILTER_RULES,
         "signals": SIGNALS,
         "sources": SOURCES,
         "gates": GATES,

@@ -60,6 +60,13 @@ export function signalSegs(W: BuilderWords, schema: BuilderSchema, sig: Obj): Se
   });
 }
 
+/** An `only_when` filter: its signal, then the width of its own bars when it names one. */
+function filterSegs(W: BuilderWords, schema: BuilderSchema, sig: Obj): Seg[] {
+  const out = signalSegs(W, schema, sig);
+  for (const [r, w] of Object.entries(W.filter_rules ?? {})) if (sig[r] !== undefined) out.push(t(" "), ...say(w.sentence, sig, w));
+  return out;
+}
+
 /** A trigger: a fixed time, or a signal's firing in a window. */
 export function triggerSegs(W: BuilderWords, schema: BuilderSchema, trig: Obj): Seg[] {
   const form = "at" in trig ? "at" : "signal";
@@ -77,7 +84,7 @@ export function entrySegs(W: BuilderWords, schema: BuilderSchema, entry: Obj): S
     nested: (slot, v) => (slot === "trigger" ? triggerSegs(W, schema, obj(v)) : null),
     dflt: (slot) => types?.[slot]?.default,
   });
-  const only = list(obj(obj(entry["trigger"])["signal"])["only_when"]).map((s) => signalSegs(W, schema, obj(s)));
+  const only = list(obj(obj(entry["trigger"])["signal"])["only_when"]).map((s) => filterSegs(W, schema, obj(s)));
   const rule = W.signal_rules["only_when"];
   if (only.length && rule) {
     const [before, after] = rule.sentence.split("{only_when}");

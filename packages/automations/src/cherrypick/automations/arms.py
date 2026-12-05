@@ -31,7 +31,8 @@ that defaulted silently would change what is measured):
                   {"kind": "trigger", "trigger": <core.entrychecks trigger>, "bar_minutes": N}
                   (a `core.signals` firing on the trail cut into N-minute bars, or a fixed time; an
                   event signal reads the event calendar's dates, `engine.events_for`; a trigger with
-                  `"daily": true` reads completed daily bars and takes no `bar_minutes`)
+                  `"daily": true` reads completed daily bars and takes no `bar_minutes`; an
+                  `only_when` filter's own `bar_minutes` is a whole multiple of the entry's)
     weekdays      [0..4], Monday = 0
     skip_events   {"labels": [...], "through_expiry": bool}
     legs          [{"name", "action": "BTO"|"STO", "qty": n, "side": "put"|"call", "strike": <strikes
@@ -107,12 +108,20 @@ def _trigger_problems(
             return [f"{where}.trigger.signal: relative volume over more than {PRIOR_SESSIONS} sessions"]
     elif reads:
         return [f"{where}.trigger.signal: reads bar volume; declare `volume`, whose volume weighs the bars"]
+    # Each `only_when` filter that reads bars of its own width: (its path, its minutes).
+    wide = [
+        (f"{where}.trigger.signal.only_when[{i}].bar_minutes", o["bar_minutes"])
+        for i, o in enumerate(trigger["signal"].get("only_when", ()))
+        if "bar_minutes" in o
+    ]
     if trigger.get("daily"):
+        if wide:
+            return [f"{wide[0][0]}: a daily signal's filters read daily bars"]
         return [] if "bar_minutes" not in entry else [f"{where}.bar_minutes: a daily signal reads daily bars"]
     bars = entry.get("bar_minutes")
     if not (isinstance(bars, int) and not isinstance(bars, bool) and bars > 0):
         return [f"{where}.bar_minutes: a signal trigger needs a positive number of minutes"]
-    return []
+    return [f"{path}: a whole multiple of the trigger's {bars} minutes" for path, m in wide if m % bars][:1]
 
 
 TOP_KEYS = {

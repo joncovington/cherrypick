@@ -45,6 +45,12 @@ def _families(s: dict) -> dict[str, tuple[dict, dict, dict, set[str]]]:
             {r: {r: v} for r, v in t["signals"]["rules"].items()},
             set(),
         ),
+        "filter_rules": (
+            words.FILTER_RULES,
+            {r: {r: True} for r in s["filter_rules"]},
+            {r: {r: v} for r, v in t["signals"]["filter_rules"].items()},
+            set(),
+        ),
         "sources": (words.SOURCES, {k: dict.fromkeys(v, True) for k, v in s["sources"].items()}, {}, set()),
         "gates": (words.GATES, gate_keys, t["gates"], {words.RANGE}),
         "exits": (words.EXITS, exit_keys, {e: {e: t["exit"][e]} for e in s["exits"]}, set()),

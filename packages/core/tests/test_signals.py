@@ -213,6 +213,54 @@ def test_only_when_filters_a_firing_without_counting_it():
     assert fired(cross(105, only_when=[never], first_of_day=True), bs) == []
 
 
+def test_a_filter_on_its_own_interval_reads_only_its_last_completed_bar():
+    # Five-minute closes; the filter reads fifteen-minute bars, closing 102, 105 and 100.
+    bs = bars([100, 101, 102, 103, 104, 105, 103, 104, 100])
+    wide_above = {**cross(102.5), "bar_minutes": 15}
+    assert [b.close for b in sg.widen(bs, 15)] == [102, 105, 100]
+    # The trigger fires at bars 4 (09:55) and 7 (10:10). At 09:55 the 09:45 bar (102) is the last one
+    # completed, and the 10:00 bar still forming would read 105; at 10:10 the 10:00 bar (105) is, and
+    # the forming 10:15 bar would read 100. Only the firing at bar 7 passes.
+    assert fired(cross(103.5), bs) == [4, 7]
+    assert fired(cross(103.5, only_when=[wide_above]), bs) == [7]
+    # A trigger bar ending where a fifteen-minute bar ends reads that bar, completed with it.
+    edge = bars([100, 101, 104, 102, 102, 101])
+    assert fired(cross(103.5, only_when=[{**cross(103), "bar_minutes": 15}]), edge) == [2]
+
+
+def test_a_filter_on_its_own_interval_is_undefined_until_a_bar_completes_and_carries_across_the_close():
+    bs = bars([103, 104, 103, 104, 105, 106]) + bars([100, 104, 103, 104], session=DAY2)
+    wide_above = {**cross(102.5), "bar_minutes": 15}
+    trigger = {"kind": "cross", "a": CLOSE, "b": 103.5, "direction": "above", "seed": False}
+    # Day 1 fires at bar 1 (09:40), before any fifteen-minute bar has completed; day 2 at bar 7 reads
+    # day 1's last fifteen-minute bar (106), and at bar 9 its own 09:45 bar (103).
+    assert fired(trigger, bs) == [1, 3, 7, 9]
+    assert fired({**trigger, "only_when": [wide_above]}, bs) == [3, 7, 9]
+    below = {**cross(102.5, "below"), "bar_minutes": 15}
+    assert fired({**trigger, "only_when": [below]}, bs) == []
+
+
+def test_widened_bars_are_the_bars_the_trail_would_cut_at_that_width():
+    rnd = random.Random(7)
+    trail = [(570 + m, round(100 + rnd.uniform(-2, 2), 2), rnd.randint(1, 9)) for m in range(0, 390, 2)]
+    assert sg.widen(sg.from_trail(DAY1, trail, 5), 15) == sg.from_trail(DAY1, trail, 15)
+    assert sg.widen(sg.from_trail(DAY1, trail, 5), 60) == sg.from_trail(DAY1, trail, 60)
+    hours = sg.widen(sg.from_trail(DAY1, trail, 5), 60)
+    assert [(b.start, b.end) for b in hours[:2]] == [(570, 630), (630, 690)]  # cut from 09:30
+    assert (hours[-1].start, hours[-1].end) == (930, 960)  # the last one ends at the close
+    assert sg.widen(sg.from_trail(DAY1, trail[:-1] + [(959, 1.0)], 5), 60)[-1].volume is None
+
+
+def test_a_bar_wider_than_the_filters_interval_is_refused():
+    with pytest.raises(ValueError, match="15-minute"):
+        sg.widen(bars([100, 101], size=10), 15)
+    with pytest.raises(ValueError, match="15-minute"):
+        sg.widen([Bar(DAY1, 565, 570, 1, 1, 1, 1)], 15)  # before the open
+    daily = sg.daily([{"session": DAY1, "open": 1, "high": 2, "low": 0.5, "close": 1.5}])
+    with pytest.raises(ValueError, match="15-minute"):
+        sg.firings(cross(1, only_when=[{**cross(1), "bar_minutes": 15}]), daily)
+
+
 def test_seed_false_starts_every_session_cold():
     bs = bars([100, 101, 102]) + bars([103, 104, 105], session=DAY2)
     spec = {"kind": "cross", "a": {"name": "sma", "n": 3}, "b": 0, "direction": "above", "seed": False}
@@ -239,6 +287,9 @@ def test_seed_false_starts_every_session_cold():
         ({**cross(105), "only_when": [{"kind": "gap"}]}, "signal.only_when[0]"),
         ({**cross(105), "latest": "25:00"}, "signal.latest"),
         ({**cross(105), "confirm": 0}, "signal.confirm"),
+        ({**cross(105), "bar_minutes": 15}, "unknown key 'bar_minutes'"),
+        ({**cross(105), "only_when": [{**cross(1), "bar_minutes": 0}]}, "signal.only_when[0].bar_minutes"),
+        ({**cross(105), "only_when": [{**cross(1), "bar_minutes": 15, "x": 1}]}, "only_when[0]: unknown"),
     ],
 )
 def test_validate_refuses_with_the_path(spec, message):
@@ -306,6 +357,14 @@ SPECS = [
         "seed": True,
     },
     {"kind": "cross", "a": {"name": "adxr", "n": 3}, "b": 30, "direction": "above", "seed": False},
+    {
+        "kind": "cross",
+        "a": CLOSE,
+        "b": {"name": "ema", "n": 3},
+        "direction": "above",
+        "seed": True,
+        "only_when": [{**cross({"name": "sma", "n": 2}), "bar_minutes": 15}],
+    },
 ]
 
 

@@ -19,7 +19,12 @@ export interface BuilderTypes {
   expiry: Record<string, BuilderFieldType>;
   entry: Record<string, Record<string, BuilderFieldType>>;
   trigger: Record<string, BuilderFieldType>;
-  signals: { kinds: Record<string, Record<string, BuilderFieldType>>; rules: Record<string, BuilderFieldType> };
+  signals: {
+    kinds: Record<string, Record<string, BuilderFieldType>>;
+    rules: Record<string, BuilderFieldType>;
+    /** The keys an `only_when` filter takes beyond its signal; absent from an older module. */
+    filter_rules?: Record<string, BuilderFieldType>;
+  };
   strike: Record<string, BuilderFieldType>;
   /** A strike rule's own type for a key it shares with other rules (delta's `target`, at most 1), laid
    *  over `strike`. Absent from an older module. */
@@ -41,6 +46,9 @@ export interface BuilderSchema {
   /** Each core signal kind's parameter names. Their types are core's validators: the check says. */
   signals: Record<string, string[]>;
   signal_rules: string[];
+  /** What an `only_when` filter takes beyond its signal (the width of its own bars); absent from an
+   *  older module. */
+  filter_rules?: string[];
   /** The keys each candle pattern takes beyond `pattern`; absent from an older module. */
   candle_params?: Record<string, string[]>;
   weekdays: number[];
@@ -98,6 +106,7 @@ export interface BuilderWords {
   entry: Record<string, BuilderChoiceWords>;
   trigger: Record<string, BuilderChoiceWords>;
   signal_rules: Record<string, BuilderChoiceWords>;
+  filter_rules?: Record<string, BuilderChoiceWords>;
   signals: Record<string, BuilderChoiceWords>;
   sources: Record<string, BuilderChoiceWords>;
   gates: Record<string, BuilderChoiceWords>;

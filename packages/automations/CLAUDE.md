@@ -207,7 +207,10 @@ keep their `time` and `orb` entries: the opening-range entry fires on the minute
 signal at a bar's close a minute later, so moving them would be a measurement change. An **event signal**
 (on, before or after an event date, at a time) reads the event calendar's dates (`engine.events_for`):
 a label whose stretch around the session is not wholly known is left out, so core refuses the signal
-and the entry reads `event_dates_unknown`, never quiet.
+and the entry reads `event_dates_unknown`, never quiet. An `only_when` filter may read bars of its own
+width (`"bar_minutes": 15` on the filter; core puts the trigger's bars together and reads only the last
+one completed): a whole multiple of the entry's `bar_minutes`, and never on a daily signal, or the arm
+is refused at load.
 
 **A daily signal** (a trigger with `"daily": true`, entry or exit, no `bar_minutes`) reads completed
 daily bars only: the snapshot carries the symbol's daily bars before the session (`Snapshot.daily`, only
@@ -219,7 +222,8 @@ daily signal is backtested only once the automation driver exists (#1201).
 **Library signals.** A trigger's signal (or an `only_when` entry) can be a reference to the signal
 library, `{"library": name, "version": hash}` (`core.signallib`). `config.load_arms` swaps it for
 that version's spec before validating, reading the library file only when an arm holds a reference;
-one it cannot answer stops the load. The version is always named, so moving a paper automation to a
+one it cannot answer stops the load. A reference takes no other key, so a library filter reads the
+trigger's own bars: to give it a width of its own, write its spec in place. The version is always named, so moving a paper automation to a
 new version is a config edit, a measurement change made at a boundary.
 
 **Volume.** A signal that reads bar volume (a volume-weighted VWAP, relative volume, a volume ratio;

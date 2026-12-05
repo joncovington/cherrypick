@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### What's new
 
+- **A condition can read bars of its own width** (#1731). An `only_when` filter takes its own
+  `bar_minutes`, so a five-minute trigger can wait on fifteen-minute ADXR. The filter reads only the
+  last of its bars completed when the trigger's bar closes, never one still forming. Its width is a
+  whole multiple of the trigger's, and the Builder offers it under the condition's More options.
 - **A failed research task no longer stays failed for good** (#1764). Each failed or stopped row in the
   queue now reads as resolved (a later run of the same job finished), retrying, dismissed or open.
   `queue-retry --task-id N` runs one again and `queue-dismiss --task-id N --why "..."` sets it aside.

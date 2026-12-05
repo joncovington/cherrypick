@@ -158,6 +158,8 @@ def schema(today: date | None = None) -> dict:
         # The parameters each candle pattern takes beyond `pattern`, so the form offers only those.
         "candle_params": {p: sorted(params) for p, params in signals.CANDLES.items()},
         "signal_rules": sorted(signals._RULES),
+        # What an `only_when` filter takes beyond its signal: the width of its own bars.
+        "filter_rules": sorted(signals.FILTER_RULES),
         # The indicators a signal's `a` or `b` can be, and each one's keys (`core.signals`).
         "sources": {k: list(v) for k, v in signals._SOURCES.items()},
         "weekdays": [0, 1, 2, 3, 4],

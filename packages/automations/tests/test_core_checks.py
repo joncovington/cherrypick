@@ -107,6 +107,23 @@ def test_a_signal_trigger_enters_after_the_bar_that_fires_and_not_before():
     assert engine.decide(arm, late).checks[-1][2] == "missed"
 
 
+def test_a_filter_on_its_own_interval_reads_only_its_completed_bar():
+    wide = {"kind": "cross", "a": {"name": "close"}, "b": 6000.5, "direction": "above", "seed": True}
+    filtered = {**SIGNAL, "signal": {**SIGNAL["signal"], "only_when": [{**wide, "bar_minutes": 15}]}}
+    arm = trigger_arm(filtered, bar_minutes=5)
+    assert not arms.validate(arm), arms.validate(arm)
+    # The five-minute bar fires at 10:05; the last fifteen-minute bar completed then is 09:45-10:00,
+    # flat at 6000, so the filter stops it. The 10:00 bar still forming is already above 6000.5.
+    snap = spx_snapshot(minute=605, tr=rising(605), spot=6002.5)
+    assert engine.decide(trigger_arm(SIGNAL, bar_minutes=5), snap).enter
+    assert not engine.decide(arm, snap).enter
+    # A filter's bars must be whole multiples of the trigger's, and a daily signal's filters read its own.
+    uneven = {**SIGNAL, "signal": {**SIGNAL["signal"], "only_when": [{**wide, "bar_minutes": 7}]}}
+    assert any("only_when[0].bar_minutes" in x for x in arms.validate(trigger_arm(uneven, bar_minutes=5)))
+    daily = {**DAILY_UP, "signal": {**DAILY_UP["signal"], "only_when": [{**wide, "bar_minutes": 15}]}}
+    assert any("only_when[0].bar_minutes" in x for x in arms.validate(trigger_arm(daily)))
+
+
 def test_a_fixed_time_trigger_matches_the_time_entry():
     timed = A["iron-fly-1000"]
     fixed = trigger_arm({"at": "10:00", "within": 5})

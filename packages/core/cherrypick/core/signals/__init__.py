@@ -29,7 +29,14 @@ signal is evaluated at each bar's close, and a firing's `minute` is the bar's `e
 - `latest` (default none): no firing on a bar that ends after this time ("HH:MM", Eastern).
 - `only_when` (default none): other signals whose STATE must be true on the firing bar. A firing
   they stop is not a firing: it does not count toward `first_of_day`, but the signal is spent as if
-  it had fired, since the cross happened.
+  it had fired, since the cross happened. A filter may name its own `bar_minutes` (a five-minute
+  trigger filtered by fifteen-minute ADXR): it is read on the trigger's bars put together into bars of
+  that width (`widen`, cut from 09:30 as `from_trail` cuts them), and at each trigger bar only the last
+  of them completed by that bar's end counts, never the one still forming. Before the first has
+  completed the filter is undefined and stops the firing. Across the close the session's first trigger
+  bars read the previous session's last wide bar, as a series of intraday bars reads across it. A
+  trigger bar that does not fit inside one wide bar (wider than it, or a daily bar) is refused.
+  `bar_minutes` is a filter's key only.
 
 **Arming.** A *session* kind (gap, change, opening range, prior session, a session extreme or
 distance, a market event) starts every session armed: a gap is news at the open. A *continuous* kind
@@ -178,6 +185,11 @@ class Firing:
 # --- bars -------------------------------------------------------------------------------------------
 
 
+def _bucket_start(minute: int, size: int) -> int:
+    """The start of the `size`-minute bar from 09:30 that `minute` falls in."""
+    return OPEN_MINUTE + ((minute - OPEN_MINUTE) // size) * size
+
+
 def from_trail(
     session: str, trail: Iterable[tuple[int, float]], size: int, *, until: int | None = None
 ) -> list[Bar]:
@@ -194,7 +206,7 @@ def from_trail(
         minute, price = tick[0], tick[1]
         if not OPEN_MINUTE <= minute < CLOSE_MINUTE:
             continue
-        start = OPEN_MINUTE + ((minute - OPEN_MINUTE) // size) * size
+        start = _bucket_start(minute, size)
         buckets.setdefault(start, []).append(float(price))
         v = tick[2] if len(tick) > 2 else None
         if start not in volumes:
@@ -208,6 +220,27 @@ def from_trail(
             continue
         p = buckets[start]
         out.append(Bar(session, start, end, p[0], max(p), min(p), p[-1], volumes[start]))
+    return out
+
+
+def widen(bars: Sequence[Bar], size: int) -> list[Bar]:
+    """`bars` put together into `size`-minute bars from 09:30, as `from_trail` cuts a trail: the first
+    open, the highest high, the lowest low, the last close, the summed volume (None if any part has
+    none), and the end the width gives, capped at the close. A bar that does not fit inside one of them
+    is refused."""
+    out: list[Bar] = []
+    for b in bars:
+        start = _bucket_start(b.start, size)
+        end = min(start + size, CLOSE_MINUTE)
+        if b.start < OPEN_MINUTE or b.end > end:
+            raise ValueError(f"the {b.start}-{b.end} bar on {b.session} does not fit in {size}-minute bars")
+        last = out[-1] if out else None
+        if last is not None and (last.session, last.start) == (b.session, start):
+            volume = None if last.volume is None or b.volume is None else last.volume + b.volume
+            high, low = max(last.high, b.high), min(last.low, b.low)
+            out[-1] = Bar(b.session, start, end, last.open, high, low, b.close, volume)
+        else:
+            out.append(Bar(b.session, start, end, b.open, b.high, b.low, b.close, b.volume))
     return out
 
 
@@ -1066,6 +1099,10 @@ _RULES: dict[str, Callable[[object], bool]] = {
 }
 
 
+#: The keys an `only_when` filter takes beyond its signal's own: the width of the bars it reads.
+FILTER_RULES: dict[str, Callable[[object], bool]] = {"bar_minutes": _pos_int}
+
+
 def _hhmm_ok(text: str) -> bool:
     parts = text.split(":")
     return len(parts) == 2 and all(p.isdigit() for p in parts) and int(parts[0]) < 24 and int(parts[1]) < 60
@@ -1171,7 +1208,17 @@ def validate(spec: object, path: str = "signal") -> None:
     if spec.get("reset", 0) and spec["kind"] in _NO_VALUE:
         raise ValueError(f"{path}.reset: {spec['kind']} has no value to reset by")
     for i, other in enumerate(spec.get("only_when", ())):
-        validate(other, f"{path}.only_when[{i}]")
+        where = f"{path}.only_when[{i}]"
+        if isinstance(other, Mapping):
+            for key, ok in FILTER_RULES.items():
+                if key in other and not ok(other[key]):
+                    raise ValueError(f"{where}.{key}: must be a positive whole number")
+        validate(_own(other) if isinstance(other, Mapping) else other, where)
+
+
+def _own(spec: Mapping) -> dict:
+    """A filter without its `bar_minutes`: the signal it reads on its own bars."""
+    return {k: v for k, v in spec.items() if k not in FILTER_RULES}
 
 
 def _arm_mode(spec: Mapping) -> str:
@@ -1248,6 +1295,27 @@ def _candidates(
     return out
 
 
+def _last_completed(wide: Sequence[Bar], bars: Sequence[Bar]) -> list[int | None]:
+    """For each bar, the index of the last wide bar completed by its end (None before the first)."""
+    out: list[int | None] = []
+    j = -1
+    for b in bars:
+        while j + 1 < len(wide) and (wide[j + 1].session, wide[j + 1].end) <= (b.session, b.end):
+            j += 1
+        out.append(j if j >= 0 else None)
+    return out
+
+
+def _filter_state(other: Mapping, bars: Sequence[Bar], events: Events) -> list[bool | None]:
+    """An `only_when` filter's state at each bar: on the bars themselves, or, with `bar_minutes`, on the
+    last of the wider bars completed by each bar's end."""
+    if "bar_minutes" not in other:
+        return state(other, bars, events)
+    wide = widen(bars, other["bar_minutes"])
+    st = state(_own(other), wide, events)
+    return [None if j is None else st[j] for j in _last_completed(wide, bars)]
+
+
 def firings(spec: Mapping, bars: Sequence[Bar], events: Events = None) -> list[Firing]:
     """The event form: every bar where the signal fired, with the firing rules applied. `events` maps an
     event label to its ISO dates, for the event kind (here or in `only_when`)."""
@@ -1265,7 +1333,7 @@ def firings(spec: Mapping, bars: Sequence[Bar], events: Events = None) -> list[F
         carry=mode == "continuous" and bool(spec.get("seed", True)),
         every_bar=mode == "each",
     )
-    filters = [state(other, bars, events) for other in spec.get("only_when", ())]
+    filters = [_filter_state(other, bars, events) for other in spec.get("only_when", ())]
     picks = [i for i in picks if all(f[i] is True for f in filters)]
     latest = spec.get("latest")
     if latest is not None:

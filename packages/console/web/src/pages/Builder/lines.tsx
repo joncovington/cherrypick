@@ -63,6 +63,27 @@ export function More({ title, items, extra, id }: { title: string; items: MoreIt
   );
 }
 
+/** What a signal keeps when its kind changes: its firing rules, and a filter's own keys (the width of
+ *  its bars). */
+export function keptOnKindChange(schema: BuilderSchema, sig: Obj): Obj {
+  const keep = [...schema.signal_rules, ...(schema.filter_rules ?? [])];
+  return Object.fromEntries(Object.entries(sig).filter(([k]) => keep.includes(k)));
+}
+
+/** A filter's own keys as "More options" lines, each writing back to the filter. */
+export function filterItems(W: BuilderWords, schema: BuilderSchema, o: Obj, set: (next: Obj) => void): MoreItem[] {
+  return (schema.filter_rules ?? [])
+    .filter((r) => W.filter_rules?.[r])
+    .map((r) => ({
+      key: r,
+      phrase: W.filter_rules![r]!.sentence,
+      t: schema.types?.signals.filter_rules?.[r],
+      w: W.filter_rules![r],
+      value: o[r],
+      set: (v: unknown) => set(withKey(o, r, v)),
+    }));
+}
+
 /** The signal kinds by the module's group, in the order each group first appears. */
 export function signalGroups(W: BuilderWords, kinds: string[]): Array<[string, string[]]> {
   const out = new Map<string, string[]>();
@@ -174,7 +195,7 @@ export function SignalControls({
   const kind = String(sig["kind"] ?? "");
   const w = W.signals[kind];
   const types = schema.types?.signals.kinds[kind];
-  const rules = Object.fromEntries(Object.entries(sig).filter(([k]) => schema.signal_rules.includes(k)));
+  const rules = keptOnKindChange(schema, sig);
   const events = Object.fromEntries(schema.event_labels.map((l) => [l, eventName(schema, l)]));
   const ww = w ? { ...w, values: { ...(w.values ?? {}), event: events } } : undefined;
   return (
@@ -334,33 +355,31 @@ export function TriggerLines({
               }
             />
           </Row>
-          {only.map((o, i) => (
-            <Row key={i} lead="Only if">
-              <SignalControls
-                W={W}
-                schema={schema}
-                sig={o}
-                id={`${id}-only-${i}`}
-                onChange={(next) =>
-                  setSig(
-                    withKey(
-                      sig,
-                      "only_when",
-                      only.map((x, j) => (j === i ? next : x)),
-                    ),
-                  )
-                }
-              />
-              <button
-                type="button"
-                className="b-x"
-                aria-label="Remove condition"
-                onClick={() => setSig(withKey(sig, "only_when", only.length > 1 ? only.filter((_, j) => j !== i) : undefined))}
-              >
-                ×
-              </button>
-            </Row>
-          ))}
+          {only.map((o, i) => {
+            const setOnly = (next: Obj) =>
+              setSig(
+                withKey(
+                  sig,
+                  "only_when",
+                  only.map((x, j) => (j === i ? next : x)),
+                ),
+              );
+            const more = filterItems(W, schema, o, setOnly);
+            return (
+              <Row key={i} lead="Only if">
+                <SignalControls W={W} schema={schema} sig={o} id={`${id}-only-${i}`} onChange={setOnly} />
+                <button
+                  type="button"
+                  className="b-x"
+                  aria-label="Remove condition"
+                  onClick={() => setSig(withKey(sig, "only_when", only.length > 1 ? only.filter((_, j) => j !== i) : undefined))}
+                >
+                  ×
+                </button>
+                {more.length > 0 && <More title="More options" id={`${id}-only-${i}-more`} items={more} />}
+              </Row>
+            );
+          })}
           <div>
             <button type="button" className="btn btn-ghost" onClick={() => setSig(withKey(sig, "only_when", [...only, { kind: "" }]))}>
               + Add a condition
