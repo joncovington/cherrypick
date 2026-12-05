@@ -6,6 +6,7 @@ import { matchesArm } from "../../lib/armTag";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../CardHelp";
 import { Section } from "../Section";
 import { useOpenParam } from "../../pages/Backtest/CardLightbox";
+import { controlScaleOf } from "../../pages/Backtest/StudyCards";
 import { BoxOpen, FliesBoxHost, type FliesBox } from "../../pages/Flies/FliesBoxes";
 import { MetricTiles } from "./MetricTiles";
 import { ExcursionsCard } from "./ExcursionsCard";
@@ -97,8 +98,37 @@ interface EraStamp {
   moduleEra: string | null;
 }
 
+/**
+ * The line a narrowed chart draws beside the picked arm: the reference it is read against, unless that
+ * reference trades on another scale (`controlScaleOf`: more than ten times the other arms' median
+ * trades a session, MEIC's sampling `control`). On one axis such a line flattens the picked arm into
+ * a floor (#1738: control's $983k beside bp-25k's $15.7k), so it is left off and the card says so.
+ */
+export function chartReference(
+  groups: ModulePerformanceGroup[],
+  arm: string | null,
+  reference: string | null,
+): { drawn: ModulePerformanceGroup | undefined; leftOff: { tag: string; scale: number } | null } {
+  const ref = arm !== null && reference !== null && arm !== reference ? groups.find((g) => g.tag === reference) : undefined;
+  if (ref === undefined || reference === null) return { drawn: undefined, leftOff: null };
+  const rates = Object.fromEntries(
+    groups.map((g) => [g.tag, g.sessionNets.length > 0 ? g.tradeNets.length / g.sessionNets.length : null] as const),
+  );
+  const scale = controlScaleOf(rates, reference);
+  return scale === null ? { drawn: ref, leftOff: null } : { drawn: undefined, leftOff: { tag: reference, scale } };
+}
+
+/** What the chart says of its reference line. */
+function referenceWords(ref: ReturnType<typeof chartReference>): string | null {
+  if (ref.drawn !== undefined) return `${ref.drawn.tag} is drawn as the reference`;
+  if (ref.leftOff !== null) {
+    return `${ref.leftOff.tag}, the reference, is left off: it trades ${ref.leftOff.scale.toFixed(0)} times as often a session as the arms' median, and on one axis it would flatten this arm's line`;
+  }
+  return null;
+}
+
 /** The cumulative card's ?: the live ledger and the evidence window lead as warnings when they apply. */
-export function cumulativeHelp(live: boolean, era: EraStamp, arm: string | null, controlDrawn: boolean): CardHelpContent {
+export function cumulativeHelp(live: boolean, era: EraStamp, arm: string | null, referenceNote: string | null): CardHelpContent {
   return {
     title: "Net P&L over time",
     body: (
@@ -128,7 +158,7 @@ export function cumulativeHelp(live: boolean, era: EraStamp, arm: string | null,
             {arm !== null && (
               <>
                 {" "}
-                Showing {arm}, picked in the header{controlDrawn && "; control is drawn as the reference"}.
+                Showing {arm}, picked in the header{referenceNote !== null && `; ${referenceNote}`}.
               </>
             )}
           </p>
@@ -183,7 +213,7 @@ export function PerformanceSlide({
    *  arm picked, the slide lists the arms (`ArmList`), each row leading here, in place of a card each. */
   armLink?: (arm: string) => string;
   /** The page's arm picker (flies, MEIC): narrows the arm cards and exit reasons to that arm.
-   *  The cumulative chart keeps `control` beside it as the reference. null is every arm. */
+   *  The cumulative chart keeps the reference beside it (`chartReference`). null is every arm. */
   arm?: string | null;
 }) {
   const { data, isLoading, dataUpdatedAt } = useModulePerformance(module, "current", mode);
@@ -213,16 +243,17 @@ export function PerformanceSlide({
     );
   }
 
-  const groupByTag = new Map(data.groups.map((g) => [g.tag, g]));
-  // The arm picker, applied to what was read. Control stays on the cumulative chart as the line the
-  // picked arm is read against; it is drawn there only, not given a card of its own.
+  // The arm picker, applied to what was read. The reference stays on the cumulative chart as the
+  // line the picked arm is read against (unless it trades on another scale: `chartReference`); it is
+  // drawn there only, not given a card of its own.
   const shown = data.groups.filter((g) => matchesArm(g.tag, arm));
   // The shape cards each read one arm: shown only when exactly one is picked.
   const only = shown.length === 1 ? shown[0] : undefined;
   // A module whose arms have pages lists them, each row opening its page, in place of a card each.
   const listing = armLink !== undefined && arm === null;
-  const control = arm !== null && reference !== null && arm !== reference ? groupByTag.get(reference) : undefined;
-  const charted = control !== undefined ? [...shown, control] : shown;
+  const ref = chartReference(data.groups, arm, reference);
+  const referenceNote = referenceWords(ref);
+  const charted = ref.drawn !== undefined ? [...shown, ref.drawn] : shown;
 
   const exitRows = Array.isArray(data.exitReasons) ? data.exitReasons.filter((r) => matchesArm(r.tag, arm)) : [];
   const tabs: Array<{ id: keyof typeof HERE; label: string }> = [];
@@ -323,10 +354,13 @@ export function PerformanceSlide({
               className="lv-12"
               collapseKey={`performance-${module}-cumulative`}
               updatedAt={dataUpdatedAt}
-              help={cumulativeHelp(data.mode === "live", data.era, arm, control !== undefined)}
+              help={cumulativeHelp(data.mode === "live", data.era, arm, referenceNote)}
               flag={data.mode === "live" ? "live ledger" : data.era.note !== null ? "evidence window" : undefined}
             >
               <CumulativeCard groups={charted} breaks={data.breaks} />
+              {ref.leftOff !== null && referenceNote !== null && (
+                <p className="muted pf-pointer">{`${referenceNote[0]!.toUpperCase()}${referenceNote.slice(1)}.`}</p>
+              )}
               {only?.underwater !== undefined && only.underwater.series.length > 0 && <UnderwaterCard u={only.underwater} />}
               {tabs.length > 0 && (
                 <div className="pf-mores">

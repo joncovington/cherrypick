@@ -198,6 +198,19 @@ there. In live mode the arm and symbol selects open on the configured `live.arm`
 (else the busiest), the "all arms" and "all symbols" options are gone, and a chip beside them states
 the arm's trades and sessions, marked "few sessions" under 20. Paper keeps its arm column and its
 all options.
+
+**MEIC's pooled figures are the arms' own.** With no arm picked, every MEIC figure that adds arms
+together (today's hero, gauges, legs, breakdowns, gate ledger and entries; the session tiles; the
+trade log, positions and history; sessions' periods, calendar, breakdowns, exit reasons, fee drag and
+daily summaries) leaves out the set-apart arms (`meicSetApartGroup` in `@console/shared`,
+`pooledScopeSql` in `readers/meic.ts`): the sampling arm `control` and the past advisor arms
+`advised:<experiment>`, each trading hundreds of condors a session against the arms' handful. Today
+names what it left out on a line under the hero (`setApart`, control and the advised arms each one
+line), and the by-arm card keeps each on its own row, marked "set apart", footed to that line as the
+other rows foot to the hero. The sessions tab says so under its periods. A picked arm, set apart or
+not, reads alone. Reads that are one block per arm (the forest, the arms tab, attempts, costs) keep
+every arm. The daily summaries are built from `ic_trades` under the page scope: `daily_summary` has no
+arm column.
 `registry.ts`'s `MODULE_FRAMES` and `navGroups.ts`'s `NAV_DECL` are full `Record`s over `ModuleId`, so
 a page added to `moduleOrder.ts` without both does not compile.
 
@@ -883,12 +896,14 @@ Detail view only (`SIMPLE_HIDDEN_PAGES`); shortcut `g b`.
 
 **The arm picker** (flies, MEIC; the header's `ArmSelect`) narrows what a tab already read; it never
 changes a read. A tab whose content is one block per arm follows it: session, forest, timeline,
-attempts, decisions, positions, history, and performance, analysis, costs and regime
-cuts. A past advisor book stays with its arm (`lib/armTag.ts`: `<arm>@<experiment>` is that arm). On
-performance the cumulative chart keeps `control` beside the picked arm as its reference; on regime
-cuts the document-level chance baseline still counts the whole cut, and says so. A tab whose point
-is a comparison across arms (gates vs control, live vs paper, selector) or a module-wide view
-(summary, agent) deliberately ignores it. The picked arm is page state, kept across tabs
+attempts, decisions, positions, history, sessions, MEIC's today, and performance, analysis, costs and
+regime cuts. A past advisor book stays with its arm (`lib/armTag.ts`: `<arm>@<experiment>` is that
+arm). On performance and an arm's page the cumulative chart draws the reference (`control`) beside the
+picked arm, unless it trades on another scale (`chartReference`: more than ten times the other arms'
+median trades a session, MEIC's control), when it is left off and the card says so; on regime cuts
+the document-level chance baseline still counts the whole cut, and says so. A tab whose point is a
+comparison across arms (gates vs control, live vs paper, selector, MEIC's by-arm card) or a
+module-wide view (agent) deliberately ignores it. The picked arm is page state, kept across tabs
 because the frame stays mounted; it is not in the URL.
 
 **MEIC's `arms` tab** (`pages/Meic/MeicArmCards.tsx`) is a card per arm in the studies

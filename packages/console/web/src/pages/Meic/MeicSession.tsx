@@ -1,4 +1,4 @@
-import { feeDragPct, type TradingMode } from "@console/shared";
+import { feeDragPct, meicSetApartGroup, type TradingMode } from "@console/shared";
 import { useAttempts } from "../../components/Attempts";
 import { StatTile } from "../../components/grid/GridCard";
 import { useMeic } from "../../lib/api";
@@ -16,6 +16,15 @@ import type { MeicScope } from "./MeicTables";
  * the history table cannot disagree. Tones are signs, never verdicts: no threshold is applied to
  * fee drag.
  */
+/**
+ * The attempt rows the evaluations tile adds up: the picked arm's alone, or with none picked the arms'
+ * alone, never control or the advised arms (#1738), whose hundreds of evaluations a session would be
+ * most of the count. The attempts read is the shared one, every arm, so it narrows here.
+ */
+export function pooledAttemptRows<T extends { arm: string }>(rows: T[], profile: string | null): T[] {
+  return rows.filter((r) => (profile !== null ? r.arm === profile : meicSetApartGroup(r.arm) === null));
+}
+
 export function MeicSession({ mode, scope }: { mode: TradingMode; scope: MeicScope }) {
   const closed = useMeic(mode, { ...scope, view: "history", outcome: "all", reason: null, search: "", limit: 1, offset: 0 });
   const held = useMeic(mode, { ...scope, view: "positions", outcome: "all", reason: null, search: "", limit: 1, offset: 0 });
@@ -31,7 +40,7 @@ export function MeicSession({ mode, scope }: { mode: TradingMode; scope: MeicSco
   const feesNr = t !== undefined && t.net === null ? `fees not recorded on ${t.trades - t.feesTrades} of ${t.trades} trades` : null;
   const dragPct = t !== undefined ? feeDragPct(t.fees, t.credit) : null;
 
-  const armRows = attempts.data?.arms ?? [];
+  const armRows = pooledAttemptRows(attempts.data?.arms ?? [], scope.profile);
   const tries = armRows.reduce((n, r) => n + r.attempts, 0);
   const refusals = new Map<string, number>();
   for (const r of armRows) {

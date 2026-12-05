@@ -3,6 +3,7 @@
 // here breaks the SPA in dev. The server and desktop import them from "@console/shared/paths".
 export * from "./types/bridged.js";
 export * from "./feeDrag.js";
+export * from "./meicArms.js";
 export * from "./types/overview.js";
 export * from "./types/status.js";
 export * from "./types/modules.js";

@@ -1,7 +1,8 @@
 /**
  * The summary slide's one read, checked against the ledger it reads — the reconciliation identity
  * the slide's design promises: the hero's money is the SUM OF THE ARMS' rows, to the cent, over
- * every window; and the hero itself agrees with `readMeic`'s own totals for the same window (the
+ * every window, the set-apart arms (control and the advised arms, #1738) each on their own line and
+ * never in the hero; and the hero itself agrees with `readMeic`'s own totals for the same window (the
  * shape the history table shows), because two readers answering one question differently is the
  * failure this endpoint exists to prevent.
  *
@@ -12,6 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { meicSetApartGroup } from "@console/shared";
 import { loadConfig } from "../src/config.js";
 import { readMeic, readMeicSummary } from "../src/readers/meic.js";
 
@@ -23,11 +25,14 @@ const available = fs.existsSync(LEDGER);
 describe.skipIf(!available)("readMeicSummary reconciles", { timeout: 30_000 }, () => {
   const config = loadConfig();
 
-  it("hero equals the sum of the arms, over every window", () => {
+  it("hero equals the sum of the arms it pools, and the set-apart lines the rest, over every window", () => {
     for (const range of ["day", "week", "month", "year", "all"] as const) {
       const s = readMeicSummary(config, "paper", { symbol: null, profile: null, era: null }, range, null, 1);
-      const armSum = s.arms.reduce((sum, a) => sum + a.net, 0);
-      expect(Math.round(armSum * 100)).toBe(Math.round(s.hero.net * 100));
+      const cents = (rows: Array<{ net: number }>) => Math.round(rows.reduce((sum, a) => sum + a.net, 0) * 100);
+      expect(cents(s.arms.filter((a) => meicSetApartGroup(a.arm) === null))).toBe(Math.round(s.hero.net * 100));
+      for (const line of s.setApart ?? []) {
+        expect(cents(s.arms.filter((a) => meicSetApartGroup(a.arm) === line.group))).toBe(Math.round(line.net * 100));
+      }
     }
   });
 
@@ -59,6 +64,9 @@ describe.skipIf(!available)("readMeicSummary reconciles", { timeout: 30_000 }, (
     // to the review artifact's own session whenever the review has written one for it.
     const s = readMeicSummary(config, "paper", { symbol: null, profile: null, era: null }, "day", null, 1);
     if (s.window.from === null || s.window.from !== s.window.to) return; // open window — nothing to compare
+    // The review's MEIC return pools every arm; the hero leaves the set-apart arms out (#1738), so
+    // the two answer the same question only on a session none of them traded.
+    if ((s.setApart ?? []).length > 0) return;
     const dir = path.join(os.homedir(), ".cherrypick", "data", "review");
     let raw: string;
     try {

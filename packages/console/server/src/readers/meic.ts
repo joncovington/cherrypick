@@ -1,6 +1,14 @@
 import { hasRange, rangeClauses } from "./dateRange.js";
 import { concededArmMoney, entryOutcomes } from "./armCosts.js";
-import { feeDragPct, sumIfAllRecorded, type ArmCostsPayload } from "@console/shared";
+import {
+  feeDragPct,
+  meicSetApartGroup,
+  sumIfAllRecorded,
+  MEIC_ADVISED_PREFIX,
+  MEIC_CONTROL_ARM,
+  type ArmCostsPayload,
+  type MeicSetApartGroup,
+} from "@console/shared";
 import path from "node:path";
 import type {
   LiveTodayLoop,
@@ -111,6 +119,29 @@ function scopeSql(db: DatabaseHandle, scope: MeicScopeFilter): { and: string; pa
     params.push(scope.profile);
   }
   return { and: clauses.length > 0 ? ` AND ${clauses.join(" AND ")}` : "", params };
+}
+
+/** Whether `arm` (an SQL expression) names a set-apart arm (`meicSetApartGroup`): two params. */
+function setApartSql(arm: string): { sql: string; params: string[] } {
+  return {
+    sql: `(COALESCE(${arm}, '') = ? OR COALESCE(${arm}, '') LIKE ?)`,
+    params: [MEIC_CONTROL_ARM, `${MEIC_ADVISED_PREFIX}%`],
+  };
+}
+
+/**
+ * The scope of a figure that adds arms together (#1738). With no arm picked it is `scopeSql` less
+ * the set-apart arms (`meicSetApartGroup`: the sampling arm `control` and the past advisor arms),
+ * whose hundreds of condors a session made every pooled figure theirs. A picked arm, set apart or
+ * not, reads alone exactly as `scopeSql` reads it. A read that is one block per arm (the forest,
+ * the by-arm card, costs) keeps `scopeSql`.
+ */
+function pooledScopeSql(db: DatabaseHandle, scope: MeicScopeFilter): { and: string; params: string[] } {
+  const sc = scopeSql(db, scope);
+  const arm = scope.profile === null ? icArmOrNull(db) : null;
+  if (arm === null) return sc;
+  const apart = setApartSql(arm);
+  return { and: `${sc.and} AND NOT ${apart.sql}`, params: [...sc.params, ...apart.params] };
 }
 
 export type MeicOutcome = "all" | "wins" | "losses" | "open";
@@ -245,7 +276,7 @@ export function resolveMeicSession(config: ConsoleConfig, mode: TradingMode, era
  * about the data — "3 losses" when the scope holds two hundred.
  */
 function tradeFilterSql(db: DatabaseHandle, q: MeicTradeQuery): { where: string; params: string[] } {
-  const sc = scopeSql(db, q);
+  const sc = pooledScopeSql(db, q);
   const clauses = ["1=1"];
   const params = [...sc.params];
   if (sc.and !== "") clauses.push(sc.and.slice(5));
@@ -533,80 +564,51 @@ export function readMeic(config: ConsoleConfig, mode: TradingMode, query: MeicTr
     };
   });
 
-  // Bounded to the same era as the trade log above it — daily_summary has no era column, so the
-  // bound is the era's DATE span; pre-cutover rows aggregate the retired arms and answering with
-  // them beside an era-scoped log was the mismatch the 2026-08-21 report caught.
-  // Only the paper loop runs rollup_daily_summary, so live sessions are built from ic_trades
-  // instead. A daily_summary row wins only when it holds a roll-up: /eod-report writes rows with
-  // the narrative alone (the live ledger's eight $0 rows, 2026-06-30..07-08), and one of those must
-  // not hide a session that traded.
-  const eraSql = eraDateSql(query.era, "summary_date");
+  // The newest 20 sessions, built from ic_trades under the page's scope (era x symbol x arm, the
+  // set-apart arms left out when none is picked: #1738). `daily_summary` is not read here: it has no
+  // arm column, so its roll-up pools every arm, control's hundreds of condors a session included,
+  // and could never follow the picked arm. meic's own daily_rollup writes it from these same rows
+  // with the same arithmetic, so no session it holds is missing here (checked 2026-12-05: none).
   const summaries = withReadOnlyDb<MeicSummaryRow[]>(dbPath, [], (db) => {
-    const byDate = new Map<string, MeicSummaryRow>();
-    if (hasTable(db, "daily_summary")) {
-      const fromDaily = db
-        .prepare<string[], Record<string, unknown>>(
-          `SELECT summary_date, symbol, total_entries, entries_filled, entries_stopped,
-                  net_pnl, win_rate_pct
-             FROM daily_summary${eraSql.sql !== null ? ` WHERE ${eraSql.sql}` : ""}
-            ORDER BY summary_date DESC LIMIT 20`,
-        )
-        .all(...eraSql.params);
-      for (const r of fromDaily) {
-        const summaryDate = str(r["summary_date"]) ?? "";
-        if (summaryDate === "") continue;
-        byDate.set(summaryDate, {
-          mode,
-          summaryDate,
-          symbol: str(r["symbol"]),
-          totalEntries: num(r["total_entries"]),
-          entriesFilled: num(r["entries_filled"]),
-          entriesStopped: num(r["entries_stopped"]),
-          netPnl: num(r["net_pnl"]),
-          winRatePct: num(r["win_rate_pct"]),
-        });
-      }
-    }
-    if (hasTable(db, "ic_trades")) {
-      // Same arithmetic as meic's daily_rollup: `entries` counts every row the session wrote,
-      // cancelled included; the rest count the settled ones.
-      const sc = scopeSql(db, { ...NO_SCOPE, era: query.era });
-      const SETTLED = `(${RESOLVED} AND pnl IS NOT NULL)`;
-      const fromTrades = db
-        .prepare<string[], Record<string, unknown>>(
-          `SELECT trade_date,
-                  CASE WHEN COUNT(DISTINCT symbol) = 1 THEN MAX(symbol) ELSE NULL END AS symbol,
-                  COUNT(*) AS total_entries,
-                  SUM(CASE WHEN ${SETTLED} THEN 1 ELSE 0 END) AS entries_filled,
-                  SUM(CASE WHEN ${SETTLED} AND status = 'stopped' THEN 1 ELSE 0 END) AS entries_stopped,
-                  ROUND(COALESCE(SUM(CASE WHEN ${SETTLED} THEN pnl - COALESCE(fees, 0) END), 0), 2) AS net_pnl,
-                  ROUND(100.0 * SUM(CASE WHEN ${SETTLED} AND pnl - COALESCE(fees, 0) > 0 THEN 1 ELSE 0 END)
-                        / SUM(CASE WHEN ${SETTLED} THEN 1 ELSE 0 END), 1) AS win_rate_pct
-             FROM ic_trades
-            WHERE 1 = 1${sc.and}
-            GROUP BY trade_date
-           HAVING SUM(CASE WHEN ${SETTLED} THEN 1 ELSE 0 END) > 0
-            ORDER BY trade_date DESC
-            LIMIT 20`,
-        )
-        .all(...sc.params);
-      for (const r of fromTrades) {
+    if (!hasTable(db, "ic_trades")) return [];
+    // `entries` counts every row the session wrote, cancelled included; the rest count the settled ones.
+    const sc = pooledScopeSql(db, { symbol: query.symbol, profile: query.profile, era: query.era });
+    const SETTLED = `(${RESOLVED} AND pnl IS NOT NULL)`;
+    return db
+      .prepare<string[], Record<string, unknown>>(
+        `SELECT trade_date,
+                CASE WHEN COUNT(DISTINCT symbol) = 1 THEN MAX(symbol) ELSE NULL END AS symbol,
+                COUNT(*) AS total_entries,
+                SUM(CASE WHEN ${SETTLED} THEN 1 ELSE 0 END) AS entries_filled,
+                SUM(CASE WHEN ${SETTLED} AND status = 'stopped' THEN 1 ELSE 0 END) AS entries_stopped,
+                ROUND(COALESCE(SUM(CASE WHEN ${SETTLED} THEN pnl - COALESCE(fees, 0) END), 0), 2) AS net_pnl,
+                ROUND(100.0 * SUM(CASE WHEN ${SETTLED} AND pnl - COALESCE(fees, 0) > 0 THEN 1 ELSE 0 END)
+                      / SUM(CASE WHEN ${SETTLED} THEN 1 ELSE 0 END), 1) AS win_rate_pct
+           FROM ic_trades
+          WHERE 1 = 1${sc.and}
+          GROUP BY trade_date
+         HAVING SUM(CASE WHEN ${SETTLED} THEN 1 ELSE 0 END) > 0
+          ORDER BY trade_date DESC
+          LIMIT 20`,
+      )
+      .all(...sc.params)
+      .flatMap((r) => {
         const summaryDate = str(r["trade_date"]) ?? "";
-        const rolled = byDate.get(summaryDate);
-        if (summaryDate === "" || (rolled !== undefined && (rolled.totalEntries ?? 0) > 0)) continue;
-        byDate.set(summaryDate, {
-          mode,
-          summaryDate,
-          symbol: str(r["symbol"]),
-          totalEntries: num(r["total_entries"]),
-          entriesFilled: num(r["entries_filled"]),
-          entriesStopped: num(r["entries_stopped"]),
-          netPnl: num(r["net_pnl"]),
-          winRatePct: num(r["win_rate_pct"]),
-        });
-      }
-    }
-    return [...byDate.values()].sort((a, b) => b.summaryDate.localeCompare(a.summaryDate)).slice(0, 20);
+        return summaryDate === ""
+          ? []
+          : [
+              {
+                mode,
+                summaryDate,
+                symbol: str(r["symbol"]),
+                totalEntries: num(r["total_entries"]),
+                entriesFilled: num(r["entries_filled"]),
+                entriesStopped: num(r["entries_stopped"]),
+                netPnl: num(r["net_pnl"]),
+                winRatePct: num(r["win_rate_pct"]),
+              },
+            ];
+      });
   });
 
   // What bounds how far the numbers above can be trusted. MEIC records five measurement breaks and
@@ -1239,7 +1241,7 @@ export function readMeicDeepAnalytics(config: ConsoleConfig, mode: TradingMode, 
   const empty: MeicDeepAnalytics = { mode, calendar: [], nlv: [], byDelta: [], byWing: [], bySymbol: [], byWeekday: [], byHour: [] };
   const key = `meic-deep:${dbPath}:${etToday()}:${scopeKey(scope)}`;
   return memoReadOnlyDb<MeicDeepAnalytics>(dbPath, key, empty, (db) => {
-    const sc = scopeSql(db, scope);
+    const sc = pooledScopeSql(db, scope);
     const calendar = db
       .prepare<string[], Record<string, unknown>>(
         `SELECT trade_date, SUM(pnl) - SUM(COALESCE(fees, 0)) AS net, COUNT(*) AS trades
@@ -1351,7 +1353,10 @@ export function readMeicAnalytics(config: ConsoleConfig, mode: TradingMode, scop
   // only when the ledger is written or the ET date turns, so it is memoised on both.
   const key = `meic-analytics:${dbPath}:${today}:${scope.symbol ?? ""}|${scope.profile ?? ""}|${scope.era ?? ""}`;
   return memoReadOnlyDb<MeicAnalytics>(dbPath, key, empty, (db) => {
+    // The per-arm rows (today by arm, fee drag by arm) are one row per arm under the page scope;
+    // every pooled figure (the periods, exit reasons, fee drag) leaves the set-apart arms out.
     const sc = scopeSql(db, scope);
+    const pooled = pooledScopeSql(db, scope);
     const monday = new Date(Date.UTC(nowEt.getFullYear(), nowEt.getMonth(), nowEt.getDate()));
     monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
     const starts: Array<[string, string | null]> = [
@@ -1378,14 +1383,14 @@ export function readMeicAnalytics(config: ConsoleConfig, mode: TradingMode, scop
     const LOSSES = "SUM(CASE WHEN pnl IS NOT NULL AND pnl - COALESCE(fees, 0) <= 0 THEN 1 ELSE 0 END)";
     const periodStmt = db.prepare<string[], Record<string, unknown>>(
       `SELECT ${NET} AS net, COUNT(*) AS trades, ${WINS} AS wins, ${LOSSES} AS losses
-         FROM ic_trades WHERE ${RESOLVED} AND trade_date >= ?${sc.and}`,
+         FROM ic_trades WHERE ${RESOLVED} AND trade_date >= ?${pooled.and}`,
     );
     const allStmt = db.prepare<string[], Record<string, unknown>>(
       `SELECT ${NET} AS net, COUNT(*) AS trades, ${WINS} AS wins, ${LOSSES} AS losses
-         FROM ic_trades WHERE ${RESOLVED}${sc.and}`,
+         FROM ic_trades WHERE ${RESOLVED}${pooled.and}`,
     );
     const periods = starts.map(([label, start]) => {
-      const r = (start === null ? allStmt.get(...sc.params) : periodStmt.get(start, ...sc.params)) ?? {};
+      const r = (start === null ? allStmt.get(...pooled.params) : periodStmt.get(start, ...pooled.params)) ?? {};
       return {
         label,
         net: Number(r["net"] ?? 0),
@@ -1481,19 +1486,19 @@ export function readMeicAnalytics(config: ConsoleConfig, mode: TradingMode, scop
            FROM (SELECT t.ic_order_id, t.exit_reason,
                         MAX(CASE WHEN l.side = 'put' THEN l.status END) AS put_status,
                         MAX(CASE WHEN l.side = 'call' THEN l.status END) AS call_status
-                   FROM (SELECT * FROM ic_trades WHERE ${RESOLVED}${sc.and}) t
+                   FROM (SELECT * FROM ic_trades WHERE ${RESOLVED}${pooled.and}) t
                    LEFT JOIN ic_spread_legs l ON l.ic_order_id = t.ic_order_id
                   GROUP BY t.ic_order_id)
           GROUP BY reason ORDER BY count DESC`,
       )
-      .all(...sc.params)
+      .all(...pooled.params)
       .map((r) => ({ reason: String(r["reason"]), count: Number(r["count"]) }));
 
     // Settled rows only, as above: an open row's fees against no result yet was the same mix.
     const fd = dragOf(
       db
-        .prepare<string[], Record<string, unknown>>(`SELECT ${DRAG_SUMS} FROM ic_trades WHERE ${RESOLVED} AND pnl IS NOT NULL${sc.and}`)
-        .get(...sc.params) ?? {},
+        .prepare<string[], Record<string, unknown>>(`SELECT ${DRAG_SUMS} FROM ic_trades WHERE ${RESOLVED} AND pnl IS NOT NULL${pooled.and}`)
+        .get(...pooled.params) ?? {},
     );
     return {
       mode,
@@ -2090,6 +2095,7 @@ export function readMeicSummary(
     entryTime: [],
     evaluations: { evaluated: 0, filled: 0, refused: 0, outcomes: [], market: { gexNegPct: null, medianIvRank: null, quality: null } },
     arms: [],
+    setApart: [],
     delta: [],
     wing: [],
     weekday: [],
@@ -2110,7 +2116,9 @@ export function readMeicSummary(
       const eraBound = era !== "ALL";
       // The trade side takes the file's own scope helper (era + symbol + arm, column-guarded), then
       // the window bounds on trade_date — the history table's own convention (`rangeClauses`).
-      const sc = scopeSql(db, scope);
+      // Pooled (#1738): with no arm picked, every figure but the by-arm card and the set-apart
+      // lines leaves out `control` and the advised arms.
+      const sc = pooledScopeSql(db, scope);
       const rc = rangeClauses("trade_date", { from: win.from, to: win.to });
       const winAnd = rc.clauses.length > 0 ? ` AND ${rc.clauses.join(" AND ")}` : "";
       const where = `${RESOLVED}${sc.and}${winAnd}`;
@@ -2386,6 +2394,11 @@ export function readMeicSummary(
         add(win.from !== null ? "trade_date >= ?" : null, win.from);
         add(win.to !== null ? "trade_date <= ?" : null, win.to);
         if (withArm) add(scope.profile !== null ? `${attemptArm} = ?` : null, scope.profile);
+        // The pooled gate's ledger leaves out the set-apart arms, as the hero does (#1738).
+        if (withArm && scope.profile === null) {
+          add(`${attemptArm} != ?`, MEIC_CONTROL_ARM);
+          add(`${attemptArm} NOT LIKE ?`, `${MEIC_ADVISED_PREFIX}%`);
+        }
         add(scope.symbol !== null ? "symbol = ?" : null, scope.symbol);
         if (attemptEraSql.sql !== null) {
           clauses.push(attemptEraSql.sql);
@@ -2522,9 +2535,43 @@ export function readMeicSummary(
           net: Math.round((Number(r["gross"] ?? 0) - Number(r["fees_total"] ?? 0)) * 100) / 100,
         };
       });
-      // Footed to the card's OWN total (every arm), not the hero's, which the arm select narrows.
-      const armsTotal = armMoney.reduce((sum, r) => sum + Number(r["gross"] ?? 0) - Number(r["fees_total"] ?? 0), 0);
-      plugResidual(arms, Math.round(armsTotal * 100) / 100);
+      // -- Set apart (#1738): what the pooled figures left out, one line per group, from the same
+      //    settled rows the by-arm card sums. Only with no arm picked: a picked arm reads alone.
+      const apartLines = new Map<MeicSetApartGroup, { arms: Set<string>; trades: number; net: number }>();
+      for (const r of scope.profile === null ? armMoney : []) {
+        const arm = str(r["arm"]) ?? "";
+        const group = meicSetApartGroup(arm);
+        const trades = Number(r["trades"] ?? 0);
+        if (group === null || trades === 0) continue;
+        const line = apartLines.get(group) ?? { arms: new Set<string>(), trades: 0, net: 0 };
+        line.arms.add(arm);
+        line.trades += trades;
+        line.net += Number(r["gross"] ?? 0) - Number(r["fees_total"] ?? 0);
+        apartLines.set(group, line);
+      }
+      const setApart = (["control", "advised"] as const).flatMap((group) => {
+        const line = apartLines.get(group);
+        return line === undefined ? [] : [{ group, arms: line.arms.size, trades: line.trades, net: Math.round(line.net * 100) / 100 }];
+      });
+      // Footing. With no arm picked the card's rows foot to what the slide shows beside it: the
+      // pooled arms to the hero, each set-apart group to its own line, so the card's total is the
+      // hero plus those lines to the cent. With an arm picked the card (every arm) foots to its own
+      // total, not the hero's, which the arm select narrows.
+      if (scope.profile === null) {
+        plugResidual(
+          arms.filter((a) => meicSetApartGroup(a.arm) === null),
+          hero.net,
+        );
+        for (const line of setApart) {
+          plugResidual(
+            arms.filter((a) => meicSetApartGroup(a.arm) === line.group),
+            line.net,
+          );
+        }
+      } else {
+        const armsTotal = armMoney.reduce((sum, r) => sum + Number(r["gross"] ?? 0) - Number(r["fees_total"] ?? 0), 0);
+        plugResidual(arms, Math.round(armsTotal * 100) / 100);
+      }
       arms.sort((a, b) => b.net - a.net);
 
       // -- Signal breakdowns: the module's buckets verbatim, over the window. Same denominators as
@@ -2664,6 +2711,7 @@ export function readMeicSummary(
         entryTime,
         evaluations,
         arms,
+        setApart,
         delta,
         wing,
         weekday,
