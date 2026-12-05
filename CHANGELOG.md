@@ -70,8 +70,7 @@ beyond the latest release.
 ### Fixes
 
 - **curve's session tab no longer crashes on a machine where curve never ran.** It called a hook
-  after its "not started" return, so when the loaded data said there was no store, React threw
-  instead of showing the card.
+  after its "not started" return, so React threw instead of showing the card.
 - **No sample target beyond the run's reach.** When a backtest's mean is too small beside its spread
   for the run's own trades to tell it from zero, the reading's sample has no target (basis
   `beyond_run`) and the arm and automation pages say it is a forward read only. MEIC control read
