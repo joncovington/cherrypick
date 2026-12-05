@@ -1272,14 +1272,14 @@ export function readMeicDeepAnalytics(config: ConsoleConfig, mode: TradingMode, 
       .map((r) => ({ date: String(r["summary_date"]), nlv: Number(r["closing_nlv"]) }));
 
     // Signal breakdowns, MEIC-dashboard rules: pnl IS NOT NULL, avg net = pnl − fees.
-    const breakdown = (bucketExpr: string): MeicBreakdownRow[] =>
+    const breakdown = (bucketExpr: string, orderBy = "bucket"): MeicBreakdownRow[] =>
       db
         .prepare<string[], Record<string, unknown>>(
           `SELECT ${bucketExpr} AS bucket, COUNT(*) AS trades, COUNT(DISTINCT trade_date) AS sessions,
                   SUM(CASE WHEN pnl - COALESCE(fees, 0) > 0 THEN 1 ELSE 0 END) AS wins,
                   AVG(pnl - COALESCE(fees, 0)) AS avg_net
              FROM ic_trades WHERE ${RESOLVED} AND pnl IS NOT NULL${sc.and}
-            GROUP BY bucket ORDER BY bucket`,
+            GROUP BY bucket ORDER BY ${orderBy}`,
         )
         .all(...sc.params)
         .map((r) => {
@@ -1309,6 +1309,8 @@ export function readMeicDeepAnalytics(config: ConsoleConfig, mode: TradingMode, 
         `CASE CAST(strftime('%w', trade_date) AS INTEGER)
               WHEN 0 THEN 'Sun' WHEN 1 THEN 'Mon' WHEN 2 THEN 'Tue' WHEN 3 THEN 'Wed'
               WHEN 4 THEN 'Thu' WHEN 5 THEN 'Fri' ELSE 'Sat' END`,
+        // As the week runs, Monday first: by name it would read Fri, Mon, Thu, Tue, Wed.
+        `MIN((CAST(strftime('%w', trade_date) AS INTEGER) + 6) % 7)`,
       ),
       // Entry hour, read off the stored ET timestamp — already ET, whether it
       // carries an explicit -04:00/-05:00 offset or an "ET"/"EDT" suffix, so no

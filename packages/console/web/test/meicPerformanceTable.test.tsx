@@ -3,7 +3,14 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { meicSetApartGroup, type ChangeRow, type ModulePerformanceResult } from "@console/shared";
-import { MeicPerformanceTab, VsControl, setApartWords, splitStudyArms, vsControlByArm } from "../src/pages/Meic/MeicPerformanceTab";
+import {
+  MeicPerformanceTab,
+  PoweredTable,
+  VsControl,
+  setApartWords,
+  splitStudyArms,
+  vsControlByArm,
+} from "../src/pages/Meic/MeicPerformanceTab";
 import { MEIC_SLIDES, NAV_DECL } from "../src/lightbox/navGroups";
 import { PerformanceSlide } from "../src/components/performance/PerformanceSlide";
 
@@ -44,6 +51,22 @@ function row(over: Partial<ChangeRow>): ChangeRow {
     ...over,
   };
 }
+
+describe("the performance tab's cuts by session quality and IV rank (#1739)", () => {
+  const b = (bucket: string, sessions: number) => ({ bucket, trades: 4, sessions, winPct: 50, avgNet: 2 });
+
+  it("draws a cut with buckets to compare as the shared table", () => {
+    const out = html(<PoweredTable rows={[b("calm", 3), b("busy", 2)]} head="session" />);
+    expect(out).toContain("<th>session</th>");
+    expect(out).toContain("<td>calm</td>");
+  });
+
+  it("withholds a cut with one bucket, saying why, and draws no table", () => {
+    const out = html(<PoweredTable rows={[b("calm", 3)]} head="IV rank" />);
+    expect(out).toContain("Single bucket (calm)");
+    expect(out).not.toContain("<table");
+  });
+});
 
 describe("MEIC's arms in one table", () => {
   it("keys each arm's line against control by its tag, leaving declared items out", () => {

@@ -653,6 +653,7 @@ TASK_FIELDS = ("id", "kind", "step", "status", "created_at", "started_at", "fini
 BOARD_FIELDS = (
     "id", "study", "title", "status", "legacy", "pointer", "outcome",
     "measure", "expected", "sample", "rule", "mechanism", "rivals", "scripts", "tests", "holdout_seen",
+    "card", "acted",
 )  # fmt: skip
 
 
@@ -744,9 +745,18 @@ def board(
     version=lambda path: None,
     key=lambda path: path,
     licence_ended: bool = False,
+    *,
+    forward: list[dict] | None = None,
+    has_script=lambda row: True,
+    today=None,
 ) -> dict:
     """The studies board: each register row joined with its result
-    files' verdicts and its research-queue rows. `read(path)` returns `(data, modified)` for a
+    files' verdicts and its research-queue rows, with its card, what was done about its result, and
+    the one line saying what it is waiting on (`studycard.waiting_on`; `forward` are the forward
+    checks, None when they were not read; `has_script(row)` whether its first script is in this
+    checkout). `awaiting_decision` lists the results that name a consequence nobody has acted on.
+
+    `read(path)` returns `(data, modified)` for a
     `{home}/...` or absolute path, `(None, None)` when the file is absent or unreadable.
     `notes(path)` returns the Markdown a study left beside that file (`results.json` ->
     `results.md`), or None. `version(path)` returns the file's replay version against its script's
@@ -760,9 +770,14 @@ def board(
     can carry the holdout its verdict did not read.
     Where the queue disagrees (a declared row with a task running, or a verdict written but not
     recorded) both are shown; the reader never rewrites the register."""
+    from . import studycard  # it reads this module's verdict words
+
     by_study: dict[str, list[dict]] = {}
     for q in queue_rows:
         by_study.setdefault(q.get("study") or "", []).append(q)
+    checks: dict[str, list[dict]] = {}
+    for c in forward or []:
+        checks.setdefault(str(c.get("study")), []).append(c)
     rows = []
     for r in reg.get("hypotheses", []):
         tasks = sorted(by_study.get(r.get("study"), []), key=lambda q: q.get("id") or 0, reverse=True)
@@ -803,6 +818,16 @@ def board(
                 ],
             },
             "last_activity": max(stamps) if stamps else None,
+            "waiting_on": studycard.waiting_on(
+                r,
+                tasks,
+                forward=None if forward is None else checks.get(str(r.get("study")), []),
+                # A result with a verdict word in it and no verdict recorded: one to record. The
+                # board has read the files already; `awaiting_verdict` answers from the file names.
+                written=any(x["present"] and x["verdicts"] is not None for x in results),
+                has_script=has_script(r),
+                today=today,
+            ),
         })  # fmt: skip
     rows.sort(key=lambda x: x["id"] or 0, reverse=True)
     rows.sort(key=lambda x: x["last_activity"] or "", reverse=True)
@@ -816,6 +841,7 @@ def board(
     return {
         "rows": rows,
         "unregistered": unregistered(reg, by_study),
+        "awaiting_decision": studycard.awaiting_decision(reg),
         "false_passes": false_passes(reg, alpha=FALSE_PASS_ALPHA),
         "licence_ended": licence_ended,
     }

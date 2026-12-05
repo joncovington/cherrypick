@@ -34,6 +34,24 @@ export function powerNote(rows: BucketedRow[]): string | null {
   return null;
 }
 
+/** Under this share of a cut's trades a bucket is too small to read beside the others. */
+const THIN_SHARE = 0.02;
+
+/**
+ * A cut's buckets with the ones too small to read set apart: a dozen trades beside two thousand is a
+ * row whose win rate and average look like a finding and are not one. The measure is the bucket's
+ * share of the cut's trades, never a count, so a young arm whose buckets are all small keeps them
+ * (`powerNote` answers for those) and a cut is never folded whole. The page names what it
+ * folded, with its trades and sessions, so the counts still add up.
+ */
+export function foldThinBuckets<R extends { trades: number }>(rows: R[]): { kept: R[]; thin: R[] } {
+  const floor = rows.reduce((s, r) => s + r.trades, 0) * THIN_SHARE;
+  const kept = rows.filter((r) => r.trades >= floor);
+  // Fifty-odd even buckets would each fall under the floor: none is small beside the others.
+  if (kept.length === 0) return { kept: rows, thin: [] };
+  return { kept, thin: rows.filter((r) => r.trades < floor) };
+}
+
 /** A card body replaced by the reason it is withheld. */
 export function WithheldNote({ note }: { note: string }) {
   return (

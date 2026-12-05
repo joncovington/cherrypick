@@ -14,11 +14,12 @@ function html(mode: "paper" | "live"): string {
 }
 
 describe("the MEIC deep cards", () => {
-  it("sit in sections, with the breakdowns on the 4/8 grid and no old cards wrapper", () => {
+  it("sit in sections, with the breakdowns in one full-width card and no old cards wrapper", () => {
     const out = html("paper");
     expect(out).toContain("pf-sec");
-    expect(out).toContain("lv-4");
-    expect(out).toContain("lv-8");
+    expect(out).toContain("Breakdowns");
+    expect(out).not.toContain("lv-4");
+    expect(out).not.toContain("lv-8");
     expect(out).not.toContain('class="cards"');
     expect(out).not.toContain('class="card"');
   });
