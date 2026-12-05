@@ -20,6 +20,10 @@ group's caps set aside, without saving a copy (`--one-contract`): the read of wh
 before the sized run. `go_on` replays even where the driver's pre-flight finds the store cannot price most
 entries (`--go-on`); without it such a run fails at once, its reason the queue row's note.
 
+**The random-entry placebo** is queued by the run itself (`--queue-placebo`), once its result is
+written and only when the automation enters on a signal: a row of its own (`<run>-placebo`), so the
+run card shows the run at once and "not run" for the placebo until that row writes its file.
+
 **What it is not.** The run is descriptive: an explore run, no trial and no verdict, so no split is
 declared and nothing moves a register label, a gate or a config. It reads stores and writes one result
 file (`builder-<automation>-<YYMMDDHHMM>.json`, where the driver puts results). It never turns an
@@ -167,6 +171,7 @@ def queue(
         start,
         "--to",
         end,
+        "--queue-placebo",
     ]
     # A run waiting on an addition takes no source: the data is not in yet, so the driver chooses by
     # coverage when it starts.

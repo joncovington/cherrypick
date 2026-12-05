@@ -382,6 +382,19 @@ def automation_runs(name: str) -> dict:
     return {"ok": True, "name": name, "runs": runs, "unreadable": unreadable}
 
 
+def _placebo_doc(run: str, licensed: bool) -> dict | None:
+    """Run `run`'s random-entry placebo file beside its result, or None while it is not written."""
+    from . import placebo
+
+    try:
+        doc = json.loads(
+            (paths.automations_dir(licensed) / f"{run}{placebo.SUFFIX}").read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError):
+        return None
+    return doc if isinstance(doc, dict) else None
+
+
 def automation_run(name: str, run: str) -> dict:
     """One Builder result's whole run card (`automationcards.card`), with whether it is licensed."""
     from . import automationcards
@@ -392,7 +405,9 @@ def automation_run(name: str, run: str) -> dict:
     for i, (doc, licensed) in enumerate(docs):
         if doc.get("name") == run:
             try:
-                out = automationcards.card(doc, name, docs[i - 1][0] if i else None)
+                out = automationcards.card(
+                    doc, name, docs[i - 1][0] if i else None, _placebo_doc(run, licensed)
+                )
             except (KeyError, TypeError, ValueError, AttributeError) as exc:
                 return {"ok": False, "error": f"the result could not be read: {exc}"}
             return {"ok": True, "licensed": licensed, **out}

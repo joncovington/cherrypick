@@ -2,7 +2,8 @@
 
     python packages/backtest/scripts/automation_backtest.py run --arms iron-fly-1000,long-put-1030 \\
         --symbol SPX --name my-run --from 2026-10-13 --to 2026-11-13 [--source recorded-0dte] \\
-        [--one-contract] [--go-on]
+        [--one-contract] [--go-on] [--queue-placebo]
+    python packages/backtest/scripts/automation_backtest.py placebo --name my-run
 
 The replay is `cherrypick.automations.driver` (the engine, the snapshot builder and paper's own arm
 stacking), so a backtest's entries, exits, gates and fills are paper's. This script chooses the data and
@@ -27,6 +28,11 @@ writes the result:
   saving a copy: the read of whether the trade works, before the sized run's read of how the sizing
   behaves. The result records `sizing` (`one_contract` or `as_saved`) and keeps the saved automation,
   size rule and all.
+- **The random-entry placebo** (`cherrypick.backtest.placebo`, #1730) is a step of its own, since it
+  costs several times the run: `placebo --name <run>` replays each signal-entered arm's structure at
+  minutes drawn from its own entries, every session, and writes `<run>.placebo.json` beside the result,
+  once. `run --queue-placebo` (the Builder's) queues that step on the research queue when the result is
+  written and an arm enters on a signal, so a run that fails leaves nothing waiting.
 - **The summary** carries, per automation, sessions entered against the sessions open to it (`entered`,
   `available`), and in `entries` how the rest were lost and a warning under the floor
   (`automations.entries.entry_share`), the net at each fill kind, the closes by
@@ -56,7 +62,7 @@ from cherrypick.core import sources as src
 from cherrypick.core.clock import ET
 from cherrypick.core.sources import inventory as src_inventory
 
-from cherrypick.backtest import automationcards, fullset, licensing, paths, replayresume, settings
+from cherrypick.backtest import automationcards, fullset, licensing, paths, placebo, replayresume, settings
 
 
 class Refused(Exception):
@@ -643,8 +649,112 @@ def cmd_run(args) -> int:
     rs.finish()
     summary = result["summary"]
     warnings = [f"{n}: {w}" for n, v in summary.items() if (w := v["entries"]["warning"])]
+    queued = queue_placebo(args.name, chosen) if args.queue_placebo else None
     print(json.dumps({"ok": True, "path": str(out), "source": source.name, "trades": len(book.trades),
-                      "warnings": warnings}))  # fmt: skip
+                      "warnings": warnings, "placebo": queued}))  # fmt: skip
+    return 0
+
+
+PLACEBO_STUDY = "builder"
+DRIVER = "packages/backtest/scripts/automation_backtest.py"
+
+
+def queue_placebo(run: str, chosen: dict[str, dict]) -> dict | None:
+    """Queue run `run`'s placebo step when an arm enters on a signal: the queue row, or why not. None
+    when no arm does. Queued once the result is written, so a failed run leaves nothing waiting."""
+    if not any(placebo.is_signal(a) for a in chosen.values()):
+        return None
+    from cherrypick.orchestrator import researchqueue
+
+    step = f"{run.removeprefix(PLACEBO_STUDY + '-')}-placebo"
+    try:
+        row = researchqueue.add(
+            PLACEBO_STUDY, "script", {"path": DRIVER, "args": ["placebo", "--name", run]}, step=step
+        )
+    except researchqueue.Refused as exc:
+        print(f"placebo: not queued: {exc}", file=sys.stderr)
+        return {"queued": False, "why": str(exc)}
+    return {"queued": True, "task": row.get("id")}
+
+
+def find_result(run: str) -> Path | None:
+    """Run `run`'s result file, the licensed folder first, or None."""
+    for licensed in (True, False):
+        path = paths.automations_dir(licensed) / f"{run}.json"
+        if path.is_file():
+            return path
+    return None
+
+
+def placebo_path(result: Path) -> Path:
+    return result.with_name(f"{result.stem}{placebo.SUFFIX}")
+
+
+def cmd_placebo(args) -> int:
+    """Replay each signal-entered arm of run `args.name` at random entry minutes and write the answer."""
+    path = find_result(args.name)
+    if path is None:
+        print(json.dumps({"ok": False, "error": f"no result {args.name!r}"}))
+        return 1
+    out = placebo_path(path)
+    if out.exists():
+        print(json.dumps({"ok": False, "error": f"{out.name} is written already: a placebo is write-once"}))
+        return 1
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    chosen = {n: a for n, a in (doc.get("arms") or {}).items() if placebo.is_signal(a)}
+    if not chosen:
+        print(json.dumps({"ok": True, "path": None, "why": "no arm enters on a signal"}))
+        return 0
+    one = doc.get("sizing") == automationcards.ONE_CONTRACT
+    replayed = {n: one_contract(a) for n, a in chosen.items()} if one else chosen
+    first, last = doc["sessions"]
+    s = settings.load(None)
+    cfg = ens_config.load_config()
+    with progress.Reporter("automation_backtest-placebo") as rep:
+        try:
+            _source, _store, h, vix_daily, volumes = prepare(
+                replayed, doc["symbol"], first, last, doc["source"], s, min_density=0.0, rep=rep
+            )
+        except Refused as exc:
+            rep.finish("failed")
+            print(json.dumps({"ok": False, "error": str(exc)}))
+            return 2
+        sessions = [d for d in h.sessions if first <= d <= last]
+        calendar = events.load_calendar((cfg.get("events") or {}).get("path"))
+        trades = {n: [t for t in doc.get("trades") or [] if t.get("arm") == n] for n in replayed}
+        drawn = placebo.plan(trades, sessions)
+        book = driver.Book()
+        rep.split("placebo", [doc["symbol"]] * len(sessions), unit="days")
+        for session in sessions:
+            rep.at("placebo", session)
+            todays = placebo.arms_for(session, replayed, drawn)
+            if todays:
+                book = driver.run(todays, h, [session], events=calendar, costs=cfg, vix_daily=vix_daily,
+                                  volumes=volumes, book=book)  # fmt: skip
+            rep.advance("placebo", key=doc["symbol"], current=session)
+    by_arm: dict[str, list[dict]] = {n: [] for n in replayed}
+    for t in book.trades:
+        by_arm[placebo.base_arm(t["arm"])].append(t)
+    result = {
+        "kind": placebo.KIND,
+        "run": args.name,
+        "rule": placebo.RULE,
+        "sessions": [sessions[0], sessions[-1]] if sessions else None,
+        "arms": {
+            n: {
+                **placebo.answer(placebo.rows(trades[n]), placebo.rows(by_arm[n])),
+                "placebo_trades": len(by_arm[n]),
+            }
+            for n in replayed
+        },
+        "generated_at": datetime.now(ET).isoformat(timespec="seconds"),
+    }
+    jsonio.write_json_atomic(out, result)
+    print(
+        json.dumps(
+            {"ok": True, "path": str(out), "answers": {n: a["answer"] for n, a in result["arms"].items()}}
+        )
+    )
     return 0
 
 
@@ -674,7 +784,15 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="replay even when the pre-flight finds the store cannot price most entries",
     )
+    rn.add_argument(
+        "--queue-placebo",
+        action="store_true",
+        help="once the result is written, queue its random-entry placebo when an arm enters on a signal",
+    )
     rn.set_defaults(fn=cmd_run)
+    pl = sub.add_parser("placebo", help="replay a run's signal-entered arms at random entry minutes")
+    pl.add_argument("--name", required=True, help="the run's result name")
+    pl.set_defaults(fn=cmd_placebo)
     args = ap.parse_args(argv)
     return args.fn(args)
 
