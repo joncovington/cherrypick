@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import type { ModulePerformanceGroup } from "@console/shared";
-import { ArmStrip, hasStrip } from "../src/components/performance/ArmStrip";
+import { ArmStrip } from "../src/components/performance/ArmStrip";
 
 const html = (el: React.ReactElement) => renderToString(el).replace(/<!--\s*-->/g, "");
 
@@ -14,8 +14,10 @@ const LADDER: ModulePerformanceGroup = {
     { date: "2026-11-16", net: 38.31 },
     { date: "2026-11-17", net: 0, quiet: true },
   ],
+  strip: "marked",
   marked: {
     basis: "gross_at_bid",
+    at: "bid",
     closed: 940.23,
     open: -263.16,
     open_n: 3,
@@ -40,16 +42,11 @@ describe("an arm's strip", () => {
   });
 
   it("reads a 0DTE arm's fall by session and holds nothing open", () => {
-    const meic: ModulePerformanceGroup = { ...LADDER, marked: undefined, calendar: undefined, underwater: { series: [], current: 0, max: -260.5, typical: 0, recovery_days: null, closed: 0 } };
+    const meic: ModulePerformanceGroup = { ...LADDER, strip: "by_session", marked: undefined, calendar: undefined, underwater: { series: [], current: 0, max: -260.5, typical: 0, recovery_days: null, closed: 0 } };
     const out = html(<ArmStrip module="meic" g={meic} />);
     expect(out).toContain("nothing held past the close");
     expect(out).toContain("-$260.50");
     expect(out).toContain("closed, by session");
   });
 
-  it("is not drawn for a module that holds positions and does not mark its arms whole", () => {
-    expect(hasStrip("weeklyput", { ...LADDER, marked: undefined })).toBe(false);
-    expect(hasStrip("ladder", LADDER)).toBe(true);
-    expect(hasStrip("meic", { ...LADDER, marked: undefined })).toBe(true);
-  });
 });

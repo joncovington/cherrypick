@@ -37,6 +37,7 @@ export interface ModuleMetricsGroup {
   calendar?: SessionDay[];
   /** The arm marked whole (`core.excursions.armmarked`). */
   marked?: ArmMarked;
+  strip?: "marked" | "by_session";
 }
 
 export interface ModuleMetrics {

@@ -69,6 +69,10 @@ export interface ModulePerformanceGroup {
   calendar?: SessionDay[];
   /** The arm marked whole (`core.excursions.armmarked`), where its module marks its arms. */
   marked?: ArmMarked;
+  /** Which strip leads the arm's page (`core.metrics read`): marked where the arm is marked whole, by
+   *  session where its module holds nothing past the close; absent where it holds positions it does
+   *  not yet mark whole, which draws none. */
+  strip?: "marked" | "by_session";
   /** Where the arm stands: trading, retired or history (`readers/armStatus.ts`). */
   standing?: ArmStanding;
 }
@@ -77,6 +81,8 @@ export interface ModulePerformanceGroup {
  *  the deepest the two fell below their high (null when never below it), from one replay. */
 export interface ArmMarked {
   basis: string;
+  /** What an open position is marked at, in a footer: "bid". */
+  at: string;
   closed: number;
   open: number | null;
   open_n: number;

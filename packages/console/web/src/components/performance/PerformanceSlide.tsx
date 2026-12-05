@@ -12,7 +12,7 @@ import { ExcursionsCard } from "./ExcursionsCard";
 import { CumulativeCard } from "./CumulativeCard";
 import { TradeNetHistogram } from "./TradeNetHistogram";
 import { ArmListSection } from "./ArmListSection";
-import { ArmStrip, hasStrip } from "./ArmStrip";
+import { ArmStrip } from "./ArmStrip";
 import { SessionCalendar } from "./SessionCalendar";
 import { UnderwaterCard } from "./UnderwaterCard";
 import { MaeNetCard, RegimeCard, RollingCard, TailCard } from "./PerformanceViews";
@@ -274,7 +274,7 @@ export function PerformanceSlide({
                 updatedAt={dataUpdatedAt}
                 help={armHelp()}
               >
-                {only === g && hasStrip(module, g) ? (
+                {only === g && g.strip !== undefined ? (
                   <>
                     <ArmStrip module={module} g={g} until={calendarUntil(g)} />
                     <MetricTiles reading={g.reading} peakRisk={g.peakRisk} underStrip />

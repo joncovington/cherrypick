@@ -659,9 +659,11 @@ back (`StandingLine`): its chip and what it means for the arm. Its record leads 
 (`ArmStrip`): closed net, open at its mark, the two together (marked net, before closing costs), the
 deepest the two fell below their high, and its sessions (every session the loop ran, and how many had
 a close). The marked figures come from one replay (`core.excursions.armmarked`, ladder so far: each
-held lot at the fund's minute bid), so they reconcile. MEIC and flies hold nothing past the close, so
-open reads none and the fall is closed, by session. A module that holds positions and does not yet
-mark its arms whole draws no strip: a fall by session alone reads $0 for an arm that sank between
+held lot at the fund's minute bid), so they reconcile. `core.metrics read` names the strip each group
+gets (`strip`): `marked` where it marks the arm, `by_session` for a module that holds nothing past the
+close (`core.ledgers.holds_overnight`; MEIC and flies), where open reads none and the fall is closed,
+by session. A module that holds positions and does not yet mark its arms whole gets neither and draws
+no strip: a fall by session alone reads $0 for an arm that sank between
 closes. Under the strip the reading's tiles leave out its sample and net, which the strip carries. Its cumulative card draws the drawdown
 under the running net, on the same dates (`UnderwaterCard`, `core.analysis.underwater` through
 `core.metrics read`): the fall below the highest net so far per session, with the current, deepest

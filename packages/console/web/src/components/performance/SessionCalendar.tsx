@@ -7,7 +7,7 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
 const MAX_WEEKS = 26;
 
 /** `16 Nov` from an ISO date. */
-function dayMonth(iso: string): string {
+export function dayMonth(iso: string): string {
   return new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 }
 

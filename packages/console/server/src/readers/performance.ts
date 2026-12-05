@@ -189,6 +189,7 @@ export async function readModulePerformance(
     ...(g.underwater ? { underwater: g.underwater } : {}),
     ...(g.calendar ? { calendar: g.calendar } : {}),
     ...(g.marked ? { marked: g.marked } : {}),
+    ...(g.strip ? { strip: g.strip } : {}),
     standing: standings.get(tag)!,
   }));
   // Flies has no per-trade capital, so `return_on_capital` is always empty for it; return on peak
