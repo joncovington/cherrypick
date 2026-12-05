@@ -161,26 +161,24 @@ def variants(arm: Mapping) -> dict[str, dict]:
     exit_rules = arm.get("exit") or {}
     legs = width_legs(arm)
     out: dict[str, dict] = {}
+
+    def add(vid: str, axis: str, value: float | None, words: str) -> None:
+        own = _own(setting(arm, axis, value, legs), variant_name(base, vid), base)
+        out[vid] = {"axis": axis, "value": value, "words": words, "arm": own}
+
     for axis, spec in AXES.items():
         if not _applies(axis, arm):
             continue
         if axis == "width":
             for m in spec["values"]:
-                out[f"width=x{_fmt(m)}"] = {
-                    "axis": axis,
-                    "value": m,
-                    "words": spec["words"].format(v=_fmt(m)),
-                }
+                add(f"width=x{_fmt(m)}", axis, m, spec["words"].format(v=_fmt(m)))
             continue
         own = exit_rules.get(axis)
         for v in spec["values"]:
-            if own is not None and float(own) == float(v):
-                continue
-            out[f"{axis}={_fmt(v)}"] = {"axis": axis, "value": v, "words": spec["words"].format(v=_fmt(v))}
+            if own is None or float(own) != float(v):
+                add(f"{axis}={_fmt(v)}", axis, v, spec["words"].format(v=_fmt(v)))
         if own is not None:
-            out[f"{axis}=off"] = {"axis": axis, "value": None, "words": OFF_WORDS[axis]}
-    for vid, row in out.items():
-        row["arm"] = _own(setting(arm, row["axis"], row["value"], legs), variant_name(base, vid), base)
+            add(f"{axis}=off", axis, None, OFF_WORDS[axis])
     return out
 
 

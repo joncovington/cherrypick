@@ -707,13 +707,13 @@ def test_a_signal_entry_is_declared_only_once_it_beats_a_random_entry_time(world
     assert not out["ok"] and "random entry time" in out["error"], out
     assert json.loads(path.read_text(encoding="utf-8"))["declared"] == []
     row = next(r for r in library.results()["results"][0]["rows"] if r["id"] == library.BASE)
-    assert row["declarable"] is False and "random entry time" in row["why_not"]
+    assert "random entry time" in row["why_not"]
 
 
 def test_a_signal_entry_that_beats_a_random_entry_time_is_declared(world, monkeypatch):
     name, _path = _signal_result(world, monkeypatch, placebo.YES)
     row = next(r for r in library.results()["results"][0]["rows"] if r["id"] == library.BASE)
-    assert row["declarable"] is True and row["why_not"] is None
+    assert row["why_not"] is None
     assert library.declare(name, library.BASE, now="x")["ok"]
 
 
