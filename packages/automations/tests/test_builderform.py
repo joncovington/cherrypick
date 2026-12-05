@@ -42,6 +42,7 @@ def test_the_schema_is_the_engines_own_tables():
     assert s["types"]["signals"]["kinds"]["candle"]["penetration"] == pen
     # An `only_when` filter may read bars of its own width; the trigger's signal takes no such key.
     assert s["filter_rules"] == ["bar_minutes"] and "bar_minutes" not in s["signal_rules"]
+    assert set(s["words"]["filter_rules"]) == set(s["filter_rules"])
     assert s["types"]["signals"]["filter_rules"]["bar_minutes"]["type"] == "int"
 
 

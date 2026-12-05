@@ -223,6 +223,9 @@ def test_a_filter_on_its_own_interval_reads_only_its_last_completed_bar():
     # the forming 10:15 bar would read 100. Only the firing at bar 7 passes.
     assert fired(cross(103.5), bs) == [4, 7]
     assert fired(cross(103.5, only_when=[wide_above]), bs) == [7]
+    # A trigger bar ending where a fifteen-minute bar ends reads that bar, completed with it.
+    edge = bars([100, 101, 104, 102, 102, 101])
+    assert fired(cross(103.5, only_when=[{**cross(103), "bar_minutes": 15}]), edge) == [2]
 
 
 def test_a_filter_on_its_own_interval_is_undefined_until_a_bar_completes_and_carries_across_the_close():
@@ -242,12 +245,17 @@ def test_widened_bars_are_the_bars_the_trail_would_cut_at_that_width():
     trail = [(570 + m, round(100 + rnd.uniform(-2, 2), 2), rnd.randint(1, 9)) for m in range(0, 390, 2)]
     assert sg.widen(sg.from_trail(DAY1, trail, 5), 15) == sg.from_trail(DAY1, trail, 15)
     assert sg.widen(sg.from_trail(DAY1, trail, 5), 60) == sg.from_trail(DAY1, trail, 60)
+    hours = sg.widen(sg.from_trail(DAY1, trail, 5), 60)
+    assert [(b.start, b.end) for b in hours[:2]] == [(570, 630), (630, 690)]  # cut from 09:30
+    assert (hours[-1].start, hours[-1].end) == (930, 960)  # the last one ends at the close
     assert sg.widen(sg.from_trail(DAY1, trail[:-1] + [(959, 1.0)], 5), 60)[-1].volume is None
 
 
 def test_a_bar_wider_than_the_filters_interval_is_refused():
     with pytest.raises(ValueError, match="15-minute"):
         sg.widen(bars([100, 101], size=10), 15)
+    with pytest.raises(ValueError, match="15-minute"):
+        sg.widen([Bar(DAY1, 565, 570, 1, 1, 1, 1)], 15)  # before the open
     daily = sg.daily([{"session": DAY1, "open": 1, "high": 2, "low": 0.5, "close": 1.5}])
     with pytest.raises(ValueError, match="15-minute"):
         sg.firings(cross(1, only_when=[{**cross(1), "bar_minutes": 15}]), daily)

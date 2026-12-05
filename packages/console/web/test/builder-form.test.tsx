@@ -7,6 +7,7 @@ import { LegFields, parseValue, showValue, strikeTypes, withKey } from "../src/p
 import { BuilderForm, type OpenSections, type Strategy } from "../src/pages/Builder/BuilderForm";
 import { at, cut, plain, rangeTemplate, say, setAt, valueWords, without } from "../src/pages/Builder/sentence";
 import { automationWords, blockWords } from "../src/pages/Builder/specWords";
+import { filterItems, keptOnKindChange } from "../src/pages/Builder/lines";
 import { legText, TodayView } from "../src/pages/Builder/BuilderToday";
 import { SECTION_HELP } from "../src/pages/Builder/BuilderHelp";
 import { holdsCloseSnapshot } from "../src/pages/Builder/builderTips";
@@ -480,6 +481,11 @@ describe("the exits", () => {
     // Without its own width the condition reads as before, and an older module's schema offers none.
     expect(plain(automationWords(schema.words!, schema, IC, STRATEGY).entry)).not.toContain("-minute bars");
     expect(form({ open: { entry: true } })).not.toContain("more-bar_minutes");
+    // The width stays when the condition changes kind, and its line writes back to the condition.
+    expect(keptOnKindChange(schema, wide)).toEqual({ bar_minutes: 15 });
+    let written: Record<string, unknown> | undefined;
+    filterItems(schema.words!, schema, wide, (next) => (written = next))[0]!.set(30);
+    expect(written).toEqual({ ...wide, bar_minutes: 30 });
   });
 
   it("draws a signal exit with the entry's own trigger lines", () => {
