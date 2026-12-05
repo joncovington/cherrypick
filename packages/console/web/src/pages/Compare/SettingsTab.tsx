@@ -10,7 +10,7 @@ import { baseOf, bySection, sameCount, settingRows, type SettingRow } from "./co
 
 /**
  * Compare › settings (#1733): any runs side by side, their settings in the Builder's own words, a value
- * that differs from the first run marked, and only the differences by default. A run is a library
+ * that differs from the first readable run marked, and only the differences by default. A run is a library
  * setting (through the server's withholding read), a saved automation, or one of its Builder explore
  * runs (the automation it ran with). The runs ride in the address (`?r=`), so the library's selection
  * bar is a link. Settings only: no figure, and no write.

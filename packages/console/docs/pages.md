@@ -1722,7 +1722,7 @@ runs side by side, each setting in the Builder's own words (`Builder/specWords.t
 legs, expiry), entry (when, days, skipped events), each filter and each exit by kind, size and each
 limit. A value that differs from the first readable run's is marked, and only the differences show unless
 "show them" is picked. Values are compared as worded, so the same rule however it is spelled reads the
-same, and a setting one run leaves out reads "none". The runs ride in the address (`?r=`, checked by
+same, and a setting one run leaves out reads "none". A run whose settings cannot be read shows a dash and is never marked; an empty weekday list reads "no day". The runs ride in the address (`?r=`, checked by
 shape): `library:<result>:<point>` through the library's withholding read, `automation:<name>` through
 the Builder's draft by name, and `run:<run>` through the run card's `spec`, the automation as that
 explore run ran it. Module arms are not offered yet (#1798). It reads settings only, never a figure,
