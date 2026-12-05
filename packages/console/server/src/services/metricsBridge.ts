@@ -1,4 +1,4 @@
-import type { CvarTail, MaeNetResult, RegimeNet, RollingEra, SessionRegime, GroupMoney, PnlTrade, SessionDay, Underwater } from "@console/shared";
+import type { CvarTail, MaeNetResult, RegimeNet, RollingEra, SessionRegime, GroupMoney, PnlTrade, SessionDay, Underwater, ArmMarked } from "@console/shared";
 import { spawnModuleCli, spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
 import { AsyncMemo } from "./asyncMemo.js";
 
@@ -35,6 +35,9 @@ export interface ModuleMetricsGroup {
   underwater?: Underwater;
   /** Each weekday from the arm's first entry (`core.analysis.session_calendar`). */
   calendar?: SessionDay[];
+  /** The arm marked whole (`core.excursions.armmarked`). */
+  marked?: ArmMarked;
+  strip?: "marked" | "by_session";
 }
 
 export interface ModuleMetrics {

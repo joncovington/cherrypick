@@ -164,7 +164,6 @@ from __future__ import annotations
 import sqlite3
 from contextlib import contextmanager
 from datetime import date, datetime
-from pathlib import Path
 
 from cherrypick.core import db as core_db
 from cherrypick.core.clock import ET as _ET
@@ -1388,13 +1387,18 @@ LOOP_TABLES = {
 }
 
 
+def holds_overnight(schema: str) -> bool:
+    """Whether `schema` can hold a position past the close (its open reader is not `_no_overnight`)."""
+    return OPEN_READERS.get(schema) is not _no_overnight
+
+
 def sessions_run(db_path: str, schema: str) -> list[str] | None:
     """The sessions the schema's loop ran, from its loop log; None where it keeps none or it can't be read."""
     table = LOOP_TABLES.get(schema)
     if table is None:
         return None
     try:
-        conn = sqlite3.connect(f"{Path(db_path).resolve().as_uri()}?mode=ro", uri=True)
+        conn = core_db.connect_ro(db_path, row_factory=None)
         try:
             rows = conn.execute(f"SELECT DISTINCT session_date FROM {table} WHERE session_date IS NOT NULL")
             return [r[0] for r in rows]

@@ -44,6 +44,8 @@ from collections import defaultdict
 from datetime import date, timedelta
 
 from cherrypick.core import ledgers
+from cherrypick.core.db import connect_ro
+from cherrypick.core.excursions import armmarked
 from cherrypick.core.profiles import group_by_tag
 
 from . import (
@@ -69,6 +71,28 @@ def _records(args) -> tuple[list[dict] | None, dict | None]:
     for r in records:
         r["group_tag"] = r["arm"]
     return records, None
+
+
+def _marked(db: str, schema: str, groups: dict[str, list]) -> dict[str, dict]:
+    """Each arm marked whole (`excursions.armmarked`), where `schema` marks its arms; one read-only
+    connection and one read of what the arms share."""
+    if schema not in armmarked.ARM_MARKED:
+        return {}
+    try:
+        conn = connect_ro(db, row_factory=None)
+    except sqlite3.Error:
+        return {}
+    cache: dict = {}
+    try:
+        return {
+            arm: m
+            for arm, rows in groups.items()
+            if (m := armmarked.arm_marked(conn, schema, arm, rows, cache))
+        }
+    except sqlite3.Error:
+        return {}
+    finally:
+        conn.close()
 
 
 def _first_entry(group: list) -> str | None:
@@ -119,6 +143,13 @@ def cmd_read(args) -> dict:
 
     breaks, break_schema = _breaks(args.db)
     ran = ledgers.sessions_run(args.db, args.schema)
+    by_arm: dict[str, list] = {}
+    for r in records:
+        by_arm.setdefault(r["arm"], []).append(r)
+    marked = _marked(args.db, args.schema, by_arm)
+    # Which strip the arm's page leads with: marked where the arm is marked whole, by session where the
+    # schema holds nothing past the close, none where it holds positions it does not yet mark whole.
+    overnight = ledgers.holds_overnight(args.schema)
     as_of = max((r.get("session") or "" for r in records), default=None) or None
     next_day = (date.fromisoformat(as_of) + timedelta(days=1)).isoformat() if as_of else None
     # The market's trend per session costs a stream-cache read, and only the performance tab draws it.
@@ -144,6 +175,10 @@ def cmd_read(args) -> dict:
             "underwater": underwater(dated),
             # Each weekday from the arm's first entry: its net, or 0 where the loop ran and closed nothing.
             "calendar": session_calendar(dated, _first_entry(group), ran),
+            # Closed net, open at its mark, the two together and the deepest fall below their high,
+            # where the schema marks its arms whole (`core.excursions.armmarked`).
+            **({"marked": marked[arm], "strip": "marked"} if arm in marked else {}),
+            **({"strip": "by_session"} if not overnight else {}),
             **({"by_regime": net_by_label(dated, regime["labels"])} if regime is not None else {}),
             # An unrecorded net (n/r) is no trade's result; the reading's `unscored` counts it.
             "trade_nets": [round(r["net_pnl"], 2) for r in group if r.get("net_pnl") is not None],

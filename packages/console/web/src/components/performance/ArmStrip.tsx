@@ -1,0 +1,65 @@
+import type { ModulePerformanceGroup, PerformanceModuleId } from "@console/shared";
+import { fmtCash, plural } from "../../lib/format";
+import { dayMonth } from "./SessionCalendar";
+import { Tile } from "./Tile";
+import { TileGrid } from "./TileGrid";
+
+/** What one closed record is, per module, for the tiles' counts. */
+const UNIT: Partial<Record<PerformanceModuleId, string>> = { ladder: "lot", meic: "condor" };
+
+/** `25 Nov 11:44` from an ISO time with its offset, read in the offset's own clock (ET). */
+function when(iso: string): string {
+  return `${dayMonth(iso.slice(0, 10))} ${iso.slice(11, 16)}`;
+}
+
+function tone(v: number | null): "pos" | "neg" | "dim" {
+  return v === null || v === 0 ? "dim" : v > 0 ? "pos" : "neg";
+}
+
+/**
+ * The five figures that lead an arm's record: closed net, what it holds at its mark, the two
+ * together, the deepest the two fell below their high, and its sessions. The marked three and the
+ * fall come from one replay (`core.excursions.armmarked`), so they reconcile; a module that holds
+ * nothing past the close has nothing to mark and its fall is by session (`underwater`). Which strip an
+ * arm draws is `g.strip` (`core.metrics read`): none for a module that holds positions and does not yet
+ * mark its arms whole, since a fall by session alone reads $0 for an arm that sank between closes.
+ */
+export function ArmStrip({ module, g, until = null }: { module: PerformanceModuleId; g: ModulePerformanceGroup; until?: string | null }) {
+  const unit = UNIT[module] ?? "trade";
+  const sample = typeof g.reading["sample"] === "number" ? g.reading["sample"] : null;
+  const closedNet = typeof g.reading["net_pnl"] === "number" ? g.reading["net_pnl"] : null;
+  const withClose = typeof g.reading["sessions"] === "number" ? g.reading["sessions"] : g.sessionNets.length;
+  // Every session the loop ran, where its log says so (a quiet one is in the calendar); else the closes.
+  const days = (g.calendar ?? []).filter((d) => until === null || d.date <= until);
+  const sessions = days.some((d) => d.quiet === true)
+    ? { count: days.filter((d) => d.net !== undefined).length, note: `${String(withClose)} with a close` }
+    : { count: withClose, note: "with a close" };
+  const m = g.marked;
+  const open =
+    m === undefined
+      ? { value: "none", tone: "dim" as const, note: "nothing held past the close" }
+      : m.open_n === 0
+        ? { value: "none", tone: "dim" as const, note: "nothing held" }
+        : { value: fmtCash(m.open), tone: tone(m.open), note: `${plural(m.open_n, unit)} held · ${m.at} ${m.as_of?.slice(11, 16) ?? ""}`.trim() };
+  const markedNet = m === undefined ? closedNet : m.marked;
+  const fall =
+    m === undefined
+      ? { value: g.underwater?.max ?? null, note: "closed, by session" }
+      : m.deepest === null
+        ? { value: 0, note: "marked: never below its high" }
+        : { value: m.deepest.depth, note: `marked · ${when(m.deepest.at)}, from ${fmtCash(m.deepest.high)}` };
+  return (
+    <TileGrid count={5} style={{ marginBottom: 12, paddingBottom: 12, borderBottom: "1px solid var(--border)" }}>
+      <Tile label="closed net" value={fmtCash(closedNet)} tone={tone(closedNet)} note={sample === null ? undefined : `${plural(sample, unit)} · after every cost`} />
+      <Tile label="open, marked" value={open.value} tone={open.tone} note={open.note} />
+      <Tile label="marked net" value={fmtCash(markedNet)} tone={tone(markedNet)} note={m === undefined ? "closed: nothing open" : "closed + open, before closing costs"} />
+      <Tile
+        label="deepest below its high"
+        value={fall.value === null ? "—" : fall.value === 0 ? "$0.00" : fmtCash(fall.value)}
+        tone={fall.value === null || fall.value === 0 ? "dim" : "neg"}
+        note={fall.note}
+      />
+      <Tile label="sessions" value={String(sessions.count)} tone="dim" note={sessions.note} />
+    </TileGrid>
+  );
+}

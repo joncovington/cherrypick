@@ -381,3 +381,8 @@ def test_sessions_run_reads_the_schemas_own_loop_log(tmp_path):
     assert sorted(ledgers.sessions_run(str(db), "ladder_lot")) == ["2026-12-01", "2026-12-02"]
     assert ledgers.sessions_run(str(db), "meic_ic") is None  # MEIC keeps no loop log
     assert ledgers.sessions_run(str(db), "weeklyput_put") is None  # its table is not in this file
+
+
+def test_holds_overnight_follows_the_open_readers():
+    assert not ledgers.holds_overnight("meic_ic") and not ledgers.holds_overnight("fly_book")
+    assert ledgers.holds_overnight("ladder_lot") and ledgers.holds_overnight("weeklyput_put")
