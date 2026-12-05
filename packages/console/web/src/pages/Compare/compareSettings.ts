@@ -1,4 +1,4 @@
-import type { BuilderSchema, BuilderWords } from "@console/shared";
+import { ARM_SECTIONS, type ArmSettingRow, type BuilderSchema, type BuilderWords } from "@console/shared";
 import type { Seg } from "../Builder/sentence";
 import {
   entrySegs,
@@ -22,7 +22,7 @@ import {
 type Obj = Record<string, unknown>;
 
 // ------------------------------------------------------------------------------------------ rows
-export type SettingSection = "TRADE" | "ENTRY" | "FILTERS" | "EXITS" | "SIZE";
+export type SettingSection = ArmSettingRow["section"];
 
 export interface SettingRow {
   section: SettingSection;
@@ -36,6 +36,8 @@ export interface SettingRow {
 
 const UNREAD = "—";
 const NONE = "none";
+/** What a module's arm reads on a setting its module has no such thing as, or another run on one of the arm's own. */
+export const NOT_A_SETTING = "no such setting";
 /** A line as a cell reads it: its first letter lowered to run on, unless it starts a name ("RSI"). */
 function text(segs: Seg[]): string {
   const s = segs
@@ -83,7 +85,7 @@ function gatesByKind(W: BuilderWords, schema: BuilderSchema, spec: Obj): Map<str
 }
 
 /** One setting's line in a run, or a map of its lines by kind (filters, exits, limits). */
-type Single = { section: SettingSection; key: string; label: string; read: (s: Obj) => string };
+type Single = { section: SettingSection; key: string; field: string; label: string; read: (s: Obj) => string };
 type ByKind = { section: SettingSection; prefix: string; label: (kind: string) => string; read: (s: Obj) => Map<string, string> };
 
 /** The run the others are read against: the first whose settings could be read, or -1 when none could. */
@@ -101,12 +103,18 @@ function rowOf(section: SettingSection, key: string, label: string, values: Arra
 function layout(W: BuilderWords, schema: BuilderSchema): Array<Single | ByKind> {
   const or = (v: string) => v || NONE;
   return [
-    { section: "TRADE", key: "symbol", label: "Symbol", read: (s) => String(s["symbol"] ?? NONE) },
-    { section: "TRADE", key: "legs", label: "Legs", read: (s) => or(legsWords(W, s)) },
-    { section: "TRADE", key: "expiry", label: "Expiry", read: (s) => or(text(expirySegs(W, schema, obj(s["expiry"])))) },
-    { section: "ENTRY", key: "when", label: "When", read: (s) => text(entrySegs(W, schema, obj(s["entry"]))) },
-    { section: "ENTRY", key: "days", label: "Days", read: (s) => weekdayWords(s["weekdays"]) },
-    { section: "ENTRY", key: "skips", label: "Skips", read: (s) => or(eventNames(schema, obj(s["skip_events"])["labels"]).join(", ")) },
+    { section: "TRADE", key: "symbol", field: "symbol", label: "Symbol", read: (s) => String(s["symbol"] ?? NONE) },
+    { section: "TRADE", key: "legs", field: "legs", label: "Legs", read: (s) => or(legsWords(W, s)) },
+    { section: "TRADE", key: "expiry", field: "expiry", label: "Expiry", read: (s) => or(text(expirySegs(W, schema, obj(s["expiry"])))) },
+    { section: "ENTRY", key: "when", field: "entry", label: "When", read: (s) => text(entrySegs(W, schema, obj(s["entry"]))) },
+    { section: "ENTRY", key: "days", field: "weekdays", label: "Days", read: (s) => weekdayWords(s["weekdays"]) },
+    {
+      section: "ENTRY",
+      key: "skips",
+      field: "skip_events",
+      label: "Skips",
+      read: (s) => or(eventNames(schema, obj(s["skip_events"])["labels"]).join(", ")),
+    },
     {
       section: "FILTERS",
       prefix: "gate",
@@ -123,7 +131,7 @@ function layout(W: BuilderWords, schema: BuilderSchema): Array<Single | ByKind> 
       read: (s) => new Map(exitEntries(W, schema, obj(s["exit"])).map(([k, v]) => [k, text(v)])),
       label: (k) => W.exits[k]?.label ?? k,
     },
-    { section: "SIZE", key: "size", label: "Size", read: (s) => or(text(sizeSegs(W, schema, obj(s["size"])))) },
+    { section: "SIZE", key: "size", field: "size", label: "Size", read: (s) => or(text(sizeSegs(W, schema, obj(s["size"])))) },
     {
       section: "SIZE",
       prefix: "limit",
@@ -137,16 +145,27 @@ function layout(W: BuilderWords, schema: BuilderSchema): Array<Single | ByKind> 
  * Every setting of every run as a row: trade (symbol, legs, expiry), entry (when, days, skipped
  * events), each filter by kind, each exit by kind, size and each limit. A setting one run leaves out
  * reads "none". Values are compared as worded, so the same rule however it is spelled reads the same.
+ *
+ * A module's arm (#1798) comes as the part of its settings the automation format can say (`specs`)
+ * and its module's own rows (`own`). An own row on an automation row's key fills that row; the rest
+ * are rows of their own. A setting a run has no such thing as reads `NOT_A_SETTING`.
  */
-export function settingRows(W: BuilderWords, schema: BuilderSchema, specs: Array<Obj | null>): SettingRow[] {
-  return layout(W, schema).flatMap((r) => {
+export function settingRows(
+  W: BuilderWords,
+  schema: BuilderSchema,
+  specs: Array<Obj | null>,
+  own: Array<ArmSettingRow[] | undefined> = [],
+): SettingRow[] {
+  const ownOf = (i: number, key: string) => own[i]?.find((r) => r.key === key)?.value;
+  const isArm = (i: number) => own[i] !== undefined;
+  const shared = layout(W, schema).flatMap((r) => {
     if ("key" in r)
       return [
         rowOf(
           r.section,
           r.key,
           r.label,
-          specs.map((s) => (s === null ? null : r.read(s))),
+          specs.map((s, i) => (s === null ? null : (ownOf(i, r.key) ?? (isArm(i) && !(r.field in s) ? NOT_A_SETTING : r.read(s))))),
         ),
       ];
     const maps = specs.map((s) => (s === null ? null : r.read(s)));
@@ -156,17 +175,27 @@ export function settingRows(W: BuilderWords, schema: BuilderSchema, specs: Array
         r.section,
         `${r.prefix}:${k}`,
         r.label(k),
-        maps.map((m) => (m === null ? null : (m.get(k) ?? NONE))),
+        maps.map((m, i) => (m === null ? null : (m.get(k) ?? (isArm(i) ? NOT_A_SETTING : NONE)))),
       ),
     );
   });
+  const sharedKeys = new Set(shared.map((r) => r.key));
+  const byKey = new Map<string, ArmSettingRow>();
+  for (const r of own.flatMap((rows) => rows ?? [])) if (!sharedKeys.has(r.key)) byKey.set(r.key, r);
+  const theirs = [...byKey.values()].map((one) =>
+    rowOf(
+      one.section,
+      one.key,
+      one.label,
+      specs.map((s, i) => (s === null ? null : (ownOf(i, one.key) ?? NOT_A_SETTING))),
+    ),
+  );
+  return [...shared, ...theirs];
 }
-
-const SECTIONS: SettingSection[] = ["TRADE", "ENTRY", "FILTERS", "EXITS", "SIZE"];
 
 /** The rows by section, a section with none left out: what both the table and the phone's blocks draw. */
 export function bySection(rows: SettingRow[]): Array<[SettingSection, SettingRow[]]> {
-  return SECTIONS.map((sec): [SettingSection, SettingRow[]] => [sec, rows.filter((r) => r.section === sec)]).filter(
+  return ARM_SECTIONS.map((sec): [SettingSection, SettingRow[]] => [sec, rows.filter((r) => r.section === sec)]).filter(
     ([, r]) => r.length > 0,
   );
 }
