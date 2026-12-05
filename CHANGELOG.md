@@ -17,8 +17,9 @@ beyond the latest release.
   queue now reads as resolved (a later run of the same job finished), retrying, dismissed or open.
   `queue-retry --task-id N` runs one again and `queue-dismiss --task-id N --why "..."` sets it aside.
   The watchdog keeps one standing list of the open failures and the rows held behind them
-  (`research.queue`): it posts when a new row joins and says all-clear when the list empties, in place
-  of the daily "still held" reminder.
+  (`research.queue`): it posts when a new row joins, with why each failed, and says all-clear when the
+  list empties. That list is the one notice a failed or held task gets, in place of the runner's own
+  messages and the daily "still held" reminder; a queue that cannot be read is said too.
 - **An arm's record leads with a strip** (#1722): closed net, open at its mark, marked net, the deepest
   it fell below its high and its sessions. Ladder's arms are marked from the minute bids, so the session
   arm's fall reads -$1,484.98 (24 Nov high to 25 Nov 11:44), where by closes it read $0. MEIC and

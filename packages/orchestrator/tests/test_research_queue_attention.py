@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import inspect
 import sqlite3
-from datetime import datetime, timedelta
 
 import pytest
 
@@ -119,6 +118,36 @@ def test_the_finding_lists_each_row_once_with_what_to_do(db):
     assert f.members == (f"failed:{a}", f"held:{b}")
 
 
+def test_a_failed_row_carries_why_it_failed(db):
+    a = _insert(db, "study", "failed")
+    with rq.connect(db) as conn:
+        conn.execute(
+            "UPDATE tasks SET note = ? WHERE id = ?", ("exit 1: no such store" + chr(10) + "x" * 400, a)
+        )
+    (f,) = wd._research_queue_findings(rq.attention(db))
+    assert f"item17/study failed (task {a}): exit 1: no such store" in f.message
+    assert "x" * 130 not in f.message  # one line of it, cut to a readable length
+
+
+def test_a_queue_that_is_there_and_cannot_be_read_is_said(tmp_path, monkeypatch):
+    bad = tmp_path / "q.db"
+    monkeypatch.setattr(rq, "db_path", lambda: bad)
+    assert wd._check_research_queue() == []  # no queue yet: nothing to say
+    bad.write_text("not a database", encoding="utf-8")
+    (f,) = wd._check_research_queue()
+    assert (f.key, f.status) == ("research.queue.read", wd.WARN)
+    assert "failed or held" in f.message
+
+
+def test_a_queue_that_reads_clears_the_cannot_read_finding(db, monkeypatch):
+    rq.rows(db)
+    monkeypatch.setattr(rq, "db_path", lambda: db)
+    assert [(f.key, f.status) for f in wd._check_research_queue()] == [
+        ("research.queue", wd.OK),
+        ("research.queue.read", wd.OK),
+    ]
+
+
 def test_a_long_list_is_cut_short_in_words_and_whole_in_members(db):
     ids = [_insert(db, f"step-{i}", "failed") for i in range(11)]
     (f,) = wd._research_queue_findings(rq.attention(db))
@@ -142,31 +171,10 @@ def test_an_empty_list_is_an_all_clear_and_an_unreadable_table_is_silence(db):
 def test_the_check_reads_the_queue_and_survives_its_failure(db, monkeypatch):
     _insert(db, "study", "failed")
     monkeypatch.setattr(rq, "db_path", lambda: db)
-    assert [f.status for f in wd._check_research_queue()] == [wd.WARN]
+    assert [f.status for f in wd._check_research_queue()] == [wd.WARN, wd.OK]
 
     def boom(path=None):
         raise RuntimeError("x")
 
     monkeypatch.setattr(rq, "attention", boom)
-    assert wd._check_research_queue() == []
-
-
-# --------------------------------------------------------------------------- the runner's part
-def test_a_held_row_is_told_once_and_never_again_by_the_runner(db, tmp_path, monkeypatch):
-    monkeypatch.setattr(rq, "session_held", lambda state_dir=None: False)
-    monkeypatch.setattr(rq, "log_dir", lambda: tmp_path / "logs")
-    _insert(db, "fetch", "failed")
-    _insert(db, "study", "queued", after="item17/fetch")
-    sent = []
-    for days in (0, 2, 5):  # the standing list is the watchdog's, so the runner does not repeat itself
-        now = datetime(2026, 10, 25, 11, 0, tzinfo=rq.ET) + timedelta(days=days)
-        rq.run_next(
-            path=db,
-            now=lambda now=now: now,
-            is_trading_day=lambda d: False,
-            spawn=lambda *a, **k: None,
-            notify=lambda level, title, msg: sent.append(title),
-        )
-        with rq.connect(db) as conn:  # held since the first pass, on the test's clock
-            conn.execute("UPDATE tasks SET held_at = '2026-10-25T11:00:00' WHERE held_at IS NOT NULL")
-    assert sent == ["Research task held: item17/study"]
+    assert [(f.key, f.status) for f in wd._check_research_queue()] == [("research.queue.read", wd.WARN)]
