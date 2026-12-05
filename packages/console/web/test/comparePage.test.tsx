@@ -291,9 +291,9 @@ describe("the risk columns (#994)", () => {
     const c = cells("flies", "control");
     expect(c["risk_from"]).toContain("2026-08-21");
     expect(c["risk_from"]).toContain("12 sessions");
-    expect(c["risk_peak"]).toContain("$2162.85");
+    expect(c["risk_peak"]).toContain("$2,162.85");
     expect(cells("flies", "debit-first-up")["risk_peak"]).toContain("$777.50");
-    expect(c["risk_dd_peak"]).toContain("-$3379.47");
+    expect(c["risk_dd_peak"]).toContain("-$3,379.47");
   });
 
   it("joins a history arm by its name, and an arm to nothing a tag does not name exactly", () => {
@@ -351,7 +351,7 @@ describe("the risk columns (#994)", () => {
     try {
       const html = render("/compare?mode=live");
       expect(html).toContain("live arm has no control to pair with");
-      expect(html).toContain("$4321.00");
+      expect(html).toContain("$4,321.00");
       expect(html).not.toContain("data-module=");
     } finally {
       risk = saved;

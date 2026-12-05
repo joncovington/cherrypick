@@ -176,7 +176,7 @@ function cap(over: Partial<CapitalReading> = {}): CapitalReading {
 describe("CapitalTiles", () => {
   it("shows the observed peak and its ratios, and says when no allocation is declared", () => {
     const html = text(<CapitalTiles c={cap()} />);
-    expect(html).toContain("$5525.00");
+    expect(html).toContain("$5,525.00");
     expect(html).toContain("-3.5%");
     expect(html).toContain("34.0%");
     expect(html).toContain("none declared");
@@ -216,7 +216,7 @@ describe("CapitalTiles", () => {
       capital_over_max_drawdown: 12.5,
     };
     const html = text(<CapitalTiles c={cap({ allocation })} />);
-    expect(html).toContain("$25000.00");
+    expect(html).toContain("$25,000.00");
     expect(html).toContain("1.2%");
     expect(html).toContain("12.5×");
     expect(html).toContain("10 of 30 sessions come before the first declared allocation");
@@ -244,7 +244,7 @@ function ladder(over: Partial<ExecutionReading> = {}): ExecutionReading {
 describe("ExecutionTable", () => {
   it("shows the net at each multiple and where it reaches zero", () => {
     const html = text(<ExecutionTable e={ladder()} />);
-    expect(html).toContain("$1463.04");
+    expect(html).toContain("$1,463.04");
     expect(html).toContain("-29.9%");
     expect(html).toContain("reaches zero at 4.3×");
     expect(html).toContain("charged as its own cost");
@@ -288,7 +288,7 @@ describe("BreakdownTables", () => {
   it("draws one column set for every dimension", () => {
     const html = text(<BreakdownTables b={breakdowns()} />);
     expect(html).toContain("day of week");
-    expect(html).toContain("-$1202.66");
+    expect(html).toContain("-$1,202.66");
     expect(html).toContain("scheduled releases that day");
   });
 
@@ -297,7 +297,7 @@ describe("BreakdownTables", () => {
     expect(html).toContain(">thin<");
     // The thin CPI row's net is drawn, but never in the loss colour a finding would get.
     expect(html).toMatch(/<td>-\$585\.21<\/td>/);
-    expect(html).toMatch(/class="pnl-neg">-\$1202\.66/);
+    expect(html).toMatch(/class="pnl-neg">-\$1,202\.66/);
   });
 
   it("says when a dimension has nothing to break down, and why", () => {

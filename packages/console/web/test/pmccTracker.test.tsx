@@ -187,7 +187,7 @@ describe("the PMCC position tracker", () => {
     const html = text(<TrackerView t={T} />);
     expect(html).toContain("TQQQ · shield_hold · open");
     expect(html).toContain("+$159.61");
-    expect(html).toContain("-$3780.00"); // the long's cost, a debit
+    expect(html).toContain("-$3,780.00"); // the long's cost, a debit
     expect(html).toContain("+4.22%"); // on the long's cost, the promoters' way
     expect(html).toContain("+2.26%"); // on the stock value controlled
     expect(html).toContain("held long");
@@ -195,8 +195,8 @@ describe("the PMCC position tracker", () => {
 
   it("states a held-long position's two exits: the stop's level and room, and the long-roll date", () => {
     const html = text(<TrackerView t={T} />);
-    expect(html).toContain("-$1134.00"); // the stop, as a net-to-date level
-    expect(html).toContain("$1293.61 away");
+    expect(html).toContain("-$1,134.00"); // the stop, as a net-to-date level
+    expect(html).toContain("$1,293.61 away");
     expect(html).toContain("long rolls on");
     expect(html).toContain("2027-08-03");
     const before = { ...T, header: { ...T.header, exits: undefined } } as unknown as typeof T;

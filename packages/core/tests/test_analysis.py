@@ -368,19 +368,67 @@ def test_session_calendar_without_a_record_of_runs_knows_only_the_closes():
     assert session_calendar([], None, None) == []
 
 
+def _et(day: str, hhmm: str) -> float:
+    from datetime import datetime
+
+    from cherrypick.core.clock import ET
+
+    return datetime.fromisoformat(f"{day}T{hhmm}").replace(tzinfo=ET).timestamp()
+
+
+def _every_minute(day: str, start: str, end: str) -> list[float]:
+    t, stop = _et(day, start), _et(day, end)
+    return [t + 60 * i for i in range(int((stop - t) // 60) + 1)]
+
+
 def test_sessions_run_reads_the_schemas_own_loop_log(tmp_path):
+    """2026-12-01 ran all day; 12-02 stopped at 09:54 (the host went down), so it is partial."""
     db = tmp_path / "ladder.db"
     conn = sqlite3.connect(db)
-    conn.execute("CREATE TABLE ladder_loop_iterations (id INTEGER PRIMARY KEY, session_date TEXT)")
+    conn.execute(
+        "CREATE TABLE ladder_loop_iterations (id INTEGER PRIMARY KEY, ran_at REAL, session_date TEXT)"
+    )
+    rows = [(t, "2026-12-01") for t in _every_minute("2026-12-01", "08:15", "19:59")]
+    rows += [(t, "2026-12-02") for t in _every_minute("2026-12-02", "08:15", "09:54")]
     conn.executemany(
-        "INSERT INTO ladder_loop_iterations (session_date) VALUES (?)",
-        [("2026-12-01",), ("2026-12-01",), ("2026-12-02",), (None,)],
+        "INSERT INTO ladder_loop_iterations (ran_at, session_date) VALUES (?, ?)", [*rows, (1.0, None)]
     )
     conn.commit()
     conn.close()
-    assert sorted(ledgers.sessions_run(str(db), "ladder_lot")) == ["2026-12-01", "2026-12-02"]
+    assert ledgers.sessions_run(str(db), "ladder_lot") == {
+        "2026-12-01": None,
+        "2026-12-02": {"from": "09:54", "to": "16:00"},
+    }
     assert ledgers.sessions_run(str(db), "meic_ic") is None  # MEIC keeps no loop log
     assert ledgers.sessions_run(str(db), "weeklyput_put") is None  # its table is not in this file
+
+
+def test_a_gap_in_the_regular_session_makes_it_partial():
+    from cherrypick.core.analysis import loop_gap
+
+    day = "2026-12-03"
+    assert loop_gap(day, _every_minute(day, "09:30", "16:00")) is None
+    assert loop_gap(day, _every_minute(day, "09:45", "16:00")) is None  # a late start under the limit
+    assert loop_gap(day, _every_minute(day, "10:05", "16:00")) == {"from": "09:30", "to": "10:05"}
+    midday = _every_minute(day, "09:30", "11:00") + _every_minute(day, "12:00", "16:00")
+    assert loop_gap(day, midday) == {"from": "11:00", "to": "12:00"}
+    # A half day closes at 13:00: a loop that ran to then ran the whole session.
+    assert loop_gap("2026-11-27", _every_minute("2026-11-27", "09:30", "12:59")) is None
+
+
+def test_a_partial_session_is_never_quiet():
+    """A session cut short closed nothing because nothing ran: partial, not $0 quiet. One that closed
+    something keeps its net and is marked partial too."""
+    from cherrypick.core.analysis import session_calendar
+
+    gap = {"from": "09:54", "to": "16:00"}
+    ran = {"2026-11-30": None, "2026-12-01": gap, "2026-12-02": gap}
+    cells = session_calendar([("2026-12-02", -4533.14)], "2026-11-30", ran)
+    assert cells == [
+        {"date": "2026-11-30", "net": 0.0, "quiet": True},
+        {"date": "2026-12-01", "partial": gap},
+        {"date": "2026-12-02", "net": -4533.14, "partial": gap},
+    ]
 
 
 def test_holds_overnight_follows_the_open_readers():

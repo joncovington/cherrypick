@@ -343,7 +343,7 @@ export function PerformanceSlide({
           {only?.calendar !== undefined && only.calendar.length > 0 && (
             <Section concept="hist" tag="calendar" question="Which days made money?">
               <Card title="closed net by session" collapseKey={`performance-${module}-calendar`} updatedAt={dataUpdatedAt}>
-                <SessionCalendar days={only.calendar} until={calendarUntil(only)} />
+                <SessionCalendar days={only.calendar} until={calendarUntil(only)} loopLog={only.loopLog !== false} />
               </Card>
             </Section>
           )}

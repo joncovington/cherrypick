@@ -69,6 +69,13 @@ beyond the latest release.
 
 ### Fixes
 
+- **A session cut short is not a quiet one (#1736).** An arm's calendar read the 2 Dec outage (the
+  host down 09:45–20:37 ET) as a session its loop ran and closed nothing in. A session the loop made
+  no pass in for over half an hour of the regular session now has a dashed edge and reads partial,
+  with the gap in its title; on 2 Dec that is every module, and dc-27-monwed-spx's floor settlement
+  sits on it. MEIC keeps no loop log, and its calendar now says it cannot tell a quiet session from
+  an unknown one.
+- **Dollar figures group their thousands.** `-$1484.98` reads `-$1,484.98` on every page.
 - **No sample target beyond the run's reach.** When a backtest's mean is too small beside its spread
   for the run's own trades to tell it from zero, the reading's sample has no target (basis
   `beyond_run`) and the arm and automation pages say it is a forward read only. MEIC control read

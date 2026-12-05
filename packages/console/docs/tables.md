@@ -5,7 +5,7 @@ Read before changing a trade or history table.
 ## The trade table standard
 
 The root money layout applied here. Flies is the reference: `readers/flies.ts` `tradeCash`/`bookCash`
-derive the columns, `lib/format.ts` `fmtCash` (`+$178.75`) and `fmtPrice` (`1.25 cr`) render them.
+derive the columns, `lib/format.ts` `fmtCash` (`+$178.75`, `-$1,050.00`: thousands grouped, as every dollar figure is) and `fmtPrice` (`1.25 cr`) render them.
 Header order: identity and structure, qty, price, entry, exit, how it ended, gross, fees, settle, slip,
 net — each money header's `title` stating its definition.
 

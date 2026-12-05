@@ -116,7 +116,7 @@ describe("the ledger", () => {
   });
 
   it("says what it left out with its count and net", () => {
-    expect(render(ledger())).toContain("left out: 300 0DTE legs on SPX, net -$2500.00");
+    expect(render(ledger())).toContain("left out: 300 0DTE legs on SPX, net -$2,500.00");
     const none = { legs: 0, net: 0, underlyings: [] };
     expect(
       render(

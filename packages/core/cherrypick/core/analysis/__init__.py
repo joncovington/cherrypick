@@ -35,10 +35,12 @@ import math
 import random
 import statistics
 from collections.abc import Mapping, Sequence
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from itertools import pairwise
 
 from cherrypick.core import calendar as _calendar
 from cherrypick.core.analysis import buckets, capital
+from cherrypick.core.clock import ET as _ET
 from cherrypick.core.metrics import _scored, calibration_reading, max_drawdown, session_nets_dated
 
 #: The fact set's version. Bump it when a field changes meaning, so a stored reading is never
@@ -177,18 +179,48 @@ def _episode_summary(episodes: list[dict]) -> dict:
     }
 
 
+#: The longest the loop may go without a pass inside the regular session before the session is partial.
+LOOP_GAP_MINUTES = 30
+
+
+def loop_gap(session: str, ticks: Sequence[float]) -> dict | None:
+    """The longest stretch of the regular session (09:30 ET to its close, 13:00 on a half day) in which
+    the loop made no pass, as `{"from", "to"}` ET HH:MM, where it runs past LOOP_GAP_MINUTES; None
+    where the loop ran throughout. `ticks` are the session's passes in epoch seconds. A session the
+    host or the loop was down for part of is partial: what it closed, or did not, is not the arm's
+    whole day."""
+    day = date.fromisoformat(session)
+    hh, mm = (int(x) for x in _calendar.session_close_hhmm(day).split(":"))
+    opens = datetime(day.year, day.month, day.day, 9, 30, tzinfo=_ET).timestamp()
+    closes = datetime(day.year, day.month, day.day, hh, mm, tzinfo=_ET).timestamp()
+    points = [opens, *sorted(t for t in ticks if opens <= t <= closes), closes]
+    start, end = max(pairwise(points), key=lambda p: p[1] - p[0])
+    if end - start <= LOOP_GAP_MINUTES * 60:
+        return None
+    return {
+        "from": datetime.fromtimestamp(start, _ET).strftime("%H:%M"),
+        "to": datetime.fromtimestamp(end, _ET).strftime("%H:%M"),
+    }
+
+
 def session_calendar(
-    dated: Sequence[tuple[str, float]], first: str | None, ran: Sequence[str] | None, last: str | None = None
+    dated: Sequence[tuple[str, float]],
+    first: str | None,
+    ran: Mapping[str, dict | None] | Sequence[str] | None,
+    last: str | None = None,
 ) -> list[dict]:
     """Every weekday from `first` (the arm's first entry) to `last` (default: the latest session the
     loop ran or closed), for a calendar of the arm's sessions. A day is `{"date", "net"}` where it
     closed something; a day the loop ran that closed nothing has `net` 0.0 and `quiet` set. A day the
     market was shut has `holiday`; a day it closed early has `early_close`. A trading day neither in
     `dated` nor in `ran` has no `net`: nothing is known of it (the loop did not run, or the module
-    keeps no record of its runs, `ran` None). Display only: the metrics read sessions with a close."""
+    keeps no record of its runs, `ran` None). `ran` maps each session the loop ran to its `loop_gap`
+    (`ledgers.sessions_run`); a session with a gap has `partial` (the gap's from and to), with or
+    without a close, and is never quiet. Display only: the metrics read sessions with a close."""
     if first is None:
         return []
     nets = dict(dated)
+    gaps = {s: g for s, g in ran.items() if g} if isinstance(ran, Mapping) else {}
     runs = set(ran or ())
     end = last or max([*nets, *runs], default=first)
     out: list[dict] = []
@@ -205,8 +237,10 @@ def session_calendar(
                 cell["net"] = nets[iso]
             elif day in holidays:
                 cell["holiday"] = True
-            elif iso in runs:
+            elif iso in runs and iso not in gaps:
                 cell.update(net=0.0, quiet=True)
+            if iso in gaps and day not in holidays:
+                cell["partial"] = gaps[iso]
             if day in early:
                 cell["early_close"] = True
             out.append(cell)

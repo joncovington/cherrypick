@@ -54,7 +54,7 @@ describe("a calendar's payoff", () => {
     expect(modeledWords(CAL.modeled!)).toBe("L2 at 18.4% vol, 28 days left");
     expect(modeledWords({ peak: 0, legs: [{ name: "L2", iv: null, days: 28 }] })).toBe("L2 at its intrinsic value, 28 days left");
     expect(exampleWords(CAL)).toBe(
-      "For example, on live quotes, 2026-11-19 at 10:00: debit 24.50 at the mid, about +$3110.40 at most at the near expiry (modeled: L2 at 18.4% vol, 28 days left), at worst -$2450.00 a contract.",
+      "For example, on live quotes, 2026-11-19 at 10:00: debit 24.50 at the mid, about +$3,110.40 at most at the near expiry (modeled: L2 at 18.4% vol, 28 days left), at worst -$2,450.00 a contract.",
     );
   });
 

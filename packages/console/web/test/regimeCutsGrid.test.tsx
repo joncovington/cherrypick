@@ -81,7 +81,7 @@ describe("CrossTabGrid", () => {
     );
     expect(html).toContain(">fragile<");
     expect(html).toContain("52%");
-    expect(html).toContain("90% interval -$1200.00 to $400.00");
+    expect(html).toContain("90% interval -$1,200.00 to $400.00");
     expect(html).toContain(">±2<");
     expect(html).toContain("over 6 prior snapshots");
   });

@@ -43,7 +43,7 @@ describe("the arms tab's live risk table", () => {
     const html = text(<RiskTable data={data} visible={() => true} />);
     expect(html).toContain("2026-10-05");
     expect(html).toContain(" · era");
-    expect(html).toContain("-$3379.47");
+    expect(html).toContain("-$3,379.47");
     expect(html).toContain("17.1×");
     expect(html).toContain(">sign flips<");
   });

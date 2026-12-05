@@ -1392,20 +1392,28 @@ def holds_overnight(schema: str) -> bool:
     return OPEN_READERS.get(schema) is not _no_overnight
 
 
-def sessions_run(db_path: str, schema: str) -> list[str] | None:
-    """The sessions the schema's loop ran, from its loop log; None where it keeps none or it can't be read."""
+def sessions_run(db_path: str, schema: str) -> dict[str, dict | None] | None:
+    """The sessions the schema's loop ran, from its loop log, each with the longest stretch of its
+    regular session the loop made no pass in (`analysis.loop_gap`; None where it ran throughout).
+    None where the schema keeps no loop log or it can't be read."""
+    from cherrypick.core.analysis import loop_gap
+
     table = LOOP_TABLES.get(schema)
     if table is None:
         return None
     try:
         conn = core_db.connect_ro(db_path, row_factory=None)
         try:
-            rows = conn.execute(f"SELECT DISTINCT session_date FROM {table} WHERE session_date IS NOT NULL")
-            return [r[0] for r in rows]
+            ticks: dict[str, list[float]] = {}
+            for session, ran_at in conn.execute(
+                f"SELECT session_date, ran_at FROM {table} WHERE session_date IS NOT NULL"
+            ):
+                ticks.setdefault(session, []).append(float(ran_at))
         finally:
             conn.close()
     except sqlite3.Error:
         return None
+    return {session: loop_gap(session, t) for session, t in ticks.items()}
 
 
 # --------------------------------------------------------------------------- per-schema open readers

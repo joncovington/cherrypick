@@ -251,7 +251,7 @@ describe("one run's card", () => {
     const out = html(<RunCardView card={{ ...card, robustness: robust }} />);
     expect(out).toContain("How it holds up");
     expect(out).toContain("the result is those days");
-    expect(out).toContain("$900.00 of $1000.00 · 90%");
+    expect(out).toContain("$900.00 of $1,000.00 · 90%");
     expect(out).toContain("Still pays at 1.5×");
     expect(out).toContain("p95 -$310.00");
     expect(out).toContain("1 of 2 profitable");

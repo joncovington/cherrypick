@@ -23,7 +23,7 @@ describe("WhyTable", () => {
       "paper only: live limit",
       "max_open_margin_reached ×15",
       "$835.10",
-      "-$1962.69",
+      "-$1,962.69",
       "duplicate_structure ×9 · sign_rule_conflict ×7",
       "largest gap: entry fill",
     ]) {

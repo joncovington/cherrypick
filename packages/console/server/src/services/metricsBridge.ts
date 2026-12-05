@@ -46,6 +46,8 @@ export interface ModuleMetricsGroup {
   underwater?: Underwater;
   /** Each weekday from the arm's first entry (`core.analysis.session_calendar`). */
   calendar?: SessionDay[];
+  /** Whether the module keeps a log of its loop's runs (`core.ledgers.LOOP_TABLES`). */
+  loop_log?: boolean;
   /** The arm marked whole (`core.excursions.armmarked`). */
   marked?: ArmMarked;
   strip?: "marked" | "by_session";

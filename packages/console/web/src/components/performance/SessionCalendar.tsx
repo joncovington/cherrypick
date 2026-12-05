@@ -44,13 +44,16 @@ function Cell({ d, maxAbs }: { d: SessionDay | undefined; maxAbs: number }) {
       </div>
     );
   }
-  const { net } = d;
+  const { net, partial } = d;
   const [cls, text, title] =
     net === undefined
-      ? [" sc-unknown", "—", "no record of this session"]
+      ? partial === undefined
+        ? [" sc-unknown", "—", "no record of this session"]
+        : ["", "partial", "nothing closed"]
       : d.quiet === true
         ? [" sc-quiet", "$0", "ran, closed nothing"]
         : ["", fmtCash(net), fmtCash(net)];
+  const down = partial === undefined ? "" : `; the loop was down ${partial.from}–${partial.to} ET`;
   const style =
     net === undefined || net === 0
       ? undefined
@@ -58,7 +61,7 @@ function Cell({ d, maxAbs }: { d: SessionDay | undefined; maxAbs: number }) {
           background: `color-mix(in srgb, var(${net > 0 ? "--pos" : "--neg"}) ${String(18 + 62 * (Math.abs(net) / maxAbs))}%, transparent)`,
         };
   return (
-    <div className={`sc-c${cls}`} style={style} title={`${d.date}: ${title}`}>
+    <div className={`sc-c${cls}${partial === undefined ? "" : " sc-partial"}`} style={style} title={`${d.date}: ${title}${down}`}>
       <span className="sc-d">
         {day}
         {d.early_close === true && (
@@ -74,10 +77,20 @@ function Cell({ d, maxAbs }: { d: SessionDay | undefined; maxAbs: number }) {
 
 /**
  * An arm's sessions as a calendar: a row a weekday, a column a week, the week's net along the bottom.
- * A session that ran and closed nothing reads $0; a holiday reads closed; an early close carries ½.
+ * A session that ran and closed nothing reads $0; one the loop was down for part of has a dashed
+ * edge (and reads partial where it closed nothing); a holiday reads closed; an early close carries ½.
+ * `loopLog` false where the module keeps no log of its runs: a day with no close is then unknown.
  * Display only: the metrics count the sessions with a close (`core.analysis.session_calendar`).
  */
-export function SessionCalendar({ days: all, until = null }: { days: SessionDay[]; until?: string | null }) {
+export function SessionCalendar({
+  days: all,
+  until = null,
+  loopLog = true,
+}: {
+  days: SessionDay[];
+  until?: string | null;
+  loopLog?: boolean;
+}) {
   // An arm no longer trading ends at its last day: the loop log is the module's, not the arm's.
   const days = until === null ? all : all.filter((d) => d.date <= until);
   const weeks = calendarWeeks(days).slice(-MAX_WEEKS);
@@ -86,6 +99,7 @@ export function SessionCalendar({ days: all, until = null }: { days: SessionDay[
   const maxAbs = Math.max(...shown.map((d) => Math.abs(d.net ?? 0)), 1);
   const ran = shown.filter((d) => d.net !== undefined).length;
   const closed = shown.filter((d) => d.net !== undefined && d.quiet !== true).length;
+  const partial = shown.filter((d) => d.partial !== undefined).length;
   return (
     <>
       <div className="sc-wrap">
@@ -116,8 +130,10 @@ export function SessionCalendar({ days: all, until = null }: { days: SessionDay[
         </div>
       </div>
       <p className="muted sc-note">
-        {ran} sessions, {closed} with a close. Green for a gain and red for a loss, deeper the larger; $0 ran and closed nothing; closed: no
-        market; ½: closed early.
+        {loopLog
+          ? `${String(ran)} sessions, ${String(closed)} with a close. Green for a gain and red for a loss, deeper the larger; $0 ran and closed nothing; closed: no market; ½: closed early.`
+          : `${String(closed)} sessions with a close. Green for a gain and red for a loss, deeper the larger; this module keeps no log of its loop's runs, so a session with no close reads —, not $0; closed: no market; ½: closed early.`}
+        {partial > 0 && ` Dashed: the loop was down for part of the session (${String(partial)}).`}
       </p>
     </>
   );

@@ -43,7 +43,7 @@ describe("PremiumPaceCard", () => {
     expect(html).toContain('data-month="2026-09"');
     expect(html).toContain("Oct 26");
     expect(html).toContain("2 months");
-    expect(html).toContain("$1000.00"); // 400 + 600 collected
+    expect(html).toContain("$1,000.00"); // 400 + 600 collected
     expect(html).toContain("$40.25"); // 120.50 - 80.25 kept
     expect(html).toContain(">10<"); // legs closed
   });

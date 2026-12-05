@@ -36,7 +36,7 @@ describe("an arm's strip", () => {
     expect(out).toContain("-$263.16");
     expect(out).toContain("3 lots held · bid 19:59");
     expect(out).toContain("+$677.07");
-    expect(out).toContain("-$1484.98");
+    expect(out).toContain("-$1,484.98");
     expect(out).toContain("marked · 25 Nov 11:44, from +$774.13");
     expect(out).toContain("10 with a close");
   });

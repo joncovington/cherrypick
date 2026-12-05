@@ -322,7 +322,7 @@ describe("the live ledger", () => {
   it("shows open lots with cost, target, age, the hospital flag, the resting sell and its fee source", () => {
     const out = html(<LadderLive live={payload()} status={status()} />);
     expect(out).toContain("20 × 50.00");
-    expect(out).toContain("-$1,000.00".replace(",", "")); // whole-position cash, signed
+    expect(out).toContain("-$1,000.00"); // whole-position cash, signed
     expect(out).toContain("52.00 · +4%");
     expect(out).toContain("past 18 d");
     expect(out).toContain("working · 52.00 · GTC_EXT");

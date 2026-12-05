@@ -10,21 +10,26 @@
  * the misleadingly-precise zero the ledgers already refuse to write.
  */
 
-/** `-$1.50`, with the sign OUTSIDE the currency symbol. */
+/** Dollars and cents with thousands grouped: `1,234.56`. Every dollar figure reads this way. */
+function dollars(v: number): string {
+  return Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/** `-$1,234.50`, with the sign OUTSIDE the currency symbol. */
 export function fmtMoney(v: number | null): string {
   if (v === null) return "—";
   const sign = v < 0 ? "-" : "";
-  return `${sign}$${Math.abs(v).toFixed(2)}`;
+  return `${sign}$${dollars(v)}`;
 }
 
 /**
- * A signed cash flow in whole-position dollars: `+$178.75` received, `-$50.00` paid. The trade table
+ * A signed cash flow in whole-position dollars: `+$178.75` received, `-$1,050.00` paid. The trade table
  * standard (packages/console/docs/tables.md) signs every entry/exit this way so a row adds up left to right.
  */
 export function fmtCash(v: number | null): string {
   if (v === null) return "—";
   if (v === 0) return "$0.00";
-  return `${v > 0 ? "+" : "-"}$${Math.abs(v).toFixed(2)}`;
+  return `${v > 0 ? "+" : "-"}$${dollars(v)}`;
 }
 
 /**
