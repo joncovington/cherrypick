@@ -2752,8 +2752,10 @@ def cmd_study_report(args) -> None:
 
 def _board(cfg=None):
     """The studies board and the reader it used (`read(path) -> (data, modified)`). With `cfg`, each
-    row's waiting-on line knows its forward checks; without, a forward-only study reads as having no
-    paper sessions read yet."""
+    row's waiting-on line knows the forward checks its register row declares; without, or when a
+    ledger cannot be read, the line says they were not read. A check a module enrolled itself (the
+    automations) is on `forward-checks` and the scorecard, not here: reading it asks the module for
+    its status, which the board is read too often to do."""
     from datetime import datetime
 
     from cherrypick.core import home as core_home
@@ -2818,9 +2820,9 @@ def _board(cfg=None):
         return not isinstance(first, str) or (root / first).is_file()
 
     try:
-        forward = _forward_check_rows(cfg, enrolled=False) if cfg is not None else []
+        forward = _forward_check_rows(cfg, enrolled=False) if cfg is not None else None
     except Exception:  # a ledger that cannot be read costs the line its count, never the board
-        forward = []
+        forward = None
     out = hypotheses.board(
         reg, queue, read, notes, version, _key, licence_ended=ended, forward=forward, has_script=has_script
     )

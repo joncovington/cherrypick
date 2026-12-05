@@ -59,7 +59,7 @@ def test_a_live_row_waits_on_the_queue_and_says_which_step():
 
 def test_a_declared_study_says_what_is_missing():
     assert _on(_row(), written=True) == ("you", "Its result is written: record the verdict.")
-    assert _on(_row(), has_script=False) == ("code", "Its script is not on main yet.")
+    assert _on(_row(), has_script=False) == ("code", "Its script is not in this checkout yet.")
     assert _on(_row()) == ("you", "Declared and not queued: queue its chain.")
     # A cancelled row never ran: the study is as unqueued as before.
     assert _on(_row(), [_task(1, "fetch", "cancelled")])[1] == "Declared and not queued: queue its chain."
@@ -114,6 +114,19 @@ def test_the_order_of_what_a_declared_study_waits_on():
     )
 
 
+def test_forward_checks_that_were_not_read_or_are_unsound_say_so():
+    row = _row(scripts=[], forward={"min_obs": 30})
+    # None is "not read here", which is not the same as read and empty.
+    assert _on(row, forward=None) == ("forward", "Paper sessions: not read here.")
+    assert _on(_row("passed"), forward=None) == ("you", "It passed: decide what to do and record it.")
+    bad = {"study": "item7", "state": "invalid", "problems": ["min_obs is a whole number"]}
+    for r in (row, _row("passed")):
+        assert _on(r, forward=[bad, _fwd(3)]) == (
+            "you",
+            "Its forward block is unsound: min_obs is a whole number.",
+        )
+
+
 def test_a_verdict_waits_on_its_forward_check_then_on_a_decision():
     row = _row("passed", outcome="it paid")
     assert _on(row, forward=[_fwd(12)]) == (
@@ -123,6 +136,9 @@ def test_a_verdict_waits_on_its_forward_check_then_on_a_decision():
     on, line = _on(row, forward=[_fwd(40, "kill")])
     assert on == "you" and "kill" in line
     assert "drift" in _on(row, forward=[_fwd(40, "drift")])[1]
+    # Only a pass has a paper arm to hold against its backtest.
+    closed = _row("failed", card={"if_fail": "Nothing changes."})
+    assert _on(closed, forward=[_fwd(40, "drift")]) == ("nothing", "Closed: no consequence is named.")
     assert "kill" in _on(row, forward=[_fwd(40, "drift"), _fwd(40, "kill"), _fwd(40, "confirm")])[1]
     assert _on(row, forward=[_fwd(40, "confirm")]) == ("you", "It passed: decide what to do and record it.")
     assert _on(row) == ("you", "It passed: decide what to do and record it.")
@@ -245,3 +261,13 @@ def test_a_forward_check_says_since_when_it_counts():
     spec |= {"since": "2026-11-05", "min_obs": 30, "reference": None, "kill_z": -2.0, "drift_z": -1.0}
     out = forwardcheck.check({"id": 4, "study": "item4", "forward": spec}, [], lambda p: None)
     assert out["since"] == "2026-11-05" and out["n"] == 0
+
+
+def test_a_board_given_no_forward_checks_says_they_were_not_read():
+    from cherrypick.orchestrator import hypotheses as hy
+
+    reg = {"hypotheses": [_row(scripts=[], forward={"min_obs": 30})]}
+    out = hy.board(reg, [], lambda path: (None, None), today=TODAY)
+    assert out["rows"][0]["waiting_on"]["line"] == "Paper sessions: not read here."
+    out = hy.board(reg, [], lambda path: (None, None), forward=[], today=TODAY)
+    assert out["rows"][0]["waiting_on"]["line"] == "Paper sessions: none read yet."

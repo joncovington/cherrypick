@@ -8,7 +8,7 @@ is already held (the register row, the study's queue rows, its forward checks) a
 - `queue`: a step is running or queued;
 - `forward`: paper sessions are still being collected, with the count so far, the count needed and,
   once the pace can be told, about when;
-- `code`: the study's script is not on main yet;
+- `code`: the study's script is not in this checkout yet;
 - `nothing`: retired, an observation, or closed by a recorded action.
 
 A study judged only by its forward check has no script and no queue rows by design, so it reads
@@ -24,7 +24,7 @@ import math
 from datetime import date, timedelta
 
 from . import researchqueue as rq
-from .forwardcheck import COLLECTING, DRIFT, KILL
+from .forwardcheck import COLLECTING, DRIFT, INVALID, KILL
 from .hypotheses import VERDICTS
 
 ON = ("you", "queue", "forward", "code", "nothing")
@@ -92,15 +92,16 @@ def waiting_on(
     row: dict,
     tasks: list[dict],
     *,
-    forward: list[dict] = (),
+    forward: list[dict] | None = (),
     written: bool = False,
     has_script: bool = True,
     today: date | None = None,
 ) -> dict:
     """`{on, line}` for one register row. `tasks` are the study's queue rows; `forward` its forward
-    checks (`forwardcheck.check`); `written` says a result file is there with no verdict recorded;
-    `has_script` that its first script exists in this checkout."""
-    on, line = _waiting(row, tasks, list(forward), written, has_script, today or date.today())
+    checks (`forwardcheck.run`'s rows for the study), or None when they were not read, which is said
+    and never passed off as no sessions; `written` says a result file is there with no verdict
+    recorded; `has_script` that its first script exists in this checkout."""
+    on, line = _waiting(row, tasks, forward, written, has_script, today or date.today())
     return {"on": on, "line": line}
 
 
@@ -110,6 +111,7 @@ def _waiting(row, tasks, forward, written, has_script, today) -> tuple[str, str]
         return "nothing", "Retired without a run."
     if status == "observation":
         return "nothing", "An observation: nothing runs."
+    unread, forward = forward is None, list(forward or [])
     if status in VERDICTS:
         return _after_verdict(row, forward, today)
     # An open failure with no later run of its name (`by`): a name that failed twice is one job, and
@@ -130,17 +132,25 @@ def _waiting(row, tasks, forward, written, has_script, today) -> tuple[str, str]
     if written:
         return "you", "Its result is written: record the verdict."
     if row.get("forward") and not row.get("scripts"):
-        return _forward_only(forward, today)
+        return ("forward", "Paper sessions: not read here.") if unread else _forward_only(forward, today)
     if not has_script:
-        return "code", "Its script is not on main yet."
+        return "code", "Its script is not in this checkout yet."
     if not [t for t in tasks if t.get("status") != "cancelled"]:
         return "you", "Declared and not queued: queue its chain."
     return "you", "Its steps finished and no result is written: look at the last step."
 
 
+def _unsound(forward: list[dict]) -> tuple[str, str] | None:
+    """A forward block that cannot be judged as declared: the declaration needs a person."""
+    bad = [p for c in forward if c.get("state") == INVALID for p in c.get("problems") or ["no reason given"]]
+    return ("you", f"Its forward block is unsound: {'; '.join(bad)}.") if bad else None
+
+
 def _forward_only(forward: list[dict], today: date) -> tuple[str, str]:
     if not forward:
         return "forward", "Paper sessions: none read yet."
+    if _unsound(forward):
+        return _unsound(forward)
     behind = _furthest_behind(forward)
     if behind is None:
         states = ", ".join(sorted({str(c.get("state")) for c in forward}))
@@ -153,14 +163,18 @@ def _forward_only(forward: list[dict], today: date) -> tuple[str, str]:
 def _after_verdict(row: dict, forward: list[dict], today: date) -> tuple[str, str]:
     if row.get("acted"):
         return _acted_line(row["acted"])
+    if _unsound(forward):
+        return _unsound(forward)
     behind = _furthest_behind(forward)
     if behind is not None and _short(behind):
         return "forward", (
             f"Confirming on paper: {behind['n']} of {behind['min_obs']} sessions{_about(behind, today)}."
         )
-    against = sorted({str(c.get("state")) for c in forward} & {KILL, DRIFT})
+    # Only a pass has a paper arm held against its backtest; the worse reading is the one named.
+    states = {c.get("state") for c in forward} if row.get("status") == "passed" else set()
+    against = next((s for s in (KILL, DRIFT) if s in states), None)
     if against:
-        return "you", f"Paper reads {against[-1]} against the backtest: decide what to do and record it."
+        return "you", f"Paper reads {against} against the backtest: decide what to do and record it."
     if needs_decision(row):
         return "you", f"{WORD[row['status']]}: decide what to do and record it."
     return "nothing", "Closed: no consequence is named."

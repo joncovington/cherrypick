@@ -712,15 +712,15 @@ def board(
     key=lambda path: path,
     licence_ended: bool = False,
     *,
-    forward: list[dict] = (),
+    forward: list[dict] | None = None,
     has_script=lambda row: True,
     today=None,
 ) -> dict:
     """The studies board: each register row joined with its result
     files' verdicts and its research-queue rows, with its card, what was done about its result, and
     the one line saying what it is waiting on (`studycard.waiting_on`; `forward` are the forward
-    checks, `has_script(row)` whether its first script is in this checkout). `awaiting_decision`
-    lists the results that name a consequence nobody has acted on.
+    checks, None when they were not read; `has_script(row)` whether its first script is in this
+    checkout). `awaiting_decision` lists the results that name a consequence nobody has acted on.
 
     `read(path)` returns `(data, modified)` for a
     `{home}/...` or absolute path, `(None, None)` when the file is absent or unreadable.
@@ -742,7 +742,7 @@ def board(
     for q in queue_rows:
         by_study.setdefault(q.get("study") or "", []).append(q)
     checks: dict[str, list[dict]] = {}
-    for c in forward:
+    for c in forward or []:
         checks.setdefault(str(c.get("study")), []).append(c)
     rows = []
     for r in reg.get("hypotheses", []):
@@ -787,7 +787,7 @@ def board(
             "waiting_on": studycard.waiting_on(
                 r,
                 tasks,
-                forward=checks.get(str(r.get("study")), []),
+                forward=None if forward is None else checks.get(str(r.get("study")), []),
                 # A result with a verdict word in it and no verdict recorded: one to record. The
                 # board has read the files already; `awaiting_verdict` answers from the file names.
                 written=any(x["present"] and x["verdicts"] is not None for x in results),
