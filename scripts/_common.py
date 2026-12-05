@@ -86,11 +86,13 @@ def run_claude(payload: str, *, prompt: str, tools: list[str], timeout: int) -> 
     return (text, None) if text else (None, "claude returned nothing")
 
 
-def run_json(argv: list[str], *, label: str, timeout: int) -> tuple[dict | None, str | None]:
-    """Run one command that answers with a single JSON object: (that object, None) or (None, why).
-    Never raises. `label` names the command in the why. A command that exits non-zero is still read:
-    the suite's verbs answer a refusal as JSON with `ok` false."""
-    proc, error = _spawn(argv, label=label, timeout=timeout)
+def run_json(
+    argv: list[str], *, label: str, timeout: int, payload: str | None = None
+) -> tuple[dict | None, str | None]:
+    """Run one command that answers with a single JSON object, `payload` on its stdin when given:
+    (that object, None) or (None, why). Never raises. `label` names the command in the why. A command
+    that exits non-zero is still read: the suite's verbs answer a refusal as JSON with `ok` false."""
+    proc, error = _spawn(argv, label=label, timeout=timeout, payload=payload)
     if error:
         return None, error
     if proc.returncode != 0 and not (proc.stdout or "").strip():

@@ -23,7 +23,7 @@ from . import config as config_mod
 
 def catalog() -> dict:
     """The schema and the examples a scout's brief is built from. Reads no config."""
-    shipped = [automationkey.spec(drafts._written(copy.deepcopy(a))) for a in arms_mod.ARMS.values()]
+    shipped = [automationkey.spec(drafts.written(copy.deepcopy(a))) for a in arms_mod.ARMS.values()]
     entries = []
     for name in entrypresets.ENTRIES:
         try:

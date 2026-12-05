@@ -25,6 +25,7 @@ from typing import Any
 from cherrypick.core.clock import now_et
 from cherrypick.core.jsonio import write_text_atomic
 
+from cherrypick.advisor import briefs as _briefs
 from cherrypick.advisor import paths as _paths
 from cherrypick.advisor import scout as _scout
 from cherrypick.advisor import variants as _variants
@@ -72,6 +73,19 @@ def cmd_variant_brief(args) -> dict[str, Any]:
     }
 
 
+def _brief_for_batch(brief_path: Path, batch_path: Path) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """The sealed brief a batch is about to be built from: (the brief, None), or ({}, the refusal) when
+    there is no brief, the batch is written already, or the brief was changed after it was built."""
+    if not brief_path.exists():
+        return {}, {"ok": False, "error": f"no brief {brief_path.name}: build it first"}
+    if batch_path.exists():
+        return {}, {"ok": False, "error": f"{batch_path.name} is written already: a batch is write-once"}
+    brief_doc = json.loads(brief_path.read_text(encoding="utf-8"))
+    if not _briefs.intact(brief_doc):
+        return {}, {"ok": False, "error": f"{brief_path.name} was changed after it was built"}
+    return brief_doc, None
+
+
 def cmd_variant_admit(args) -> dict[str, Any]:
     """Turn the model's reply to a brief into its batch, write-once. A reply with nothing readable is
     still written, with its error, so a failed call is on the record as one. The raw reply is kept
@@ -82,13 +96,9 @@ def cmd_variant_admit(args) -> dict[str, Any]:
         return {"ok": False, "error": "automation must be an automation's name"}
     brief_path = _paths.variant_path(args.automation, args.stamp, "brief")
     batch_path = _paths.variant_path(args.automation, args.stamp, "batch")
-    if not brief_path.exists():
-        return {"ok": False, "error": f"no brief {brief_path.name}: build it first"}
-    if batch_path.exists():
-        return {"ok": False, "error": f"{batch_path.name} is written already: a batch is write-once"}
-    brief_doc = json.loads(brief_path.read_text(encoding="utf-8"))
-    if not _variants.intact(brief_doc):
-        return {"ok": False, "error": f"{brief_path.name} was changed after it was built"}
+    brief_doc, refused = _brief_for_batch(brief_path, batch_path)
+    if refused:
+        return refused
     raw = Path(args.raw).read_text(encoding="utf-8", errors="replace")
     at = now_et().isoformat(timespec="seconds")
     batch = _variants.admit(raw, brief_doc, model=args.model, model_id=args.model_id, at=at)
@@ -112,7 +122,8 @@ def _earlier_candidates() -> list[dict[str, Any]]:
     """Every candidate an earlier scout batch admitted, by name and title: the brief lists them so a
     model does not bring the same one back. A batch that is unreadable or was changed is skipped."""
     out: list[dict[str, Any]] = []
-    for path in sorted(_paths.scout_dir().glob("scout-*.json")) if _paths.scout_dir().exists() else []:
+    directory = _paths.scout_dir()
+    for path in sorted(directory.glob("scout-*.json")) if directory.exists() else []:
         if path.name.endswith(".brief.json"):
             continue
         try:
@@ -160,16 +171,12 @@ def cmd_scout_admit(args) -> dict[str, Any]:
         return bad
     brief_path = _paths.scout_path(args.stamp, "brief")
     batch_path = _paths.scout_path(args.stamp, "batch")
-    if not brief_path.exists():
-        return {"ok": False, "error": f"no brief {brief_path.name}: build it first"}
-    if batch_path.exists():
-        return {"ok": False, "error": f"{batch_path.name} is written already: a batch is write-once"}
-    brief_doc = json.loads(brief_path.read_text(encoding="utf-8"))
-    if not _scout.intact(brief_doc):
-        return {"ok": False, "error": f"{brief_path.name} was changed after it was built"}
+    brief_doc, refused = _brief_for_batch(brief_path, batch_path)
+    if refused:
+        return refused
     checks = json.loads(Path(args.checks).read_text(encoding="utf-8"))
     known = json.loads(Path(args.known).read_text(encoding="utf-8"))
-    if not isinstance(checks, dict) or not isinstance(known.get("shas"), list):
+    if not isinstance(checks, dict) or not isinstance(known, dict) or not isinstance(known.get("shas"), list):
         return {"ok": False, "error": "checks must be an object by name, known an object with shas"}
     raw = Path(args.raw).read_text(encoding="utf-8", errors="replace")
     at = now_et().isoformat(timespec="seconds")

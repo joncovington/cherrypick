@@ -70,3 +70,10 @@ def test_the_draft_the_scout_asks_for_writes_nothing(monkeypatch, capsys):
     assert cli.main(["draft"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["problems"] == [] and out["entry"]["enabled"] is False
+
+
+def test_every_top_key_is_either_the_trade_or_the_automations_own():
+    """A new top key must land on one side: in the trade hash, or named here as not the trade."""
+    own = {"name", "enabled", "group", "register", "start", "forward", "note", "retired"}
+    assert set(automationkey.SPEC_KEYS) | own == arms.TOP_KEYS
+    assert not set(automationkey.SPEC_KEYS) & own

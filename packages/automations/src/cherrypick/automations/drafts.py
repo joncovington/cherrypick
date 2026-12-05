@@ -41,10 +41,10 @@ def editable(config: dict, name: str) -> dict | None:
         return None
     base = copy.deepcopy(arms_mod.ARMS.get(name, {"name": name}))
     out = {**base, **copy.deepcopy(overrides.get(name) or {}), "name": name}
-    return _written(out)
+    return written(out)
 
 
-def _written(spec: dict) -> dict:
+def written(spec: dict) -> dict:
     """`spec` with its legs in the written spelling (action, qty, side), whichever it was stored in:
     the editor always shows, and a save always writes, the page's own words."""
     if isinstance(spec.get("legs"), list):
@@ -70,7 +70,7 @@ def draft(config: dict, name: str, automation: dict, today: date) -> dict:
     if not isinstance(automation, dict):
         return {"ok": True, "name": name, "problems": ["automation: an object"]}
     current = editable(config, name)
-    entry = _written(
+    entry = written(
         {k: copy.deepcopy(v) for k, v in automation.items() if k not in ("name", "register", "retired")}
     )
     for kept in ("register", "retired"):

@@ -84,18 +84,9 @@ def _envelope(payload: dict) -> int:
 
 def _json(argv: list[str], label: str, payload: str | None = None) -> tuple[dict | None, str | None]:
     """One suite verb's JSON answer, stdin `payload` when given: (doc, None) or (None, why)."""
-    if payload is None:
-        doc, error = _common.run_json(argv, label=label, timeout=STEP_TIMEOUT)
-    else:
-        proc, error = _common._spawn(argv, label=label, timeout=STEP_TIMEOUT, payload=payload)
-        doc = None
-        if proc is not None:
-            try:
-                doc = json.loads(proc.stdout or "{}")
-            except ValueError:
-                error = f"{label} returned no JSON: {(proc.stderr or proc.stdout or '')[:500]}"
-    if error or not isinstance(doc, dict) or doc.get("ok") is False:
-        return None, error or (doc or {}).get("error") or f"{label} failed"
+    doc, error = _common.run_json(argv, label=label, timeout=STEP_TIMEOUT, payload=payload)
+    if error or doc.get("ok") is False:
+        return None, error or doc.get("error") or f"{label} failed"
     return doc, None
 
 
@@ -146,6 +137,9 @@ def _attempt(args, stamp: str, inputs: dict, tmp: Path) -> dict:
     if error or not built.get("brief"):
         return {"error": error or "advisor scout-brief named no brief"}
     out["brief"] = built["brief"]
+    known, error = _known()
+    if error:
+        return {**out, "error": error}
     try:
         brief_text = Path(out["brief"]).read_text(encoding="utf-8")
     except OSError as exc:
@@ -162,9 +156,6 @@ def _attempt(args, stamp: str, inputs: dict, tmp: Path) -> dict:
     if error:
         return {**out, "error": error}
     checks, error = _checks(found.get("candidates") or [])
-    if error:
-        return {**out, "error": error}
-    known, error = _known()
     if error:
         return {**out, "error": error}
     (tmp / "checks.json").write_text(json.dumps(checks), encoding="utf-8")
