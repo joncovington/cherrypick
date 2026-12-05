@@ -128,7 +128,7 @@ describe("MeicSummary (trade summary, the one-read slide)", () => {
     // The strip: five tiles, each figure once.
     expect(words).toContain("closed net+$1,401.88");
     expect(words).toContain("10 condors · after every cost");
-    expect(words).toContain("open, markednone");
+    expect(words).toContain("opennone");
     expect(words).toContain("net per condor+$140.19");
     expect(words).toContain("95% +$61.50 to +$218.88");
     expect(words).toContain("won8 of 10");
@@ -151,7 +151,7 @@ describe("MeicSummary (trade summary, the one-read slide)", () => {
     expect(page).toContain("credit +$1,200.00"); // put wing's credit sold
     expect(page).toContain("avg +$150.00/trade"); // per-trade bars, not totals
     expect(page).toContain("6"); // the evidence strip's own count, beside its bar
-    expect(words).toContain("Below it, in grey: how many condors were entered, with the count under each bar"); // the grey bars say what they are
+    expect(words).toContain("Below it, in gray: how many condors were entered, with the count under each bar"); // the grey bars say what they are
     expect(page).toContain("clean 90.0%");
     expect(page).toContain("double-stop 0.0%");
     expect(page).toContain("fee bar 26.5% of credit");
@@ -306,7 +306,13 @@ describe("MeicSummary (trade summary, the one-read slide)", () => {
 
   it("a net over condors whose fees were never recorded is n/r, never gross less $0", () => {
     useMeicSummaryMock.mockReturnValue({
-      data: slice({ hero: { ...slice().hero, net: null, feesMissing: 2 } }),
+      // As the reader returns it: the net and every rate read over it are null.
+      data: slice({
+        hero: { ...slice().hero, net: null, winPct: null, feesMissing: 2 },
+        capturePct: null,
+        captureRawPct: null,
+        returnOnRisk: { capitalAtRisk: 7561.25, rorPct: null, rorRawPct: null, coverage: "10/10" },
+      }),
       isLoading: false,
       isError: false,
       error: null,
@@ -316,6 +322,10 @@ describe("MeicSummary (trade summary, the one-read slide)", () => {
     expect(words).toContain("fees not recorded on 2 of 10 condors");
     expect(words).toContain("= net n/r");
     expect(words).not.toContain("+$1,401.88");
+    expect(words).toContain("wonn/r"); // the win count reads those fees as $0 too
+    expect(words).toContain("fee drag n/r"); // the recorded fees alone understate it
+    expect(words).toContain("− fees n/r"); // a partial fee sum is never shown as the total
+    expect(words).toContain("return on risk n/r: fees not recorded on every condor");
   });
 
   it("an open condor is counted with its risk, and the strip says it is not marked here", () => {
@@ -326,7 +336,7 @@ describe("MeicSummary (trade summary, the one-read slide)", () => {
       error: null,
     });
     const words = text(render("/", <MeicSummary {...PROPS} />));
-    expect(words).toContain("open, marked2 held");
+    expect(words).toContain("open2 held");
     expect(words).toContain("open risk $820.00 · not marked here");
   });
 
@@ -346,7 +356,14 @@ describe("MeicSummary (trade summary, the one-read slide)", () => {
       shape: undefined,
     };
     useMeicSummaryMock.mockReturnValue({
-      data: slice({ hero: empty, legs: [], entryTime: [], entries: { rows: [], total: 0, pages: 0, page: 1 } }),
+      // Today's session, so the close the line waits on is still ahead.
+      data: slice({
+        hero: empty,
+        window: { from: etToday(), to: etToday(), label: "day" },
+        legs: [],
+        entryTime: [],
+        entries: { rows: [], total: 0, pages: 0, page: 1 },
+      }),
       isLoading: false,
       isError: false,
       error: null,
@@ -375,9 +392,48 @@ describe("MeicSummary (trade summary, the one-read slide)", () => {
     useMeicSummaryMock.mockReturnValue({ data: slice({ hero: heldOnly }), isLoading: false, isError: false, error: null });
     const words = text(render("/", <MeicSummary {...PROPS} />));
     expect(words).not.toContain("Waiting on a close");
-    expect(words).toContain("open, marked2 held");
+    expect(words).toContain("open2 held");
     expect(words).toContain("10 filled of 772 evaluated");
     expect(words).toContain("the comparison card does not narrow"); // by arm
+  });
+
+  it("a window where only the set-apart arms traded keeps the by-arm card the set-apart line points to", () => {
+    const none = { ...slice().hero, trades: 0, net: 0, gross: 0, fees: 0, wins: 0, winPct: null, shape: undefined };
+    useMeicSummaryMock.mockReturnValue({
+      data: slice({ hero: none, setApart: [{ group: "control", arms: 1, trades: 9, net: 1231.27 }] }),
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
+    const words = text(render("/", <MeicSummary {...PROPS} />));
+    expect(words).toContain("on its own row in by arm");
+    expect(words).toContain("the comparison card does not narrow");
+    expect(words).not.toMatch(/Waiting on a close[^.]*by arm/);
+  });
+
+  it("a past window with nothing closed says so rather than waiting", () => {
+    const none = { ...slice().hero, trades: 0, net: 0, gross: 0, fees: 0, wins: 0, winPct: null, shape: undefined };
+    useMeicSummaryMock.mockReturnValue({ data: slice({ hero: none }), isLoading: false, isError: false, error: null });
+    const words = text(render("/", <MeicSummary {...PROPS} />)); // the fixture's window is 2026-10-09, past
+    expect(words).toContain("Nothing closed in this window");
+    expect(words).not.toContain("Waiting on a close");
+  });
+
+  it("the won tile counts every session with a close, a flat one included", () => {
+    useMeicSummaryMock.mockReturnValue({
+      data: slice({ hero: { ...slice().hero, sessions: 2, daysWon: 1, daysLost: 0 } }),
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
+    expect(text(render("/", <MeicSummary {...PROPS} />))).toContain("1 of 2 sessions");
+  });
+
+  it("the strip links to the trades, positions and attempts behind it", () => {
+    const page = render("/", <MeicSummary {...PROPS} />);
+    expect(page).toContain('href="/meic/history"');
+    expect(page).toContain('href="/meic/positions"');
+    expect(page).toContain('href="/meic/attempts"');
   });
 
   it("the entries sit behind a fold that names their count, open when a page is asked for", () => {

@@ -89,11 +89,12 @@ function SetApartLine({ s }: { s: MeicSummarySlice }) {
 function statisticsLine(s: MeicSummarySlice): string {
   const h = s.hero;
   const r = s.returnOnRisk;
-  const drag = feeDragPct(h.fees, h.credit);
+  // The recorded fees alone would understate the drag while any went unrecorded.
+  const drag = h.net === null ? null : feeDragPct(h.fees, h.credit);
   return [
     `premium capture ${s.captureRawPct === null ? "n/r" : `${s.captureRawPct.toFixed(1)}%`}`,
     r.rorRawPct === null || r.capitalAtRisk === null
-      ? "return on risk n/r: no capital at risk recorded"
+      ? `return on risk n/r: ${h.net === null ? "fees not recorded on every condor" : "no capital at risk recorded"}`
       : `return on risk ${r.rorRawPct.toFixed(1)}% of ${fmtUsdPlain(r.capitalAtRisk)} at risk (${r.coverage ?? "n/r"} settled rows)`,
     `fee drag ${drag === null ? "n/r" : `${drag.toFixed(1)}%`}`,
     `open risk ${fmtUsdPlain(h.openRisk)}`,
@@ -127,7 +128,7 @@ function SessionCard({ s }: { s: MeicSummarySlice }) {
           note={netNote}
         />
         <Tile
-          label="open, marked"
+          label="open"
           value={h.openTrades === 0 ? "none" : `${h.openTrades} held`}
           tone="dim"
           note={h.openTrades === 0 ? "nothing held" : `open risk ${fmtUsdPlain(h.openRisk)} · not marked here`}
@@ -140,12 +141,14 @@ function SessionCard({ s }: { s: MeicSummarySlice }) {
         />
         <Tile
           label="won"
-          value={noCloses ? "—" : `${h.wins} of ${h.trades}`}
+          value={noCloses ? "—" : h.net === null ? "n/r" : `${h.wins} of ${h.trades}`}
           tone="dim"
           note={
-            noCloses || h.winPct === null
+            noCloses
               ? "no closed condors"
-              : `${Math.round(h.winPct)}% of condors · ${h.daysWon} of ${plural(h.daysWon + h.daysLost, "session")}`
+              : h.net === null || h.winPct === null
+                ? "fees not recorded on every condor"
+                : `${Math.round(h.winPct)}% of condors · ${h.daysWon} of ${plural(h.sessions, "session")}`
           }
         />
         <Tile
@@ -157,11 +160,15 @@ function SessionCard({ s }: { s: MeicSummarySlice }) {
       </TileGrid>
       {!noCloses && (
         <p className="ts-num ts-costline">
-          <span>gross {fmtUsd(h.gross)}</span> <span>− fees {fmtUsdPlain(h.fees)}</span> <span>− settlement {settlement}</span>{" "}
-          <span>= net {h.net === null ? "n/r" : fmtUsd(h.net)}</span>{" "}
+          <span>gross {fmtUsd(h.gross)}</span> <span>− fees {h.net === null ? "n/r" : fmtUsdPlain(h.fees)}</span>{" "}
+          <span>− settlement {settlement}</span> <span>= net {h.net === null ? "n/r" : fmtUsd(h.net)}</span>{" "}
           <span className="ts-muted">slippage {fmtUsdPlain(h.slippage)}, already in the fills</span>
         </p>
       )}
+      <p className="ts-muted ts-costline">
+        <Link to="/meic/history">the closed trades</Link> · <Link to="/meic/positions">every position</Link> ·{" "}
+        <Link to="/meic/attempts">every attempt</Link>
+      </p>
       <details className="ts-stats">
         <summary>
           statistics <span className="ts-muted">· {statisticsLine(s)}</span>
@@ -287,7 +294,7 @@ function ByEntryTime({ s, className }: { s: MeicSummarySlice; className?: string
       </div>
       <div className="ts-timescale">
         <span className="ts-muted">
-          Above the line: net {face === "total" ? "in total" : "per condor"} entered in that hour. Below it, in grey: how many condors were
+          Above the line: net {face === "total" ? "in total" : "per condor"} entered in that hour. Below it, in gray: how many condors were
           entered, with the count under each bar (most {maxCount}).
         </span>
       </div>
@@ -683,6 +690,9 @@ export function MeicSummary({ mode, scope, day, onDayStep, canStepDay }: MeicSum
   // console's own convention for mode. Anything unstated or unrecognised falls through to the day,
   // like the header's day select.
   const [params, setParams] = useSearchParams();
+  // The entries fold opens on a link to a page past the first, then is the reader's: paging back to
+  // the first page must not shut it under them.
+  const [entriesOpen, setEntriesOpen] = useState(() => /^[1-9][0-9]*$/.test(params.get("page") ?? "") && params.get("page") !== "1");
   const stated = params.get("range");
   const range: Range = (RANGES as readonly string[]).includes(stated ?? "") ? (stated as Range) : "day";
   const setRange = (r: Range) => {
@@ -724,6 +734,11 @@ export function MeicSummary({ mode, scope, day, onDayStep, canStepDay }: MeicSum
       ? s.window.from
       : null;
   const held = s !== null && (s.hero.trades > 0 || s.hero.openTrades > 0);
+  // The by-arm card also stands when only the set-apart arms traded: the set-apart line points to it.
+  const armsShown = held || (s?.setApart?.length ?? 0) > 0;
+  const waitingFor = ["leg outcomes", ...(armsShown ? [] : ["by arm"]), "by entry time"];
+  const waitingOn = `${waitingFor.join(", ")} and the entries`;
+  const closeAhead = s !== null && (s.window.to ?? s.window.from ?? etToday()) >= etToday();
   const windowLabel =
     s === null
       ? "…"
@@ -746,14 +761,15 @@ export function MeicSummary({ mode, scope, day, onDayStep, canStepDay }: MeicSum
           <SetApartLine s={s} />
           {!held && (
             <p className="ts-waiting">
-              Waiting on a close: leg outcomes, by arm, by entry time and the entries fill in when {scope?.profile ?? "an arm"} settles a
-              condor in this window.
+              {closeAhead
+                ? `Waiting on a close: ${waitingOn} fill in when ${scope?.profile ?? "an arm"} settles a condor in this window.`
+                : `Nothing closed in this window: ${waitingOn} have nothing to show.`}
             </p>
           )}
           <Section concept="edge" tag="the trades" question="How were they built, and why were the rest refused?">
             {held && <BySide s={s} className="fl-w6" />}
             <Evaluations s={s} className={held ? "fl-w6" : "lv-12"} />
-            {held && <ByArm s={s} className="fl-w6" />}
+            {armsShown && <ByArm s={s} className={held ? "fl-w6" : "lv-12"} />}
             {held && <ByEntryTime s={s} className="fl-w6" />}
             {held && !oneDay(s) && (
               <>
@@ -772,7 +788,7 @@ export function MeicSummary({ mode, scope, day, onDayStep, canStepDay }: MeicSum
             </p>
           )}
           {held && (
-            <details className="ts-fold" open={page > 1}>
+            <details className="ts-fold" open={entriesOpen} onToggle={(e) => setEntriesOpen(e.currentTarget.open)}>
               <summary>
                 entries · {plural(s.entries.total, "condor")}
                 {s.entries.pages > 1 ? `, ${s.entries.pages} pages` : ""} <span className="ts-muted">· show the table</span>

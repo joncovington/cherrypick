@@ -983,16 +983,20 @@ each module decides what its simple view lists.
 **MEIC's today tab** (`pages/Meic/SummarySlide.tsx`, #1739) reads one window: the range segments and
 day arrows, then one read-window line (mode, the arm or the arms, symbol, era, that the window is the
 latest session rather than today, what is still open, and MEIC's tested status). Under "the session"
-one card holds five tiles (closed net, what is held, net per condor with its 95% interval, condors
-won with the sessions won, evaluations filled), the cost line (gross − fees − settlement = net, with
-slippage already in the fills) and a collapsed statistics line (premium capture, return on risk with
-its capital and coverage, fee drag, open risk). Each figure appears once. A net over condors whose
-fees were never recorded is n/r (the reader returns it null, with `feesMissing` saying how many); what is held is counted with its open
-risk and is not marked here. The set-apart line follows. A window with nothing closed or held says
-"no closes" in its label and folds the trade cards into one waiting line, keeping evaluations. Under
-"the trades": leg outcomes and evaluations, by arm and by entry time (net per condor above the line,
-entries in grey below with their counts), and with a week or longer the wing, delta and weekday
-cards. The entries table sits behind a fold that names its count, open when a page is asked for.
+one card holds five tiles (closed net, what is open, net per condor with its 95% interval, condors
+won with the sessions won of the sessions with a close, evaluations filled), the cost line (gross −
+fees − settlement = net, with slippage already in the fills), links to the closed trades, the
+positions and the attempts, and a collapsed statistics line (premium capture, return on risk with its
+capital and coverage, fee drag, open risk). Each figure appears once. While any settled condor in the
+window never recorded its fees the reader returns the net null (`feesMissing` says how many), and
+every figure read over it is n/r too: net per condor, the win rate, fees, fee drag, capture and
+return on risk. What is open is counted with its open risk and is not marked here. The set-apart line
+follows. A window with nothing closed or held says "no closes" in its label and folds the trade cards
+into one line, "waiting on a close" while the window reaches today and "nothing closed" for one that is
+over; evaluations keeps its card, and by arm keeps its card when the set-apart arms traded. Under "the
+trades": leg outcomes and evaluations, by arm and by entry time (net per condor above the line,
+entries in gray below with their counts), and with a week or longer the wing, delta and weekday
+cards. The entries table sits behind a fold that names its count, open on a link to a later page.
 
 **A summary follows its page header.** MEIC's slide always took the page's scope and session; the
 generic `/api/summary/:module` summaries take it the same way, so the header's arm /

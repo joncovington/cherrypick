@@ -2209,21 +2209,25 @@ export function readMeicSummary(
         slippage: Math.round(Number(t["slippage"] ?? 0) * 100) / 100,
         net: feesMissing > 0 ? null : Math.round(netRaw * 100) / 100,
         credit: Math.round(Number(t["credit"] ?? 0) * 100) / 100,
-        winPct: trades > 0 ? (wins / trades) * 100 : null,
+        // A win counts a fee-less row's fees at $0 too, so the rate is n/r with the net.
+        winPct: trades > 0 && feesMissing === 0 ? (wins / trades) * 100 : null,
         wins,
         daysWon,
         daysLost,
         openTrades: Number(open["n"] ?? 0),
         openRisk: Math.round(Number(open["cap"] ?? 0) * 100) / 100,
         feesMissing,
-        // The cards' second faces: per-trade nets over the same settled rows the totals sum.
+        // The cards' second faces: per-trade nets over the same settled rows the totals sum; none
+        // while a row's fees are unrecorded, since each would read that row's fees as $0.
         shape: shapeOf(
-          db
-            .prepare<string[], Record<string, unknown>>(
-              `SELECT pnl - COALESCE(fees, 0) AS net FROM ic_trades WHERE ${where} AND pnl IS NOT NULL`,
-            )
-            .all(...params)
-            .map((r) => Number(r["net"] ?? 0)),
+          feesMissing > 0
+            ? []
+            : db
+                .prepare<string[], Record<string, unknown>>(
+                  `SELECT pnl - COALESCE(fees, 0) AS net FROM ic_trades WHERE ${where} AND pnl IS NOT NULL`,
+                )
+                .all(...params)
+                .map((r) => Number(r["net"] ?? 0)),
         ),
       };
 

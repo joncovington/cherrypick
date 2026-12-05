@@ -133,6 +133,10 @@ describe("the MEIC summary's money", () => {
     expect(aug.returnOnRisk.capitalAtRisk).toBe(400); // the row has capital, so only the net guard nulls the ratio
     expect(aug.returnOnRisk.rorRawPct).toBeNull();
     expect(aug.returnOnRisk.rorPct).toBeNull();
+    // Every figure read from the net per condor counts those fees at $0 too, so none is stated.
+    expect(aug.hero.shape?.mean ?? null).toBeNull();
+    expect(aug.hero.shape?.ci95 ?? null).toBeNull();
+    expect(aug.hero.winPct).toBeNull();
   });
 
   it("widens week, month and year from the page's session, not from today", () => {
