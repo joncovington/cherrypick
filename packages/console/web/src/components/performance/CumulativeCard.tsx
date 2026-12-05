@@ -28,6 +28,11 @@ const PAL = _pal();
  * `control`), not chosen by net or sample size, so which line carries the markers stays stable
  * across polls.
  */
+/** The palette slot of a card's `i`th line, `firstColour` along, wrapping round the palette. */
+export function colourSlot(firstColour: number, i: number): number {
+  return (firstColour + i) % ARM_COLORS.length;
+}
+
 /** `firstColour` offsets the line colours, so a second chart on one card names no arm in a colour the first used. */
 export function CumulativeCard({
   groups,
@@ -88,7 +93,7 @@ export function CumulativeCard({
       let line = series.get(g.tag);
       if (line === undefined) {
         line = chart.addSeries(LineSeries, {
-          color: resolveColor(ARM_COLORS[(firstColour + i) % ARM_COLORS.length]!),
+          color: resolveColor(ARM_COLORS[colourSlot(firstColour, i)]!),
           lineWidth: 1,
           title: g.tag,
           priceLineVisible: false,

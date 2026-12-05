@@ -485,15 +485,16 @@ def test_a_new_close_carries_the_net_moved_since_the_last_post():
 def _meic_v11(**overrides) -> dict:
     """A v11 MEIC block: the whole ledger in `results`, the arms alone in `pooled`, control and the
     advised arms in `set_apart` (#1738)."""
-    return module_block(
+    block = dict(
         results={"closed": 10, "net": 1000.0, "wins": 9, "losses": 1},
         pooled={"closed": 3, "net": 40.0, "wins": 2, "losses": 1},
         set_apart={
             "control": {"arms": ["control"], "closed": 5, "net": 760.0, "wins": 5, "losses": 0},
             "advised": {"arms": ["advised:late"], "closed": 2, "net": 200.0, "wins": 2, "losses": 0},
+            "idle": {"arms": ["idle"], "closed": 0, "net": 0.0, "wins": 0, "losses": 0},
         },
-        **overrides,
     )
+    return module_block(**{**block, **overrides})
 
 
 def test_meic_counts_its_arms_alone_with_the_groups_set_apart_beneath():
@@ -504,6 +505,7 @@ def test_meic_counts_its_arms_alone_with_the_groups_set_apart_beneath():
     assert "**meic** 4 entered · 3 closed 2W/1L +$40" in paper
     assert "set apart: advised 2 closed 2W/0L +$200 · control 5 closed 5W/0L +$760" in paper
     assert "+$1,000" not in paper
+    assert "idle" not in paper  # a group that closed nothing spends no words
     assert snapshot["modules"]["meic"] == {"closed": 3, "net": 40.0, "pooled": True}
 
 
@@ -516,6 +518,17 @@ def test_a_whole_ledger_snapshot_is_no_baseline_for_the_arms():
     prev["modules"]["meic"]["pooled"] = True
     _, _, embed, _ = build(facts(meic=_meic_v11()), prev=prev)
     assert "(-$860 since last)" in field(embed, "Paper")
+    # Nor the other way: an arms snapshot against a set that pooled every arm.
+    whole = module_block(results={"closed": 10, "net": 1000.0, "wins": 9, "losses": 1})
+    _, _, embed, _ = build(facts(meic=whole), prev=prev)
+    assert "since last" not in field(embed, "Paper")
+
+
+def test_a_day_only_the_set_apart_arms_traded_is_not_quiet():
+    doc = facts(meic=_meic_v11(health={"loop_ticked": True, "entries": 0}, pooled={"closed": 0, "net": 0.0}))
+    paper = field(build(doc)[2], "Paper")
+    assert "**meic** \n  set apart: advised 2 closed" in paper
+    assert "quiet" not in paper
 
 
 def test_unchanged_module_shows_no_delta():

@@ -182,7 +182,8 @@ def test_the_trend_counts_the_arms_and_each_group_set_apart(store, meic):
 
 
 def test_the_trend_row_is_the_arms_with_each_group_set_apart_beneath(store, meic):
-    _write_set(store, DAY, meic)
+    # The whole ledger's win rate made to differ from the arms' 2 of 3.
+    _write_set(store, DAY, {**meic, "results": {**meic["results"], "wins": 5}})
     trend = render.render(DAY).split("## Trend", 1)[1]
     row = next(line for line in trend.splitlines() if line.startswith("| meic |"))
     assert "| 3 | 20.00 | 66.7% |" in row
