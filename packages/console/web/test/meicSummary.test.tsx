@@ -130,7 +130,7 @@ describe("MeicSummary (trade summary, the one-read slide)", () => {
     expect(words).toContain("10 condors · after every cost");
     expect(words).toContain("open, markednone");
     expect(words).toContain("net per condor+$140.19");
-    expect(words).toContain("95%: +$61.50 to +$218.88");
+    expect(words).toContain("95% +$61.50 to +$218.88");
     expect(words).toContain("won8 of 10");
     expect(words).toContain("80% of condors · 1 of 1 session");
     expect(words).toContain("filled10 of 772");
@@ -306,7 +306,7 @@ describe("MeicSummary (trade summary, the one-read slide)", () => {
 
   it("a net over condors whose fees were never recorded is n/r, never gross less $0", () => {
     useMeicSummaryMock.mockReturnValue({
-      data: slice({ hero: { ...slice().hero, feesMissing: 2 } }),
+      data: slice({ hero: { ...slice().hero, net: null, feesMissing: 2 } }),
       isLoading: false,
       isError: false,
       error: null,

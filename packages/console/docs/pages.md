@@ -987,7 +987,7 @@ one card holds five tiles (closed net, what is held, net per condor with its 95%
 won with the sessions won, evaluations filled), the cost line (gross − fees − settlement = net, with
 slippage already in the fills) and a collapsed statistics line (premium capture, return on risk with
 its capital and coverage, fee drag, open risk). Each figure appears once. A net over condors whose
-fees were never recorded is n/r (the hero's `feesMissing`); what is held is counted with its open
+fees were never recorded is n/r (the reader returns it null, with `feesMissing` saying how many); what is held is counted with its open
 risk and is not marked here. The set-apart line follows. A window with nothing closed or held says
 "no closes" in its label and folds the trade cards into one waiting line, keeping evaluations. Under
 "the trades": leg outcomes and evaluations, by arm and by entry time (net per condor above the line,

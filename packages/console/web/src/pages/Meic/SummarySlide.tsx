@@ -21,17 +21,29 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMeicSummary } from "../../lib/api";
-import { plural } from "../../lib/format";
+import { fmtCount, plural } from "../../lib/format";
 import { feeDragPct, meicSetApartGroup, type MeicSummarySlice } from "@console/shared";
 import type { TradingMode } from "@console/shared";
 import type { MeicScope } from "./MeicTables";
 import { Section } from "../../components/Section";
+import { tone } from "../../components/performance/ArmStrip";
 import { Tile } from "../../components/performance/Tile";
 import { TileGrid } from "../../components/performance/TileGrid";
 import { TESTED_STATUS } from "../../lib/testedStatus";
 import { etToday } from "../../components/table/DateRange";
 import { SortTh, sortRows, useSort } from "../../components/DataTable";
-import { RANGES, type Range, fmtUsd, fmtUsdPlain, sessionLabel, TsCard, TsEmpty, FaceSwitch, useFace } from "../../components/summary/kit";
+import {
+  RANGES,
+  type Range,
+  fmtUsd,
+  fmtUsdPlain,
+  intervalLine,
+  sessionLabel,
+  TsCard,
+  TsEmpty,
+  FaceSwitch,
+  useFace,
+} from "../../components/summary/kit";
 
 export interface MeicSummaryProps {
   /** The page's mode (the PaperLiveBadge toggle) and scope, from the manifest header. Defaults
@@ -73,12 +85,8 @@ function SetApartLine({ s }: { s: MeicSummarySlice }) {
   );
 }
 
-function tone(v: number | null): "pos" | "neg" | "dim" {
-  return v === null || v === 0 ? "dim" : v > 0 ? "pos" : "neg";
-}
-
 /** The window's rates in one line, each with what it is over: the figures the three gauges drew. */
-export function statisticsLine(s: MeicSummarySlice): string {
+function statisticsLine(s: MeicSummarySlice): string {
   const h = s.hero;
   const r = s.returnOnRisk;
   const drag = feeDragPct(h.fees, h.credit);
@@ -100,26 +108,23 @@ export function statisticsLine(s: MeicSummarySlice): string {
  */
 function SessionCard({ s }: { s: MeicSummarySlice }) {
   const h = s.hero;
-  const feesMissing = h.feesMissing ?? 0;
-  const net = feesMissing > 0 ? null : h.net;
+  const noCloses = h.trades === 0;
   const mean = h.shape?.mean ?? null;
-  const ci = h.shape?.ci95 ?? null;
   const ev = s.evaluations;
   const settlement = h.settlement === null ? "n/r" : fmtUsdPlain(h.settlement);
+  const netNote = noCloses
+    ? "nothing settled in this window"
+    : h.feesMissing > 0
+      ? `fees not recorded on ${h.feesMissing} of ${plural(h.trades, "condor")}`
+      : `${plural(h.trades, "condor")} · after every cost`;
   return (
     <TsCard title="net and costs" className="lv-12">
       <TileGrid count={5}>
         <Tile
           label="closed net"
-          value={h.trades === 0 ? "no closes" : net === null ? "n/r" : fmtUsd(net)}
-          tone={h.trades === 0 ? "dim" : tone(net)}
-          note={
-            h.trades === 0
-              ? "nothing settled in this window"
-              : feesMissing > 0
-                ? `fees not recorded on ${feesMissing} of ${plural(h.trades, "condor")}`
-                : `${plural(h.trades, "condor")} · after every cost`
-          }
+          value={noCloses ? "no closes" : h.net === null ? "n/r" : fmtUsd(h.net)}
+          tone={noCloses ? "dim" : tone(h.net)}
+          note={netNote}
         />
         <Tile
           label="open, marked"
@@ -131,35 +136,29 @@ function SessionCard({ s }: { s: MeicSummarySlice }) {
           label="net per condor"
           value={mean === null ? "—" : fmtUsd(mean)}
           tone={tone(mean)}
-          note={
-            ci === null
-              ? h.trades === 0
-                ? "no closed condors"
-                : "too few to state an interval"
-              : `95%: ${fmtUsd(ci[0])} to ${fmtUsd(ci[1])}`
-          }
+          note={intervalLine(h.shape) ?? (noCloses ? "no closed condors" : "too few to state an interval")}
         />
         <Tile
           label="won"
-          value={h.trades === 0 ? "—" : `${h.wins} of ${h.trades}`}
+          value={noCloses ? "—" : `${h.wins} of ${h.trades}`}
           tone="dim"
           note={
-            h.trades === 0 || h.winPct === null
+            noCloses || h.winPct === null
               ? "no closed condors"
               : `${Math.round(h.winPct)}% of condors · ${h.daysWon} of ${plural(h.daysWon + h.daysLost, "session")}`
           }
         />
         <Tile
           label="filled"
-          value={ev.evaluated === 0 ? "—" : `${ev.filled.toLocaleString("en-US")} of ${ev.evaluated.toLocaleString("en-US")}`}
+          value={ev.evaluated === 0 ? "—" : `${fmtCount(ev.filled)} of ${fmtCount(ev.evaluated)}`}
           tone="dim"
-          note={ev.evaluated === 0 ? "no evaluations recorded" : `${ev.refused.toLocaleString("en-US")} evaluations refused`}
+          note={ev.evaluated === 0 ? "no evaluations recorded" : `${fmtCount(ev.refused)} evaluations refused`}
         />
       </TileGrid>
-      {h.trades > 0 && (
+      {!noCloses && (
         <p className="ts-num ts-costline">
           <span>gross {fmtUsd(h.gross)}</span> <span>− fees {fmtUsdPlain(h.fees)}</span> <span>− settlement {settlement}</span>{" "}
-          <span>= net {net === null ? "n/r" : fmtUsd(net)}</span>{" "}
+          <span>= net {h.net === null ? "n/r" : fmtUsd(h.net)}</span>{" "}
           <span className="ts-muted">slippage {fmtUsdPlain(h.slippage)}, already in the fills</span>
         </p>
       )}

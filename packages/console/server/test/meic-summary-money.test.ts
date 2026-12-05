@@ -128,6 +128,8 @@ describe("the MEIC summary's money", () => {
     const aug = readMeicSummary(config, "paper", ALL_ERAS, "day", "2026-08-04", 1);
     expect(aug.hero.trades).toBe(1);
     expect(aug.hero.feesMissing).toBe(1);
+    expect(aug.hero.net).toBeNull();
+    expect(aug.captureRawPct).toBeNull();
   });
 
   it("widens week, month and year from the page's session, not from today", () => {
@@ -155,11 +157,13 @@ describe("the MEIC summary's money", () => {
   });
 
   it("foots the by-arm card to the hero, leaving an open condor's entry fees out of both", () => {
-    for (const range of ["day", "week", "month", "all"] as const) {
+    for (const range of ["day", "week", "month"] as const) {
       const s = readMeicSummary(config, "paper", ALL_ERAS, range, DAY, 1);
       const arms = s.arms.reduce((sum, a) => sum + a.net, 0);
-      expect(Math.round(arms * 100)).toBe(Math.round(s.hero.net * 100));
+      expect(Math.round(arms * 100)).toBe(Math.round(s.hero.net! * 100));
     }
+    // Every era takes in t6, whose fees were never recorded: its net is n/r, with nothing to foot to.
+    expect(readMeicSummary(config, "paper", ALL_ERAS, "all", DAY, 1).hero.net).toBeNull();
     const bp = readMeicSummary(config, "paper", ALL_ERAS, "day", DAY, 1).arms.find((a) => a.arm === "bp-25k")!;
     expect(bp.net).toBe(90); // t1's 100 - 10; t2's 4 of entry fees wait for it to settle
   });
