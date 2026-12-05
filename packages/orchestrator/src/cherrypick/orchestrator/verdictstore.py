@@ -8,8 +8,12 @@ lists none), `recorded_at` and `recorded_by`, and writes its Result paragraph
 
 A study's verdict comes from the study kit's block in its result (`cherrypick.backtest.study.rule`): a
 `rule` of the kit's keys and, per arm, its `n`, `parts` and `verdict`, which the kit computes from the
-declared rule itself. An older script's verdict field can apply a check its declaration does not, so a
-result without the kit's block is refused here and recorded by hand with its status and outcome.
+declared rule itself. From item `studyautoqueue.AUTO_FROM` on, a study may judge itself instead: its
+result in `cherrypick.core.studyresult`'s shape (each arm's word and one-line why, and the rule it
+judged by echoed), recorded when that rule is the RULE (or FORECAST_RULE) literal its script declares
+on main (`declared_verdicts`). An older script's verdict field can apply a check its declaration does
+not, so an older result without the kit's block is refused here and recorded by hand with its status
+and outcome.
 
 The status is `passed` when an arm passed, `no_verdict` when no arm was judged, else `failed`; the
 outcome is words (each arm and its word, never a figure); the result file is a `{home}/` path. A study
@@ -27,6 +31,7 @@ from datetime import datetime
 from pathlib import Path
 
 from cherrypick.core import home as core_home
+from cherrypick.core import studyresult
 from cherrypick.core.clock import ET
 from cherrypick.core.jsonio import write_json_atomic
 
@@ -142,19 +147,63 @@ def record(
     }
 
 
-def record_finished(study: str, output: str | Path, doc: dict | None, *, item: int, by: str) -> dict:
-    """The record of a finished study's kit result: its verdict from `doc`, `output` as the result, and
-    the kit's drafted Result paragraph (`verdictdraft`). `Refused` when the study is not an item, the
-    result carries no kit verdict, or it is recorded already."""
-    from . import verdictdraft
+def declared_verdicts(doc: dict, script: str, root: Path | None = None) -> dict[str, str]:
+    """Each arm's word from a result a study judged itself (`core.studyresult`'s shape), when the rule
+    it echoes is the one `script` declares in the checkout at `root`, which must be on main with the
+    script committed as it stands. `Refused` with why otherwise."""
+    from . import researchqueue, studyautoqueue
+
+    root = root or researchqueue.repo_root()
+    why = studyautoqueue.on_branch(root) or studyautoqueue.on_main(root, script)
+    if why:
+        raise Refused(f"{why}, so its declared rule cannot be read from main")
+    try:
+        rule = studyresult.declared_rule((root / script).read_text(encoding="utf-8"))
+        return studyresult.verdicts(doc, rule)
+    except studyresult.Unrecordable as exc:
+        raise Refused(f"{script}: {exc}") from None
+    except OSError as exc:
+        raise Refused(f"{script} could not be read ({type(exc).__name__})") from None
+
+
+def declared_paragraph(status: str, doc: dict, day: str) -> str:
+    """A Result paragraph for a study that judged itself: the verdict word, then each arm's why."""
+    arms = "\n".join(f"  `{a}` {b['verdict']}: {b['why']}." for a, b in doc["arms"].items())
+    return f"- **Result ({day}): {HEAD[status]}.**\n{arms}"
+
+
+def record_finished(
+    study: str,
+    output: str | Path,
+    doc: dict | None,
+    *,
+    item: int,
+    by: str,
+    script: str | None = None,
+    root: Path | None = None,
+) -> dict:
+    """The record of a finished study's result: its verdict from `doc`, `output` as the result, and its
+    Result paragraph. A kit result's verdict is the kit's, its paragraph drafted (`verdictdraft`); from
+    item `AUTO_FROM` on, a result the study judged itself is read by `declared_verdicts` against
+    `script`. `Refused` when the study is not an item, the result is neither, or it is recorded already."""
+    from . import studyautoqueue, verdictdraft
 
     if not ITEM_STUDY.match(study or ""):
         raise Refused(f"{study} is not a register study")
     if not isinstance(doc, dict):
         raise Refused("the row wrote no result")
-    verdicts = kit_verdicts(doc)
     result = home_path(output)
     day = datetime.now(ET).date().isoformat()
+    try:
+        verdicts = kit_verdicts(doc)
+    except Refused:
+        if script is None or item < studyautoqueue.AUTO_FROM:
+            raise
+        verdicts = declared_verdicts(doc, script, root)
+        status = status_of(verdicts)
+        return record(
+            study, status, outcome_of(verdicts), result, by=by, paragraph=declared_paragraph(status, doc, day)
+        )
     where = "~/.cherrypick/" + result.removeprefix(RESULT_PREFIX).rsplit("/", 1)[0] + "/"
     try:
         drafted = verdictdraft.draft(item, doc, day=day, provisional=False, results_dir=where)["paragraph"]

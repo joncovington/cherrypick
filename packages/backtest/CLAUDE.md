@@ -53,7 +53,9 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   script (the correction log, an unfilled `RULE`, the `CHAIN`, `plan` and `study` writing the kit's
   verdict block, its progress file, the cut of what it reports and its result file through
   `study/run.py`, so a smoke is always marked for the queue) and its test file, whose rule test fails
-  until the declaration fills `RULE`. Its
+  until the declaration fills `RULE`. Its result is the kit's block with each arm's one-line `why`
+  (`study_run.with_reasons`), the shape the queue records a verdict from
+  (`cherrypick.core.studyresult`); the test file holds it there and the queue holds its smoke there. Its
   chain fetches a sample of 20 paths and runs `study --smoke` on it (`smoke.json`, never a verdict)
   before the full fetch, so a crash or an arm judging no trades shows in minutes (#1072). An arm
   whose gate reads more history than the sample holds is named in the smoke's `warmup_arms` with

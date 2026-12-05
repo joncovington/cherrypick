@@ -84,14 +84,37 @@ def test_what_the_study_reports_is_cut_to_the_parts_its_verdict_read(repo):
     # A figure over every row beside a verdict that left the holdout unread shows that holdout.
     script, _ = sn.write("item78", "dividend_spread", repo=repo)
     tree = ast.parse((repo / script).read_text(encoding="utf-8"))
-    study = _function(tree, "cmd_study")
+    study = _function(tree, "result_doc")
     reported = [
         n
         for n in ast.walk(study)
         if isinstance(n, ast.Assign) and any(ast.unparse(t) == "doc['reported']" for t in n.targets)
     ]
-    assert reported, "cmd_study writes no reported block"
+    assert reported, "result_doc writes no reported block"
     assert ast.unparse(reported[0].value) == "study_run.reported_beside(block, arms, RULE['splits'], report)"
+
+
+def test_the_result_is_one_the_queue_can_record_and_the_generated_test_holds_it_there(repo):
+    # The queue records a verdict only from `core.studyresult`'s shape: the kit's block with each arm's
+    # `why`. The generated test runs the same check on invented trades, so a declaration that breaks
+    # the shape fails in CI, not after the study has run.
+    script, test = sn.write("item78", "dividend_spread", repo=repo)
+    doc = _function(ast.parse((repo / script).read_text(encoding="utf-8")), "result_doc")
+    block = next(
+        n
+        for n in ast.walk(doc)
+        if isinstance(n, ast.Assign) and any(ast.unparse(t) == "block" for t in n.targets)
+    )
+    assert ast.unparse(block.value) == "study_run.with_reasons(kit_rule.evaluate(RULE, arms))"
+    study = _function(ast.parse((repo / script).read_text(encoding="utf-8")), "cmd_study")
+    assert "result_doc(arms)" in ast.unparse(study)
+    check = _function(
+        ast.parse((repo / test).read_text(encoding="utf-8")), "test_the_result_is_one_the_queue_can_record"
+    )
+    said = ast.unparse(check)
+    assert (
+        "studyresult.problems(" in said and "studyresult.declared_rule(" in said and "m.result_doc(" in said
+    )
 
 
 def test_the_result_is_written_by_the_helper_so_a_smoke_is_always_marked(repo):

@@ -70,3 +70,53 @@ def test_a_missing_folder_is_made_rather_than_the_verdict_lost(tmp_path):
     target = tmp_path / "new" / "dir" / "x.json"
     study_run.write_result({"verdict": "fail"}, smoke=False, results=tmp_path, out=str(target))
     assert target.exists()
+
+
+def _part(verdict, **more):
+    return {"from": more.pop("frm", None), "before": None, "n": 3, "verdict": verdict, **more}
+
+
+@pytest.mark.parametrize(
+    "parts, word, why",
+    [
+        ([_part("pass")], "pass", "the design part passed the declared bars"),
+        (
+            [_part("pass"), _part("pass", frm="2022-01-01")],
+            "pass",
+            "every part read passed the declared bars",
+        ),
+        ([_part("fail", failed=["capital", "holm"])], "fail", "the design part failed on capital, holm"),
+        (
+            [_part("pass"), _part("fail", frm="2022-01-01", failed=["tail"]), _part(kit_rule.NOT_READ)],
+            "fail",
+            "the holdout from 2022-01-01 failed on tail",
+        ),
+        ([_part("no verdict", why=kit_rule.UNPRICED)], "no verdict", f"the design part: {kit_rule.UNPRICED}"),
+        (
+            [_part("no verdict", bars={"capital": {"verdict": "no verdict", "why": "3 trades, under 80"}})],
+            "no verdict",
+            "the design part: 3 trades, under 80",
+        ),
+        ([_part("no verdict")], "no verdict", "the design part: too little to judge"),
+    ],
+)
+def test_each_arm_says_in_one_line_why_it_got_its_word(parts, word, why):
+    block = {"arms": {"a": {"n": 3, "parts": parts, "verdict": word}}, "verdict": {"a": word}}
+    out = study_run.with_reasons(block)
+    assert out["arms"]["a"]["why"] == why
+    assert "why" not in block["arms"]["a"]  # the block handed in is left as it was
+
+
+def test_the_kits_block_with_its_reasons_is_a_result_the_queue_can_record():
+    from cherrypick.core import studyresult
+
+    rule = {"t_bar": 2.0, "min_n": 5, "tail": {"per_year": 12, "resamples": 50, "seed": 1}, "delta": False}
+    rule["splits"] = []
+    rows = [
+        {"date": f"2024-0{m}-02", "net": 1.0 + m, "bp": 100.0, "days": 30, "rate": 0.0} for m in range(1, 4)
+    ]
+    block = study_run.with_reasons(kit_rule.evaluate(rule, {"a": rows}))
+    assert studyresult.problems(block, rule) == []
+    assert studyresult.problems(kit_rule.evaluate(rule, {"a": rows}), rule) == [
+        "arm a: its why is not one line"
+    ]
