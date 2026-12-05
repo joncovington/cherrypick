@@ -26,7 +26,7 @@ export const slides: SlideDef[] = [
   // #1179: a signal studied on the underlying alone (packages/backtest signalstudy.py). Open to every
   // reader; a licensed result is withheld on the server unless the backtest feature is on.
   { id: "signals", label: "signals", render: () => <SignalsTab /> },
-  // #1733: any runs' settings side by side, differences only (library settings, explore runs, automations).
+  // #1733, #1798: any runs' settings side by side, differences only (library settings, explore runs, arms, automations).
   { id: "settings", label: "settings", render: () => <SettingsTab /> },
 ];
 
@@ -37,7 +37,7 @@ const SOURCE: Record<string, string> = {
   calendar: "core.metrics",
   portfolio: "core.portfolio",
   signals: "backtest signalstudy",
-  settings: "automations words",
+  settings: "automations words, module arms",
 };
 
 export function CompareLightbox({ slide }: { slide: string }) {

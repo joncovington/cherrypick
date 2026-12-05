@@ -14,6 +14,8 @@ Subcommands (all read-only):
                        each kind of day (`core.ahead`)
     check              would the paper loop stop on its config? (the watchdog's `config_check_argv`;
                        loads and merges, writes nothing)
+    arm-settings       every running arm's settings in words, for Compare › settings (`armwords`;
+                       reads config, writes nothing)
 
 This module was the last in the suite without a CLI, which is why two of the verbs above name
 questions that had been asked repeatedly and never run: `settlement-audit` (asked on five separate
@@ -243,6 +245,13 @@ def _add_scope(parser, *, symbol=True) -> None:
     parser.add_argument("--era", help='sampling era; "ALL" for an explicit cross-era read')
 
 
+def cmd_arm_settings(args) -> int:
+    """Every running arm's settings in words (`armwords`), for Compare › settings. Config read only."""
+    from cherrypick.meic import armwords
+
+    return _emit(armwords.read())
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="meic", description="MEIC 0DTE iron-condor module — read side")
     ap.add_argument("--db", help="paper ledger path (default: the resolved paper DB)")
@@ -298,6 +307,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--arm", required=True)
     p.add_argument("--start", help="ISO date; default today (ET)")
     p.set_defaults(func=cmd_ahead)
+
+    p = sub.add_parser("arm-settings", help="every running arm's settings in words; writes nothing")
+    p.set_defaults(func=cmd_arm_settings)
 
     return ap
 

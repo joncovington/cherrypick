@@ -16333,7 +16333,7 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
 .cs-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
 .cs-link { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; }
 .cs-table { min-width: 900px; table-layout: fixed; }
-.cs-table th:first-child { width: 130px; }
+.cs-table th:first-child { width: 180px; }
 .cs-table td { white-space: normal; font-family: inherit; font-size: 13px; vertical-align: top; }
 .cs-table th { white-space: normal; vertical-align: bottom; }
 .cs-table th .cs-run { padding: 2px 8px; text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12px; color: var(--text); }

@@ -1,6 +1,6 @@
 import { isoDate, parseDateRange } from "../readers/dateRange.js";
 import type { FastifyInstance } from "fastify";
-import type { TradingMode } from "@console/shared";
+import { isArmSettingModule, type TradingMode } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { readMeicForest, resolveMeicSession } from "../readers/meic.js";
 import { readEntryAttempts } from "../readers/attempts.js";
@@ -85,6 +85,7 @@ import { SESSION, readAutomationsDay } from "../readers/automationsDay.js";
 import { readAutomationConditionsFor } from "../readers/automationConditions.js";
 import { readGroupUnits } from "../readers/automationGroupsRead.js";
 import { readArmReading } from "../readers/armReading.js";
+import { readArmSettings } from "../readers/armSettings.js";
 import { readSystemPanel } from "../services/suite.js";
 import { suiteEra } from "../readers/db.js";
 
@@ -557,6 +558,12 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     if (module !== "meic") return reply.code(404).send({ error: "module: only meic's arms have replay runs" });
     if (!/^[A-Za-z0-9][A-Za-z0-9:_.-]{0,79}$/.test(arm)) return reply.code(400).send({ error: "arm: an arm's name" });
     return readArmReading(module, arm);
+  });
+  // A module's running arms, each setting in the module's own words (Compare › settings, #1798). Read only.
+  app.get("/api/arms/settings/:module", async (req, reply) => {
+    const module = String((req.params as Record<string, unknown>)["module"] ?? "");
+    if (!isArmSettingModule(module)) return reply.code(404).send({ error: "module: its arms are not worded yet" });
+    return readArmSettings(module);
   });
   app.get("/api/automations/automation/entries", async (req, reply) => {
     const name = automationName(req.query);

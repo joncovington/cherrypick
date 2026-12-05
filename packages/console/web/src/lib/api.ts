@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type {
+  ArmSettingsResult,
   ProfileBarsPayload,
   ArmCostsPayload,
   EquityPayload,
@@ -1822,6 +1823,19 @@ export function builderRunCardQuery(name: string, run: string) {
     queryFn: () => getJson<BuilderRunCard>(`/api/automations/builder/run?name=${encodeURIComponent(name)}&run=${encodeURIComponent(run)}`),
     staleTime: Infinity,
   };
+}
+
+/** A module's running arms, each setting in the module's words (Compare › settings, #1798). */
+export function armSettingsQuery(module: string) {
+  return {
+    queryKey: ["arm-settings", module],
+    queryFn: () => getJson<ArmSettingsResult>(`/api/arms/settings/${encodeURIComponent(module)}`),
+    staleTime: 60_000,
+  };
+}
+
+export function useArmSettings(module: string, enabled = true) {
+  return useQuery<ArmSettingsResult>({ ...armSettingsQuery(module), enabled });
 }
 
 /** One Builder run's whole card. */

@@ -1,13 +1,17 @@
-import { ARM_NAME, LIBRARY_POINT, LIBRARY_RESULT } from "@console/shared";
+import { ARM_NAME, LIBRARY_POINT, LIBRARY_RESULT, isArmSettingModule } from "@console/shared";
 
 /**
  * A run as Compare › settings names it in its address (#1733): a library setting, a saved automation,
- * or one of its Builder explore runs. One contract, shared by the library's selection bar and the tab.
+ * one of its Builder explore runs, or a module's arm (#1798). One contract, shared by the library's
+ * selection bar and the tab.
  */
 
-/** One run set side by side: a library setting, a saved automation, or one of its Builder runs. */
+/** One run set side by side: a library setting, a saved automation, one of its Builder runs, or a module's arm. */
 export type RunRef =
-  { kind: "library"; result: string; point: string } | { kind: "automation"; name: string } | { kind: "run"; name: string; run: string };
+  | { kind: "library"; result: string; point: string }
+  | { kind: "automation"; name: string }
+  | { kind: "run"; name: string; run: string }
+  | { kind: "arm"; module: string; name: string };
 
 /** The most runs set side by side, A to F. */
 export const MAX_RUNS = 6;
@@ -21,9 +25,10 @@ export function runWhen(run: string): string {
   return d ? `${d[2]}-${d[3]}-${d[4]} ${d[5]}:${d[6]}` : run;
 }
 
-/** A run as the address carries it: `library:<result>:<point>`, `automation:<name>`, `run:<run>`. */
+/** A run as the address carries it: `library:<result>:<point>`, `automation:<name>`, `run:<run>`, `arm:<module>:<arm>`. */
 export function runParam(r: RunRef): string {
   if (r.kind === "library") return `library:${r.result}:${r.point}`;
+  if (r.kind === "arm") return `arm:${r.module}:${r.name}`;
   return r.kind === "automation" ? `automation:${r.name}` : `run:${r.run}`;
 }
 
@@ -38,6 +43,13 @@ function parseRun(v: string): RunRef | null {
     return j > 0 && LIBRARY_RESULT.test(result) && LIBRARY_POINT.test(point) ? { kind, result, point } : null;
   }
   if (kind === "automation") return ARM_NAME.test(rest) ? { kind, name: rest } : null;
+  if (kind === "arm") {
+    // The module is a known one and ends at the first colon; an arm's own name may hold colons.
+    const j = rest.indexOf(":");
+    const module = rest.slice(0, j);
+    const name = rest.slice(j + 1);
+    return j > 0 && isArmSettingModule(module) && ARM_NAME.test(name) ? { kind, module, name } : null;
+  }
   if (kind === "run") {
     const name = BUILDER_RUN.exec(rest)?.[1];
     return name !== undefined && ARM_NAME.test(name) ? { kind, name, run: rest } : null;
