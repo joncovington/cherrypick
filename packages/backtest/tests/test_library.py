@@ -365,6 +365,7 @@ def test_the_suggested_window_and_store_are_the_modules(monkeypatch):
     from cherrypick.automations import drafts
 
     def covered(config, name, automation, today):
+        assert config == {}, "shipped defaults only, as the plan loads the arm"
         needs = [{"field": "vix", "covered": True, "source": "cboe"},
                  {"field": "chain", "covered": True, "source": "vendor-0dte"}]  # fmt: skip
         return {"ok": True, "problems": [], "view": {"suggestion": {"window": [FIRST, LAST], "possible": True,
@@ -372,3 +373,27 @@ def test_the_suggested_window_and_store_are_the_modules(monkeypatch):
 
     monkeypatch.setattr(drafts, "draft", covered)
     assert ls.suggested(_batch()["candidates"][0]) == (FIRST, LAST, "vendor-0dte")
+
+
+def test_chains_covered_by_different_stores_are_refused(monkeypatch):
+    from cherrypick.automations import drafts
+
+    def split_stores(config, name, automation, today):
+        needs = [{"field": "chain", "covered": True, "source": "own"},
+                 {"field": "chain", "covered": True, "source": "vendor-0dte"}]  # fmt: skip
+        sug = {"window": [FIRST, LAST], "possible": True, "needs": needs}
+        return {"ok": True, "problems": [], "view": {"suggestion": sug}}
+
+    monkeypatch.setattr(drafts, "draft", split_stores)
+    with pytest.raises(ls.exit_grid.Stop, match="different stores"):
+        ls.suggested(_batch()["candidates"][0])
+
+
+def test_a_candidate_already_screened_answers_with_its_result_and_replays_nothing(world, monkeypatch):
+    batch, seen = world
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, None))
+    code, first = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and seen["days"]
+    seen["days"].clear()
+    code, again = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and again["already"] is True and again["path"] == first["path"] and not seen["days"]

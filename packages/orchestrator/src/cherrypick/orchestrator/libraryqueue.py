@@ -6,7 +6,8 @@
 its window from the automations module's suggestion (a candidate our data does not cover is refused
 there and never counted), its plan (the split fixed and every point counted in the library's ledger,
 before anything is replayed), and the replay of the design part only. A row already live for a
-candidate is skipped by the queue's own refusal, so queuing a batch twice adds nothing.
+candidate is skipped by the queue's own refusal, and a candidate already screened finishes at once
+(`screen` answers with its result), so queuing a batch again only retries the candidates with no result.
 
 **What it is not.** It reads the batch only to name its candidates. It never saves an automation,
 writes a config, a gate or the register, or turns anything on, and it asks no module on the request
@@ -48,8 +49,11 @@ def queue(
         return _err(f"{path.name} is not readable JSON", "invalid")
     if not isinstance(batch, dict) or batch.get("kind") != KIND_BATCH:
         return _err(f"{path.name} is not a scout batch", "invalid")
+    candidates = batch.get("candidates") or []
+    if not isinstance(candidates, list) or not all(isinstance(c, dict) for c in candidates):
+        return _err(f"{path.name} does not hold a list of candidates", "invalid")
     queued, skipped = [], []
-    for c in batch.get("candidates") or []:
+    for c in candidates:
         cid = str(c.get("id"))
         args = ["screen", "--batch", str(path), "--candidate", cid]
         try:

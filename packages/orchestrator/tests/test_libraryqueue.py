@@ -80,3 +80,11 @@ def test_the_batch_kind_is_the_advisors_own():
         if isinstance(n, ast.Assign) and any(getattr(t, "id", None) == "KIND_BATCH" for t in n.targets)
     )
     assert lq.KIND_BATCH == value
+
+
+def test_a_batch_whose_candidates_are_not_objects_is_refused_and_queues_nothing():
+    path = advisorfiles.scout_path(STAMP, "batch")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"kind": lq.KIND_BATCH, "candidates": ["c1"]}), encoding="utf-8")
+    q = _Queue()
+    assert lq.queue({}, {"batch": STAMP}, add=q.add)["code"] == "invalid" and not q.added

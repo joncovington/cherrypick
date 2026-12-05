@@ -666,9 +666,10 @@ sessions entered, net after fees and slippage, the net at 1.5x those costs, and 
 (`passes`: at least 30 trades and 20 sessions, both nets positive). #1730's corrected rank and
 random-entry placebo replace that pass. `library_screen.py screen --batch --candidate` is the
 research queue's job for one candidate (queued by the orchestrator's `library_queue`): its window and
-chain store from the automations module's suggestion (`drafts.draft`; a candidate our data does not
-cover is refused and never counted), then `plan`, then `run`, keeping an earlier attempt's plan on a
-retry. `library results` lists every result's rows and the ledger's
+chain store from the automations module's suggestion (`drafts.draft` from shipped defaults only, as the plan
+loads it; a candidate our data does not cover, or whose chains need different stores, is refused and
+never counted), then `plan`, then `run`, keeping an earlier attempt's plan on a retry; a candidate
+already screened answers with its result. `library results` lists every result's rows and the ledger's
 count, never a trade; `library declare --id --point` drafts a passing point's register row into its
 result once (`declaration`: `side` `entry`, the scout's sources and mechanism, the split, the library's
 trial count as the rival's check). The held-out test of a declared point is a later replay of the

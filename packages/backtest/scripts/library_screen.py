@@ -20,9 +20,9 @@ The rules are `cherrypick.backtest.library`; this script checks, replays and wri
   is read only while the licence allows new work. A result is write-once.
 - **screen** is the two as the research queue runs them for one candidate (the orchestrator's
   `library_queue`): its window and chain store from the automations module's own suggestion
-  (`drafts.draft`, which writes nothing; a candidate our data does not cover is refused and never
-  counted), then `plan`, then `run`. A retry keeps the plan an earlier attempt wrote, so it replays the
-  same split and counts nothing twice.
+  (`drafts.draft` from shipped defaults only, which writes nothing; a candidate our data does not cover,
+  or whose chains need different stores, is refused and never counted), then `plan`, then `run`. A retry
+  keeps the plan an earlier attempt wrote, so it replays the same split and counts nothing twice.
 
 Progress is reported overall and per symbol by the replay itself (`automation_backtest.replay_resumed`).
 """
@@ -127,9 +127,8 @@ def suggested(cand: dict) -> tuple[str, str, str | None]:
     from cherrypick.automations import drafts
     from cherrypick.core.clock import now_et
 
-    check = drafts.draft(
-        ens_config.load_config(), f"scout-{cand['name']}", cand["automation"], now_et().date()
-    )
+    # Shipped defaults only, as `resolved` loads the arm the plan replays: no config of this machine's.
+    check = drafts.draft({}, f"scout-{cand['name']}", cand["automation"], now_et().date())
     if check.get("problems"):
         raise exit_grid.Stop(f"the module's check refuses candidate {cand['id']}: {check['problems'][0]}")
     sug = (check.get("view") or {}).get("suggestion")
@@ -138,9 +137,10 @@ def suggested(cand: dict) -> tuple[str, str, str | None]:
     if not sug.get("possible"):
         short = [str(n.get("field")) for n in sug.get("needs") or [] if not n.get("covered")]
         raise exit_grid.Stop(f"our data does not cover a backtest of it ({', '.join(short) or 'a need'})")
-    source = next(
-        (n["source"] for n in sug.get("needs") or [] if n.get("field") == "chain" and n.get("source")), None
-    )
+    stores = {n["source"] for n in sug.get("needs") or [] if n.get("field") == "chain" and n.get("source")}
+    if len(stores) > 1:
+        raise exit_grid.Stop(f"its chains are covered by different stores ({', '.join(sorted(stores))})")
+    source = next(iter(stores), None)
     return sug["window"][0], sug["window"][1], source
 
 
@@ -257,8 +257,13 @@ def cmd_run(args) -> int:
 
 def screen(batch_path: Path, cid: str) -> dict:
     """One candidate from batch to result, as the research queue runs it: its window from the module's
-    suggestion, its plan (kept from an earlier attempt, so a retry replays the same plan), its run."""
+    suggestion, its plan (kept from an earlier attempt, so a retry replays the same plan), its run. A
+    candidate already screened answers with its result and does nothing."""
     stamp, _batch, cand = the_batch(batch_path, cid)
+    name = library.result_name(stamp, cid)
+    done = next((p for lic in (True, False) if (p := paths.library_dir(lic) / f"{name}.json").exists()), None)
+    if done is not None:
+        return {"ok": True, "path": str(done), "already": True}
     path = plan_path(stamp, cid)
     planned = None
     if not path.exists():
