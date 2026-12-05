@@ -48,6 +48,9 @@ beyond the latest release.
   says each arm's verdict and why in one line, and echoes the rule its script declares on main, is
   recorded with no hand step. A smoke whose result could not be recorded fails in minutes, and a new
   study from the scaffold writes that shape and tests it.
+- **Each store new studies read says how far it is current** (#1769). The backtest's inventory read
+  gives each such store's last session and how many sessions it is behind, and a new study may read
+  only those stores.
 - **A study says why it exists** (#1765). A new study declares a card in its `register-row` block:
   purpose, hypothesis, what we hope to find, and what changes if it passes and if it fails. A block
   without it is refused. `run.py study-card` shows a study's card, writes one for a study declared

@@ -586,6 +586,9 @@ def cmd_read(args) -> int:
         )
         _emit(out)
         return 0 if out.get("ok") else 1
+    if args.what == "freshness":
+        _emit(readout.store_freshness(settings.load(args.config)))
+        return 0
     if args.what == "fullset":
         from . import fullsetprogress, paths
 
@@ -860,9 +863,9 @@ def main(argv: list[str] | None = None) -> int:
         choices=(
             "overview", "run", "trades", "path", "stores", "summaries", "signals", "signal",
             "automation-runs", "automation-run", "automation-reference", "automation-reading", "fullset",
-            "portfolio-sources", "idea-searches", "idea-search", "settings-grids", "settings-grid",
-            "declared", "arm-reading", "group-budget", "automation-readings", "variant-batches",
-            "variant-batch",
+            "freshness", "portfolio-sources", "idea-searches", "idea-search", "settings-grids",
+            "settings-grid", "declared", "arm-reading", "group-budget", "automation-readings",
+            "variant-batches", "variant-batch",
         ),
     )  # fmt: skip
     rd.add_argument(

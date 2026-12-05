@@ -9,16 +9,31 @@ committed in this repo, so a store lost or purged with the licence comes back by
 and date span (counts only, never a price), a declared store that is missing, and any `.db` file nobody
 declared -- the Data tab shows that last kind as a fault, so a new store is declared as it is added.
 A test drives the same check off the directory, so an undeclared writer is caught where it lands.
+
+**Refreshed stores** (`REFRESHED`, #1769): the ones a new study reads and that are kept current, the
+nightly store and everything the full set writes (its stores, its additions', and its end-of-day
+chains and open interest). `freshness` says how far each has been answered against the latest closed
+session (`latest_closed`): each symbol's last complete session in its request ledger, a same-day
+store's days with no same-day expiry counting as answered, a shared store judged on the full set's
+symbols and its additions only. Two or more sessions behind is `behind`; anything it cannot tell
+(missing, unreadable, no ledger, a symbol not fetched yet, a count overtaken by a write) is
+`unknown`, never fresh. It is computed when read, from the cached counts and the calendar. Every
+other store stays for reproducing a finished result and takes no new reader: `unrefreshed_reads`
+names one in a script's source, and a test holds new studies' scripts to it.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from cherrypick.core import calendar as cal
 from cherrypick.core import sources as src
+from cherrypick.core.clock import ET
 from cherrypick.core.db import connect_ro
 
 from . import fullset, fullsetadd, paths
@@ -34,10 +49,12 @@ def _dated(sym: str) -> str:
 
 
 #: One entry per store file in the vendor directory. `built_by`: the command or committed script that
-#: builds it (a script path is checked to exist by a test). `used_by`: who reads it.
-STORES: list[dict[str, str]] = [
+#: builds it (a script path is checked to exist by a test). `used_by`: who reads it. `refreshed`: a new
+#: study reads it and it is kept current (`REFRESHED`).
+STORES: list[dict[str, Any]] = [
     {
         "file": "SPX-60s.db",
+        "refreshed": True,
         "holds": "SPX intraday: 0DTE quote samples, spot, GEX profiles, daily closes, at 60 s",
         "built_by": "python -m cherrypick.backtest fetch --cadence 60 (nightly backtest-fetch)",
         "used_by": "MEIC and flies replays; box_touch_history.py; gex_levels_history.py",
@@ -81,6 +98,7 @@ STORES: list[dict[str, str]] = [
     },
     {
         "file": "eod_chains.db",
+        "refreshed": True,
         "holds": "end-of-day option chains per (name, session, expiry), and daily expiry paths",
         "built_by": "python -m cherrypick.backtest fetch-chains --requests FILE; fetch-chain-paths",
         "used_by": "credit-spread items 14-17 (credit_spread_plan, credit_spread_item17); "
@@ -106,6 +124,7 @@ STORES: list[dict[str, str]] = [
     },
     {
         "file": "open_interest.db",
+        "refreshed": True,
         "holds": "open interest per contract per name and session, expiries within 100 days",
         "built_by": "python -m cherrypick.backtest fetch-oi --plan FILE",
         "used_by": "item 30, monthly-expiry GEX walls (packages/backtest/scripts/gex_walls_item30.py); "
@@ -147,6 +166,7 @@ STORES: list[dict[str, str]] = [
         for entry in (
             {
                 "file": fullset.zero_store(sym),
+                "refreshed": True,
                 "holds": f"{sym} same-day expiries, every session from {fullset.START}: quotes, spot, "
                 "GEX profiles, closes, 40 strikes each side, at 60 s",
                 "built_by": "packages/backtest/scripts/fetch_full_set.py (its CHAIN, research queue)",
@@ -154,6 +174,7 @@ STORES: list[dict[str, str]] = [
             },
             {
                 "file": fullset.near_store(sym),
+                "refreshed": True,
                 "holds": f"{sym} expiries 1-{fullset.NEAR_DAYS} days out, each session open to close "
                 f"at one minute, from {fullset.START}",
                 "built_by": "packages/backtest/scripts/fetch_full_set.py (its CHAIN, research queue)",
@@ -161,6 +182,7 @@ STORES: list[dict[str, str]] = [
             },
             {
                 "file": fullset.mid_store(sym),
+                "refreshed": True,
                 "holds": f"{sym} monthlies {fullset.MID_DAYS[0]}-{fullset.MID_DAYS[1]} days out and "
                 f"weeklies to {fullset.MID_WEEKLY_DAYS}"
                 + (f", every expiry to {fullset.mid_daily_days(sym)}" if fullset.mid_daily_days(sym) else "")
@@ -175,6 +197,7 @@ STORES: list[dict[str, str]] = [
     # each row keyed by its symbol, so adding one declares no new file.
     {
         "file": fullset.ADDED_ZERO,
+        "refreshed": True,
         "holds": "same-day expiries of each underlying added to the full set, from the session it was "
         "added from: quotes, spot, GEX profiles, closes, 40 strikes each side, at 60 s",
         "built_by": "packages/backtest/scripts/fetch_full_set.py (its ADD_CHAIN, research queue)",
@@ -182,6 +205,7 @@ STORES: list[dict[str, str]] = [
     },
     {
         "file": fullset.ADDED_NEAR,
+        "refreshed": True,
         "holds": f"expiries 1-{fullset.NEAR_DAYS} days out of each added underlying, open to close "
         "at one minute",
         "built_by": "packages/backtest/scripts/fetch_full_set.py (its ADD_CHAIN, research queue)",
@@ -189,12 +213,16 @@ STORES: list[dict[str, str]] = [
     },
     {
         "file": fullset.ADDED_MID,
+        "refreshed": True,
         "holds": f"monthlies {fullset.MID_DAYS[0]}-{fullset.MID_DAYS[1]} days out and weeklies to "
         f"{fullset.MID_WEEKLY_DAYS} of each added underlying, at five minutes",
         "built_by": "packages/backtest/scripts/fetch_full_set.py (its ADD_CHAIN, research queue)",
         "used_by": "the Builder's multi-day backtests of an added underlying",
     },
 ]
+
+#: The stores a new study reads, kept current: the nightly store and everything the full set writes.
+REFRESHED = frozenset(e["file"] for e in STORES if e.get("refreshed"))
 
 #: The additions' stores: nothing writes them until an underlying is added to the full set, so while
 #: none is, an absent one is `empty` in the inventory, not missing.
@@ -236,12 +264,20 @@ LEDGER_DATES = ("session", "trade_date")
 COMPLETE = "complete"
 
 
-def _symbol_spans(conn: sqlite3.Connection, table: str, day: str = "session") -> dict[str, dict[str, Any]]:
-    """{symbol: {"first", "last", "sessions"}} over a request ledger's complete rows. Counts only."""
+#: A same-day store's days with no same-day expiry (no status: each row is a day the vendor answered).
+UNLISTED = "vendor_unlisted_days"
+
+
+def _symbol_spans(
+    conn: sqlite3.Connection, table: str, day: str = "session", complete: bool = True
+) -> dict[str, dict[str, Any]]:
+    """{symbol: {"first", "last", "sessions"}} over a request ledger's complete rows (every row of one
+    without a status, `complete=False`). Counts only."""
+    where, args = ("WHERE status = ? ", (COMPLETE,)) if complete else ("", ())
     rows = conn.execute(
         f'SELECT symbol, MIN("{day}"), MAX("{day}"), COUNT(DISTINCT "{day}") FROM "{table}" '
-        "WHERE status = ? GROUP BY symbol",
-        (COMPLETE,),
+        f"{where}GROUP BY symbol",
+        args,
     ).fetchall()
     return {
         str(sym): {"first": str(lo)[:10], "last": str(hi)[:10], "sessions": int(n)}
@@ -269,6 +305,8 @@ def _shape(path: Path) -> dict[str, Any]:
             day = next((c for c in LEDGER_DATES if c in cols), None)
             if n and day and "symbol" in cols and "status" in cols:
                 out["tables"][t]["symbols"] = _symbol_spans(conn, t, day)
+            elif n and t == UNLISTED and {"symbol", "trade_date"} <= set(cols):
+                out["tables"][t]["symbols"] = _symbol_spans(conn, t, "trade_date", complete=False)
     except sqlite3.Error as exc:
         out["error"] = str(exc)
     finally:
@@ -356,3 +394,94 @@ def inventory(
     if recount:
         save()
     return {"dir": str(d), "stores": rows, "undeclared": undeclared, "recounted": recounted}
+
+
+# --- freshness (#1769) ---------------------------------------------------------------------------------
+
+#: The tables that say which sessions a store has been answered for, per symbol.
+ANSWERED = ("vendor_sessions", UNLISTED, "intraday_chain_requests", "eod_chain_days", "oi_days")
+#: Sessions behind the latest closed one that are still fresh: tonight's refresh has not run yet.
+FRESH_BEHIND = 1
+
+
+def latest_closed(now: datetime) -> str:
+    """The latest session whose close has passed at `now` (ET), by the day's own close."""
+    now = now.astimezone(ET)
+    d = now.date()
+    if cal.is_trading_day(d) and now.strftime("%H:%M") >= cal.session_close_hhmm(d):
+        return d.isoformat()
+    return cal.previous_trading_day(d).isoformat()
+
+
+def _behind(last: str, through: str) -> int:
+    """Sessions after `last` up to and including `through`."""
+    start = (date.fromisoformat(last) + timedelta(days=1)).isoformat()
+    return len(fullset.sessions(start, through)) if start <= through else 0
+
+
+def watched(file: str, additions: dict) -> tuple[str, ...] | None:
+    """The symbols a shared store is judged on: the full set's and the additions' (by how its ledger
+    spells them), or None for a store of one underlying, judged on every symbol it holds."""
+    added = tuple(sorted(additions))
+    if file == "eod_chains.db":
+        return tuple(r for s in (*fullset.SYMBOLS, *added) for r in fullset.spec_for(s)["eod"])
+    if file == "open_interest.db":
+        return tuple(fullset.spec_for(s)["root"] for s in (*fullset.SYMBOLS, *added))
+    if file in UNTIL_ADDED:
+        return tuple(fullset.spec_for(s)["root"] for s in added)
+    return None
+
+
+def _answered(row: dict) -> dict[str, str]:
+    """Each symbol's last answered session, from the store's ledger tables."""
+    out: dict[str, str] = {}
+    for t in ANSWERED:
+        for sym, span in ((row.get("tables") or {}).get(t, {}).get("symbols") or {}).items():
+            out[sym] = max(out.get(sym, ""), span["last"])
+    return out
+
+
+def freshness(rows: list[dict], *, through: str, additions: dict) -> list[dict]:
+    """Each refreshed store of an inventory's `rows`: its `state` (fresh, behind or unknown), the last
+    session every symbol it is judged on has been answered through (`last`), how many sessions that
+    is behind `through` (`behind`), and the same per symbol. An additions store while nothing is
+    added is left out; so is every store not refreshed."""
+    out = []
+    for row in rows:
+        if not row.get("refreshed") or row.get("empty"):
+            continue
+        judged = {"file": row["file"], "state": "unknown", "last": None, "behind": None, "symbols": {}}
+        out.append(judged)
+        if not row.get("present") or row.get("error"):
+            continue
+        answered = _answered(row)
+        names = watched(row["file"], additions)
+        names = tuple(sorted(answered)) if names is None else names
+        if not names:
+            continue
+        for sym in names:
+            last = answered.get(sym)
+            judged["symbols"][sym] = {"last": last, "behind": _behind(last, through) if last else None}
+        lasts = [v["last"] for v in judged["symbols"].values()]
+        if None in lasts:
+            continue
+        judged["last"] = min(lasts)
+        judged["behind"] = _behind(judged["last"], through)
+        if judged["behind"] <= FRESH_BEHIND:
+            judged["state"] = "fresh"
+        elif not row.get("pending"):  # a count overtaken by a write says only how far it had got
+            judged["state"] = "behind"
+    return out
+
+
+#: A store tag a new study may read (`store.tagged`): the full set's own.
+REFRESHED_TAGS = ("full", "added")
+_TAG = re.compile(r"""(?:tagged\([^)]*?|["']store_tag["']\s*:\s*)["'](\w+)["']""")
+
+
+def unrefreshed_reads(source: str) -> list[str]:
+    """The stores a script's source names that nothing keeps current: a declared store's file that is
+    not refreshed, or a store tag other than the full set's. Empty for a script a new study may be."""
+    files = [e["file"] for e in STORES if not e.get("refreshed") and e["file"] in source]
+    tags = [f"store tag {t}" for t in dict.fromkeys(_TAG.findall(source)) if t not in REFRESHED_TAGS]
+    return files + tags

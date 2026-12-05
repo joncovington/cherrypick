@@ -36,6 +36,12 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   (the paths its own requests file names) and writes `Inputs.fingerprint` into its result as
   `inputs`, so another study's fetch cannot move its result and the reproduce step can tell a data
   change (`inputs_changed`) from a code change.
+- **A new study reads only the stores kept current** (`stores.REFRESHED`: the nightly `SPX-60s.db`
+  and everything the full set writes, its additions, end-of-day chains and open interest included).
+  The other stores stay for reproducing finished results and take no new reader:
+  `tests/test_store_freshness.py` reads every study script from the item the queue records by itself
+  (`studyautoqueue.AUTO_FROM`) on and fails on one that names another store or store tag
+  (`stores.unrefreshed_reads`).
 - **A new study adjusts a share path across a split through `cherrypick.backtest.study.splits`**,
   from the committed calendar `study/splits.csv` (ticker, ex-date, ratio: public facts for the
   symbols the share studies read, ex-dates from 2010-01-01 where the source's history for the ticker reaches), never with its own split arithmetic. The
@@ -367,7 +373,10 @@ keyring) is the separate question of whether new work may use the vendor.
 store changed since then comes back marked `pending`. The `inventory` verb does the counting, run by
 the supervisor's `backtest-inventory` job. A cold count of the largest stores takes over a minute and
 the console's bridge gives a read 30 s, so a read that counted would be killed mid-count and the
-page would show "unavailable".
+page would show "unavailable". Its inventory also carries `freshness` (`read freshness` alone): each
+refreshed store's last session answered, per symbol and whole, and how many sessions that is behind
+the latest closed session (`stores.freshness`), computed when read from the cached counts and the
+calendar. Two or more behind is `behind`; what it cannot tell is `unknown`, never fresh.
 
 **The run cards** (`cards.py`): `read run` also returns each arm's path, drawdown
 periods, month and year rows, session and trade anatomy, premium (fee drag, and capture rate from

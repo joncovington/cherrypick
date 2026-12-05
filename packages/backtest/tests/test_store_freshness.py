@@ -1,0 +1,220 @@
+"""Which stores new studies read and are kept current, how far each has been answered, and the guard that
+keeps a new study off the stores nothing refreshes (#1769). Invented stores only."""
+
+from __future__ import annotations
+
+import ast
+import re
+import sqlite3
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+from cherrypick.core.clock import ET
+
+from cherrypick.backtest import fullset, stores
+
+REPO = Path(__file__).resolve().parents[3]
+
+
+# --- which stores are refreshed -------------------------------------------------------------------
+
+
+def test_the_refreshed_stores_are_the_nightly_store_and_everything_the_full_set_writes():
+    full = {
+        f(s) for s in fullset.SYMBOLS for f in (fullset.zero_store, fullset.near_store, fullset.mid_store)
+    }
+    added = {fullset.ADDED_ZERO, fullset.ADDED_NEAR, fullset.ADDED_MID}
+    assert stores.REFRESHED == {"SPX-60s.db", "eod_chains.db", "open_interest.db"} | full | added
+    # A per-study store stays for reproducing a finished result and is not kept current.
+    assert {"SPX-60s-wide.db", "flow.db", "intraday_chains.db", "SPX-15s.db"}.isdisjoint(stores.REFRESHED)
+
+
+# --- the latest closed session ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "now, through",
+    [
+        (datetime(2026, 12, 4, 17, 0), "2026-12-04"),  # a Friday after the close
+        (datetime(2026, 12, 4, 12, 0), "2026-12-03"),  # before it
+        (datetime(2026, 12, 5, 10, 0), "2026-12-04"),  # Saturday
+        (datetime(2026, 11, 27, 13, 30), "2026-11-27"),  # a half day, after its 13:00 close
+        (datetime(2026, 11, 27, 12, 30), "2026-11-25"),  # before it; Thanksgiving is no session
+    ],
+)
+def test_the_latest_closed_session_reads_the_days_own_close(now, through):
+    assert stores.latest_closed(now.replace(tzinfo=ET)) == through
+
+
+# --- how far each store is answered ----------------------------------------------------------------
+
+
+def _row(file, tables, **more):
+    return {"file": file, "refreshed": file in stores.REFRESHED, "present": True, "tables": tables, **more}
+
+
+def _ledger(table, **last):
+    return {table: {"rows": 1, "span": None, "symbols": {s: {"first": "2020-01-02", "last": d, "sessions": 1}
+                                                           for s, d in last.items()}}}  # fmt: skip
+
+
+def _judged(rows, through="2026-12-04", additions=None):
+    return {r["file"]: r for r in stores.freshness(rows, through=through, additions=additions or {})}
+
+
+def test_a_store_answered_through_the_last_session_or_the_one_before_is_fresh():
+    rows = [
+        _row("SPX-60s.db", _ledger("vendor_sessions", SPX="2026-12-04")),
+        _row("GLD-near-1m.db", _ledger("intraday_chain_requests", GLD="2026-12-03")),
+        _row("QQQ-mid-5m.db", _ledger("intraday_chain_requests", QQQ="2026-12-02")),
+    ]
+    out = _judged(rows)
+    assert (out["SPX-60s.db"]["state"], out["SPX-60s.db"]["behind"]) == ("fresh", 0)
+    assert (out["GLD-near-1m.db"]["state"], out["GLD-near-1m.db"]["behind"]) == ("fresh", 1)
+    assert (out["QQQ-mid-5m.db"]["state"], out["QQQ-mid-5m.db"]["behind"]) == ("behind", 2)
+    assert out["QQQ-mid-5m.db"]["last"] == "2026-12-02"
+
+
+def test_a_day_with_no_same_day_expiry_counts_as_answered():
+    tables = {
+        **_ledger("vendor_sessions", GLD="2026-11-30"),
+        **_ledger("vendor_unlisted_days", GLD="2026-12-04"),
+    }
+    out = _judged([_row("GLD-60s-full.db", tables)])
+    assert out["GLD-60s-full.db"]["state"] == "fresh" and out["GLD-60s-full.db"]["last"] == "2026-12-04"
+
+
+def test_a_shared_store_is_judged_on_the_full_sets_symbols_and_the_additions_only():
+    roots = {r: "2026-12-04" for s in fullset.SYMBOLS for r in fullset.SPEC[s]["eod"]}
+    eod = _row("eod_chains.db", _ledger("eod_chain_days", AAPL="2024-01-02", **roots))
+    assert _judged([eod])["eod_chains.db"]["state"] == "fresh"  # a study's old name never counts
+    # An addition with nothing fetched yet cannot be told; one behind is behind, by name.
+    out = _judged([eod], additions={"ABC": {"from": "2024-01-02"}})["eod_chains.db"]
+    assert out["state"] == "unknown" and out["symbols"]["ABC"] == {"last": None, "behind": None}
+    eod = _row("eod_chains.db", _ledger("eod_chain_days", ABC="2026-11-20", **roots))
+    out = _judged([eod], additions={"ABC": {"from": "2024-01-02"}})["eod_chains.db"]
+    assert out["state"] == "behind" and out["last"] == "2026-11-20" and out["symbols"]["ABC"]["behind"] == 9
+    oi = _row(
+        "open_interest.db",
+        _ledger("oi_days", **{fullset.SPEC[s]["root"]: "2026-12-04" for s in fullset.SYMBOLS}),
+    )
+    assert _judged([oi])["open_interest.db"]["state"] == "fresh"
+
+
+def test_what_cannot_be_told_is_unknown_never_fresh_or_behind():
+    out = _judged(
+        [
+            {"file": "SPX-near-1m.db", "refreshed": True, "present": False},
+            _row(
+                "SPX-mid-5m.db", {"intraday_chain_quotes": {"rows": 9, "span": ["2020-01-02", "2026-12-04"]}}
+            ),
+            _row("XSP-mid-5m.db", {}, error="database is locked"),
+        ]
+    )
+    assert {f: r["state"] for f, r in out.items()} == {
+        "SPX-near-1m.db": "unknown",
+        "SPX-mid-5m.db": "unknown",
+        "XSP-mid-5m.db": "unknown",
+    }
+
+
+def test_a_store_being_written_is_fresh_on_its_last_count_and_otherwise_unknown():
+    # `pending`: the file changed since it was counted, so its count is how far it had got at least.
+    fresh = _row("SPY-near-1m.db", _ledger("intraday_chain_requests", SPY="2026-12-04"), pending=True)
+    late = _row("SPY-mid-5m.db", _ledger("intraday_chain_requests", SPY="2026-11-20"), pending=True)
+    out = _judged([fresh, late])
+    assert out["SPY-near-1m.db"]["state"] == "fresh" and out["SPY-mid-5m.db"]["state"] == "unknown"
+
+
+def test_an_additions_store_is_not_judged_until_an_underlying_is_added_and_others_never():
+    rows = [
+        {"file": fullset.ADDED_NEAR, "refreshed": True, "present": False, "empty": True},
+        _row("flow.db", _ledger("flow_days", SPY="2026-10-12")),
+    ]
+    assert _judged(rows) == {}
+
+
+def test_a_shape_gives_each_symbols_last_day_with_no_same_day_expiry(tmp_path):
+    db = tmp_path / "GLD-60s-full.db"
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "CREATE TABLE vendor_unlisted_days (symbol TEXT, trade_date TEXT, root TEXT, fetched_at TEXT)"
+    )
+    conn.executemany(
+        "INSERT INTO vendor_unlisted_days VALUES (?, ?, 'GLD', '')",
+        [("GLD", "2026-12-01"), ("GLD", "2026-12-04"), ("TLT", "2026-11-30")],
+    )
+    conn.commit()
+    conn.close()
+    spans = stores._shape(db)["tables"]["vendor_unlisted_days"]["symbols"]
+    assert spans["GLD"]["last"] == "2026-12-04" and spans["TLT"]["last"] == "2026-11-30"
+
+
+# --- the guard: a new study reads only what is refreshed ----------------------------------------------
+
+
+def _from_item() -> int:
+    """The item from which the queue queues and records a study by itself (`studyautoqueue.AUTO_FROM`),
+    read from the orchestrator's source: this package does not import it."""
+    src = REPO / "packages" / "orchestrator" / "src" / "cherrypick" / "orchestrator" / "studyautoqueue.py"
+    tree = ast.parse(src.read_text(encoding="utf-8"))
+    return next(
+        ast.literal_eval(n.value)
+        for n in tree.body
+        if isinstance(n, ast.Assign)
+        and any(isinstance(t, ast.Name) and t.id == "AUTO_FROM" for t in n.targets)
+    )
+
+
+def test_a_new_study_reads_only_the_stores_that_are_kept_current():
+    item = re.compile(r"_item(\d+)\.py$")
+    late = [
+        p
+        for p in sorted((REPO / "packages" / "backtest" / "scripts").glob("*_item*.py"))
+        if (m := item.search(p.name)) and int(m.group(1)) >= _from_item()
+    ]
+    found = {p.name: stores.unrefreshed_reads(p.read_text(encoding="utf-8")) for p in late}
+    assert {name: reads for name, reads in found.items() if reads} == {}
+
+
+@pytest.mark.parametrize(
+    "source, reads",
+    [
+        ('db = vendor / "SPX-60s-wide.db"\n', ["SPX-60s-wide.db"]),
+        ('db = store.tagged(settings, "wide")\n', ["store tag wide"]),
+        ('{"store_tag": "wide", "dataset": "QQQ"}\n', ["store tag wide"]),
+        ('db = vendor / "eod_chains.db"\nfull = store.tagged(settings, "full")\n', []),
+        ('db = vendor / "QQQ-near-1m.db"\n', []),
+    ],
+)
+def test_the_guard_names_a_store_nothing_refreshes(source, reads):
+    assert stores.unrefreshed_reads(source) == reads
+
+
+# --- the reads ---------------------------------------------------------------------------------------
+
+
+def test_the_overview_and_the_freshness_read_carry_each_refreshed_stores_state_without_counting(
+    monkeypatch, capsys
+):
+    import json
+
+    from test_fetch import _settings
+
+    from cherrypick.backtest import __main__ as cli
+    from cherrypick.backtest import paths, readout
+
+    s = _settings()
+    paths.vendor_dir(s).mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(stores, "_shape", lambda p: pytest.fail(f"the read counted {p.name}"))
+    monkeypatch.setattr(stores, "latest_closed", lambda now: "2026-12-04")
+    fresh = readout.overview(s)["inventory"]["freshness"]
+    assert fresh["through"] == "2026-12-04"
+    by = {r["file"]: r for r in fresh["stores"]}
+    assert set(by) == stores.REFRESHED - stores.UNTIL_ADDED  # nothing added on this machine
+    assert by["SPX-60s.db"]["state"] == "unknown"  # not on disk
+    monkeypatch.setattr(cli.settings, "load", lambda _c: s)
+    assert cli.main(["read", "freshness"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is True and out["through"] == "2026-12-04" and len(out["stores"]) == len(by)

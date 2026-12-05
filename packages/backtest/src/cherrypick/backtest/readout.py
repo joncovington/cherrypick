@@ -21,8 +21,10 @@ import json
 import re
 import sqlite3
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
 
+from cherrypick.core.clock import ET
 from cherrypick.core.db import connect_ro
 
 from . import licensing, paths, results, store
@@ -94,12 +96,32 @@ def _runs() -> tuple[list[dict], dict]:
     return runs, trials
 
 
+def store_freshness(settings: dict, inventory: dict | None = None) -> dict:
+    """How far each refreshed store has been answered against the latest closed session
+    (`stores.freshness`), from the inventory as last counted: it never counts a store."""
+    from . import fullsetadd, stores
+
+    inv = inventory if inventory is not None else stores.inventory(settings, recount=False)
+    try:
+        additions = fullsetadd.load()
+    except (OSError, ValueError):
+        additions = {}
+    through = stores.latest_closed(datetime.now(ET))
+    return {
+        "ok": True,
+        "through": through,
+        "stores": stores.freshness(inv["stores"], through=through, additions=additions),
+    }
+
+
 def _stores_inventory(settings: dict) -> dict:
     from . import stores
 
     try:
         # Never counts: the bridge's 30 s cannot hold a cold count (`stores.inventory`).
-        return stores.inventory(settings, recount=False)
+        inv = stores.inventory(settings, recount=False)
+        fresh = store_freshness(settings, inv)
+        return {**inv, "freshness": {"through": fresh["through"], "stores": fresh["stores"]}}
     except Exception as exc:  # noqa: BLE001 -- the inventory never breaks the overview
         return {"error": str(exc), "stores": [], "undeclared": []}
 
