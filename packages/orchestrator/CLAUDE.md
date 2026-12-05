@@ -475,8 +475,9 @@ filename; override with `paper.sla_state_prefix`.
   replays when the queue reaches it. It reads the batch only to name the candidates and asks no module
   on the request path; a candidate whose row is already live is skipped by the queue's own refusal,
   and one already screened finishes at once, so queuing a batch again retries only those with no result. It
-  saves no automation and writes no config; results and Declare are `backtest library
-  results|declare`. A run may also wait `after` an addition to the full set
+  saves no automation and writes no config. `library_results` and `library_declare` (#1733) ask
+  the backtest's own `library results|declare` by subprocess, a result's name and a point checked by
+  shape first; the backtest decides whether a point may be declared. A run may also wait `after` an addition to the full set
   (`fullset/add-...` only); it then queues without `possible` and without a source, the driver
   choosing by coverage once the data is in. `fullset_plan` and `fullset_add` (`fullsetadd.py`) add an
   underlying to the full set: the backtest script's `add SYM --dry-run` sizes it, `add` refuses

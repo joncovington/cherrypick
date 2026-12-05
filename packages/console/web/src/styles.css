@@ -16173,3 +16173,62 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
   .sc-t { font-size: 11px; padding: 2px 4px; }
   .sc-c { padding: 4px 5px; }
 }
+
+/* Backtest › library (issue 1733): candidates and their settings. A verdict reads in the Backtest page's
+   blue and orange, never a P&L's green and red. Wide screens read a table, phones read cards. */
+.lib-q { margin: 0 0 0.6rem; color: var(--text-muted); }
+.lib-lead { margin: 0 0 0.6rem; }
+.lib-sm { font-size: 12px; }
+.lib-pass { color: var(--verdict-pass); }
+.lib-fail { color: var(--verdict-fail); }
+.lib-tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; border-bottom: 1px solid var(--border); margin-bottom: 0.6rem; }
+.lib-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--text-muted); font: inherit; padding: 0.35rem 0.6rem; min-height: 32px; cursor: pointer; }
+.lib-tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+.lib-bar { display: flex; flex-wrap: wrap; gap: 0.5rem 0.8rem; align-items: center; margin-bottom: 0.6rem; }
+.lib-panel { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6rem 0.9rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-sunken); padding: 0.75rem; margin-bottom: 0.7rem; }
+.lib-panel label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; letter-spacing: 1px; color: var(--text-muted); }
+.lib-panel select, .lib-panel input, .lib-name input { font: 13px inherit; color: var(--text); background: var(--canvas); border: 1px solid var(--border-strong); border-radius: 5px; padding: 4px 8px; min-height: 32px; }
+.lib-inline { display: inline-flex; gap: 0.4rem; align-items: center; letter-spacing: 0; }
+.lib-table tr.lib-idea td { background: var(--surface-sunken); border-top: 1px solid var(--border-strong); vertical-align: top; }
+.lib-table td { font-family: inherit; font-size: 12.5px; }
+.lib-table td.num { font-family: var(--num-face); font-size: 12px; }
+.lib-entry { white-space: normal !important; min-width: 150px; max-width: 190px; }
+.lib-act-cell { white-space: normal !important; min-width: 150px; }
+.lib-table td.lib-shape { white-space: normal; min-width: 90px; max-width: 120px; }
+.lib-table th { white-space: normal; vertical-align: bottom; }
+.lib-random { white-space: normal !important; min-width: 110px; max-width: 140px; }
+.lib-table td.lib-rank { white-space: normal; min-width: 120px; max-width: 130px; }
+.lib-act-cell .lib-act { flex-direction: column; align-items: flex-start; }
+.lib-title { min-width: 220px; max-width: 280px; white-space: normal !important; }
+.lib-under { margin: 2px 0 0 14px; }
+.lib-setting { padding-left: 30px !important; }
+.lib-base .lib-setting b { color: var(--text); }
+.lib-pt .lib-setting b { font-weight: 600; }
+.lib-exp, .lib-link { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.lib-link { color: var(--accent); }
+.lib-car { display: inline-block; width: 14px; color: var(--text-muted); }
+.lib-act { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+.lib-act > div { flex-basis: 100%; }
+.lib-name { display: inline-flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+.lib-src td { background: var(--surface-raised); padding: 0.75rem 1rem 0.9rem 2.9rem !important; }
+.lib-srcs { display: flex; flex-direction: column; gap: 0.5rem; font-size: 13px; }
+.lib-srcs ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.lib-srcs q { color: var(--text); font-style: italic; }
+.lib-foot { margin: 0.7rem 0 0; }
+.lib-narrow { display: none; flex-direction: column; gap: 0.6rem; }
+.lib-card { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.lib-card-head { padding: 0.6rem 0.75rem; background: var(--surface-sunken); display: flex; flex-direction: column; gap: 6px; }
+.lib-card-pt { padding: 0.6rem 0.75rem; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.lib-kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 12px; }
+.lib-kv > span { color: var(--text-muted); }
+@media (max-width: 900px) {
+  .lib-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lib-tabs button, .lib-act .btn, .lib-exp, .lib-link, .lib-panel select, .lib-panel input, .lib-name input { min-height: 44px; }
+  /* A link inside a line of text keeps the line's height: its line is the target. */
+  .lib-under .lib-link, .lib-card-head .lib-sm .lib-link { min-height: 0; padding: 6px 0; }
+}
+@media (max-width: 560px) {
+  .lib-panel { grid-template-columns: minmax(0, 1fr); }
+  .lib-wide { display: none; }
+  .lib-narrow { display: flex; }
+}

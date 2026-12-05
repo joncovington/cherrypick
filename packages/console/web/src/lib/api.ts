@@ -1575,6 +1575,17 @@ export function builderDraft(name: string, automation?: Record<string, unknown>)
   return builderPost<BuilderDraftResult>("/api/automations/builder/draft", automation === undefined ? { name } : { name, automation });
 }
 
+/** Declare one passing point of a library result (#1733): its register row drafted into the result. */
+export function libraryDeclare(id: string, point: string): Promise<{ ok: boolean; error?: string }> {
+  return builderPost("/api/backtest/library/declare", { id, point });
+}
+
+/** Save one point of a library result as an automation named `name`, off; the server takes the
+ *  automation from the library's own read and refuses a name already taken. */
+export function librarySave(id: string, point: string, name: string): Promise<{ ok: boolean; error?: string; problems?: string[] }> {
+  return builderPost("/api/backtest/library/save", { id, point, name });
+}
+
 /** Save one automation through the orchestrator's config editor. It is always saved off. */
 export function builderSave(name: string, automation: Record<string, unknown>): Promise<BuilderSaveResult> {
   return builderPost<BuilderSaveResult>("/api/automations/builder/save", { name, automation });
