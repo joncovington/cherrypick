@@ -228,3 +228,18 @@ def test_the_card_carries_the_entries_the_fill_model_the_exit_rules_and_the_sizi
     (newest, _older) = readout.automation_runs("mine")["runs"]
     assert newest["sizing"] == "one_contract" and newest["entry_warning"].startswith("entered 4")
     assert _older["sizing"] == "as_saved" and _older["entry_warning"] is None
+
+
+def test_the_card_answers_beats_a_random_entry_from_the_placebo_file_beside_the_run(tmp_path, monkeypatch):
+    from cherrypick.backtest import placebo
+
+    lic = tmp_path / "lic"
+    monkeypatch.setattr(paths, "automations_dir", lambda licensed: lic if licensed else tmp_path / "own")
+    _write(lic, "builder-mine-2611151730", "2026-11-15T17:30", {"exit": {"stop": 1.5}})
+    assert readout.automation_run("mine", "builder-mine-2611151730")["placebo"] is None
+    _write(lic, "builder-mine-2611161730", "2026-11-16T17:30", {"entry": {"kind": "orb", "minutes": 30}})
+    run = "builder-mine-2611161730"
+    assert readout.automation_run("mine", run)["placebo"]["answer"] == placebo.NOT_RUN
+    doc = {"kind": placebo.KIND, "arms": {"mine": {"answer": placebo.YES}}}
+    (lic / f"{run}{placebo.SUFFIX}").write_text(json.dumps(doc), encoding="utf-8")
+    assert readout.automation_run("mine", run)["placebo"] == {"answer": placebo.YES}

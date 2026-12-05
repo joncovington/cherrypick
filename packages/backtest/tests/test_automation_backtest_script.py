@@ -389,6 +389,10 @@ def stub_run(monkeypatch, tmp_path):
         seen["replayed"].append(arms)
         book = kw["book"]
         book.why.setdefault("a", ab.driver.Counter())["entered"] += 1
+        for n in arms if seen.get("trade") else ():
+            book.trades.append(
+                {"arm": n, "session": sessions[0], "entry_minute": 600, "net": {"verdict": 1.0}}
+            )
         return book
 
     monkeypatch.setattr(ab.preflight, "read_session", read)
@@ -433,3 +437,176 @@ def test_one_contract_replays_at_one_contract_and_keeps_the_saved_automation(stu
     assert doc["sizing"] == "one_contract"
     assert doc["arms"]["a"]["size"] == {"allocation_pct": 5}, "the result keeps the automation as saved"
     assert doc["preflight"]["went_on"] is False
+
+
+ORB = {"kind": "orb", "minutes": 60, "direction": "above", "latest": "12:00", "single_shot": True}
+
+
+def test_a_run_queues_its_placebo_only_when_asked_and_an_arm_enters_on_a_signal(
+    stub_run, monkeypatch, capsys
+):
+    stub_run["trade"] = True
+    added = []
+    monkeypatch.setattr(ab, "queue_add", lambda *a, **k: added.append((a, k)) or {"id": 7})
+    assert ab.main(_args("--queue-placebo")) == 0
+    assert added == [] and json.loads(capsys.readouterr().out.strip().splitlines()[-1])["placebo"] is None
+    arm = {**ab.ens_config.load_arms({})["a"], "entry": ORB}
+    monkeypatch.setattr(ab.ens_config, "load_arms", lambda cfg: {"a": arm})
+    assert ab.main(_args()) == 0 and added == []
+    assert ab.main(_args("--queue-placebo")) == 0
+    (study, kind, spec), kw = added[0]
+    assert (study, kind, kw["step"]) == ("builder", "script", "a-2612041000-placebo")
+    assert spec == {"path": ab.DRIVER, "args": ["placebo", "--name", "builder-a-2612041000"]}
+    assert json.loads(capsys.readouterr().out.strip().splitlines()[-1])["placebo"] == {
+        "queued": True,
+        "task": 7,
+    }
+
+
+@pytest.fixture
+def placebo_run(monkeypatch, tmp_path):
+    """A written result of one signal-entered arm over 40 sessions, and a replay that fills each
+    placebo arm at a net of its own."""
+    days = [f"2026-03-{d:02d}" for d in range(1, 29)] + [f"2026-04-{d:02d}" for d in range(1, 13)]
+    arm = {"name": "a", "symbol": "SPY", "entry": ORB, "size": {"contracts": 1}, "legs": []}
+    trades = [{"arm": "a", "session": d, "entry_minute": 600 + i % 30, "net": {"verdict": 80.0 + i % 9}}
+              for i, d in enumerate(days)]  # fmt: skip
+    out = tmp_path / "out"
+    out.mkdir()
+    doc = {"name": "builder-a-2612041000", "symbol": "SPY", "source": "recorded-0dte", "arms": {"a": arm},
+           "sizing": "as_saved", "sessions": [days[0], days[-1]], "session_count": 40,
+           "trades": trades}  # fmt: skip
+    (out / "builder-a-2612041000.json").write_text(json.dumps(doc), encoding="utf-8")
+    h = SimpleNamespace(sessions=days, close_only=False, daily=[])
+    monkeypatch.setattr(ab.settings, "load", lambda _p: {})
+    monkeypatch.setattr(ab.ens_config, "load_config", lambda: {})
+    monkeypatch.setattr(ab, "prepare", lambda *a, **k: (src.by_name("recorded-0dte"), tmp_path, h, {}, {}))
+    monkeypatch.setattr(ab.events, "load_calendar", lambda path=None: None)
+    monkeypatch.setattr(paths, "automations_dir", lambda licensed: out)
+    seen = []
+
+    def run(arms, hist, sessions, **kw):
+        seen.append(arms)
+        book = kw["book"]
+        for n, a in arms.items():
+            assert a["entry"]["kind"] == "time" and a["legs"] == arm["legs"]
+            book.trades.append(
+                {"arm": n, "session": sessions[0], "net": {"verdict": float(int(n.split("~p")[1][:2]) % 5)}}
+            )
+        return book
+
+    monkeypatch.setattr(ab.driver, "run", run)
+    return {"out": out, "seen": seen, "doc": doc}
+
+
+def test_the_placebo_replays_every_session_and_writes_its_answer_once(placebo_run, capsys):
+    from cherrypick.backtest import placebo
+
+    assert ab.main(["placebo", "--name", "builder-a-2612041000"]) == 0
+    written = json.loads(
+        (placebo_run["out"] / "builder-a-2612041000.placebo.json").read_text(encoding="utf-8")
+    )
+    assert written["kind"] == placebo.KIND and written["rule"] == placebo.RULE
+    assert len(placebo_run["seen"]) == 40 and all(
+        len(a) == placebo.RULE["draws"] for a in placebo_run["seen"]
+    )
+    a = written["arms"]["a"]
+    assert a["answer"] == placebo.YES and a["placebo_trades"] == 40 * placebo.RULE["draws"]
+    capsys.readouterr()
+    assert ab.main(["placebo", "--name", "builder-a-2612041000"]) == 1
+    assert "write-once" in json.loads(capsys.readouterr().out)["error"]
+
+
+def test_a_run_with_no_signal_entry_writes_no_placebo(placebo_run, capsys):
+    doc = {
+        **placebo_run["doc"],
+        "arms": {"a": {**placebo_run["doc"]["arms"]["a"], "entry": {"kind": "time", "at": "10:00"}}},
+    }
+    (placebo_run["out"] / "builder-a-2612041000.json").write_text(json.dumps(doc), encoding="utf-8")
+    assert ab.main(["placebo", "--name", "builder-a-2612041000"]) == 0
+    assert json.loads(capsys.readouterr().out)["path"] is None
+    assert not (placebo_run["out"] / "builder-a-2612041000.placebo.json").exists()
+
+
+def test_a_placebo_held_overnight_is_handed_to_the_next_session_to_manage(placebo_run, monkeypatch):
+    first = "2026-03-01"
+    seen = []
+
+    def run(arms, hist, sessions, **kw):
+        book = kw["book"]
+        for p in book.open:  # the driver manages a position only through its arm: a missing one raises
+            assert p.arm in arms
+        seen.append(arms)
+        if sessions[0] == first:
+            book.open.append(SimpleNamespace(arm=sorted(arms)[0]))
+        return book
+
+    monkeypatch.setattr(ab.driver, "run", run)
+    assert ab.main(["placebo", "--name", "builder-a-2612041000"]) == 0
+    kept = sorted(seen[0])[0]
+    assert all(kept in a for a in seen[1:]) and len(seen) == 40
+
+
+def test_the_placebo_refuses_a_store_that_moved_since_the_run(placebo_run, capsys):
+    doc = {**placebo_run["doc"], "session_count": 39}
+    (placebo_run["out"] / "builder-a-2612041000.json").write_text(json.dumps(doc), encoding="utf-8")
+    assert ab.main(["placebo", "--name", "builder-a-2612041000"]) == 2
+    assert "differ from the run's" in json.loads(capsys.readouterr().out)["error"]
+    assert not (placebo_run["out"] / "builder-a-2612041000.placebo.json").exists()
+
+
+def test_a_run_of_signal_and_fixed_time_arms_queues_one_placebo(stub_run, monkeypatch):
+    stub_run["trade"] = True
+    base = ab.ens_config.load_arms({})["a"]
+    arms = {"a": {**base, "entry": ORB}, "b": {**base, "name": "b", "entry": {"kind": "time", "at": "10:00"}}}
+    monkeypatch.setattr(ab.ens_config, "load_arms", lambda cfg: arms)
+    added = []
+    monkeypatch.setattr(ab, "queue_add", lambda *a, **k: added.append(a) or {"id": 3})
+    assert ab.main(["run", "--arms", "b,a", "--symbol", "SPY", "--name", "builder-a-2612041000",
+                    "--from", "2026-03-02", "--to", "2026-03-05", "--queue-placebo"]) == 0  # fmt: skip
+    assert len(added) == 1
+
+
+def test_a_queue_that_fails_costs_the_placebo_never_the_written_run(stub_run, monkeypatch, capsys, tmp_path):
+    stub_run["trade"] = True
+    arm = {**ab.ens_config.load_arms({})["a"], "entry": ORB}
+    monkeypatch.setattr(ab.ens_config, "load_arms", lambda cfg: {"a": arm})
+
+    def broken(*_a, **_k):
+        raise OSError("the queue is locked")
+
+    monkeypatch.setattr(ab, "queue_add", broken)
+    assert ab.main(_args("--queue-placebo")) == 0
+    out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert out["placebo"] == {"queued": False, "why": "the queue is locked"}
+    assert any("placebo was not queued" in w for w in out["warnings"])
+    assert _result(tmp_path)["name"] == "builder-a-2612041000"
+
+
+def test_a_one_contract_run_has_its_placebo_replayed_at_one_contract(placebo_run):
+    doc = {**placebo_run["doc"], "sizing": "one_contract"}
+    doc["arms"] = {"a": {**doc["arms"]["a"], "size": {"max_risk": 900}, "budget": {"group_max_risk": 1}}}
+    (placebo_run["out"] / "builder-a-2612041000.json").write_text(json.dumps(doc), encoding="utf-8")
+    assert ab.main(["placebo", "--name", "builder-a-2612041000"]) == 0
+    assert all(
+        p["size"] == {"contracts": 1} and "budget" not in p
+        for arms in placebo_run["seen"]
+        for p in arms.values()
+    )
+
+
+def test_a_missing_run_or_a_moved_store_is_refused(placebo_run, capsys, monkeypatch, tmp_path):
+    assert ab.main(["placebo", "--name", "builder-a-2612041001"]) == 1
+    doc = {**placebo_run["doc"], "store": "vendor/elsewhere.db"}
+    (placebo_run["out"] / "builder-a-2612041000.json").write_text(json.dumps(doc), encoding="utf-8")
+    capsys.readouterr()
+    assert ab.main(["placebo", "--name", "builder-a-2612041000"]) == 2
+    assert "differ from the run's" in json.loads(capsys.readouterr().out)["error"]
+
+
+def test_a_signal_arm_that_never_traded_queues_no_placebo(stub_run, monkeypatch):
+    arm = {**ab.ens_config.load_arms({})["a"], "entry": ORB}
+    monkeypatch.setattr(ab.ens_config, "load_arms", lambda cfg: {"a": arm})
+    added = []
+    monkeypatch.setattr(ab, "queue_add", lambda *a, **k: added.append(a) or {"id": 3})
+    assert ab.main(_args("--queue-placebo")) == 0 and added == []

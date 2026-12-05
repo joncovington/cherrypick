@@ -487,7 +487,9 @@ minute under `results/replays/pending/`, keyed on what it reads (arms, sessions,
 config, the VIX closes and volumes up to its last session) and the committed trees of its code, and a
 retry with the same key carries on from it; uncommitted code never saves. The settings grid and the
 advisor variants resume the same way (`exit_grid.replay`), each under its own job with its own script in
-the code key; their placebo draws run again. The Builder's runs (`builder-<name>-<stamp>.json`) are read back by `read automation-runs`
+the code key; their placebo draws run again.
+
+The Builder's runs (`builder-<name>-<stamp>.json`) are read back by `read automation-runs`
 and `read automation-run` (`automationcards.py`, pure): the net is the verdict kind's, every year row is
 gross - fees - settlement - slippage = P&L, with the run's own `net["mid"]` beside it as net at mid
 (P&L before slippage, context only), trades fall in their exit year, the drawdown is the closed
@@ -542,6 +544,20 @@ one tested as `closed`.
 `read portfolio-sources` lists
 every Builder run and every `research/<item>/study*.json` whose arms carry engine trades, for
 Compare's portfolio tab (any file under `results/` is listed as licensed).
+
+**The random-entry placebo** (`placebo.py`, #1730) is a
+step of its own (`automation_backtest.py placebo --name <run>`): each signal-entered arm's structure,
+entered at minutes drawn from its own entries on every session (`placebo.RULE`: 20 draws, one seed),
+written once to `<run>.placebo.json` beside the result. The Builder's run queues it (`--queue-placebo`)
+when its result is written and a signal-entered arm traded (`placebo.is_signal`: an opening-range break
+or a trigger that is not a fixed time). The answer (`placebo.answer`) is yes when the arm's mean net is
+above its placebo's per-session mean at t >= 2 and in each half of the run, no otherwise, too few under
+30 trades or 20 sessions, a placebo filled on under 20 sessions, or a half with nothing to read. Both
+sides are pooled per session, the placebo by stream: draw N is `<arm>~pNN` every session, so the arm's
+own limits carry across sessions as they do for the arm. The step refuses a store or session count that
+differs from the run's; the card's `placebo` reads `not run` until the file is written, and is None
+for a fixed-time entry. Item 90's control is the reference (`tests/test_placebo.py` holds the draws and
+the read to its own); items 90 and 97 keep their copies.
 
 **The idea search** (`ideasearch.py`, pure; `ideafiles.py`; `scripts/idea_search.py`) reads one Builder
 run and hands back entry filters as hypotheses, never a change. `ideas plan` names the newest run with

@@ -29,6 +29,9 @@ each session did or did not enter. This reads those back; its money figures are 
   rule (`--one-contract`), `as_saved` otherwise; the stored automation is the saved one either way.
 - **Robustness reads** (`robustness_reads`) are the study kit's reads of the same trades: best
   sessions, cost stress, the bootstrap drawdown range and profitable quarters. In-sample, one run.
+- **Beats a random entry time?** (`placebo`, `cherrypick.backtest.placebo.of`): for an automation that
+  enters on a signal, its random-entry placebo's answer (yes, no or too few), or `not run` until that
+  step has written its file. None for a fixed-time entry.
 - **What a run changed** is the difference between this run's stored automation and the previous
   run's (by `generated_at`), key by key.
 
@@ -40,6 +43,8 @@ from __future__ import annotations
 from typing import Any
 
 from cherrypick.core import floortotals, robustness
+
+from . import placebo
 
 KIND = "verdict"
 #: Every fill kind a trade's `net` carries, cheapest first (the automations engine's `pricing.KINDS`).
@@ -382,8 +387,9 @@ def trade_log(trades: list[dict]) -> list[dict]:
     return out
 
 
-def card(doc: dict, name: str, previous: dict | None = None) -> dict:
-    """The whole run card for automation `name` in result `doc` (`previous`: the run before it)."""
+def card(doc: dict, name: str, previous: dict | None = None, placebo_doc: dict | None = None) -> dict:
+    """The whole run card for automation `name` in result `doc` (`previous`: the run before it;
+    `placebo_doc`: its random-entry placebo, when written)."""
     trades = [t for t in doc.get("trades") or [] if t.get("arm", name) == name]
     summary = (doc.get("summary") or {}).get(name) or {}
     one_contract = sizing_of(doc) == ONE_CONTRACT
@@ -409,6 +415,7 @@ def card(doc: dict, name: str, previous: dict | None = None) -> dict:
         "curve": curve(trades),
         "years": years(trades),
         "robustness": robustness_reads(trades),
+        "placebo": placebo.of(automation_of(doc, name), placebo_doc, name),
         "skips": skips(summary.get("reasons")),
         "previous": previous.get("name") if previous else None,
         "changes": changes(automation_of(previous, name) if previous else None, automation_of(doc, name)),
