@@ -60,7 +60,8 @@ def test_it_queues_the_driver_over_the_suggestions_window_and_source():
     assert args == {
         "path": "packages/backtest/scripts/automation_backtest.py",
         "args": ["run", "--arms", "mine", "--symbol", "SPX", "--name", "builder-mine-2611161730",
-                 "--from", "2025-11-14", "--to", "2026-11-13", "--source", "recorded-0dte"],
+                 "--from", "2025-11-14", "--to", "2026-11-13", "--queue-placebo",
+                 "--source", "recorded-0dte"],
     }  # fmt: skip
 
 

@@ -29,12 +29,17 @@ def tool_fence(allowed: list[str]) -> list[str]:
     every MCP server, `--disable-slash-commands` drops skills, and `--tools` names the built-ins: an
     empty value is none at all. `--tools` goes last: an empty argument is the one a Windows .cmd shim
     could mangle, and at the end of argv a dropped value cannot swallow the flag after it. Same fence
-    as `claude_json_argv` uses, which is this with nothing allowed."""
+    as `claude_json_argv` uses, which is this with nothing allowed.
+
+    `--allowedTools` grants the same tools: `--tools` only makes a tool available, and a headless run
+    refuses one that asks permission (WebFetch) unless it is granted here or in the user's settings."""
+    grant = ["--allowedTools", ",".join(allowed)] if allowed else []
     return [
         "--strict-mcp-config",
         "--mcp-config",
         '{"mcpServers": {}}',
         "--disable-slash-commands",
+        *grant,
         "--tools",
         ",".join(allowed),
     ]

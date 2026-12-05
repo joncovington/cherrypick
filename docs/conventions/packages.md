@@ -184,7 +184,10 @@ what it may write. The package's own CLAUDE.md holds the detail.
   must stay purgeable (a marked directory the backup skips). The network is reached by the fetch only,
   the key lives in the keyring only, and a run is a pure function of the local store. No AI, no broker. The
   library screen's trial ledger and plans (`data/library/trials.db`, `data/library/plans/`) hold
-  hashes and names only; its results over our own recording sit beside them, with their trades.
+  hashes and names only; its results over our own recording sit beside them, with their trades. One
+  write outside its own folders: a Builder run of a signal-entered automation that traded queues its random-entry
+  placebo step (`automation_backtest.py run --queue-placebo`), one row on the research queue, once its
+  result is written.
 
 `cherrypick.core` is **`packages/core`**, an editable dependency of every package. A user installs with
 the root `install.cmd`/`install.ps1`/`install.sh` (a `.venv`, every package, the console, the

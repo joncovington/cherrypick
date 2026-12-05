@@ -65,5 +65,6 @@ package docs too.
   settlement and slippage each in their own column. Read
   [money-layout.md](docs/conventions/money-layout.md) before changing any surface that shows a trade.
 - **Before folding a duplication,** normalize out the varying identifier and read the call sites.
+  **A new test must be seen to fail** first (written before the change, or broken by hand once).
   **A new guard must be shown to fail** by breaking its invariant on purpose. See
   [working-rules.md](docs/conventions/working-rules.md).
