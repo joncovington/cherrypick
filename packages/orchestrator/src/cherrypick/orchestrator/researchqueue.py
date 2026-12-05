@@ -1379,16 +1379,6 @@ def cancel_lapsed(conn: sqlite3.Connection, licence: Callable[[], dict | None]) 
     return done
 
 
-def _shown(row: dict) -> tuple[str, str]:
-    """A row as a notice names it (`hypotheses.shown`), and its study's purpose as a sentence to
-    open the notice with ("" when the study has no card)."""
-    from . import hypotheses
-
-    known = hypotheses.names()
-    purpose = str((known.get(row["study"]) or {}).get("purpose") or "").strip()
-    return hypotheses.shown(row, known), f"{purpose} " if purpose else ""
-
-
 def run_next(
     cfg: dict[str, Any] | None = None,
     *,
@@ -1485,7 +1475,13 @@ def run_next(
                     "UPDATE tasks SET status = 'failed', finished_at = ?, note = ? WHERE id = ?",
                     (_now_iso(), f"refused: {exc}", pick["id"]),
                 )
-                notify("WARNING", f"Research task refused: {_shown(pick)[0]}", str(exc))
+                from . import hypotheses
+
+                notify(
+                    "WARNING",
+                    f"Research task refused: {hypotheses.shown(pick, hypotheses.names())}",
+                    str(exc),
+                )
                 return {"ok": False, "ran": pick["id"], "refused": str(exc)}
             log = log_dir() / f"{pick['id']}.log"
             log.parent.mkdir(parents=True, exist_ok=True)
@@ -1574,10 +1570,16 @@ def run_next(
                     pick["id"],
                 ),
             )
-        title, purpose = _shown(pick)
         # A failure is not told here: the row's note carries why, and the watchdog's standing list
         # (`attention`) says it once, and again whenever a new row joins.
         if status in ("done", "stopped"):
+            from . import hypotheses
+
+            # Named by its study's title; the notice opens with what the study is for.
+            known = hypotheses.names()
+            title = hypotheses.shown(pick, known)
+            purpose = str((known.get(pick["study"]) or {}).get("purpose") or "").strip()
+            purpose = f"{purpose} " if purpose else ""
             where = result.get("output") or result.get("input") or str(log)
             said = f"{purpose}{_summary(report) or 'finished'}; {where}"
             doc = output_doc(pick) if status == "done" and pick["kind"] == "script" else None
