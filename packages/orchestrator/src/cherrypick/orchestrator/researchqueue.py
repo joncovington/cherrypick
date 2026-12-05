@@ -73,11 +73,12 @@ is its category (`item17`, `flow-tags`); the step is what it does there (`plan`,
 twice, and never a free-text label.
 
 **Outcomes** (`status`): `done`, `failed` (a non-zero exit), `stopped` (its own stop-by passed), or
-back to `queued` (a fetch stopped by a blackout, to resume after it). A finished row's `result`
+back to `queued` (a fetch stopped by a blackout, to resume after it, or one that found its store
+locked, once: `lock_retry`). A finished row's `result`
 points to what it produced (`result_of`): a fetch's counts and the request or plan file it worked
 through; a script's declared `output`, which must exist (exit 0 without it is `failed`); always its
-log, `logs/research-queue/<id>.log`. Each finish and each failure is one notification, and a failure's
-says the last line the task wrote.
+log, `logs/research-queue/<id>.log`. Each finish is one notification; a failure's note keeps the last
+line the task wrote, which the watchdog's `research.queue` finding says.
 
 **A row that did nothing is not done** (`postcheck`, 2026-11-14). Exit 0 is not enough:
 - a session fetch that reports another symbol than its row's `dataset` failed (item 68's fetches
@@ -156,6 +157,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     stop_by TEXT,
     after TEXT,
     priority INTEGER NOT NULL DEFAULT 0,
+    lock_retries INTEGER NOT NULL DEFAULT 0,
     status TEXT NOT NULL DEFAULT 'queued',
     created_at TEXT NOT NULL,
     started_at TEXT,
@@ -687,6 +689,28 @@ def outcome(row: dict, exit_code: int, report: dict, now: datetime) -> str:
     return "done"
 
 
+#: What a failure says when another writer held the store it wrote to.
+LOCKED = "database is locked"
+#: How often a fetch that failed that way is queued again by itself.
+LOCK_RETRIES = 1
+#: How long that fetch waits first: the writer that held the store is likely still at it a minute on.
+LOCK_WAIT_MINUTES = 10
+
+
+def lock_retry(row: dict, note: str | None, exit_code: int) -> bool:
+    """Whether a failed row is queued once more by itself: a vendor fetch that found its store locked
+    by another writer, and has not been queued again for that before. A fetch resumes where it
+    stopped, so a second run costs nothing; a script is not known to be safe to run twice, and any
+    other failure wants someone. `runs` cannot count this: a blackout resume and a recovered row
+    raise it too."""
+    return (
+        lane_of(row) == "vendor"
+        and exit_code != 0  # a clean exit failed for what it reported is not a lock, whatever it quotes
+        and LOCKED in (note or "").lower()
+        and (row.get("lock_retries") or 0) < LOCK_RETRIES
+    )
+
+
 #: A finished fetch with this share of its requests empty or refused, or more, is done but said out loud.
 THIN_SHARE = 0.5
 
@@ -863,12 +887,14 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
 
 # Columns added after the table first shipped, each added to an older queue on connect: `after`
 # (2026-10-25), a row that waits for another row's success; `priority` (2026-11-03), the order the
-# queue is run in; `dismissed_at` and `dismissed_why`, a failure set aside and the reason.
+# queue is run in; `dismissed_at` and `dismissed_why`, a failure set aside and the reason;
+# `lock_retries`, how often a fetch was queued again after finding its store locked.
 ADDED_COLUMNS = (
     ("after", "TEXT"),
     ("priority", "INTEGER NOT NULL DEFAULT 0"),
     ("dismissed_at", "TEXT"),
     ("dismissed_why", "TEXT"),
+    ("lock_retries", "INTEGER NOT NULL DEFAULT 0"),
 )
 
 
@@ -1471,18 +1497,29 @@ def run_next(
         if status == "failed" and note is None:
             said = report.get("refused") or report.get("error") or last_line(log)
             note = f"exit {proc.returncode}: {said}" if said else f"exit {proc.returncode}"
+        again = status == "failed" and lock_retry(pick, note, proc.returncode)
+        not_before = pick["not_before"]
+        if again:
+            # Back to the queue, as a fetch stopped by the blackout goes, to run a little later.
+            status, note = "queued", "its store was locked by another writer; queued once more to resume"
+            wait_until = now().astimezone(ET) + timedelta(minutes=LOCK_WAIT_MINUTES)
+            not_before = wait_until.strftime("%Y-%m-%dT%H:%M")
+        elif status == "failed" and pick.get("lock_retries") and LOCKED in (note or "").lower():
+            note += " (after being queued once more)"
         if pick["kind"] == "script" and result.get("output_exists"):
             result["version"] = stamp_output(pick)
         with conn:
             conn.execute(
                 "UPDATE tasks SET status = ?, finished_at = ?, pid = NULL, exit_code = ?, note = ?,"
-                " result = ? WHERE id = ?",
+                " result = ?, lock_retries = lock_retries + ?, not_before = ? WHERE id = ?",
                 (
                     status,
                     _now_iso() if status != "queued" else None,
                     proc.returncode,
                     note,
                     json.dumps(result),
+                    int(again),
+                    not_before,
                     pick["id"],
                 ),
             )
