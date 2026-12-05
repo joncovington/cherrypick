@@ -336,7 +336,7 @@ def _attention_lines(watchdog: dict | None) -> list[str]:
 def _arm_results(block: dict) -> dict:
     """The results a module's line counts: its pooled arms' where the fact set sets arms apart (MEIC,
     #1738: `pooled` from fact set v11), else the whole ledger's."""
-    return block.get("pooled") or block.get("results") or {}
+    return (block["pooled"] if "pooled" in block else block.get("results")) or {}
 
 
 def _set_apart_line(block: dict) -> str | None:
@@ -512,10 +512,11 @@ def _paper_line(
     if closed:
         s = _closed_bit(closed, results.get("net"), results.get("wins"), results.get("losses"))
         prev_closed, prev_net = prev_mod.get("closed"), prev_mod.get("net")
+        # A snapshot of the whole ledger (before the digest read the arms alone) is no baseline for
+        # the arms' figures.
+        same_basis = bool(prev_mod.get("pooled")) == ("pooled" in block)
         if (
-            # A snapshot of the whole ledger (before the digest read the arms alone) is no baseline
-            # for the arms' figures.
-            bool(prev_mod.get("pooled")) == ("pooled" in block)
+            same_basis
             and prev_closed is not None
             and closed != prev_closed
             and results.get("net") is not None

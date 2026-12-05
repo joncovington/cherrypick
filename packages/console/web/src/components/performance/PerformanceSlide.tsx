@@ -1,6 +1,6 @@
 import { Card, SortTh, sortRows, useSort } from "../DataTable";
 import { fmtMoney, fmtPct } from "../../lib/format";
-import type { ExitReasonRow, ModulePerformanceGroup, TradingMode } from "@console/shared";
+import type { ExitReasonRow, MeasurementBreak, ModulePerformanceGroup, TradingMode } from "@console/shared";
 import { useModulePerformance, type PerformanceModuleId } from "../../lib/api";
 import { matchesArm } from "../../lib/armTag";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../CardHelp";
@@ -120,19 +120,22 @@ export function chartReference(
 }
 
 /** The cumulative chart's lines split for its two axes: the arms, and those `setApart` names beneath. */
+/** The set-apart chart draws no breaks; one list, so its effect does not re-run on every render. */
+const NO_BREAKS: MeasurementBreak[] = [];
+
 export function splitCharted(
   groups: ModulePerformanceGroup[],
   setApart: ((arm: string) => string | null) | undefined,
 ): { onAxis: ModulePerformanceGroup[]; beneath: ModulePerformanceGroup[] } {
-  const split = { onAxis: [] as ModulePerformanceGroup[], beneath: [] as ModulePerformanceGroup[] };
-  for (const g of groups) (setApart !== undefined && setApart(g.tag) !== null ? split.beneath : split.onAxis).push(g);
-  return split;
+  const apart = (g: ModulePerformanceGroup) => setApart?.(g.tag) != null;
+  return { onAxis: groups.filter((g) => !apart(g)), beneath: groups.filter(apart) };
 }
 
 /** Who the second axis holds, and why. */
 export function setApartNote(beneath: ModulePerformanceGroup[]): string {
-  const who = beneath.length === 1 ? beneath[0]!.tag : `These ${String(beneath.length)} arms`;
-  return `${who} ${beneath.length === 1 ? "trades" : "trade"} on another scale from the arms above, set apart from their pooled figures; on one axis ${beneath.length === 1 ? "it" : "they"} would flatten them.`;
+  const one = beneath.length === 1;
+  const who = one ? beneath[0]!.tag : `These ${String(beneath.length)} arms`;
+  return `${who} ${one ? "trades" : "trade"} on another scale from the arms above, set apart from their pooled figures; on one axis ${one ? "it" : "they"} would flatten them.`;
 }
 
 /** What the chart says of its reference line, as a sentence; null when there is none to speak of. */
@@ -386,7 +389,7 @@ export function PerformanceSlide({
                 <>
                   <h3 className="card-subhead">set apart, on an axis of their own</h3>
                   <p className="muted pf-pointer">{setApartNote(beneath)}</p>
-                  <CumulativeCard groups={beneath} breaks={[]} firstColour={onAxis.length} />
+                  <CumulativeCard groups={beneath} breaks={NO_BREAKS} firstColour={onAxis.length} />
                 </>
               )}
               {ref.leftOff !== null && <p className="muted pf-pointer">{referenceNote}</p>}

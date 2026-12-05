@@ -119,14 +119,17 @@ def trend(module: str, end_session: str, window: int = DEFAULT_WINDOW) -> dict:
     if rule is None:
         return_net, return_capitals = net, capitals
     else:
-        pooled = [acc for arm, acc in by_arm.items() if rule(arm) is None]
+        pooled: list[dict] = []
+        groups: dict[str, list[str]] = {}
+        for arm in sorted(by_arm):
+            group = rule(arm)
+            if group is None:
+                pooled.append(by_arm[arm])
+            else:
+                groups.setdefault(group, []).append(arm)
         return_net = sum(acc["net"] for acc in pooled)
         return_capitals = [acc["capital"] for acc in pooled if acc["capital_seen"]]
         arms = _counts(pooled)
-        groups: dict[str, list[str]] = {}
-        for arm in sorted(by_arm):
-            if (group := rule(arm)) is not None:
-                groups.setdefault(group, []).append(arm)
         set_apart = {
             g: {"arms": names, **_counts([by_arm[a] for a in names])} for g, names in sorted(groups.items())
         }
