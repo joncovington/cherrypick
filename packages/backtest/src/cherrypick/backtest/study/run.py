@@ -7,6 +7,8 @@ are the same everywhere and the queue reads them:
   whole study (`item78-study`), so the queue and the console show how far it has got.
 - `reported_beside`: what the study reports beside its verdict, each arm's rows cut to the parts that
   verdict read (`reported`), so a holdout the verdict left unread is never in a result file.
+- `with_reasons`: the kit's block with each arm's `why`, one line saying how it got its word, which
+  puts the block in the one shape the queue records a verdict from (`cherrypick.core.studyresult`).
 - `write_result`: the result file and the line the step prints. A smoke is marked `smoke: true` with
   the verdict `smoke`, which is what makes the queue excuse a warm-up arm and the register skip it as
   a verdict; it goes to `smoke.json`, a whole study to `results.json`.
@@ -22,7 +24,9 @@ from pathlib import Path
 
 from cherrypick.core import progress as core_progress
 
+from . import checks as ck
 from . import reported as kit_reported
+from . import rule as kit_rule
 
 
 def reporter(item: int | str, smoke: bool) -> core_progress.Reporter:
@@ -35,6 +39,30 @@ def reported_beside(block: dict, arms: dict[str, list[dict]], splits: list[str],
     not. `block` is the kit's block (after any gate the study adds), `arms` each arm's trades."""
     parts = kit_reported.read_parts(block)
     return {a: report(kit_reported.only_read(arms[a], parts[a], splits)) for a in arms}
+
+
+def _why(arm: dict) -> str:
+    read = [p for p in arm.get("parts") or [] if p.get("verdict") != kit_rule.NOT_READ]
+    if not read:
+        return "no part was read"
+    last, single = read[-1], len(read) == 1
+    word = arm.get("verdict")
+    if word == ck.PASS:
+        return f"{'the design part' if single else 'every part read'} passed the declared bars"
+    where = "the design part" if single else f"the holdout from {last.get('from')}"
+    if word == ck.FAIL:
+        return f"{where} failed on {', '.join(last.get('failed') or ['the declared bars'])}"
+    bars = (last.get("bars") or {}).values()
+    said = last.get("why") or next(
+        (b["why"] for b in bars if b.get("verdict") == ck.NO_VERDICT and b.get("why")), "too little to judge"
+    )
+    return f"{where}: {said}"
+
+
+def with_reasons(block: dict) -> dict:
+    """The kit's block with each arm's `why`: the part that decided its word and what that part found.
+    The block handed in is left as it was."""
+    return {**block, "arms": {a: {**b, "why": _why(b)} for a, b in block["arms"].items()}}
 
 
 def write_result(doc: dict, *, smoke: bool, results: Path, out: str | None = None) -> int:

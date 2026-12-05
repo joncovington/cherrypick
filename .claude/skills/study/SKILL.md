@@ -43,7 +43,10 @@ in, not a copy of those.
    experiment changes, and how), each a sentence or two in plain words with no decimal or dollar figure. The block
    never carries `status`, `outcome`, `acted` or anything the machine records.
 8. **Fill the script's `RULE` and `CHAIN`** with the declared values. `RULE`'s test fails until it is
-   filled, and the stall test fails until `_small_store` is written: both are meant to.
+   filled, and the stall test fails until `_small_store` is written: both are meant to. Keep the
+   result in the shape the queue records (`result_doc`, held by its test): a study judged by a rule
+   the kit does not compute writes each arm's word and one-line `why` and echoes its `RULE` itself
+   (`cherrypick.core.studyresult`), or its smoke fails.
 9. **A replay fix** to a study's script, before or after a run, gets its `REPLAY_CORRECTIONS` entry in
    the same PR.
 10. **Each guard the study adds is shown to fail** by breaking it on purpose (the working rules).
