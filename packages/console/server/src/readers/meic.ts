@@ -2510,7 +2510,8 @@ export function readMeicSummary(
           `SELECT ${armCol} AS arm, symbol,
                 ${SETTLED} AS trades, ${NET} AS net,
                 COALESCE(SUM(pnl), 0) AS gross,
-                COALESCE(SUM(CASE WHEN pnl IS NOT NULL THEN fees END), 0) AS fees_total
+                COALESCE(SUM(CASE WHEN pnl IS NOT NULL THEN fees END), 0) AS fees_total,
+                SUM(CASE WHEN pnl IS NOT NULL AND fees IS NULL THEN 1 ELSE 0 END) AS fees_missing
            FROM ic_trades WHERE ${armWhere} GROUP BY ${armCol}, symbol`,
         )
         .all(...armParams);
@@ -2531,14 +2532,20 @@ export function readMeicSummary(
       // sums can drift a cent from the hero's rounded total. The suite's money rule says rows add
       // up, so the residual — display rounding, never a money error — is assigned to the
       // largest-magnitude arm, the way a ledger foots a column.
-      const plugResidual = (rows: Array<{ net: number }>, total: number): void => {
-        const drift = Math.round(total * 100) - Math.round(rows.reduce((s, r) => s + r.net, 0) * 100);
+      // An n/r total, or an n/r row, has no figure to foot: nothing is plugged.
+      const plugResidual = (rows: Array<{ net: number | null }>, total: number | null): void => {
+        if (total === null || rows.some((r) => r.net === null)) return;
+        const drift = Math.round(total * 100) - Math.round(rows.reduce((s, r) => s + (r.net ?? 0), 0) * 100);
         if (drift !== 0 && rows.length > 0) {
-          const idx = rows.reduce((best, r, i) => (Math.abs(r.net) > Math.abs(rows[best]!.net) ? i : best), 0);
+          const idx = rows.reduce((best, r, i) => (Math.abs(r.net ?? 0) > Math.abs(rows[best]!.net ?? 0) ? i : best), 0);
           const row = rows[idx]!;
-          row.net = Math.round((row.net + drift / 100) * 100) / 100;
+          row.net = Math.round(((row.net ?? 0) + drift / 100) * 100) / 100;
         }
       };
+      // A settled condor whose fees were never recorded makes its row's net n/r, as the hero's is: a
+      // sum over it would count those fees at $0.
+      const unrecordedFees = (r: Record<string, unknown>) => Number(r["fees_missing"] ?? 0) > 0;
+      const netOf = (r: Record<string, unknown>) => Number(r["gross"] ?? 0) - Number(r["fees_total"] ?? 0);
       const arms = armMoney.map((r) => {
         const arm = str(r["arm"]) ?? "—";
         const symbol = str(r["symbol"]);
@@ -2552,12 +2559,11 @@ export function readMeicSummary(
           filled: Number(ev?.["filled"] ?? 0),
           refused: ev === undefined ? 0 : Number(ev["evaluated"]) - Number(ev["filled"]),
           dominant: dom === undefined ? null : (str(dom["outcome"]) ?? null),
-          net: Math.round((Number(r["gross"] ?? 0) - Number(r["fees_total"] ?? 0)) * 100) / 100,
+          net: unrecordedFees(r) ? null : Math.round(netOf(r) * 100) / 100,
         };
       });
       // -- Set apart (#1738): what the pooled figures left out, one line per group, from the same
       //    settled rows the by-arm card sums. Only with no arm picked: a picked arm reads alone.
-      const netOf = (r: Record<string, unknown>) => Number(r["gross"] ?? 0) - Number(r["fees_total"] ?? 0);
       const setApart =
         scope.profile !== null
           ? []
@@ -2569,7 +2575,7 @@ export function readMeicSummary(
                   group,
                   arms: new Set(rows.map((r) => str(r["arm"]))).size,
                   trades: rows.reduce((n, r) => n + Number(r["trades"] ?? 0), 0),
-                  net: Math.round(rows.reduce((n, r) => n + netOf(r), 0) * 100) / 100,
+                  net: rows.some(unrecordedFees) ? null : Math.round(rows.reduce((n, r) => n + netOf(r), 0) * 100) / 100,
                 },
               ];
             });
@@ -2577,8 +2583,6 @@ export function readMeicSummary(
         // The card's rows foot to what the slide shows beside them: the pooled arms to the hero, each
         // set-apart group to its own line, so the card's total is the hero plus those lines to the cent.
         for (const [group, total] of [[null, hero.net], ...setApart.map((l) => [l.group, l.net] as const)] as const) {
-          // A net that is n/r has no total to foot to.
-          if (total === null) continue;
           plugResidual(
             arms.filter((a) => meicSetApartGroup(a.arm) === group),
             total,
@@ -2586,10 +2590,11 @@ export function readMeicSummary(
         }
       } else {
         // With an arm picked the card (every arm) foots to its own total, not the narrowed hero's.
-        const armsTotal = armMoney.reduce((sum, r) => sum + netOf(r), 0);
-        plugResidual(arms, Math.round(armsTotal * 100) / 100);
+        const armsTotal = armMoney.some(unrecordedFees) ? null : armMoney.reduce((sum, r) => sum + netOf(r), 0);
+        plugResidual(arms, armsTotal === null ? null : Math.round(armsTotal * 100) / 100);
       }
-      arms.sort((a, b) => b.net - a.net);
+      // Highest net first, n/r rows last.
+      arms.sort((a, b) => (a.net === null ? (b.net === null ? 0 : 1) : b.net === null ? -1 : b.net - a.net));
 
       // -- Signal breakdowns: the module's buckets verbatim, over the window. Same denominators as
       //    the deep-analytics read: resolved, settled rows; avg net re-derived per bucket, never an

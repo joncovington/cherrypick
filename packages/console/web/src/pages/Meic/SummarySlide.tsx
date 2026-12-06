@@ -70,7 +70,7 @@ export interface MeicSummaryProps {
 export function setApartWords(lines: NonNullable<MeicSummarySlice["setApart"]>): string[] {
   return lines.map((l) => {
     const who = l.group === "control" ? "control" : plural(l.arms, "past advisor arm");
-    return `${who} ${fmtUsd(l.net)} on ${l.trades.toLocaleString("en-US")} trade${l.trades === 1 ? "" : "s"}`;
+    return `${who} ${l.net === null ? "n/r" : fmtUsd(l.net)} on ${l.trades.toLocaleString("en-US")} trade${l.trades === 1 ? "" : "s"}`;
   });
 }
 
@@ -589,13 +589,18 @@ function ByArm({ s, className }: { s: MeicSummarySlice; className?: string }) {
                 <td className="num">{a.filled}</td>
                 <td className="ts-muted">{a.dominant === null ? "—" : a.dominant.replace(/_/g, " ")}</td>
                 <td className="num">
-                  <span className={a.net >= 0 ? "ts-pos" : "ts-neg"}>{fmtUsd(a.net)}</span>
+                  {a.net === null ? (
+                    <span className="ts-muted">n/r</span>
+                  ) : (
+                    <span className={a.net >= 0 ? "ts-pos" : "ts-neg"}>{fmtUsd(a.net)}</span>
+                  )}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {s.arms.some((a) => a.net === null) && <p className="ts-muted">n/r: fees not recorded on one of that row's condors.</p>}
     </TsCard>
   );
 }

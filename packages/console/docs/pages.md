@@ -1038,8 +1038,9 @@ positions and the attempts, and a collapsed statistics line (premium capture, re
 capital and coverage, fee drag, open risk). Each figure appears once. While any settled condor in the
 window never recorded its fees the reader returns the net null (`feesMissing` says how many), and
 every figure read over it is n/r too: net per condor, the win rate, fees, fee drag, capture and
-return on risk. What is open is counted with its open risk and is not marked here. The set-apart line
-follows. A window with nothing closed or held says "no closes" in its label and folds the trade cards
+return on risk. By arm and the set-apart line take the same rule row by row: an arm's row or a
+group's line with such a condor reads n/r, and the card says why under its table. What is open is
+counted with its open risk and is not marked here. The set-apart line follows. A window with nothing closed or held says "no closes" in its label and folds the trade cards
 into one line, "waiting on a close" while the window reaches today and "nothing closed" for one that is
 over; evaluations keeps its card, and by arm keeps its card when the set-apart arms traded. Under "the
 trades": leg outcomes and evaluations, by arm and by entry time (net per condor above the line,
