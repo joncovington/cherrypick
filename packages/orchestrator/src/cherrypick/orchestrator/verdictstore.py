@@ -55,6 +55,10 @@ class Refused(ValueError):
     """The study cannot be recorded this way."""
 
 
+class NotProvisional(Refused):
+    """`read_forward` on a study that is not provisional: nothing to read, which is not a fault."""
+
+
 def kit_verdicts(doc: dict) -> dict[str, str]:
     """Each arm's verdict word from the kit's block; `Refused` when the result does not carry one."""
     rule, arms, verdict = doc.get("rule"), doc.get("arms"), doc.get("verdict")
@@ -99,6 +103,11 @@ def home_path(p: Path | str, home: Path | None = None) -> str:
 
 def _head(status: str, day: str) -> str:
     return f"- **Result ({day}): {HEAD[status]}.**"
+
+
+def forward_line(words: str, day: str) -> str:
+    """The Result paragraph's line for a closed forward read (`read_forward`)."""
+    return f"- **Forward read ({day}):** {words}."
 
 
 def plain_paragraph(status: str, outcome: str, day: str) -> str:
@@ -231,6 +240,61 @@ def record_finished(
     return record(
         study, status_of(verdicts, rule), outcome_of(verdicts, rule), result, by=by, paragraph=paragraph
     )
+
+
+def read_forward(
+    study: str, output: str | Path, doc: dict | None, *, by: str, now: datetime | None = None
+) -> dict:
+    """A provisional study's forward read from a later run's result (`forwardread`), recorded once as
+    the row's `forward_read`. A read that confirms or kills sets the row's status, adds its words to
+    the outcome and a line to the Result paragraph (`result_line: false` when that file could not be
+    written); a drift is recorded and leaves the row provisional
+    for the user. Nothing is written while it collects. `NotProvisional` when the study is not
+    provisional; `Refused` when its read is recorded already or the result is not a yearly kit block."""
+    from . import forwardread, hypotheses
+
+    if not ITEM_STUDY.match(study or ""):
+        raise Refused(f"{study!r} is not a study slug like item90")
+    if not isinstance(doc, dict) or doc.get("smoke") is True or not verdictdraft.is_yearly(doc.get("rule")):
+        raise Refused("the result is not a yearly rule's verdict block")
+    try:
+        reads = forwardread.arm_reads(doc)
+    except (KeyError, TypeError, IndexError, AttributeError) as exc:
+        raise Refused(f"the result's forward windows cannot be read ({type(exc).__name__})") from None
+    state = forwardread.row_state(reads)
+    target = hypotheses.register_path()
+    reg = hypotheses.load()
+    row = hypotheses.row_for(reg, study)
+    if row is None:
+        raise Refused(f"no register row for {study}")
+    if row.get("status") != verdictdraft.PROVISIONAL:
+        raise NotProvisional(f"{study} is not provisional ({row.get('status')})")
+    if row.get("forward_read"):
+        raise Refused(f"{study}'s forward read is recorded already")
+    if state == forwardread.COLLECTING:
+        return {"study": study, "state": state, "recorded": False, "status": row["status"]}
+    # Fixed words around the arms' names, so no figure can reach the outcome. An arm named like one
+    # (`a1.5`) is a name: refusing it would leave the row provisional for good.
+    words = forwardread.outcome(reads, state)
+    at = now or datetime.now(ET)
+    row["forward_read"] = {
+        "state": state, "arms": reads, "result": home_path(output),
+        "at": at.isoformat(timespec="seconds"), "by": by,
+    }  # fmt: skip
+    closed = state in forwardread.STATUS
+    if closed:
+        row["status"] = forwardread.STATUS[state]
+        row["outcome"] = f"{row.get('outcome')}; {words}" if row.get("outcome") else words
+    write_json_atomic(target, reg, default=None)
+    out = {"study": study, "state": state, "recorded": True, "status": row["status"]}
+    rpath = hypotheses.results_path(study)
+    if closed and rpath.exists():
+        try:
+            text = rpath.read_text(encoding="utf-8").rstrip()
+            rpath.write_text(f"{text}\n{forward_line(words, at.date().isoformat())}\n", encoding="utf-8")
+        except OSError:  # the read is recorded; its Result line is for a person to add
+            return {**out, "result_line": False}
+    return out
 
 
 def mark_holdout_seen(study: str, why: str, *, now: datetime | None = None) -> dict:

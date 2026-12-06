@@ -103,7 +103,7 @@ PLAN = "research/edge-hypotheses-plan.md"
 #: A plan section's register row: a fenced block with this info string, holding one JSON object.
 ROW_FENCE = re.compile(r"^```register-row[ \t]*\n(.*?)^```[ \t]*$", re.M | re.S)
 #: Recorded on this machine, never declared: a block carrying one is refused.
-LOCAL_KEYS = ("status", "outcome", "recorded_at", "recorded_by", "retests", "acted")
+LOCAL_KEYS = ("status", "outcome", "recorded_at", "recorded_by", "retests", "acted", "forward_read")
 
 #: A study's card (#1765): why it exists and what its result would change, each a sentence or two in
 #: plain words. It sits beside the declaration and is never part of the rule.
@@ -1005,10 +1005,24 @@ def uses_vendor(recipe: dict) -> bool:
     )
 
 
+FORWARD_STEP = re.compile(r"^forward-\d{4}-\d{2}-")
+
+
+def forward_step(stamp: str, step: str) -> str:
+    """A forward retest's queue step: the recipe's step under the month it runs in."""
+    return f"forward-{stamp}-{step}"
+
+
+def is_forward_step(step: str) -> bool:
+    """Whether a queue step is one of a forward retest's (`forward_step`)."""
+    return bool(FORWARD_STEP.match(step or ""))
+
+
 def forward_plan(
     reg: dict, today, results_for=None, *, queued=frozenset(), licence_ended: bool = False
 ) -> dict:
-    """#1085: this month's forward retest of every passed row that declares `retest_forward`: its
+    """#1085: this month's forward retest of every passed row that declares `retest_forward`, and of
+    every provisional row until its forward read is recorded (`forwardread`): its
     steps over the sessions since it was declared, through `today`, as queue rows named
     `forward-<YYYY-MM>-<step>`, each after the one before. Strings may carry `{through}` (today),
     `{stamp}` (the month), `{results}` and `{home}`. A month already recorded under `retests`
@@ -1026,7 +1040,9 @@ def forward_plan(
     chains, missing, declined, done = {}, [], [], []
     already, lapsed = [], []
     for r in reg.get("hypotheses", []):
-        if r.get("status") != "passed":
+        # A provisional row is retested until its forward read is recorded (`verdictstore.read_forward`).
+        due = r.get("status") == "passed" or (r.get("status") == PROVISIONAL and not r.get("forward_read"))
+        if not due:
             continue
         if any(t.get("forward") == stamp for t in r.get("retests") or []):
             done.append(r["study"])
@@ -1041,11 +1057,11 @@ def forward_plan(
         if licence_ended and uses_vendor(recipe):
             lapsed.append(r["study"])
             continue
-        if any(name.startswith(f"{r['study']}/forward-{stamp}-") for name in queued):
+        if any(name.startswith(f"{r['study']}/{forward_step(stamp, '')}") for name in queued):
             already.append(r["study"])
             continue
         subs = {"through": today.isoformat(), "stamp": stamp}
-        steps = [{**_fill_forward(s, subs), "step": f"forward-{stamp}-{s['step']}"} for s in recipe["steps"]]
+        steps = [{**_fill_forward(s, subs), "step": forward_step(stamp, s["step"])} for s in recipe["steps"]]
         chains[r["study"]] = {
             "script": recipe["script"],
             "rows": studychain.plan_rows(steps, r["study"], recipe["script"], results_for(r["study"])),

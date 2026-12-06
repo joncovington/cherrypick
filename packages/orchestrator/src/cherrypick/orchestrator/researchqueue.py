@@ -776,16 +776,43 @@ def verdict_words(doc: dict | None) -> str | None:
     return ", ".join(f"{a} {w}" for a, w in v.items())
 
 
+def _read_forward(row: dict, doc: dict | None) -> str:
+    """A provisional study's forward read from its forward retest's result (`verdictstore.read_forward`),
+    said in words for the finish notice. A study that is not provisional is left alone. Never raises."""
+    from . import verdictstore
+
+    if not row.get("output"):
+        return "forward read not recorded: the row names no result file"
+    try:
+        out = Path(str(row["output"])).expanduser()
+        rec = verdictstore.read_forward(str(row.get("study")), out, doc, by=f"queue task {row['id']}")
+    except verdictstore.NotProvisional:
+        return "a forward retest of a study that is not provisional: nothing read"
+    except verdictstore.Refused as exc:
+        return f"forward read not recorded: {exc}"
+    except (OSError, ValueError, KeyError) as exc:
+        return f"forward read not recorded ({type(exc).__name__}: {exc})"
+    if not rec["recorded"]:
+        return "forward read collecting: its window has not closed"
+    said = f"forward read recorded on this machine: {rec['state']}, now {rec['status'].replace('_', ' ')}"
+    return said if rec.get("result_line") is not False else f"{said}; its Result line could not be written"
+
+
 def record_verdict(row: dict, doc: dict | None) -> str:
     """Record a finished study row's verdict in the register on this machine (`verdictstore`), with its
     Result paragraph, and say what happened in words for the finish notice. Only a `study*` step of an
     `itemNN` study records (a smoke, plan or context row writes a verdict block too, and is not the
     result); where the register lists a result file, only that file. Never raises: a study left
     unrecorded is named, and the queue goes on."""
-    from . import hypotheses, verdictstore
+    from . import hypotheses, verdictdraft, verdictstore
 
     study, step = str(row.get("study") or ""), str(row.get("step") or "")
-    if not verdictstore.ITEM_STUDY.match(study) or not step.startswith("study"):
+    if not verdictstore.ITEM_STUDY.match(study):
+        return "not a register study's result: not recorded"
+    # A forward retest's step whose result is a yearly verdict block, whatever the recipe names it.
+    if hypotheses.is_forward_step(step) and verdictdraft.is_yearly((doc or {}).get("rule")):
+        return _read_forward(row, doc)
+    if not step.startswith("study"):
         return "not a register study's result: not recorded"
     try:
         reg = hypotheses.load()
