@@ -66,6 +66,12 @@ def test_a_yearly_rule_is_accepted_and_needs_no_holdout_floor():
     assert ru.check_rule(RULE) is RULE
 
 
+@pytest.mark.parametrize("zs", [{"kill_z": -2, "drift_z": -1}, {"drift_z": 0}, {"drift_z": 0.0}])
+def test_whole_z_values_and_a_drift_z_of_zero_are_accepted(zs):
+    rule = {**RULE, "years": {**RULE["years"], "forward": {**FORWARD, **zs}}}
+    assert ru.check_rule(rule) is rule
+
+
 @pytest.mark.parametrize(
     "change, said",
     [
@@ -84,6 +90,7 @@ def test_a_yearly_rule_is_accepted_and_needs_no_holdout_floor():
         ({"years": {**RULE["years"], "forward": {**FORWARD, "drift_z": 0.5}}}, "kill_z < drift_z"),
         ({"years": {**RULE["years"], "forward": {**FORWARD, "drift_z": False}}}, "kill_z < drift_z"),
         ({"years": {**RULE["years"], "forward": {**FORWARD, "drift_z": "-1"}}}, "kill_z < drift_z"),
+        ({"years": {**RULE["years"], "forward": {**FORWARD, "z": 1}}}, "forward"),
         ({"years": {**RULE["years"], "extra": 1}}, "years"),
     ],
 )
@@ -428,7 +435,29 @@ def test_what_is_reported_beside_the_verdict_leaves_out_a_read_window():
     assert kept == history([UP] * 6)
 
 
-def test_stored_sessions_go_with_a_yearly_rule_only():
+@pytest.mark.parametrize("sessions", [STORED, []])
+def test_stored_sessions_go_with_a_yearly_rule_only(sessions):
     rule = {k: v for k, v in RULE.items() if k != "years"} | {"splits": [], "holdout_min_n": 30}
     with pytest.raises(ValueError, match="yearly"):
-        ru.evaluate(rule, {"A": history([UP] * 6)}, sessions=STORED)
+        ru.evaluate(rule, {"A": history([UP] * 6)}, sessions=sessions)
+
+
+@pytest.mark.parametrize("sessions", [STORED + AFTER[:5] + STORED[:3], list(reversed(STORED))])
+def test_stored_sessions_in_any_order_or_twice_close_the_same_window(sessions):
+    later = [trade(d) for d in AFTER[:60:2]]
+    part = forward_part(later, sessions=sessions)
+    assert part["stored"] == len(AFTER) and part["window"] == forward_part(later)["window"]
+
+
+def test_trades_in_any_order_close_the_same_window():
+    later = [trade(d) for d in AFTER[::10]]
+    shuffled = later[1::2] + later[::2]
+    assert ru.forward_window(shuffled, AFTER, FORWARD)["through"] == AFTER[90]
+
+
+def test_no_stored_session_is_said_and_no_sessions_given_leaves_the_part_as_it_was():
+    later = [trade(d) for d in AFTER[:40]]
+    part = forward_part(later, sessions=[])
+    assert part["stored"] == 0 and "window" not in part
+    plain = ru.evaluate(RULE, {"control": CONTROL, "A": history([UP] * 6) + later})["arms"]["A"]["parts"][-1]
+    assert "stored" not in plain and "window" not in plain
