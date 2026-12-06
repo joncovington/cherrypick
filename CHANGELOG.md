@@ -13,6 +13,13 @@ beyond the latest release.
 
 ### What's new
 
+- **A signal with filters is measured against random entries inside those filters** (#1792). Beside the
+  plain random-entry control, an arm whose signal keeps `only_when` filters gets a second one: its
+  structure at the same random minutes, entered only where every filter holds. An edge that lives in the
+  filters alone beats the first and not the second. A fixed-time entry may now carry filters too, which
+  is what the control is built on. The library shows both answers, and from 2026-12-06 Declare needs both
+  to answer yes for a signal with filters; points declared before then were read against the plain
+  control alone.
 - **A new study result shows the long run year by year** (#1770). Each arm's sessions, net and worst
   drawdown in every year it traded, the market that year in words (rising, falling or flat, calm or
   volatile), and the whole run in one row. Only the parts the verdict read are in it, and nothing in it

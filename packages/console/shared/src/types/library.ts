@@ -31,6 +31,9 @@ export interface LibraryRow {
   passes: boolean;
   rank: LibraryRank;
   placebo: LibraryPlacebo | null;
+  /** "Beats a random entry time inside its filters?": set only where the point's signal keeps filters;
+   *  Declare needs it to answer yes beside `placebo`. */
+  placebo_filtered?: LibraryPlacebo | null;
   /** The point as an automation that can be saved; null where its plan or batch could not be read. */
   automation: Record<string, unknown> | null;
   /** Why the point cannot be declared; null where it can. */

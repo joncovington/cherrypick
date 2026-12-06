@@ -23,7 +23,10 @@ alike (the reason `core.entry` holds cadence and the leg-sign rule). Leg selecti
 
 Either way the module's cadence applies through `core.entry.entry_allowed` (`last_fill`,
 `spacing_seconds`), and the answer is a `Due` with the reason when it is not due. A fixed time is a
-trigger that always fires then, so a module with a fixed entry needs no special case.
+trigger that always fires then, so a module with a fixed entry needs no special case. A fixed time may
+carry `only_when` filters, as a signal does: it then fires only when every filter holds on today's last
+bar completed by the time (no such bar, no firing). That is a fixed-time entry kept inside a signal's
+filters, the random-entry control a filtered signal is measured against.
 
 **The staged checks** (`evaluate`) run a declared list of conditions, each `{"check": name, ...params}`,
 in stage order -- `signal`, then `chain`, then `structure` -- and stop at the first that fails. A module
@@ -466,13 +469,17 @@ def validate_trigger(trigger: object, path: str = "trigger") -> None:
     if not isinstance(trigger, Mapping):
         raise ValueError(f"{path}: a trigger is a mapping")
     if "at" in trigger:
-        extra = set(trigger) - {"at", "within"}
+        extra = set(trigger) - {"at", "within", "only_when"}
         if extra:
             raise ValueError(f"{path}: unknown key {sorted(extra)[0]!r} for a fixed time")
         if not _hhmm_ok(trigger["at"]):
             raise ValueError(f"{path}.at: bad time {trigger['at']!r}")
         if not _pos_int(trigger.get("within")):
             raise ValueError(f"{path}.within: a fixed time needs a positive number of minutes")
+        if "only_when" in trigger:
+            if not isinstance(trigger["only_when"], (list, tuple)) or not trigger["only_when"]:
+                raise ValueError(f"{path}.only_when: a list of one or more filters")
+            sg.validate_filters(trigger["only_when"], f"{path}.only_when")
         return
     if "signal" not in trigger:
         raise ValueError(f"{path}: needs 'at' or 'signal'")
@@ -545,7 +552,15 @@ def _developing_fired(
 
 def _fired(trigger: Mapping[str, Any], bars: Sequence[sg.Bar], events) -> int | None:
     if "at" in trigger:
-        return _hhmm(trigger["at"])
+        at = _hhmm(trigger["at"])
+        if not trigger.get("only_when"):
+            return at
+        # Its filters read on today's last bar completed by the time: no such bar, no entry.
+        session = bars[-1].session if bars else None
+        last = next(
+            (i for i in reversed(range(len(bars))) if bars[i].session == session and bars[i].end <= at), None
+        )
+        return at if last is not None and sg.filters_hold(trigger["only_when"], bars, events)[last] else None
     lo, hi = _hhmm(trigger["window"]["open"]), _hhmm(trigger["window"]["close"])
     session = bars[-1].session if bars else None
     for f in sg.firings(trigger["signal"], bars, events):
@@ -573,8 +588,8 @@ def entry_due(
 ) -> Due:
     """Whether an entry is due at `now` (Eastern): the trigger has fired today, `now` is inside its time
     to enter, and the module's cadence allows it. `bars` are today's (and, for a seeded signal,
-    earlier sessions') bars completed by `now`; a fixed time reads none; a daily trigger, daily bars
-    (any of today's is dropped)."""
+    earlier sessions') bars completed by `now`; a fixed time reads none unless it carries filters; a
+    daily trigger reads daily bars (any of today's is dropped)."""
     validate_trigger(trigger)
     minute = now.hour * 60 + now.minute
     if trigger.get("developing"):
@@ -585,6 +600,8 @@ def entry_due(
         fired, stale = _daily_fired(trigger, bars, events, now.date())
         if stale:
             return Due(False, None, stale)
+    elif "at" in trigger and trigger.get("only_when") and minute < _hhmm(trigger["at"]):
+        return Due(False, None, "not_yet")  # its filters are read once its time comes
     else:
         fired = _fired(trigger, bars, events)
     if fired is None:

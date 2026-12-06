@@ -9,6 +9,13 @@ that has nothing to do with the signal? Pure: the caller replays; this plans the
   session draws, never only the ones the signal fired on, so the control knows nothing of the day
   the signal saw. One generator, consumed arm by arm in the caller's order and then session by
   session, so a seed reproduces the draws.
+- **The filtered control** (#1792; `filters_of`, `filtered_arm`): for an intraday signal trigger with
+  `only_when` filters, the same drawn minutes entered only where every filter holds on the last bar
+  completed by the minute (a fixed time kept inside the filters, `core.entrychecks`), so an edge that
+  lives in the filters alone (being in an uptrend) beats the plain control and not this one. It is its
+  own stream (`<arm>~fNN`), replayed by a step of its own into its own file (`.filtered-placebo.json`,
+  `filtered=True` throughout), and answers beside the plain one, never in its place. A daily trigger
+  has none.
 - **The answer** (`answer`): the arm's trades against its placebo's per-session means (Welch). Yes
   when the arm's mean net is above the placebo's at t >= `t_bar` and above it in each half of the
   run; no otherwise; too few under the floor on trades or sessions. One part only: a held-out part
@@ -24,22 +31,45 @@ from __future__ import annotations
 import copy
 import math
 import random
+import re
 import statistics
 from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from . import exitgrid
 
 #: The draws, the seed and the floors, fixed once for every run card and library screen.
 RULE = {"draws": 20, "seed": 1730, "t_bar": 2.0, "min_trades": 30, "min_sessions": 20}
-#: A placebo arm's name is its arm's, then this, then the draw: `<arm>~p03`.
+#: A placebo arm's name is its arm's, then this, then the draw: `<arm>~p03`; a filtered control's, `~f`.
 PLACEBO = "~p"
+FILTERED = "~f"
 YES, NO, TOO_FEW, NOT_RUN = "yes", "no", "too few", "not run"
 QUESTION = "beats a random entry time?"
-#: A placebo's own file, beside the result it reads: `<result>.placebo.json`, written once.
+QUESTION_FILTERED = "beats a random entry time inside its filters?"
+#: A placebo's own file, beside the result it reads: `<result>.placebo.json`, written once; a filtered
+#: control's, `<result>.filtered-placebo.json`.
 KIND = "placebo"
 SUFFIX = ".placebo.json"
+KIND_FILTERED = "filtered-placebo"
+SUFFIX_FILTERED = ".filtered-placebo.json"
+
+
+class Control(NamedTuple):
+    """One random-entry control's names: its stream mark, its file's kind and suffix, its question."""
+
+    mark: str
+    kind: str
+    suffix: str
+    question: str
+
+
+#: The plain control and the filtered one, by `filtered`.
+CONTROLS = {
+    False: Control(PLACEBO, KIND, SUFFIX, QUESTION),
+    True: Control(FILTERED, KIND_FILTERED, SUFFIX_FILTERED, QUESTION_FILTERED),
+}
+_MARKED = re.compile("(" + "|".join(re.escape(c.mark) for c in CONTROLS.values()) + r")\d+$")
 
 
 def is_signal(arm: Mapping[str, Any]) -> bool:
@@ -48,6 +78,16 @@ def is_signal(arm: Mapping[str, Any]) -> bool:
     if entry.get("kind") == "orb":
         return True
     return entry.get("kind") == "trigger" and "at" not in (entry.get("trigger") or {})
+
+
+def filters_of(arm: Mapping[str, Any]) -> list[dict] | None:
+    """The `only_when` filters an intraday signal trigger keeps, or None: no filters, a daily trigger, or
+    an entry that is no signal trigger has no filtered control."""
+    entry = arm.get("entry") or {}
+    trigger = entry.get("trigger") or {}
+    if entry.get("kind") != "trigger" or "signal" not in trigger or trigger.get("daily"):
+        return None
+    return list(trigger["signal"].get("only_when") or []) or None
 
 
 def hhmm(minute: int) -> str:
@@ -63,8 +103,23 @@ def placebo_arm(arm: Mapping[str, Any], draw: int, minute: int) -> dict[str, Any
     return p
 
 
+def filtered_arm(arm: Mapping[str, Any], draw: int, minute: int) -> dict[str, Any]:
+    """`arm`'s structure entered at a fixed `minute` only where its trigger's filters hold: a fixed time
+    kept inside them, on the arm's own bar width (and volume). Named `<arm>~fNN`, the same every session."""
+    p = copy.deepcopy(dict(arm))
+    p["name"] = f"{arm['name']}{FILTERED}{draw:02d}"
+    entry = p["entry"]
+    p["entry"] = {
+        "kind": "trigger",
+        "trigger": {"at": hhmm(minute), "within": 1, "only_when": filters_of(p)},
+        **{k: entry[k] for k in ("bar_minutes", "volume") if k in entry},
+    }
+    return p
+
+
 def base_arm(name: str) -> str:
-    return name.rsplit(PLACEBO, 1)[0]
+    """The arm a control's stream (`<arm>~pNN`, `<arm>~fNN`) stands for; any other name is its own."""
+    return _MARKED.sub("", name)
 
 
 def part_of(day: str, split: str | None) -> str:
@@ -109,15 +164,23 @@ def plan(
 
 
 def arms_for(
-    session: str, arms: Mapping[str, Mapping[str, Any]], drawn: Mapping[str, Mapping[str, list[int]]]
+    session: str,
+    arms: Mapping[str, Mapping[str, Any]],
+    drawn: Mapping[str, Mapping[str, list[int]]],
+    *,
+    filtered: bool = False,
 ) -> dict[str, dict[str, Any]]:
     """The placebo arms to replay on `session`, by name: each arm's draws for it. Draw N of an arm is
     one stream, `<arm>~pNN` every session, so the arm's own limits (`max_open`, `every_days`) carry
-    from session to session as they do for the arm, and a structure held overnight keeps its arm."""
+    from session to session as they do for the arm, and a structure held overnight keeps its arm. With
+    `filtered`, the filtered control's streams (`<arm>~fNN`) on the same draws, for the arms with filters."""
+    make = filtered_arm if filtered else placebo_arm
     todays: dict[str, dict[str, Any]] = {}
     for name, arm in arms.items():
+        if filtered and filters_of(arm) is None:
+            continue
         for i, minute in enumerate((drawn.get(name) or {}).get(session) or []):
-            p = placebo_arm(arm, i + 1, minute)
+            p = make(arm, i + 1, minute)
             todays[p["name"]] = p
     return todays
 
@@ -158,7 +221,9 @@ def welch(a: list[float], b: list[float]) -> dict:
     return {"n": len(a), "n_control": len(b), "mean": ma, "control_mean": mb, "diff": ma - mb, "t": t, "p": p}
 
 
-def answer(arm_rows: list[dict], placebo_rows: list[dict], rule: Mapping[str, Any] = RULE) -> dict:
+def answer(
+    arm_rows: list[dict], placebo_rows: list[dict], rule: Mapping[str, Any] = RULE, question: str = QUESTION
+) -> dict:
     """The arm's trades (`rows`) against its placebo's trades, both pooled per session: the whole run,
     each half of its sessions, and the plain answer (`YES`, `NO` or `TOO_FEW`) with why. The floor
     counts the arm's trades and its sessions."""
@@ -175,7 +240,7 @@ def answer(arm_rows: list[dict], placebo_rows: list[dict], rule: Mapping[str, An
             [r["net"] for r in means if (r["date"] < cut) == lo],
         )
 
-    out = {"question": QUESTION, "whole": whole, "halves": {"first": half(True), "second": half(False)}}
+    out = {"question": question, "whole": whole, "halves": {"first": half(True), "second": half(False)}}
     sessions = len(arm_rows)
     floor = f"{rule['min_trades']} trades over {rule['min_sessions']} sessions"
     if trades < rule["min_trades"] or sessions < rule["min_sessions"]:
@@ -197,9 +262,9 @@ def answer(arm_rows: list[dict], placebo_rows: list[dict], rule: Mapping[str, An
     return {**out, "answer": YES if ok else NO}
 
 
-def file_for(result: Path) -> Path:
-    """A result's placebo file, beside it."""
-    return result.with_name(f"{result.stem}{SUFFIX}")
+def file_for(result: Path, *, filtered: bool = False) -> Path:
+    """A result's placebo file, beside it; with `filtered`, its filtered control's."""
+    return result.with_name(f"{result.stem}{CONTROLS[filtered].suffix}")
 
 
 def document(
@@ -209,28 +274,38 @@ def document(
     placebo_trades: Iterable[Mapping[str, Any]],
     *,
     now: str,
+    filtered: bool = False,
 ) -> dict[str, Any]:
-    """The placebo file of run `run`: each arm's trades (`trades`) against its placebo's."""
+    """The placebo file of run `run`: each arm's trades (`trades`) against its placebo's; with
+    `filtered`, against its filtered control's."""
+    control = CONTROLS[filtered]
     by_arm: dict[str, list[Mapping[str, Any]]] = {n: [] for n in trades}
     for t in placebo_trades:
         by_arm[base_arm(t["arm"])].append(t)
     return {
-        "kind": KIND,
+        "kind": control.kind,
         "run": run,
         "rule": RULE,
         "sessions": [sessions[0], sessions[-1]] if sessions else None,
         "arms": {
-            n: {**answer(rows(ts), rows(by_arm[n])), "placebo_trades": len(by_arm[n])}
+            n: {
+                **answer(rows(ts), rows(by_arm[n]), question=control.question),
+                "placebo_trades": len(by_arm[n]),
+            }
             for n, ts in trades.items()
         },
         "generated_at": now,
     }
 
 
-def of(arm: Mapping[str, Any] | None, doc: Mapping[str, Any] | None, name: str) -> dict | None:
-    """What a card shows for arm `name`: None when it does not enter on a signal; `NOT_RUN` while its
-    placebo file (`doc`) is missing or has no answer for it; else that answer."""
-    if not arm or not is_signal(arm):
+def of(
+    arm: Mapping[str, Any] | None, doc: Mapping[str, Any] | None, name: str, *, filtered: bool = False
+) -> dict | None:
+    """What a card shows for arm `name`: None when it does not enter on a signal (with `filtered`, when
+    it has no filtered control); `NOT_RUN` while its placebo file (`doc`) is missing or has no answer for
+    it; else that answer."""
+    if not arm or not is_signal(arm) or (filtered and filters_of(arm) is None):
         return None
-    got = ((doc or {}).get("arms") or {}).get(name) if (doc or {}).get("kind") == KIND else None
-    return got or {"question": QUESTION, "answer": NOT_RUN}
+    control = CONTROLS[filtered]
+    got = ((doc or {}).get("arms") or {}).get(name) if (doc or {}).get("kind") == control.kind else None
+    return got or {"question": control.question, "answer": NOT_RUN}

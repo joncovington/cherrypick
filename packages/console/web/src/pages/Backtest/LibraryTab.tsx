@@ -17,6 +17,7 @@ import {
   pickKey,
   places,
   randomOf,
+  insideOf,
   safeUrl,
   saveName,
   selectionOf,
@@ -80,8 +81,22 @@ function entryWords(schema: BuilderSchema | null, a: Record<string, unknown> | n
 function RandomCell({ result, row }: { result: LibraryResult; row: LibraryRow }) {
   const r = randomOf(result, row);
   if (r === "not run" && !row.passes && row.id !== "base") return <span className="muted">not run: did not pass</span>;
-  const tone = r === "yes" ? "lib-pass" : r === "no" ? "lib-fail" : "muted";
-  return <span className={tone}>{RANDOM_WORDS[r]}</span>;
+  const inside = insideOf(row);
+  return (
+    <>
+      <span className={answerTone(r)}>{RANDOM_WORDS[r]}</span>
+      {inside !== null ? (
+        <div className="lib-sm">
+          <span className="muted">inside its filters: </span>
+          <span className={answerTone(inside)}>{RANDOM_WORDS[inside]}</span>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function answerTone(r: RandomAnswer): string {
+  return r === "yes" ? "lib-pass" : r === "no" ? "lib-fail" : "muted";
 }
 
 function RankCell({ place, result, row }: { place: Map<string, string>; result: LibraryResult; row: LibraryRow }) {

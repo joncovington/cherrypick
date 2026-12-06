@@ -228,7 +228,10 @@ a label whose stretch around the session is not wholly known is left out, so cor
 and the entry reads `event_dates_unknown`, never quiet. An `only_when` filter may read bars of its own
 width (`"bar_minutes": 15` on the filter; core puts the trigger's bars together and reads only the last
 one completed): a whole multiple of the entry's `bar_minutes`, and never on a daily signal, or the arm
-is refused at load.
+is refused at load. A fixed time may carry `only_when` too (`{"at": "10:30", "only_when": [...]}`,
+#1792): it enters at its time only when every filter holds on the last bar completed by then, read as a
+signal's filters are (the same bar, volume and width checks at load). The backtest's filtered control
+is built on it.
 
 **A daily signal** (a trigger with `"daily": true`, entry or exit, no `bar_minutes`) reads completed
 daily bars only: the snapshot carries the symbol's daily bars before the session (`Snapshot.daily`, only

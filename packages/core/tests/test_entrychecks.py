@@ -333,3 +333,63 @@ def test_the_trigger_answers_the_same_live_and_in_a_replay():
             first_live = minute
             break
     assert first_live == ec.entry_due(t, now=at("10:30"), bars=day).fired
+
+
+# --- a fixed time kept inside filters (#1792) ---------------------------------------------------------
+ABOVE_95 = {
+    "kind": "range",
+    "a": {"name": "close"},
+    "low": 95,
+    "high": 1000,
+    "direction": "enters",
+    "seed": True,
+}
+
+
+def test_a_fixed_time_with_filters_enters_only_when_they_hold_on_the_last_bar_done_by_then():
+    # 5-minute bars ending 09:35 .. 09:55, closing 100, 101, 102, 90, 91.
+    day = bars([100, 101, 102, 90, 91])
+    trigger = {"at": "09:45", "within": 1, "only_when": [ABOVE_95]}
+    assert ec.entry_due(trigger, now=at("09:45"), bars=day[:3]).due
+    # Read at 09:47 the last bar done is the one ending 09:45: the filter still holds.
+    assert ec.entry_due({**trigger, "at": "09:47"}, now=at("09:47"), bars=day[:3]).due
+    # At 09:50 that bar closed at 90, out of the filter: no entry, though the time has come.
+    assert not ec.entry_due({**trigger, "at": "09:50"}, now=at("09:50"), bars=day[:4]).due
+    # Read later within its minutes, it still reads the bar done by its time, not a later one.
+    assert ec.entry_due({**trigger, "within": 10}, now=at("09:52"), bars=day[:4]).due
+    # No bar done today: the filter cannot be read, so no entry.
+    assert not ec.entry_due({**trigger, "at": "09:31"}, now=at("09:31"), bars=[]).due
+    # Without filters a fixed time fires as it always has.
+    assert ec.entry_due({"at": "09:50", "within": 1}, now=at("09:50"), bars=day[:4]).due
+    # Before its time the filters are not read: not yet, and no firing named, though they hold now.
+    early = ec.entry_due({**trigger, "at": "09:50"}, now=at("09:45"), bars=day[:3])
+    assert (early.due, early.fired, early.reason) == (False, None, "not_yet")
+
+
+def test_a_fixed_time_enters_only_when_every_filter_holds_and_an_unknown_one_does_not():
+    day = bars([100, 101, 102])
+    trigger = {"at": "09:45", "within": 1}
+    under = {**ABOVE_95, "low": 0, "high": 101.5}  # the 09:45 bar closed at 102: out of it
+    assert ec.entry_due({**trigger, "only_when": [ABOVE_95]}, now=at("09:45"), bars=day).due
+    assert ec.entry_due({**trigger, "only_when": [under]}, now=at("09:40"), bars=day[:2]).due is False
+    assert not ec.entry_due({**trigger, "only_when": [ABOVE_95, under]}, now=at("09:45"), bars=day).due
+    # A 10-bar average over three bars has no value yet: unknown never counts as holding.
+    unknown = {**ABOVE_95, "a": {"name": "sma", "n": 10}}
+    assert not ec.entry_due({**trigger, "only_when": [ABOVE_95, unknown]}, now=at("09:45"), bars=day).due
+
+
+def test_a_fixed_time_filter_may_read_wider_bars_and_is_checked_as_a_signals_is():
+    day = bars([100, 101, 102, 90, 91, 92])
+    wide = {**ABOVE_95, "bar_minutes": 10}
+    # The 10-minute bars end 09:40 (close 101) and 09:50 (close 90): at 09:47 the one done is 09:40's.
+    assert ec.entry_due({"at": "09:47", "within": 1, "only_when": [wide]}, now=at("09:47"), bars=day[:3]).due
+    assert not ec.entry_due(
+        {"at": "09:52", "within": 1, "only_when": [wide]}, now=at("09:52"), bars=day[:4]
+    ).due
+    for bad, match in (
+        ([], "one or more filters"),
+        ([{**ABOVE_95, "bar_minutes": 0}], r"only_when\[0\].bar_minutes"),
+        ([{"kind": "nope"}], r"only_when\[0\]"),
+    ):
+        with pytest.raises(ValueError, match=match):
+            ec.validate_trigger({"at": "09:45", "within": 1, "only_when": bad})

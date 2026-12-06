@@ -105,6 +105,12 @@ export function randomOf(r: LibraryResult, row: LibraryRow): RandomAnswer {
   return r.signal === false ? "fixed time" : "not run";
 }
 
+/** The answer of the control that enters at random times inside the signal's filters; null where the
+ *  setting's signal keeps no filters, so there is no such control to read. */
+export function insideOf(row: LibraryRow): RandomAnswer | null {
+  return row.placebo_filtered?.answer ?? null;
+}
+
 // ---------------------------------------------------------------------------------- tabs
 export type LibraryTab = "worth" | "declared" | "out";
 

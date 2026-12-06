@@ -360,7 +360,8 @@ alone):
     with `create_only`). Both send the result's id (`LIBRARY_RESULT`) and one setting's id
     (`LIBRARY_POINT`), checked by shape, and read the library first, so a withheld licensed result is
     never declared from or saved (403, fail closed). Declare drafts a register row into the result; the
-    backtest refuses a signal entry its random-entry placebo has not answered yes for. Save takes the
+    backtest refuses a signal entry its random-entry placebo has not answered yes for, and a signal with
+    filters until its filtered control has too. Save takes the
     automation from the library's own read, never from the page, under a name not yet taken: the
     editor refuses a name that exists, and a write when the file changed after it read it.
   - **Adding an underlying to the full set queues fetches; it writes no config**
