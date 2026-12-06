@@ -2,7 +2,7 @@
 
 - **A split date opens the part after it.** A day before the first split is in part 0, a day on or
   after it in part 1, and so on (`part`). With one split, part 0 is the design part and part 1 the
-  held-out part (`before`, which needs a split; `is_design` reads none as every day design).
+  held-out part (`before`; `is_design` reads no split as every day design).
 - **Days are compared as `YYYY-MM-DD` text**, a trade by its entry session's first ten characters
   (`session_of`). A trade with no session sorts before every split, so it is a design trade.
 - **A split is fixed a share of the way through a span in calendar days** (`split_at`), rounded by
@@ -32,8 +32,8 @@ def part(day: str, splits: Sequence[str]) -> int:
 
 
 def before(day: str, split: str) -> bool:
-    """Whether `day` is in the design part of a history cut once at `split`. A split is required: a
-    missing one is an error here, never a history with no held-out part."""
+    """Whether `day` is in the design part of a history cut once at `split`. A missing split raises
+    TypeError at the first comparison; only `is_design` reads it as no held-out part."""
     return day < split
 
 

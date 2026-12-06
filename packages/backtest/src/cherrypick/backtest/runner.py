@@ -79,7 +79,7 @@ from cherrypick.core import progress as core_progress
 from cherrypick.core.db import connect_ro
 from cherrypick.core.jsonio import write_text_atomic
 
-from . import parts, paths, results, stats, store
+from . import paths, results, splitrule, stats, store
 
 MODULE = "flies"
 SCHEMA = "fly_book"
@@ -567,14 +567,14 @@ def _window(settings: dict, name: str) -> tuple[str, str]:
     if name == ALL:
         # One run over the whole history (#1077): from the design window's start through whatever
         # the store holds; a study cuts it at its declared splits afterwards (`study.rule.cut`).
-        return settings["windows"]["design"][0], parts.OPEN_END
+        return settings["windows"]["design"][0], splitrule.OPEN_END
     return tuple(settings["windows"][name])
 
 
 def reads_holdout(settings: dict, lo: str, hi: str) -> bool:
-    """Whether a span [lo, hi] reaches into the holdout window's dates (`parts.overlaps`)."""
+    """Whether a span [lo, hi] reaches into the holdout window's dates (`splitrule.overlaps`)."""
     h_lo, h_hi = settings["windows"]["holdout"]
-    return parts.overlaps(lo, hi, h_lo, h_hi)
+    return splitrule.overlaps(lo, hi, h_lo, h_hi)
 
 
 def run(

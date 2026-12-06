@@ -31,7 +31,7 @@ from typing import Any
 from cherrypick.core import home, jsonio
 from cherrypick.core.clock import ET
 
-from . import heldout, ideasearch, licensing, parts, paths
+from . import heldout, ideasearch, licensing, paths, splitrule
 from .automationcards import ONE_CONTRACT, sizing_of
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{1,47}$")
@@ -56,7 +56,7 @@ def _runs_by_name(name: str) -> dict[str, tuple[dict, bool]]:
 
 
 def _entry_sessions(doc: dict) -> list[str]:
-    return sorted({parts.session_of(t) for t in doc.get("trades") or [] if t.get("session")})
+    return sorted({splitrule.session_of(t) for t in doc.get("trades") or [] if t.get("session")})
 
 
 def run_span(doc: dict) -> list[str]:

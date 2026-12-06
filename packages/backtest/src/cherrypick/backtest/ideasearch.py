@@ -43,7 +43,7 @@ from typing import Any
 
 from cherrypick.core import indicators, robustness, stats
 
-from . import parts
+from . import splitrule
 
 KIND = "verdict"
 #: The split's place in the run's span: the search reads the first two thirds.
@@ -125,15 +125,15 @@ def _cost(t: dict) -> float:
 
 def split_date(first: str, last: str, share: float = SPLIT_SHARE) -> str:
     """The day `share` of the way from `first` to `last`: the first held-out session is on or after it
-    (`parts.split_at`)."""
-    return parts.split_at(first, last, share)
+    (`splitrule.split_at`)."""
+    return splitrule.split_at(first, last, share)
 
 
 def session_nets(trades: Iterable[dict]) -> dict[str, float]:
     """Net by entry session: a filter decides at entry, so a trade belongs to the day it opened."""
     out: dict[str, float] = {}
     for t in trades:
-        s = parts.session_of(t)
+        s = splitrule.session_of(t)
         if s:
             out[s] = out.get(s, 0.0) + _net(t)
     return dict(sorted(out.items()))
@@ -413,8 +413,8 @@ def search(
     """The idea search over one run's trades, reading the P&L of design trades only (entered before
     `split`). Held-out sessions are counted by name, for each idea's planned test size. `tick` is
     the placebo's progress callback (`core.stats.menu_placebo`)."""
-    design_trades = parts.design_trades(trades, split)
-    held = sorted({parts.session_of(t) for t in parts.held_trades(trades, split)})
+    design_trades = splitrule.design_trades(trades, split)
+    held = sorted({splitrule.session_of(t) for t in splitrule.held_trades(trades, split)})
     nets = session_nets(design_trades)
     design = list(nets)
     base = {
@@ -441,7 +441,7 @@ def search(
         sk = set(sets[k])
         vals = [nets[s] for s in design if s in sk]
         ci = stats.bootstrap_ci(vals, seed=seed)
-        kept = [t for t in design_trades if parts.session_of(t) not in sk]
+        kept = [t for t in design_trades if splitrule.session_of(t) not in sk]
         cost = robustness.cost_stress([_net(t) for t in kept], [_cost(t) for t in kept]) if kept else None
         z, scale, n_sk = read["z"], read["scale"], len(vals)
         z_left = min(0.0, z - null_low) if null_low is not None else 0.0
@@ -532,7 +532,7 @@ def holdout(
     """A declared idea's one test, on the sessions entered on or after `split`: the sessions it would
     have skipped must have lost, the interval's upper bound (one-sided 95%) below zero. Fewer than
     `HELD_MIN` skipped sessions gives no verdict."""
-    nets = session_nets(parts.held_trades(trades, split))
+    nets = session_nets(splitrule.held_trades(trades, split))
     held = list(nets)
     sk = skips(parse_cid(idea), feats, held)
     vals = [nets[s] for s in sk]

@@ -9,7 +9,16 @@ from datetime import date, timedelta
 
 import pytest
 
-from cherrypick.backtest import exitgrid, ideafiles, ideasearch, library, parts, placebo, runner, variantgrid
+from cherrypick.backtest import (
+    exitgrid,
+    ideafiles,
+    ideasearch,
+    library,
+    placebo,
+    runner,
+    splitrule,
+    variantgrid,
+)
 from cherrypick.backtest.study import rule
 
 SPLIT = "2026-07-18"
@@ -168,14 +177,14 @@ def test_a_runs_sessions_are_its_entry_days():
 
 def test_the_edges_of_the_rule():
     assert rule.part_of(SPLIT, []) == 0, "no split: one part"
-    assert parts.held_days(DAYS, SPLIT) == DAYS[2:] and parts.design_days(DAYS, SPLIT) == DAYS[:2]
+    assert splitrule.held_days(DAYS, SPLIT) == DAYS[2:] and splitrule.design_days(DAYS, SPLIT) == DAYS[:2]
     s = {"windows": {"design": ["2022-05-16", "2025-06-30"], "holdout": ["2025-07-01", "2026-10-12"]}}
     assert runner.reads_holdout(s, "2025-01-01", "2027-01-01"), "a span holding the whole holdout reads it"
     assert library.window("2026-01-01", "2026-01-02")["split"] == "2026-01-02", "a split on the last day"
 
 
 def test_a_missing_split_is_an_error_except_where_the_placebo_reads_none():
-    for read in (library.design_only, parts.held_days):
+    for read in (library.design_only, splitrule.held_days):
         with pytest.raises(TypeError):
             read(DAYS, None)
     with pytest.raises(TypeError):
