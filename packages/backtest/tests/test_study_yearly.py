@@ -25,9 +25,10 @@ RULE = {
         "declared": DECLARED,
         "min_trades": 20,
         "baseline": "control",
-        "forward": {"sessions": 40, "min_trades": 10},
+        "forward": {"sessions": 40, "min_trades": 10, "kill_z": -2.0, "drift_z": -1.0},
     },
 }
+FORWARD = RULE["years"]["forward"]
 
 
 def year(y, mean, n=50, sd=0.0005, seed=1, rate=0.0):
@@ -76,8 +77,13 @@ def test_a_yearly_rule_is_accepted_and_needs_no_holdout_floor():
         ({"years": {**RULE["years"], "declared": "20260302"}}, "declared"),
         ({"years": {**RULE["years"], "min_trades": 0}}, "min_trades"),
         ({"years": {**RULE["years"], "baseline": ""}}, "baseline"),
-        ({"years": {**RULE["years"], "forward": {"sessions": 40}}}, "forward"),
-        ({"years": {**RULE["years"], "forward": {"sessions": 0, "min_trades": 10}}}, "forward"),
+        ({"years": {**RULE["years"], "forward": {"sessions": 40, "min_trades": 10}}}, "forward"),
+        ({"years": {**RULE["years"], "forward": {**FORWARD, "sessions": 0}}}, "sessions and min_trades"),
+        ({"years": {**RULE["years"], "forward": {**FORWARD, "min_trades": 2.5}}}, "sessions and min_trades"),
+        ({"years": {**RULE["years"], "forward": {**FORWARD, "kill_z": -1.0}}}, "kill_z < drift_z"),
+        ({"years": {**RULE["years"], "forward": {**FORWARD, "drift_z": 0.5}}}, "kill_z < drift_z"),
+        ({"years": {**RULE["years"], "forward": {**FORWARD, "drift_z": False}}}, "kill_z < drift_z"),
+        ({"years": {**RULE["years"], "forward": {**FORWARD, "drift_z": "-1"}}}, "kill_z < drift_z"),
         ({"years": {**RULE["years"], "extra": 1}}, "years"),
     ],
 )
@@ -347,3 +353,82 @@ def test_a_yearly_arm_says_why_in_years():
 def test_a_yearly_arm_without_a_history_pass_says_what_its_history_found(hist, said):
     arm = {"n": 1, "history": hist, "years": {}, "parts": [], "verdict": hist["verdict"]}
     assert study_run.with_reasons({"arms": {"A": arm}})["arms"]["A"]["why"] == said
+
+
+# --- the forward window ------------------------------------------------------------------------------
+
+
+def weekdays(first, n):
+    d, out = date.fromisoformat(first), []
+    while len(out) < n:
+        if d.weekday() < 5:
+            out.append(d.isoformat())
+        d += timedelta(days=1)
+    return out
+
+
+STORED = weekdays("2025-12-01", 200)  # some before the declaration, the rest after it
+AFTER = [s for s in STORED if s >= DECLARED]
+
+
+def trade(day, net=0.001):
+    return {"date": day, "net": net, "bp": 1.0, "days": 1, "rate": 0.0}
+
+
+def forward_part(later, sessions=STORED, rule=RULE):
+    block = ru.evaluate(rule, {"control": CONTROL, "A": history([UP] * 6) + later}, sessions=sessions)
+    return block["arms"]["A"]["parts"][-1]
+
+
+def test_the_window_closes_at_the_declared_count_of_stored_sessions_once_the_trades_are_there():
+    later = [trade(d) for d in AFTER[:60:2]]  # every other session: 15 trades by the 30th
+    part = forward_part(later)
+    assert part["stored"] == len(AFTER) and part["verdict"] == ru.NOT_READ and part["n"] == len(later)
+    w = part["window"]
+    assert (w["through"], w["sessions"], w["n"]) == (AFTER[39], 40, 20)
+    assert w["values"] == pytest.approx([0.001] * 20)
+
+
+def test_the_window_waits_for_the_declared_trades_past_the_declared_sessions():
+    later = [trade(d) for d in AFTER[::10]]  # one trade every tenth session
+    w = forward_part(later)["window"]
+    assert (w["through"], w["sessions"], w["n"]) == (AFTER[90], 91, 10)
+
+
+def test_no_window_until_the_stored_sessions_hold_it():
+    later = [trade(d) for d in AFTER[:39]]
+    part = forward_part(later, sessions=STORED[: STORED.index(AFTER[38]) + 1])
+    assert part["stored"] == 39 and "window" not in part
+
+
+def test_the_window_counts_only_sessions_from_the_declaration_on():
+    w = forward_part([trade(d) for d in AFTER[:40]])["window"]
+    assert w["through"] == AFTER[39]
+
+
+def test_the_window_sums_a_sessions_trades_less_their_bills_like_the_reference():
+    two = [
+        trade(AFTER[0], 0.003),
+        {**trade(AFTER[0], 0.001), "rate": 0.0365, "days": 5},
+    ]  # a bill of half its net
+    later = two + [trade(d) for d in AFTER[1:12]]
+    w = forward_part(later, rule={**RULE, "years": {**RULE["years"], "forward": {**FORWARD, "sessions": 1}}})[
+        "window"
+    ]
+    assert w["values"][0] == pytest.approx(0.0035) and len(w["values"]) == 9
+    assert w["n"] == 10 and w["sessions"] == 9
+
+
+def test_what_is_reported_beside_the_verdict_leaves_out_a_read_window():
+    later = [trade(d) for d in AFTER[:40]]
+    rows = history([UP] * 6) + later
+    block = ru.evaluate(RULE, {"control": CONTROL, "A": rows}, sessions=STORED)
+    assert "window" in block["arms"]["A"]["parts"][-1]
+    kept = kit_reported.only_read(rows, kit_reported.read_parts(block)["A"], ru.cuts_of(block))
+    assert kept == history([UP] * 6)
+
+
+def test_stored_sessions_go_with_a_yearly_rule_only():
+    rule = {k: v for k, v in RULE.items() if k != "years"} | {"splits": [], "holdout_min_n": 30}
+    with pytest.raises(ValueError, match="yearly"):
+        ru.evaluate(rule, {"A": history([UP] * 6)}, sessions=STORED)

@@ -46,7 +46,10 @@ Two keys are optional, each judged inside the loop above, never by rewriting the
         "declared": "2026-12-07",      # the declaration's date: the history ends the day before it
         "min_trades": 20,              # a year with fewer is shown and not counted
         "baseline": "control",         # the arm whose losing years are the hard ones
-        "forward": {"sessions": 40, "min_trades": 10},  # the forward check's count and floor
+        "forward": {                   # the forward check, declared with the rule
+            "sessions": 40, "min_trades": 10,   # its window: stored sessions, and the arm's trades in them
+            "kill_z": -2.0, "drift_z": -1.0,    # what the register reads its z against
+        },
     },
 
 The cuts (`year_cuts`) are each new year from the first trade of any arm, then the declared date,
@@ -67,6 +70,16 @@ an arm with no hard year. A history pass with no counted year is no verdict; a y
 is a fail with `failed: ["years"]`. Each arm also carries `reference`, the history's net over bills
 per session traded (`session_excess`: `mean`, `sd`, `n`), what the forward check compares the
 sessions after the declaration with. The kit's word stays pass, fail or no verdict.
+
+**The forward window.** `evaluate` takes the run's stored sessions (`sessions`, every session the
+study could read, traded or not) with a yearly rule. The forward part then carries `stored`, the
+sessions stored from the declared date on, and once they hold the window its `window`: `through`, the
+first stored session by which there are at least `forward.sessions` of them and the arm has entered at
+least `forward.min_trades` trades (so a window is never closed on too few trades, and it is the same
+on every later run), its `sessions` and `n`, and `values`, its trades' net over bills per session
+traded (`session_excess`, the reference's unit). The part's verdict stays "not read": the register
+reads the window once, against `reference`, with the declared `kill_z` and `drift_z`, and nothing
+reported beside the verdict shows it. Without `sessions` the forward part is the span and count alone.
 
 The block is the one shape the queue and the register read: per arm its `n` (trades judged, which
 the queue fails at zero), each part's range, `n` and bars, and the arm's `verdict`; and the top-level
@@ -92,7 +105,7 @@ HOLM_BARS = {"capital", "delta"}
 COVERAGE_KEYS = {"max_skipped_share"}
 YEARLY = "yearly"
 YEARS_KEYS = {"declared", "min_trades", "baseline", "forward"}
-FORWARD_KEYS = {"sessions", "min_trades"}
+FORWARD_KEYS = {"sessions", "min_trades", "kill_z", "drift_z"}
 UNPRICED = "too many entries unpriced"
 NOT_READ = "not read"
 
@@ -178,8 +191,17 @@ def _check_years(years) -> None:
     if not isinstance(years["baseline"], str) or not years["baseline"]:
         raise BadRule("RULE: years.baseline names an arm")
     fwd = years["forward"]
-    if not isinstance(fwd, dict) or set(fwd) != FORWARD_KEYS or not all(_whole(fwd[k]) for k in FORWARD_KEYS):
-        raise BadRule(f"RULE: years.forward needs exactly {sorted(FORWARD_KEYS)}, each a whole number from 1")
+    if not isinstance(fwd, dict) or set(fwd) != FORWARD_KEYS:
+        raise BadRule(f"RULE: years.forward needs exactly {sorted(FORWARD_KEYS)}")
+    if not (_whole(fwd["sessions"]) and _whole(fwd["min_trades"])):
+        raise BadRule("RULE: years.forward sessions and min_trades are whole numbers from 1")
+    k, d = fwd["kill_z"], fwd["drift_z"]
+    if not (_number(k) and _number(d) and k < d <= 0):
+        raise BadRule("RULE: years.forward needs kill_z < drift_z <= 0")
+
+
+def _number(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
 def read_rule(script: Path) -> dict | None:
@@ -303,15 +325,20 @@ def _holm(rule: dict, designs: dict[str, dict]) -> tuple[dict, dict[str, dict]]:
     return {arm: {"p": ps[arm], "ok": ok[arm]} for arm in designs}, out
 
 
-def evaluate(rule: dict, arms: dict[str, list[dict]], coverage: dict | None = None) -> dict:
-    """The verdict block for every arm of one run, cut at the rule's splits."""
+def evaluate(
+    rule: dict, arms: dict[str, list[dict]], coverage: dict | None = None, sessions: list[str] | None = None
+) -> dict:
+    """The verdict block for every arm of one run, cut at the rule's splits. `sessions`, the run's
+    stored sessions, goes with a yearly rule only (its forward window)."""
     rule = check_rule(rule)
+    if sessions is not None and rule["splits"] != YEARLY:
+        raise ValueError("evaluate: stored sessions go with a yearly rule, and only with one")
     if ("coverage" in rule) != (coverage is not None):
         raise ValueError("evaluate: coverage counts go with a declared coverage floor, and only with one")
     if coverage is not None and set(coverage) != set(arms):
         raise ValueError("evaluate: coverage counts for every arm and no other")
     if rule["splits"] == YEARLY:
-        return _evaluate_yearly(rule, arms, coverage)
+        return _evaluate_yearly(rule, arms, coverage, sessions)
     splits = rule["splits"]
     bounds = [None, *splits, None]
     counts = _coverage_counts(splits, coverage) if coverage is not None else None
@@ -397,7 +424,24 @@ def _reference(rows: list[dict]) -> dict:
     return {"mean": mean, "sd": sd, "n": len(values)}
 
 
-def _evaluate_yearly(rule: dict, arms: dict[str, list[dict]], coverage: dict | None) -> dict:
+def forward_window(rows: list[dict], stored: list[str], forward: dict) -> dict | None:
+    """The forward window over `stored`, the sessions stored from the declared date on, in order:
+    closed at the first one by which there are `forward["sessions"]` of them and `rows` (the forward
+    part's trades) hold `forward["min_trades"]` entered; None while they do not."""
+    entered = sorted(r["date"] for r in rows)
+    taken = 0
+    for i, day in enumerate(stored):
+        while taken < len(entered) and entered[taken] <= day:
+            taken += 1
+        if i + 1 >= forward["sessions"] and taken >= forward["min_trades"]:
+            inside = [r for r in rows if r["date"] <= day]
+            return {"through": day, "sessions": i + 1, "n": len(inside), "values": session_excess(inside)}
+    return None
+
+
+def _evaluate_yearly(
+    rule: dict, arms: dict[str, list[dict]], coverage: dict | None, sessions: list[str] | None
+) -> dict:
     """`evaluate` for a yearly rule: the history judged whole and year by year, the forward part
     left unread (the module docstring)."""
     years = rule["years"]
@@ -416,6 +460,7 @@ def _evaluate_yearly(rule: dict, arms: dict[str, list[dict]], coverage: dict | N
         if len(rows) >= min_trades and sum(r["net"] for r in rows) < 0
     }  # fmt: skip
     history = {arm: [r for rows in y for r in rows] for arm, y in years_of.items()}
+    stored = None if sessions is None else sorted({s for s in sessions if s >= declared})
     judged = {arm: judge_part(rule, rows, rule["min_n"]) for arm, rows in history.items()}
 
     holm_out = None
@@ -436,6 +481,11 @@ def _evaluate_yearly(rule: dict, arms: dict[str, list[dict]], coverage: dict | N
             _year_part(spans[i], part, min_trades, i in hard_years) for i, part in enumerate(years_of[arm])
         ]
         forward = {**spans[-1], "n": len(forward_of[arm]), "verdict": NOT_READ}
+        if stored is not None:
+            forward["stored"] = len(stored)
+            window = forward_window(forward_of[arm], stored, years["forward"])
+            if window is not None:
+                forward["window"] = window
         bar = _year_bar(year_parts, judged_on_hard=arm != baseline)
         word = judged[arm]["verdict"]
         if word == ck.PASS and not bar["counted"]:
