@@ -127,26 +127,23 @@ def test_disabled_prints_declare_nothing(tmp_path, monkeypatch):
 
 
 def test_copy_reads_only_the_new_prints_not_the_whole_tape(tmp_path, monkeypatch):
-    """Each tick asks for the prints after the last one held, so the read must walk the tape by
-    `received_at`, not every print of every SPX option and then filter: on 2026-11-02 that plan cost
-    the recorder ~7 s a tick over three days of tape and thinned its minute readings. Counts the
-    SQLite steps the copy takes over a tape of old prints; shown to fail with the plain JOIN."""
-    from cherrypick.core.db import connect_ro
-
+    """Each tick copies the prints after the last one held, so its cost must follow the new prints,
+    not the tape. Counts the SQLite steps over a tape of old prints; fails with a plain JOIN."""
     from cherrypick.gex import provider
 
     options = [f".SPXW261102{r}{k}" for k in (7600, 7605) for r in "CP"]
-    old = [_print(options[i % 4], i, float(i)) for i in range(4000)]
+    old = [_print(options[i % 4], i, float(i)) for i in range(1000)]
     new = [_print(".SPXW261102C7600", 10_000 + i, 100_000.0 + i) for i in range(5)]
     _cache(tmp_path / "stream_cache.db", old + new).close()
     steps = []
+    connect = provider._connect_ro
 
     def counted(path):
-        conn = connect_ro(path)
+        conn = connect(path)
         conn.set_progress_handler(lambda: steps.append(1), 100)
         return conn
 
     monkeypatch.setattr(provider, "_connect_ro", counted)
     got = provider.prints_since(tmp_path / "stream_cache.db", "SPX", 99_999.0)
     assert [r["idx"] for r in got] == [10_000 + i for i in range(5)]
-    assert len(steps) < 40, f"{len(steps) * 100} SQLite steps to read 5 new prints"
+    assert len(steps) < 20, f"{len(steps) * 100} SQLite steps to read 5 new prints"
