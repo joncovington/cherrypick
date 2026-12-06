@@ -6,6 +6,7 @@ import importlib.util
 import json
 import sqlite3
 import sys
+from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -156,6 +157,12 @@ def test_the_sample_keeps_whole_sessions():
     assert small["store"] == doc["store"]
 
 
+def test_the_smoke_sample_reaches_a_time_limit():
+    doc = fullset.long_requests("SPX", "2024-01-02", "2024-06-28")
+    sessions = sorted({r["session"] for r in m.sample(doc)["requests"]})
+    assert m.days_between(sessions[0], sessions[-1]) >= m.HOLD_DAYS
+
+
 # --------------------------------------------------------------------------- the entry
 
 
@@ -193,6 +200,15 @@ def test_the_strikes_are_the_declared_deltas():
         assert abs(e.deltas[name] - target) < 0.02, (name, e.deltas[name])
 
 
+def test_the_pm_reading_is_moves_of_the_model_not_the_market_gap():
+    rows = [{"strike": k, "right": "P" if r == "PUT" else "C", "bid": b, "ask": a, "underlying": 5000.0}
+            for k, r, b, a in _quotes(5000.0, 100 / 365)]  # fmt: skip
+    e, _ = m.entry_for("2024-01-02", "2024-04-11", rows)
+    off = {n: {"bid": q["bid"] + 3.0, "ask": q["ask"] + 3.0} for n, q in e.quotes.items()}
+    for qty in m.ARMS.values():
+        assert m.pm_loss(e, qty) == pytest.approx(m.pm_loss(replace(e, quotes=off), qty))
+
+
 def test_an_entry_with_no_two_sided_put_is_skipped_and_said_why():
     rows = [{"strike": 5000.0, "right": "C", "bid": 1.0, "ask": 1.1, "underlying": 5000.0}]
     assert m.entry_for("2024-01-02", "2024-04-11", rows) == (None, "no parity forward")
@@ -219,6 +235,8 @@ def test_a_crash_stops_both_slots_at_the_bar_that_crosses(tmp_path):
     ]
     assert all(t["mark"] <= m.STOP for t in first)
     assert [t["slot"] for t in first] == [0, 1]
+    # Each arm reports its own mark at the exit (the trigger is pl5's).
+    assert [t["mark"] for t in run["arms"]["bwb"][:2]] != [t["mark"] for t in first]
 
 
 def test_a_crash_at_the_entry_bar_stops_there_and_the_slots_refill_at_once(tmp_path):
@@ -276,6 +294,22 @@ def test_a_hold_to_the_time_limit_stays_inside_the_long_store(tmp_path):
     first = run["arms"]["pl5"][0]
     assert (first["date"], first["expiry"], first["reason"]) == ("2024-02-20", "2024-05-17", "time")
     assert first["exit"] == "2024-04-22"
+
+
+def test_a_time_exit_with_no_entry_bar_quotes_takes_the_next_bar(tmp_path):
+    inputs, db = _store(
+        tmp_path, lambda day, bar: 5000.0, start="2024-02-20", through="2024-05-10", frozen=True
+    )
+    conn = sqlite3.connect(db)
+    try:
+        conn.execute("DELETE FROM intraday_chain_quotes WHERE session = '2024-04-22' AND bar = '11:30' "
+                     "AND expiration = '2024-05-17'")  # fmt: skip
+        first = m.trades(inputs, conn, _Quiet(), rate=_flat_rate)["arms"]["pl5"][0]
+    finally:
+        conn.close()
+    assert (first["date"], first["exit"], first["exit_bar"], first["reason"]) == (
+        "2024-02-20", "2024-04-22", "14:00", "time",
+    )  # fmt: skip
 
 
 def test_a_slot_freed_at_the_entry_bar_refills_there(tmp_path):
@@ -363,6 +397,28 @@ def test_a_history_year_under_the_coverage_floor_is_no_verdict():
     doc = m.result_doc(run)
     assert doc["judged"]["years_short"] == ["2022"]
     assert doc["verdict"] == {"pl5": "no verdict", "bwb": "fail"}  # a fail stays a fail
+
+
+def test_a_short_year_does_not_hide_a_failed_script_bar():
+    run = _invented_run()
+    for t in run["arms"]["pl5"]:
+        t["expiry"] = "2030-01-18"
+    days = [d for d in run["sessions"] if d.startswith("2022")]
+    for d in days[: len(days) // 5]:
+        run["sessions"][d] = False
+    doc = m.result_doc(run)
+    assert doc["verdict"]["pl5"] == "fail"
+    assert "expiry_t" in doc["arms"]["pl5"]["failed"]
+
+
+def test_both_coverage_readings_count_stored_sessions_only():
+    run = _invented_run()
+    gone = sorted(run["sessions"])[-3:]
+    out = m.stored_only(run, set(run["sessions"]) - set(gone))
+    assert not set(gone) & set(out["sessions"])
+    for c in out["coverage"].values():
+        assert not set(gone) & (set(c["eligible"]) | set(c["skipped"]))
+    assert out["arms"] is run["arms"]
 
 
 def test_the_gate_reads_the_history_only():

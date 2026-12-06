@@ -11342,8 +11342,8 @@ out by day 60, a horizon none of them read.
 - **Exits, checked at every five-minute bar from the bar after entry:** the position's mark P&L
   (each leg at its mid, against the entry fill with its slippage, fees aside) at or above +$250
   closes it at that bar; at or below
-  -$1,000 closes it at that bar; otherwise it closes at the 11:30 bar of the first session 60 or
-  more calendar days after entry. A bar where any leg lacks a two-sided quote is not checked. The
+  -$1,000 closes it at that bar; otherwise it closes at the 11:30 bar (or, when that bar lacks its quotes, the first bar after it
+  that day) of the first session 60 or more calendar days after entry. A bar where any leg lacks a two-sided quote is not checked. The
   expiry is never reached (entry is at least 80 days out).
 - **Fills and costs:** entry and exit at mid less the verdict fill (`fees.slippage_dollars`, an
   eighth of each leg's spread, capped at its share of the mid), and SPX fees per leg both ways
@@ -11420,7 +11420,7 @@ the years `bwb` lost, so `pl5` must beat bills in at least half of them.
     stale bound stops the run rather than guess.
 - **Coverage:** before any verdict, each history year must hold an eligible monthly with all three
   strikes two-sided at 11:30 on at least 90% of its stored full sessions (from the store's own rows);
-  a year under that makes each arm the bars did not already fail no verdict, the short years named. The kit's `coverage` key then
+  a year under that makes each arm the bars (the kit's and the script's) did not already fail no verdict, the short years named. The kit's `coverage` key then
   bounds unpriced entries.
 - **Minimum detectable effect:** from the history run's spread of nets per trade, stated beside the
   verdict, so a no verdict reads "no edge larger than X". Not paired: the question is the arm against
@@ -11429,7 +11429,7 @@ the years `bwb` lost, so `pl5` must beat bills in at least half of them.
 - **Data and results:** `packages/backtest/scripts/pl5_hedged_bwb_item117.py` reads `SPX-long-5m.db`
   (the full set's long part, #1851) only through the windows its own plan names, the same windows
   the full set asks for, so its fetch steps finish at once where the set has fetched them. The smoke
-  runs on the first 40 sessions' requests, whole. Queued by
+  runs on the first 60 sessions' requests, whole, so a first entry can reach its time limit. Queued by
   the research queue's auto-queue (item 117 is the first it queues by itself). Licensed: results stay
   under `~/.cherrypick/data/backtest/results/research/item117/`, and this plan records the verdict
   without figures.

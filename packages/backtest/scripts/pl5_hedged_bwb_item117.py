@@ -91,7 +91,7 @@ CHAIN = (
 
 SYMBOL = "SPX"
 #: The smoke's sample: the plan's first this many sessions, every expiry of each.
-SAMPLE_SESSIONS = 40
+SAMPLE_SESSIONS = 60
 
 # -- the declared trade
 ENTRY_BAR = "11:30"
@@ -382,13 +382,13 @@ def max_loss(strikes: dict[str, float], debit: float) -> float:
 def pm_loss(e: Entry, qty: dict[str, int]) -> float:
     """The worst loss over `PM_MOVES` of the forward, each leg at its entry vol, time unchanged: the
     portfolio-margin reading reported beside the verdict, never judged."""
-    now = value(e.quotes, qty)
-    worst = 0.0
-    for m in PM_MOVES:
-        f = e.forward * (1 + m)
-        v = sum(q * bs.price(f, e.strikes[n], e.years, e.vols[n], "P", 0.0) * 100 for n, q in qty.items())
-        worst = min(worst, v - now)
-    return -worst
+
+    def at(f: float) -> float:
+        return sum(q * bs.price(f, e.strikes[n], e.years, e.vols[n], "P", 0.0) * 100 for n, q in qty.items())
+
+    # Against the model's own value at no move, so a stale or wide mid is not read as a loss.
+    now = at(e.forward)
+    return -min(0.0, *(at(e.forward * (1 + m)) - now for m in PM_MOVES))
 
 
 def adverse(entry_quote: dict, strike: float, qty: int, spot: float) -> dict:
@@ -445,7 +445,6 @@ def close_trades(p: Position, bar_session: str, bar: dict, reason: str, rate: fl
             forced.append(n)
             quotes[n] = adverse(p.entry.quotes[n], k, ARMS["pl5"][n], spot)
     held = days_between(p.entry.session, bar_session)
-    mark = round(value(quotes, ARMS["pl5"]) - p.debit["pl5"], 2)
     out = {}
     for arm, qty in ARMS.items():
         slip, spread = leg_cost(quotes, qty)
@@ -461,7 +460,7 @@ def close_trades(p: Position, bar_session: str, bar: dict, reason: str, rate: fl
             "days": held, "rate": rate, "expiry": p.entry.expiry, "slot": p.slot, "reason": reason,
             "fees": round(oc["fees"] + close_fee, 2), "slippage": round(oc["slippage"] + slip, 2),
             "spread": round(oc["spread"] + spread, 2), "cost": round(cost, 2),
-            "mark": mark, "forced_legs": forced,
+            "mark": round(value(quotes, qty) - p.debit[arm], 2), "forced_legs": forced,
             "spot_in": p.entry.underlying, "spot_out": spot,
             "deltas": {n: round(d, 4) for n, d in p.entry.deltas.items()},
             "dte": days_between(p.entry.session, p.entry.expiry),
@@ -525,8 +524,9 @@ def trades(inputs: Windows, conn: sqlite3.Connection, rep: progress.Reporter, ra
             bars = marks[id(p)]
             if walk(p, day, bars, "", ENTRY_BAR):
                 book.remove(p)
-            elif day >= p.due and ENTRY_BAR in bars:
-                record(p, day, bars[ENTRY_BAR], "time")
+            elif day >= p.due and (at := next((b for b in bars if b >= ENTRY_BAR), None)):
+                # At the entry bar; when its quotes are missing, the first bar after it that day.
+                record(p, day, bars[at], "time")
                 book.remove(p)
         # The entry: priced on every full session (the year coverage), taken when a slot is free. A
         # half day is no entry day (the suite's rule); what is open is still marked and closed.
@@ -606,13 +606,6 @@ def gate(block: dict, arms: dict[str, list[dict]], priceable: dict[str, bool]) -
         "cost_stress": stressed, "year_coverage": share, "years_short": short,
     }  # fmt: skip
     out = {**block, "arms": {a: dict(b) for a, b in block["arms"].items()}}
-    if short:
-        for b in out["arms"].values():
-            if b["verdict"] != ck.FAIL:
-                b["verdict"], b["why_gate"] = (
-                    ck.NO_VERDICT,
-                    f"years under the coverage floor: {', '.join(short)}",
-                )
     judged = out["arms"][arm]
     if judged["verdict"] == ck.PASS:
         failed = []
@@ -623,6 +616,14 @@ def gate(block: dict, arms: dict[str, list[dict]], priceable: dict[str, bool]) -
         if failed:
             judged["verdict"], judged["failed"] = ck.FAIL, [*(judged.get("failed") or []), *failed]
             judged["why_gate"] = f"failed the script's gate on {', '.join(failed)}"
+    # Then the coverage: a short year leaves no verdict on any arm a bar has not already failed.
+    if short:
+        for b in out["arms"].values():
+            if b["verdict"] != ck.FAIL:
+                b["verdict"], b["why_gate"] = (
+                    ck.NO_VERDICT,
+                    f"years under the coverage floor: {', '.join(short)}",
+                )
     out["verdict"] = {a: b["verdict"] for a, b in out["arms"].items()}
     return out, read
 
@@ -746,6 +747,19 @@ def cmd_sample(args) -> int:
     return write_requests(args, "sample_requests.json", sample(doc))
 
 
+def stored_only(run: dict, stored: set[str]) -> dict:
+    """The run with both coverage readings (the year floor's and the kit's `coverage` key) over the
+    stored sessions only: a window not yet fetched is neither priced nor skipped."""
+    return {
+        **run,
+        "sessions": {d: ok for d, ok in run["sessions"].items() if d in stored},
+        "coverage": {
+            a: {k: [d for d in days if d in stored] for k, days in c.items()}
+            for a, c in run["coverage"].items()
+        },
+    }
+
+
 def cmd_study(args) -> int:
     results = out_dir()
     inputs = Windows(results / ("sample_requests.json" if args.smoke else "intraday_requests.json"))
@@ -757,8 +771,7 @@ def cmd_study(args) -> int:
             run = trades(inputs, conn, rep)
     finally:
         conn.close()
-    run["sessions"] = {d: ok for d, ok in run["sessions"].items() if d in stored}
-    doc = result_doc(run)
+    doc = result_doc(stored_only(run, stored))
     doc["inputs"] = read
     return study_run.write_result(doc, smoke=args.smoke, results=results, out=args.out)
 
