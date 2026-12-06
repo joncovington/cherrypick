@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+import pytest
 from cherrypick.core import regime
 from cherrypick.core.clock import ET
 from test_fetch import DAY, _rows
@@ -16,16 +17,17 @@ def _ts(hhmm: str) -> float:
     return datetime.fromisoformat(f"{DAY}T{hhmm}").replace(tzinfo=ET).timestamp()
 
 
-def _store(tmp_path):
+def _store(tmp_path, days=(DAY,)):
     s = settings.resolve({"store": {"dir": str(tmp_path / "vendor")}})
     conn = store.connect(s, "SPX")
-    built = fetch.build_session(
-        _rows(DAY),
-        {(r, k): 100 for k in range(5000, 7000, 5) for r in ("CALL", "PUT")},
-        day=DAY,
-        each_side=20,
-    )
-    fetch.write_session(conn, built, symbol="SPX", day=DAY, vendor="fake", root="SPXW", cadence=15)
+    for day in days:
+        built = fetch.build_session(
+            _rows(day),
+            {(r, k): 100 for k in range(5000, 7000, 5) for r in ("CALL", "PUT")},
+            day=day,
+            each_side=20,
+        )
+        fetch.write_session(conn, built, symbol="SPX", day=day, vendor="fake", root="SPXW", cadence=15)
     conn.commit()
     conn.close()
     return s
@@ -122,33 +124,24 @@ def test_fetch_vix_exits_non_zero_when_a_session_is_left_without_a_series(tmp_pa
     assert vixfetch.shortfall({"sessions": 0, "written": {}, "empty": [], "refused": {}}) is None
 
 
-def test_a_tier_refusal_stops_the_pass_at_the_first_request(tmp_path):
+@pytest.mark.parametrize("reason", ["not_on_tier", "unauthenticated"])
+def test_an_account_refusal_stops_the_pass_at_the_first_request(tmp_path, reason):
     """`not_on_tier` is the account's, not the session's: on the Value tier every VIX request was
-    refused, three expiries a session, every session since 2020, each night. One request is enough."""
+    refused, three expiries a session, every session since 2020, each night. The first one stops it."""
     from cherrypick.backtest.vendor import VendorRefusal
 
-    s = _store(tmp_path)
     earlier = "2026-10-15"
-    conn = store.connect(s, "SPX")
-    built = fetch.build_session(
-        _rows(earlier),
-        {(r, k): 100 for k in range(5000, 7000, 5) for r in ("CALL", "PUT")},
-        day=earlier,
-        each_side=20,
-    )
-    fetch.write_session(conn, built, symbol="SPX", day=earlier, vendor="fake", root="SPXW", cadence=15)
-    conn.commit()
-    conn.close()
+    s = _store(tmp_path, days=(earlier, DAY))
 
     class Value(FakeVix):
         def vix_minutes(self, day, expiration):
             self.calls.append((day, expiration))
-            raise VendorRefusal("not_on_tier", "this tier's quotes carry no underlying price")
+            raise VendorRefusal(reason, "the account's refusal")
 
     client = Value()
     out = vixfetch.fetch_vix(s, client, "SPX", earlier, DAY, log=lambda _m: None)
     assert client.calls == [(earlier, "2026-10-21")]
-    assert out["written"] == {} and "not_on_tier" in out["aborted"]
+    assert out["written"] == {} and reason in out["aborted"]
     assert sorted(out["refused"]) == [earlier, DAY]
     assert "aborted" in vixfetch.shortfall(out)
 

@@ -10,9 +10,10 @@ side, one-minute bars) gives the day's series.
 Written into the store's `market_regime_history`, the recorder's own table, in the recorder's own form
 (`reading = 'vix'`, `symbol = 'VIX'`, `usable = 1`, `basis_ts` the minute), so `core.regime.markets_at`
 reads a vendor session exactly as it reads a recorded one. A session is filled whole or not at all; a
-session already holding VIX rows is skipped (resumable), and `refetch` replaces them. A tier whose
-quotes carry no underlying price (Value) refuses every session alike (`not_on_tier`), so the first
-such refusal stops the pass with every session left reported refused, one request spent.
+session already holding VIX rows is skipped (resumable), and `refetch` replaces them. A refusal
+that is the account's, not the session's, stops the pass with every session left reported refused:
+`vendor.FATAL`, and `not_on_tier` (a tier whose quotes carry no underlying price, Value, refuses
+every session alike).
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from __future__ import annotations
 from cherrypick.core import progress as core_progress
 
 from . import store
-from .vendor import VendorRefusal
+from .vendor import FATAL, VendorRefusal
 
 READING = "vix"
 SYMBOL = "VIX"
@@ -28,6 +29,8 @@ SYMBOL = "VIX"
 EXPIRIES_TRIED = 3
 #: The progress file of a `fetch-vix` run of its own (inside `fetch` the caller's file carries it).
 JOB = "backtest-fetch-vix"
+#: Refusals that stop the pass: the vendor's own fatal ones, and a tier that cannot serve the read.
+STOPS_THE_PASS = (*FATAL, "not_on_tier")
 
 
 def _sessions(conn, symbol: str, start: str, end: str) -> list[str]:
@@ -95,7 +98,7 @@ def fetch_vix(
         # Every complete session of the span is counted; those already holding a series are skipped.
         progress.split("vix", [sym] * len(asked), unit="sessions", done=[sym] * (len(asked) - len(days)))
         written, empty, refused = {}, [], {}
-        tier = None  # a `not_on_tier` refusal: the account's, not the session's, so the pass stops
+        stop = None  # a refusal that is the account's, not the session's (STOPS_THE_PASS)
         try:
             expirations = sorted(client.expirations(SYMBOL)) if days else []
         except Exception as exc:  # noqa: BLE001 -- the listing refused: every session waits, nothing raises
@@ -123,13 +126,13 @@ def fetch_vix(
                         minutes = client.vix_minutes(day, expiry)
                     except Exception as exc:  # noqa: BLE001 -- one session's refusal, never the run's
                         last_error = f"{type(exc).__name__}: {exc}"[:200]
-                        if isinstance(exc, VendorRefusal) and exc.reason == "not_on_tier":
-                            tier = f"vix_minutes: {last_error}"[:200]
+                        if isinstance(exc, VendorRefusal) and exc.reason in STOPS_THE_PASS:
+                            stop = f"vix_minutes: {last_error}"[:200]
                             break
                         continue
                     if minutes:
                         break
-                if tier:
+                if stop:
                     break
                 if not minutes and last_error is not None:
                     refused[day] = last_error
@@ -142,11 +145,10 @@ def fetch_vix(
             finally:
                 progress.advance("vix", current=day, key=sym)
         report = {"sessions": len(days), "written": written, "empty": empty, "refused": refused}
-        if tier:
-            progress.note(f"stopped: {tier}")
-            held = set(written) | set(empty) | set(refused)
-            refused.update({d: tier for d in days if d not in held})
-            report["aborted"] = tier
+        if stop:
+            progress.note(f"stopped: {stop}")
+            refused.update(dict.fromkeys(days[days.index(day) :], stop))
+            report["aborted"] = stop
         return report
     finally:
         conn.close()
