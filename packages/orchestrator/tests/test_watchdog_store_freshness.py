@@ -118,6 +118,7 @@ def test_nothing_is_said_while_no_store_is_kept_current(backtest, monkeypatch, c
         (OSError("no python"), 0, "OSError: no python"),
         (None, 2, "no verdict (exit 2)"),
         ({"ok": False, "error": "inventory unreadable"}, 1, "inventory unreadable"),
+        ({**VERDICT, "ok": False, "error": "freshness: bad day"}, 0, "freshness: bad day"),
     ],
 )
 def test_a_backtest_that_cannot_answer_is_a_warning(backtest, payload, code, said):
@@ -148,3 +149,17 @@ def test_the_watchdog_sweep_runs_the_freshness_check():
     import inspect
 
     assert "_check_store_freshness(cfg, now)" in inspect.getsource(watchdog.run)
+
+
+def test_doctor_says_ok_when_every_store_is_current_and_warns_when_the_check_raises(backtest, monkeypatch):
+    backtest({**VERDICT, "stores": [VERDICT["stores"][0]]})
+    watchdog._check_store_freshness({}, datetime.now(ET))
+    [c] = doctor._store_freshness_checks({})
+    assert c.status == doctor.OK and "current through 2026-12-07" in c.detail
+
+    def boom(cfg, now, ask=True):
+        raise RuntimeError("cache unreadable")
+
+    monkeypatch.setattr(watchdog, "_check_store_freshness", boom)
+    [c] = doctor._store_freshness_checks({})
+    assert c.status == doctor.WARN and "RuntimeError: cache unreadable" in c.detail
