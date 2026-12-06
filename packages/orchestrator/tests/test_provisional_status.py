@@ -245,3 +245,29 @@ def test_a_yearly_study_that_judged_itself_is_recorded_provisional(
     assert row["status"] == "provisional" and row["outcome"].startswith("history pass:")
     assert hy.results_path("item90").read_text(encoding="utf-8").startswith("- **Result (")
     assert "history pass" in hy.results_path("item90").read_text(encoding="utf-8")
+
+
+def test_a_yearly_arm_floored_by_unpriced_entries_says_so_and_the_older_word_stays_off():
+    unpriced = _arm("no verdict", history="no verdict")
+    unpriced["history"]["why"] = "too many entries unpriced"
+    d = vd.draft(
+        90, yearly_doc(control=_arm("pass", base=True), a=unpriced), day="2026-12-07", provisional=True,
+        results_dir="~/.cherrypick/x/",
+    )  # fmt: skip
+    assert "`a` is no verdict: too many of its entries could not be priced" in d["paragraph"]
+    assert not d["outcome"].startswith("provisional") and "2026-12-07, provisional" not in d["paragraph"]
+    assert hy.is_provisional({"outcome": d["outcome"]}) is False
+
+
+def test_a_provisional_row_acted_on_says_what_was_done():
+    acted = {"state": "declined", "note": "waits on its forward read", "at": "2026-12-07T10:00:00"}
+    row = {
+        "id": 90,
+        "study": "item90",
+        "title": "x",
+        "status": "provisional",
+        "scripts": ["s.py"],
+        "acted": acted,
+    }
+    on, line = sc.waiting_on(row, [], today=date(2027, 1, 4)).values()
+    assert on == "nothing" and "Declined" in line

@@ -29,6 +29,9 @@ STATUS = {PASS: "passed", FAIL: "failed", NO_VERDICT: "no_verdict"}
 PROVISIONAL = "provisional"
 RECORDED = (*STATUS.values(), PROVISIONAL)
 YEARLY = "yearly"
+#: A yearly history's no-verdict reasons that are not its trade floor, in the register's words
+#: (`rule.UNPRICED`, spelt here since the orchestrator may not import the backtest).
+UNJUDGED_WHY = {"too many entries unpriced": "too many of its entries could not be priced"}
 NUMBER = re.compile(r"\d[\d.,]*")
 ORDINALS = {1: "first", 2: "second", 3: "third", 4: "fourth", 5: "fifth"}
 
@@ -54,10 +57,13 @@ def _yearly_words(arm: str, a: dict) -> str:
     if hist.get("verdict") == FAIL:
         return f"`{arm}` fails {_bars(hist.get('failed') or [])} over the history"
     if hist.get("verdict") != PASS:
-        return f"`{arm}` is no verdict: too few trades for its declared floor"
+        why = UNJUDGED_WHY.get(hist.get("why"), "too few trades for its declared floor")
+        return f"`{arm}` is no verdict: {why}"
     if not years.get("counted"):
         return f"`{arm}` is no verdict: no year held enough trades to count"
     head = f"`{arm}` passes the history's bars"
+    if a.get("verdict") not in (PASS, FAIL):
+        return f"{head} and is {a.get('verdict')}"
     if not years.get("majority"):
         return f"{head} but does not beat bills in most of its years"
     if years.get("hard_half") is False:
@@ -105,7 +111,7 @@ def draft(item: int, block: dict, *, day: str, provisional: bool, results_dir: s
         FAIL: "fail, every arm",
         NO_VERDICT: "no verdict",
     }
-    tag = f"{day}, provisional" if provisional else day
+    tag = f"{day}, provisional" if provisional and not yearly else day
     lines = [f"- **Result ({tag}): {head[word]}.**"]
     for arm, a in sorted(arms.items()):
         unread = any(p.get("verdict") == NOT_READ for p in a.get("parts", []))
@@ -117,7 +123,7 @@ def draft(item: int, block: dict, *, day: str, provisional: bool, results_dir: s
     lines.append(f"  Every figure is in the local result (`{results_dir}`).")
     paragraph = "\n".join(lines)
     outcome = "; ".join(_arm_words(arm, a, yearly) for arm, a in sorted(arms.items()))
-    if provisional:
+    if provisional and not yearly:  # a yearly pass is the `provisional` status, never this older word
         outcome = f"provisional: {outcome}"
     allowed = allowed_words(item, block, day)
     return {

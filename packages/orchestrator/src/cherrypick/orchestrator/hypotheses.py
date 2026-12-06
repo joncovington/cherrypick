@@ -62,6 +62,8 @@ RETESTABLE = ("declared", "passed", "failed", "no_verdict")
 MATCH_ON = ("setup", "side", "structure", "window")
 FOUR_PARTS = ("measure", "expected", "sample", "rule")
 REQUIRED_NEW = (*FOUR_PARTS, "mechanism", *MATCH_ON)
+#: Judged: a verdict in the strict sense. `RECORDED` (from `verdictdraft`) adds `provisional`, a history
+#: pass whose result is recorded and not yet judged forward; a reader of "has a result" wants that one.
 VERDICTS = ("passed", "failed", "no_verdict")
 RESULT_PREFIX = "{home}/"
 ITEM_STUDY = re.compile(r"^item\d+$")

@@ -115,6 +115,8 @@ def _waiting(row, tasks, forward, written, has_script, today, unqueued=None) -> 
         return "nothing", "An observation: nothing runs."
     unread, forward = forward is None, list(forward or [])
     if status == PROVISIONAL:
+        if row.get("acted"):
+            return _acted_line(row["acted"])
         return "forward", "Its history passed: the sessions after its declaration confirm it."
     if status in VERDICTS:
         return _after_verdict(row, forward, today)
