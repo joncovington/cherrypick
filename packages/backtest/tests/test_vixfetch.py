@@ -529,3 +529,38 @@ def test_fetch_vix_recorded_only_copies_without_a_vendor_login(tmp_path, monkeyp
     assert "--refetch" in capsys.readouterr().err
     monkeypatch.setattr(cli.settings, "load", lambda _path=None: {**s, "enabled": False})
     assert cli.main(["fetch-vix", "--recorded-only", "--from", DAY, "--to", DAY]) == 2
+
+
+def test_coverage_counts_only_usable_minutes_inside_regular_hours(tmp_path):
+    """200 usable minutes inside the session, 200 usable rows after the close and 150 unusable rows
+    inside it: 200 of 390 counts, so the session is not copied."""
+    s = _store(tmp_path)
+    rec = _recorder(minutes=200)
+    conn = sqlite3.connect(rec)
+    conn.executemany(
+        f"INSERT INTO market_regime_history ({VIX_COLS}) VALUES (?,?,?,?,?,?,?,?)",
+        [(DAY, _at(DAY, m), "vix", "VIX", 17.0, _at(DAY, m), 1, None) for m in range(400, 600)]
+        + [(DAY, _at(DAY, m), "vix", "VIX", None, None, 0, "stale") for m in range(200, 350)],
+    )
+    conn.commit()
+    conn.close()
+    out = vixfetch.fetch_vix(s, OnValue(), "SPX", DAY, DAY, log=lambda _m: None)
+    assert out["recorded"] == {} and list(out["refused"]) == [DAY]
+
+
+def test_a_session_the_vendor_returns_empty_is_filled_from_the_recorder(tmp_path):
+    s = _store(tmp_path)
+    _recorder()
+    out = vixfetch.fetch_vix(s, FakeVix(minutes=[]), "SPX", DAY, DAY, log=lambda _m: None)
+    assert out["recorded"] == {DAY: 391} and out["empty"] == []
+    assert vixfetch.shortfall(out) is None
+
+
+def test_the_recorder_is_opened_read_only(tmp_path):
+    _recorder()
+    conn = vixfetch._recorder()
+    try:
+        with pytest.raises(sqlite3.OperationalError, match="readonly"):
+            conn.execute("DELETE FROM market_regime_history")
+    finally:
+        conn.close()
