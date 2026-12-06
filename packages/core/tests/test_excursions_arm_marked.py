@@ -91,3 +91,9 @@ def test_a_sold_lot_with_no_sale_time_is_never_held_open(tmp_path):
         conn, "ladder_lot", "a", [*CLOSED, {"position_id": "L3", "arm": "a", "net_pnl": 5.0}]
     )
     assert (m["open"], m["open_n"]) == (-200.0, 1)
+
+
+def test_a_ladder_with_no_snapshots_table_has_none(tmp_path):
+    conn = _ladder(tmp_path)
+    conn.execute("DROP TABLE ladder_snapshots")
+    assert excursions.arm_marked(conn, "ladder_lot", "a", CLOSED) is None

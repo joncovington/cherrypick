@@ -172,3 +172,76 @@ def test_an_arm_with_nothing_closed_is_marked_at_its_holdings(tmp_path):
     """Arm b closed nothing in the window: closed is zero and its put is open at its mark."""
     m = excursions.arm_marked(_automations(tmp_path), "automations_trade", "b", [])
     assert (m["closed"], m["open"], m["open_n"], m["marked"], m["unmarked"]) == (0.0, 800.0, 1, 800.0, 0)
+
+
+def _add(conn, pid: str, arm: str, entered: str, value: float, status: str, exited: str | None) -> None:
+    conn.execute(
+        "INSERT INTO automations_positions (position_id, arm, entry_time, entry_value, status, exit_time) "
+        "VALUES (?,?,?,?,?,?)",
+        (pid, arm, entered, value, status, exited),
+    )
+
+
+def _mark(conn, pid: str, ts: str, mark_value: float, usable: int = 1) -> None:
+    conn.execute(
+        "INSERT INTO automations_marks (position_id, ts, usable, mark_value) VALUES (?,?,?,?)",
+        (pid, ts, usable, mark_value),
+    )
+
+
+def test_every_mark_pass_and_close_is_one_tick(tmp_path):
+    """Passes at 20th 15:30, 21st 10:00, 21st 11:00 (unusable, still a pass), 23rd 15:30, P1's close
+    on the 24th 10:00 and the 24th 11:00: six. The pre-entry and after-close marks are not passes."""
+    assert excursions.arm_marked(_automations(tmp_path), "automations_trade", "a", CLOSED)["ticks"] == 6
+
+
+def test_two_closes_at_one_instant_are_valued_once(tmp_path):
+    """P4 (+900 at its mark, closing for -1000) closes with P1 on the 24th 10:00. Valued after both,
+    the arm falls from 740 to -780; valued between them it would touch 1,120 first."""
+    conn = _automations(tmp_path)
+    _add(conn, "P4", "a", _iso(20, 15), 0.0, "closed", _iso(24, 10))
+    _mark(conn, "P4", _iso(23, 15, 30), 900.0)
+    closed = [*CLOSED, {"position_id": "P4", "net_pnl": -1000.0}]
+    m = excursions.arm_marked(conn, "automations_trade", "a", closed)
+    assert m["deepest"] == {"depth": -1520.0, "at": _iso(24, 10), "high": 740.0, "high_at": _iso(23, 15, 30)}
+    assert m["ticks"] == 6
+
+
+def test_closes_are_booked_in_time_order_whatever_the_ledger_order(tmp_path):
+    """P5, written after P1, closes before it (the 22nd, for -200): it is booked at its own time, so
+    from its high of 200 (P1 -100, P5 +300) the arm reads -300 at P5's close and -360 the next day."""
+    conn = _automations(tmp_path)
+    _add(conn, "P5", "a", _iso(20, 15), 0.0, "closed", _iso(22, 10))
+    _mark(conn, "P5", _iso(21, 10), 300.0)
+    closed = [*CLOSED, {"position_id": "P5", "net_pnl": -200.0}]
+    m = excursions.arm_marked(conn, "automations_trade", "a", closed)
+    assert (m["closed"], m["open"], m["marked"]) == (80.0, 80.0, 160.0)
+    assert m["deepest"] == {"depth": -560.0, "at": _iso(23, 15, 30), "high": 200.0, "high_at": _iso(21, 10)}
+
+
+def test_a_close_at_a_marks_instant_is_booked_before_that_mark_is_valued(tmp_path):
+    """P2 is marked at the very minute P1 closes: the close is booked first (220, a new high), so
+    that pass reads P1's net, 280, beside P2 at -1,060, not P1's last mark of -100."""
+    conn = _automations(tmp_path)
+    _mark(conn, "P2", _iso(24, 10), -1260.0)  # P2 -1,060
+    m = excursions.arm_marked(conn, "automations_trade", "a", CLOSED)
+    assert m["deepest"] == {"depth": -1000.0, "at": _iso(24, 10), "high": 220.0, "high_at": _iso(24, 10)}
+
+
+def test_two_marks_of_one_position_at_one_time_keep_the_later_row(tmp_path):
+    conn = _automations(tmp_path)
+    _mark(conn, "P2", _iso(24, 12), -500.0)
+    _mark(conn, "P2", _iso(24, 12), -300.0)  # written second: the one that stands
+    assert excursions.arm_marked(conn, "automations_trade", "a", CLOSED)["open"] == -100.0
+
+
+def test_a_tie_keeps_the_first_high_and_the_first_trough():
+    fall = excursions._Fall()
+    for value, day in ((100.0, 20), (100.0, 21), (50.0, 22), (50.0, 23)):
+        fall.add(value, datetime(2026, 11, day, 10, tzinfo=ET))
+    assert fall.deepest == {
+        "depth": -50.0,
+        "at": datetime(2026, 11, 22, 10, tzinfo=ET).isoformat(),
+        "high": 100.0,
+        "high_at": datetime(2026, 11, 20, 10, tzinfo=ET).isoformat(),
+    }

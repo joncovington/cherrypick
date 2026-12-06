@@ -329,3 +329,45 @@ def test_an_arm_holding_positions_with_no_close_reads_in_held_only(tmp_path, mei
     assert h["deepest"]["depth"] == -500.0
     assert cli._held(meic_db, "meic_ic", set()) == {}
     assert "held" not in cli.cmd_read(_args(db=meic_db, schema="meic_ic"))
+
+
+def test_read_puts_an_arm_with_a_close_in_groups_and_a_held_only_arm_in_held(tmp_path):
+    """Through `cmd_read` itself: the arm that closed something is a group with its marked strip,
+    even while it holds another position, and only the arm that closed nothing is in `held`."""
+    path = tmp_path / "automations.db"
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE automations_positions (position_id TEXT, arm TEXT, symbol TEXT, quantity INTEGER, "
+        "entry_session TEXT, entry_time TEXT, exit_session TEXT, exit_time TEXT, entry_value REAL, "
+        "max_profit REAL, capital REAL, gross_pnl REAL, fees REAL, settlement REAL, slippage REAL, "
+        "net_pnl REAL, exit_reason TEXT, status TEXT, entry_spot REAL, exit_spot REAL)"
+    )
+    conn.execute(
+        "CREATE TABLE automations_marks (id INTEGER PRIMARY KEY, position_id TEXT, ts TEXT, usable INTEGER, "
+        "mark_value REAL)"
+    )
+    conn.executemany(
+        "INSERT INTO automations_positions (position_id, arm, symbol, quantity, entry_session, entry_time, "
+        "exit_session, exit_time, entry_value, gross_pnl, fees, settlement, slippage, net_pnl, exit_reason, "
+        "status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        [
+            ("C1", "closer", "SPX", 1, "2026-12-01", "2026-12-01T10:00:00-05:00", "2026-12-02",
+             "2026-12-02T10:00:00-05:00", 300.0, 120.0, 5.0, 0.0, 5.0, 110.0, "target", "closed"),
+            ("H1", "holder", "SPX", 1, "2026-12-01", "2026-12-01T10:00:00-05:00", None, None, 500.0,
+             None, None, None, None, None, None, "open"),
+            ("C2", "closer", "SPX", 1, "2026-12-02", "2026-12-02T10:00:00-05:00", None, None, 200.0,
+             None, None, None, None, None, None, "open"),
+        ],
+    )  # fmt: skip
+    conn.executemany(
+        "INSERT INTO automations_marks (position_id, ts, usable, mark_value) VALUES (?,?,?,?)",
+        [("C1", "2026-12-01T11:00:00-05:00", 1, -250.0), ("H1", "2026-12-01T11:00:00-05:00", 1, -900.0)],
+    )
+    conn.commit()
+    conn.close()
+    out = cli.cmd_read(_args(db=str(path), schema="automations_trade", era=None))
+    assert set(out["groups"]) == {"closer"}
+    assert out["groups"]["closer"]["strip"] == "marked"
+    assert out["groups"]["closer"]["marked"]["closed"] == 110.0
+    assert set(out["held"]) == {"holder"}
+    assert out["held"]["holder"]["open"] == -400.0

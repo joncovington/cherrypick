@@ -231,6 +231,49 @@ describe("one automation's page", () => {
     expect(record).toContain("nothing closed yet");
   });
 
+  it("reads its own entry from a held map of several, and a group outranks a held entry (#1737)", () => {
+    const marked = (open: number) => ({
+      basis: "gross_at_mid",
+      at: "mid",
+      closed: 0,
+      open,
+      open_n: 1,
+      marked: open,
+      as_of: "2026-12-04T15:48:28-05:00",
+      ticks: 3,
+      deepest: null,
+      unmarked: 0,
+    });
+    const c = client(VIEW, {});
+    c.setQueryData(["performance", "automations", "current", "paper"], {
+      groups: [],
+      held: { "par-a1-fly-1000": marked(-11.11), "iron-condor-1345": marked(-22.22) },
+    } as unknown as ModulePerformanceResult);
+    const own = html(<AutomationRecordPage name="iron-condor-1345" />, c);
+    const record = own.slice(own.indexOf('id="automation-record"'), own.indexOf('id="automation-entries"'));
+    expect(record).toContain("-$22.22");
+    expect(record).not.toContain("-$11.11");
+    expect(record.indexOf("closed, open and marked")).toBeLessThan(record.indexOf("closed trades"));
+
+    const both = client(VIEW, { "iron-condor-1345": line({ trades: 2, net: 269.96 }) });
+    both.setQueryData(["performance", "automations", "current", "paper"], {
+      groups: [
+        {
+          tag: "iron-condor-1345",
+          reading: { sample: 2, net_pnl: 269.96, sessions: 2 },
+          sessionNets: [],
+          tradeNets: [],
+          strip: "marked",
+          marked: { ...marked(0), closed: 269.96, open_n: 0, marked: 269.96 },
+        },
+      ],
+      held: { "iron-condor-1345": marked(-33.33) },
+    } as unknown as ModulePerformanceResult);
+    const out = html(<AutomationRecordPage name="iron-condor-1345" />, both);
+    expect(out).toContain("+$269.96");
+    expect(out).not.toContain("-$33.33");
+  });
+
   it("draws no strip where core does not mark the automation", () => {
     const c = client(VIEW, { "iron-condor-1345": line({ trades: 9, net: 128 }) });
     c.setQueryData(["performance", "automations", "current", "paper"], {

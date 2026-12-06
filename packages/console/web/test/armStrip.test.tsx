@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import type { ModulePerformanceGroup } from "@console/shared";
-import { ArmStrip } from "../src/components/performance/ArmStrip";
+import { ArmStrip, heldGroup } from "../src/components/performance/ArmStrip";
 
 const html = (el: React.ReactElement) => renderToString(el).replace(/<!--\s*-->/g, "");
 
@@ -63,5 +63,14 @@ describe("an arm's strip", () => {
     const out = html(<ArmStrip module="ladder" g={g} />);
     expect(out).toContain("3 lots held · not every one marked");
     expect(out).toContain("leaves out 2 lots with no mark");
+  });
+
+  it("draws a held-only arm as a marked strip with nothing closed", () => {
+    const g = heldGroup("dc-1428-spx", { ...LADDER.marked!, closed: 0, open: -1107.5, marked: -1107.5, open_n: 2 });
+    expect(g.strip).toBe("marked");
+    expect(g.tag).toBe("dc-1428-spx");
+    const out = html(<ArmStrip module="automations" g={g} />);
+    expect(out).toContain("nothing closed yet");
+    expect(out).toContain("-$1,107.50");
   });
 });
