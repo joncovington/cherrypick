@@ -20,6 +20,7 @@ import {
   useAutomations,
   useAutomationsPerformance,
   useAutomationsReadings,
+  useBuilderSchema,
   useGroupBudget,
   useGroupsEdit,
 } from "../../lib/api";
@@ -30,6 +31,16 @@ import { automationHref } from "./automationsModels";
 import { GroupUnitSection } from "./GroupUnit";
 import { ShapeIcon } from "./ShapeIcon";
 import { LockedSwitch, Toggle } from "./Toggle";
+import {
+  LIMIT_KEYS,
+  limitLabel,
+  limitSentences,
+  limitsMoved,
+  limitValue,
+  pendingWords,
+  type LimitKey,
+  type LimitWords,
+} from "./groupLimits";
 
 /**
  * Automations › Groups, a drill-down: every group (`?` none), one group (`?group=`), one automation
@@ -144,6 +155,13 @@ export interface ChangeItem {
   undo: (draft: GroupsChange) => GroupsChange;
 }
 
+/** The module's words for a group's limits and refusals (`words.GROUP_LIMITS`, `words.GROUP_REFUSED`),
+ *  from the Builder schema; undefined until it loads, or from an older module. */
+export function useGroupWords(): { limits: LimitWords; refused: Record<string, string> | undefined } {
+  const w = useBuilderSchema().data?.schema?.words;
+  return { limits: w?.group_limits, refused: w?.group_refused };
+}
+
 function money(v: number | undefined): string {
   return v === undefined ? "none" : `$${v.toLocaleString("en-US")}`;
 }
@@ -154,7 +172,12 @@ function withoutKey<T>(o: Record<string, T>, k: string): Record<string, T> {
 }
 
 /** Every staged change, one item each; empty when nothing is staged. */
-export function changeItems(view: GroupsEditView, draft: GroupsChange, after: GroupsEditView | null = null): ChangeItem[] {
+export function changeItems(
+  view: GroupsEditView,
+  draft: GroupsChange,
+  after: GroupsEditView | null = null,
+  limitWords?: LimitWords,
+): ChangeItem[] {
   // The start a switch on gets is the module's: its check's answer (`after`) once it has one, else the view's `on_from`.
   const groupFrom = (name: string, start: string | undefined) =>
     after?.groups.find((x) => x.name === name)?.start ??
@@ -230,6 +253,16 @@ export function changeItems(view: GroupsEditView, draft: GroupsChange, after: Gr
         becomes: shareWords(b.shares),
         undo: (d) => restore(d, "shares"),
       });
+    for (const k of LIMIT_KEYS)
+      if (a[k] !== b[k])
+        out.push({
+          key: `lim-${k}-${name}`,
+          where: name,
+          what: limitLabel(k, limitWords),
+          was: limitValue(k, a[k], limitWords),
+          becomes: limitValue(k, b[k], limitWords),
+          undo: (d) => restore(d, k),
+        });
   }
   for (const g of view.groups) {
     if (g.name in draft.groups) continue;
@@ -628,7 +661,9 @@ function GroupsIndex({
 // ---------------------------------------------------------------------------------------------------
 
 /** What each budget field means, behind the ? beside it. */
-export const GROUP_TIPS: Record<"allocation" | "max_risk" | "share" | "budget", string> = {
+export const GROUP_TIPS: Record<"allocation" | "max_risk" | "share" | "budget" | "limits", string> = {
+  limits:
+    "What the group's members may hold together: the most entries it makes in a session, the most it holds at once, and one bet per symbol and side. An entry one of them stops is skipped and counted under the rule that stopped it. Like the budget, they are read-only once the group has run: a change starts at the next session.",
   allocation:
     "The group's money. It is what the group's % net and % drawdown are read against, and the pot an automation sized as a percent of its allocation sizes from. It changes no trade of an automation with a fixed size.",
   max_risk:
@@ -640,7 +675,18 @@ export const GROUP_TIPS: Record<"allocation" | "max_risk" | "share" | "budget", 
 };
 
 /** A ? beside a field that opens what it means; `left` opens it leftwards, for a column near the right edge. */
-export function FieldTip({ id, label, left = false }: { id: keyof typeof GROUP_TIPS; label: string; left?: boolean }) {
+export function FieldTip({
+  id,
+  label,
+  left = false,
+  text,
+}: {
+  id: keyof typeof GROUP_TIPS;
+  label: string;
+  left?: boolean;
+  /** The module's own words, where it has them; else the page's. */
+  text?: string;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <span className="grp-tipwrap">
@@ -655,7 +701,7 @@ export function FieldTip({ id, label, left = false }: { id: keyof typeof GROUP_T
       </button>
       {open && (
         <span className={left ? "grp-tip-pop is-left" : "grp-tip-pop"} role="note">
-          {GROUP_TIPS[id]}
+          {text ?? GROUP_TIPS[id]}
         </span>
       )}
     </span>
@@ -759,6 +805,25 @@ function budgetWords(b: { allocation?: number; max_risk?: number; shares?: Recor
   return parts.filter(Boolean).join(" · ") + (shares ? ` · ${shares} share${shares === 1 ? "" : "s"}` : "");
 }
 
+/** A limit's hint: the module's own words for it, then when a change starts once the group has run. */
+function limitHint(k: LimitKey, words: LimitWords, starts: string | null): string {
+  const about = words?.[k]?.about ?? "Blank: any.";
+  return starts === null ? about : `${about} Starts ${starts}, the next session.`;
+}
+
+/** The limits a group runs on today, one sentence each; "none" where it sets none. */
+function LimitList({ today, words }: { today: Partial<GroupSpec> | undefined; words: LimitWords }) {
+  const said = limitSentences(today, words);
+  if (said.length === 0) return <span className="num">none</span>;
+  return (
+    <ul className="grp-limits">
+      {said.map((s) => (
+        <li key={s}>{s}</li>
+      ))}
+    </ul>
+  );
+}
+
 function GroupControls({
   name,
   spec,
@@ -781,12 +846,19 @@ function GroupControls({
   onChange: (next: GroupSpec) => void;
 }) {
   const [unlocked, setUnlocked] = useState(false);
-  const set = (key: "allocation" | "max_risk", text: string) => {
+  const words = useGroupWords().limits;
+  const set = (key: "allocation" | "max_risk" | "per_day" | "max_open", text: string) => {
     const v = numberOrUndefined(text);
     const next: GroupSpec = { ...spec };
     if (v === undefined) delete next[key];
     else next[key] = v;
     if (next.allocation === undefined && next.max_risk === undefined) delete next.shares;
+    onChange(next);
+  };
+  const setExclude = (v: string) => {
+    const next: GroupSpec = { ...spec };
+    if (v === "") delete next.exclude;
+    else next.exclude = v as NonNullable<GroupSpec["exclude"]>;
     onChange(next);
   };
   const switchingOn = spec.enabled && was !== undefined && !was.enabled;
@@ -796,7 +868,8 @@ function GroupControls({
     was !== undefined &&
     (was.allocation !== spec.allocation ||
       was.max_risk !== spec.max_risk ||
-      JSON.stringify(was.shares ?? {}) !== JSON.stringify(spec.shares ?? {}));
+      JSON.stringify(was.shares ?? {}) !== JSON.stringify(spec.shares ?? {}) ||
+      limitsMoved(was, spec));
   const readOnly = dated && !unlocked && !budgetMoved;
   const suggested = info?.suggested;
   const unknown = (suggested?.members ?? []).filter((m) => m.risk === null);
@@ -824,7 +897,7 @@ function GroupControls({
               : "Off: nothing in this group enters. What it holds is still managed."}
         </span>
       </div>
-      <div className="builder-grid grp-controls">
+      <div className={readOnly ? "builder-grid grp-controls grp-ro" : "builder-grid grp-controls"}>
         <div className="builder-f">
           <label className="builder-lbl" htmlFor={`grp-${name}-start`}>
             start
@@ -851,41 +924,96 @@ function GroupControls({
               <FieldTip id="budget" label="What is the budget?" />
             </span>
             <span className="num">{budgetWords(info?.budget?.today)}</span>
-            {pending !== null ? (
+            <span className="muted grp-hint">Read-only while it runs, so its record keeps the budget and limits each session ran on.</span>
+          </div>
+        ) : null}
+        {readOnly ? (
+          <div className="builder-f grp-budget-ro">
+            <span className="builder-lbl">
+              limits
+              <FieldTip id="limits" label="What are the limits?" />
+            </span>
+            <LimitList today={info?.budget?.today} words={words} />
+            {pending !== null && (
               <span className="grp-hint grp-pending">
-                Changes to {budgetWords(pending)} from {pending.from}.
+                Changes to {pendingWords(info?.budget?.today, pending, words)} from {pending.from}.
               </span>
-            ) : (
-              <span className="muted grp-hint">Read-only while it runs, so its record keeps the budget each session ran on.</span>
             )}
+          </div>
+        ) : null}
+        {readOnly ? (
+          <div className="builder-f grp-change">
             <button type="button" className="btn" onClick={() => setUnlocked(true)}>
               Change from next session
             </button>
+            <span className="muted grp-hint">The budget and the limits change together, from the next session.</span>
           </div>
         ) : (
-          (["allocation", "max_risk"] as const).map((k) => (
-            <div className="builder-f" key={k}>
+          <>
+            {(["allocation", "max_risk"] as const).map((k) => (
+              <div className="builder-f" key={k}>
+                <span className="builder-lbl">
+                  <label htmlFor={`grp-${name}-${k}`}>{k === "allocation" ? "allocation" : "max risk"}</label>
+                  <FieldTip id={k} label={k === "allocation" ? "What is the allocation?" : "What is the max risk?"} />
+                </span>
+                <input
+                  key={`${k}-${String(spec[k] ?? "")}`}
+                  id={`grp-${name}-${k}`}
+                  className="builder-input"
+                  type="number"
+                  inputMode="decimal"
+                  step="any"
+                  min={0}
+                  placeholder="none"
+                  defaultValue={spec[k] ?? ""}
+                  onBlur={(e) => set(k, e.currentTarget.value)}
+                />
+                <span className="muted grp-hint">
+                  {dated ? `Dollars; starts ${nextSession}, the next session.` : "Dollars, above 0; blank: none."}
+                </span>
+              </div>
+            ))}
+            {(["per_day", "max_open"] as const).map((k) => (
+              <div className="builder-f" key={k}>
+                <span className="builder-lbl">
+                  <label htmlFor={`grp-${name}-${k}`}>{limitLabel(k, words)}</label>
+                  <FieldTip id="limits" label={`What is ${limitLabel(k, words)}?`} text={words?.[k]?.about} />
+                </span>
+                <input
+                  key={`${k}-${String(spec[k] ?? "")}`}
+                  id={`grp-${name}-${k}`}
+                  className="builder-input"
+                  type="number"
+                  inputMode="numeric"
+                  step={1}
+                  min={1}
+                  placeholder="any"
+                  defaultValue={spec[k] ?? ""}
+                  onBlur={(e) => set(k, e.currentTarget.value)}
+                />
+                <span className="muted grp-hint">{limitHint(k, words, dated ? nextSession : null)}</span>
+              </div>
+            ))}
+            <div className="builder-f">
               <span className="builder-lbl">
-                <label htmlFor={`grp-${name}-${k}`}>{k === "allocation" ? "allocation" : "max risk"}</label>
-                <FieldTip id={k} label={k === "allocation" ? "What is the allocation?" : "What is the max risk?"} />
+                <label htmlFor={`grp-${name}-exclude`}>{limitLabel("exclude", words)}</label>
+                <FieldTip id="limits" label={`What is ${limitLabel("exclude", words)}?`} text={words?.exclude?.about} />
               </span>
-              <input
-                key={`${k}-${String(spec[k] ?? "")}`}
-                id={`grp-${name}-${k}`}
+              <select
+                id={`grp-${name}-exclude`}
                 className="builder-input"
-                type="number"
-                inputMode="decimal"
-                step="any"
-                min={0}
-                placeholder="none"
-                defaultValue={spec[k] ?? ""}
-                onBlur={(e) => set(k, e.currentTarget.value)}
-              />
-              <span className="muted grp-hint">
-                {dated ? `Dollars; starts ${nextSession}, the next session.` : "Dollars, above 0; blank: none."}
-              </span>
+                value={spec.exclude ?? ""}
+                onChange={(e) => setExclude(e.currentTarget.value)}
+              >
+                {(["", "same_side", "same_side_expiry"] as const).map((v) => (
+                  <option key={v} value={v}>
+                    {limitValue("exclude", v === "" ? undefined : v, words)}
+                  </option>
+                ))}
+              </select>
+              <span className="muted grp-hint">{dated ? `Starts ${nextSession}, the next session.` : "Blank: allowed."}</span>
             </div>
-          ))
+          </>
         )}
       </div>
       {suggested !== undefined && (
@@ -977,7 +1105,7 @@ function GroupPage({
     <>
       <Crumbs group={group} />
       {spec !== undefined && (
-        <Section concept="room" tag="the group" question={`Is ${group} on, from when, and with what budget?`}>
+        <Section concept="room" tag="the group" question={`Is ${group} on, from when, and with what budget and limits?`}>
           <Card title={`group ${group}`} collapseKey={`automations-group-${group}`} className="lv-12" help={HELP}>
             <GroupControls
               name={group}
@@ -1429,7 +1557,7 @@ function SaveBar({
   saved: string | null;
   onSaved: (text: string) => void;
 }) {
-  const items = changeItems(view, draft, check?.after ?? null);
+  const items = changeItems(view, draft, check?.after ?? null, useGroupWords().limits);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Saved>({ kind: "idle" });
@@ -1458,7 +1586,7 @@ function SaveBar({
   if (items.length === 0) {
     return (
       <div className="grp-bar" role="status">
-        <span className="grp-bar-text">{saved ?? "Flip a switch or change a budget: it waits here until you save."}</span>
+        <span className="grp-bar-text">{saved ?? "Flip a switch or change a budget or a limit: it waits here until you save."}</span>
       </div>
     );
   }
@@ -1602,7 +1730,7 @@ export function GroupsFlow({ view, onSaved }: { view: GroupsEditView; onSaved?: 
     setDraft(d);
     setSaved(null);
   };
-  const items = changeItems(view, draft);
+  const items = changeItems(view, draft, null, useGroupWords().limits);
   const check = useLiveCheck(view, draft, items.length > 0);
   const props = { view, draft, edit, paper };
   return (

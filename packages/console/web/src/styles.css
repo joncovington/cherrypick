@@ -13532,6 +13532,39 @@ svg.vol-curve text {
 .grp-pending {
   color: var(--accent);
 }
+/* The limits a group runs on, one sentence a line, beside its budget. */
+.grp-limits {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 2px;
+}
+/* One button unlocks the budget and the limits together: a row of its own under them. */
+.grp-change {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+/* Read-only, once the group has run: its start, its budget and its limits side by side, then the one
+   button that changes them; one column on a narrow screen. */
+.grp-controls.grp-ro {
+  grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr) minmax(0, 1.4fr);
+}
+.grp-controls.grp-ro .grp-budget-ro {
+  grid-column: auto;
+}
+@media (max-width: 900px) {
+  .grp-controls.grp-ro {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .grp-controls.grp-ro {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .grp-tipwrap {
   position: relative;
   display: inline-flex;

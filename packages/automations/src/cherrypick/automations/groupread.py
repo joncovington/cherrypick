@@ -34,7 +34,7 @@ from collections.abc import Mapping
 
 from cherrypick.core import portfolio as core_portfolio
 
-from . import analytics
+from . import analytics, words
 from . import config as config_mod
 
 NO_GROUP = None
@@ -90,6 +90,21 @@ REFUSALS = {
     "group_max_open": lambda _: "max_open",
     "group_same_side": lambda _: "same_side",
 }
+
+
+def refused_words(by: str, detail: str | None, symbol: str | None) -> str:
+    """What bound a refused entry, in `words.GROUP_REFUSED`'s words: the rule, then what it read where the
+    check's detail says (the count, or the lean held on `symbol`)."""
+    phrase = words.GROUP_REFUSED[by]
+    try:
+        value = (json.loads(detail) if detail else {}).get("value")
+    except (ValueError, AttributeError):
+        value = None
+    if "{" not in phrase:
+        return phrase
+    if value is None or isinstance(value, dict) or ("{symbol}" in phrase and not symbol):
+        return phrase.split(":")[0]
+    return phrase.format(value=value, symbol=symbol)
 
 
 def _share(v: float | None, of: float | None) -> float | None:
@@ -191,7 +206,10 @@ def read(
                 by = read(r.get("detail"))
                 refused[by] += 1
                 if len(latest) < 10:
-                    latest.append({"session": str(r["entry_session"]), "automation": r["arm"], "by": by})
+                    latest.append({
+                        "session": str(r["entry_session"]), "automation": r["arm"], "by": by,
+                        "words": refused_words(by, r.get("detail"), r.get("symbol")),
+                    })  # fmt: skip
         out.append(
             {
                 "name": g,

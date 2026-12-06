@@ -216,10 +216,17 @@ export interface GroupsEditMember {
 }
 
 /** A group's budget: the allocation, the cap, each member's share. */
+/** The rule that refused a group member's entry (`groupread.REFUSALS`). */
+export type GroupRefusedBy = "cap" | "share" | "unknown" | "per_day" | "max_open" | "same_side";
+
 export interface GroupBudget {
   allocation?: number;
   max_risk?: number;
   shares?: Record<string, number>;
+  /** The group's limits (`config.GROUP_LIMIT_KEYS`), dated with the budget. */
+  per_day?: number;
+  max_open?: number;
+  exclude?: "same_side" | "same_side_expiry";
 }
 
 /** A group's suggested allocation (`budgets.suggested`): the most its members not retired can have at risk
@@ -237,8 +244,9 @@ export interface GroupSpec {
   max_risk?: number;
   /** Each member's percent of the allocation and the cap, at most 100 in all. */
   shares?: Record<string, number>;
-  /** The group's limits on what its members hold together (`config.groups`). The page carries them
-   *  through unchanged; it does not edit them yet. */
+  /** The group's limits on what its members hold together (`config.groups`): the most entries it makes
+   *  in a session, the most it holds at once, and one bet per symbol and side (or and expiry). Dated with
+   *  the budget once the group has run. */
   per_day?: number;
   max_open?: number;
   exclude?: "same_side" | "same_side_expiry";
@@ -1256,12 +1264,17 @@ export interface AutomationsGroupUnit {
     limit: number | null;
     of_limit: number | null;
   }>;
-  /** Sessions missed with the group's cap or a member's share as the last reason. */
+  /** Sessions missed with one of the group's rules as the last reason, by the rule that bound: its cap,
+   *  a member's share, or (absent from an older module) its entries a day, its most open, the same bet. */
   refused: {
     cap: number;
     share: number;
     unknown: number;
-    latest: Array<{ session: string; automation: string; by: "cap" | "share" | "unknown" }>;
+    per_day?: number;
+    max_open?: number;
+    same_side?: number;
+    /** `words`, what bound in `words.GROUP_REFUSED`'s words, is absent from an older module. */
+    latest: Array<{ session: string; automation: string; by: GroupRefusedBy; words?: string }>;
   };
   together: {
     pairs: GroupPair[];

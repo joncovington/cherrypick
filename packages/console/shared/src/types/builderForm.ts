@@ -100,6 +100,8 @@ export interface BuilderChoiceWords {
   values?: Record<string, Record<string, string>>;
   /** What the form writes for a required key that "More options" shows. */
   start?: Record<string, unknown>;
+  /** A setting's options as a picker shows them, by stored value ("" for none). */
+  choices?: Record<string, string>;
 }
 
 export interface BuilderWords {
@@ -128,6 +130,10 @@ export interface BuilderWords {
   sizes: Record<string, BuilderChoiceWords>;
   progression: BuilderChoiceWords;
   limits: Record<string, BuilderChoiceWords>;
+  /** A group's limits (`words.GROUP_LIMITS`) and what refused a member's entry (`words.GROUP_REFUSED`);
+   *  absent from an older module. */
+  group_limits?: Record<string, BuilderChoiceWords>;
+  group_refused?: Record<string, string>;
   strategies: Record<string, BuilderChoiceWords>;
   strategy_values: Record<string, Record<string, string>>;
   /** A strategy's settings its expiry line shows rather than its own sentence. */

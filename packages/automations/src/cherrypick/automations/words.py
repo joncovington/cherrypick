@@ -846,6 +846,53 @@ LIMITS: dict[str, Words] = {
     },
 }
 
+#: A group's limits (`config.GROUP_LIMIT_KEYS`), dated with its budget: `choices` are what the page offers
+#: for a setting with no number, and `values` how each reads in a sentence.
+GROUP_LIMITS: dict[str, Words] = {
+    "per_day": {
+        "label": "Entries a day",
+        "about": "Most entries the whole group makes in a session; blank: any.",
+        "sentence": "at most {per_day} entries a day",
+    },
+    "max_open": {
+        "label": "Most open",
+        "about": "Most positions the group holds at once; blank: any.",
+        "sentence": "at most {max_open} open at once",
+    },
+    "exclude": {
+        "label": "Same bet",
+        "about": (
+            "A short put spread leans bullish, a short call spread bearish. An entry that would add to a lean"
+            " the group already holds on that symbol is skipped."
+        ),
+        "sentence": "{exclude}",
+        "choices": {
+            "": "allowed",
+            "same_side": "one per symbol and side",
+            "same_side_expiry": "one per symbol, side and expiry",
+        },
+        "values": {
+            "exclude": {
+                "same_side": "one bet per symbol and side: no entry while the group holds that symbol leaning"
+                " the same way",
+                "same_side_expiry": "one bet per symbol, side and expiry: no entry while the group holds that"
+                " symbol leaning the same way on the same expiry",
+            }
+        },
+    },
+}
+
+#: Which group rule refused an entry (`groupread.REFUSALS`), with what it read where the check kept it:
+#: the words after the colon need `value` (and `symbol`), and are left off where the record lacks them.
+GROUP_REFUSED = {
+    "cap": "the group's cap",
+    "share": "its share",
+    "unknown": "the group's risk (which cap was not recorded)",
+    "per_day": "the group's entries a day: {value} made",
+    "max_open": "the group's most open: {value} held",
+    "same_side": "the same bet: {symbol} already held leaning {value}",
+}
+
 # --------------------------------------------------------------------------- strategies
 #: A strategy's settings that its expiry line shows, not its own sentence.
 STRATEGY_EXPIRY_SETTINGS = ("dte", "expiries", "far_days")
@@ -962,6 +1009,8 @@ def schema() -> dict:
         "sizes": SIZES,
         "progression": PROGRESSION,
         "limits": LIMITS,
+        "group_limits": GROUP_LIMITS,
+        "group_refused": GROUP_REFUSED,
         "strategies": STRATEGIES,
         "strategy_values": STRATEGY_VALUES,
         "strategy_expiry_settings": list(STRATEGY_EXPIRY_SETTINGS),

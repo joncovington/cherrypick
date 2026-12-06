@@ -65,9 +65,38 @@ describe("a group as a unit", () => {
     expect(out).toContain("-2.0% of its $10,000.00 allocation");
     expect(out).toContain("5.0% of its allocation");
     expect(out).toContain("80.0% of its $2,000.00 cap, on 2026-11-06");
-    expect(out).toContain("2 by the cap, 1 by a member&#x27;s share");
+    expect(out).toContain("2 by cap · 1 by share");
     // A member over its share is marked.
     expect(out).toContain('class="pnl-neg">$800.00 · 112.5%');
+  });
+
+  it("counts every group rule's refusals and says what bound each, in the module's words (#1732)", () => {
+    const words = {
+      cap: "the group's cap",
+      share: "its share",
+      per_day: "the group's entries a day: {value} made",
+      same_side: "the same bet: {symbol} already held leaning {value}",
+    };
+    const g: AutomationsGroupUnit = {
+      ...UNIT,
+      refused: {
+        cap: 2,
+        share: 0,
+        unknown: 0,
+        per_day: 3,
+        max_open: 0,
+        same_side: 1,
+        latest: [
+          { session: "2026-11-06", automation: "b", by: "same_side", words: "the same bet: SPX already held leaning bullish" },
+          { session: "2026-11-05", automation: "a", by: "per_day" },
+        ],
+      },
+    };
+    const out = html(<GroupUnitBody g={g} refusedWords={words} />);
+    expect(out).toContain(">6<");
+    expect(out).toContain("2 by the group&#x27;s cap · 3 by the group&#x27;s entries a day · 1 by the same bet");
+    expect(out).toContain("the same bet: SPX already held leaning bullish");
+    expect(out).toContain("<td>the group&#x27;s entries a day</td>");
   });
 
   it("says how its members move together, and marks what is thin", () => {
