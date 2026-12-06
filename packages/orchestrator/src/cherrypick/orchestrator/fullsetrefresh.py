@@ -24,7 +24,8 @@ A refresh row held behind one that failed, stopped or was cancelled can never ru
 queued rows are cancelled and the refresh queued again.
 
 Each run first prunes the refresh's own finished rows (about 23 a night): a `done` row older than
-`RETAIN_DAYS` goes, unless it is its name's newest `done` row (`researchqueue.prune_done`). A failed, stopped or cancelled row stays until someone clears it.
+`RETAIN_DAYS` goes, unless it is its name's newest `done` row (`researchqueue.prune_done`). A failed,
+stopped or cancelled row stays until someone clears it.
 
 Its rows are quiet (`researchqueue.QUIET_STUDIES`): one that finishes is logged, never announced. A
 failed or held one is on the watchdog's `research.queue` list, and how far each store has got is the
