@@ -44,6 +44,11 @@ def test_a_credit_structure_s_wings_with_no_band_set(module, iv_rv, multiple):
     assert module._wing_width_multiple(iv_rv, {}) == multiple
 
 
+@pytest.mark.parametrize("module", [iron_fly, iron_condor, directional_credit_spread, broken_wing_butterfly])
+def test_a_band_the_block_sets_wins_over_the_table(module):
+    assert module._wing_width_multiple(2.0, {"wing_width_multiple_high": 9.0}) == 9.0
+
+
 @pytest.mark.parametrize(
     ("iv_rv", "multiple"), [(None, 1.25), (1.24, 1.0), (1.25, 1.25), (1.74, 1.25), (1.75, 1.5)]
 )
@@ -110,6 +115,14 @@ def test_the_double_calendar_s_exits_with_none_set():
     assert _double(1.0, 1.0, delta=0.44)["action"] == "hold"
 
 
+def test_an_exit_the_double_calendar_s_block_sets_wins_over_the_table():
+    legs = [{"leg_role": "front_call", "symbol": "F"}]
+    position = {"entry_credit": -2.0, "expiration": str(NOW.date() + timedelta(days=30))}
+    config = {"strategies": {"double_calendar": {"leg_stop_delta_abs": 0.9}}}
+    quotes = {"F": {"ask": 0.0, "delta": 0.5}}
+    assert double_calendar.evaluate_position(position, legs, quotes, config, now=NOW)["action"] == "hold"
+
+
 @pytest.mark.parametrize(("days", "closes"), [(5, True), (6, False)])
 def test_the_atm_calendar_s_time_exit_with_none_set(days, closes):
     position = {
@@ -144,6 +157,10 @@ def test_sizing_with_no_capital_multiplier_or_cap_set():
     assert absent != sizing.compute_position_size(
         order, strategy, {"available_capital_paper_mode": 100000, "max_contracts_per_leg": 2}
     )
+    scaled = sizing.compute_position_size(
+        order, strategy, {"available_capital_paper_mode": 100000, "risk_pct_multiplier": 0.01}
+    )
+    assert (absent["risk_budget"], scaled["risk_budget"]) == (50000.0, 500.0)
     assert sizing.compute_position_size(order, strategy, {}) == sizing.compute_position_size(
         order, strategy, {"available_capital_paper_mode": 0.0}
     )
@@ -152,6 +169,15 @@ def test_sizing_with_no_capital_multiplier_or_cap_set():
 def test_the_entry_scan_s_hours_with_none_set():
     assert paper_loop._entry_minutes({}) == 15 * 60 + 35
     assert paper_loop._entry_deadline_minutes({}) == 15 * 60 + 55
+    assert paper_loop._entry_minutes({"entry_window_start": "15:40"}) == 15 * 60 + 40
+    assert paper_loop._entry_deadline_minutes({"entry_window_end": "15:50"}) == 15 * 60 + 50
+    assert paper_loop._entry_minutes({"entry_scan_at": "not a time"}) == 15 * 60 + 35
+    assert paper_loop._entry_deadline_minutes({"entry_window_end": "not a time"}) == 15 * 60 + 55
+
+
+def test_the_lookback_with_none_set_and_with_one():
+    assert scanner.winrate_lookback({}) == 8
+    assert scanner.winrate_lookback({"winrate_lookback_quarters": 5}) == 5
 
 
 def test_at_most_three_positions_with_no_cap_set():
@@ -210,6 +236,26 @@ def test_no_setting_in_a_table_is_given_a_literal_value_anywhere_else():
                 and isinstance(node.args[0], ast.Constant)
                 and node.args[0].value in keys
                 and _literal(node.args[1])
+            ):
+                found.append(f"{path.name}:{node.lineno} {node.args[0].value}")
+    assert found == []
+
+
+def test_each_call_reads_the_table_entry_of_its_own_key():
+    """`.get("k", TABLE["k"])`: a fallback from another key's entry runs a value the arm words show
+    against a different setting."""
+    found = []
+    for path in sorted(PACKAGE.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "get"
+                and len(node.args) == 2
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[1], ast.Subscript)
+                and isinstance(node.args[1].slice, ast.Constant)
+                and node.args[1].slice.value != node.args[0].value
             ):
                 found.append(f"{path.name}:{node.lineno} {node.args[0].value}")
     assert found == []
