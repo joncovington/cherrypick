@@ -32,6 +32,18 @@ export function heldGroup(tag: string, marked: ArmMarked): ModulePerformanceGrou
   return { tag, reading: { sample: 0, net_pnl: 0, sessions: 0 }, sessionNets: [], tradeNets: [], strip: "marked", marked };
 }
 
+/**
+ * The deepest an arm fell below its high, as the strip and the arm list both read it: marked whole
+ * where its module marks its arms (`marked.deepest`, 0 when never below its high), else its closed
+ * fall by session (`underwater.max`).
+ */
+export function armFall(g: ModulePerformanceGroup): { value: number | null; note: string } {
+  const m = g.marked;
+  if (m === undefined) return { value: g.underwater?.max ?? null, note: "closed, by session" };
+  if (m.deepest === null) return { value: 0, note: "marked: never below its high" };
+  return { value: m.deepest.depth, note: `marked · ${when(m.deepest.at)}, from ${fmtCash(m.deepest.high)}` };
+}
+
 export function tone(v: number | null): "pos" | "neg" | "dim" {
   return v === null || v === 0 ? "dim" : v > 0 ? "pos" : "neg";
 }
@@ -79,12 +91,7 @@ export function ArmStrip({
             }`,
           };
   const markedNet = m === undefined ? closedNet : m.marked;
-  const fall =
-    m === undefined
-      ? { value: g.underwater?.max ?? null, note: "closed, by session" }
-      : m.deepest === null
-        ? { value: 0, note: "marked: never below its high" }
-        : { value: m.deepest.depth, note: `marked · ${when(m.deepest.at)}, from ${fmtCash(m.deepest.high)}` };
+  const fall = armFall(g);
   // A position never marked while held adds nothing to the fall until it closes: say how many.
   const blind = m?.unmarked ? ` · leaves out ${plural(m.unmarked, unit)} with no mark` : "";
   return (

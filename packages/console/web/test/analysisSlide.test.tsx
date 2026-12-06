@@ -154,6 +154,7 @@ function cap(over: Partial<CapitalReading> = {}): CapitalReading {
       capital_known: 37,
       untimed: 0,
       basis: "session",
+      span: "one_session",
       withheld: null,
     },
     return_on_peak_risk: -0.0348,
@@ -180,6 +181,44 @@ describe("CapitalTiles", () => {
     expect(html).toContain("-3.5%");
     expect(html).toContain("34.0%");
     expect(html).toContain("none declared");
+  });
+
+  it("labels the peak by core's span: at once or in one session (#1722)", () => {
+    // The label comes from core's `span`, never from a mapping of `basis` here.
+    const withSpan = (span: "at_once" | "one_session", basis: "session" | "intraday" | "book" = "session") =>
+      text(<CapitalTiles c={cap({ peak_risk: { ...cap().peak_risk, basis, span } })} />);
+    const session = withSpan("one_session");
+    expect(session).toContain("peak risk in one session");
+    expect(session).not.toContain("at once");
+    expect(withSpan("at_once", "intraday")).toContain("peak risk at once");
+    expect(withSpan("one_session", "book")).toContain("each book&#x27;s recorded session peak");
+  });
+
+  it("labels a peak plainly where core gives no span, or withholds it", () => {
+    const none = text(<CapitalTiles c={cap({ peak_risk: { ...cap().peak_risk, span: null } })} />);
+    expect(none).toContain(">peak risk<");
+    expect(none).toContain("at once or in one session");
+    const old = text(<CapitalTiles c={cap({ peak_risk: { ...cap().peak_risk, span: undefined } })} />);
+    expect(old).toContain(">peak risk<");
+  });
+
+  it("labels a withheld peak plainly even where core gives a span", () => {
+    const html = text(
+      <CapitalTiles
+        c={cap({ peak_risk: { ...cap().peak_risk, peak: null, withheld: "no trade records its capital", span: "at_once" } })}
+      />,
+    );
+    expect(html).toContain(">peak risk<");
+    expect(html).not.toContain("peak risk at once");
+  });
+
+  it("says in the peak's title how each basis made it, and reads a missing basis as summed by session", () => {
+    const title = (basis: "session" | "intraday" | "mixed" | null) =>
+      text(<CapitalTiles c={cap({ peak_risk: { ...cap().peak_risk, basis, span: basis === "intraday" ? "at_once" : "one_session" } })} />);
+    expect(title("intraday")).toContain("summed where positions&#x27; entry and exit times overlap");
+    expect(title("mixed")).toContain("positions open across sessions, plus same-session positions where their times overlap");
+    expect(title("session")).toContain("positions summed over every session they were open");
+    expect(title(null)).toContain("positions summed over every session they were open");
   });
 
   it("never names its net-over-largest-peak the performance slide's return on peak risk", () => {
@@ -329,6 +368,72 @@ describe("WindowLine", () => {
     );
     expect(html).toContain("2026-10-12");
     expect(html).toContain("its era: its own break (arm_added · range-high)");
+  });
+
+  it("leads with the arm's first entry where core says it set the read (#1722)", () => {
+    const suite = text(
+      <WindowLine
+        w={{
+          scope: "suite",
+          start: "2026-08-21",
+          first_entry: "2026-11-16",
+          read_from: "2026-11-16",
+          read_from_set_by: "first_entry",
+          break: null,
+          reason: "this ledger journals no measurement breaks",
+        }}
+      />,
+    );
+    expect(suite).toContain("read from <strong>2026-11-16</strong>, its first entry");
+    expect(suite).toContain("within the suite window from 2026-08-21: this ledger journals no measurement breaks");
+    const era = text(
+      <WindowLine
+        w={{
+          scope: "arm_era",
+          start: "2026-10-12",
+          first_entry: "2026-10-13",
+          read_from: "2026-10-13",
+          read_from_set_by: "first_entry",
+          break: { break_date: "2026-10-12", scope: "range-high", kind: "arm_added", reason: "enters the roster" },
+          reason: "its own break",
+        }}
+      />,
+    );
+    expect(era).toContain("read from <strong>2026-10-13</strong>, its first entry");
+    expect(era).toContain("within its era from 2026-10-12: its own break (arm_added · range-high)");
+    // Where the window set the read, the line is as it was; the TS never compares the dates itself.
+    const before = text(
+      <WindowLine
+        w={{
+          scope: "suite",
+          start: "2026-08-21",
+          first_entry: "2026-11-16",
+          read_from: "2026-08-21",
+          read_from_set_by: "window",
+          break: null,
+          reason: "r",
+        }}
+      />,
+    );
+    expect(before).toContain("read from <strong>2026-08-21</strong> — the suite window: r");
+  });
+
+  it("names no window bound where the window has no start and the first entry set the read", () => {
+    const html = text(
+      <WindowLine
+        w={{
+          scope: "suite",
+          start: null,
+          first_entry: "2026-11-16",
+          read_from: "2026-11-16",
+          read_from_set_by: "first_entry",
+          break: null,
+          reason: "r",
+        }}
+      />,
+    );
+    expect(html).toContain("read from <strong>2026-11-16</strong>, its first entry — no window start bounds it: r");
+    expect(html).not.toContain("within");
   });
 
   it("names the suite window and why the arm is read over it", () => {

@@ -1,4 +1,4 @@
-import type { CvarTail, FirstUnscored, MaeNetResult, RegimeNet, RollingEra, SessionRegime } from "@console/shared";
+import type { CvarTail, FirstUnscored, MaeNetResult, MaeQuartiles, RegimeNet, RollingEra, SessionRegime } from "@console/shared";
 import { histogramBins } from "../../pages/Compare/NetHistogram";
 import { fmtCash, fmtNum } from "../../lib/format";
 import { signTone } from "../../lib/bridged";
@@ -300,10 +300,75 @@ export function TailCard({
 }
 
 // ------------------------------------------------------------------ MAE against net
-/** Each position's worst open loss against its net, with core's MAE quartiles; unmatched said. */
+/** One quarter in a cell: its MAE bound and how many of its positions closed above zero. */
+function quarter(bound: string, q: { positions: number; closed_above: number }): string {
+  return `${bound} · ${String(q.closed_above)} of ${String(q.positions)} closed above zero`;
+}
+
+/** Each arm's MAE quarters (core's `byTag`), one row per arm, for a module whose arms hold the same lots. */
+function MaeQuartersByArm({ byTag }: { byTag: MaeNetResult["byTag"] }) {
+  return (
+    <div className="table-scroll">
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>arm</th>
+            <th className="num">positions</th>
+            <th className="num">worst quarter by MAE</th>
+            <th className="num">best quarter by MAE</th>
+          </tr>
+        </thead>
+        <tbody>
+          {Object.entries(byTag)
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([arm, q]) => (
+              <tr key={arm}>
+                <td>{arm === "" ? "(no arm)" : arm}</td>
+                {q === null ? (
+                  <td className="muted" colSpan={3}>
+                    under four positions: no quarters yet
+                  </td>
+                ) : (
+                  <>
+                    <td className="num">{String(q.positions)}</td>
+                    <td className="num">{quarter(`${fmtCash(q.worst.mae_at_most)} or worse`, q.worst)}</td>
+                    <td className="num">{quarter(`${fmtCash(q.best.mae_at_least)} or better`, q.best)}</td>
+                  </>
+                )}
+              </tr>
+            ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Core's MAE quartiles over the positions shown, as tiles. */
+function MaeQuartileTiles({ q }: { q: MaeQuartiles }) {
+  return (
+    <TileGrid count={3}>
+      <Tile
+        label="worst quarter by MAE"
+        value={`${String(q.worst.positions)} positions`}
+        note={`${fmtCash(q.worst.mae_at_most)} or worse open · ${String(q.worst.closed_above)} closed above zero`}
+      />
+      <Tile
+        label="best quarter by MAE"
+        value={`${String(q.best.positions)} positions`}
+        note={`${fmtCash(q.best.mae_at_least)} or better open · ${String(q.best.closed_above)} closed above zero`}
+      />
+      <Tile label="positions" value={String(q.positions)} note="paired with their trades" />
+    </TileGrid>
+  );
+}
+
+/** Each position's worst open loss against its net, with core's MAE quartiles; unmatched said. Where
+ *  the result says the arms hold the same lots (`armsShareLots`, ladder) and no arm is picked, the
+ *  quarters are each arm's, never pooled: a pooled quarter would count a lot once per arm holding it. */
 export function MaeNetCard({ maeNet, tag }: { maeNet: MaeNetResult; tag: string | null }) {
   if (!maeNet.ok) return <p className="muted">{maeNet.error ?? "Could not pair the excursions with their nets."}</p>;
   const pairs = tag === null ? maeNet.pairs : maeNet.pairs.filter((p) => p.tag === tag);
+  const perArm = maeNet.armsShareLots === true && tag === null;
   const q = tag === null ? maeNet.quartiles : (maeNet.byTag[tag] ?? null);
   if (pairs.length === 0)
     return (
@@ -319,27 +384,24 @@ export function MaeNetCard({ maeNet, tag }: { maeNet: MaeNetResult; tag: string 
   const nHi = Math.max(...pairs.map((p) => p.net), 0);
   const x = (v: number) => +(PAD + ((VW - 2 * PAD) * (v - mLo)) / (0 - mLo || 1)).toFixed(1);
   const y = scaleY(nLo, nHi, SH);
+  const paired =
+    maeNet.unmatched > 0 ? `${String(maeNet.unmatched)} with no matching trade, left out.` : "Every position paired with its trade.";
   return (
     <div className="pv-card">
-      {q !== null && (
-        <TileGrid count={3}>
-          <Tile
-            label="worst quarter by MAE"
-            value={`${String(q.worst.positions)} positions`}
-            note={`${fmtCash(q.worst.mae_at_most)} or worse open · ${String(q.worst.closed_above)} closed above zero`}
-          />
-          <Tile
-            label="best quarter by MAE"
-            value={`${String(q.best.positions)} positions`}
-            note={`${fmtCash(q.best.mae_at_least)} or better open · ${String(q.best.closed_above)} closed above zero`}
-          />
-          <Tile label="positions" value={String(q.positions)} note="paired with their trades" />
-        </TileGrid>
+      {perArm ? (
+        <>
+          <p className="muted pv-note">{paired}</p>
+          <MaeQuartersByArm byTag={maeNet.byTag} />
+        </>
+      ) : (
+        <>
+          {q !== null && <MaeQuartileTiles q={q} />}
+          <p className="muted pv-note">
+            {paired}
+            {q === null ? " Under four positions: no quarters yet." : ""}
+          </p>
+        </>
       )}
-      <p className="muted pv-note">
-        {maeNet.unmatched > 0 ? `${String(maeNet.unmatched)} with no matching trade, left out.` : "Every position paired with its trade."}
-        {q === null ? " Under four positions: no quarters yet." : ""}
-      </p>
       <svg
         className="pv-scatter"
         width="100%"
@@ -361,7 +423,7 @@ export function MaeNetCard({ maeNet, tag }: { maeNet: MaeNetResult; tag: string 
       </svg>
       <p className="muted pv-note">
         One dot per position: across, the worst it was marked open (MAE, {fmtCash(mLo)} to $0); up, its net. Blue closed above zero, orange
-        below.
+        below.{perArm ? " A lot several arms hold is one dot per arm, drawn on top of each other." : ""}
       </p>
     </div>
   );

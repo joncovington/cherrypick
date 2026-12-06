@@ -205,7 +205,7 @@ def test_build_streamer_serves_a_directional_hint_without_widening_the_other_sid
 
 def test_write_request_schema_is_flat_json(home):
     path = _registry.write_request("gex", ["SPX"])
-    assert not path.with_name(path.name + ".tmp").exists()
+    assert not list(path.parent.glob("*.tmp"))
     assert json.loads(path.read_text(encoding="utf-8")) == {
         "symbols": ["SPX"],
         "legs": [],

@@ -371,3 +371,25 @@ def test_read_puts_an_arm_with_a_close_in_groups_and_a_held_only_arm_in_held(tmp
     assert out["groups"]["closer"]["marked"]["closed"] == 110.0
     assert set(out["held"]) == {"holder"}
     assert out["held"]["holder"]["open"] == -400.0
+
+
+def test_the_session_calendar_starts_at_the_arms_first_entry_not_its_first_close(tmp_path):
+    """`calendar` runs from `analysis.windows.first_entry`: a position entered on a Monday and closed on
+    Friday lays out the week from Monday, so the days it was held are on the calendar."""
+    path = tmp_path / "pmcc_paper.db"
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE pmcc_positions (symbol TEXT, arm TEXT, status TEXT, gross_pnl REAL, fees REAL, "
+        "entry_slippage REAL, exit_slippage REAL, net_debit REAL, quantity INTEGER, closed_session TEXT, "
+        "entry_session TEXT)"
+    )
+    conn.execute(
+        "INSERT INTO pmcc_positions VALUES "
+        "('TQQQ','control','closed',80.0,5.0,1.0,1.0,20.0,1,'2026-10-09','2026-10-05')"
+    )
+    conn.commit()
+    conn.close()
+    days = [
+        c["date"] for c in cli.cmd_read(_args(db=str(path), schema="pmcc"))["groups"]["control"]["calendar"]
+    ]
+    assert days[0] == "2026-10-05" and "2026-10-09" in days
