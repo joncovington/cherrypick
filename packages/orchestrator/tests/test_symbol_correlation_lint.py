@@ -161,7 +161,13 @@ def test_a_module_split_across_producer_instances_is_still_judged_as_one(tmp_pat
 # SPY, QQQ, IWM) as one rule, and item 69 measures that rule in paper. It sells one contract per
 # name with no per-name position cap, so the doubled S&P exposure is part of the rule being
 # measured, not hidden from a cap that counts it twice.
-DELIBERATE_PAIRS: dict[str, set[tuple[str, str]]] = {"weeklyput": {("SPX", "SPY")}}
+# automations, SPX + SPY: an SPX time spread cannot be held in the IRA, so a structure is tested
+# on SPY beside its SPX form to see what the IRA can trade. Automations is paper-only and caps each
+# automation on its own (`limits`), never per symbol, so no cap counts the two as separate risks.
+DELIBERATE_PAIRS: dict[str, set[tuple[str, str]]] = {
+    "weeklyput": {("SPX", "SPY")},
+    "automations": {("SPX", "SPY")},
+}
 
 
 def offending_pairs(declared: dict[str, list[str]]) -> dict[str, list[tuple[str, str]]]:
