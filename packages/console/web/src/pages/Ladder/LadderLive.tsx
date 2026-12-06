@@ -13,7 +13,7 @@ import { ageLabel, fmtCash, fmtMoney } from "../../lib/format";
 import { price, targetText, whenEt } from "./ladderModels";
 import { useLadderLiveDay } from "../../lib/api";
 import { LadderLiveDayView, useDayParam } from "./LadderDay";
-import { armedWords, isSelfDisarm, liveStatusWords, liveStory } from "./ladderDayWords";
+import { armedWords, gateState, isSelfDisarm, liveStatusWords, liveStory } from "./ladderDayWords";
 import { etTimeOfDay, etToday } from "../../lib/etTime";
 
 /**
@@ -81,16 +81,7 @@ const BLOCKS: Record<LadderLiveGate["blocks"], string> = {
 
 /** `endedAt`: the session's arm ended with the loop's normal self-disarm at that time, so the arm
  *  record's gate reads as the day ending, not as a failure. */
-function GateCard({
-  status,
-  endedAt = null,
-  waiting = false,
-}: {
-  status: LadderLiveStatus | undefined;
-  endedAt?: string | null;
-  /** The day's arm record is the only gate unmet: the ordinary state before arming, not a failure. */
-  waiting?: boolean;
-}) {
+function GateCard({ status, endedAt = null }: { status: LadderLiveStatus | undefined; endedAt?: string | null }) {
   const gates = status?.gates ?? [];
   return (
     <DataCard
@@ -108,18 +99,17 @@ function GateCard({
       )}
     >
       {gates.map((g) => {
-        const ended = !g.ok && g.name === "arm.record" && endedAt !== null;
-        const waits = !g.ok && g.name === "arm.record" && !ended && waiting;
+        const tone = gateState(g, status, endedAt !== null);
         return (
           <tr key={g.name}>
             <td className="mono">{g.name}</td>
             <td>
-              <span className={g.ok ? "chip chip-ok" : ended || waits ? "chip" : "chip chip-bad"}>
-                {g.ok ? "holds" : ended ? `ended ${endedAt}` : waits ? "waits" : "fails"}
+              <span className={tone === "ok" ? "chip chip-ok" : tone === "bad" ? "chip chip-bad" : "chip"}>
+                {tone === "ok" ? "holds" : tone === "end" ? `ended ${endedAt ?? ""}` : tone === "wait" ? "waits" : "fails"}
               </span>
             </td>
             <td className="muted">{BLOCKS[g.blocks]}</td>
-            <td className={g.ok || waits ? "muted" : undefined} style={{ textAlign: "left" }}>
+            <td className={tone === "ok" || tone === "wait" ? "muted" : undefined} style={{ textAlign: "left" }}>
               {g.reason || "—"}
             </td>
           </tr>
@@ -175,18 +165,17 @@ export function LadderLiveBrief({ live, status }: { live: LadderLivePayload | un
   if (status === undefined || !status.ok || status.gates.length === 0) return null;
   const d = day.data?.ok === true ? day.data.data : null;
   const closed = sessionClosed(d?.date ?? null, d?.hours?.end ?? "20:00");
-  const waiting = status.armedToday !== true && status.unmetGates.every((g) => g === "arm.record");
   return (
     <Section concept="dir" tag="live" question="Is the live loop ready?">
       <Card title="the live loop" collapseKey="ladder-day-live" className="wh-wide ld-card">
         <LiveStatusLine live={live} status={status} arm={d?.arm ?? null} funds={d?.funds ?? []} closed={closed} />
         {d !== null && (
           <p className="muted ld-small ld-note">
-            {d.date}: {armedWords(d)} {liveStory(d).headline.replace(/^(Armed [^.]*|Not armed this session)\. ?/, "")}
+            {d.date}: {armedWords(d)} {liveStory(d).rest}
           </p>
         )}
       </Card>
-      <GateCard status={status} waiting={waiting} />
+      <GateCard status={status} />
     </Section>
   );
 }
@@ -526,13 +515,12 @@ export function LadderLiveToday({ live, status }: { live: LadderLivePayload | un
   const d = day.data?.data ?? null;
   const ended = d !== null && d.date === etToday() && isSelfDisarm(d.armed.disarm_reason) ? d.armed.disarmed_at : null;
   const closed = sessionClosed(d?.date ?? null, d?.hours?.end ?? "20:00");
-  const waiting = status?.ok === true && status.armedToday !== true && status.unmetGates.every((g) => g === "arm.record");
   const detail = (
     <Section concept="dir" tag="detail" question="Every gate, check and journal row">
       <Card title="the live loop" collapseKey="ladder-live-line" className="lv-12">
         <LiveStatusLine live={live} status={status} arm={d?.arm ?? null} funds={d?.funds ?? []} closed={closed} />
       </Card>
-      {(status === undefined || gates.length > 0) && <GateCard status={status} endedAt={ended} waiting={waiting} />}
+      {(status === undefined || gates.length > 0) && <GateCard status={status} endedAt={ended} />}
       {(status === undefined || checks !== null) && <ChecksCards status={status} />}
       {showJournal && <Journal live={live} />}
       {showOrders && <Orders live={live} />}

@@ -5,6 +5,7 @@ import type {
   LadderDayNextBuy,
   LadderDaySkip,
   LadderLiveDay,
+  LadderLiveGate,
   LadderLiveStatus,
 } from "@console/shared";
 import { fmtCash } from "../../lib/format";
@@ -86,14 +87,22 @@ export interface DayTile {
   tone?: "pos" | "neg" | "warn" | "dim";
 }
 
-export interface DayStory {
+export interface PaperStory {
   headline: string;
   sub: string;
+  /** The session's quotes tile: the strip carries it. */
+  quotes: DayTile;
+}
+
+export interface LiveStory {
+  headline: string;
+  /** The headline after its armed sentence, for a line that states the arm its own way. */
+  rest: string;
   tiles: DayTile[];
 }
 
 /** The session in a sentence, a line under it, and its quotes tile (the strip leads with it). */
-export function paperStory(day: LadderDay): DayStory {
+export function paperStory(day: LadderDay): PaperStory {
   const buys = day.fills.filter((f) => f.side === "buy");
   const sells = day.fills.filter((f) => f.side === "sell");
   const gaps = sharedGaps(day).filter((g) => g.gap.kind === "no_quotes" || g.gap.kind === "no_ticks");
@@ -166,7 +175,7 @@ export function paperStory(day: LadderDay): DayStory {
             s: `${firstAt ?? "?"}–${lastAt ?? "?"} · ${plural(Math.max(...Object.values(day.funds).map((f) => f.ticks)), "tick")}, none missing`,
             tone: "pos",
           };
-  return { headline, sub, tiles: [quotes] };
+  return { headline, sub, quotes };
 }
 
 /** The arm the page leads with: the one picked in the header, else the live arm, else the first. */
@@ -223,8 +232,8 @@ export function restingWords(day: LadderDay): string {
 /** The strip at the head of the day: the arm's net, its marked change, its open lots, the session's
  *  quotes and where it buys next (the next session's level once its reference close has posted, else
  *  this close's). The arm's own figures only: arms are never added. */
-export function paperStrip(day: LadderDay, arm: LadderDay["arms"][number] | null, story: DayStory = paperStory(day)): DayTile[] {
-  const quotes = story.tiles[0]!;
+export function paperStrip(day: LadderDay, arm: LadderDay["arms"][number] | null, story: PaperStory = paperStory(day)): DayTile[] {
+  const { quotes } = story;
   if (arm === null) return [quotes];
   const name = arm.live ? "live arm" : arm.arm;
   const held = arm.open_at_close;
@@ -489,7 +498,7 @@ function againstPaper(day: LadderLiveDay, reached: number): DayTile {
   return { k: "Against paper", v: same ? "same" : "differs", s, tone: same ? "pos" : "warn" };
 }
 
-export function liveStory(day: LadderLiveDay): DayStory {
+export function liveStory(day: LadderLiveDay): LiveStory {
   const a = day.armed;
   const placing = day.intents.filter((i) => i.kind === "place" && i.side === "buy");
   const reached = placing.filter((i) => {
@@ -557,10 +566,24 @@ export function liveStory(day: LadderLiveDay): DayStory {
             },
     againstPaper(day, reached.length),
   ];
-  return { headline: parts.join(" "), sub: "", tiles };
+  return { headline: parts.join(" "), rest: parts.slice(1).join(" "), tiles };
 }
 
 // --------------------------------------------------------------------------- live status
+/** The loop is not armed and the day's arm record is the only gate unmet: how each day starts, a wait
+ *  and never a fault. An unknown arm state (`armedToday` null) does not count. */
+export function onlyArmRecordUnmet(status: LadderLiveStatus | undefined): boolean {
+  return status?.armedToday === false && status.unmetGates.length > 0 && status.unmetGates.every((g) => g === "arm.record");
+}
+
+/** One gate's state: it holds (`ok`); the arm record after today's own self-disarm (`end`, the day
+ *  ending); the arm record not yet written with every other gate holding (`wait`); otherwise `bad`. */
+export function gateState(gate: LadderLiveGate, status: LadderLiveStatus | undefined, ended: boolean): "ok" | "wait" | "end" | "bad" {
+  if (gate.ok) return "ok";
+  if (gate.name !== "arm.record") return "bad";
+  return ended ? "end" : onlyArmRecordUnmet(status) ? "wait" : "bad";
+}
+
 export interface LiveStatusWords {
   /** `wait` is the day's ordinary state (no arm record yet, nothing else unmet): never a fault. */
   tone: "ok" | "wait" | "bad";
@@ -595,14 +618,15 @@ export function liveStatusWords(
       ? { tone: "ok", head: "Armed for today; every gate holds.", facts }
       : { tone: "bad", head: `Armed, but not ready: ${unmet.join(", ")}.`, facts };
   }
-  if (unmet.every((g) => g === "arm.record")) {
+  if (onlyArmRecordUnmet(status)) {
     return {
       tone: "wait",
       head: context.closed ? "Session closed." : "Not armed today.",
       facts: [context.closed ? "arms the next session when a record is written" : "arms when today's record is written", ...facts],
     };
   }
-  return { tone: "bad", head: `Not ready: ${unmet.filter((g) => g !== "arm.record").join(", ")}.`, facts };
+  const others = unmet.filter((g) => g !== "arm.record");
+  return { tone: "bad", head: `Not ready: ${(others.length > 0 ? others : unmet).join(", ") || "a gate"}.`, facts };
 }
 
 /** When the loop was armed against the window it trades: an arm before the window opens is the

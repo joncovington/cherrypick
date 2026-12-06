@@ -15386,9 +15386,6 @@ span.b-start {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.6rem;
 }
-.ld-tiles-3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
 /* The today strip: five across, three then two as the page narrows. */
 .ld-tiles-5 {
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -15500,14 +15497,12 @@ span.b-start {
   font-size: 12px;
   color: var(--text-muted);
 }
-.ld-funds,
-.ld-next {
+.ld-funds {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr));
   gap: 0.75rem;
 }
-.ld-fund,
-.ld-next-fund {
+.ld-fund {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
@@ -15751,27 +15746,6 @@ span.b-start {
   border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
   color: var(--accent);
 }
-.ld-next-when {
-  padding-top: 0.35rem;
-  letter-spacing: 0.04em;
-}
-.ld-next-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.2rem 0.8rem;
-  padding-top: 0.45rem;
-  border-top: 1px solid var(--border);
-}
-.ld-next-price {
-  min-width: 4.6rem;
-  font-size: 1.1rem;
-  font-weight: 700;
-  color: var(--accent);
-}
-.ld-next-why {
-  flex-basis: 100%;
-}
 .ld-strip-wrap {
   display: flex;
   flex-direction: column;
@@ -15839,7 +15813,6 @@ span.b-start {
 }
 @container pf (max-width: 40rem) {
   .ld-tiles,
-  .ld-tiles-3,
   .ld-tiles-5 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

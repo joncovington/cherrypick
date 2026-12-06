@@ -13,8 +13,8 @@
 - **skipped**: the levels an arm reached and did not buy, from the loop's refusals (a cap, a half
   day, a lot too small), folded across the arms that skipped together, with the held count and cap.
 - **arms**: per arm, live arm first, the lots bought and sold, the realized money of the lots sold
-  (gross, fees, net), the lots open at the close, their marked change over the session and their
-  unrealized net at the close. Arms trade the same fills, so nothing here adds arms together.
+  (gross, fees, net), the lots open at the close and their marked change over the session, gross at
+  the session's last bid. Arms trade the same fills, so nothing here adds arms together.
 - **next_buys**: where each arm would buy next at the session's close, by the module's own
   `rules.buy_level` and `paper_loop.chain_anchor`, folded by level; an arm at a cap has none.
 - **next_session**: the next session's levels the same way, from the book at this close, once its
@@ -317,7 +317,7 @@ def _arm_rows(
     for arm, lots in lots_by_arm.items():
         held = [lot for lot in _as_of_close(lots, day) if lot["status"] == "open"]
         sold = [lot for lot in lots if lot["status"] == "closed" and lot["sell_session"] == day]
-        change = unreal = 0.0
+        change = 0.0
         unmarked = 0
         for lot in held:
             bid = bids.get((day, lot["symbol"]))
@@ -325,7 +325,6 @@ def _arm_rows(
                 unmarked += 1
                 continue
             now = rules.money(lot["quantity"], lot["buy_price"], bid)["gross_pnl"]
-            unreal += now
             before = 0.0
             if lot["buy_session"] < day:
                 pb = bids.get((prev_day, lot["symbol"])) if prev_day else None
@@ -343,7 +342,6 @@ def _arm_rows(
             "net_pnl": _round(sum(lot["net_pnl"] or 0.0 for lot in sold)),
             "open_at_close": len(held),
             "marked_change": None if unmarked else _round(change),
-            "unrealized": None if unmarked else _round(unreal),
             "unmarked": unmarked,
             "open_lots": [
                 {

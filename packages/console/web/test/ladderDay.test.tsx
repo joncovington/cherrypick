@@ -66,7 +66,6 @@ const quiet = (over: Partial<LadderDay> = {}): LadderDay => ({
       net_pnl: 0,
       open_at_close: 0,
       marked_change: 0,
-      unrealized: 0,
       unmarked: 0,
       open_lots: [],
     },
@@ -81,7 +80,6 @@ const quiet = (over: Partial<LadderDay> = {}): LadderDay => ({
       net_pnl: 0,
       open_at_close: 1,
       marked_change: 96.6,
-      unrealized: -21.9,
       unmarked: 0,
       open_lots: [],
     },
@@ -123,15 +121,15 @@ describe("the ladder day's words", () => {
     expect(s.headline).toContain("no buy level or target was reached");
     expect(s.sub).toBe("TQQQ came closest at 09:36: 50.85 against a buy at 46.84.");
     // the story keeps only the quotes tile: the strip leads with the arm's own figures (#1741)
-    expect(s.tiles.map((t) => `${t.k}:${t.v}`)).toEqual(["Quotes:full day"]);
-    expect(s.tiles[0]!.s).toBe("08:15–19:59 · 699 ticks, none missing");
+    expect(`${s.quotes.k}:${s.quotes.v}`).toBe("Quotes:full day");
+    expect(s.quotes.s).toBe("08:15–19:59 · 699 ticks, none missing");
   });
 
   it("opens with the stretch without quotes when the session began without them", () => {
     const day = quiet({ funds: { TQQQ: fund({ gaps: [{ start: "08:15", end: "11:51", kind: "no_quotes" }] }) }, fills: [sell()] });
     const s = words.paperStory(day);
     expect(s.headline).toMatch(/^No quotes until 11:51\. Nothing bought, 2 lots sold on 1 fill\.$/);
-    expect(s.tiles.find((t) => t.k === "Quotes")).toMatchObject({ v: "from 11:51", tone: "warn" });
+    expect(s.quotes).toMatchObject({ v: "from 11:51", tone: "warn" });
   });
 
   it("words a gap fill and a resting cross apart, and folds the arms on one fill", () => {
@@ -218,9 +216,10 @@ describe("the ladder day's page", () => {
   it("draws the chart on one scale with the previous close, the nearest level and the day's low", () => {
     const day = quiet();
     const m = chartModel(day, "TQQQ", day.funds["TQQQ"]!);
-    expect(m.levels.map((l) => l.price)).toEqual([46.84]); // chain's far 24.17 is not drawn
+    expect(m.bought).toEqual([]);
+    expect(m.next?.price).toBe(46.84); // chain's far 24.17 is not drawn
     expect(m.marks).toEqual([expect.objectContaining({ kind: "low" })]);
-    expect(m.ref!.y).toBeLessThan(m.levels[0]!.y); // the close is above the level
+    expect(m.ref!.y).toBeLessThan(m.next!.y); // the close is above the level
     expect(m.points.split(" ")[0]!.startsWith("6,")).toBe(true); // 08:15 is the left edge
   });
 });
@@ -353,7 +352,6 @@ const dec4 = (): LadderDay =>
         net_pnl: 39.96,
         open_at_close: 3,
         marked_change: -263.16,
-        unrealized: -263.16,
         open_lots: [
           { position_id: "s1", symbol: "SOXL", shares: 22, cost: 40.86, bought_session: "2026-12-04", bid: 36.1 },
           { position_id: "s2", symbol: "SOXL", shares: 24, cost: 40.86, bought_session: "2026-12-04", bid: 36.1 },

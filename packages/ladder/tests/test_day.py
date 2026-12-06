@@ -158,7 +158,6 @@ def test_marks_held_lots_from_the_previous_close_and_new_ones_from_cost(ledger, 
     new_now = 22 * (46.0 - 44.64)
     assert row["open_at_close"] == 2
     assert row["marked_change"] == round(old_now - old_before + new_now, 2)
-    assert row["unrealized"] == round(old_now + new_now, 2)
 
 
 def test_a_lot_sold_after_the_session_was_still_open_at_its_close(ledger, cfg):

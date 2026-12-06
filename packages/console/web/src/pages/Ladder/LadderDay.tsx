@@ -16,6 +16,7 @@ import {
   fillWhy,
   focalArm,
   foldLevels,
+  gateState,
   liveRows,
   liveStory,
   longDate,
@@ -205,7 +206,10 @@ function minuteOf(hm: string): number {
 export interface ChartModel {
   points: string;
   ref: { y: number; price: number } | null;
-  levels: { y: number; price: number; label: string }[];
+  /** The levels the session bought at, each once: the legend names them. */
+  bought: { y: number; price: number }[];
+  /** The nearest next-buy level, drawn only: the levels line under the chart names it with its arms. */
+  next: { y: number; price: number } | null;
   marks: { x: number; y: number; kind: "buy" | "sell" | "low" }[];
   gaps: { x: number; w: number }[];
   ticks: { label: string; left: number }[];
@@ -218,25 +222,18 @@ export function chartModel(day: LadderDay, symbol: string, f: LadderDayFund): Ch
   const x = (hm: string) => Math.round((PAD + ((W - 2 * PAD) * (minuteOf(hm) - t0)) / (t1 - t0)) * 10) / 10;
   const fills = day.fills.filter((fl) => fl.symbol === symbol);
   const near = nearestLevel(day.next_buys[symbol]);
-  const levels: { price: number; label: string }[] = [];
-  const add = (p: number | undefined | null, label: string) => {
-    if (p === undefined || p === null || levels.some((l) => Math.abs(l.price - p) < 0.005)) return;
-    levels.push({ price: p, label });
-  };
-  for (const fl of fills.filter((x2) => x2.side === "buy")) add(fl.lots[0]?.level, "bought at");
-  if (near?.price != null)
-    add(
-      near.price,
-      fills.some((x2) => x2.side === "buy")
-        ? "next buy"
-        : near.arms.length > 1
-          ? `buy, ${String(near.arms.length)} arms`
-          : `buy, ${near.arms[0] ?? ""}`,
-    );
+  const same = (a: number, b: number) => Math.abs(a - b) < 0.005;
+  const bought: number[] = [];
+  for (const fl of fills) {
+    const p = fl.side === "buy" ? fl.lots[0]?.level : undefined;
+    if (p != null && !bought.some((b) => same(b, p))) bought.push(p);
+  }
+  const next = near?.price != null && !bought.some((b) => same(b, near.price!)) ? near.price : null;
   const values = [
     ...f.path.map((p) => p[1]),
     ...fills.map((fl) => fl.price),
-    ...levels.map((l) => l.price),
+    ...bought,
+    ...(next !== null ? [next] : []),
     ...(f.ref_close !== null ? [f.ref_close] : []),
   ];
   let lo = Math.min(...values);
@@ -260,7 +257,8 @@ export function chartModel(day: LadderDay, symbol: string, f: LadderDayFund): Ch
   return {
     points: f.path.map(([hm, mid]) => `${String(x(hm))},${String(y(mid))}`).join(" "),
     ref: f.ref_close === null ? null : { y: y(f.ref_close), price: f.ref_close },
-    levels: levels.map((l) => ({ ...l, y: y(l.price) })),
+    bought: bought.map((p) => ({ price: p, y: y(p) })),
+    next: next === null ? null : { price: next, y: y(next) },
     marks,
     gaps,
     ticks,
@@ -326,7 +324,7 @@ function FundChart({ day, symbol, f }: { day: LadderDay; symbol: string; f: Ladd
           <rect key={`${String(g.x)}-${String(g.w)}`} className="ld-gap" x={g.x} y={0} width={g.w} height={H} />
         ))}
         {m.ref !== null && <line className="ld-ref" x1={PAD} x2={W - PAD} y1={m.ref.y} y2={m.ref.y} />}
-        {m.levels.map((l) => (
+        {[...m.bought, ...(m.next !== null ? [m.next] : [])].map((l) => (
           <line key={l.price} className="ld-lvl" x1={PAD} x2={W - PAD} y1={l.y} y2={l.y} />
         ))}
         {m.points !== "" && <polyline className="ld-path" points={m.points} />}
@@ -349,14 +347,12 @@ function FundChart({ day, symbol, f }: { day: LadderDay; symbol: string; f: Ladd
           </span>
         )}
         {/* The next buy level is named once, with its arms, in the levels line under the chart. */}
-        {m.levels
-          .filter((l) => l.label === "bought at")
-          .map((l) => (
-            <span key={l.price}>
-              <i className="ld-key ld-key-lvl" aria-hidden="true" />
-              {l.label} <span className="mono">{price(l.price)}</span>
-            </span>
-          ))}
+        {m.bought.map((l) => (
+          <span key={l.price}>
+            <i className="ld-key ld-key-lvl" aria-hidden="true" />
+            bought at <span className="mono">{price(l.price)}</span>
+          </span>
+        ))}
         {hasBuy && (
           <span>
             <i className="ld-dot ld-dot-buy" aria-hidden="true" />
@@ -556,12 +552,10 @@ export function LadderPaperDay({
   const strip = paperStrip(day, focal, story);
   const rows = paperRows(day);
   const resting = restingWords(day);
-  const lastAt =
-    Object.values(day.funds)
-      .map((f) => f.last_at)
-      .filter((x): x is string => x !== null)
-      .sort()
-      .pop() ?? null;
+  const lastAt = Object.values(day.funds).reduce<string | null>(
+    (at, f) => (f.last_at !== null && (at === null || f.last_at > at) ? f.last_at : at),
+    null,
+  );
   return (
     <>
       <div className="ld-dayhead">
@@ -697,11 +691,10 @@ export function gateChips(
 ): { name: string; tone: "ok" | "end" | "wait" | "bad" }[] {
   // The gates are today's: only today's own self-disarm explains today's arm record.
   const ended = day !== null && day.date === today && isSelfDisarm(day.armed.disarm_reason);
-  const waiting = status?.armedToday === false && status.unmetGates.length > 0 && status.unmetGates.every((n) => n === "arm.record");
-  return (status?.gates ?? []).map((g) => ({
-    name: g.name === "arm.record" && !g.ok && ended ? `today's arm: ended ${day?.armed.disarmed_at ?? ""}` : g.name,
-    tone: g.ok ? "ok" : g.name === "arm.record" && ended ? "end" : g.name === "arm.record" && waiting ? "wait" : "bad",
-  }));
+  return (status?.gates ?? []).map((g) => {
+    const tone = gateState(g, status, ended);
+    return { name: tone === "end" ? `today's arm: ended ${day?.armed.disarmed_at ?? ""}` : g.name, tone };
+  });
 }
 
 export function LadderLiveDayView({

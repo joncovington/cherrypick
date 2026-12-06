@@ -97,7 +97,6 @@ export interface LadderDayArm {
   open_at_close: number;
   /** Null when an open lot has no mark at this close or the previous one. */
   marked_change: number | null;
-  unrealized: number | null;
   unmarked: number;
   open_lots: LadderDayOpenLot[];
 }
