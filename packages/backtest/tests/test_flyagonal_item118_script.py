@@ -312,3 +312,38 @@ def test_the_target_variants_close_at_their_own_targets(tmp_path):
     (row,) = arms["placed"]
     assert 0.10 * row["bp"] <= row["variants"]["target_0.10"] < row["net"]
     assert row["variants"]["no_target"] != row["net"]
+
+
+# --------------------------------------------------------------------------- the review's findings
+def test_a_long_put_whose_whole_narrowed_read_is_empty_is_still_beyond():
+    # The long expiry is read narrowed to the long put, so a put the band left behind empties the read.
+    legs = [("a", "P", 4900.0, -1), ("b", "P", 4890.0, 1)]
+    chains = {"a": {(4900.0, "P"): {"bid": 0.1, "ask": 0.2}}, "b": {}}
+    qs = m.quotes_for(legs, chains, beyond=lambda e, r, k: True)
+    assert qs is not None and qs[1].get("beyond")
+
+
+def test_slippage_counts_each_contract_of_the_doubled_short():
+    legs = [("a", "C", 100.0, 1), ("a", "C", 110.0, -2), ("a", "C", 120.0, 1)]
+    qs = [{"bid": 5.0, "ask": 5.4}, {"bid": 2.0, "ask": 2.2}, {"bid": 0.5, "ask": 0.7}]
+    slip = m.fees.slippage_dollars([qs[0], qs[1], qs[1], qs[2]], 1, m.COSTS, symbol=m.SYMBOL)
+    mid = m.held_mid(legs, qs) * 100
+    assert m.fill(legs, qs, "model", opening=True)[0] == pytest.approx(mid + slip)
+
+
+def test_the_cost_beside_a_trade_holds_both_sides_fees(tmp_path, monkeypatch):
+    monkeypatch.setattr(m.fees, "slippage_dollars", lambda *a, **k: 0.0)
+    monkeypatch.setattr(m.fees, "ic_open_fee", lambda *a, **k: 1.0)
+    monkeypatch.setattr(m.fees, "ic_close_fee", lambda *a, **k: 10.0)
+    plan, paths = _small_store(tmp_path)
+    (arms, _), _ = _run(plan, paths)
+    (row,) = arms["placed"]
+    assert row["cost"] == pytest.approx(11.0)
+
+
+def test_the_delta_neighbours_are_flagged_a_plateau_or_a_lone_peak():
+    variants = {"call_delta_0.34": 1.0, "call_delta_0.44": 9.0, "put_delta_0.35": 8.0, "put_delta_0.45": 8.0}
+    rows = [{"date": "2024-06-03", "net": 10.0, "bp": 100.0, "financed": 0.0, "cost": 1.0, "how": "time",
+             "move": 0.0, "fills": {}, "variants": variants}]  # fmt: skip
+    got = m.report(rows)["neighbourhood"]
+    assert (got["call"]["verdict"], got["put"]["verdict"]) == ("lone_peak", "plateau")

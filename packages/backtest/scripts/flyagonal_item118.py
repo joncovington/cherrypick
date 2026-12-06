@@ -355,7 +355,7 @@ def quotes_for(legs: list[tuple], chains: dict, beyond=None) -> list[dict] | Non
     qs = []
     for e, r, k, n in legs:
         q = chains.get(e, {}).get((k, r))
-        if q is None and n > 0 and chains.get(e) and beyond is not None and beyond(e, r, k):
+        if q is None and n > 0 and beyond is not None and beyond(e, r, k):
             q = BEYOND
         elif not two_sided(q):
             return None
@@ -391,7 +391,8 @@ def fill(legs: list[tuple], qs: list[dict], how: str, *, opening: bool) -> tuple
     fee = fee_of(SYMBOL, 1, legs=contracts, sell_legs=sold, ndigits=4)
     mid = held_mid(legs, qs) * 100
     if how == "model":
-        slip = fees.slippage_dollars(qs, 1, COSTS, symbol=SYMBOL)
+        per_contract = [q for (*_, n), q in zip(legs, qs, strict=True) for _ in range(abs(n))]
+        slip = fees.slippage_dollars(per_contract, 1, COSTS, symbol=SYMBOL)
         return (mid + slip if opening else mid - slip), fee
     if how == "working":
         return (mid + touch(legs, qs, opening=opening) * 100) / 2, fee
@@ -442,7 +443,10 @@ def replay_week(store: Store, w: dict, rep: progress.Reporter | None = None) -> 
         for how in FILLS if name == "" else (VERDICT_FILL,):
             paid, fee = fill(p["legs"], p["qs"], how, opening=True)
             cost = paid + fee
-            opened[(name, how)] = {"cost": cost, "loss": max_loss(p["legs"], cost), "fee": fee, "paid": paid}
+            loss = max_loss(p["legs"], cost)
+            if loss <= 0 and (name, how) != ("", VERDICT_FILL):
+                continue
+            opened[(name, how)] = {"cost": cost, "loss": loss, "fee": fee, "paid": paid}
     stop = (w["exit"], exit_bar(date.fromisoformat(w["exit"])))
     closed: dict = {}
     ms = marks(w)
@@ -466,6 +470,7 @@ def replay_week(store: Store, w: dict, rep: progress.Reporter | None = None) -> 
                 continue
             got, fee = fill(p["legs"], qs, how, opening=False)
             net = got - fee - o["cost"]
+            exit_cost = held_mid(p["legs"], qs) * 100 - got + fee
             hit = p["target"] is not None and net >= p["target"] * o["loss"]
             if hit or at_or_after_stop:
                 closed[(name, how)] = {
@@ -474,20 +479,24 @@ def replay_week(store: Store, w: dict, rep: progress.Reporter | None = None) -> 
                     "bar": bar,
                     "how": "target" if hit else "time",
                     "s1": spot_of(chains[w["short"]]) or spot,
+                    "exit_cost": exit_cost,
                 }
     if ("", VERDICT_FILL) not in closed:
         return None
     base, legs, qs = opened[("", VERDICT_FILL)], plans[""]["legs"], plans[""]["qs"]
+    out = closed[("", VERDICT_FILL)]
+    entry_cost = base["paid"] - held_mid(legs, qs) * 100 + base["fee"]
     return {
         "spot": spot,
         "legs": [[e, r, k, n] for e, r, k, n in legs],
         "delta": round(position_delta(legs, qs), 2),
         "cost": round(base["cost"], 2),
         "loss": round(base["loss"], 2),
-        "slip_fee": round(base["paid"] - held_mid(legs, qs) * 100 + base["fee"], 2),
+        # Both sides' slippage and fees, what `cost_stress` scales.
+        "slip_fee": round(entry_cost + out.pop("exit_cost"), 2),
         "fills": {how: closed[("", how)]["net"] for how in FILLS if ("", how) in closed},
         "variants": {n: closed[(n, VERDICT_FILL)]["net"] for n in VARIANTS if (n, VERDICT_FILL) in closed},
-        **closed[("", VERDICT_FILL)],
+        **out,
     }
 
 
@@ -571,6 +580,28 @@ def report(rows: list[dict]) -> dict:
                 "mean_paired_diff": _mean([a - b for a, b in pairs]),
             }
             for n in variants
+        },
+        "neighbourhood": {
+            side: robustness.neighbourhood(
+                {
+                    declared: _mean(nets),
+                    **{
+                        x: _mean(
+                            [
+                                r["variants"][f"{side}_delta_{x}"]
+                                for r in rows
+                                if f"{side}_delta_{x}" in r["variants"]
+                            ]
+                        )
+                        for x in xs
+                    },
+                },
+                declared,
+            )
+            for side, declared, xs in (
+                ("call", SHORT_CALL_DELTA, (0.34, 0.44)),
+                ("put", SHORT_PUT_DELTA, (0.35, 0.45)),
+            )
         },
         "cost_stress": robustness.cost_stress(nets, [r["cost"] for r in rows]) if rows else None,
         "mde": robustness.planned_mde([r["net"] - r["financed"] for r in rows], len(rows)) if rows else None,
