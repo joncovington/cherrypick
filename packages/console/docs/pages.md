@@ -695,8 +695,8 @@ under the running net, on the same dates (`UnderwaterCard`, `core.analysis.under
 `core.metrics read`): the fall below the highest net so far per session, with the current, deepest
 and typical (median episode) falls and the mean calendar days from a high to a new one over the falls
 that recovered. An arm that never closed a session below its high gets a line saying so, not a chart
-of a flat zero; one whose chart stops (below) gets neither unless it fell before the cut, only the line
-saying where the chart stops. Under it, "Which days made money?" lays the arm's sessions out as a calendar
+of a flat zero. An arm with a trade whose net is not recorded gets the chart only if it fell before
+that session, never the "Never below" line, and always the line saying where the chart stops. Under it, "Which days made money?" lays the arm's sessions out as a calendar
 (`SessionCalendar`, `core.analysis.session_calendar` through `core.metrics read`): a row a weekday, a
 column a week from the arm's first entry, each cell the day's closed net and each week's net along the
 bottom. A session the loop ran that closed nothing reads $0, a holiday reads closed, an early close
