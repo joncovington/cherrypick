@@ -315,6 +315,8 @@ describe("MeicSummary (trade summary, the one-read slide)", () => {
       '<div class="ts-wday-sub"><span class="ts-wday-full">-$1,234.56</span><span class="ts-wday-short">-$1.2K</span></div>',
     );
     expect(page).toContain('<div class="ts-wday-sub">+$140.20</div>');
+    // The columns sit in the container the narrow-card layout is keyed to (`meicWeekdayPhone.test.ts`).
+    expect(page).toContain('<div class="ts-week-box"><div class="ts-week">');
   });
 
   it("the entries page rides the URL — ?page=2 reaches the query and the pager renders", () => {
