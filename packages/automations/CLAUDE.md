@@ -438,9 +438,9 @@ an arm, only for what an arm reads (`feed.reads`).
   close, so every tick of a half day marks a pending arm whose window is not over by the loop's last tick
   (the minute before the close) `missed` (`record_misses`' `day_over`); an arm whose window ends sooner is
   refused in it and missed at its end, the half-day reason first: no arm-day is left `pending`.
-  On any day the loop's last tick closes a window that ends on it (after its own entry attempt), with the
-  reason it gave; a row left `pending` by an earlier version reads as `missed` once its session is over
-  (`entries.final`, applied by the day view and the entries and groups reads), and is not rewritten.
+  On any day the loop's last tick closes every window still open (after its own entry attempt), with the
+  reason it gave. A `pending` row of a finished session reads as `missed` (`entries.final`, applied by the
+  day view and the entries and groups reads); the ledger's own row is not rewritten.
   The refusal is a declared boundary (key `half_day_no_entries` in `measurement_breaks`, dated
   2026-11-30, the first session after #1491; no automations position was opened on 2026-11-27): a
   replay of a journal from before it, or a backtest, treats a half day's entry differently from

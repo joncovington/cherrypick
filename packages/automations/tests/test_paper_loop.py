@@ -396,3 +396,9 @@ def test_a_window_that_ends_on_the_last_tick_is_closed_by_it(tmp_path):
     w = world(tmp_path / "b", spot=6100.0, overrides={"iron-fly-1000": {"entry": entry}})
     assert tick(w, at(15, 57))["missed"] == {}  # earlier in the window it is still pending
     assert db.entry(w.conn, "iron-fly-1000", "SPX", DAY)["outcome"] == "pending"
+
+
+def test_a_window_running_past_the_last_tick_is_closed_by_it_too(tmp_path):
+    entry = {"kind": "time", "at": "15:58", "window": 5}  # 15:58 to 16:02, past the loop's last tick
+    w = world(tmp_path, spot=6100.0, overrides={"iron-fly-1000": {"entry": entry}})
+    assert tick(w, at(15, 59))["missed"] == {"iron-fly-1000": "missed"}
