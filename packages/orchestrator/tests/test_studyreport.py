@@ -283,3 +283,83 @@ def test_an_unmarked_study_still_shows_its_holdout():
     assert {r["window"] for r in rep["arms"]} == {"design", "holdout", "whole"}
     assert any(v["file"] == "holdout.json" for v in rep["verdicts"])
     assert all(p["kind"] != "holdout_seen" for p in rep["reading"])
+
+
+# --------------------------------------------------------------------------- the long run (#1770)
+
+
+def _long_run(**over) -> dict:
+    year = {
+        "year": 2022,
+        "sessions": {"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"], "from": "2022-05-03", "to": None},
+        "n": 120,
+        "net": -310.5,
+        "drawdown": -900.0,
+        "market": "falling, volatile",
+    }
+    table = {
+        "years": [year],
+        "all": {
+            "years": 1,
+            "n": 120,
+            "net": -310.5,
+            "drawdown": -900.0,
+            "from": "2022-01-03",
+            "to": "2022-12-30",
+        },
+        "left_out": [{"from": "2023-01-01", "before": None}],
+        **over,
+    }
+    return {"reported": "beside the verdict, never judged", "market": "SPY", "arms": {"wide": table}}
+
+
+def test_each_files_long_run_comes_through_as_the_study_wrote_it():
+    rep = sr.report(
+        {"title": "t", "queue": {"tasks": []}}, [{"name": "results.json", "data": {"long_run": _long_run()}}]
+    )
+    assert rep["long_run"] == [
+        {
+            "file": "results.json",
+            "arms": [
+                {
+                    "arm": "wide",
+                    "years": [
+                        {
+                            "year": 2022,
+                            "weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"],
+                            "from": "2022-05-03",
+                            "to": None,
+                            "n": 120,
+                            "net": -310.5,
+                            "drawdown": -900.0,
+                            "market": "falling, volatile",
+                        }
+                    ],
+                    "all": {"years": 1, "n": 120, "net": -310.5, "drawdown": -900.0},
+                    "left_out": [{"from": "2023-01-01", "before": None}],
+                }
+            ],
+        }
+    ]
+    assert rep["arms"] == [], "the long run is never read as a table of arms"
+
+
+def test_a_file_without_a_long_run_or_with_one_it_cannot_read_gives_none():
+    files = [
+        {"name": "old.json", "data": {"arms": {"a": {"mean": 1.0, "n": 9}}}},
+        {"name": "odd.json", "data": {"long_run": {"arms": ["not", "a", "table"]}}},
+        {"name": "empty.json", "data": {"long_run": _long_run(years=[{"year": "2022", "net": 1.0}])}},
+        {"name": "list.json", "data": ["not a dict"]},
+    ]
+    assert sr.report({"title": "t", "queue": {"tasks": []}}, files)["long_run"] == []
+
+
+def test_a_study_whose_holdout_was_seen_keeps_only_its_design_files_long_run():
+    files = [
+        {"name": "design.json", "data": {"long_run": _long_run()}},
+        {"name": "holdout.json", "data": {"long_run": _long_run()}},
+        {"name": "results.json", "data": {"long_run": _long_run()}},
+    ]
+    row = {"title": "t", "queue": {"tasks": []}, "holdout_seen": {"on": "2026-11-30", "why": "reported"}}
+    assert [t["file"] for t in sr.report(row, files)["long_run"]] == ["design.json"]
+    assert len(sr.report({"title": "t", "queue": {"tasks": []}}, files)["long_run"]) == 3

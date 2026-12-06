@@ -16,7 +16,7 @@ beyond the latest release.
 - **A new study result shows the long run year by year** (#1770). Each arm's sessions, net and worst
   drawdown in every year it traded, the market that year in words (rising, falling or flat, calm or
   volatile), and the whole run in one row. Only the parts the verdict read are in it, and nothing in it
-  changes the verdict.
+  changes the verdict. The console's study report draws it as a table under the arms.
 - **Compare has a settings tab** (#1733). Up to six runs side by side, each setting in the Builder's own
   words, a value that differs from the first readable run's marked, and only the differences shown until you ask
   for the rest. A run is a library setting, a saved automation, or one of its Builder explore runs as it
