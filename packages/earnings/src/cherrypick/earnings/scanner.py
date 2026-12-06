@@ -69,16 +69,21 @@ def _load_config(profile: str | None = None) -> dict:
     sites keep working.
     """
     with open(_paths.config_path()) as f:
-        config = json.load(f)
+        return merged_config(json.load(f))
 
+
+def merged_config(config: dict) -> dict:
+    """`config` with each strategy's sub-config laid over `strategy_defaults` and carrying the screen
+    levels, as `_load_config` reads it (its docstring has the layering). Reads no file, and leaves
+    `config` as it was."""
+    if "strategies" not in config:
+        return dict(config)
     defaults = config.get("strategy_defaults", {})
     screen = config.get("symbol_screen", {})
-    for strategy_name, strategy_config in config.get("strategies", {}).items():
-        merged = {**defaults, **strategy_config}
-        merged["_symbol_screen"] = screen
-        config["strategies"][strategy_name] = merged
-
-    return config
+    strategies = {
+        name: {**defaults, **block, "_symbol_screen": screen} for name, block in config["strategies"].items()
+    }
+    return {**config, "strategies": strategies}
 
 
 def fetch_dolthub_calendar(date: str, config: dict) -> list[dict]:

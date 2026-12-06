@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from cherrypick.core import config as _cfg
-from cherrypick.core.armwords import Setting, arm_settings, automation_row, words
+from cherrypick.core.armwords import Setting, arm_settings, automation_row, why, words
 from cherrypick.core.clock import RTH_CLOSE_MINUTE, min_to_hhmm
 
 from cherrypick.weeklyput import clock, engine, paper_loop, stream_request
@@ -78,10 +78,6 @@ def shared(symbols: str, when: str, params: Mapping) -> tuple[dict, list[dict]]:
     return {"size": {"contracts": params.get("quantity", 1)}}, rows
 
 
-def _why(exc: Exception) -> str:
-    return f"{type(exc).__name__}: {exc}"
-
-
 def settings(config: Mapping) -> dict:
     """Every declared arm's settings, each resolved as the paper loop resolves it, and whether it
     runs by the loop's own test (`paper_loop.sound_arm`) and a window that reads. One arm's block
@@ -95,12 +91,12 @@ def settings(config: Mapping) -> dict:
             own, params = dict(block or {}), paper_loop.merged_params(config, arm)
         except Exception as exc:  # noqa: BLE001 - any shape of block; the arm reads off, the rest read
             own, params = {}, {"arm": arm}
-            symbols[arm], states[arm] = f"its block does not read: {_why(exc)}", ("off", _why(exc))
+            symbols[arm], states[arm] = f"its block does not read: {why(exc)}", ("off", why(exc))
         else:
             try:
                 symbols[arm] = ", ".join(paper_loop.sound_arm(config, arm))
             except Exception as exc:  # noqa: BLE001 - as above
-                symbols[arm], states[arm] = f"its names do not read: {_why(exc)}", ("off", _why(exc))
+                symbols[arm], states[arm] = f"its names do not read: {why(exc)}", ("off", why(exc))
             else:
                 enabled = own.get("enabled", True)
                 states[arm] = ("off", window_problem) if window_problem else ("running", None)
