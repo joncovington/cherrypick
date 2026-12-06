@@ -133,6 +133,9 @@ describe("a line with no closed trade (#1742)", () => {
     const out = html(<AutomationsPerformancePage perf={perf} />);
     expect(out).toContain('<span class="muted">open -$1,107.50 marked</span>');
     expect(out).toContain('<span class="muted">—</span>');
+    // The stress and mid nets of a line with no closed trade are no figure either.
+    // Only the drawdown tile reads $0.00 now: the two arms with no trade read a dash.
+    expect((out.match(/\$0\.00/g) ?? []).length).toBe(1);
     expect(out).not.toContain('pnl-pos">$0.00');
   });
 

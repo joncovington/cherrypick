@@ -324,13 +324,13 @@ export function AutomationsPerformancePage({ perf }: { perf: AutomationsPerforma
         />
         <FliesTile
           title="net at stress fills"
-          value={combined === undefined ? null : fmtMoney(combined.netStress)}
+          value={combined === undefined ? null : noClosed ? "—" : fmtMoney(combined.netStress)}
           tone="dim"
           foot="context: fills halfway from the mid to the natural fill"
         />
         <FliesTile
           title="net at mid fills"
-          value={combined === undefined ? null : fmtMoney(combined.netMid)}
+          value={combined === undefined ? null : noClosed ? "—" : fmtMoney(combined.netMid)}
           tone="dim"
           foot="context: fills at the mid, before the slippage model"
         />
@@ -378,8 +378,8 @@ export function AutomationsPerformancePage({ perf }: { perf: AutomationsPerforma
               <td>{l.mean === null ? "—" : fmtMoney(l.mean)}</td>
               <td>{l.worst === null ? "—" : fmtMoney(l.worst)}</td>
               <td>{netOrOpen(l.trades, <PnlCell v={l.net} />, open)}</td>
-              <td className="muted">{fmtMoney(l.netStress)}</td>
-              <td className="muted">{fmtMoney(l.netMid)}</td>
+              <td className="muted">{l.trades === 0 ? "—" : fmtMoney(l.netStress)}</td>
+              <td className="muted">{l.trades === 0 ? "—" : fmtMoney(l.netMid)}</td>
               <td className={l.drawdown > 0 ? "pnl-neg" : "muted"}>{l.drawdown > 0 ? fmtMoney(-l.drawdown) : "—"}</td>
             </tr>
           ))}
