@@ -24,8 +24,7 @@ the same way, so modules can be compared. Flies is the reference implementation;
   line before the first session holding a trade with no net, and says so under the chart; the
   drawdown chart under it and the regime card's running net stop there too, each with its own line.
   The drawdown's figures (current, deepest, typical, days to a new high) still read every session.
-  The rule
-  is enforced where a ledger can close a row before its fees are known: MEIC and earnings
+  The rule is enforced where a ledger can close a row before its fees are known: MEIC and earnings
   (`core.ledgers.ROW_NET`). Flies and bwb write their fees in the statement that closes the row, so
   core and the console's flies and bwb readers subtract a missing fee as nothing; no settled row in
   either ledger lacks one.

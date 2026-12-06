@@ -46,8 +46,10 @@ export function UnderwaterCard({ u, firstUnscored }: { u: Underwater; firstUnsco
           nUnit="recovered"
         />
       </TileGrid>
-      {drawn && <UnderwaterChart depths={depths} />}
-      {!fell && <p className="muted uw-none">Never below its high at a session's close in this window.</p>}
+      {/* Keyed on the cut, so a cut that moves refits the chart; a refetch alone keeps the view. */}
+      {drawn && <UnderwaterChart key={firstUnscored?.session ?? "whole"} depths={depths} />}
+      {/* Never below its high is a claim about every session: with a cut, the later ones are unknown. */}
+      {!fell && words === null && <p className="muted uw-none">Never below its high at a session's close in this window.</p>}
       {words !== null && (
         <p className="muted">{words}; the drawdown chart stops before that session, and the figures above it read every session.</p>
       )}

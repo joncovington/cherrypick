@@ -85,4 +85,12 @@ describe("UnderwaterCard with a trade whose net is not recorded (#1858)", () => 
     expect(out).not.toContain("Never below its high");
     expect(out).toContain("n/r from 2026-11-17: net not recorded on 1 trade;");
   });
+
+  it("never says it stayed at its high when the sessions after the cut are unknown", () => {
+    const flat = { ...u, series: u.series.map(([s]) => [s, 0] as [string, number]), current: 0, max: 0, typical: 0, episodes: 0 };
+    const out = text(<UnderwaterCard u={flat} firstUnscored={{ session: "2026-11-18", records: 1 }} />);
+    expect(out).not.toContain("Never below its high");
+    expect(out).toContain("n/r from 2026-11-18");
+    expect(text(<UnderwaterCard u={flat} firstUnscored={undefined} />)).toContain("Never below its high");
+  });
 });
