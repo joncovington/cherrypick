@@ -39,8 +39,10 @@ TABLE = (
     Setting("max_open_lots_total", "SIZE", "Open lots across funds"),
 )
 
-# Not arm settings: the live block (gates, accounts, its own caps), the funds, the cache path.
-SKIP = frozenset({"enabled", "arm", "live", "names", "source", "stream_cache_db"})
+# Not settings: whether the arm runs (its state says so) and its own name, both in its params. The
+# live block, the funds and the source are top-level, never in an arm's params; one set on an arm is
+# not read, so it shows as that arm's own.
+SKIP = frozenset({"enabled", "arm"})
 
 
 def _by_fund(params: Mapping, funds: Mapping[str, Mapping]) -> dict:

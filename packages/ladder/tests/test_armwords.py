@@ -21,7 +21,15 @@ def _rows(doc, arm):
 def test_every_setting_the_config_or_the_code_holds_is_worded_or_skipped():
     keys = set(EXAMPLE["defaults"]) | set(paper_loop.DEFAULTS)
     keys |= {k for block in EXAMPLE["arms"].values() for k in block}
+    # What the loop itself puts in an arm's params, beyond the config: its name.
+    keys |= set(paper_loop.arm_params(EXAMPLE, "chain", EXAMPLE["arms"]["chain"]))
     assert unknown_keys(keys, armwords.TABLE, armwords.SKIP) == []
+
+
+def test_a_note_beside_the_arms_is_not_an_arm():
+    config = copy.deepcopy(EXAMPLE)
+    config["arms"]["_note"] = {"entry": "chain", "target": "chain"}
+    assert "_note" not in [a["name"] for a in armwords.settings(config)["arms"]]
 
 
 def test_each_declared_arm_resolves_as_the_loop_does():
