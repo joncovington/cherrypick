@@ -218,7 +218,7 @@ def year_cuts(first: str, declared: str) -> list[str]:
 
 def cuts_of(block: dict) -> list[str]:
     """The dates a verdict block's run was cut at: a yearly block's own, else its rule's."""
-    return block["splits"] if "splits" in block else block["rule"]["splits"]
+    return block["splits"] if block["rule"]["splits"] == YEARLY else block["rule"]["splits"]
 
 
 def _excess(r: dict) -> float:
@@ -285,6 +285,19 @@ def _holm_p(part: dict, bars: list[str]) -> float:
     return max(ps) if all(p is not None for p in ps) else 1.0
 
 
+def _holm(rule: dict, designs: dict[str, dict]) -> tuple[dict, dict[str, dict]]:
+    """Holm across the arms on each design part's p: each arm's `holm` (`p`, `ok`), and the design
+    parts again, a pass Holm refuses turned to a fail with `holm` joining its `failed`."""
+    ps = {arm: _holm_p(part, rule["holm"]["bars"]) for arm, part in designs.items()}
+    ok = core_stats.holm(ps, alpha=rule["holm"]["alpha"])
+    out = {}
+    for arm, part in designs.items():
+        if part["verdict"] == ck.PASS and not ok[arm]:
+            part = {**part, "verdict": ck.FAIL, "failed": [*part.get("failed", []), "holm"]}
+        out[arm] = part
+    return {arm: {"p": ps[arm], "ok": ok[arm]} for arm in designs}, out
+
+
 def evaluate(rule: dict, arms: dict[str, list[dict]], coverage: dict | None = None) -> dict:
     """The verdict block for every arm of one run, cut at the rule's splits."""
     rule = check_rule(rule)
@@ -326,18 +339,9 @@ def evaluate(rule: dict, arms: dict[str, list[dict]], coverage: dict | None = No
         step(arm, 0)
     holm_out = None
     if "holm" in rule:
-        ps = {arm: _holm_p(state[arm]["parts"][0], rule["holm"]["bars"]) for arm in arms}
-        ok = core_stats.holm(ps, alpha=rule["holm"]["alpha"])
-        holm_out = {arm: {"p": ps[arm], "ok": ok[arm]} for arm in arms}
-        for arm in arms:
-            design = state[arm]["parts"][0]
-            if design["verdict"] == ck.PASS and not ok[arm]:
-                state[arm]["parts"][0] = {
-                    **design,
-                    "verdict": ck.FAIL,
-                    "failed": [*design.get("failed", []), "holm"],
-                }
-                state[arm]["word"] = ck.FAIL
+        holm_out, designs = _holm(rule, {arm: state[arm]["parts"][0] for arm in arms})
+        for arm, design in designs.items():
+            state[arm]["parts"][0], state[arm]["word"] = design, design["verdict"]
     for arm in arms:
         floor_coverage(arm, 0)
         for i in range(1, len(splits) + 1):
@@ -399,22 +403,19 @@ def _evaluate_yearly(rule: dict, arms: dict[str, list[dict]], coverage: dict | N
     cuts = year_cuts(min(dates) if dates else declared, declared)
     bounds = [None, *cuts, None]
     spans = [{"from": bounds[i], "before": bounds[i + 1]} for i in range(len(cuts) + 1)]
-    parts = {arm: cut(rows, cuts) for arm, rows in arms.items()}
+    years_of, forward_of = {}, {}
+    for arm, rows in arms.items():
+        *years_of[arm], forward_of[arm] = cut(rows, cuts)
     hard_years = {
-        i for i, rows in enumerate(parts[baseline][:-1])
+        i for i, rows in enumerate(years_of[baseline])
         if len(rows) >= min_trades and sum(r["net"] for r in rows) < 0
     }  # fmt: skip
-    history = {arm: [r for rows in p[:-1] for r in rows] for arm, p in parts.items()}
+    history = {arm: [r for rows in y for r in rows] for arm, y in years_of.items()}
     judged = {arm: judge_part(rule, rows, rule["min_n"]) for arm, rows in history.items()}
 
     holm_out = None
     if "holm" in rule:
-        ps = {arm: _holm_p(judged[arm], rule["holm"]["bars"]) for arm in arms}
-        ok = core_stats.holm(ps, alpha=rule["holm"]["alpha"])
-        holm_out = {arm: {"p": ps[arm], "ok": ok[arm]} for arm in arms}
-        for arm in arms:
-            if judged[arm]["verdict"] == ck.PASS and not ok[arm]:
-                judged[arm] = {**judged[arm], "verdict": ck.FAIL, "failed": [*judged[arm]["failed"], "holm"]}
+        holm_out, judged = _holm(rule, judged)
     counts = _coverage_counts(cuts, coverage) if coverage is not None else None
     if counts is not None:
         for arm in arms:
@@ -427,15 +428,15 @@ def _evaluate_yearly(rule: dict, arms: dict[str, list[dict]], coverage: dict | N
     out = {}
     for arm, rows in arms.items():
         year_parts = [
-            _year_part(spans[i], part, min_trades, i in hard_years) for i, part in enumerate(parts[arm][:-1])
+            _year_part(spans[i], part, min_trades, i in hard_years) for i, part in enumerate(years_of[arm])
         ]
-        forward = {**spans[-1], "n": len(parts[arm][-1]), "verdict": NOT_READ}
+        forward = {**spans[-1], "n": len(forward_of[arm]), "verdict": NOT_READ}
         bar = _year_bar(year_parts, judged_on_hard=arm != baseline)
-        word, failed = judged[arm]["verdict"], None
+        word = judged[arm]["verdict"]
         if word == ck.PASS and not bar["counted"]:
             word = ck.NO_VERDICT
         elif word == ck.PASS and not (bar["majority"] and bar["hard_half"] is not False):
-            word, failed = ck.FAIL, ["years"]
+            word = ck.FAIL
         out[arm] = {
             "n": len(rows),
             "history": {"from": None, "before": declared, "n": len(history[arm]), **judged[arm]},
@@ -444,8 +445,8 @@ def _evaluate_yearly(rule: dict, arms: dict[str, list[dict]], coverage: dict | N
             "reference": _reference(history[arm]),
             "verdict": word,
         }
-        if failed:
-            out[arm]["failed"] = failed
+        if word == ck.FAIL and judged[arm]["verdict"] == ck.PASS:
+            out[arm]["failed"] = ["years"]
         if holm_out is not None:
             out[arm]["holm"] = holm_out[arm]
     block = {"rule": rule, "splits": cuts, "arms": out, "verdict": {a: b["verdict"] for a, b in out.items()}}
