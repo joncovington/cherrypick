@@ -702,11 +702,10 @@ def test_the_filtered_control_rides_the_plain_ones_draws_beside_an_arm_without_f
 ):
     """Shown to fail: the filtered step drawing for its own arms alone, so an arm after one without
     filters is handed another arm's minutes."""
-    from cherrypick.backtest import placebo
-
     doc = placebo_run["doc"]
     b = {**doc["arms"]["a"], "name": "b", "entry": FILTERED_ENTRY}
-    trades = doc["trades"] + [{**t, "arm": "b", "entry_minute": t["entry_minute"] + 60} for t in doc["trades"]]
+    later = [{**t, "arm": "b", "entry_minute": t["entry_minute"] + 60} for t in doc["trades"]]
+    trades = doc["trades"] + later
     doc = {**doc, "arms": {"a": doc["arms"]["a"], "b": b}, "trades": trades}
     (placebo_run["out"] / "builder-a-2612041000.json").write_text(json.dumps(doc), encoding="utf-8")
     minutes: dict[str, dict] = {"~p": {}, "~f": {}}
