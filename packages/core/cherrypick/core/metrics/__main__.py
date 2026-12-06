@@ -157,6 +157,7 @@ def cmd_read(args) -> dict:
     # schema holds nothing past the close, none where it holds positions it does not yet mark whole.
     overnight = ledgers.holds_overnight(args.schema)
     as_of = max((r.get("session") or "" for r in records), default=None) or None
+    held = ledgers.held_by_session(args.db, args.schema, min(filter(None, map(_first_entry, by_arm.values())), default=None), as_of)
     next_day = (date.fromisoformat(as_of) + timedelta(days=1)).isoformat() if as_of else None
     # The market's trend per session costs a stream-cache read, and only the performance tab draws it.
     regime = None
@@ -185,7 +186,7 @@ def cmd_read(args) -> dict:
             # Each weekday from the arm's first entry: its net, 0 where the loop ran and closed nothing,
             # partial where it was down for part of the session; `loop_log` false where the module
             # keeps no log of its runs, so a day with no close is unknown rather than quiet.
-            "calendar": session_calendar(dated, _first_entry(group), ran, now=read_at),
+            "calendar": session_calendar(dated, _first_entry(group), ran, now=read_at, held=held.get(arm)),
             "loop_log": ran is not None,
             # Closed net, open at its mark, the two together and the deepest fall below their high,
             # where the schema marks its arms whole (`core.excursions.armmarked`).

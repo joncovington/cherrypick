@@ -467,3 +467,20 @@ def test_a_live_meic_close_is_analysed_under_the_arm_that_took_it(tmp_path):
     out = cli.cmd_read(argparse.Namespace(db=str(path), schema="meic_ic", start=None, end=None))
     assert out["ok"] is True
     assert set(out["groups"]) == {"pm-200", "live"}
+
+
+def test_session_calendar_marks_the_days_holding_a_position_at_the_close():
+    """#1744: a day that closed nothing but carried a position says so (`held`); a holiday never does."""
+    from cherrypick.core.analysis import session_calendar
+
+    dated = [("2026-11-23", 10.0)]
+    ran = {d: _every_minute(d, "09:30", "16:00") for d in ("2026-11-23", "2026-11-24")}
+    held = {"2026-11-24": 2, "2026-11-26": 1, "2026-11-27": 0}
+    cells = session_calendar(dated, "2026-11-23", ran, last="2026-11-27", held=held)
+    assert cells == [
+        {"date": "2026-11-23", "net": 10.0},
+        {"date": "2026-11-24", "net": 0.0, "quiet": True, "held": 2},
+        {"date": "2026-11-25"},
+        {"date": "2026-11-26", "holiday": True},
+        {"date": "2026-11-27", "early_close": True},
+    ]

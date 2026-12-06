@@ -124,6 +124,9 @@ export interface SessionDay {
   partial?: { from: string; to: string };
   holiday?: boolean;
   early_close?: boolean;
+  /** Positions held at the session's close (`ledgers.held_by_session`), where any were: a day that
+   *  closed nothing but carried risk. Absent from an older core and in a module that holds nothing overnight. */
+  held?: number;
   /** The console's own: a session that closed a condor whose fees are not recorded, so it has no net (n/r). */
   unrecorded?: boolean;
 }

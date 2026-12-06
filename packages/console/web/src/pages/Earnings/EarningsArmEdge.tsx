@@ -139,34 +139,38 @@ function ConcentrationSection({ arm }: { arm: VerdictArm }) {
   );
 }
 
+/** The entry readings with too few readings to split into thirds: one waiting line, not a row each. */
+export function unsplitReadings(arm: VerdictArm): string[] {
+  return Object.entries(arm.covariates)
+    .filter(([, c]) => c.buckets.length === 0)
+    .map(([k]) => COVARIATE_LABEL[k] ?? k);
+}
+
 function ReadingsSection({ arm }: { arm: VerdictArm }) {
-  const rows = Object.entries(arm.covariates);
-  if (rows.length === 0) return null;
+  const rows = Object.entries(arm.covariates).filter(([, c]) => c.buckets.length > 0);
+  const waiting = unsplitReadings(arm);
+  if (rows.length === 0 && waiting.length === 0) return null;
   return (
     <Section concept="dir" tag="entry readings" question="Does any reading at entry sort the winners?">
-      <DataCard
-        title="net ÷ capital at risk by tercile of each entry reading"
-        headers={["reading", "trades", "low third", "middle third", "high third"]}
-        numFrom={1}
-        loading={false}
-        rowCount={rows.length}
-        footer={
-          <p className="muted" style={{ fontSize: 12, margin: "0.5rem 0 0" }}>
-            Terciles are a read across readings, not a test: five readings over a few dozen events will show a spread by chance. Declare a
-            threshold before trusting one.
-          </p>
-        }
-      >
-        {rows.map(([k, c]) => (
-          <tr key={k}>
-            <td>{COVARIATE_LABEL[k] ?? k}</td>
-            <td>{c.n}</td>
-            {c.buckets.length === 0 ? (
-              <td colSpan={3} className="muted">
-                too few readings to split
-              </td>
-            ) : (
-              c.buckets.map((b, i) => (
+      {rows.length > 0 && (
+        <DataCard
+          title="net ÷ capital at risk by tercile of each entry reading"
+          headers={["reading", "trades", "low third", "middle third", "high third"]}
+          numFrom={1}
+          loading={false}
+          rowCount={rows.length}
+          footer={
+            <p className="muted" style={{ fontSize: 12, margin: "0.5rem 0 0" }}>
+              Terciles are a read across readings, not a test: five readings over a few dozen events will show a spread by chance. Declare a
+              threshold before trusting one.
+            </p>
+          }
+        >
+          {rows.map(([k, c]) => (
+            <tr key={k}>
+              <td>{COVARIATE_LABEL[k] ?? k}</td>
+              <td>{c.n}</td>
+              {c.buckets.map((b, i) => (
                 <td key={i} title={`${b.lo} to ${b.hi} · ${b.n} trades · net ${fmtMoney(b.net)}`}>
                   <span className={b.ror_pct === null ? "muted" : b.ror_pct >= 0 ? "pnl-pos" : "pnl-neg"}>
                     {b.ror_pct === null ? "—" : pctFmt(b.ror_pct)}
@@ -176,11 +180,17 @@ function ReadingsSection({ arm }: { arm: VerdictArm }) {
                     ({b.lo.toFixed(2)} to {b.hi.toFixed(2)})
                   </span>
                 </td>
-              ))
-            )}
-          </tr>
-        ))}
-      </DataCard>
+              ))}
+            </tr>
+          ))}
+        </DataCard>
+      )}
+      {waiting.length > 0 && (
+        <section className="card lv-12 ar-waiting" aria-label="waiting on data">
+          <span>Waiting on data</span>
+          <span className="muted">{waiting.join(", ")} thirds · too few readings to split</span>
+        </section>
+      )}
     </Section>
   );
 }

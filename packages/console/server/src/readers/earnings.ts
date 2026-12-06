@@ -459,7 +459,8 @@ export function readEarningsDetail(config: ConsoleConfig, mode: TradingMode, era
 export interface EarningsAnalytics {
   mode: TradingMode;
   /** Strategy-dashboard KPIs: net = pnl − entry_cost − exit_cost on closed trades. */
-  kpis: { totalNet: number; closedTrades: number; expectancy: number | null; strategiesActive: number };
+  /** `sessions`: the sessions with a close, as core.metrics counts them. */
+  kpis: { totalNet: number; closedTrades: number; expectancy: number | null; strategiesActive: number; sessions: number };
   openPositions: Array<{
     /** The book it is held in; an advised twin's position is set apart from the pooled strip. */
     arm: string;
@@ -496,7 +497,7 @@ export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, 
   const dbPath = path.join(config.paths.earningsDir, file);
   const empty: EarningsAnalytics = {
     mode,
-    kpis: { totalNet: 0, closedTrades: 0, expectancy: null, strategiesActive: 0 },
+    kpis: { totalNet: 0, closedTrades: 0, expectancy: null, strategiesActive: 0, sessions: 0 },
     openPositions: [],
     weekly: [],
     setApart: { arms: 0, trades: 0, net: 0 },
@@ -601,6 +602,7 @@ export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, 
         closedTrades: closed.length,
         expectancy: closed.length > 0 ? totalNet / closed.length : null,
         strategiesActive: strategies.size,
+        sessions: new Set(closed.map((r) => sessionDate(r["closed_at"])).filter((d) => d !== null)).size,
       },
       openPositions,
       setApart: {

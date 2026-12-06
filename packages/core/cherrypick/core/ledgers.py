@@ -1610,6 +1610,33 @@ def _flies_held(conn) -> list[dict]:
 HELD_READERS = {**OPEN_READERS, "meic_ic": _meic_held, "fly_book": _flies_held}
 
 
+def held_by_session(db_path: str, schema: str, first: str | None, last: str | None) -> dict[str, dict[str, int]]:
+    """How many positions each arm held at the close of each weekday from `first` to `last`
+    (`OPEN_AS_OF_READERS`' rule), `{arm: {session: n}}`, sessions with none left out: the marker a
+    calendar puts on a day that closed nothing but was carrying risk. Empty for a schema that holds
+    nothing past the close, an unknown one, no dates or an unreadable ledger. Display only."""
+    reader = OPEN_AS_OF_READERS.get(canonical_schema(schema))
+    if reader is None or not holds_overnight(canonical_schema(schema)) or first is None or last is None:
+        return {}
+    out: dict[str, dict[str, int]] = {}
+    try:
+        conn = connect_ro(db_path)
+        try:
+            day, stop = date.fromisoformat(first), date.fromisoformat(last)
+            while day <= stop:
+                if day.weekday() < 5:
+                    iso = day.isoformat()
+                    for r in reader(conn, iso):
+                        per = out.setdefault(r["arm"], {})
+                        per[iso] = per.get(iso, 0) + 1
+                day = date.fromordinal(day.toordinal() + 1)
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return {}
+    return out
+
+
 # Retired spellings of a schema id, resolved for good. A config is a file a person keeps across upgrades with
 # no migration (docs/conventions/working-rules.md), so `"trade_schema": "pmcc_99"` -- every install before
 # 2026-10-04, when the module's name lost its "-99" -- must keep reading. Registries are keyed by the
