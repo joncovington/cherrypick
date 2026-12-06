@@ -279,12 +279,18 @@ async function spawnMaeNet(dbPath: string, schema: string, start: string | null,
   const res = await spawnModuleCliAsync(argv, UNAVAILABLE, [0], 30_000, input);
   const j = (res.json ?? {}) as Record<string, unknown>;
   if (!res.ok || j["ok"] !== true) return { ...MAE_FAILED, error: res.error ?? String(j["error"] ?? "mae-net failed") };
+  return normalizeMaeNet(j);
+}
+
+/** `core.metrics mae-net`'s answer as the page reads it, `arms_share_lots` included. Exported for its tests. */
+export function normalizeMaeNet(j: Record<string, unknown>): MaeNetResult {
   return {
     ok: true,
     pairs: (j["pairs"] as MaeNetResult["pairs"] | undefined) ?? [],
     unmatched: typeof j["unmatched"] === "number" ? j["unmatched"] : 0,
     quartiles: (j["quartiles"] as MaeNetResult["quartiles"] | undefined) ?? null,
     byTag: (j["by_tag"] as MaeNetResult["byTag"] | undefined) ?? {},
+    armsShareLots: j["arms_share_lots"] === true,
     error: null,
   };
 }

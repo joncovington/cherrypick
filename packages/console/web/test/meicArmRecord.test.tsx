@@ -153,7 +153,7 @@ describe("the read-window line", () => {
 describe("the statistics line", () => {
   it("is the reading's tiles in one line, each figure once", () => {
     expect(statisticsLine(group().reading, "condor")).toBe(
-      "win rate 79.1% (break-even 77.3%) · expectancy $11.93 per condor · profit factor 1.12 · return on capital 1.9% · capture 7.3% · Sharpe 0.04 per trade, 0.05 per session · P(Sharpe > 0) 63.1% · worst session -$24,474.87 · max drawdown per trade -$45,890.94",
+      "win rate 79.1% (break-even 77.3%) · expectancy $11.93 per condor · profit factor 1.12 · return on capital traded 1.9% · capture 7.3% · Sharpe 0.04 per trade, 0.05 per session · P(Sharpe > 0) 63.1% · worst session -$24,474.87 · max drawdown per trade -$45,890.94",
     );
   });
 

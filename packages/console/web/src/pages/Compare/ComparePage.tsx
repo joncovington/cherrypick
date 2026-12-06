@@ -175,7 +175,7 @@ export function CompareBody({
   onOpen: (id: string) => void;
 }) {
   const levelPct = `${String(Math.round(doc.level * 100))}%`;
-  const columns = compareColumns(doc.costs_note, levelPct);
+  const columns = compareColumns(doc.costs_note, levelPct, risk?.rows ?? []);
   return (
     <>
       <section className="card cmp-method">
@@ -189,9 +189,10 @@ export function CompareBody({
         <p className="muted">{doc.costs_note}</p>
         <p className="muted">
           The risk columns are each arm's core.analysis reading over its own window ("read from"), not this scope: its era where its
-          module's breaks name one, else the suite window. Peak risk is the most it had at risk at once; blocks 95th is the drawdown with
-          its sessions reordered in blocks of five; slippage breakeven is the multiple of the modelled slippage at which its net reaches
-          zero. A module's analysis tab has the detail.
+          module's breaks name one, else the suite window. Peak risk is the most it had at risk at once, or in one session where its ledger
+          does not time every position (its header and each figure&apos;s title say which); blocks 95th is the drawdown with its sessions
+          reordered in blocks of five; slippage breakeven is the multiple of the modelled slippage at which its net reaches zero. A module's
+          analysis tab has the detail.
           {riskUnavailable
             ? " The risk reading could not be read, so its columns are empty."
             : risk === undefined && " The risk reading is still loading; its columns fill in when it arrives."}

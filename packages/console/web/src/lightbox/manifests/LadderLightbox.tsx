@@ -84,7 +84,8 @@ function LadderFrame({ slide }: { slide: string }) {
     {
       id: "positions",
       label: LABEL.positions,
-      render: () => (onLive ? <LadderLiveLots live={live.data} status={liveStatus.data} /> : <LadderPositions data={data} />),
+      render: () =>
+        onLive ? <LadderLiveLots live={live.data} status={liveStatus.data} /> : <LadderPositions data={data} summary={summary.data} />,
     },
     {
       id: "history",

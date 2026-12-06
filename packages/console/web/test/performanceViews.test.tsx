@@ -136,6 +136,42 @@ describe("the MAE-against-net card", () => {
     const html = text(<MaeNetCard maeNet={MAE} tag="strat_test:iron_fly" />);
     expect(html.match(/<circle/g)).toHaveLength(2);
   });
+
+  it("where the arms hold the same lots, gives one row per arm and no pooled quarters (#1740)", () => {
+    const byTag = {
+      "strat_test:iron_fly": {
+        positions: 4,
+        worst: { positions: 1, closed_above: 0, mae_at_most: -300 },
+        best: { positions: 1, closed_above: 1, mae_at_least: -20 },
+      },
+      "strat_test:iron_condor": null,
+    };
+    const html = text(<MaeNetCard maeNet={{ ...MAE, byTag, armsShareLots: true }} tag={null} />);
+    expect(html).not.toContain("paired with their trades"); // the pooled tiles' positions count
+    expect(html).not.toContain("or worse open"); // nor the pooled quarter tiles' notes
+    expect(html).not.toContain("Under four positions"); // nor the pooled line
+    expect(html).toMatch(/strat_test:iron_fly.*4.*-\$300\.00.*-\$20\.00/s);
+    expect(html).toMatch(/strat_test:iron_condor.*under four positions/s);
+    expect(text(<MaeNetCard maeNet={{ ...MAE, byTag: { "": null }, armsShareLots: true }} tag={null} />)).toContain("<td>(no arm)</td>");
+    // Sorted by arm, though the reading listed iron_fly first.
+    expect(html.indexOf("strat_test:iron_condor")).toBeLessThan(html.indexOf("strat_test:iron_fly"));
+    expect(html).toContain("A lot several arms hold is one dot per arm, drawn on top of each other.");
+    expect(text(<MaeNetCard maeNet={{ ...MAE, byTag }} tag={null} />)).not.toContain("one dot per arm");
+  });
+
+  it("where the arms hold the same lots, an arm's page keeps its quarter tiles (#1740)", () => {
+    const iron = {
+      positions: 4,
+      worst: { positions: 1, closed_above: 0, mae_at_most: -300 },
+      best: { positions: 1, closed_above: 1, mae_at_least: -20 },
+    };
+    const html = text(
+      <MaeNetCard maeNet={{ ...MAE, byTag: { "strat_test:iron_fly": iron }, armsShareLots: true }} tag="strat_test:iron_fly" />,
+    );
+    expect(html).toContain("or worse open");
+    expect(html).toContain("paired with their trades");
+    expect(html).not.toContain("<th");
+  });
 });
 
 /** The regime card's line point count, read off its SVG path. */

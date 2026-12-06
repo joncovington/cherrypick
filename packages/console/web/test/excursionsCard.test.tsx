@@ -66,6 +66,97 @@ describe("ExcursionsCard", () => {
     expect(html).toContain("MAE median · all arms");
   });
 
+  it("on an arm's page gives that arm's own medians where core splits them by arm (#1740)", () => {
+    const data = {
+      ...OK.data!,
+      distributionByTag: {
+        control: { mae: { median: -20, n: 1 }, mfe: { median: 40, n: 1 } },
+        noflip: { mae: { median: -5, n: 1 }, mfe: { median: 10, n: 1 } },
+      },
+    };
+    const html = text(<ExcursionsCard excursions={{ ...OK, data }} arm="control" />);
+    expect(html).not.toContain("all arms");
+    expect(html).toContain("$20.00");
+    expect(html).toContain("$40.00"); // its own MFE median
+    expect(html).not.toContain("$12.50");
+    expect(html).not.toContain("$25.00"); // not the pooled MFE median
+  });
+
+  it("where the arms hold the same lots, the tab reads one row per arm and no pooled median (#1740)", () => {
+    const data = {
+      ...OK.data!,
+      notPriced: { "no position 'x'": 2, "no position 'y'": 3 },
+      notPricedByTag: { noflip: { "no position 'x'": 2 }, ghost: { "no position 'y'": 3 } },
+      distributionByTag: {
+        control: { mae: { median: -20, n: 1 }, mfe: { median: 40, n: 1 } },
+        noflip: { mae: { median: -5, n: 3 }, mfe: { median: 10, n: 3 } },
+      },
+    };
+    const html = text(<ExcursionsCard excursions={{ ...OK, data: { ...data, armsShareLots: true } }} />);
+    // The same reading from a module whose arms trade apart keeps the pooled tiles.
+    expect(text(<ExcursionsCard excursions={{ ...OK, data }} />)).toContain("$12.50");
+    expect(html).not.toContain("$12.50"); // the pooled MAE median
+    expect(html).not.toContain("$25.00"); // the pooled MFE median
+    expect(html).toMatch(/control.*-\$20\.00.*\$40\.00/s);
+    expect(html).toMatch(/noflip.*-\$5\.00.*\$10\.00.*2 not priced/s);
+    expect(html).toContain('<td>control</td><td class="num">1</td>'); // each arm's priced count
+    expect(html).toContain('<td>noflip</td><td class="num">3</td>');
+    // An arm whose every position was left out still has its row.
+    expect(html).toMatch(/<td>ghost<\/td><td class="num">0<\/td>.*?3 not priced/s);
+    expect(html).not.toContain("not priced, so left out");
+  });
+
+  it("names a record with no arm and says an arm with nothing priced has none priced (#1740)", () => {
+    const data = {
+      ...OK.data!,
+      armsShareLots: true,
+      notPricedByTag: { "": { "no position 'z'": 1 } },
+      distributionByTag: { control: { mae: { median: -20, n: 1 }, mfe: { median: 40, n: 1 } } },
+    };
+    const html = text(<ExcursionsCard excursions={{ ...OK, data }} />);
+    expect(html).toMatch(/<td>\(no arm\)<\/td><td class="num">0<\/td>.*?none priced.*?1 not priced/s);
+    expect(html).not.toMatch(/\(no arm\)(?:(?!<\/tr>).)*class="num pnl-(neg|pos)">—/s); // no dash medians in its row
+  });
+
+  it("where the arms hold the same lots and nothing is in the window, says so in one line (#1740)", () => {
+    const data = { ...OK.data!, positions: [], armsShareLots: true, distributionByTag: {}, notPricedByTag: {} };
+    const html = text(<ExcursionsCard excursions={{ ...OK, data }} />);
+    expect(html).toContain("no positions in this window");
+    expect(html).not.toContain("<th");
+  });
+
+  it("says under the scatter that a lot several arms hold is a dot per arm (#1740)", () => {
+    const data = { ...OK.data!, armsShareLots: true, distributionByTag: {} };
+    const note = "A lot several arms hold is one dot per arm, drawn on top of each other.";
+    expect(text(<ExcursionsCard excursions={{ ...OK, data }} />)).toContain(note);
+    expect(text(<ExcursionsCard excursions={{ ...OK, data }} arm="control" />)).not.toContain(note);
+    expect(text(<ExcursionsCard excursions={OK} />)).not.toContain(note);
+  });
+
+  it("on the page of an arm with nothing priced, says none priced and never the module's medians (#1740)", () => {
+    const data = {
+      ...OK.data!,
+      armsShareLots: true,
+      distributionByTag: { control: { mae: { median: -20, n: 1 }, mfe: { median: 40, n: 1 } } },
+    };
+    const html = text(<ExcursionsCard excursions={{ ...OK, data }} arm="idle" />);
+    expect(html).toContain("none priced");
+    expect(html).not.toContain("$12.50"); // the pooled MAE median
+    expect(html).not.toContain("$25.00"); // the pooled MFE median
+  });
+
+  it("where the arms hold the same lots, an arm's page still shows that arm's own tiles (#1740)", () => {
+    const data = {
+      ...OK.data!,
+      armsShareLots: true,
+      distributionByTag: { control: { mae: { median: -20, n: 1 }, mfe: { median: 40, n: 1 } } },
+    };
+    const html = text(<ExcursionsCard excursions={{ ...OK, data }} arm="control" />);
+    expect(html).toContain("MAE median");
+    expect(html).toContain("$40.00");
+    expect(html).not.toContain("<th");
+  });
+
   it("draws every arm as before when the picked arm has no positions here", () => {
     const html = text(<ExcursionsCard excursions={OK} arm="absent" />);
     expect(html.match(/<circle/g)?.length).toBe(2);
