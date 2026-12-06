@@ -271,27 +271,37 @@ def test_the_reported_block_holds_the_declared_cuts():
 # --------------------------------------------------------------------------- the forward read
 
 
-def test_the_forward_read_judges_each_test_on_its_own_bar_and_names_the_history():
-    w = world(0.3, 0.1)
-    rows = _rows(w, first="2024-01-01")
-    fw = dict(RULE["forward"], min_movers=400)
-    rule = dict(RULE, forward=fw)
-    doc = m.forward_doc(rows, {"beat": {"verdict": "pass"}}, rule, resamples=200)
-    assert doc["verdict"]["beat"] == "pass" and doc["verdict"]["move1"] == "pass"
-    assert (
-        "history: pass" in doc["arms"]["beat"]["why"] and "history: not read" in doc["arms"]["move1"]["why"]
+PASSED = {n: {"verdict": "pass"} for n in RULE["tests"]}
+
+
+def test_the_forward_read_judges_only_the_tests_that_passed_history_and_names_it():
+    rows = _rows(world(0.3, 0.1), first="2024-01-01")
+    rule = dict(RULE, forward=dict(RULE["forward"], min_movers=400))
+    doc = m.forward_doc(
+        rows, {"beat": {"verdict": "pass"}, "move1": {"verdict": "fail"}}, rule, resamples=200
     )
-    few = m.forward_doc(rows, {}, dict(rule, forward=dict(fw, min_movers=10**6)), resamples=50)
+    assert list(doc["arms"]) == ["beat"] and doc["verdict"] == {"beat": "pass"}
+    assert "history: pass" in doc["arms"]["beat"]["why"]
+    few = m.forward_doc(
+        rows, PASSED, dict(rule, forward=dict(rule["forward"], min_movers=10**6)), resamples=50
+    )
     assert set(few["verdict"].values()) == {"no verdict"}
-    wrong = m.forward_doc(_rows(world(-0.3, -0.1), first="2024-01-01"), {}, rule, resamples=200)
+    wrong = m.forward_doc(_rows(world(-0.3, -0.1), first="2024-01-01"), PASSED, rule, resamples=200)
     assert wrong["verdict"]["beat"] == "fail"
+    declared = studyresult.declared_rule(Path(m.__file__).read_text(encoding="utf-8"))
+    assert studyresult.problems(json.loads(json.dumps(doc, default=str)), declared) == []
+
+
+def test_the_forward_read_runs_once_after_its_date_and_only_with_a_history_pass():
+    rule, passed = RULE, {"beat": {"verdict": "pass"}}
+    after = date.fromisoformat(rule["forward"]["read_after"])
+    assert m.forward_refusal(rule, after, passed, spent=False) is None
+    assert "waits" in m.forward_refusal(rule, after - timedelta(days=1), passed, spent=False)
+    assert "spent" in m.forward_refusal(rule, after, passed, spent=True)
+    assert "nothing to confirm" in m.forward_refusal(rule, after, {"beat": {"verdict": "fail"}}, spent=False)
     assert (
-        studyresult.problems(
-            json.loads(json.dumps(doc, default=str)),
-            studyresult.declared_rule(Path(m.__file__).read_text(encoding="utf-8")),
-        )
-        == []
-    )
+        date.fromisoformat(rule["forward"]["through"]) + timedelta(days=28) <= after
+    )  # the last 21-session window
 
 
 # --------------------------------------------------------------------------- the clone
@@ -451,11 +461,11 @@ def _forward_rows(slope: float, seed: int = 3) -> list[dict]:
 
 def test_the_forward_bar_is_a_t_of_1645_in_the_declared_direction():
     rule = dict(RULE, forward=dict(RULE["forward"], min_movers=400))
-    weak = m.forward_doc(_forward_rows(0.05), {}, rule, resamples=300)
+    weak = m.forward_doc(_forward_rows(0.05), PASSED, rule, resamples=300)
     assert 0 < weak["tests"]["beat"]["t"] < RULE["forward"]["t_bar"] and weak["verdict"]["beat"] == "fail"
-    strong = m.forward_doc(_forward_rows(0.5), {}, rule, resamples=300)
+    strong = m.forward_doc(_forward_rows(0.5), PASSED, rule, resamples=300)
     assert strong["verdict"]["beat"] == "pass"
-    wrong = m.forward_doc(_forward_rows(-0.5), {}, rule, resamples=300)
+    wrong = m.forward_doc(_forward_rows(-0.5), PASSED, rule, resamples=300)
     assert wrong["tests"]["beat"]["t"] < 0 and wrong["verdict"]["beat"] == "fail"
     assert strong["verdict"]["move1"] == "no verdict"  # a test with no spread to read, however many movers
 
@@ -538,3 +548,34 @@ def test_the_study_step_writes_a_result_and_a_smoke_the_queue_can_record(tmp_pat
         assert m.main(["study", *flag, "--inputs", str(inp), "--out", str(out)]) == 0
         doc = json.loads(out.read_text(encoding="utf-8"))
         assert studyresult.problems(doc, rule) == [] and doc.get("smoke", False) is bool(flag)
+
+
+def test_a_zero_close_drops_the_report_instead_of_dividing_by_it():
+    days, closes = _tape()
+    d = date.fromisoformat(days[30])
+    for bad in (29, 30, 35, 51):  # the base, the reaction and each drift close
+        broken = [0.0 if i == bad else c for i, c in enumerate(closes)]
+        assert m.price_outcomes(days, broken, d, BO, [], RULE) == (None, "bad close")
+
+
+def test_a_history_pass_reads_as_provisional_until_the_forward_read():
+    doc = _judge(world(0.3, 0.1))
+    assert "provisional until the forward read" in doc["arms"]["beat"]["why"]
+    assert "provisional" not in doc["arms"]["drift5"]["why"]  # a fail is not provisional
+
+
+def test_the_smoke_rule_reaches_the_bootstrap_and_the_checks_on_two_years_of_reports():
+    rows = _rows(world(0.3, 0.1), first="2024-11-01")
+    doc = m.result_doc(rows, m.Counter(), m.smoke_rule(RULE), resamples=100)
+    assert doc["tests"]["beat"]["verdict"] in ("pass", "fail") and "checks" in doc["tests"]["beat"]
+    assert m.result_doc(rows, m.Counter(), RULE, resamples=100)["verdict"]["beat"] == "no verdict"
+
+
+def test_a_split_in_the_four_weeks_before_the_report_leaves_the_prior_return_unread():
+    days, closes = _tape(90)
+    d = date.fromisoformat(days[50])
+    out, _ = m.price_outcomes(days, closes, d, BO, [], RULE)
+    assert out["prior4w"] is not None
+    cut = max(i for i, x in enumerate(days) if x <= (d - timedelta(days=28)).isoformat())
+    split, _ = m.price_outcomes(days, closes, d, BO, [days[cut + 2]], RULE)
+    assert split["prior4w"] is None and split["move1"] == out["move1"]

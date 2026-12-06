@@ -11514,9 +11514,9 @@ bears on the drift measure, and a drift effect here would not rescue it, since t
   calls options-tradable (item 86's rule), by today's verdict: hindsight, declared below.
 - **Reports:** calendar rows with a stated timing, report dates from 2017-12-01 through 2026-10-30 (so
   every 21-session window has closed), one per name and date. The target period is the quarter just
-  ended: the latest `period_end_date` in `eps_history` that falls before the report date and is
-  carried by the estimate snapshots, within 120 days of it. A report with no such period is dropped and
-  counted.
+  ended: the latest `period_end_date` in `eps_history` that falls before the report date, within 120
+  days of it, with a reported EPS. A report with no such period, or whose snapshots do not carry it, is
+  dropped and counted.
 - **The signal:** the percent change in the consensus for the target period from the last snapshot dated
   on or before 28 days before the report to the last snapshot dated before the report, over the earlier
   consensus. Each snapshot must lie within 7 days of its mark (the snapshots are weekly), the earlier
@@ -11540,7 +11540,9 @@ bears on the drift measure, and a drift effect here would not rescue it, since t
   when at least 4 quarters qualify and it holds at least 200 movers. Cuts not named here are reported,
   never judged. Under #1771's intent a history pass is provisional until confirmed forward, which here
   is a **forward read**: the same script's `forward` step over reports dated 2026-11-01 through
-  2027-05-31 (the Q4 2026 and Q1 2027 seasons), read once, after 2027-06-15.
+  2027-05-31 (the Q4 2026 and Q1 2027 seasons), read once, after 2027-07-02 (when the last report's
+  21-session window has closed). The script refuses to run earlier or a second time, and judges only the
+  tests that passed history.
 - **The rule (`FORECAST_RULE`), each test on its own:**
   - **History:** the top-minus-bottom spread has the declared sign (positive) and is at least the test's
     floor, 0.05 for `beat` (the beat rate's difference) and 0.0075, 0.010 and 0.015 for `move1`,

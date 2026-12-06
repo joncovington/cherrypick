@@ -45,7 +45,13 @@ FORECAST_RULE = {
     "kind": "forecast",
     "first_report": "2017-12-01",
     "through": "2026-10-30",
-    "forward": {"from": "2026-11-01", "through": "2027-05-31", "min_movers": 400, "t_bar": 1.645},
+    "forward": {
+        "from": "2026-11-01",
+        "through": "2027-05-31",
+        "read_after": "2027-07-02",
+        "min_movers": 400,
+        "t_bar": 1.645,
+    },
     "snapshot_gap_days": 28,
     "snapshot_slack_days": 7,
     "target_window_days": 120,
@@ -161,6 +167,8 @@ def price_outcomes(
     if idx is None:
         return None, "no reaction session"
     base, react = idx
+    if closes[base] <= 0 or closes[react] <= 0:
+        return None, "bad close"
     out: dict = {"move1": closes[react] / closes[base] - 1.0}
     last = react
     for name, n in rule["horizons"].items():
@@ -173,14 +181,13 @@ def price_outcomes(
             return None, "bad close"
         out[name] = closes[j] / closes[react] - 1.0
         last = max(last, j)
-    if closes[base] <= 0 or closes[react] <= 0:
-        return None, "bad close"
     if any(dates[base] < e <= dates[last] for e in splits):
         return None, "split in the window"
     mark = d - timedelta(days=rule["snapshot_gap_days"])
     cut = bisect.bisect_right(dates, mark.isoformat()) - 1
     out["prior4w"] = None
-    if cut >= 0 and closes[cut] > 0 and (mark - _day(dates[cut])).days <= rule["snapshot_slack_days"]:
+    near = cut >= 0 and (mark - _day(dates[cut])).days <= rule["snapshot_slack_days"]
+    if near and closes[cut] > 0 and not any(dates[cut] < e <= dates[base] for e in splits):
         out["prior4w"] = closes[base] / closes[cut] - 1.0
     return out, ""
 
@@ -379,7 +386,7 @@ def judge_test(movers: list[dict], rule: dict, name: str, *, resamples: int | No
     out["verdict"] = PASS if all(checks.values()) else FAIL
     head = f"spread {_fmt(total, 4)}, t {_fmt(t, 2)}, signed in {signed} of {len(years)} years"
     if out["verdict"] == PASS:
-        out["why"] = f"{head} and both name-halves"
+        out["why"] = f"{head} and both name-halves; provisional until the forward read"
     else:
         out["why"] = f"{head}; fails {', '.join(k for k, ok in checks.items() if not ok)}"
     return out
@@ -395,6 +402,12 @@ def judge(movers: list[dict], rule: dict, *, resamples: int | None = None, repor
     if tests["beat"]["verdict"] == PASS and PASS not in returns:
         tests["beat"]["why"] += "; beat effect with no return effect: priced in"
     return {"tests": tests}
+
+
+def smoke_rule(rule: dict) -> dict:
+    """The rule a smoke judges by: the minimums relaxed so two years of reports reach the bootstrap, the
+    year signs and the name-halves, the parts that crash on real data. The result echoes the real rule."""
+    return {**rule, "min_years": 1, "min_movers": 100, "year_min_movers": 20, "year_min_quarters": 2}
 
 
 def result_doc(
@@ -427,6 +440,8 @@ def forward_doc(rows: list[dict], history: dict, rule: dict, *, resamples: int |
     movers, counts = quintiled(rows, rule)
     arms, tests = {}, {}
     for name, spec in rule["tests"].items():
+        if (history.get(name) or {}).get("verdict") != PASS:
+            continue  # the forward read only confirms a history pass
         total = spread(movers, spec["outcome"], top)
         se = cell_boot_se(
             movers, spec["outcome"], top,
@@ -437,8 +452,7 @@ def forward_doc(rows: list[dict], history: dict, rule: dict, *, resamples: int |
             word = NO_VERDICT
         else:
             word = PASS if spec["sign"] * total > 0 and spec["sign"] * t >= fw["t_bar"] else FAIL
-        past = (history.get(name) or {}).get("verdict", "not read")
-        why = f"forward spread {_fmt(total, 4)}, t {_fmt(t, 2)} over {len(movers)} movers; history: {past}"
+        why = f"forward spread {_fmt(total, 4)}, t {_fmt(t, 2)} over {len(movers)} movers; history: pass"
         arms[name] = {"n": len(movers), "verdict": word, "why": why}
         tests[name] = {"spread": total, "se": se, "t": t}
     return {
@@ -659,7 +673,14 @@ def cmd_study(args) -> int:
     rows, dropped = build_reports(inputs, rule, first=first, through=rule["through"])
     with core_progress.Reporter(f"eps_revision_item{ITEM}-study") as rep:
         rep.split("tests", ["reports"] * len(rule["tests"]), unit="tests")
-        doc = result_doc(rows, dropped, rule, resamples=200 if args.smoke else None, rep=rep)
+        doc = result_doc(
+            rows,
+            dropped,
+            smoke_rule(rule) if args.smoke else rule,
+            resamples=200 if args.smoke else None,
+            rep=rep,
+        )
+    doc["rule"] = rule
     doc["inputs"] = inputs.get("fingerprint")
     doc["universe"] = inputs.get("universe")
     if args.smoke:
@@ -670,16 +691,32 @@ def cmd_study(args) -> int:
     return 0
 
 
+def forward_refusal(rule: dict, today: date, history: dict, *, spent: bool) -> str | None:
+    """Why the forward read may not run now: it is read once, after its declared date, and only confirms a
+    history pass."""
+    if spent:
+        return "the forward read is spent: forward.json exists"
+    if today < _day(rule["forward"]["read_after"]):
+        return f"the forward read waits for {rule['forward']['read_after']}"
+    if not any((history.get(n) or {}).get("verdict") == PASS for n in rule["tests"]):
+        return "no test passed history, so there is nothing to confirm"
+    return None
+
+
 def cmd_forward(args) -> int:
     rule = FORECAST_RULE
     fw = rule["forward"]
+    results, path = out_dir() / "results.json", Path(args.out) if args.out else out_dir() / "forward.json"
+    history = _read_json(Path(args.history) if args.history else results).get("arms", {})
+    why_not = forward_refusal(rule, date.today(), history, spent=path.exists())
+    if why_not:
+        print(json.dumps({"ok": False, "error": why_not}))
+        return 1
     inputs = _read_json(Path(args.inputs) if args.inputs else out_dir() / "inputs_forward.json")
     rows, dropped = build_reports(inputs, rule, first=fw["from"], through=fw["through"])
-    results = out_dir() / "results.json"
-    doc = forward_doc(rows, _read_json(results).get("arms", {}) if results.exists() else {}, rule)
+    doc = forward_doc(rows, history, rule)
     doc["dropped"] = dict(dropped)
     doc["inputs"] = inputs.get("fingerprint")
-    path = Path(args.out) if args.out else out_dir() / "forward.json"
     _emit(path, doc, {"verdict": doc["verdict"]})
     return 0
 
@@ -700,6 +737,7 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(fn=cmd_study)
     p = sub.add_parser("forward")
     p.add_argument("--inputs", default=None)
+    p.add_argument("--history", default=None)
     p.add_argument("--out", default=None)
     p.set_defaults(fn=cmd_forward)
     args = ap.parse_args(argv)
