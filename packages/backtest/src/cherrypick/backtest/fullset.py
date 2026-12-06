@@ -80,8 +80,8 @@ MID_INTERVAL = "5m"
 #: The long part's monthlies, calendar days out, and its cadence.
 LONG_DAYS = (30, 120)
 LONG_INTERVAL = "5m"
-#: Strikes a side an SPX monthly lists, roughly: what the plan's size estimate counts for a long
-#: request, which asks for the whole chain. An estimate only.
+#: Strikes an SPX monthly lists per right (calls, or puts), roughly: what the plan's size estimate
+#: counts for a long request, which asks for the whole chain. An estimate only.
 LONG_CHAIN_STRIKES = 400
 #: How far before its expiry each end-of-day path starts (clipped to the span's start).
 WEEKLY_PATH_DAYS = 60

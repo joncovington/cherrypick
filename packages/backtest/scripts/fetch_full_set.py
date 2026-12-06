@@ -166,7 +166,7 @@ def cmd_plan(args) -> int:
         (out / name).write_text(json.dumps(doc), encoding="utf-8")
         n = len(doc.get("requests", doc.get("sessions", {})))
         counts[name] = n
-        if name != "sample.json":
+        if not name.startswith("sample"):  # a probe's requests are counted in the file it samples
             gb += estimate(doc) * ROW_BYTES / 1e9
     nxt = "python packages/orchestrator/run.py queue-chain --study fullset --script " + SCRIPT_REL
     firsts = {s: e["from"] for s, e in sorted(additions.items())}

@@ -68,8 +68,10 @@ def test_the_night_queues_the_sets_chain_without_its_probe_then_each_addition_on
     assert study == fr.STUDY
     steps = [r["step"] for r in rows]
     full = [s["step"] for s in studychain.read_chain(ROOT / fr.fullsetadd.SCRIPT)]
-    assert steps[: len(full) - 1] == [s for s in full if s != "probe"], "the set's chain, probe left out"
-    assert steps[len(full) - 1 :] == [
+    night = [s for s in full if not s.startswith("probe")]
+    assert len(night) < len(full) and not any(s.startswith("probe") for s in steps), "no probe runs nightly"
+    assert steps[: len(night)] == night, "the set's chain, its probes left out"
+    assert steps[len(night) :] == [
         "add-abc-zero",
         "add-abc-eod",
         "add-abc-oi",
