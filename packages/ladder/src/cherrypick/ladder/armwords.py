@@ -21,7 +21,7 @@ from cherrypick.ladder import paper_loop, stream_request
 
 MODULE = "ladder"
 
-# The settings a fund may set for itself, and how each is written.
+# How each setting a fund may set for itself (`paper_loop.FUND_KEYS`) is written.
 BY_FUND = {"lot_dollars": "usd", "min_shares": "num", "max_open_lots": "num"}
 
 TABLE = (
@@ -87,9 +87,10 @@ def settings(config: Mapping) -> dict:
             own, params = {}, {"arm": arm}  # nothing of its own read; the module's rows still are
             states[arm] = ("off", _why(exc))
         else:
-            states[arm] = (
-                ("running", None) if own.get("enabled", True) is not False else ("off", "not enabled")
-            )
+            states[arm] = ("running", None)
+        # As the loop skips it: a disabled arm is off for that, whatever else its block says.
+        if isinstance(block, Mapping) and block.get("enabled", True) is False:
+            states[arm] = ("off", "not enabled")
         arms.append((arm, params, own))
     return arm_settings(
         MODULE,

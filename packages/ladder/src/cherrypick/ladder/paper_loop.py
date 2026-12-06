@@ -111,12 +111,13 @@ def config_steps(config: dict) -> None:
             name_params(params, spec)
 
 
+#: The settings a fund may set for itself, laid over every arm's.
+FUND_KEYS = ("lot_dollars", "min_shares", "max_open_lots")
+
+
 def name_params(params: dict, spec: dict) -> dict:
     """An arm's params with the fund's own overrides (lot size, cap) laid over them."""
-    return {
-        **params,
-        **{k: v for k, v in spec.items() if k in ("lot_dollars", "min_shares", "max_open_lots")},
-    }
+    return {**params, **{k: v for k, v in spec.items() if k in FUND_KEYS}}
 
 
 def in_hours(when: datetime, params: dict) -> bool:

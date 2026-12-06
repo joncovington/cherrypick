@@ -80,6 +80,17 @@ def test_an_arm_not_enabled_or_with_a_rule_the_loop_skips_is_off_and_says_why():
     assert states["session"][0] == "off" and states["session"][1].startswith("ValueError")
 
 
+def test_a_disabled_arm_is_off_for_that_even_with_a_rule_the_loop_does_not_know():
+    config = copy.deepcopy(EXAMPLE)
+    config["arms"]["decay"].update(enabled=False, target="trail")
+    arm = next(a for a in armwords.settings(config)["arms"] if a["name"] == "decay")
+    assert (arm["state"], arm["reason"]) == ("off", "not enabled")
+
+
+def test_every_setting_a_fund_may_set_is_worded_by_fund():
+    assert set(armwords.BY_FUND) == set(paper_loop.FUND_KEYS)
+
+
 def test_the_loop_still_skips_an_arm_whose_rule_it_does_not_know():
     config = copy.deepcopy(EXAMPLE)
     config["arms"]["decay"]["target"] = "trail"
