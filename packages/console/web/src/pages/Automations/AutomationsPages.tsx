@@ -166,7 +166,8 @@ export const HISTORY_DEFS: ColumnDef<AutomationsHistoryRow>[] = [
   {
     id: "closed",
     header: "closed",
-    title: "the date the close was booked; a settlement books the morning after its expiry, which is named beside it",
+    title:
+      "the date the close was booked; a settlement books the morning after its expiry, which is named beside it. The date range and the performance views follow the exit session",
     kind: "describe",
     render: (r) => {
       const { date, expiry } = closedOn(r);
@@ -178,7 +179,7 @@ export const HISTORY_DEFS: ColumnDef<AutomationsHistoryRow>[] = [
         </>
       );
     },
-    sortValue: (r) => closedOn(r).date,
+    sortValue: (r) => r.bookedOn ?? r.exitSession,
   },
   ...MONEY.describe.filter((c) => c.id !== "how"),
   {

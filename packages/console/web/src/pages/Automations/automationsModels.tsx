@@ -103,7 +103,7 @@ export function openModel(p: AutomationsPosition): TradeCardModel {
 /** The date a close was booked, with its expiry beside it when the two differ (a settlement books the morning after). */
 function closedWords(r: AutomationsHistoryRow): string {
   const { date, expiry } = closedOn(r);
-  return expiry === null ? `closed ${date}` : `booked ${date} · expiry ${expiry}`;
+  return expiry === null ? `closed ${date}` : `booked ${date} · exp ${expiry}`;
 }
 
 export function closedOn(r: Pick<AutomationsHistoryRow, "bookedOn" | "exitSession">): { date: string; expiry: string | null } {

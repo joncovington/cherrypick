@@ -255,7 +255,7 @@ describe("automations' models", () => {
 describe("a closed structure's booking date", () => {
   it("is named with its expiry beside it when a settlement booked the morning after", () => {
     expect(closedOn(closed())).toEqual({ date: "2026-11-06", expiry: "2026-11-05" });
-    expect(closedModel(closed()).side[1]).toBe("booked 2026-11-06 · expiry 2026-11-05");
+    expect(closedModel(closed()).side[1]).toBe("booked 2026-11-06 · exp 2026-11-05");
   });
 
   it("is one date when it books the session it closed on, and falls back to the session with no time recorded", () => {
