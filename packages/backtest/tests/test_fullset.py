@@ -193,11 +193,11 @@ def test_spx_middle_expiries_take_every_trading_day_to_28_days_and_the_others_do
 
 
 def test_long_expiries_are_the_monthlies_15_to_120_days_out():
-    day = date(2026, 1, 5)
+    day = date(2026, 1, 30)  # February's monthly is 21 days out: inside the floor
     exps = fullset.long_expiries(day)
     lo, hi = fullset.LONG_DAYS
     assert exps == fullset.monthlies(day + timedelta(days=lo), day + timedelta(days=hi))
-    assert exps == [date(2026, 2, 20), date(2026, 3, 20), date(2026, 4, 17)]
+    assert exps == [date(2026, 2, 20), date(2026, 3, 20), date(2026, 4, 17), date(2026, 5, 15)]
 
 
 def test_long_expiries_hold_a_monthly_exactly_15_and_120_days_out_and_not_one_day_more():
