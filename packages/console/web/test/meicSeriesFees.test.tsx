@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { SessionDay } from "@console/shared";
-import { MeicPerformanceTab, periodGapNote, studyGapNotes } from "../src/pages/Meic/MeicPerformanceTab";
+import { MeicPerformanceTab, periodBars, periodGapNote, studyGapNotes } from "../src/pages/Meic/MeicPerformanceTab";
 import { calendarWeeks, SessionCalendar } from "../src/components/performance/SessionCalendar";
 import { scopedSessionDays } from "../src/lib/sessionDays";
 
@@ -123,6 +123,18 @@ describe("MEIC's day series with a condor whose fees are not recorded (#1835)", 
     const out = tab(false);
     expect(out).not.toContain("n/r");
     expect(out).not.toContain("not recorded");
+  });
+
+  it("draws no bar for a period without a net, and no cumulative from it on", () => {
+    expect(periodBars(perf(true).periods)).toEqual({
+      bars: [
+        { x: "2026-11-02", y: 44 },
+        { x: "2026-11-04", y: 30 },
+      ],
+      overlay: [{ x: "2026-11-02", y: 44 }],
+    });
+    expect(periodBars(perf(false).periods).bars).toHaveLength(3);
+    expect(periodBars(perf(false).periods).overlay).toHaveLength(3);
   });
 
   it("names the periods without a net, and none where every period has one", () => {

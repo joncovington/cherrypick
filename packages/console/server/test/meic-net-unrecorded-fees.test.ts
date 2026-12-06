@@ -235,6 +235,27 @@ describe("a day holding a condor without recorded fees has no net in a series (#
     ]);
   });
 
+  it("reads every risk ratio n/r on a gap, though the days before it alone would give them", () => {
+    // Seven recorded sessions, then one whose condor's fees are `last`.
+    const days = ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-09", "2026-11-10"];
+    const pnls = [120, -60, 90, -150, 70, 40, -30];
+    const rows = (last: number | null): Array<[string, string, number, number | null]> => [
+      ...days.map((d, i): [string, string, number, number | null] => [d, "a", pnls[i]!, 3]),
+      ["2026-11-11", "a", 25, last],
+    ];
+    const recorded = readMeicPerformance(seriesHome(rows(3)), "paper", "daily", null, null, "ALL").risk;
+    expect([recorded.sharpe, recorded.sortino, recorded.calmar, recorded.recoveryFactor]).toEqual([
+      expect.any(Number),
+      expect.any(Number),
+      expect.any(Number),
+      expect.any(Number),
+    ]);
+    closePooledDbs();
+    const gap = readMeicPerformance(seriesHome(rows(null)), "paper", "daily", null, null, "ALL");
+    expect(gap.equity).toHaveLength(7);
+    expect(gap.risk).toMatchObject({ sharpe: null, sortino: null, calmar: null, recoveryFactor: null, sampleSize: 7 });
+  });
+
   it("draws no curve at all when the first day is the one", () => {
     const rows = SERIES(3).map(([day, arm, pnl, fee], i): [string, string, number, number | null] => [day, arm, pnl, i === 0 ? null : fee]);
     const f = series(rows);

@@ -209,6 +209,18 @@ export function feesGapWords(fees: FeesUnrecorded | undefined): string | null {
   return fees?.from == null ? null : `n/r from ${fees.from}: fees not recorded on ${plural(fees.condors, "condor")}`;
 }
 
+/** The per-period chart's bars and cumulative line: a period with no net has no bar, and the line
+ *  stops where the cumulative does, so neither is drawn as $0. */
+export function periodBars(periods: Performance["periods"]): {
+  bars: Array<{ x: string; y: number }>;
+  overlay: Array<{ x: string; y: number }>;
+} {
+  return {
+    bars: periods.flatMap((p) => (p.netPnl === null ? [] : [{ x: p.period, y: p.netPnl }])),
+    overlay: periods.flatMap((p) => (p.cumulative === null ? [] : [{ x: p.period, y: p.cumulative }])),
+  };
+}
+
 /** The periods without a net for want of fees, said under the bars: null where every period has one. */
 export function periodGapNote(periods: Performance["periods"]): string | null {
   const nr = periods.filter((p) => p.netPnl === null && p.trades > 0);
@@ -534,10 +546,7 @@ export function MeicPerformanceTab({
             skeleton()
           ) : (
             <>
-              <TimeBarChart
-                bars={periods.flatMap((p) => (p.netPnl === null ? [] : [{ x: p.period, y: p.netPnl }]))}
-                overlay={periods.flatMap((p) => (p.cumulative === null ? [] : [{ x: p.period, y: p.cumulative }]))}
-              />
+              <TimeBarChart {...periodBars(periods)} />
               <SeriesLegend
                 items={[
                   { label: "period net", color: "var(--pos)" },
