@@ -294,6 +294,31 @@ describe("one automation's page", () => {
     expect(unmarked).toContain("open · 1 not marked yet");
   });
 
+  it("keeps a group's closed net where a member has closed a trade, and reads the held mark only where none has (#1742)", () => {
+    const view: GroupsEditView = {
+      ...VIEW,
+      groups: [{ name: "default", enabled: false, members: [m("closed-one"), m("held-one")] }],
+      ungrouped: [],
+    };
+    const arms = { "closed-one": line({ trades: 2, net: 50 }), "held-one": line({}) };
+    const open = { "closed-one": { positions: 1, marked: 7.25 }, "held-one": { positions: 1, marked: -3 } };
+    const page = (url: string) =>
+      html(
+        <Routes>
+          <Route path="automations/groups" element={<AutomationsGroupsPage />} />
+        </Routes>,
+        client(view, arms, open),
+        url,
+      );
+    const index = page("/automations/groups");
+    expect(index).toContain("$50.00"); // the group's net: the one member that closed
+    expect(index).not.toContain("open $7.25 marked");
+    const members = page("/automations/groups?group=default");
+    expect(members).toContain("$50.00");
+    expect(members).toContain("open -$3.00 marked");
+    expect(members).not.toContain("open $7.25 marked");
+  });
+
   it("marks the groups tab on the rail", () => {
     expect(railSlide("automations", "automation")).toBe("groups");
     expect(railSlide("automations", "history")).toBe("history");
