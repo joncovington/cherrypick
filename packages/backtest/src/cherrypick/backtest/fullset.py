@@ -23,7 +23,7 @@ the plan is made, so planning again later extends it and a re-run fetches only w
   there, not under SPXW). The middle part's strike range stops well short of a far wing (a 3-delta
   put about 100 days out sits roughly a quarter below spot), so a structure that holds one is
   marked intraday only here. A listed monthly's whole chain is small enough to ask for whole. Its
-  30 to 90 days overlap the middle part's monthlies on purpose: a study holding a far wing reads
+  15 to 90 days overlap the middle part's monthlies on purpose: a study holding a far wing reads
   this store alone, never a union of the two.
 - **End-of-day chains**, every strike: each weekly, monthly and quarter-end expiry's daily path over
   its life inside the span (monthlies reach back `MONTHLY_PATH_DAYS`, which takes in the LEAPS), by
@@ -78,7 +78,8 @@ MID_DAYS = (8, 90)
 MID_WEEKLY_DAYS = 45
 MID_INTERVAL = "5m"
 #: The long part's monthlies, calendar days out, and its cadence. The floor reaches below where a
-#: position entered near 100 days out is closed at a 60-day limit, so such a hold is marked to the end.
+#: position entered as near as 80 days out ends a 60-day hold (about 20 days out), so such a hold is
+#: marked to the end.
 LONG_DAYS = (15, 120)
 LONG_INTERVAL = "5m"
 #: Strikes an SPX monthly lists per right (calls, or puts), roughly: what the plan's size estimate
