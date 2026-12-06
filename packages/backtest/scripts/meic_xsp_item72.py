@@ -56,6 +56,7 @@ from zoneinfo import ZoneInfo
 from cherrypick.core import home, killcriteria, robustness
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 from cherrypick.core.procs import default_workers
 
 from cherrypick.backtest import paths, results, runner, store
@@ -226,7 +227,7 @@ def coverage(settings: dict) -> dict:
         f"share of hourly {SHORT_DELTA:g}-delta shorts ({HOURS[0]}:00-{HOURS[-1]}:00) whose wing is "
         "quoted in the same sample, per width; strike spacing within 1% of spot; quotes only, no P&L"
     )
-    (out_dir() / "coverage.json").write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    write_text_atomic(out_dir() / "coverage.json", json.dumps(doc, indent=1))
     return doc
 
 
@@ -436,7 +437,7 @@ def study(settings: dict, window: str, workers: int, capital: float) -> dict:
     start, end = settings["windows"][window]
     registry = json.loads((home.config_dir() / "meic.risk.json").read_text(encoding="utf-8"))
     reg_path = out_dir() / f"meic.risk.{window}.json"
-    reg_path.write_text(json.dumps(study_registry(registry, stress=not holdout), indent=1), encoding="utf-8")
+    write_text_atomic(reg_path, json.dumps(study_registry(registry, stress=not holdout), indent=1))
     os.environ["MEIC_RISK_CONFIG"] = str(reg_path)
     arms = list(ARMS) + ([] if holdout else [REFERENCE + HALFWAY_SUFFIX])
     report = runner.run(
@@ -497,7 +498,7 @@ def study(settings: dict, window: str, workers: int, capital: float) -> dict:
         "reported": reported,
     }
     path = out_dir() / f"study-{window}-{start}-{end}.json"
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
     return {
         "written": str(path),
         REFERENCE: reference.get("verdict"),
@@ -531,7 +532,7 @@ def kill(settings: dict) -> dict:
     span = (settings["windows"]["design"][0], settings["windows"]["holdout"][1])
     block = kill_block(sorted(trades, key=lambda r: r.get("session") or ""), span, runs)
     path = out_dir() / "kill-criteria.json"
-    path.write_text(json.dumps(block, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps(block, indent=1))
     return {"written": str(path), **block}
 
 

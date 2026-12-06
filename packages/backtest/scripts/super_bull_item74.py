@@ -65,6 +65,7 @@ from cherrypick.core import bs, fees, home, legbars, robustness, treasury
 from cherrypick.core import calendar as cal
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest import paths
 from cherrypick.backtest import settings as _settings
@@ -655,7 +656,7 @@ def main(argv: list[str] | None = None) -> int:
         target = args.out or base / "requests-paths.json"
         target.parent.mkdir(parents=True, exist_ok=True)
         reqs = requests()
-        target.write_text(json.dumps({"requests": reqs}, indent=1), encoding="utf-8")
+        write_text_atomic(target, json.dumps({"requests": reqs}, indent=1))
         print(json.dumps({"requests": len(reqs), "written": str(target)}))
         return 0
 
@@ -695,10 +696,8 @@ def main(argv: list[str] | None = None) -> int:
     }
     target = args.json or base / f"study-{args.start}-{args.end}.json"
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(out, indent=1, default=str), encoding="utf-8")
-    (target.parent / f"trades-{args.start}-{args.end}.json").write_text(
-        json.dumps(rows, default=str), encoding="utf-8"
-    )
+    write_text_atomic(target, json.dumps(out, indent=1, default=str))
+    write_text_atomic(target.parent / f"trades-{args.start}-{args.end}.json", json.dumps(rows, default=str))
     print(json.dumps({"verdicts": out["verdicts"], "written": str(target), "at": datetime.now().isoformat()}))
     return 0
 

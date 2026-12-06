@@ -63,6 +63,7 @@ from pathlib import Path
 
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 
 _ITEM36 = Path(__file__).resolve().parent / "pmcc_item36.py"
 
@@ -666,7 +667,7 @@ def cmd_listing(args) -> int:
     if conn:
         conn.close()
     path = out_dir / "listing_requests.json"
-    path.write_text(json.dumps({"requests": gaps}, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps({"requests": gaps}, indent=1))
     print(json.dumps({"per_symbol": per_symbol, "unanswered": len(gaps), "file": str(path)}, indent=1))
     return 0
 
@@ -694,7 +695,7 @@ def cmd_plan(args) -> int:
     if conn:
         conn.close()
     path = out_dir / "chain_requests.json"  # one file: one fetch row in the research queue
-    path.write_text(json.dumps({"requests": every}, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps({"requests": every}, indent=1))
     print(json.dumps({"per_symbol": per_symbol, "paths_net": len(every), "file": str(path)}, indent=1))
     return 0
 
@@ -899,7 +900,7 @@ def cmd_study(args) -> int:
                    "windows": {"design": [str(x) for x in DESIGN], "holdout": [str(x) for x in HOLDOUT]},
                    "corrections": list(REPLAY_CORRECTIONS)})  # fmt: skip
     out = Path(args.json) if args.json else _out_dir() / "results.json"
-    out.write_text(json.dumps(result, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(out, json.dumps(result, indent=1, default=str))
     (out.parent / "results.md").write_text(report(result), encoding="utf-8")
     print(json.dumps({"status": result["status"], "guards_ok": ok, "file": str(out)}, indent=1))
     return 0

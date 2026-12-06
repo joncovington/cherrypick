@@ -34,6 +34,7 @@ from pathlib import Path
 
 from cherrypick.core import home, robustness
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 from cherrypick.core.procs import default_workers
 
 from cherrypick.backtest import paths, results, runner
@@ -170,7 +171,7 @@ def main(argv: list[str] | None = None) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     base = json.loads(home.config_path("flies").read_text(encoding="utf-8"))
     cfg_path = out_dir / "flies-config.json"
-    cfg_path.write_text(json.dumps(study_config(base), indent=1), encoding="utf-8")
+    write_text_atomic(cfg_path, json.dumps(study_config(base), indent=1))
     os.environ["FLIES_CONFIG"] = str(cfg_path)
 
     s = _settings.load(None)
@@ -201,7 +202,7 @@ def main(argv: list[str] | None = None) -> int:
         "verdict": "pass" if any(v.get("verdict") == "pass" for v in tests.values()) else "fail",
     }
     path = Path(args.json) if args.json else out_dir / f"study-{args.window}-{start}-{end}.json"
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
     print(json.dumps({"written": str(path), "verdict": doc["verdict"],
                       **{a: v.get("verdict") for a, v in tests.items()}}, indent=1))  # fmt: skip
     return 0

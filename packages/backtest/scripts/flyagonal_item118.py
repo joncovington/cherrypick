@@ -48,6 +48,7 @@ from pathlib import Path
 
 from cherrypick.core import calendar as cal
 from cherrypick.core import chaindelta, fees, progress, robustness
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest.fullset import MID_DAYS, NEAR_DAYS, weekly_expiry
 from cherrypick.backtest.study import checks as ck
@@ -633,7 +634,7 @@ def out_dir() -> Path:
 def cmd_plan(args) -> int:
     path = Path(args.out) if args.out else out_dir() / "plan.json"
     plan = weeks(WINDOW["from"], WINDOW["through"])
-    path.write_text(json.dumps({"weeks": plan}, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps({"weeks": plan}, indent=1))
     print(json.dumps({"written": str(path), "weeks": len(plan)}))
     return 0
 

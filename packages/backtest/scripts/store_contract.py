@@ -13,6 +13,8 @@ import argparse
 import json
 import sys
 
+from cherrypick.core.jsonio import write_text_atomic
+
 from cherrypick.backtest import paths, settings, storecontract
 
 
@@ -26,7 +28,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     actual = storecontract.build(_vendor())
     if args.step == "write":
-        storecontract.CONTRACT_PATH.write_text(json.dumps(actual, indent=1) + "\n", encoding="utf-8")
+        write_text_atomic(storecontract.CONTRACT_PATH, json.dumps(actual, indent=1) + "\n")
         print(json.dumps({"written": str(storecontract.CONTRACT_PATH), "stores": sorted(actual)}))
         return 0
     diffs = storecontract.differences(storecontract.load(), actual)

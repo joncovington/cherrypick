@@ -34,6 +34,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from cherrypick.core import progress as core_progress
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest.study import calendars as kit_calendars
 from cherrypick.backtest.study.inputs import Inputs
@@ -92,7 +93,7 @@ def checked_path(path: Path) -> Path:
 
 def write_json(path: Path, doc: dict, **kw) -> Path:
     p = checked_path(path)
-    p.write_text(json.dumps(doc, indent=1, **kw), encoding="utf-8")
+    write_text_atomic(p, json.dumps(doc, indent=1, **kw))
     return p
 
 

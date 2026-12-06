@@ -79,6 +79,7 @@ from pathlib import Path
 from cherrypick.core import american, bs, fees, progress, robustness
 from cherrypick.core import calendar as cal
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 
 
 def _load(name: str, file: str):
@@ -671,13 +672,13 @@ def cmd_requests(args) -> int:
     todo = missing(planned, status, oi_done)
     d = e47._dir(args.out_dir, "item52")
     path, oi_path = d / "eod-chain-requests.json", d / "oi-plan.json"
-    path.write_text(
+    write_text_atomic(
+        path,
         json.dumps(
             {"requests": [{"symbol": s, "session": a, "expiration": x} for s, a, x in todo["chains"]]}
         ),
-        encoding="utf-8",
     )
-    oi_path.write_text(json.dumps({"sessions": todo["oi"]}), encoding="utf-8")
+    write_text_atomic(oi_path, json.dumps({"sessions": todo["oi"]}))
     print(
         json.dumps(
             {
@@ -1057,8 +1058,8 @@ def cmd_study(args) -> int:
         "trades": len(trades),
     }
     d = e47._dir(args.out_dir, "item52")
-    (d / "trades.json").write_text(json.dumps(trades, default=str), encoding="utf-8")
-    (d / "results.json").write_text(json.dumps(result, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(d / "trades.json", json.dumps(trades, default=str))
+    write_text_atomic(d / "results.json", json.dumps(result, indent=1, default=str))
     print(
         json.dumps(
             {

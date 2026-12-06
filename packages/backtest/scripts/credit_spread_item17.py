@@ -76,6 +76,7 @@ from pathlib import Path
 
 from cherrypick.core import bs, fees, home, legbars, progress, robustness
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 from cherrypick.core.procs import default_workers
 
 # ------------------------------------------------------------------------------------ the declaration
@@ -1272,7 +1273,7 @@ def main(argv: list[str] | None = None) -> int:
         out = report18(priced, far, drops, empty, args, plan_path, chains_db, history_db, len(names))
         print18(out)
         args.json.parent.mkdir(parents=True, exist_ok=True)
-        args.json.write_text(json.dumps(out, default=str), encoding="utf-8")
+        write_text_atomic(args.json, json.dumps(out, default=str))
         return 0
     rep = analyse(priced, args.start, args.end)
     mid = rep["midpoint"]
@@ -1311,7 +1312,7 @@ def main(argv: list[str] | None = None) -> int:
     print_table({**out, "tests": rep["tests"]})
     if args.json:
         args.json.parent.mkdir(parents=True, exist_ok=True)
-        args.json.write_text(json.dumps(out, default=str), encoding="utf-8")
+        write_text_atomic(args.json, json.dumps(out, default=str))
     return 0
 
 

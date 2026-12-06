@@ -43,6 +43,7 @@ from cherrypick.core import calendar as cal
 from cherrypick.core import fees, jsonio, killcriteria, treasury
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest.study import calendars as kit_calendars
 from cherrypick.backtest.study import rule as kit_rule
@@ -829,7 +830,7 @@ def cmd_study(args) -> int:
         conn.close()
     name = "smoke.json" if args.smoke else "results.json"
     path = Path(args.out) if args.out else out_dir() / name
-    path.write_text(json.dumps(finite(doc), indent=1, default=str, allow_nan=False), encoding="utf-8")
+    write_text_atomic(path, json.dumps(finite(doc), indent=1, default=str, allow_nan=False))
     print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
     return 0
 

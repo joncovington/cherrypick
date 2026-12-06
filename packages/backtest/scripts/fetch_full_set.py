@@ -34,6 +34,7 @@ from pathlib import Path
 
 from cherrypick.core import calendar as cal
 from cherrypick.core import clock
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest import fullset, fullsetadd, fullsetprogress, paths
 from cherrypick.backtest import settings as _settings
@@ -163,7 +164,7 @@ def cmd_plan(args) -> int:
     out.mkdir(parents=True, exist_ok=True)
     counts, gb = {}, 0.0
     for name, doc in files.items():
-        (out / name).write_text(json.dumps(doc), encoding="utf-8")
+        write_text_atomic(out / name, json.dumps(doc))
         n = len(doc.get("requests", doc.get("sessions", {})))
         counts[name] = n
         if not name.startswith("sample"):  # a probe's requests are counted in the file it samples
@@ -197,7 +198,7 @@ def cmd_add(args) -> int:
         out.mkdir(parents=True, exist_ok=True)
         fullsetadd.add(symbol, start, clock.now_et().date(), out)
         for name, body in files.items():
-            (out / name).write_text(json.dumps(body), encoding="utf-8")
+            write_text_atomic(out / name, json.dumps(body))
         doc["additions"] = sorted(additions)
     print(json.dumps(doc))
     return 0
