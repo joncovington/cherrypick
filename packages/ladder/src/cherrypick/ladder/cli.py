@@ -82,14 +82,13 @@ def _shadow_lot_dollars(config: dict, block: dict, arm: str, funds: list) -> dic
 
     params = paper_loop.arms(config).get(arm)
     spec = stream_request.names(config)
-    paper = {}
-    for fund in funds:
-        name = str(fund).strip().upper()
-        paper[name] = (
-            None
-            if params is None
-            else _positive(paper_loop.name_params(params, spec.get(name, {}))["lot_dollars"])
-        )
+    names = {str(f).strip().upper() for f in funds}
+    paper = {
+        n: None
+        if params is None
+        else _positive(paper_loop.name_params(params, spec.get(n, {}))["lot_dollars"])
+        for n in names
+    }
     return {"live_lot_dollars": _positive(block.get("lot_dollars")), "paper_lot_dollars": paper}
 
 

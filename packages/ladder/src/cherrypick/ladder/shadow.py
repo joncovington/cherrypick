@@ -141,12 +141,9 @@ def _expected(lot_dollars, level: float) -> int | None:
 def _sizing(live_shares: int, paper_shares: int, level: float, live_dollars, paper_dollars) -> str:
     if live_shares == paper_shares:
         return "same"
-    explained = (
-        live_dollars is not None
-        and paper_dollars is not None
-        and live_shares == rules.lot_shares(live_dollars, level)
-        and paper_shares == rules.lot_shares(paper_dollars, level)
-    )
+    explained = live_shares == _expected(live_dollars, level) and paper_shares == _expected(
+        paper_dollars, level
+    )  # an unknown size expects None, which no share count equals
     return "lot_dollars" if explained else "unexplained"
 
 
