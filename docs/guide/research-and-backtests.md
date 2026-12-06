@@ -379,7 +379,8 @@ Open a tile for five tabs:
 - **report:** what the figures say, what to do next with the figure behind each suggestion, the gates in
   plain words, every arm charted by window, and each arm's long run year by year where the study wrote
   one: the sessions it traded, net, worst drawdown and the market that year, with a row for the whole
-  run. Every sentence comes from fixed rules in `study-report`, never from a model.
+  run. A study under the yearly rule adds each year against bills: held, fell short, or too few trades
+  to count, with its hard years marked, and "held in N of M" for the whole run. Every sentence comes from fixed rules in `study-report`, never from a model.
 - **overview:** the decision and the run's figures, each arm's net a session and its running net.
 - **declaration:** the measure, the sample, the pass test and the rival explanations, as written before the
   run.
@@ -400,7 +401,8 @@ Open a tile for five tabs:
 - **A holdout is spent once.** Do not read a second look at it as a second test.
 - **The long run is reported, not judged.** It covers only the parts the verdict read, and a bad year in
   it changes no verdict. "From May" in a year's sessions is where the arm's coverage began or widened,
-  as when an index added expiries.
+  as when an index added expiries. Its "against bills" column is the one exception: it is the yearly
+  verdict's own year bar, shown year by year, so it says nothing the verdict did not already judge.
 - **Money is net,** whole-position dollars, with fees shown as a cost already taken out, as everywhere. See
   [money-layout.md](../conventions/money-layout.md).
 

@@ -6047,8 +6047,17 @@ select.text-input {
   overflow-x: auto;
 }
 .study-long-run table {
-  min-width: 560px;
+  min-width: 680px;
 }
+/* Against bills, the yearly rule's year bar: a study's verdict colours as text, like the mockup; never a P&L's green or red. */
+.study-long-run .against-held {
+  color: var(--verdict-pass);
+}
+
+.study-long-run .against-short {
+  color: var(--verdict-fail);
+}
+
 .study-long-run .study-long-run-all td {
   border-top: 1px solid var(--border);
 }

@@ -238,3 +238,92 @@ def test_the_market_is_read_only_to_the_runs_last_trade():
 
 def test_the_kit_offers_it_beside_its_other_tail_steps():
     assert study_run.long_run is longrun.long_run
+
+
+# --- against bills, under the yearly rule (#1771) ----------------------------------------------------
+
+
+def _weekly(
+    y: int, mean: float, n: int = 30, start: tuple[int, int] = (1, 5), rate: float = 0.0
+) -> list[dict]:
+    """`n` weekly trades from `start` in year `y`, each netting `mean` on a dollar of buying power, with
+    bills paying `rate` a year."""
+    d0 = date(y, *start)
+    return [
+        {"date": (d0 + timedelta(days=7 * i)).isoformat(), "net": mean, "bp": 1.0, "days": 7, "rate": rate}
+        for i in range(n)
+    ]
+
+
+YEARLY_RULE = {
+    "t_bar": 2.0,
+    "min_n": 80,
+    "tail": {"per_year": "sample", "resamples": 200, "seed": 7},
+    "delta": False,
+    "splits": "yearly",
+    "years": {
+        "declared": "2026-03-02",
+        "min_trades": 20,
+        "baseline": "control",
+        "forward": {"sessions": 40, "min_trades": 10, "kill_z": -2.0, "drift_z": -1.0},
+    },
+}
+
+
+def _yearly_run():
+    from cherrypick.backtest.study import rule as kit_rule
+
+    up, down = 4.0, -1.0
+    # The control lost 2021, so 2021 is the hard year. 2026 has 8 trades before the declaration (under
+    # the floor) and its forward trades after it, which the verdict leaves unread.
+    control = [
+        *_weekly(2020, up),
+        *_weekly(2021, down),
+        *[r for y in range(2022, 2026) for r in _weekly(y, up)],
+    ]
+    wide = [
+        *_weekly(2020, up), *_weekly(2021, up), *_weekly(2022, down),
+        # 2023 nets above zero but under the bill a week at 5% (about $0.0010 on a dollar): fell short.
+        *_weekly(2023, 0.0005, rate=0.05),
+        *_weekly(2024, up, n=15), *_weekly(2025, up),
+        *_weekly(2026, up, n=8), *_weekly(2026, up, start=(3, 9)),
+    ]  # fmt: skip
+    arms = {"control": control, "wide": wide}
+    return kit_rule.evaluate(YEARLY_RULE, arms), arms
+
+
+def test_each_year_of_a_yearly_study_is_shown_against_bills():
+    block, arms = _yearly_run()
+    doc = longrun.long_run(block, arms, market=({}, {}))
+    wide = doc["arms"]["wide"]
+    against = {y["year"]: y["bills"] for y in wide["years"]}
+    assert against == {
+        2020: {"held": True, "counted": True, "hard": False},
+        2021: {"held": True, "counted": True, "hard": True},
+        2022: {"held": False, "counted": True, "hard": False},
+        2023: {"held": False, "counted": True, "hard": False},
+        2024: {"held": True, "counted": False, "hard": False},
+        2025: {"held": True, "counted": True, "hard": False},
+        2026: {"held": True, "counted": False, "hard": False},
+    }
+    assert wide["all"]["bills"] == {"counted": 5, "held": 3, "hard": 1, "hard_held": 1}
+    assert next(y for y in wide["years"] if y["year"] == 2023)["net"] > 0, "a year above zero can fall short"
+    assert doc["bills"] == {"baseline": "control", "min_trades": 20}
+    # Only the history: the forward trades from the declaration on are not in 2026's row.
+    assert next(y for y in wide["years"] if y["year"] == 2026)["n"] == 8
+
+
+def test_the_yearly_table_is_cut_where_the_block_was_when_no_splits_are_given():
+    block, arms = _yearly_run()
+    assert longrun.long_run(block, arms, market=({}, {})) == longrun.long_run(
+        block, arms, block["splits"], market=({}, {})
+    )
+
+
+def test_a_study_under_dated_splits_has_no_bills():
+    arms = {"a": [_row("2022-06-01", 10.0), _row("2023-06-01", 5.0)]}
+    block = {**_block("pass", "pass"), "rule": {"splits": ["2023-01-01"]}}
+    doc = longrun.long_run(block, arms, market=({}, {}))
+    assert "bills" not in doc and "bills" not in doc["arms"]["a"]["all"]
+    assert all("bills" not in y for y in doc["arms"]["a"]["years"])
+    assert doc == longrun.long_run(block, arms, ["2023-01-01"], market=({}, {}))

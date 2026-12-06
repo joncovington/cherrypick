@@ -333,15 +333,70 @@ def test_each_files_long_run_comes_through_as_the_study_wrote_it():
                             "net": -310.5,
                             "drawdown": -900.0,
                             "market": "falling, volatile",
+                            "against": None,
                         }
                     ],
-                    "all": {"years": 1, "n": 120, "net": -310.5, "drawdown": -900.0},
+                    "all": {"years": 1, "n": 120, "net": -310.5, "drawdown": -900.0, "against": None},
                     "left_out": [{"from": "2023-01-01", "before": None}],
                 }
             ],
+            "bills": None,
         }
     ]
     assert rep["arms"] == [], "the long run is never read as a table of arms"
+
+
+@pytest.mark.parametrize(
+    "bills, against",
+    [
+        ({"held": True, "counted": True, "hard": False}, {"words": "held", "held": True}),
+        ({"held": False, "counted": True, "hard": False}, {"words": "fell short", "held": False}),
+        ({"held": True, "counted": True, "hard": True}, {"words": "held, a hard year", "held": True}),
+        ({"held": False, "counted": True, "hard": True}, {"words": "fell short, a hard year", "held": False}),
+        ({"held": True, "counted": False, "hard": False}, {"words": "too few trades", "held": None}),
+        ({"held": 1, "counted": True, "hard": False}, None),
+        ({"held": True, "counted": True}, None),
+        (None, None),
+    ],
+)
+def test_each_year_of_a_yearly_study_is_worded_against_bills(bills, against):
+    assert sr.against_year(bills) == against
+
+
+@pytest.mark.parametrize(
+    "bills, against",
+    [
+        ({"counted": 7, "held": 5, "hard": 0, "hard_held": 0}, {"words": "held in 5 of 7", "held": True}),
+        (
+            {"counted": 6, "held": 3, "hard": 2, "hard_held": 1},
+            {"words": "held in 3 of 6; 1 of 2 hard", "held": False},
+        ),
+        ({"counted": 0, "held": 0, "hard": 0, "hard_held": 0}, {"words": "no year counted", "held": None}),
+        ({"counted": 7, "held": True, "hard": 0, "hard_held": 0}, None),
+        ({"counted": 7, "held": 5, "hard": 0}, None),
+    ],
+)  # fmt: skip
+def test_the_whole_run_of_a_yearly_study_is_held_in_n_of_its_counted_years(bills, against):
+    assert sr.against_all(bills) == against
+
+
+def test_a_yearly_studys_long_run_carries_its_words_and_its_baseline():
+    block = _long_run()
+    block["arms"]["wide"]["years"][0]["bills"] = {"held": False, "counted": True, "hard": True}
+    block["arms"]["wide"]["all"]["bills"] = {"counted": 1, "held": 0, "hard": 1, "hard_held": 0}
+    block["bills"] = {"baseline": "control", "min_trades": 20}
+    (table,) = sr.report(
+        {"title": "t", "queue": {"tasks": []}}, [{"name": "r.json", "data": {"long_run": block}}]
+    )["long_run"]
+    (arm,) = table["arms"]
+    assert arm["years"][0]["against"] == {"words": "fell short, a hard year", "held": False}
+    assert arm["all"]["against"] == {"words": "held in 0 of 1; 0 of 1 hard", "held": False}
+    assert table["bills"] == {"baseline": "control", "min_trades": 20}
+    block["bills"] = {"baseline": "control", "min_trades": True}
+    (table,) = sr.report(
+        {"title": "t", "queue": {"tasks": []}}, [{"name": "r.json", "data": {"long_run": block}}]
+    )["long_run"]
+    assert table["bills"] is None
 
 
 @pytest.mark.parametrize(
@@ -407,7 +462,7 @@ def test_the_long_run_keeps_only_what_it_can_read():
         (2022, "", None),
         (2023, "Mon Tue Wed Thu", None),
     ]
-    assert table["all"] == {"years": 2, "n": None, "net": 6.0, "drawdown": None}
+    assert table["all"] == {"years": 2, "n": None, "net": 6.0, "drawdown": None, "against": None}
     assert table["left_out"] == [{"from": "2024-01-01", "before": "2025-01-01"}]
     assert sr.long_run([{"name": "r.json", "data": {"long_run": _long_run(all={"net": "6"})}}]) == []
 

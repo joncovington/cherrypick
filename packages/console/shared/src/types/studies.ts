@@ -262,6 +262,13 @@ export interface StudyReportVerdict {
   file: string;
 }
 
+/** A yearly study's year, or whole run, against bills in the orchestrator's words (`held`, `fell short,
+ *  a hard year`, `held in 5 of 7`); `held` is null for a year under the floor or no year counted. */
+export interface StudyAgainstBills {
+  words: string;
+  held: boolean | null;
+}
+
 /** One year of an arm's long run, as the study wrote it (`cherrypick.backtest.study.longrun`). */
 export interface StudyLongRunYear {
   year: number;
@@ -273,13 +280,15 @@ export interface StudyLongRunYear {
   drawdown: number | null;
   /** The market that year in words (`rising, calm`), or null when the study could not read it. */
   market: string | null;
+  /** Under the yearly rule, the year against bills; null for a study under dated splits. */
+  against: StudyAgainstBills | null;
 }
 
 /** One arm's long run, year by year over the parts its verdict read; reported, never judged. */
 export interface StudyLongRunArm {
   arm: string;
   years: StudyLongRunYear[];
-  all: { years: number; n: number | null; net: number; drawdown: number | null };
+  all: { years: number; n: number | null; net: number; drawdown: number | null; against: StudyAgainstBills | null };
   /** The parts the verdict did not read, where the table stops. */
   leftOut: { from: string | null; before: string | null }[];
 }
@@ -287,6 +296,8 @@ export interface StudyLongRunArm {
 export interface StudyLongRun {
   file: string;
   arms: StudyLongRunArm[];
+  /** Under the yearly rule, the arm whose losing years are the hard ones and the year floor. */
+  bills: { baseline: string; minTrades: number } | null;
 }
 
 export interface StudyReport {

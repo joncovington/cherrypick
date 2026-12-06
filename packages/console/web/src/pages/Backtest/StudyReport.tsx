@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type {
   StudyAdviceKind,
+  StudyAgainstBills,
   StudyLongRun,
   StudyLongRunArm,
   StudyMeasureKey,
@@ -373,8 +374,18 @@ export function ReportBody({ report }: { report: StudyReport }) {
   );
 }
 
-/** One arm's years and its whole-run row; the figures, sessions and market words are the study's. */
+/** A year, or the whole run, against bills: held in the pass colour, fell short in the fail colour,
+ *  a year under the floor muted. */
+function Against({ against }: { against: StudyAgainstBills | null }) {
+  if (against === null) return <td>—</td>;
+  const tone = against.held === null ? "muted" : against.held ? "against-held" : "against-short";
+  return <td className={tone}>{against.words}</td>;
+}
+
+/** One arm's years and its whole-run row; the figures, sessions and market words are the study's.
+ *  A yearly study adds each year against bills, its last column. */
 function LongRunTable({ arm }: { arm: StudyLongRunArm }) {
+  const yearly = arm.all.against !== null || arm.years.some((y) => y.against !== null);
   return (
     <table className="data-table">
       <thead>
@@ -384,6 +395,7 @@ function LongRunTable({ arm }: { arm: StudyLongRunArm }) {
           <th>net</th>
           <th>worst drawdown</th>
           <th>market</th>
+          {yearly ? <th>against bills</th> : null}
         </tr>
       </thead>
       <tbody>
@@ -394,6 +406,7 @@ function LongRunTable({ arm }: { arm: StudyLongRunArm }) {
             <td className={signTone(y.net)}>{fmtCash(y.net)}</td>
             <td className={signTone(y.drawdown)}>{fmtCash(y.drawdown)}</td>
             <td>{y.market ?? "—"}</td>
+            {yearly ? <Against against={y.against} /> : null}
           </tr>
         ))}
         <tr className="study-long-run-all">
@@ -404,6 +417,7 @@ function LongRunTable({ arm }: { arm: StudyLongRunArm }) {
           <td className={signTone(arm.all.net)}>{fmtCash(arm.all.net)}</td>
           <td className={signTone(arm.all.drawdown)}>{fmtCash(arm.all.drawdown)}</td>
           <td>every market above</td>
+          {yearly ? <Against against={arm.all.against} /> : null}
         </tr>
       </tbody>
     </table>
@@ -417,6 +431,18 @@ function Stops({ arm }: { arm: StudyLongRunArm }) {
   );
   if (parts.length === 0) return null;
   return <p className="muted study-report-note">{`Not shown, ${parts.join(" and ")}: the verdict did not read it.`}</p>;
+}
+
+/** What "against bills" means, once per study under the yearly rule: the verdict's year bar, read from
+ *  the first table that names its baseline. */
+function BillsNote({ tables }: { tables: StudyLongRun[] }) {
+  const bills = tables.find((t) => t.bills !== null)?.bills;
+  if (!bills) return null;
+  return (
+    <p className="muted study-report-note">
+      {`Against bills is the verdict's year bar: a year held when the arm's net beat T-bills on its buying power. A hard year is one the ${bills.baseline} arm lost. A year with fewer than ${bills.minTrades} trades is shown and not counted.`}
+    </p>
+  );
 }
 
 /** Each arm's long run, year by year over the parts its verdict read: reported beside the verdict
@@ -440,6 +466,7 @@ export function LongRun({ tables }: { tables: StudyLongRun[] }) {
         Reported beside the verdict, never judged. A year&apos;s sessions are the weekdays the arm traded; &ldquo;from&rdquo; is the month
         its coverage began or widened.
       </p>
+      <BillsNote tables={tables} />
     </section>
   );
 }
