@@ -58,6 +58,7 @@ describe("the regime card", () => {
           downtrend: { sessions: 1, net: 10, mean: 10 },
           unmeasured: { sessions: 1, net: 11, mean: 11 },
         }}
+        firstUnscored={undefined}
       />,
     );
     expect(html.match(/data-regime="unmeasured"/g)).toHaveLength(1);
@@ -72,6 +73,7 @@ describe("the regime card", () => {
           sessionNets={days(3, 9)}
           regime={{ ok: false, labels: {}, error: "market regime unavailable: no cache" }}
           byRegime={undefined}
+          firstUnscored={undefined}
         />,
       ),
     ).toContain("market regime unavailable: no cache");

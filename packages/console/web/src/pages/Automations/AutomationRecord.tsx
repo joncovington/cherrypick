@@ -175,7 +175,7 @@ const DRAWDOWN_HELP: CardHelpContent = {
 };
 
 /** The automation's drawdown by session, from its group of the performance read; nothing before it has a session. */
-export function DrawdownCard({ u, firstUnscored }: { u: Underwater | undefined; firstUnscored?: FirstUnscored }) {
+export function DrawdownCard({ u, firstUnscored }: { u: Underwater | undefined; firstUnscored: FirstUnscored | undefined }) {
   if (u === undefined || u.series.length === 0) return null;
   return (
     <Card title="drawdown by session" collapseKey="automations-automation-underwater" className="lv-12" help={DRAWDOWN_HELP}>

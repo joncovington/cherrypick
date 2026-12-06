@@ -186,7 +186,13 @@ describe("one automation's page", () => {
     expect(out).not.toContain("drawdown by session");
     expect(out).not.toContain('class="arm-standing"');
     expect(
-      html(<DrawdownCard u={{ series: [], current: 0, max: 0, typical: 0, recovery_days: null, episodes: 0, closed: 0 }} />, client()),
+      html(
+        <DrawdownCard
+          u={{ series: [], current: 0, max: 0, typical: 0, recovery_days: null, episodes: 0, closed: 0 }}
+          firstUnscored={undefined}
+        />,
+        client(),
+      ),
     ).toBe("");
   });
 

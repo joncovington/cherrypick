@@ -17,7 +17,7 @@ const PAL = canvasPalette();
  * The chart stops before the arm's first session holding a trade with no recorded net
  * (`firstUnscored`), as its cumulative line does, and says so; the figures still read every session.
  */
-export function UnderwaterCard({ u, firstUnscored }: { u: Underwater; firstUnscored?: FirstUnscored }) {
+export function UnderwaterCard({ u, firstUnscored }: { u: Underwater; firstUnscored: FirstUnscored | undefined }) {
   const loss = (v: number) => (v === 0 ? "dim" : "neg");
   // Memoised, so a render with the same answer does not reset the chart's data.
   const depths = useMemo(() => drawnDepths(u, firstUnscored), [u, firstUnscored]);
@@ -49,11 +49,8 @@ export function UnderwaterCard({ u, firstUnscored }: { u: Underwater; firstUnsco
           nUnit="recovered"
         />
       </TileGrid>
-      {drawn ? (
-        <UnderwaterChart depths={depths} />
-      ) : fell ? null : (
-        <p className="muted uw-none">Never below its high at a session's close in this window.</p>
-      )}
+      {drawn && <UnderwaterChart depths={depths} />}
+      {!fell && <p className="muted uw-none">Never below its high at a session's close in this window.</p>}
       {words !== null && (
         <p className="muted">{words}; the drawdown chart stops before that session, and the figures above it read every session.</p>
       )}

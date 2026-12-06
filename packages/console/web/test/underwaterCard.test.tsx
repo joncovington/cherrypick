@@ -18,7 +18,7 @@ describe("UnderwaterCard", () => {
       episodes: 0,
       closed: 0,
     };
-    expect(text(<UnderwaterCard u={flat} />)).toContain("Never below its high");
+    expect(text(<UnderwaterCard u={flat} firstUnscored={undefined} />)).toContain("Never below its high");
   });
 
   it("draws the chart when it did fall", () => {
@@ -34,7 +34,7 @@ describe("UnderwaterCard", () => {
       episodes: 1,
       closed: 0,
     };
-    expect(text(<UnderwaterCard u={fell} />)).not.toContain("Never below its high");
+    expect(text(<UnderwaterCard u={fell} firstUnscored={undefined} />)).not.toContain("Never below its high");
   });
 });
 
@@ -75,7 +75,7 @@ describe("UnderwaterCard with a trade whose net is not recorded (#1858)", () => 
     expect(out).toContain("the figures above it read every session");
     expect(out).toContain("-$80.00");
     expect(out).toContain("height:9rem");
-    expect(text(<UnderwaterCard u={u} />)).not.toContain("n/r from");
+    expect(text(<UnderwaterCard u={u} firstUnscored={undefined} />)).not.toContain("n/r from");
     expect(text(<UnderwaterCard u={u} firstUnscored={{ session: null, records: 0 }} />)).not.toContain("n/r from");
   });
 

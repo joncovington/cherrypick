@@ -139,7 +139,7 @@ export function RegimeCard({
   sessionNets: Array<[string, number]>;
   regime: SessionRegime | undefined;
   byRegime: Record<string, RegimeNet> | undefined;
-  firstUnscored?: FirstUnscored;
+  firstUnscored: FirstUnscored | undefined;
 }) {
   if (sessionNets.length === 0) return <p className="muted">No sessions yet.</p>;
   if (regime === undefined || !regime.ok) return <p className="muted">{regime?.error ?? "The market regime could not be read."}</p>;
