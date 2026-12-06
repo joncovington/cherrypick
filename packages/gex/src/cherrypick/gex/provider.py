@@ -228,9 +228,12 @@ def prints_since(db_path: Path | str, symbol: str, received_after: float) -> lis
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'stream_time_and_sale'"
         ).fetchone():
             return []
+        # CROSS JOIN fixes the order: walk the tape by `received_at` (idx_tas_received) and look each
+        # print's option up, rather than every print of every option of the underlying, then filter.
+        # The planner picked the second, which cost ~7 s a tick over the cache's three days of tape.
         rows = conn.execute(
             "SELECT t.*, c.expiration AS expiration, c.data_json AS data_json FROM stream_time_and_sale t "
-            "JOIN stream_chain c ON c.streamer_symbol = t.symbol "
+            "CROSS JOIN stream_chain c ON c.streamer_symbol = t.symbol "
             "WHERE c.underlying_symbol = ? AND t.received_at > ? ORDER BY t.received_at",
             (symbol.strip().upper(), received_after),
         ).fetchall()
