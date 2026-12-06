@@ -1,6 +1,9 @@
 """The read-side CLI's verbs: each listed in the module docstring, and `arm-settings` prints JSON."""
 
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 from cherrypick.earnings import cli
@@ -27,3 +30,17 @@ def test_arm_settings_prints_each_arm_of_the_config_it_is_given_on_the_session_a
     states = {a["name"]: a["state"] for a in doc["arms"]}
     assert states["strat_test:only_here"] == "off"
     assert states["strat_test:expected_move_butterfly"] == "off"  # not started on 10-13
+
+
+def test_arm_settings_writes_nothing_in_an_empty_home(tmp_path):
+    """Run as the console runs it, in a process of its own, so a path a module resolves on import
+    is caught too. No file: importing the ledger's module makes its empty data folder, as any
+    earnings command does, and an installed home already has it."""
+    home = tmp_path / "home"
+    home.mkdir()
+    env = {**os.environ, "CHERRYPICK_HOME": str(home), "PYTHONPATH": os.pathsep.join(sys.path)}
+    argv = [sys.executable, "-m", "cherrypick.earnings.cli", "--config", str(EXAMPLE), "arm-settings"]
+    done = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=120, check=False)
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout)["ok"] is True
+    assert [p for p in home.rglob("*") if not p.is_dir()] == []

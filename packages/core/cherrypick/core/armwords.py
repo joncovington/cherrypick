@@ -84,6 +84,11 @@ class Said(str):
     setting one arm cannot use ("does not apply") or cannot run without."""
 
 
+def why(exc: BaseException) -> str:
+    """An arm's reason for reading off when its block does not read: the error's type and its text."""
+    return f"{type(exc).__name__}: {exc}"
+
+
 def words(v: Any, kind: str = "num") -> str:
     """One value as the tab shows it. A list joins with commas, a map reads `key: value · ...`."""
     if isinstance(v, Said):

@@ -15,10 +15,12 @@ strategy still runs its own settings, so the arms are listed per strategy either
 
 from __future__ import annotations
 
+import copy
 import importlib
 from collections.abc import Mapping
+from decimal import Decimal
 
-from cherrypick.core.armwords import Said, Setting, arm_settings, automation_row
+from cherrypick.core.armwords import Said, Setting, arm_settings, automation_row, why
 
 from cherrypick.earnings import management, paper_loop, scanner, sizing
 from cherrypick.earnings import strat_test_harness as harness
@@ -175,7 +177,6 @@ TABLE = (
     Setting("winrate_lookback_quarters", "FILTERS", "Win rate over, quarters", scope="module"),
     Setting("move_tail_multiple", "FILTERS", "Move tail, a multiple of the mean", "x", scope="module"),
     Setting("symbol_screen", "FILTERS", "Screen levels", "text", scope="module"),
-    Setting("correlation_block_list", "FILTERS", "One name a scan from each group", "text", scope="module"),
     # The structure.
     Setting("wing_width_credit_multiple", "TRADE", "Wings with no IV/RV read, of the credit", "x"),
     Setting("wing_width_band_low_max", "TRADE", "IV/RV low band under"),
@@ -190,7 +191,6 @@ TABLE = (
     # The entry clock.
     Setting("entry_scan_at", "ENTRY", "Entry scan from", "time", scope="module"),
     Setting("entry_window_end", "ENTRY", "Entry scan starts by", "time", scope="module"),
-    Setting("max_concurrent_earnings_positions", "ENTRY", "Positions a scan opens at most", scope="module"),
     # The strategy's own exits, then the management policy's.
     Setting("profit_target_pct", "EXITS", "Take profit, of the credit or debit", "frac"),
     Setting("take_profit_width_frac", "EXITS", "Take profit, of the fly's width", "frac"),
@@ -223,7 +223,8 @@ TABLE = (
 # scan, costs, the book layout, the live switches, the blocks the table reads its rows out of, and
 # the management loop's own plumbing. `entry_window_start` is read as the scan start only when
 # `entry_scan_at` is unset, and the scan-start row says which runs; `close_window_start` is read by
-# nothing.
+# nothing; the position cap and the correlation groups bound the ranked and candidate commands, never
+# the harness's entries, which open every strategy on every name that clears.
 SKIP = frozenset(
     {
         "strategies",
@@ -247,6 +248,8 @@ SKIP = frozenset(
         "finnhub_api_key_env_var",
         "entry_window_start",
         "close_window_start",
+        "max_concurrent_earnings_positions",
+        "correlation_block_list",
         "live",
         "enable_live_trading",
         "open_capital_warn",
@@ -276,8 +279,6 @@ def base(config: Mapping) -> dict:
     levels = scanner._screen_levels({"_symbol_screen": config.get("symbol_screen")})
     # The move-tail gate's own level, off unless set (`scanner.apply_move_tail_gate`).
     out["symbol_screen"] = {**levels, "move_tail": levels.get("move_tail", "off")}
-    groups = config.get("correlation_block_list") or []
-    out["correlation_block_list"] = " · ".join(", ".join(map(str, g)) for g in groups) or "none"
     return out
 
 
@@ -286,8 +287,10 @@ def arm_params(strategy: str, config: Mapping) -> tuple[dict, dict]:
     `strategy_defaults`, its own block, then the policy, with a setting its code never reads saying so
     and one it reads with nothing to fall back on saying what that leaves."""
     module = _module(strategy)
+    # A copy: the merge lays `strategy_defaults` into the blocks it is given, and the arm's own
+    # overrides are read from the config as written.
     merged = scanner.merged_config(
-        {k: v for k, v in config.items() if k in ("strategies", "strategy_defaults")}
+        copy.deepcopy({k: v for k, v in config.items() if k in ("strategies", "strategy_defaults")})
     )
     block = dict((merged.get("strategies") or {}).get(strategy) or {})
     own_blocks = (
@@ -321,14 +324,17 @@ def _expiry(strategy: str, params: Mapping) -> str:
 
 def _size(params: Mapping) -> dict:
     """The automation format's percent size, as `sizing.compute_position_size` sizes: the risk share
-    of capital, scaled by the multiplier, in whole contracts up to the cap. None when it can't size."""
-    pct = params.get("max_risk_per_trade_pct")
-    capital = params.get("available_capital_paper_mode")
+    of capital, scaled by the multiplier, in whole contracts up to the cap; none when it can't size."""
+    pct, capital = params.get("max_risk_per_trade_pct"), params.get("available_capital_paper_mode")
     if isinstance(pct, Said) or not pct or not capital:
+        return {}
+    try:
+        share = Decimal(repr(pct)) * Decimal(repr(params["risk_pct_multiplier"])) * 100
+    except (ArithmeticError, TypeError):  # a value that is not a number: its row shows it as written
         return {}
     return {
         "size": {
-            "allocation_pct": float(pct) * float(params["risk_pct_multiplier"]) * 100,
+            "allocation_pct": float(share),
             "allocation": capital,
             "max_contracts": params["max_contracts_per_leg"],
         }
@@ -363,30 +369,53 @@ def _state(strategy: str, session: str, missing: list[str]) -> tuple[str, str | 
     return "running", None
 
 
+def _unreadable(config: Mapping) -> str | None:
+    """Why the harness could not load this config at all (`scanner.merged_config` on every block),
+    or None: then no strategy runs, whichever its block."""
+    try:
+        if not isinstance(config.get("strategies") or {}, Mapping):
+            raise TypeError("strategies is not a block of strategies")
+        scanner.merged_config(copy.deepcopy(dict(config)))
+        base(config)
+    except Exception as exc:  # noqa: BLE001 - any shape of config; every arm reads off with why
+        return why(exc)
+    return None
+
+
 def settings(config: Mapping, session: str) -> dict:
     """Every registered strategy's settings as an arm, and whether it runs on `session` (an ISO date):
-    retired, not yet started, or stopped because the config lacks a strategy's block, as the harness
-    decides. A strategy the config declares that the harness does not know is listed off."""
+    retired, not yet started, or stopped because the config lacks a strategy's block or does not load,
+    as the harness decides. A strategy the config declares that the harness does not know is listed
+    off, and one block that does not read puts that arm off with why."""
     config = dict(config)
-    missing = missing_strategy_blocks(config)
+    unreadable = _unreadable(config)
     names = [entry["name"] for entry in STRATEGY_REGISTRY]
-    names += [s for s in config.get("strategies") or {} if s not in names and not str(s).startswith("_")]
+    if unreadable is None:
+        names += [s for s in config.get("strategies") or {} if s not in names and not str(s).startswith("_")]
+    missing = [] if unreadable else missing_strategy_blocks(config)
     arms, states = [], {}
     for strategy in names:
         arm = BOOK + strategy
-        if strategy in OWN:
-            params, own = arm_params(strategy, config)
-        else:
-            params, own = _not_applicable(), {}
-        arms.append((arm, params, own))
         states[arm] = _state(strategy, session, missing)
+        params, own = _not_applicable(), {}
+        stopped = None
+        if unreadable:
+            stopped = f"no entry runs: the config does not load: {unreadable}"
+        elif strategy in OWN:
+            try:
+                params, own = arm_params(strategy, config)
+            except Exception as exc:  # noqa: BLE001 - any shape of block; the arm reads off, the rest read
+                stopped = why(exc)
+        if stopped and states[arm][0] != "retired":  # a retired strategy never runs, whatever it says
+            states[arm] = ("off", stopped)
+        arms.append((arm, params, own))
     return arm_settings(
         MODULE,
         arms,
         TABLE,
         SKIP,
         lambda p: shared(p[STRATEGY], p) if STRATEGY in p else ({}, []),
-        base=base(config),
+        base={} if unreadable else base(config),
         states=states,
     )
 

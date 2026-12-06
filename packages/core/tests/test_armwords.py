@@ -1,7 +1,7 @@
 """A module arm's settings in words (#1798): values written by kind, arms lined up row by row, and a
 key the table does not know still shown when an arm sets it. Invented settings only."""
 
-from cherrypick.core.armwords import DEFAULT, Said, Setting, arm_rows, arm_settings, unknown_keys, words
+from cherrypick.core.armwords import DEFAULT, Said, Setting, arm_rows, arm_settings, unknown_keys, why, words
 
 TABLE = (
     Setting("delta", "TRADE", "Short delta"),
@@ -46,6 +46,10 @@ def test_each_kind_writes_its_unit():
 def test_a_value_already_in_words_is_written_as_it_is_whatever_the_kind():
     assert [words(Said("does not apply"), k) for k in ("x", "pct", "usd", "frac")] == ["does not apply"] * 4
     assert words("does not apply", "x") == "does not apply×"
+
+
+def test_why_an_arm_does_not_read_names_the_error_and_its_text():
+    assert why(KeyError("entry")) == "KeyError: 'entry'"
 
 
 def test_a_setting_one_arm_leaves_to_the_default_reads_so_and_one_no_arm_holds_is_left_out():

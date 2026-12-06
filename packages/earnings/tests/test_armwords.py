@@ -89,6 +89,12 @@ def test_a_strategy_reads_its_block_over_the_shared_defaults_over_the_code():
     assert _rows(doc, "double_calendar")["Share price at least"] == "$10"  # its own block
 
 
+def test_a_strategy_s_own_value_wins_over_the_code_s():
+    config = copy.deepcopy(EXAMPLE)
+    config["strategies"]["iron_fly"]["wing_width_multiple_low"] = 2.2
+    assert _rows(_doc(config), "iron_fly")["Wings in the low band"] == "2.2×"
+
+
 def test_the_policy_reads_its_defaults_then_management_then_the_strategy_s_own():
     config = copy.deepcopy(EXAMPLE)
     config["management"]["iron_fly"] = {"hold_winners_max_days": 1}
@@ -177,3 +183,42 @@ def test_a_missing_block_stops_every_entry_and_an_unknown_strategy_is_listed_off
     assert by_name["atm_calendar"][0] == "retired"
     assert by_name["strangle"] == ("off", "not a strategy the harness runs")
     assert _rows(doc, "strangle")["Share price at least"] == "does not apply"
+
+
+def test_the_shared_defaults_are_no_arm_s_own_and_the_config_is_left_as_it_was():
+    config = copy.deepcopy(EXAMPLE)
+    config["strategy_defaults"] = {"available_capital_paper_mode": 1, "a_key_of_its_own": 1}
+    before = copy.deepcopy(config)
+    doc = armwords.settings(config, TODAY)
+    assert config == before
+    labels = {r["label"] for a in doc["arms"] for r in a["rows"]}
+    assert "Capital, set on this arm" not in labels and "a_key_of_its_own" not in labels
+
+
+def test_a_management_block_that_does_not_read_puts_that_arm_off_and_the_rest_still_read():
+    config = copy.deepcopy(EXAMPLE)
+    config["management"]["iron_condor"] = 5
+    by_name = {a["name"].split(":")[1]: a for a in _doc(config)["arms"]}
+    assert by_name["iron_condor"]["state"] == "off"
+    assert by_name["iron_condor"]["reason"].startswith("TypeError")
+    assert by_name["directional_credit_spread"]["state"] == "running"
+
+
+def test_a_strategy_block_that_does_not_read_stops_every_entry_as_the_harness_would():
+    """The harness merges every block on loading, so one that does not merge stops them all."""
+    config = copy.deepcopy(EXAMPLE)
+    config["strategies"]["iron_fly"] = "not a block"
+    by_name = {a["name"].split(":")[1]: a for a in _doc(config)["arms"]}
+    assert by_name["iron_condor"]["state"] == "off"
+    assert by_name["iron_condor"]["reason"].startswith("no entry runs: the config does not load: TypeError")
+    assert by_name["atm_calendar"]["state"] == "retired"
+
+
+def test_the_size_share_is_the_decimal_one_and_a_share_that_is_no_number_gives_no_size():
+    config = copy.deepcopy(EXAMPLE)
+    config["strategies"]["iron_fly"]["max_risk_per_trade_pct"] = 0.07
+    config["strategies"]["expected_move_butterfly"]["max_risk_per_trade_pct"] = "lots"
+    by_name = {a["name"].split(":")[1]: a for a in _doc(config)["arms"]}
+    assert by_name["iron_fly"]["spec"]["size"]["allocation_pct"] == 7.0
+    assert "size" not in by_name["expected_move_butterfly"]["spec"]
+    assert _rows(_doc(config), "expected_move_butterfly")["Risk a trade, of capital"] == "lots"

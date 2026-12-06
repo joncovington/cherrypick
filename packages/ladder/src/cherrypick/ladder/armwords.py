@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from cherrypick.core import config as _cfg
-from cherrypick.core.armwords import Setting, arm_settings, automation_row, words
+from cherrypick.core.armwords import Setting, arm_settings, automation_row, why, words
 
 from cherrypick.ladder import paper_loop, stream_request
 
@@ -68,9 +68,6 @@ def shared(funds: Mapping[str, Mapping], params: Mapping) -> tuple[dict, list[di
     return {"weekdays": [0, 1, 2, 3, 4]}, rows
 
 
-def _why(exc: Exception) -> str:
-    return f"{type(exc).__name__}: {exc}"
-
 
 def settings(config: Mapping) -> dict:
     """Every declared arm's settings, each resolved as the paper loop resolves it, and whether it runs
@@ -87,7 +84,7 @@ def settings(config: Mapping) -> dict:
             params = _by_fund(paper_loop.arm_params(config, arm, own), funds)
         except Exception as exc:  # noqa: BLE001 - any shape of block; the arm reads off, the rest read
             own, params = {}, {"arm": arm}  # nothing of its own read; the module's rows still are
-            states[arm] = ("off", _why(exc))
+            states[arm] = ("off", why(exc))
         else:
             states[arm] = ("running", None)
         # As the loop skips it: a disabled arm is off for that, whatever else its block says.
