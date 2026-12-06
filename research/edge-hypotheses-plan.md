@@ -11402,8 +11402,10 @@ placement; the user chose the placed trade as the one to judge, by delta, on 202
   - No adjustments and no AI strike search; his live trades did both, so this tests the unmanaged
     rule, as the student's backtest did.
   - Delta comes from the store's delta column at the entry bar. The stores hold no underlying, so
-    spot is the short expiry's put-call parity forward at the bar, within a few points of spot at eleven
-    days out; placement, the wings and the move are measured from it.
+    spot is the short expiry's put-call parity forward at the bar. It sits above spot by the carry to
+    that expiry (rates less dividends), more since rates rose; the wings and the out-of-the-money test
+    are measured from it, and the move is forward to forward on one expiry, so the carry mostly
+    cancels there.
   - Bars are five minutes apart; a target crossed between two is taken at the next, at that bar's
     price.
   - The stores keep a band of strikes around the money (the near part narrower than the middle).

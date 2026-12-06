@@ -62,8 +62,8 @@ REPLAY_CORRECTIONS = (
         "(core.chaindelta.forward_from_parity), not the median of the rows' underlying column.",
         "why": "The full set's chain stores leave the underlying column empty, so the smoke run found "
         "no spot and placed no week.",
-        "decided": "the suite's method for these stores (automations IntradayChainHistory); the owner "
-        "asked for the study to run",
+        "decided": "the suite's method for these stores (automations IntradayChainHistory), put to the "
+        "owner with the fix; no trade had been placed, so nothing was read",
         "before_read": True,
     },
 )

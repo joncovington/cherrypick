@@ -214,6 +214,8 @@ def test_a_rally_short_of_the_target_closes_at_the_time_exit(tmp_path):
     (row,) = arms["placed"]
     assert (row["how"], row["exit"], row["bar"]) == ("time", "2024-06-11", "15:45")
     assert row["net"] < m.TARGET * row["bp"]
+    # The exit's spot comes from the read narrowed to the legs held, which keeps both rights at each.
+    assert row["move"] == pytest.approx((5000 + 10 * (8 + 375 / 390)) / (5000 + 10 * 180 / 390) - 1, abs=1e-4)
 
 
 def test_a_selloff_that_drops_the_far_call_from_the_store_is_still_priced(tmp_path):
