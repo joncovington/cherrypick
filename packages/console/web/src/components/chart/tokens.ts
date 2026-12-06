@@ -31,21 +31,33 @@ export const SPOT_COLOR = "var(--amber-line)";
  * and the AttemptTimeline read through `COLOR_OF`/`LABEL_OF`. `no_fill` is deliberately its own
  * entry and its own colour: under a fill-based cadence clock an entry that cleared every gate and
  * simply did not fill neither spent the arm's slot nor was refused by a rule, and colouring it as
- * a gate refusal would make the gates look stricter than they are.
+ * a gate refusal would make the gates look stricter than they are. `reason` says in words why an
+ * attempt was turned away, finishing "refused: ..."; each covers every module reason its outcome
+ * collects (MEIC's `_ATTEMPT_OUTCOMES`, flies' in `book.py`).
  */
 export const OUTCOMES = [
-  { key: "filled", label: "filled", color: "var(--pos)" },
-  { key: "cadence_blocked", label: "cadence", color: "var(--accent)" },
-  { key: "sign_rule_blocked", label: "sign rule", color: "var(--chart-special)" },
-  { key: "duplicate_blocked", label: "duplicate", color: "#c9628a" },
-  { key: "gate_blocked", label: "gate", color: "#e88a5c" },
-  { key: "window_blocked", label: "window", color: "#8a9c4a" },
-  { key: "no_candidate", label: "no candidate", color: "#6c7480" },
-  { key: "no_fill", label: "no fill", color: "var(--amber-line)" },
+  { key: "filled", label: "filled", reason: "filled", color: "var(--pos)" },
+  { key: "cadence_blocked", label: "cadence", reason: "too soon after its last entry", color: "var(--accent)" },
+  {
+    key: "sign_rule_blocked",
+    label: "sign rule",
+    reason: "the sign rule, or a strike already held",
+    color: "var(--chart-special)",
+  },
+  { key: "duplicate_blocked", label: "duplicate", reason: "a structure already held", color: "#c9628a" },
+  { key: "gate_blocked", label: "gate", reason: "an entry gate", color: "#e88a5c" },
+  {
+    key: "window_blocked",
+    label: "window",
+    reason: "outside the entry window, on a blackout day, or at a cap",
+    color: "#8a9c4a",
+  },
+  { key: "no_candidate", label: "no candidate", reason: "no strikes cleared every gate", color: "#6c7480" },
+  { key: "no_fill", label: "no fill", reason: "it cleared every gate and did not fill", color: "var(--amber-line)" },
 ] as const;
 
 export const OUTCOME_COLOR_OF: Record<string, string> = Object.fromEntries(OUTCOMES.map((o) => [o.key, o.color]));
-export const OUTCOME_LABEL_OF: Record<string, string> = Object.fromEntries(OUTCOMES.map((o) => [o.key, o.label]));
+export const OUTCOME_REASON_OF: Record<string, string> = Object.fromEntries(OUTCOMES.map((o) => [o.key, o.reason]));
 
 export const AXIS_MUTED_HEX = "var(--text-muted)";
 export const AXIS_FONT_FAMILY = "Consolas, monospace";

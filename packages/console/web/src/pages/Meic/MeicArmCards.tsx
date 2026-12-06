@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import type { ModulePerformanceGroup, ModulePerformanceResult, TradingMode } from "@console/shared";
 import { armParamTarget } from "../../components/armpage/ModuleArmPage";
 import { useAttempts, type ArmRailEntry, type AttemptsScope } from "../../components/Attempts";
-import { ARM_COLORS, OUTCOME_LABEL_OF } from "../../components/chart/tokens";
+import { ARM_COLORS, OUTCOME_REASON_OF } from "../../components/chart/tokens";
 import { fmtCash, plural } from "../../lib/format";
 import { armNetAndSessions } from "../../components/performance/ArmStrip";
 import { useModulePerformance } from "../../lib/api";
@@ -54,7 +54,7 @@ function dominantRefusal(r: ArmRailEntry | undefined): ArmTile["refusal"] {
   if (r === undefined || r.attempts === 0) return null;
   const top = Object.entries(r.refusals).sort((a, b) => b[1] - a[1])[0];
   if (top === undefined || top[1] === 0) return null;
-  return { reason: OUTCOME_LABEL_OF[top[0]] ?? top[0].replace(/_/g, " "), count: top[1], of: r.attempts };
+  return { reason: OUTCOME_REASON_OF[top[0]] ?? top[0].replace(/_/g, " "), count: top[1], of: r.attempts };
 }
 
 /** Sessions on an arm's strip. */
