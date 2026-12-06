@@ -1236,8 +1236,9 @@ def clear_partial(row: dict, since: float) -> list[str]:
     children's, which would otherwise read as orphaned) and its declared output when this run wrote it
     (modified at or after `since`, epoch seconds). An output older than the run is kept: it is an
     earlier run's. The names removed."""
-    folder = _progress.progress_dir()
-    paths = [folder / f"q{row['id']}.json", *sorted(folder.glob(f"q{row['id']}.*.json"))]
+    own = progress_file(row["id"])
+    # A child writes a sibling named for its pid (`core.progress`): `<stem>.<pid>.json`.
+    paths = [own, *sorted(own.parent.glob(f"{own.stem}.*.json"))]
     if row.get("output"):
         out = Path(str(row["output"])).expanduser()
         try:
@@ -1255,9 +1256,20 @@ def clear_partial(row: dict, since: float) -> list[str]:
     return removed
 
 
-def stopped_note(removed: list[str]) -> str:
-    """The note on a row stopped by hand."""
-    return "stopped by hand (queue-stop)" + (f"; removed {', '.join(removed)}" if removed else "")
+def end_stopped(conn: sqlite3.Connection, row: dict, exit_code: int | None = None) -> dict:
+    """End a row stopped by hand, by its runner or, once the runner is gone, by `recover`: what the run
+    left is removed (`clear_partial`, against the row's `started_at`) and the row is cancelled with a
+    note naming what went. Only the run that was asked: a row restarted since is left alone. The note
+    and the names removed."""
+    began = datetime.fromisoformat(row["started_at"]).replace(tzinfo=ET).timestamp()
+    removed = clear_partial(row, began)
+    note = "stopped by hand (queue-stop)" + (f"; removed {', '.join(removed)}" if removed else "")
+    conn.execute(
+        "UPDATE tasks SET status = 'cancelled', finished_at = ?, pid = NULL, exit_code = ?, note = ?,"
+        " stop_requested_at = NULL WHERE id = ? AND status = 'running' AND pid IS ?",
+        (_now_iso(), exit_code, note, row["id"], row["pid"]),
+    )
+    return {"note": note, "removed": removed}
 
 
 def _stop_asked(conn: sqlite3.Connection, task_id: int) -> bool:
@@ -1449,13 +1461,7 @@ def recover(conn: sqlite3.Connection) -> list[int]:
         if r["pid"] and pid_alive(r["pid"]):
             continue
         if r["stop_requested_at"]:
-            began = datetime.fromisoformat(r["started_at"]).replace(tzinfo=ET).timestamp()
-            removed = clear_partial(dict(r), began)
-            conn.execute(
-                "UPDATE tasks SET status = 'cancelled', finished_at = ?, pid = NULL, note = ?,"
-                " stop_requested_at = NULL WHERE id = ? AND status = 'running' AND pid IS ?",
-                (_now_iso(), stopped_note(removed), r["id"], r["pid"]),
-            )
+            end_stopped(conn, dict(r))
             continue
         # Only the run this read saw: another job may have re-queued and started it since.
         cur = conn.execute(
@@ -1564,12 +1570,12 @@ def run_next(
     notify: Callable[[str, str, str], Any] | None = None,
     licence: Callable[[], dict | None] | None = None,
     lane: str | None = None,
-    stop: Callable[[int], Any] | None = None,
+    stop: Callable[[int], Any] = _procs.terminate_tree,
 ) -> dict:
     """Recover orphaned rows, then run the first ready row by `run_order` (a study whose inputs are
     in, then the highest priority, then the oldest) to its end. Returns what it did. With a `lane`,
     only that lane's rows: one running in it stops the run, one running in the other does not. A row
-    asked to stop while it runs (`request_stop`) is ended by `stop` (the supervisor's tree kill),
+    asked to stop while it runs (`request_stop`) is ended by `stop` (`core.procs.terminate_tree`),
     cleared (`clear_partial`) and cancelled."""
     if lane is not None and lane not in LANES:
         raise ValueError(f"lane is one of {', '.join(LANES)}")
@@ -1666,7 +1672,6 @@ def run_next(
             # The task's progress file (core.progress): the job writes it, its children report beside
             # it, and queue-list reads it -- no counting subprocess per row.
             env = dict(os.environ, **{_progress.ENV: str(progress_file(pick["id"]))})
-            began = datetime.now().timestamp()  # an output this run writes is newer than this
             proc = spawn(
                 argv,
                 stdout=subprocess.PIPE,
@@ -1684,27 +1689,21 @@ def run_next(
             conn.execute(
                 "UPDATE tasks SET status = 'running', started_at = ?, runs = runs + 1, pid = ?, note = NULL,"
                 " stop_requested_at = NULL WHERE id = ?",
-                (_now_iso(), proc.pid, pick["id"]),
+                (started := _now_iso(), proc.pid, pick["id"]),
             )
-        if stop is None:
-            from .supervisor import _terminate_tree as stop
         out, stopped = wait_or_stop(proc, lambda: _stop_asked(conn, pick["id"]), stop)
         fh.write(out or "")
         fh.close()
         if stopped:
-            removed = clear_partial(pick, began)
-            note = stopped_note(removed)
             with conn:
-                conn.execute(
-                    "UPDATE tasks SET status = 'cancelled', finished_at = ?, pid = NULL, exit_code = ?,"
-                    " note = ?, stop_requested_at = NULL WHERE id = ?",
-                    (_now_iso(), proc.returncode, note, pick["id"]),
-                )
+                ended = end_stopped(conn, {**pick, "started_at": started, "pid": proc.pid}, proc.returncode)
             from . import hypotheses
 
-            notify("INFO", f"Research task stopped: {hypotheses.shown(pick, hypotheses.names())}", note)
+            notify(
+                "INFO", f"Research task stopped: {hypotheses.shown(pick, hypotheses.names())}", ended["note"]
+            )
             return {"ok": True, "ran": pick["id"], "status": "cancelled", "exit_code": proc.returncode,
-                    "removed": removed, "recovered": recovered}  # fmt: skip
+                    "removed": ended["removed"], "recovered": recovered}  # fmt: skip
         report = last_json(out or "")
         status = outcome(pick, proc.returncode, report, now())
         result = result_of(pick, report, log)

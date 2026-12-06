@@ -12,9 +12,9 @@ import time
 from datetime import datetime
 
 import pytest
+from cherrypick.core import procs
 
 from cherrypick.orchestrator import researchqueue as rq
-from cherrypick.orchestrator import supervisor
 from cherrypick.orchestrator.util import pid_alive
 
 ET = rq.ET
@@ -124,7 +124,7 @@ def test_a_real_task_and_the_process_it_started_both_end(tmp_path):
         grandchild = int(line) if line else None
     assert grandchild and pid_alive(grandchild)
     began = time.monotonic()
-    out, was = rq.wait_or_stop(proc, lambda: True, supervisor._terminate_tree, poll=0.2)
+    out, was = rq.wait_or_stop(proc, lambda: True, procs.terminate_tree, poll=0.2)
     assert was and time.monotonic() - began < 30
     for _ in range(50):
         if not pid_alive(grandchild):
@@ -149,13 +149,6 @@ def test_the_progress_files_and_an_output_this_run_wrote_go_and_an_older_output_
     assert sorted(p.name for p in folder.iterdir()) == ["q70.json", "q8.json"] and not new.exists()
     assert rq.clear_partial({"id": 7, "output": str(old)}, since) == [] and old.exists()
     assert rq.clear_partial({"id": 7, "output": None}, since) == []
-
-
-def test_the_note_names_what_went():
-    assert rq.stopped_note([]) == "stopped by hand (queue-stop)"
-    assert (
-        rq.stopped_note(["q7.json", "out.json"]) == "stopped by hand (queue-stop); removed q7.json, out.json"
-    )
 
 
 # --- the runner ---------------------------------------------------------------------------------------
