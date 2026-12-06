@@ -407,7 +407,7 @@ describe("the arm's section", () => {
     expect(out).toContain("$25.00");
     expect(out).toContain("10%");
     const href = overBoundHref("control", ARM.overBound[0]!, "paper");
-    expect(href).toBe("/meic/arm/control?from=2026-12-03&to=2026-12-03&trade=P1#meic-arm-history");
+    expect(href).toBe("/meic/arm/control?from=2026-12-03&to=2026-12-03&trade=P1&mode=paper#meic-arm-history");
     expect(out).toContain(href.replace(/&/g, "&amp;"));
     expect(body({ ...armResult(), data: { ...ARM, overBound: [] } })).not.toContain("trades over the residual bound");
   });

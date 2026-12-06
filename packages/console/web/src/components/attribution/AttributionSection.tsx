@@ -254,8 +254,8 @@ function OverBoundCard({ a, arm, mode }: { a: AttributionArm; arm: string; mode:
 
 /** Where a listed trade opens: the arm's history over its session, with that row open. */
 export function overBoundHref(arm: string, r: AttributionOverBound, mode: TradingMode): string {
-  const q = new URLSearchParams({ from: r.session ?? "", to: r.session ?? "", trade: r.positionId });
-  if (mode === "live") q.set("mode", "live");
+  // The mode is always stated: with the live-by-default preference, a link without one opens Live.
+  const q = new URLSearchParams({ from: r.session ?? "", to: r.session ?? "", trade: r.positionId, mode });
   return `/meic/arm/${encodeURIComponent(arm)}?${q.toString()}#meic-arm-history`;
 }
 
