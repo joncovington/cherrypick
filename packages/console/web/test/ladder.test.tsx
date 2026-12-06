@@ -207,7 +207,36 @@ describe("ladder's open lots", () => {
     const at = (buyTime: string) =>
       lot({ positionId: buyTime, symbol: "SOXL", quantity: 22, buyPrice: 40.86, buySession: "2026-12-04", buyTime });
     expect(heldLots([at("2026-12-04T08:15:43-05:00"), at("2026-12-04T09:30:00-05:00")])).toHaveLength(2);
-    expect(heldLots([at("2026-12-04T08:15:43-05:00"), at("2026-12-04T08:15:43-05:00")])).toHaveLength(1);
+    const other = { ...at("2026-12-04T08:15:43-05:00"), arm: "session" };
+    expect(heldLots([at("2026-12-04T08:15:43-05:00"), other])).toHaveLength(1);
+  });
+
+  it("never folds two lots of one arm, or lots marked apart, into one row (#1740)", () => {
+    const at = (arm: string, over: Partial<LadderOpenLot> = {}) =>
+      lot({
+        positionId: `${arm}:${String(Math.random())}`,
+        arm,
+        symbol: "SOXL",
+        quantity: 22,
+        buyPrice: 40.86,
+        buySession: "2026-12-04",
+        buyTime: "2026-12-04T08:15:43-05:00",
+        lastBid: 36.1,
+        lastMarkTime: "2026-12-04T19:59:00-05:00",
+        ...over,
+      });
+    // Two lots of the same arm, same fill: two rows, the arm once in each.
+    const twice = heldLots([at("session"), at("session"), at("chain")]);
+    expect(twice.map((r) => r.holders.map((h) => h.arm))).toEqual([["session", "chain"], ["session"]]);
+    // A holder marked at another bid, or at another time, is its own row.
+    expect(heldLots([at("session"), at("chain", { lastBid: 36.2 })])).toHaveLength(2);
+    expect(heldLots([at("session"), at("chain", { lastMarkTime: "2026-12-04T19:58:00-05:00" })])).toHaveLength(2);
+  });
+
+  it("says so in the by-arm card when the module's summary could not be read (#1740)", () => {
+    const out = html(<LadderPositions data={payload()} summary={{ ok: false, error: "ladder summary timed out", arms: {} }} />);
+    expect(out).toContain("open, by arm · at the bid, gross");
+    expect(out).toContain("ladder summary timed out");
   });
 
   it("says no lot is held on an empty book", () => {

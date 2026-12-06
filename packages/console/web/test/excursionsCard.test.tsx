@@ -106,6 +106,26 @@ describe("ExcursionsCard", () => {
     expect(html).not.toContain("not priced, so left out");
   });
 
+  it("names a record with no arm and says an arm with nothing priced has none priced (#1740)", () => {
+    const data = {
+      ...OK.data!,
+      armsShareLots: true,
+      notPricedByTag: { "": { "no position 'z'": 1 } },
+      distributionByTag: { control: { mae: { median: -20, n: 1 }, mfe: { median: 40, n: 1 } } },
+    };
+    const html = text(<ExcursionsCard excursions={{ ...OK, data }} />);
+    expect(html).toMatch(/<td>\(no arm\)<\/td><td class="num">0<\/td>.*?none priced.*?1 not priced/s);
+    expect(html).not.toMatch(/\(no arm\)(?:(?!<\/tr>).)*class="num pnl-(neg|pos)">—/s); // no dash medians in its row
+  });
+
+  it("says under the scatter that a lot several arms hold is a dot per arm (#1740)", () => {
+    const data = { ...OK.data!, armsShareLots: true, distributionByTag: {} };
+    const note = "A lot several arms hold is one dot per arm, drawn on top of each other.";
+    expect(text(<ExcursionsCard excursions={{ ...OK, data }} />)).toContain(note);
+    expect(text(<ExcursionsCard excursions={{ ...OK, data }} arm="control" />)).not.toContain(note);
+    expect(text(<ExcursionsCard excursions={OK} />)).not.toContain(note);
+  });
+
   it("where the arms hold the same lots, an arm's page still shows that arm's own tiles (#1740)", () => {
     const data = {
       ...OK.data!,

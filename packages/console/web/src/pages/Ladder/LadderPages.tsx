@@ -187,6 +187,11 @@ export function LadderPositions({ data, summary }: { data: LadderPayload | undef
             </tr>
           ))}
         </DataCard>
+        {summary !== undefined && !summary.ok && (
+          <Card title="open, by arm · at the bid, gross" className="lv-12" isError>
+            <p className="muted">Each arm&apos;s open lots could not be read: {summary.error ?? "the module's summary failed"}.</p>
+          </Card>
+        )}
         {holding.length > 0 && (
           <DataCard
             title="open, by arm · at the bid, gross"

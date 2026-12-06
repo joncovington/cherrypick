@@ -55,10 +55,18 @@ function ByArmTable({ byTag, notPricedByTag }: { byTag: ArmDistributions; notPri
             const left = out.reduce((n, [, k]) => n + k, 0);
             return (
               <tr key={tag}>
-                <td>{tag}</td>
+                <td>{tag === "" ? "(no arm)" : tag}</td>
                 <td className="num">{String(d?.mae.n ?? 0)}</td>
-                <td className="num pnl-neg">{fmtMoney(d?.mae.median ?? null)}</td>
-                <td className="num pnl-pos">{fmtMoney(d?.mfe.median ?? null)}</td>
+                {d === undefined || d.mae.n === 0 ? (
+                  <td className="num muted" colSpan={2}>
+                    none priced
+                  </td>
+                ) : (
+                  <>
+                    <td className="num pnl-neg">{fmtMoney(d.mae.median)}</td>
+                    <td className="num pnl-pos">{fmtMoney(d.mfe.median)}</td>
+                  </>
+                )}
                 <td className="num muted" title={leftOutWords(out) || undefined}>
                   {left === 0 ? "none" : `${String(left)} not priced`}
                 </td>
@@ -237,6 +245,11 @@ export function ExcursionsCard({ excursions, arm = null }: { excursions: Excursi
               </>
             )}
           </div>
+          {perArm && (
+            <p className="muted" style={{ marginTop: "0.4rem", fontSize: 12 }}>
+              A lot several arms hold is one dot per arm, drawn on top of each other.
+            </p>
+          )}
         </>
       )}
     </Card>
