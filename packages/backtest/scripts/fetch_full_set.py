@@ -157,9 +157,10 @@ def cmd_plan(args) -> int:
         if name != "sample.json":
             gb += estimate(doc) * ROW_BYTES / 1e9
     nxt = "python packages/orchestrator/run.py queue-chain --study fullset --script " + SCRIPT_REL
+    firsts = {s: e["from"] for s, e in sorted(additions.items())}
     print(json.dumps({"from": args.start, "through": through, "folder": str(out), "requests": counts,
-                      "intraday_gb_at_most": round(gb, 1), "next": nxt,
-                      "additions": {s: e["from"] for s, e in sorted(additions.items())}}, indent=1))  # fmt: skip
+                      "intraday_gb_at_most": round(gb, 1), "next": nxt, "additions": firsts},
+                     indent=1))  # fmt: skip
     return 0
 
 
