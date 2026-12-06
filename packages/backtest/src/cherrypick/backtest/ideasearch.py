@@ -153,8 +153,8 @@ def _band(value: float | None, edges: Sequence[float]) -> int | None:
 
 
 def _is_real(v: Any) -> bool:
-    """A number that is not a bool."""
-    return isinstance(v, int | float) and not isinstance(v, bool)
+    """A finite number that is not a bool."""
+    return isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v)
 
 
 def features(
@@ -168,18 +168,26 @@ def features(
     prior close (the session's own open for the gap), the VIX close before the session, the event
     calendar. `bars` are the symbol's daily `{session, open, close}` (with `high` and `low` for ADX),
     oldest first; `events` maps a session to `{label: on}` (None where the calendar does not know).
-    ADX(14) reads the prior close and needs every bar to carry a high and a low: one that lacks either
-    leaves ADX None for the whole series. `reward_risk` maps a session to its entry's reward over risk
-    (`session_reward_risk`); a session it lacks reads None. A value that cannot be read is None, and a
-    filter never fires on it."""
+    ADX(14) reads the prior close and needs a high and a low on each bar: a bar that lacks either
+    leaves ADX None until 14 good bars have followed it. `reward_risk` maps a session to its entry's
+    reward over risk (`session_reward_risk`); a session it lacks reads None.
+    A value that cannot be read is None, and a filter never fires on it."""
     days = [str(b["session"])[:10] for b in bars]
     closes = [_num(b.get("close")) for b in bars]
     sma = indicators.sma(closes, TREND_WINDOW)
     rsi = indicators.rsi(closes, 14)
     highs = [b.get("high") for b in bars]
     lows = [b.get("low") for b in bars]
-    has_range = all(_is_real(v) for v in highs + lows)
-    adx = indicators.adx(highs, lows, closes, 14) if has_range else [None] * len(bars)
+    # ADX restarts after the last bar that lacks a high or low, so one bad bar costs the warm-up only
+    start = max(
+        (
+            i + 1
+            for i, (h, lo) in enumerate(zip(highs, lows, strict=True))
+            if not (_is_real(h) and _is_real(lo))
+        ),
+        default=0,
+    )
+    adx = [None] * start + indicators.adx(highs[start:], lows[start:], closes[start:], 14)
     reward_risk = reward_risk or {}
     rets = [None] + [
         math.log(closes[i] / closes[i - 1]) if closes[i] > 0 and closes[i - 1] > 0 else None

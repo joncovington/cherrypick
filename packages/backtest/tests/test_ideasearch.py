@@ -194,7 +194,13 @@ def test_a_session_whose_bars_lack_a_high_or_low_reads_no_adx():
     assert {f["adx"] for f in feats.values()} == {None} and feats[sessions[-1]]["rsi"] is not None
     holed = [dict(b) for b in bars]
     holed[40]["low"] = None
-    assert {f["adx"] for f in ids.features(sessions, holed, vix).values()} == {None}
+    got = ids.features(sessions, holed, vix)
+    assert all(got[s]["adx"] is None for s in sessions[:55])  # through the bad bar and a fresh warm-up
+    assert (
+        got[sessions[-1]]["adx"]
+        == ids.features(sessions[-1:], bars[41:], vix)[sessions[-1]]["adx"]
+        is not None
+    )
 
 
 def test_adx_uses_only_what_was_known_before_entry():

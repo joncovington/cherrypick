@@ -607,7 +607,7 @@ run and hands back entry filters as hypotheses, never a change. `ideas plan` nam
 orchestrator puts both in the queued command. The search reads the P&L of trades entered before the
 split only (the later sessions are counted by name, for each idea's planned test size). The menu is
 fixed in code (`DIMS`, `EVENT_LABELS`): each bin or tail of the prior close's VIX, RSI(14), ADX(14)
-(under 20, 20-25, 25-40, 40 and over; a series whose bars lack a high or low reads none), 200-day
+(under 20, 20-25, 25-40, 40 and over; a bar that lacks a high or low reads none until 14 good bars follow), 200-day
 trend and move, VIX over 20-day realised volatility, the opening gap, the session's first entry's
 reward over risk (the engine's recorded `max_profit` over `risk`, `session_reward_risk`; bands under
 0.25, 0.25-0.5, 0.5-1, 1 and over; a run made before the ceiling was recorded reads none), the weekday
