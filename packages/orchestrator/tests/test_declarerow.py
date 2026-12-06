@@ -169,3 +169,44 @@ def test_a_read_carries_the_item_number_of_each_declared_item(drafted):
         {}, {}, backtest=_Backtest({"ok": True, "results": [{"name": LIB}, {"name": "library-x"}]})
     )
     assert [r["items"] for r in board["results"]] == [{"base": out["item"] + 1}, {}]
+
+
+@pytest.mark.parametrize("tool", ["ideas", "library"])
+def test_a_mechanism_over_its_limit_asks_the_backtest_nothing(tool, drafted):
+    out, bt, _ = _declare(tool, drafted, mechanism="why " * 101)
+    assert out["ok"] is False and "at most 400 characters" in out["error"] and bt.calls == []
+
+
+def test_each_item_and_each_result_gets_its_own_row(drafted):
+    mod, req, _ = TOOLS["grid"]
+    other = "grid-mine-2611190900"
+    for rid, setting in ((req["id"], "width=x1.5"), (req["id"], "width=x2"), (other, "width=x1.5")):
+        draft = drafted("grid", rid, setting)
+        ask = {**req, "id": rid, "setting": setting, "mechanism": MECHANISM}
+        assert mod.declare({}, ask, backtest=_Backtest({"ok": True, "row": draft}))["ok"]
+    # The same result and item under another tool is not the grid's item either.
+    idea = drafted("ideas", req["id"], "width=x1.5")
+    assert hy.add_declared(idea, mechanism=MECHANISM, card=dr.card("idea_search"), retest_note=dr.RETEST_NOTE)
+    assert [r["id"] for r in _rows()] == [1, 2, 3, 4]
+    assert dr.numbered("settings_grid") == {
+        req["id"]: {"width=x1.5": 1, "width=x2": 2},
+        other: {"width=x1.5": 3},
+    }
+
+
+def test_the_register_refuses_a_row_with_no_mechanism_or_one_its_check_refuses(drafted):
+    kw = {"card": dr.card("library"), "retest_note": dr.RETEST_NOTE}
+    with pytest.raises(hy.Refused, match="mechanism"):
+        hy.add_declared(drafted("library", LIB, "base"), mechanism="  ", **kw)
+    bad = drafted("library", LIB, "base")
+    bad["library"]["result"] = "C:/elsewhere/library.json"
+    with pytest.raises(hy.Refused, match="library.result"):
+        hy.add_declared(bad, mechanism=MECHANISM, **kw)
+    assert _rows() == []
+
+
+def test_a_typed_mechanism_wins_over_the_scouts_and_is_kept_on_one_line(drafted):
+    out, _bt, _ = _declare(
+        "library", drafted, mechanism="Puts  are\ndear here.", draft_mechanism="The scout's."
+    )
+    assert out["ok"] and _rows()[0]["mechanism"] == "Puts are dear here."

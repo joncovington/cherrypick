@@ -97,6 +97,12 @@ describe("Declare and the held-out test", () => {
     ]);
   });
 
+  it("sends no mechanism with the held-out test", async () => {
+    fakeBridge({ automation_idea_search: SEARCH(false), automation_idea_holdout: { ok: true }, features: features(false) });
+    await post("/api/automations/builder/idea-holdout", { name: "mine", id: ID, idea: IDEA, mechanism: "Words." });
+    expect(seen.at(-1)).toEqual({ op: "automation_idea_holdout", name: "mine", id: ID, idea: IDEA });
+  });
+
   it("refuses a mechanism that is not a short string, asking nothing (#1772)", async () => {
     fakeBridge({ automation_idea_search: SEARCH(false), features: features(false) });
     for (const mechanism of ["x".repeat(401), 7, ["a"]]) {

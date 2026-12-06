@@ -158,6 +158,14 @@ describe("Declare", () => {
     expect(seen).toEqual([]);
   });
 
+  it("refuses a mechanism that is not a short string, asking nothing (#1772)", async () => {
+    fakeBridge({ library_results: BOARD, features: features(true) });
+    for (const mechanism of ["x".repeat(401), 7, ["a"]]) {
+      expect((await post("/api/backtest/library/declare", { id: OURS, point: "base", mechanism })).statusCode).toBe(400);
+    }
+    expect(seen).toEqual([]);
+  });
+
   it("passes the backtest's refusal on as it is worded", async () => {
     const why = "a signal entry is declared only once it beats a random entry time (it reads no)";
     fakeBridge({ library_results: BOARD, features: features(true), library_declare: { ok: false, code: "invalid", error: why } });
