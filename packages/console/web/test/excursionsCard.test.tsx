@@ -118,6 +118,13 @@ describe("ExcursionsCard", () => {
     expect(html).not.toMatch(/\(no arm\)(?:(?!<\/tr>).)*class="num pnl-(neg|pos)">—/s); // no dash medians in its row
   });
 
+  it("where the arms hold the same lots and nothing is in the window, says so in one line (#1740)", () => {
+    const data = { ...OK.data!, positions: [], armsShareLots: true, distributionByTag: {}, notPricedByTag: {} };
+    const html = text(<ExcursionsCard excursions={{ ...OK, data }} />);
+    expect(html).toContain("no positions in this window");
+    expect(html).not.toContain("<th");
+  });
+
   it("says under the scatter that a lot several arms hold is a dot per arm (#1740)", () => {
     const data = { ...OK.data!, armsShareLots: true, distributionByTag: {} };
     const note = "A lot several arms hold is one dot per arm, drawn on top of each other.";

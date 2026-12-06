@@ -36,6 +36,7 @@ const leftOutWords = (counts: [string, number][]): string => counts.map(([reason
 /** One row per arm: its priced positions, its own MAE and MFE medians, and how many it left out. */
 function ByArmTable({ byTag, notPricedByTag }: { byTag: ArmDistributions; notPricedByTag: Record<string, Record<string, number>> }) {
   const tags = [...new Set([...Object.keys(byTag), ...Object.keys(notPricedByTag)])].sort();
+  if (tags.length === 0) return <p className="muted">no positions in this window</p>;
   return (
     <div className="table-scroll">
       <table className="data-table">

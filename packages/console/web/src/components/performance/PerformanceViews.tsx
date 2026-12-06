@@ -362,13 +362,13 @@ function MaeQuartileTiles({ q }: { q: MaeQuartiles }) {
   );
 }
 
-/** Each position's worst open loss against its net, with core's MAE quartiles; unmatched said. Where the
- *  module's arms hold the same lots (`armsShareLots`, ladder) and no arm is picked, the quarters are each
- *  arm's, never pooled: a pooled quarter would count one lot once per arm holding it. */
-export function MaeNetCard({ maeNet, tag, armsShareLots = false }: { maeNet: MaeNetResult; tag: string | null; armsShareLots?: boolean }) {
+/** Each position's worst open loss against its net, with core's MAE quartiles; unmatched said. Where
+ *  the result says the arms hold the same lots (`armsShareLots`, ladder) and no arm is picked, the
+ *  quarters are each arm's, never pooled: a pooled quarter would count a lot once per arm holding it. */
+export function MaeNetCard({ maeNet, tag }: { maeNet: MaeNetResult; tag: string | null }) {
   if (!maeNet.ok) return <p className="muted">{maeNet.error ?? "Could not pair the excursions with their nets."}</p>;
   const pairs = tag === null ? maeNet.pairs : maeNet.pairs.filter((p) => p.tag === tag);
-  const perArm = armsShareLots && tag === null;
+  const perArm = maeNet.armsShareLots === true && tag === null;
   const q = tag === null ? maeNet.quartiles : (maeNet.byTag[tag] ?? null);
   if (pairs.length === 0)
     return (

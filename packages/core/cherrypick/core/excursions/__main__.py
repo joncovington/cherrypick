@@ -52,7 +52,7 @@ def by_tag(rows: list[dict]) -> dict:
     """Each arm's MAE and MFE medians over its own priced positions. An arm's page reads its own, and a
     module whose arms hold the same lots (ladder) reads one per arm rather than a pooled median that
     counts a lot once per arm holding it. Here rather than beside `positions`, whose module source
-    `store.pricer_digest` pins: summarising re-prices nothing."""
+    `store.pricer_digest` pins: summarizing re-prices nothing."""
     tags: dict[str, list[dict]] = {}
     for row in rows:
         tags.setdefault(row["tag"], []).append(row)

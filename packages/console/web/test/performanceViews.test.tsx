@@ -146,7 +146,7 @@ describe("the MAE-against-net card", () => {
       },
       "strat_test:iron_condor": null,
     };
-    const html = text(<MaeNetCard maeNet={{ ...MAE, byTag }} tag={null} armsShareLots />);
+    const html = text(<MaeNetCard maeNet={{ ...MAE, byTag, armsShareLots: true }} tag={null} />);
     expect(html).not.toContain("paired with their trades"); // the pooled tiles' positions count
     expect(html).not.toContain("or worse open"); // nor the pooled quarter tiles' notes
     expect(html).not.toContain("Under four positions"); // nor the pooled line
@@ -164,7 +164,9 @@ describe("the MAE-against-net card", () => {
       worst: { positions: 1, closed_above: 0, mae_at_most: -300 },
       best: { positions: 1, closed_above: 1, mae_at_least: -20 },
     };
-    const html = text(<MaeNetCard maeNet={{ ...MAE, byTag: { "strat_test:iron_fly": iron } }} tag="strat_test:iron_fly" armsShareLots />);
+    const html = text(
+      <MaeNetCard maeNet={{ ...MAE, byTag: { "strat_test:iron_fly": iron }, armsShareLots: true }} tag="strat_test:iron_fly" />,
+    );
     expect(html).toContain("or worse open");
     expect(html).toContain("paired with their trades");
     expect(html).not.toContain("<th");

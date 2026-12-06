@@ -441,7 +441,7 @@ export function PerformanceSlide({
           <ExcursionsCard excursions={data.excursions} arm={arm} />
           {data.maeNet !== undefined && (
             <Card title="worst open loss against net" collapseKey={`performance-${module}-mae-net`} updatedAt={dataUpdatedAt}>
-              <MaeNetCard maeNet={data.maeNet} tag={arm} armsShareLots={data.excursions.data?.armsShareLots === true} />
+              <MaeNetCard maeNet={data.maeNet} tag={arm} />
             </Card>
           )}
         </Section>

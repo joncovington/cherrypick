@@ -193,6 +193,9 @@ export interface MaeNetResult {
   unmatched: number;
   quartiles: MaeQuartiles | null;
   byTag: Record<string, MaeQuartiles | null>;
+  /** The module's arms hold the same lots (`core.ledgers.arms_share_lots`): only `byTag` means anything
+   *  then. Absent from an older server and from a failed read. */
+  armsShareLots?: boolean;
   error: string | null;
 }
 

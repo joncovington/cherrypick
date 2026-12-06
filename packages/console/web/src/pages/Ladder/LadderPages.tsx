@@ -87,7 +87,7 @@ export function LadderToday({ data }: { data: LadderPayload | undefined }) {
   );
 }
 
-/** The book tab: each lot held, once however many arms hold it, and each arm's open lots at the bid. */
+/** The open-lots tab: each lot held, once however many arms hold it, and each arm's open lots at the bid. */
 export function LadderPositions({ data, summary }: { data: LadderPayload | undefined; summary?: LadderSummary }) {
   if (data !== undefined && !data.dbPresent) return absentCard();
   const lots = heldLots(data?.openLots ?? []);
