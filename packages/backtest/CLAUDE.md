@@ -243,14 +243,25 @@ an empty session. `fetch` is resumable (a complete session is skipped) and `--re
 session before rewriting it.
 
 **The VIX minute series (`vixfetch`).** MEIC's replay reads VIX at each tick, because MEIC
-moves its delta band the moment VIX crosses 18, 25 or 35. The account's tier refuses the index
-endpoints, but every VIX option reports the VIX index as its underlying price, so one narrow request
-a session (nearest expiry after it, one strike each side, one-minute bars) gives the day's series.
+moves its delta band the moment VIX crosses 18, 25 or 35. The account's index subscription is the
+free one, so the index endpoints are refused. On a tier with greeks every VIX option reports the VIX
+index as its underlying price, so one narrow request a session (nearest expiry after it, one strike
+each side, one-minute bars) gives the day's series. On Value the quotes carry no underlying price and
+every request is refused `not_on_tier`: the pass stops at the first one (`_stops_the_pass`).
+A session the vendor leaves without a series is then copied from the gex recorder's own history
+(`core.regime.default_history_db()`, opened read-only), the rows as they stand, `reading = 'vix'`
+only, and only when its usable minutes cover `RECORDED_MIN_COVERAGE` (80%) of the session's regular
+hours; a thinner session stays without VIX. The vendor goes first, the recorder never replaces a series
+a store holds (not under `--refetch` either), and without a recorder (another installer) the copy is
+a no-op. The report lists the copied sessions under `recorded`.
 It is written into `market_regime_history`, the recorder's table, in the recorder's own form
 (`reading = 'vix'`, `symbol = 'VIX'`), so `core.regime` reads a vendor session as it reads a recorded
 one; the mirror tests hold that table equal to gex's too. `fetch` fills it for the sessions it
 writes; `fetch-vix --from --to` backfills stored sessions (resumable, `--refetch` replaces, never an
-empty series), and exits 1 when any session was refused or came back empty. It reports a `vix` phase under the
+empty series), and exits 1 when any session is left without VIX, refused or empty, after the
+recorder's copy. `fetch-vix --recorded-only` copies from the recorder alone, with no vendor login and
+no session lock, so it runs while a fetch holds the session; a session the recorder cannot fill is
+listed `not_recorded` and does not fail it, and it refuses `--refetch`. It reports a `vix` phase under the
 job `backtest-fetch-vix`, counting each session once it is done and the ones it already holds as skipped;
 the file ends `failed` on the same shortfall. A session without VIX
 rows replays on the Cboe daily open, so a MEIC run records each session's VIX source and states
@@ -264,7 +275,10 @@ python-dotenv without declaring it, so the extra lists both.
 ## Data is taken as recorded
 
 A store recorded by our own recorders, or fetched from a subscribed vendor, is not checked against
-another source before a run: nothing locks history. What a store cannot carry (a quote's age, the
+another source before a run: nothing locks history. VIX in the stores comes from two sources, and the
+rows carry no marker of which: `SPX-60s.db` holds the vendor's option-derived series through
+2026-11-16 and the recorder's from 2026-11-17; the full set's same-day stores (`full` tag) hold the
+recorder's from 2026-08-24 and none before. What a store cannot carry (a quote's age, the
 feed's gamma, a sub-minute tick before 2026) is declared above and stated as a limit by each study.
 
 **MEIC's delta source** is a measurement boundary: MEIC paper before 2026-10-27 chose strikes by the
@@ -793,7 +807,7 @@ a request is sent.
 IWM, GLD and TLT from 2020-01-01 in three stores per underlying (same-day at 60 s under the `full` tag,
 1-7 days out at one minute, 8-90 days out at five minutes) and a fourth for SPX alone, plus every weekly,
 monthly and quarter-end expiry's end-of-day path and open interest. SPX's fourth store is
-`SPX-long-5m.db`: the standard monthlies 30-120 days out under the AM-settled `SPX` root, every strike,
+`SPX-long-5m.db`: the standard monthlies 15-120 days out under the AM-settled `SPX` root, every strike,
 at five minutes (`fullset.LONG_DAYS`, the spec's `long_root`), so a structure with a far wing (a 3-delta
 put about 100 days out) is marked intraday. The middle store's strike range stops short of that wing, so
 a study holding one reads the long store alone, never a union with the middle store over the days both

@@ -33,6 +33,7 @@ from test_flowfetch import FakeClient as FlowClient
 from test_intradayfetch import FakeWindows, _key
 from test_oifetch import DAY as OI_DAY
 from test_oifetch import FakeClient as OiClient
+from test_vixfetch import _recorder as recorder
 
 from cherrypick.backtest import (
     addonfetch,
@@ -43,6 +44,7 @@ from cherrypick.backtest import (
     oifetch,
     settings,
     store,
+    vixfetch,
 )
 
 #: Decoy rows in each large table. A scan of one costs several VM instructions a row, so far more
@@ -198,6 +200,23 @@ def _sessions(tmp_path: Path) -> Case:
     )
 
 
+def _recorded_vix(tmp_path: Path) -> Case:
+    """`fetch-vix --recorded-only`: the store's sessions, the VIX rows read from the recorder's file
+    (the big file here) by session, never by a scan of it."""
+    s = _settings(tmp_path)
+    sessions = {SESSION_DAY: session_rows(SESSION_DAY, cadence=900)}
+    fetch.fetch(s, SessionClient(sessions), "SPX", SESSION_DAY, SESSION_DAY, log=quiet)
+    rec = recorder(days=(SESSION_DAY,))
+
+    def run():
+        for _ in range(2):  # fresh, then resumed (the session then holds VIX)
+            vixfetch.fetch_vix(s, None, "SPX", SESSION_DAY, SESSION_DAY, recorded_only=True, log=quiet)
+
+    # One step writes a whole session's rows (about 22k instructions for 390): that item's own limit,
+    # with decoys whose scan is far past it.
+    return Case(rec, ("market_regime_history",), run, limit=40 * STEP, rows=WIDE_DECOYS)
+
+
 CASES = {
     "intraday chains": _intraday,
     "chains": _chains,
@@ -206,6 +225,7 @@ CASES = {
     "flow": _flow,
     "addon weeklies": _addon,
     "sessions and vix": _sessions,
+    "recorded vix": _recorded_vix,
 }
 #: The CLI verbs each case runs (the session case runs `fetch` and then the VIX pass `fetch-vix` is).
 VERBS = {
@@ -216,6 +236,7 @@ VERBS = {
     "flow": ("fetch-flow",),
     "addon weeklies": ("fetch-addon-weeklies",),
     "sessions and vix": ("fetch", "fetch-vix"),
+    "recorded vix": ("fetch-vix",),
 }
 MAIN = Path(__file__).resolve().parents[1] / "src" / "cherrypick" / "backtest" / "__main__.py"
 

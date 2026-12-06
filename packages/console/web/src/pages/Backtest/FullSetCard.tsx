@@ -12,7 +12,7 @@ export const PARTS: Array<[FullSetPartName, string, string]> = [
   ["oi", "Open interest", "every session"],
   ["near", "Near", "expiries 1-7 days out, at 1 minute"],
   ["mid", "Middle", "monthlies 8-90 days out and weeklies to 45, at 5 minutes"],
-  ["long", "Long", "SPX monthlies 30-120 days out, every strike, at 5 minutes"],
+  ["long", "Long", "SPX monthlies 15-120 days out, every strike, at 5 minutes"],
 ];
 
 export function pct(p: FullSetPart): string {

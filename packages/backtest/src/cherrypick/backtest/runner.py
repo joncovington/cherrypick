@@ -445,8 +445,9 @@ def _cboe_digest(path: Path, through: str) -> dict:
 
 def _meic_inputs(conn, days: list[str]) -> dict:
     """What MEIC's replay reads beyond `vendor_sessions`: each session's `market_regime_history` rows
-    (the VIX minutes `fetch-vix` writes, read through `core.regime`; the table carries no fetch stamp,
-    so the rows themselves are hashed) and the Cboe daily files its fallback and IV rank read."""
+    (the VIX minutes `fetch-vix` writes or copies from the recorder, read through `core.regime`; the
+    table carries no fetch stamp, so the rows themselves are hashed) and the Cboe daily files its
+    fallback and IV rank read."""
     vix = {}
     for d in days:
         h, n = hashlib.sha256(), 0
@@ -826,7 +827,9 @@ def run(
         if fallback:
             report["vix_note"] = (
                 f"{fallback} of {len(vix_by_session)} replayed sessions read VIX from the Cboe daily open "
-                f"for some or all ticks (no intraday VIX in the store: fetch-vix); see vix_sources.by_session"
+                "for some or all ticks (no intraday VIX in the store: fetch-vix, or fetch-vix "
+                "--recorded-only); "
+                f"see vix_sources.by_session"
             )
             log(report["vix_note"])
     rconn.execute(

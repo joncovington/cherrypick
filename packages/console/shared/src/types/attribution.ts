@@ -93,13 +93,12 @@ export interface AttributionArm {
 }
 
 /**
- * The arm's attribution. `read: false` is an answer: the module is not read (`reason` says so), or
- * the header is on Live (`paperOnly`). `ok: false` is core failing, with `error`.
+ * The arm's attribution. `read: false` is an answer: the module is not read (`reason` says so).
+ * `ok: false` is core failing, with `error`.
  */
 export interface AttributionArmResult {
   ok: boolean;
   read: boolean;
-  paperOnly?: boolean;
   reason: string | null;
   error: string | null;
   data: AttributionArm | null;
@@ -157,7 +156,6 @@ export interface AttributionTrade extends AttributionMoney {
 export interface AttributionTradeResult {
   ok: boolean;
   read: boolean;
-  paperOnly?: boolean;
   attributed: boolean;
   reason: string | null;
   error: string | null;

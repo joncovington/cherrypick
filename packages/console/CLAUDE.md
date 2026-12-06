@@ -421,7 +421,7 @@ alone):
   same way, and earnings' history takes its `flagged` column from it. A histogram built here off `scan_log` once named gates that never blocked a candidate alone:
   `scan_log` pools four reason vocabularies and has no sole-blocker column, which `screen_metrics`
   already solves.
-- **Attribution is bridged read-only.** `services/attributionBridge.ts` runs core's `attribution list` and `read`, never `price`, so the console cannot write the store or touch an order. MEIC and paper only; the page text is in [docs/pages.md](docs/pages.md).
+- **Attribution is bridged read-only.** `services/attributionBridge.ts` runs core's `attribution list` and `read`, never `price`, so the console cannot write the store or touch an order. MEIC only, paper and live; the page text is in [docs/pages.md](docs/pages.md).
 - **Mirror a query, bridge a derivation.** A query can be checked against its source by reading both;
   a derivation with its own validation can only be checked by being the one that was validated. Where a
   module states read semantics but no callable surface for them, mirror them in TypeScript, name the

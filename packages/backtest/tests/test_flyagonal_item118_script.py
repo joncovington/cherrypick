@@ -214,6 +214,8 @@ def test_a_rally_short_of_the_target_closes_at_the_time_exit(tmp_path):
     (row,) = arms["placed"]
     assert (row["how"], row["exit"], row["bar"]) == ("time", "2024-06-11", "15:45")
     assert row["net"] < m.TARGET * row["bp"]
+    # The exit's spot comes from the read narrowed to the legs held, which keeps both rights at each.
+    assert row["move"] == pytest.approx((5000 + 10 * (8 + 375 / 390)) / (5000 + 10 * 180 / 390) - 1, abs=1e-4)
 
 
 def test_a_selloff_that_drops_the_far_call_from_the_store_is_still_priced(tmp_path):
@@ -347,3 +349,30 @@ def test_the_delta_neighbours_are_flagged_a_plateau_or_a_lone_peak():
              "move": 0.0, "fills": {}, "variants": variants}]  # fmt: skip
     got = m.report(rows)["neighbourhood"]
     assert (got["call"]["verdict"], got["put"]["verdict"]) == ("lone_peak", "plateau")
+
+
+# --------------------------------------------------------------------------- the spot
+def test_the_spot_is_the_expirys_parity_forward_the_stores_leaving_underlying_empty():
+    # The full set's chain stores hold no underlying; the spot is F = K + C - P at the strike whose
+    # call and put mids are closest, the suite's method for these stores. Here the closest pair's mids
+    # (5000: 52 against 40.5) give a forward that neither its bids nor the other strike would.
+    chain = {
+        (5000.0, "C"): {"bid": 50.0, "ask": 54.0, "delta": 0.5},
+        (5000.0, "P"): {"bid": 40.0, "ask": 41.0, "delta": -0.5},
+        (5050.0, "C"): {"bid": 30.0, "ask": 31.0, "delta": 0.3},
+        (5050.0, "P"): {"bid": 70.0, "ask": 71.0, "delta": -0.7},
+        (5100.0, "C"): {"bid": 10.0, "ask": 11.0, "delta": 0.2},
+    }
+    assert m.spot_of(chain) == pytest.approx(5011.5)
+    assert m.spot_of({(5100.0, "C"): chain[(5100.0, "C")]}) is None
+
+
+def test_a_store_with_no_underlying_still_trades(tmp_path):
+    plan, paths = _small_store(tmp_path)
+    for p in paths.values():
+        conn = sqlite3.connect(p)
+        conn.execute("UPDATE intraday_chain_quotes SET underlying = NULL")
+        conn.commit()
+        conn.close()
+    (arms, coverage), _ = _run(plan, paths)
+    assert len(arms["placed"]) == 1 and coverage["placed"]["skipped"] == []

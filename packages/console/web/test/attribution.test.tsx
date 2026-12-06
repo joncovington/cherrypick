@@ -3,7 +3,14 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import fs from "node:fs";
 import path from "node:path";
-import type { AttributionArm, AttributionArmResult, AttributionStep, AttributionTrade, AttributionTradeResult } from "@console/shared";
+import type {
+  AttributionArm,
+  AttributionArmResult,
+  AttributionStep,
+  AttributionTrade,
+  AttributionTradeResult,
+  TradingMode,
+} from "@console/shared";
 import { AttributionBody, overBoundHref } from "../src/components/attribution/AttributionSection";
 import { TradeAttributionView } from "../src/components/attribution/TradeAttribution";
 import { Ladder } from "../src/components/attribution/Ladder";
@@ -152,9 +159,9 @@ describe("the figures add up", () => {
   });
 
   it("flags a trade whose steps do not sum to its marked path", () => {
-    const out = html(<TradeAttributionView result={tradeResult({ marked: TRADE.marked + 1 })} />);
+    const out = html(<TradeAttributionView mode="paper" result={tradeResult({ marked: TRADE.marked + 1 })} />);
     expect(out).toContain("does not reconcile");
-    expect(html(<TradeAttributionView result={tradeResult()} />)).not.toContain("does not reconcile");
+    expect(html(<TradeAttributionView mode="paper" result={tradeResult()} />)).not.toContain("does not reconcile");
   });
 
   it("builds the running totals from cents and leaves the first point at zero", () => {
@@ -194,7 +201,7 @@ describe("money in the suite's layout", () => {
 
 describe("a trade's card", () => {
   it("shows the split, the stop, the coverage and what the clock does", () => {
-    const out = html(<TradeAttributionView result={tradeResult()} />);
+    const out = html(<TradeAttributionView mode="paper" result={tradeResult()} />);
     for (const s of [
       "where this trade",
       "theta + vega",
@@ -217,6 +224,7 @@ describe("a trade's card", () => {
   it("names the step and says spot and quote disagree where the residual is over the bound", () => {
     const out = html(
       <TradeAttributionView
+        mode="paper"
         result={tradeResult({
           overBound: true,
           overBoundCause: { t0: "2026-11-24T14:31:00-05:00", t1: "2026-11-24T14:39:00-05:00", residual: 87.39, reason: "at_intrinsic" },
@@ -233,6 +241,7 @@ describe("a trade's card", () => {
   it("leads with how little of the trade the quotes cover, in words and in the ledger's own gross", () => {
     const out = html(
       <TradeAttributionView
+        mode="paper"
         result={tradeResult({
           coverage: 0.03,
           firstMark: "2026-11-24T14:21:00-05:00",
@@ -243,7 +252,7 @@ describe("a trade's card", () => {
       />,
     );
     expect(out).toContain("cover 3% of the time this trade was held");
-    expect(html(<TradeAttributionView result={tradeResult({ coverage: 0.002 })} />)).toContain("cover &lt;1% of the time");
+    expect(html(<TradeAttributionView mode="paper" result={tradeResult({ coverage: 0.002 })} />)).toContain("cover &lt;1% of the time");
     expect(out).toContain("4 minutes of 6 hours 14 minutes");
     expect(out).toContain(`The ledger&#x27;s gross is ${fmtCashGrouped(TRADE.gross)}`);
     expect(
@@ -257,10 +266,20 @@ describe("a trade's card", () => {
   });
 
   it("counts leg steps with no price and never drops them", () => {
-    expect(html(<TradeAttributionView result={tradeResult({ unpricedLegSteps: 6 })} />)).toContain("6 leg steps not priced");
+    expect(html(<TradeAttributionView mode="paper" result={tradeResult({ unpricedLegSteps: 6 })} />)).toContain("6 leg steps not priced");
   });
 
-  it("says why a trade cannot be read, and what a module that is not read, or live, says", () => {
+  it("reads a live trade as any other, and says when no arm was recorded for it", () => {
+    const live = html(<TradeAttributionView mode="live" result={tradeResult({ arm: "live" })} />);
+    expect(live).toContain("theta");
+    expect(live).toContain("arm <b>not recorded</b>");
+    expect(live).not.toContain("arm <b>live</b>");
+    expect(html(<TradeAttributionView mode="live" result={tradeResult({ arm: "dc-35" })} />)).toContain("arm <b>dc-35</b>");
+    // On paper no close is read under the account tag, so an arm called `live` is an arm.
+    expect(html(<TradeAttributionView mode="paper" result={tradeResult({ arm: "live" })} />)).toContain("arm <b>live</b>");
+  });
+
+  it("says why a trade cannot be read, and what a module that is not read says", () => {
     const refused: AttributionTradeResult = {
       ok: true,
       read: true,
@@ -269,7 +288,7 @@ describe("a trade's card", () => {
       error: null,
       trade: null,
     };
-    expect(html(<TradeAttributionView result={refused} />)).toContain("no quote history");
+    expect(html(<TradeAttributionView mode="paper" result={refused} />)).toContain("no quote history");
     const other: AttributionTradeResult = {
       ok: true,
       read: false,
@@ -278,21 +297,14 @@ describe("a trade's card", () => {
       error: null,
       trade: null,
     };
-    expect(html(<TradeAttributionView result={other} />)).toContain("not read for this module");
-    const live: AttributionTradeResult = {
-      ok: true,
-      read: false,
-      paperOnly: true,
-      attributed: false,
-      reason: "paper only",
-      error: null,
-      trade: null,
-    };
-    const out = html(<TradeAttributionView result={live} />);
-    expect(out).toContain("paper only for now");
-    expect(out).not.toContain("theta");
+    expect(html(<TradeAttributionView mode="paper" result={other} />)).toContain("not read for this module");
     expect(
-      html(<TradeAttributionView result={{ ok: false, read: false, attributed: false, reason: null, error: "timed out", trade: null }} />),
+      html(
+        <TradeAttributionView
+          mode="paper"
+          result={{ ok: false, read: false, attributed: false, reason: null, error: "timed out", trade: null }}
+        />,
+      ),
     ).toContain("timed out");
   });
 });
@@ -341,8 +353,17 @@ const armResult = (over: Partial<AttributionArm["totals"]> = {}): AttributionArm
   data: { ...ARM, totals: { ...ARM.totals, ...over } },
 }); // fmt: skip
 
-const body = (result: AttributionArmResult | undefined, extra: { loading?: boolean; failed?: boolean } = {}) =>
-  html(<AttributionBody result={result} loading={extra.loading ?? false} failed={extra.failed ?? false} arm="control" era="advisor" />);
+const body = (result: AttributionArmResult | undefined, extra: { loading?: boolean; failed?: boolean; mode?: TradingMode } = {}) =>
+  html(
+    <AttributionBody
+      result={result}
+      loading={extra.loading ?? false}
+      failed={extra.failed ?? false}
+      arm="control"
+      era="advisor"
+      mode={extra.mode ?? "paper"}
+    />,
+  );
 
 describe("the arm's section", () => {
   it("shows the ladder with a total and a per-trade column, the coverage and the clock", () => {
@@ -387,18 +408,26 @@ describe("the arm's section", () => {
     expect(out).toContain("trades over the residual bound · 2 of 1,218");
     expect(out).toContain("$25.00");
     expect(out).toContain("10%");
-    const href = overBoundHref("control", ARM.overBound[0]!);
-    expect(href).toBe("/meic/arm/control?from=2026-12-03&to=2026-12-03&trade=P1#meic-arm-history");
+    const href = overBoundHref("control", ARM.overBound[0]!, "paper");
+    expect(href).toBe("/meic/arm/control?from=2026-12-03&to=2026-12-03&trade=P1&mode=paper#meic-arm-history");
     expect(out).toContain(href.replace(/&/g, "&amp;"));
     expect(body({ ...armResult(), data: { ...ARM, overBound: [] } })).not.toContain("trades over the residual bound");
   });
 
-  it("says a module is not read, and that live reads the paper ledger only, and draws no figures", () => {
+  it("on Live, names the live ledger and opens a trade over the bound in live History", () => {
+    const live = body(armResult(), { mode: "live" });
+    expect(live).toMatch(/· live<\/p>/);
+    expect(live).not.toMatch(/· paper<\/p>/);
+    expect(body(armResult())).toMatch(/· paper<\/p>/);
+    const href = overBoundHref("dc-35", ARM.overBound[0]!, "live");
+    expect(href).toBe("/meic/arm/dc-35?from=2026-12-03&to=2026-12-03&trade=P1&mode=live#meic-arm-history");
+    expect(live).toContain(overBoundHref("control", ARM.overBound[0]!, "live").replace(/&/g, "&amp;"));
+  });
+
+  it("says a module is not read, and draws no figures", () => {
     const other = body({ ok: true, read: false, reason: "not read for this module", error: null, data: null });
     expect(other).toContain("not read for this module");
-    const live = body({ ok: true, read: false, paperOnly: true, reason: "paper only", error: null, data: null });
-    expect(live).toContain("paper only for now");
-    expect(live).not.toContain("marked path");
+    expect(other).not.toContain("marked path");
     expect(body({ ok: false, read: false, reason: null, error: "boom", data: null })).toContain("could not be read — boom");
     expect(body(undefined, { failed: true })).toContain("could not be read");
   });

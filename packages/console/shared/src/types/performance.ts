@@ -58,8 +58,8 @@ export interface ModulePerformanceGroup {
   /** Absent from an older core. */
   money?: GroupMoney;
   sessionNets: Array<[string, number]>;
-  /** Where `sessionNets` stops being whole (`core.metrics.first_unscored`); the cumulative card stops
-   *  its line there. Absent from an older core. */
+  /** Where `sessionNets` stops being whole (`core.metrics.first_unscored`); the cumulative line, the
+   *  drawdown chart and the regime card's running net stop there. Absent from an older core. */
   firstUnscored?: FirstUnscored;
   tradeNets: number[];
   /**

@@ -349,15 +349,64 @@ describe("GET /api/attribution", () => {
     expect(asked).toEqual(["paper_trades.db", "meic_ic", "2026-08-21", null]);
   });
 
-  it("answers the live ledger without asking core, and says so", async () => {
+  it("reads MEIC's live ledger, a close under the arm that took it and not under the account tag", async () => {
+    let askedArm: unknown[] = [];
+    let askedTrade: unknown[] = [];
+    const live = {
+      ...LIST,
+      // Core keys a live close by its `live_arm`; one with none stays under `live`, the account tag.
+      arms: { "dc-35": totals({ trades: 3, not_priced_yet: 0 }), live: totals({ trades: 2, not_priced_yet: 7 }) },
+    };
     setAttributionCallers(
-      () => Promise.reject(new Error("core must not be asked for live")),
-      () => Promise.reject(new Error("core must not be asked for live")),
+      (db, schema, from, to) => {
+        askedArm = [path.basename(db), schema, from, to];
+        return Promise.resolve(live);
+      },
+      (db, schema, positionId) => {
+        askedTrade = [path.basename(db), schema, positionId];
+        return Promise.resolve({ ok: true, attributed: false, reason: "no quote history" });
+      },
     );
-    const arm = (await app.inject({ method: "GET", url: "/api/attribution?module=meic&arm=control&mode=live" })).json();
-    expect(arm).toMatchObject({ ok: true, read: false, paperOnly: true, data: null });
-    const trade = (await app.inject({ method: "GET", url: "/api/attribution/trade?module=meic&position=P1&mode=live" })).json();
-    expect(trade).toMatchObject({ ok: true, read: false, paperOnly: true, trade: null });
+    const arm = (await app.inject({ method: "GET", url: "/api/attribution?module=meic&arm=dc-35&mode=live&era=ALL" })).json();
+    expect(askedArm).toEqual(["meic_trades.db", "meic_ic", null, null]);
+    expect(arm.read).toBe(true);
+    expect(arm.paperOnly).toBeUndefined();
+    expect(arm.data.totals.trades).toBe(3);
+    expect(arm.data.totals.notPricedYet).toBe(0);
+    const trade = (await app.inject({ method: "GET", url: "/api/attribution/trade?module=meic&position=LP1&mode=live" })).json();
+    expect(askedTrade).toEqual(["meic_trades.db", "meic_ic", "LP1"]);
+    expect(trade).toMatchObject({ ok: true, attributed: false, reason: "no quote history" });
+    expect(trade.paperOnly).toBeUndefined();
+  });
+
+  it("never answers live from a paper read of the same arm or trade, or the other way round", async () => {
+    const arms: string[] = [];
+    const trades: string[] = [];
+    setAttributionCallers(
+      (db) => {
+        arms.push(path.basename(db));
+        return Promise.resolve(
+          path.basename(db) === "meic_trades.db"
+            ? { ...LIST, arms: { same: totals({ trades: 9 }) } }
+            : { ...LIST, arms: { same: totals({ trades: 4 }) } },
+        );
+      },
+      (db) => {
+        trades.push(path.basename(db));
+        // An attributed read is the one the bridge keeps, so this is the answer a shared key would reuse.
+        const arm = path.basename(db) === "meic_trades.db" ? "dc-35" : "control";
+        return Promise.resolve({ ok: true, attributed: true, position_id: "SAME", arm, ...money, steps: [] });
+      },
+    );
+    const q = "/api/attribution?module=meic&arm=same&era=2026-01-02";
+    const paper = (await app.inject({ method: "GET", url: q })).json();
+    const live = (await app.inject({ method: "GET", url: `${q}&mode=live` })).json();
+    expect([paper.data.totals.trades, live.data.totals.trades]).toEqual([4, 9]);
+    expect(arms).toEqual(["paper_trades.db", "meic_trades.db"]);
+    const t = "/api/attribution/trade?module=meic&position=SAME";
+    expect((await app.inject({ method: "GET", url: t })).json().trade.arm).toBe("control");
+    expect((await app.inject({ method: "GET", url: `${t}&mode=live` })).json().trade.arm).toBe("dc-35");
+    expect(trades).toEqual(["paper_trades.db", "meic_trades.db"]);
   });
 
   it("refuses an unknown module and a missing arm or position by name", async () => {

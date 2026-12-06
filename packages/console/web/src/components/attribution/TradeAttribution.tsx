@@ -31,23 +31,17 @@ export function TradeAttribution({ module, position, mode }: { module: string; p
   const { data, isLoading, isError } = useTradeAttribution(module, position, mode);
   if (isLoading) return <span className="skeleton skeleton-text" style={{ width: "40%" }} />;
   if (isError || data === undefined) return <p className="muted ga-line">attribution could not be read</p>;
-  return <TradeAttributionView result={data} />;
+  return <TradeAttributionView result={data} mode={mode} />;
 }
 
 /** What a trade's card says: the card, or the one line that is the whole answer. Exported for its tests. */
-export function TradeAttributionView({ result }: { result: AttributionTradeResult }) {
+export function TradeAttributionView({ result, mode }: { result: AttributionTradeResult; mode: TradingMode }) {
   if (!result.ok) return <p className="muted ga-line">attribution could not be read — {result.error ?? "unknown"}</p>;
   if (!result.read) {
     return (
       <p className="ga-line">
-        <span className={`chip ${result.paperOnly === true ? "chip-warn" : ""}`}>
-          {result.paperOnly === true ? "paper only for now" : (result.reason ?? "not read for this module")}
-        </span>{" "}
-        <span className="muted">
-          {result.paperOnly === true
-            ? "With the header on Live, the attribution is read from the paper ledger only, and nothing is drawn."
-            : "Attribution is read for MEIC's SPX and XSP condors only."}
-        </span>
+        <span className="chip">{result.reason ?? "not read for this module"}</span>{" "}
+        <span className="muted">Attribution is read for MEIC's SPX and XSP condors only.</span>
       </p>
     );
   }
@@ -58,7 +52,7 @@ export function TradeAttributionView({ result }: { result: AttributionTradeResul
       </p>
     );
   }
-  return <TradeCard trade={result.trade} />;
+  return <TradeCard trade={result.trade} mode={mode} />;
 }
 
 function Boxes({ trade }: { trade: AttributionTrade }) {
@@ -96,7 +90,13 @@ function Boxes({ trade }: { trade: AttributionTrade }) {
   );
 }
 
-function TradeCard({ trade }: { trade: AttributionTrade }) {
+/** Core reads a live close with no arm recorded under `live`, the account tag, not an arm's name. */
+function armWords(arm: string | null, mode: TradingMode): string {
+  if (arm === null) return "—";
+  return mode === "live" && arm === "live" ? "not recorded" : arm;
+}
+
+function TradeCard({ trade, mode }: { trade: AttributionTrade; mode: TradingMode }) {
   const [all, setAll] = useState(false);
   const steps = trade.steps ?? [];
   const { rows, total } = quarterRows(steps);
@@ -122,7 +122,7 @@ function TradeCard({ trade }: { trade: AttributionTrade }) {
         </div>
         <p className="ga-kv">
           <span>
-            arm <b>{trade.arm ?? "—"}</b>
+            arm <b>{armWords(trade.arm, mode)}</b>
           </span>
           <span>
             session <b>{trade.session ?? "—"}</b>
