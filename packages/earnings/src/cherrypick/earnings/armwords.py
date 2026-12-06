@@ -15,19 +15,18 @@ strategy still runs its own settings, so the arms are listed per strategy either
 
 from __future__ import annotations
 
-import copy
 import importlib
 from collections.abc import Mapping
 from decimal import Decimal
 
 from cherrypick.core.armwords import Said, Setting, arm_settings, automation_row, why
+from cherrypick.core.registry import EARNINGS_BOOK
 
 from cherrypick.earnings import management, paper_loop, scanner, sizing
 from cherrypick.earnings import strat_test_harness as harness
 from cherrypick.earnings.rank_strategies import STRATEGY_REGISTRY, missing_strategy_blocks
 
 MODULE = "earnings"
-BOOK = harness.TEST_PROFILE + ":"
 NOT_APPLICABLE = Said("does not apply")
 # Which strategy a resolved arm is, carried for `shared` (no table row reads it).
 STRATEGY = "_strategy"
@@ -259,6 +258,8 @@ SKIP = frozenset(
     }
 )
 WORDED = frozenset(s.key for s in TABLE)
+# What an arm shows for a setting before its strategy's own are laid over it.
+NOT_APPLICABLE_ROWS = {s.key: NOT_APPLICABLE for s in TABLE if s.scope == "arm"}
 
 
 def _module(strategy: str):
@@ -282,16 +283,12 @@ def base(config: Mapping) -> dict:
     return out
 
 
-def arm_params(strategy: str, config: Mapping) -> tuple[dict, dict]:
+def arm_params(strategy: str, config: Mapping, merged: Mapping) -> tuple[dict, dict]:
     """(the strategy's settings as its code reads them, the arm's own overrides): the code's values,
-    `strategy_defaults`, its own block, then the policy, with a setting its code never reads saying so
-    and one it reads with nothing to fall back on saying what that leaves."""
+    `strategy_defaults`, its own block (`merged`, the config as `scanner.merged_config` gives it), then
+    the policy, with a setting its code never reads saying so and one it reads with nothing to fall
+    back on saying what that leaves."""
     module = _module(strategy)
-    # A copy: the merge lays `strategy_defaults` into the blocks it is given, and the arm's own
-    # overrides are read from the config as written.
-    merged = scanner.merged_config(
-        copy.deepcopy({k: v for k, v in config.items() if k in ("strategies", "strategy_defaults")})
-    )
     block = dict((merged.get("strategies") or {}).get(strategy) or {})
     own_blocks = (
         (config.get("strategies") or {}).get(strategy) or {},
@@ -308,11 +305,7 @@ def arm_params(strategy: str, config: Mapping) -> tuple[dict, dict]:
         if key in WORDED:
             applies = strategy in POLICY_FOR.get(key, (strategy,))
             resolved[key] = policy[key] if applies else NOT_APPLICABLE
-    return {**_not_applicable(), **resolved, STRATEGY: strategy}, own
-
-
-def _not_applicable() -> dict:
-    return {s.key: NOT_APPLICABLE for s in TABLE if s.scope == "arm"}
+    return {**NOT_APPLICABLE_ROWS, **resolved, STRATEGY: strategy}, own
 
 
 def _expiry(strategy: str, params: Mapping) -> str:
@@ -357,11 +350,14 @@ def shared(strategy: str, params: Mapping) -> tuple[dict, list[dict]]:
     return {"weekdays": [0, 1, 2, 3, 4], **_size(params)}, rows
 
 
-def _state(strategy: str, session: str, missing: list[str]) -> tuple[str, str | None]:
+def _state(strategy: str, session: str, missing: list[str], stopped: str | None) -> tuple[str, str | None]:
+    """A retired strategy never runs, whatever stopped it; otherwise the first reason it can't."""
     if harness.strategy_retired(strategy, session):
         return "retired", f"retired from {harness.STRAT_TEST_RETIRED[strategy]}"
     if strategy not in OWN:
         return "off", "not a strategy the harness runs"
+    if stopped:
+        return "off", stopped
     if missing:
         return "off", f"no entry runs: the config has no block for {', '.join(missing)}"
     if harness.strategy_not_started(strategy, session):
@@ -369,17 +365,15 @@ def _state(strategy: str, session: str, missing: list[str]) -> tuple[str, str | 
     return "running", None
 
 
-def _unreadable(config: Mapping) -> str | None:
-    """Why the harness could not load this config at all (`scanner.merged_config` on every block),
-    or None: then no strategy runs, whichever its block."""
+def _load(config: Mapping) -> tuple[dict, dict, str | None]:
+    """(the config as the harness merges it on loading, the module-wide values, None), or why the
+    harness could not load it at all: then no strategy runs, whichever its block."""
     try:
         if not isinstance(config.get("strategies") or {}, Mapping):
             raise TypeError("strategies is not a block of strategies")
-        scanner.merged_config(copy.deepcopy(dict(config)))
-        base(config)
+        return scanner.merged_config(config), base(config), None
     except Exception as exc:  # noqa: BLE001 - any shape of config; every arm reads off with why
-        return why(exc)
-    return None
+        return {}, {}, why(exc)
 
 
 def settings(config: Mapping, session: str) -> dict:
@@ -388,26 +382,23 @@ def settings(config: Mapping, session: str) -> dict:
     as the harness decides. A strategy the config declares that the harness does not know is listed
     off, and one block that does not read puts that arm off with why."""
     config = dict(config)
-    unreadable = _unreadable(config)
+    merged, module_base, unreadable = _load(config)
     names = [entry["name"] for entry in STRATEGY_REGISTRY]
     if unreadable is None:
         names += [s for s in config.get("strategies") or {} if s not in names and not str(s).startswith("_")]
     missing = [] if unreadable else missing_strategy_blocks(config)
     arms, states = [], {}
     for strategy in names:
-        arm = BOOK + strategy
-        states[arm] = _state(strategy, session, missing)
-        params, own = _not_applicable(), {}
-        stopped = None
+        arm = EARNINGS_BOOK + strategy
+        params, own, stopped = dict(NOT_APPLICABLE_ROWS), {}, None
         if unreadable:
             stopped = f"no entry runs: the config does not load: {unreadable}"
         elif strategy in OWN:
             try:
-                params, own = arm_params(strategy, config)
+                params, own = arm_params(strategy, config, merged)
             except Exception as exc:  # noqa: BLE001 - any shape of block; the arm reads off, the rest read
                 stopped = why(exc)
-        if stopped and states[arm][0] != "retired":  # a retired strategy never runs, whatever it says
-            states[arm] = ("off", stopped)
+        states[arm] = _state(strategy, session, missing, stopped)
         arms.append((arm, params, own))
     return arm_settings(
         MODULE,
@@ -415,7 +406,7 @@ def settings(config: Mapping, session: str) -> dict:
         TABLE,
         SKIP,
         lambda p: shared(p[STRATEGY], p) if STRATEGY in p else ({}, []),
-        base={} if unreadable else base(config),
+        base=module_base,
         states=states,
     )
 
