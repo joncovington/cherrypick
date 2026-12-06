@@ -149,7 +149,7 @@ what it may write. The package's own CLAUDE.md holds the detail.
   logged there.
   The Backtest › library tab adds two, through the orchestrator: Declare on one library setting (its
   register row drafted into its result; the backtest refuses a signal entry its random-entry placebo has
-  not answered yes for) and saving one library setting as a new automation, always off, under a name
+  not answered yes for, and a signal with filters until its filtered control has too) and saving one library setting as a new automation, always off, under a name
   not yet taken (the automation the library tested, never one the page sends). Neither is offered on a
   licensed result while licensed results are withheld.
   The Automations › Groups tab adds one more: the automation groups (switch, start, allocation, cap,
@@ -193,8 +193,8 @@ what it may write. The package's own CLAUDE.md holds the detail.
   library screen's trial ledger and plans (`data/library/trials.db`, `data/library/plans/`) hold
   hashes and names only; its results over our own recording sit beside them, with their trades. One
   write outside its own folders: a Builder run of a signal-entered automation that traded queues its random-entry
-  placebo step (`automation_backtest.py run --queue-placebo`), one row on the research queue, once its
-  result is written.
+  placebo step (`automation_backtest.py run --queue-placebo`), one row on the research queue, and a
+  second for its filtered control when a traded arm's signal keeps filters, once its result is written.
 
 `cherrypick.core` is **`packages/core`**, an editable dependency of every package. A user installs with
 the root `install.cmd`/`install.ps1`/`install.sh` (a `.venv`, every package, the console, the

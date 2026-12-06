@@ -776,9 +776,13 @@ def cmd_placebo(args) -> int:
         return 1
     doc = json.loads(path.read_text(encoding="utf-8"))
     one = doc.get("sizing") == automationcards.ONE_CONTRACT
-    takes = placebo.filters_of if filtered else placebo.is_signal
-    replayed = {n: one_contract(a) if one else a for n, a in (doc.get("arms") or {}).items() if takes(a)}
-    if not replayed:
+    replayed = {
+        n: one_contract(a) if one else a for n, a in (doc.get("arms") or {}).items() if placebo.is_signal(a)
+    }
+    # The filtered control draws over every signal arm in the plain one's order, so each arm rides the
+    # same minutes in both; it is answered only for the arms whose signal keeps filters.
+    answered = [n for n, a in replayed.items() if not filtered or placebo.filters_of(a)]
+    if not answered:
         why = "no arm's signal keeps filters" if filtered else "no arm enters on a signal"
         print(json.dumps({"ok": True, "path": None, "why": why}))
         return 0
@@ -796,7 +800,9 @@ def cmd_placebo(args) -> int:
         print(json.dumps({"ok": False, "error": str(exc)}))
         return 2
     now = datetime.now(ET).isoformat(timespec="seconds")
-    result = placebo.document(args.name, sessions, trades, book.trades, now=now, filtered=filtered)
+    result = placebo.document(
+        args.name, sessions, {n: trades[n] for n in answered}, book.trades, now=now, filtered=filtered
+    )
     if out.exists():  # again: another placebo of this run may have finished while this one replayed
         print(json.dumps({"ok": False, "error": f"{out.name} is written already: a placebo is write-once"}))
         return 1

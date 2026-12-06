@@ -695,3 +695,35 @@ def test_the_filtered_control_is_queued_only_for_an_arm_with_filters_that_traded
         "builder-x", {"a": {"entry": plain}, "b": {"entry": FILTERED_ENTRY}}, [{"arm": "a"}]
     )
     assert "filtered" not in out and added == ["x-placebo"]
+
+
+def test_the_filtered_control_rides_the_plain_ones_draws_beside_an_arm_without_filters(
+    placebo_run, monkeypatch
+):
+    """Shown to fail: the filtered step drawing for its own arms alone, so an arm after one without
+    filters is handed another arm's minutes."""
+    from cherrypick.backtest import placebo
+
+    doc = placebo_run["doc"]
+    b = {**doc["arms"]["a"], "name": "b", "entry": FILTERED_ENTRY}
+    trades = doc["trades"] + [{**t, "arm": "b", "entry_minute": t["entry_minute"] + 60} for t in doc["trades"]]
+    doc = {**doc, "arms": {"a": doc["arms"]["a"], "b": b}, "trades": trades}
+    (placebo_run["out"] / "builder-a-2612041000.json").write_text(json.dumps(doc), encoding="utf-8")
+    minutes: dict[str, dict] = {"~p": {}, "~f": {}}
+
+    def run(arms, hist, sessions, **kw):
+        for n, a in arms.items():
+            if n.startswith("b~"):
+                e = a["entry"]
+                minutes[n[1:3]][(sessions[0], n[3:])] = e.get("at") or e["trigger"]["at"]
+            kw["book"].trades.append({"arm": n, "session": sessions[0], "net": {"verdict": 1.0}})
+        return kw["book"]
+
+    monkeypatch.setattr(ab.driver, "run", run)
+    assert ab.main(["placebo", "--name", "builder-a-2612041000"]) == 0
+    assert ab.main(["placebo", "--name", "builder-a-2612041000", "--filtered"]) == 0
+    assert minutes["~p"] and minutes["~f"] == minutes["~p"]
+    written = json.loads(
+        (placebo_run["out"] / "builder-a-2612041000.filtered-placebo.json").read_text(encoding="utf-8")
+    )
+    assert set(written["arms"]) == {"b"}, "only the arm with filters is answered"
