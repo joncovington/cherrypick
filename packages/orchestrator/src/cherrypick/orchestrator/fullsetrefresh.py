@@ -123,7 +123,7 @@ def run(
     day = today or clock.now_et().date()
     try:
         pruned = prune(STUDY, (day - timedelta(days=RETAIN_DAYS)).isoformat())
-    except sqlite3.Error:  # housekeeping: a locked queue must not cost the night
+    except (sqlite3.Error, OSError):  # housekeeping: a locked or unreachable queue must not cost the night
         pruned = 0
     gate = feature()
     reasons = gate.get("reasons") or []

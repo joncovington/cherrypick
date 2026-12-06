@@ -360,3 +360,39 @@ def test_a_night_that_queues_nothing_still_prunes_and_a_failed_prune_does_not_fa
 
     out = go(prune=locked)
     assert out["ok"] and out["queued"], "the night is queued all the same"
+
+
+def test_the_nightly_job_prunes_the_real_queue_by_default(tmp_path, monkeypatch):
+    """No stub: `run` reaches `researchqueue.prune_done` on the queue file the runner uses."""
+    db = tmp_path / "q.db"
+    monkeypatch.setattr(rq, "db_path", lambda: db)
+    with rq.connect(db) as conn:
+        for step, status, day in (
+            ("a", "done", "2026-11-01"),
+            ("a", "done", "2026-11-02"),
+            ("b", "failed", "2026-11-01"),
+        ):
+            conn.execute(
+                "INSERT INTO tasks (study, step, kind, args, status, created_at, finished_at)"
+                " VALUES (?, ?, 'fetch-chains', '{}', ?, ?, ?)",
+                (fr.STUDY, step, status, f"{day}T05:00:00", f"{day}T06:00:00"),
+            )
+    out = fr.run(today=TUESDAY, feature=lambda: {"available": False, "reasons": ["vendor licence ended"]},
+                 state=tmp_path / "state.json")  # fmt: skip
+    assert out["ok"] and out["queued"] == []
+    assert [(r["step"], r["status"]) for r in rq.rows(db)] == [("b", "failed"), ("a", "done")], (
+        "the older done row of `a` went; its newest done row and the failed row stay"
+    )
+
+
+@pytest.mark.parametrize(
+    "error", [PermissionError(5, "Access is denied"), FileNotFoundError("no queue folder")]
+)
+def test_a_prune_that_cannot_reach_the_queue_folder_does_not_fail_the_night(setup, error):
+    go, _, _, _ = setup
+
+    def unreachable(study, before):
+        raise error
+
+    out = go(prune=unreachable)
+    assert out["ok"] and out["queued"]
