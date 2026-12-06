@@ -99,6 +99,28 @@ identical re-stamps it on the code now, and its day then counts as the stamp's. 
 reads its data, chooses a strike or gates a run lands with its entry in the same PR. The plan's prose
 and the commit say why; the log is what lets a result say which replay produced it.
 
+## Owner's calls
+
+Before a non-trivial change, the user-level `spec-writer` agent writes a spec that goes into the PR
+body. It covers the context, numbered acceptance criteria, what is out of scope, and the assumptions
+it took. It reads this section for the suite's tags and for the spec rules that apply here. When an
+assumption falls under one of these tags, the owner decides it, not the builder:
+
+| Tag | An assumption that |
+|---|---|
+| `measurement` | changes what a running study measures: tick cadence, entry pacing, gate semantics, a net definition, which arms exist. It lands at a declared boundary, batched (see above). |
+| `live` | touches a live order path, a live gate, an arm record, the halt flag, or the console's `live_arming` switch ([packages.md](packages.md) says which package holds which). |
+| `money` | adds, moves or redefines a column or total on a surface that shows a trade ([money-layout.md](money-layout.md)). |
+| `licence` | reads vendor data or anything derived from it, or could carry such data, or a figure from it, out of `~/.cherrypick` into the repo, a doc, a fixture, a PR or an issue. An ordinary repo edit is not one. |
+
+The suite's spec rules, on top of the agent's own:
+
+- **Console criteria** name the page, both widths (768 and 390), and both account views (one account and `?acct=all`).
+- **A new guard** names the mutant it adds. A new test says how it is seen to fail.
+- **No figures** from vendor data, the research register or results go in a spec or a PR body: verdicts and paths only.
+- **Account numbers** are masked `****1234`.
+- **A request that would cross a package boundary** in packages.md becomes the first Assumption, tagged. The spec then describes the version that stays inside the boundary.
+
 ## Formatting
 
 Python is formatted by `ruff format`, which CI checks. The console's scripts (`.ts`, `.tsx`, `.mts`,
