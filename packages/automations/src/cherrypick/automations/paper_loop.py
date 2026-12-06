@@ -510,9 +510,11 @@ def record_misses(
         row = db.entry(conn, arm["name"], arm["symbol"], day.isoformat())
         if not row or row["outcome"] != "pending":
             continue
-        # The loop's last tick is the minute before the close: a window not over by then never ends.
+        # The loop's last tick is the minute before the close: a window not over by then never ends, and
+        # one that ends on it is closed by it (this runs after the tick's own entry attempt).
+        last_tick = minute >= close_minute(day) - 1
         never_runs = day_over is not None and feed.entry_window(arm)[1] >= close_minute(day) - 1
-        if not never_runs and minute <= feed.entry_window(arm)[1]:
+        if not never_runs and not last_tick and minute <= feed.entry_window(arm)[1]:
             continue
         reason = (
             day_over

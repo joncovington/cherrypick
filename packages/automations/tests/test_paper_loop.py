@@ -381,3 +381,18 @@ def test_a_declared_volume_symbol_is_recorded_and_asked_for_and_read_as_minute_d
     assert db.trail(w.conn, "SPY", DAY)[0] == (600, 600.0)
     need = stream_request.wanted(w.config, w.arms, w.conn, w.cache_path, at(10, 5))
     assert "SPY" in need["symbols"] and "SPY" not in need["expirations"]
+
+
+def test_a_window_that_ends_on_the_last_tick_is_closed_by_it(tmp_path):
+    """The loop's last tick is 15:59, so a window ending there is never 'after its end' on any tick, and
+    a refusal on it stayed `pending` for good. The last tick closes it, with the reason it gave."""
+    entry = {"kind": "time", "at": "15:55", "window": 5}  # 15:55 to 15:59
+    w = world(tmp_path, spot=6100.0, overrides={"iron-fly-1000": {"entry": entry}})  # past its gate
+    out = tick(w, at(15, 59))
+    assert out["missed"] == {"iron-fly-1000": "missed"}
+    row = db.entry(w.conn, "iron-fly-1000", "SPX", DAY)
+    assert row["outcome"] == "missed" and row["refusal"] is not None
+    (tmp_path / "b").mkdir()
+    w = world(tmp_path / "b", spot=6100.0, overrides={"iron-fly-1000": {"entry": entry}})
+    assert tick(w, at(15, 57))["missed"] == {}  # earlier in the window it is still pending
+    assert db.entry(w.conn, "iron-fly-1000", "SPX", DAY)["outcome"] == "pending"

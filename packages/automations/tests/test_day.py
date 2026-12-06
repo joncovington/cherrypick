@@ -159,3 +159,29 @@ def test_an_off_automation_is_counted_not_listed(tmp_path):
     names = {c["name"] for c in doc["cards"]} | {n["name"] for n in doc["not_due"]}
     off = [n for n, a in w.arms.items() if not a.get("enabled", True) and not a.get("retired")]
     assert off and not names & set(off) and doc["off"] == len(off)
+
+
+def test_a_pending_row_after_the_session_is_its_final_decision_not_still_to_decide(tmp_path):
+    """The loop's last tick is 15:59, so a window that ends on it left its row `pending` for good: the
+    page read 'still to decide' with the gate already said no. Read it as the session's decision."""
+    w = world(tmp_path)
+    db.save_entry(
+        w.conn,
+        {
+            "arm": "iron-fly-1000",
+            "symbol": "SPX",
+            "entry_session": DAY,
+            "outcome": "pending",
+            "refusal": "max_open",
+            "detail": '{"check": "max_open", "value": 1}',
+        },
+    )
+    over = read(w)
+    assert over["counts"]["pending"] == 0 and over["counts"]["passed"] == 1
+    d = card(over, "iron-fly-1000")["decision"]
+    assert d["state"] == "passed" and d["words"] == "It already holds the most positions it may (1)."
+    assert card(read(w, now=MIDDAY), "iron-fly-1000")["decision"]["state"] == "pending"  # before the close
+    assert (
+        card(read(w, today=date.fromisoformat(NEXT), now=MIDDAY), "iron-fly-1000")["decision"]["state"]
+        == "passed"
+    )

@@ -18,6 +18,9 @@ any try got.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import date
+
+from cherrypick.core import calendar as cal
 
 from . import gates
 
@@ -210,6 +213,21 @@ def funnel(reasons: Mapping[str, int], pending: int = 0) -> dict:
             "share": share(worst["stopped"]),
         },
     }
+
+
+def final(rows: list[dict], *, today: date, now_minute: int) -> list[dict]:
+    """The register as it stands once a session is over: a `pending` row of a finished session is
+    `missed`, with the reason its last tick gave. The loop's last tick is the minute before the close,
+    so a window that ends on it left its row pending for good (the rows are not rewritten). Copies."""
+    out = []
+    for r in rows:
+        if r["outcome"] == "pending":
+            day = date.fromisoformat(str(r["entry_session"]))
+            h, m = cal.session_close_hhmm(day).split(":")
+            if day < today or (day == today and now_minute >= int(h) * 60 + int(m)):
+                r = {**r, "outcome": "missed"}
+        out.append(r)
+    return out
 
 
 def from_register(rows: list[dict]) -> dict[str, dict]:

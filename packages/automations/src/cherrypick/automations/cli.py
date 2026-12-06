@@ -145,7 +145,7 @@ def cmd_groups_read(args) -> int:
     if Path(db.resolve_path(args.db)).exists():
         conn = db.connect_ro(args.db)
         positions = [dict(r) for r in conn.execute("SELECT * FROM automations_positions")]
-        register = db.entries(conn)
+        register = _register(args.db)
     else:
         positions, register = [], []
     return _print({"ok": True, **groupread.read(arms, config_mod.groups(config), positions, register)})
@@ -204,7 +204,12 @@ def _register(db_path: str | None) -> list[dict]:
 
     if not Path(db.resolve_path(db_path)).exists():
         return []
-    return db.entries(db.connect_ro(db_path))
+    from cherrypick.core.clock import minute_of_day, now_et
+
+    from . import entries
+
+    now = now_et()
+    return entries.final(db.entries(db.connect_ro(db_path)), today=now.date(), now_minute=minute_of_day(now))
 
 
 def cmd_entries(args) -> int:
