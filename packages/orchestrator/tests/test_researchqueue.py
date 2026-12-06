@@ -332,7 +332,7 @@ class _Proc:
         self.returncode = code
         self._out = out
 
-    def communicate(self):
+    def communicate(self, timeout=None):
         return self._out, None
 
 

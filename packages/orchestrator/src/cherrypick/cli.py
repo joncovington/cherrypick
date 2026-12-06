@@ -106,6 +106,9 @@ Subcommands:
   queue-list           The research queue's rows, newest first (--study narrows), why a queued one
                        waits, and where a finished one's result is.
   queue-cancel         Cancel a queued task (--task-id).
+  queue-stop           Stop a running task (--task-id): its runner ends it and everything it
+                       started within seconds, removes the progress files and any output this run
+                       wrote, and cancels the row.
   queue-retry          Queue a failed or stopped task's job again (--task-id): the same kind,
                        arguments, output, prerequisite and priority, checked as a new row is.
                        Rows held behind the failure wait on the new row.
@@ -2068,6 +2071,18 @@ def cmd_queue_cancel(args) -> None:
         sys.exit(1)
 
 
+def cmd_queue_stop(args) -> None:
+    from cherrypick.orchestrator import researchqueue as rq
+
+    if args.task_id is None:
+        _emit({"ok": False, "error": "queue-stop needs --task-id"})
+        sys.exit(2)
+    out = rq.request_stop(args.task_id)
+    _emit(out)
+    if not out["ok"]:
+        sys.exit(1)
+
+
 def cmd_queue_retry(args) -> None:
     from cherrypick.orchestrator import researchqueue as rq
 
@@ -3200,6 +3215,7 @@ def build_parser() -> argparse.ArgumentParser:
             "fullset-refresh",
             "queue-list",
             "queue-cancel",
+            "queue-stop",
             "queue-dismiss",
             "study-card",
             "queue-priority",
@@ -3546,7 +3562,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--task-id",
         type=int,
         default=None,
-        help="For queue-cancel / queue-priority / queue-retry / queue-dismiss: the row",
+        help="For queue-cancel / queue-stop / queue-priority / queue-retry / queue-dismiss: the row",
     )
     parser.add_argument("--why", default=None, help="For queue-dismiss: why the failure needs no one")
     parser.add_argument(
@@ -3701,6 +3717,7 @@ def main() -> None:
         "fullset-refresh": lambda: cmd_fullset_refresh(cfg, args),
         "queue-list": lambda: cmd_queue_list(cfg, args),
         "queue-cancel": lambda: cmd_queue_cancel(args),
+        "queue-stop": lambda: cmd_queue_stop(args),
         "queue-dismiss": lambda: cmd_queue_dismiss(args),
         "study-card": lambda: cmd_study_card(args),
         "queue-priority": lambda: cmd_queue_priority(args),
