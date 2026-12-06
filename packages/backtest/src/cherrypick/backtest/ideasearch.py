@@ -133,7 +133,7 @@ def session_nets(trades: Iterable[dict]) -> dict[str, float]:
     """Net by entry session: a filter decides at entry, so a trade belongs to the day it opened."""
     out: dict[str, float] = {}
     for t in trades:
-        s = str(t.get("session") or "")[:10]
+        s = parts.session_of(t)
         if s:
             out[s] = out.get(s, 0.0) + _net(t)
     return dict(sorted(out.items()))
@@ -441,7 +441,7 @@ def search(
         sk = set(sets[k])
         vals = [nets[s] for s in design if s in sk]
         ci = stats.bootstrap_ci(vals, seed=seed)
-        kept = [t for t in design_trades if str(t.get("session") or "")[:10] not in sk]
+        kept = [t for t in design_trades if parts.session_of(t) not in sk]
         cost = robustness.cost_stress([_net(t) for t in kept], [_cost(t) for t in kept]) if kept else None
         z, scale, n_sk = read["z"], read["scale"], len(vals)
         z_left = min(0.0, z - null_low) if null_low is not None else 0.0

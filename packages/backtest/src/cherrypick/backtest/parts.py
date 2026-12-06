@@ -23,7 +23,7 @@ from typing import Any, TypeVar
 #: The end of a run over the whole history: past any day a store holds.
 OPEN_END = "9999-12-31"
 
-T = TypeVar("T")
+T = TypeVar("T", bound=Mapping[str, Any])
 
 
 def part(day: str, splits: Sequence[str]) -> int:
@@ -33,7 +33,7 @@ def part(day: str, splits: Sequence[str]) -> int:
 
 def is_design(day: str, split: str | None) -> bool:
     """Whether `day` is in the design part of a history cut once at `split`; every day is, with none."""
-    return split is None or part(day, [split]) == 0
+    return split is None or day < split
 
 
 def session_of(trade: Mapping[str, Any]) -> str:
@@ -53,12 +53,12 @@ def held_days(days: Iterable[str], split: str) -> list[str]:
 
 def design_trades(trades: Iterable[T], split: str) -> list[T]:
     """The trades entered before the split (`session_of`), in their order."""
-    return [t for t in trades if is_design(session_of(t), split)]  # type: ignore[arg-type]
+    return [t for t in trades if is_design(session_of(t), split)]
 
 
 def held_trades(trades: Iterable[T], split: str) -> list[T]:
     """The trades entered from the split on (`session_of`), in their order."""
-    return [t for t in trades if not is_design(session_of(t), split)]  # type: ignore[arg-type]
+    return [t for t in trades if not is_design(session_of(t), split)]
 
 
 def split_at(first: str, last: str, share: float) -> str:

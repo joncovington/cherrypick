@@ -228,7 +228,7 @@ def session_nets(trades: Iterable[Mapping], *, stress: float = 1.0) -> dict[str,
     """Net by entry session, each trade's fees and slippage at `stress` times."""
     out: dict[str, float] = {}
     for t in trades:
-        s = str(t.get("session") or "")[:10]
+        s = parts.session_of(t)
         if s:
             out[s] = out.get(s, 0.0) + _net(t) - (stress - 1.0) * _cost(t)
     return out
@@ -237,7 +237,7 @@ def session_nets(trades: Iterable[Mapping], *, stress: float = 1.0) -> dict[str,
 def _by_session(trades: Iterable[Mapping]) -> dict[str, list[float]]:
     out: dict[str, list[float]] = {}
     for t in trades:
-        out.setdefault(str(t.get("session") or "")[:10], []).append(round(_net(t), 2))
+        out.setdefault(parts.session_of(t), []).append(round(_net(t), 2))
     return {s: sorted(v) for s, v in out.items()}
 
 
@@ -472,7 +472,7 @@ def score(
         "split": split,
         "base": {
             "sessions": n,
-            "trades": len(parts.design_trades(base, split)),
+            "trades": sum(1 for t in base if parts.is_design(parts.session_of(t), split)),
             "net": round(sum(v for s, v in base_nets.items() if parts.is_design(s, split)), 2),
             "held_out_sessions": len(held),
         },
