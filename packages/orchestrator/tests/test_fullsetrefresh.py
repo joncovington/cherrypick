@@ -85,6 +85,7 @@ def test_the_night_queues_the_sets_chain_without_its_probe_then_each_addition_on
     added = next(r for r in rows if r["step"] == "add-abc-zero")
     assert added["args"]["from"] == "2026-06-01" and added["args"]["store_tag"] == "added"
     assert all(Path(r["args"]["requests"]).parent == tmp / "fullset" for r in rows if "requests" in r["args"])
+    assert out["queued"] == list(range(100, 100 + len(rows)))
     assert json.loads((tmp / "state.json").read_text(encoding="utf-8")) == {"through": "2026-12-07"}
 
 
@@ -124,6 +125,17 @@ def _refresh_waiting(q, t):
     return {}
 
 
+def _running_beside_a_held_row(q, t):
+    q[fr.STUDY].extend(
+        [
+            _row(2, "zero-spx", "failed"),
+            _row(3, "zero-qqq", "queued", f"{fr.STUDY}/zero-spx"),
+            _row(4, "near-spx", "running"),
+        ]
+    )
+    return {}
+
+
 def _same_session(q, t):
     (t / "state.json").write_text('{"through": "2026-12-07"}', encoding="utf-8")
     return {}
@@ -137,6 +149,7 @@ def _same_session(q, t):
         ("fullset/add-abc-near is queued", _set_row("queued", "add-abc-near")),
         ("fullset/near-spx is running", _set_row("running", "near-spx")),
         ("still running", _refresh_running),
+        ("still running", _running_beside_a_held_row),
         ("still queued", _refresh_waiting),
         ("already queued", _same_session),
     ],
@@ -167,6 +180,7 @@ def test_a_night_held_behind_a_failure_is_cancelled_and_queued_again(setup):
 def test_a_row_waiting_on_an_older_done_row_of_its_name_is_held_when_the_newest_failed():
     rows = [_row(1, "a", "done"), _row(5, "a", "failed"), _row(6, "b", "queued", f"{fr.STUDY}/a")]
     assert fr.held(rows)
+    assert not fr.held([_row(1, "a", "failed"), _row(6, "b", "running", f"{fr.STUDY}/a")])
     assert not fr.held(
         [_row(1, "a", "failed"), _row(5, "a", "done"), _row(6, "b", "queued", f"{fr.STUDY}/a")]
     )
@@ -210,6 +224,8 @@ def test_the_job_runs_each_trading_morning_with_the_queue_and_can_be_switched_of
         job = next(j for j in jobs if j.id == "fullset-refresh")
         assert job.enabled is enabled and job.argv[-1] == "fullset-refresh"
         assert job.kind == jobspec.KIND_DAILY and job.at_et == "06:00" and job.trading_days_only
+        assert job.catchup_minutes == 12 * 60, "a late run plans through the same session"
+    assert jobspec.RETRY_ON_FAILURE["fullset-refresh"] == 1
 
 
 def test_the_verb_says_what_it_did_and_fails_when_it_could_not(monkeypatch, capsys):

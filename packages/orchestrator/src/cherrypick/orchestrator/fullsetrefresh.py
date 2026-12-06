@@ -125,8 +125,10 @@ def run(
         )
     mine = rows(study=STUDY)
     live = [r for r in mine if r["status"] in researchqueue.LIVE]
-    if live and (any(r["status"] == "running" for r in live) or not held(mine)):
-        return _skip(f"the last refresh is still {live[0]['status']} ({STUDY}/{live[0]['step']})")
+    running = next((r for r in live if r["status"] == "running"), None)
+    if running or (live and not held(mine)):
+        r = running or live[0]
+        return _skip(f"the last refresh is still {r['status']} ({STUDY}/{r['step']})")
     cancelled = [int(r["id"]) for r in live]
     for task in cancelled:
         cancel(task)

@@ -156,8 +156,9 @@ def test_the_plan_names_each_addition_and_its_first_session_for_the_nightly_refr
     mod = _script()
     monkeypatch.setattr(mod, "out_dir", lambda: tmp_path)
     fullsetadd.add("ABC", "2026-11-02", TODAY, tmp_path)
-    assert mod.main(["plan", "--from", "2026-11-02", "--through", "2026-11-13"]) == 0
+    fullsetadd.add("ABD", "2026-11-09", TODAY, tmp_path)
+    assert mod.main(["plan", "--from", "2026-10-01", "--through", "2026-11-13"]) == 0
     doc = json.loads(capsys.readouterr().out)
     assert doc["through"] == "2026-11-13"
-    assert doc["additions"] == {"ABC": "2026-11-02"}
+    assert doc["additions"] == {"ABC": "2026-11-02", "ABD": "2026-11-09"}, "each from its own first session"
     assert (tmp_path / "near_ABC.json").exists()
