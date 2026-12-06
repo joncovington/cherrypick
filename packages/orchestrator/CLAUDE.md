@@ -194,9 +194,11 @@ its GEX series run on, and the quote history lost cannot be fetched again.
 **Store freshness** (`_check_store_freshness`, #1769). At most once an hour the watchdog runs the
 backtest's `read freshness` by subprocess and caches the verdict in `state/store_freshness.json`; each
 store a new study reads that is more than a session behind is a `members` entry (the store alone).
-Nothing is said while `research_queue.fullset_refresh` is off or new work may not use the vendor
-(`backtestgate.backtest_feature`, asked here without the keyring). `doctor` reads the cache, never the
-subprocess.
+A read that fails keeps the last verdict, so its stores do not read as cleared, and is its own
+warning (`backtest.freshness.read`). Nothing is said while `research_queue.fullset_refresh` is off or
+new work may not use the vendor (`backtestgate.backtest_feature_keyless`: the keyring is never read on
+the tick). `doctor` reads the cache, never the subprocess, and shows nothing of a verdict three hours
+old.
 
 **Profile bars** (`_check_profile_bars`). Three hours after the `profile-bars` job's time (its retries
 done), the watchdog reads `data/market-files/profile_bars.db` read-only for the latest trading

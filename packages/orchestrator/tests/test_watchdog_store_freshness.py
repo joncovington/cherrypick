@@ -124,7 +124,8 @@ def test_nothing_is_said_while_no_store_is_kept_current(backtest, monkeypatch, c
 def test_a_backtest_that_cannot_answer_is_a_warning(backtest, payload, code, said):
     backtest(payload, code)
     [f] = watchdog._check_store_freshness({}, MORNING)
-    assert f.status == WARN and f.title == "Store freshness unknown" and said in f.message
+    assert f.key == "backtest.freshness.read" and f.status == WARN and f.title == "Store freshness unknown"
+    assert said in f.message
 
 
 def test_doctor_reads_the_watchdogs_verdict_and_never_asks(backtest):
@@ -145,10 +146,53 @@ def test_doctor_runs_the_freshness_check(monkeypatch):
 
 
 def test_the_watchdog_sweep_runs_the_freshness_check():
-    # The sweep is too wide to drive whole here; a call dropped from it would say nothing.
+    # The sweep is too wide to drive whole here; a call dropped from it would say nothing. Read as code,
+    # so a comment or a string naming it does not count.
+    import ast
     import inspect
+    import textwrap
 
-    assert "_check_store_freshness(cfg, now)" in inspect.getsource(watchdog.run)
+    tree = ast.parse(textwrap.dedent(inspect.getsource(watchdog.run)))
+    called = [
+        n for n in ast.walk(tree)
+        if isinstance(n, ast.Call) and getattr(n.func, "id", None) == "_check_store_freshness"
+    ]  # fmt: skip
+    assert [[getattr(a, "id", None) for a in n.args] for n in called] == [["cfg", "now"]]
+
+
+def test_a_reply_of_any_shape_is_cached_and_never_raises(backtest):
+    calls = backtest({**VERDICT, "stores": [{"state": "behind"}, "junk", VERDICT["stores"][1]]})
+    [f] = watchdog._check_store_freshness({}, MORNING)
+    assert f.members == ("open_interest.db",) and "2 not judged" in f.message
+    watchdog._check_store_freshness({}, MORNING + timedelta(minutes=10))
+    assert len(calls) == 1, "cached: the next tick does not ask again"
+
+
+def test_a_failed_read_keeps_the_stores_behind_and_warns_on_its_own(backtest, monkeypatch):
+    backtest(VERDICT)
+    watchdog._check_store_freshness({}, MORNING)
+    backtest(OSError("timed out"))
+    found = {f.key: f for f in watchdog._check_store_freshness({}, MORNING + timedelta(hours=1))}
+    assert found["backtest.freshness"].members == ("eod_chains.db", "open_interest.db"), "not read as cleared"
+    assert "OSError: timed out" in found["backtest.freshness.read"].message
+    backtest(VERDICT)
+    keys = [f.key for f in watchdog._check_store_freshness({}, MORNING + timedelta(hours=2))]
+    assert keys == ["backtest.freshness"], "an answer again clears the read warning"
+
+
+def test_switching_the_refresh_off_silences_a_cached_verdict_at_once(backtest):
+    calls = backtest(VERDICT)
+    watchdog._check_store_freshness({}, MORNING)
+    off = {"research_queue": {"fullset_refresh": {"enabled": False}}}
+    assert watchdog._check_store_freshness(off, MORNING + timedelta(minutes=10)) == []
+    assert doctor._store_freshness_checks(off) == [] and len(calls) == 1
+
+
+def test_doctor_shows_nothing_from_a_verdict_the_watchdog_stopped_refreshing(backtest):
+    backtest(VERDICT)
+    watchdog._check_store_freshness({}, datetime.now(ET) - timedelta(hours=3, minutes=1))
+    assert doctor._store_freshness_checks({}) == []
+    assert watchdog._check_store_freshness({}, datetime.now(ET), ask=False) == []
 
 
 def test_doctor_says_ok_when_every_store_is_current_and_warns_when_the_check_raises(backtest, monkeypatch):

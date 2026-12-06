@@ -1745,40 +1745,52 @@ def _freshness_state_path() -> Path:
 
 
 def _store_freshness_off(cfg: dict[str, Any]) -> str | None:
-    """Why no store is expected to be kept current, or None: the nightly refresh is off, or new work may
-    not use the vendor (its licence ended, or no backtest set up). The keyring is never read here."""
+    """Why no store is expected to be kept current, or None: new work may not use the vendor (its licence
+    ended, or no backtest set up). The keyring is never read here. (The refresh's own switch is read
+    on every call of `_check_store_freshness`, before this.)"""
     from . import backtestgate
 
-    if not cfgmod.research_queue_settings(cfg)["fullset_refresh"]["enabled"]:
-        return "the nightly refresh is off"
     gate = backtestgate.backtest_feature_keyless()
     return None if gate["available"] else "; ".join(gate["reasons"])
 
 
 def _ask_store_freshness(cfg: dict[str, Any]) -> dict[str, Any]:
     """The backtest's verdict, kept small for the cache: each store behind with its last session and how
-    far behind, the stores it could not judge, or why it was not asked or could not answer."""
+    far behind, how many are current and how many it could not judge; or why it was not asked
+    (`off`) or could not answer (`error`). Never raises: a reply of any shape becomes one of these."""
     off = _store_freshness_off(cfg)
     if off:
         return {"off": off}
     try:
         r = _run_module(cfgmod.ROOT, ["-m", "cherrypick.backtest", "read", "freshness"], timeout=30)
         payload = first_json(r.stdout or "")
+        if (
+            not isinstance(payload, dict)
+            or not payload.get("ok")
+            or not isinstance(payload.get("stores"), list)
+        ):
+            return {"error": str((payload or {}).get("error") or f"no verdict (exit {r.returncode})")}
+        stores = [s for s in payload["stores"] if isinstance(s, dict) and isinstance(s.get("file"), str)]
+        state = {s["file"]: s.get("state") for s in stores}
+        return {
+            "through": payload.get("through"),
+            "behind": {
+                s["file"]: {"last": s.get("last"), "behind": s.get("behind")}
+                for s in stores
+                if s.get("state") == "behind"
+            },
+            "fresh": sum(v == "fresh" for v in state.values()),
+            # A row the reply could not name is counted here too, never dropped unsaid.
+            "unknown": sum(v not in ("fresh", "behind") for v in state.values())
+            + len(payload["stores"])
+            - len(stores),
+        }
     except Exception as exc:  # noqa: BLE001 -- a check that cannot run must not break the sweep
         return {"error": f"{type(exc).__name__}: {exc}"}
-    if not isinstance(payload, dict) or not payload.get("ok") or "stores" not in payload:
-        return {"error": str((payload or {}).get("error") or f"no verdict (exit {r.returncode})")}
-    stores = payload["stores"]
-    return {
-        "through": payload.get("through"),
-        "behind": {
-            s["file"]: {"last": s.get("last"), "behind": s.get("behind")}
-            for s in stores
-            if s.get("state") == "behind"
-        },
-        "fresh": sum(s.get("state") == "fresh" for s in stores),
-        "unknown": sum(s.get("state") not in ("fresh", "behind") for s in stores),
-    }
+
+
+#: A cached verdict older than this is not shown by `doctor`: the watchdog that asks has stopped.
+_FRESHNESS_STALE = 3 * _FRESHNESS_EVERY
 
 
 def _check_store_freshness(cfg: dict[str, Any], now_et: datetime, ask: bool = True) -> list[Finding]:
@@ -1790,34 +1802,46 @@ def _check_store_freshness(cfg: dict[str, Any], now_et: datetime, ask: bool = Tr
     `read freshness` (by subprocess, as modules are driven) gives each store's last session and how many
     sessions it is behind the latest closed one; the verdict is cached in `state/store_freshness.json`.
     One more than a session behind is `behind`. Each store behind is a `members` entry, so the finding
-    posts when a store joins and once when the list empties. Nothing is said while the refresh is off
-    or new work may not use the vendor. `ask=False` (doctor) reads the cache only."""
+    posts when a store joins and once when the list empties. A read that fails keeps the last verdict
+    (so its stores do not read as cleared) and is its own warning, `backtest.freshness.read`. Nothing
+    is said while the refresh is off or new work may not use the vendor. `ask=False` (doctor) reads the
+    cache only, and says nothing of one older than `_FRESHNESS_STALE`."""
+    if not cfgmod.research_queue_settings(cfg)["fullset_refresh"]["enabled"]:
+        return []
     path = _freshness_state_path()
     cache = util.read_json(path)
     try:
-        due = now_et - datetime.fromisoformat(str(cache.get("at"))) >= _FRESHNESS_EVERY
+        age = now_et - datetime.fromisoformat(str(cache.get("at")))
     except (ValueError, TypeError):  # never asked, or a stamp that cannot be read
-        due = True
-    if ask and due:
-        cache = {"at": now_et.isoformat(timespec="seconds"), "verdict": _ask_store_freshness(cfg)}
+        age = None
+    if ask and (age is None or age >= _FRESHNESS_EVERY):
+        stamp, new = now_et.isoformat(timespec="seconds"), _ask_store_freshness(cfg)
+        cache = (
+            {**cache, "at": stamp, "error": new["error"]} if "error" in new else {"at": stamp, "verdict": new}
+        )
         try:
             util.atomic_write_json(path, cache)
         except OSError:
             pass  # uncached: the next tick asks again, which costs one subprocess
-    verdict = cache.get("verdict") or {}
-    if not verdict or "off" in verdict:
+    elif not ask and (age is None or age >= _FRESHNESS_STALE):
         return []
-    if "error" in verdict:
-        return [
+    verdict = cache.get("verdict") or {}
+    if "off" in verdict:
+        return []
+    out = []
+    if cache.get("error"):
+        out.append(
             Finding(
-                "backtest.freshness", WARN, "Store freshness unknown",
-                f"The backtest could not say how current its stores are: {verdict['error']}",
+                "backtest.freshness.read", WARN, "Store freshness unknown",
+                f"The backtest could not say how current its stores are: {cache['error']}",
             )
-        ]  # fmt: skip
-    through, behind = verdict.get("through"), verdict.get("behind") or {}
+        )  # fmt: skip
+    if "through" not in verdict:
+        return out
+    through, behind = verdict["through"], verdict.get("behind") or {}
     unjudged = f"; {verdict['unknown']} not judged" if verdict.get("unknown") else ""
     if not behind:
-        return [
+        return out + [
             Finding(
                 "backtest.freshness", OK, "Stores current",
                 f"{verdict.get('fresh', 0)} store(s) current through {through}{unjudged}.",
@@ -1825,7 +1849,7 @@ def _check_store_freshness(cfg: dict[str, Any], now_et: datetime, ask: bool = Tr
         ]  # fmt: skip
     names = sorted(behind)
     listed = "; ".join(f"{f} last {behind[f]['last']} ({behind[f]['behind']} behind)" for f in names)
-    return [
+    return out + [
         Finding(
             "backtest.freshness",
             WARN,
