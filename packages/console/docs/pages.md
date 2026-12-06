@@ -601,8 +601,11 @@ board. Then the income lists: short puts, covered calls and credit spreads, one 
     rows are not read.
 **The arms tab's risk columns** (#994; `pages/Compare/compareColumns.tsx::riskColumns` over
 `GET /api/analysis` → `readers/analysis.ts::readArmsRisk`) — each arm's `core.analysis` reading beside
-its paired comparison, under its own header ("risk, own window"): the window it reads (its era where
-its module's breaks name one, else the suite window, with its sessions), peak risk, net over the
+its paired comparison, under its own header ("risk, own window"): where it reads from (`read_from`:
+its first entry, marked, where that comes after its window opens, else its era where its module's
+breaks name one, else the suite window, with its sessions), peak risk (its header names the span,
+"at once" or "in one session", where every arm shown shares one, else neither; each figure's title
+gives its own), net over the
 largest peak, drawdown over peak, the block-reordered 95th percentile, net without the top 10%, the
 current session run and the slippage breakeven. Read from and peak risk sit in the row; the rest in
 the open arm's line. The two reads stay separate: `core.compare`'s scope and the risk reading's window
@@ -1152,7 +1155,7 @@ net per period, the intraday series and the broker account. Rules, stated on the
   gate's own figure, so a day that recycles its budget can exceed 100%. Never call it "max risk":
   that reads as the buying-power cap, which is a limit, not a use. One implementation,
   `readers/fliesPeakRisk.ts`, serves the Live page, the flies session tile ("daily peak risk") and
-  the flies performance slide (in place of return on capital, which flies cannot carry). The peak,
+  the flies performance slide (in place of return on capital traded, which flies cannot carry). The peak,
   in order (`peakSource`): `booked`, flies' own figure on the settled book (`fly_books.peak_risk`,
   actual fills, the one `core.analysis` reads, so this and the analysis slide agree); `recorded`,
   the live loop's `fly_live_marks.open_margin`, for a session not yet settled; `replayed` from the
@@ -1697,7 +1700,8 @@ over `GET /api/analysis/:module` (`routes/performance.ts` → `readers/analysis.
 `services/analysisBridge.ts` → `python -m cherrypick.core.analysis read`). Per arm: session and trade
 runs, drawdown episodes (high, low, new high; falling and recovering apart), the net without the top
 1/5/10% of winners, the reshuffle stress test, and capital: observed peak risk with the net over it
-("net / largest peak") and max drawdown over it, and the declared allocation (`<home>/config/arm_capital.json`, read by core:
+("net / largest peak") and max drawdown over it, the peak labelled "at once" or "in one session" from
+core's `span` (the rule is `core.analysis.capital.peak_risk`'s), and the declared allocation (`<home>/config/arm_capital.json`, read by core:
 the bridge passes `--module`, never the file). Bridged, never mirrored.
 
 - "net / largest peak" is the whole net over the single largest peak. It is never labelled "return on
@@ -1751,7 +1755,9 @@ the bridge passes `--module`, never the file). Bridged, never mirrored.
   module's `measurement_breaks` name arms (flies, MEIC), its latest break, else the module's latest
   book-wide one, by `core.regimecuts`' own rule, so this and the regime cuts agree. Modules whose
   breaks name no arm read the suite window, and say why. The suite epoch is always the floor. Every
-  arm card states its window (`WindowLine`). The performance slide still reads the suite window, so
+  arm card states its window (`WindowLine`). Where core says the arm's first entry set the read
+  (`window.read_from_set_by`, from `windows.read_from`), the line leads with that entry and names the
+  window as its bound. The performance slide still reads the suite window, so
   the two can differ, and the page says so: an arm can read positive over the suite window and
   negative over its own era.
 - A withheld stress test (under 20 sessions) says why and shows dashes. A drawdown is shown as the

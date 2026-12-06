@@ -293,3 +293,25 @@ def test_the_reader_keeps_a_live_close_under_the_account_for_the_kill_check(live
     assert {r["arm"] for r in records if r["live_arm"] == "pm-200"} == {"live"}
     nets = killcriteria.live_nets(records, "live", {"written": "2026-10-01", "hand_limit_dollars": 300})
     assert nets == [40.0 - 2.0, 195.0, -85.0]
+
+
+def test_the_session_calendar_starts_at_the_arms_first_entry_not_its_first_close(tmp_path):
+    """`calendar` runs from `analysis.windows.first_entry`: a position entered on a Monday and closed on
+    Friday lays out the week from Monday, so the days it was held are on the calendar."""
+    path = tmp_path / "pmcc_paper.db"
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE pmcc_positions (symbol TEXT, arm TEXT, status TEXT, gross_pnl REAL, fees REAL, "
+        "entry_slippage REAL, exit_slippage REAL, net_debit REAL, quantity INTEGER, closed_session TEXT, "
+        "entry_session TEXT)"
+    )
+    conn.execute(
+        "INSERT INTO pmcc_positions VALUES "
+        "('TQQQ','control','closed',80.0,5.0,1.0,1.0,20.0,1,'2026-10-09','2026-10-05')"
+    )
+    conn.commit()
+    conn.close()
+    days = [
+        c["date"] for c in cli.cmd_read(_args(db=str(path), schema="pmcc"))["groups"]["control"]["calendar"]
+    ]
+    assert days[0] == "2026-10-05" and "2026-10-09" in days

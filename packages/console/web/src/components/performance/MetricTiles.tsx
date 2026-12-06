@@ -112,7 +112,7 @@ export function statisticsLine(reading: Record<string, unknown>, unit: string): 
     winRate === null ? null : `win rate ${fmtPct(winRate * 100, 1)}${breakeven === null ? "" : ` (${payoffNote(breakeven) ?? ""})`}`,
     expectancy === null ? null : `expectancy ${fmtMoney(expectancy)} per ${unit}`,
     noLosses ? "profit factor: no losses" : profitFactor === null ? null : `profit factor ${fmtNum(profitFactor)}`,
-    roc === null ? null : `return on capital ${fmtPct(roc * 100, 1)}`,
+    roc === null ? null : `return on capital traded ${fmtPct(roc * 100, 1)}`,
     capture === null ? null : `capture ${fmtPct(capture * 100, 1)}`,
     sharpe === null && sessionSharpe === null ? null : `Sharpe ${fmtNum(sharpe)} per trade, ${fmtNum(sessionSharpe)} per session`,
     psr === null ? null : `P(Sharpe > 0) ${fmtPct(psr * 100, 1)}${trials === undefined ? "" : ` (${trials.join(", ")})`}`,
@@ -123,9 +123,9 @@ export function statisticsLine(reading: Record<string, unknown>, unit: string): 
 }
 
 /**
- * `peakRisk` is flies' stand-in for return on capital, which its ledger cannot carry (a legged
+ * `peakRisk` is flies' stand-in for return on capital traded, which its ledger cannot carry (a legged
  * book's risk depends on completion): Σ net over Σ session peak risk. Passed, it takes that tile's
- * place; every other module passes nothing and keeps return on capital.
+ * place; every other module passes nothing and keeps return on capital traded.
  */
 export function MetricTiles({
   reading,
@@ -199,7 +199,16 @@ export function MetricTiles({
           }
         />
       ) : (
-        <Tile label="return on capital" value={fmtPct(pctFraction(returnOnCapital), 1)} tone={tone(returnOnCapital)} n={sample} />
+        <Tile
+          label="return on capital traded"
+          value={fmtPct(pctFraction(returnOnCapital), 1)}
+          tone={tone(returnOnCapital)}
+          n={sample}
+          title={
+            "net over the capital recorded on each trade, summed over every trade: capital traded, not the most held at once. " +
+            `The capital card's "net / largest peak" divides by the peak instead`
+          }
+        />
       )}
       <Tile label="capture rate" value={fmtPct(pctFraction(captureRate.v), 1)} tone={tone(captureRate.v)} n={captureRate.n} />
       <Tile
