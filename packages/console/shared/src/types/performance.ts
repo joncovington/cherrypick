@@ -95,6 +95,13 @@ export interface ArmMarked {
   deepest: { depth: number; at: string; high: number; high_at: string | null } | null;
 }
 
+/** Where a MEIC day series stops for unrecorded fees: how many settled condors in its window lack
+ *  fees, and the first day holding one (null with none). From that day the series has no net. */
+export interface FeesUnrecorded {
+  condors: number;
+  from: string | null;
+}
+
 /** A weekday of an arm's calendar. `net` where it closed something, 0 with `quiet` where the loop ran
  *  and closed nothing; no `net` where nothing is known of it. `partial` where the loop made no pass
  *  for over half an hour of the regular session (`core.analysis.loop_gap`), the gap's ET from and to,
@@ -106,6 +113,8 @@ export interface SessionDay {
   partial?: { from: string; to: string };
   holiday?: boolean;
   early_close?: boolean;
+  /** The console's own: a session that closed a condor whose fees are not recorded, so it has no net (n/r). */
+  unrecorded?: boolean;
 }
 
 /** `core.analysis.underwater`: each session's depth below the running high (zero or below), the last
