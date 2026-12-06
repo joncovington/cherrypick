@@ -163,8 +163,9 @@ def test_a_module_split_across_producer_instances_is_still_judged_as_one(tmp_pat
 # measured, not hidden from a cap that counts it twice.
 # automations, SPX + SPY, excused for the whole module: an SPX time spread cannot be held in the
 # IRA, so structures are tested on SPY beside their SPX form to see what the IRA can trade.
-# Automations is paper-only, and its caps (`limits`) are each automation's own: none sums S&P
-# exposure across automations, so the doubled exposure is accepted for paper research, not bounded.
+# Automations is paper-only. Its `limits` are each automation's own, and a group's `max_risk` bounds
+# the combined risk only of automations in that group; no cap sums S&P exposure per symbol, so the
+# doubled exposure is accepted for paper research.
 DELIBERATE_PAIRS: dict[str, set[tuple[str, str]]] = {
     "weeklyput": {("SPX", "SPY")},
     "automations": {("SPX", "SPY")},
