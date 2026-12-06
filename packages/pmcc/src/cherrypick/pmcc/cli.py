@@ -21,12 +21,12 @@ from __future__ import annotations
 import argparse
 import json
 import pathlib
-from datetime import date
 
 # Package root (holds config.example.json): src/cherrypick/pmcc/cli.py -> parents[3] — the package root.
 _PKG_ROOT = str(pathlib.Path(__file__).resolve().parents[3])
 
 from cherrypick.core import home as _core_home  # noqa: E402
+from cherrypick.core.clock import iso_date  # noqa: E402
 
 
 def load_config(path: str | None = None) -> dict:
@@ -293,14 +293,6 @@ def cmd_arm_settings(args) -> int:
     return 0
 
 
-def _session(text: str) -> str:
-    """An ISO date, refused otherwise: an arm's start date compares as ISO text."""
-    try:
-        return date.fromisoformat(text).isoformat()
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"not an ISO date: {text}") from None
-
-
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="pmcc", description="PMCC deep-ITM covered-call paper module")
     ap.add_argument("--config")
@@ -336,7 +328,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_weekly.set_defaults(func=cmd_weekly)
     p_arms = sub.add_parser("arm-settings", help="each arm's settings in words")
     p_arms.add_argument(
-        "--session", type=_session, help="the ISO date whose state to show (default: today in Eastern)"
+        "--session", type=iso_date, help="the ISO date whose state to show (default: today in Eastern)"
     )
     p_arms.set_defaults(func=cmd_arm_settings)
     return ap

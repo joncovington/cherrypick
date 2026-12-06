@@ -126,8 +126,6 @@ HELD_LONG_ONLY = frozenset(
 WEEKLY_ONLY = frozenset(
     {"long_dte_min", "long_dte_max", "long_dte_target", "tv_managed_exit", "tv_close_threshold"}
 )
-# Read where the short is picked by delta: a held-long arm's every short, a weekly arm's by its rule.
-SHORT_DELTA = frozenset(engine.SHORT_DELTA_DEFAULTS)
 
 CODE = {
     **clock.DTE_DEFAULTS,
@@ -162,25 +160,31 @@ def arm_params(config: Mapping, arm: str, symbols: list[str]) -> dict:
     params["deep_window_pct_by_symbol"] = {
         s: provider.deep_window_pct_for(dict(config), s, loop) for s in symbols
     }
-    held = management.is_held_long(params)
-    unread = WEEKLY_ONLY if held else HELD_LONG_ONLY
-    if not held and params.get("short_rule") != "delta":
-        unread = unread | SHORT_DELTA
-    return {**params, **{k: NOT_APPLICABLE for k in unread}}
+    return {**params, **{k: NOT_APPLICABLE for k in _unread(params)}}
 
 
-def _legs(params: Mapping) -> str:
+def _unread(params: Mapping) -> frozenset[str]:
+    """What the arm's lifecycle never reads. The short's delta is read wherever the short is picked by
+    delta: a held-long arm's every short, a weekly arm's by its rule."""
+    if management.is_held_long(params):
+        return WEEKLY_ONLY
+    if params.get("short_rule") == "delta":
+        return HELD_LONG_ONLY
+    return HELD_LONG_ONLY | frozenset(engine.SHORT_DELTA_DEFAULTS)
+
+
+def _legs(params: Mapping, held: bool) -> str:
     long_band = f"{words(params['long_delta_min'])} to {words(params['long_delta_max'])} delta"
     by_delta = f"a weekly call at {words(params['short_delta_target'])} delta above its strike"
-    if management.is_held_long(params):
+    if held:
         return f"hold a call at {long_band}, sell {by_delta}"
     short = by_delta if params.get("short_rule") == "delta" else "the call nearest spot"
     return f"buy a call at {long_band}, sell {short}"
 
 
-def _expiry(params: Mapping) -> str:
+def _expiry(params: Mapping, held: bool) -> str:
     short = f"short {params['short_dte_min']} to {params['short_dte_max']} days out"
-    if management.is_held_long(params):
+    if held:
         return (
             f"{short}, long a standard monthly {params['leap_dte_min']} to {params['leap_dte_max']} days out"
         )
@@ -190,10 +194,11 @@ def _expiry(params: Mapping) -> str:
 def shared(symbols: list[str], module: Mapping, params: Mapping) -> tuple[dict, list[dict]]:
     """The settings an automation also has: the trading days and size in the automation format, and
     the symbols, legs, expiry and entry window on the automation's own rows."""
+    held = management.is_held_long(params)
     rows = [
         automation_row("symbol", ", ".join(symbols) or "none"),
-        automation_row("legs", _legs(params)),
-        automation_row("expiry", _expiry(params)),
+        automation_row("legs", _legs(params, held)),
+        automation_row("expiry", _expiry(params, held)),
         automation_row(
             "when", f"{module['entry_window_start']} to {module['entry_window_end']} ET, any trading day"
         ),
@@ -209,6 +214,17 @@ def _state(block: Mapping, arm: str, session: str) -> tuple[str, str | None]:
     if not block.get("enabled", engine.DEFAULT_ENABLED.get(arm, False)):
         return "off", "not enabled"
     return "off", f"starts {block.get('from')}"
+
+
+def _one(config: Mapping, arm: str, block, symbols: list[str], session: str) -> tuple[dict, dict, tuple]:
+    """(the arm's params, its own block, its state), or the arm off with why when its block does not read."""
+    try:
+        if not isinstance(block, Mapping):
+            raise TypeError(f"the {arm} block is not a block of settings")
+        own = {k: v for k, v in block.items() if not str(k).startswith("_")}
+        return arm_params(config, arm, symbols), own, _state(block, arm, session)
+    except Exception as exc:  # noqa: BLE001 - any shape of block; the arm reads off, the rest read
+        return {"arm": arm}, {}, ("off", why(exc))
 
 
 def settings(config: Mapping, session: str) -> dict:
@@ -229,18 +245,10 @@ def settings(config: Mapping, session: str) -> dict:
     names = list(engine.ARMS) + [a for a in declared if a not in engine.ARMS and not str(a).startswith("_")]
     arms, states = [], {}
     for arm in names:
-        block = declared.get(arm) or {}
-        params, own = {"arm": arm}, {}
-        try:
-            if stopped:
-                raise RuntimeError(stopped)
-            if not isinstance(block, Mapping):
-                raise TypeError(f"the {arm} block is not a block of settings")
-            own = {k: v for k, v in block.items() if not str(k).startswith("_")}
-            params = arm_params(config, arm, symbols)
-            states[arm] = _state(block, arm, session)
-        except Exception as exc:  # noqa: BLE001 - any shape of block; the arm reads off, the rest read
-            states[arm] = ("off", stopped or why(exc))
+        if stopped:
+            params, own, states[arm] = {"arm": arm}, {}, ("off", stopped)
+        else:
+            params, own, states[arm] = _one(config, arm, declared.get(arm) or {}, symbols, session)
         if winding_down and states[arm][0] == "running":
             states[arm] = ("off", "winding down: no arm enters")
         arms.append((arm, params, own))

@@ -82,35 +82,31 @@ def _lifted():
     }
 
 
+LITERAL = (ast.Constant, ast.BinOp, ast.UnaryOp)
+
+
+def _get_key(node):
+    """The key of a `<x>.get("<key>", ...)` call, else None."""
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get":
+        if node.args and isinstance(node.args[0], ast.Constant):
+            return node.args[0].value
+    return None
+
+
 def _literal_defaults():
     """Each `.get("<lifted key>", <literal>)` in the package, and each `hhmm_to_min(x.get("<key>"),
-    <arithmetic>)`: a default written again beside its key instead of read from its constant."""
+    <literal>)`: a default written again beside its key instead of read from its constant."""
     lifted, found = _lifted(), []
     for path in sorted(SRC.glob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if not isinstance(node, ast.Call):
+            if not (isinstance(node, ast.Call) and len(node.args) == 2 and isinstance(node.args[1], LITERAL)):
                 continue
-            func = node.func
-            if (
-                isinstance(func, ast.Attribute)
-                and func.attr == "get"
-                and len(node.args) == 2
-                and isinstance(node.args[0], ast.Constant)
-                and node.args[0].value in lifted
-                and isinstance(node.args[1], (ast.Constant, ast.BinOp, ast.UnaryOp))
-            ):
-                found.append(f"{path.name}:{node.lineno} {node.args[0].value}")
-            if (
-                isinstance(func, ast.Attribute)
-                and func.attr == "hhmm_to_min"
-                and len(node.args) == 2
-                and isinstance(node.args[0], ast.Call)
-                and node.args[0].args
-                and isinstance(node.args[0].args[0], ast.Constant)
-                and node.args[0].args[0].value in lifted
-                and isinstance(node.args[1], (ast.Constant, ast.BinOp))
-            ):
-                found.append(f"{path.name}:{node.lineno} {node.args[0].args[0].value}")
+            if isinstance(node.func, ast.Attribute) and node.func.attr == "hhmm_to_min":
+                key = _get_key(node.args[0])
+            else:
+                key = _get_key(node)
+            if key in lifted:
+                found.append(f"{path.name}:{node.lineno} {key}")
     return found
 
 

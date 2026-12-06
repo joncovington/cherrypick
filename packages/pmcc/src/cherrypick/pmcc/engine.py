@@ -57,7 +57,8 @@ ARM_RULES = {
 }
 # The code's own values for a key neither `defaults` nor an arm's block sets: the long's delta band and
 # its no-delta extrinsic bound (`select_long`), the held-long short's delta (`select_short_by_delta`),
-# and what the loop reads once from `defaults` for every arm.
+# and what the loop reads once from `defaults` for every arm. Here rather than beside
+# `management.PARAM_DEFAULTS` because `management` imports this module and every reader can.
 LONG_DEFAULTS = {"long_delta_min": 0.85, "long_delta_max": 0.90, "max_long_extrinsic": 0.15}
 SHORT_DELTA_DEFAULTS = {"short_delta_target": 0.70, "short_delta_min": 0.65, "short_delta_max": 0.78}
 MODULE_DEFAULTS = {

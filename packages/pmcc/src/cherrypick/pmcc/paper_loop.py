@@ -62,9 +62,10 @@ def _log(message: str) -> None:
     _loop.log(message)
 
 
-def _default_min(key: str) -> int:
-    """A clock setting's code value (`management.PARAM_DEFAULTS`), as minutes of the day."""
-    return clock.hhmm_to_min(management.PARAM_DEFAULTS[key], 0)
+# The entry window's and the disposition's code values as minutes of the day, for the clocks' fallback.
+ENTRY_START_MIN = clock.hhmm_to_min(management.PARAM_DEFAULTS["entry_window_start"], 0)
+ENTRY_END_MIN = clock.hhmm_to_min(management.PARAM_DEFAULTS["entry_window_end"], 0)
+DISPOSITION_MIN = clock.hhmm_to_min(engine.MODULE_DEFAULTS["disposition_time"], 0)
 
 
 def in_session(now_min: int, day: date | None = None) -> bool:
@@ -315,16 +316,14 @@ def run_once(
     # Phase: disposals — oldest obligation first, before this tick can enter anything new.
     # Delivered shares go first and on EVERY session: a short-call assignment hands them over at
     # Friday's settlement and the account carries them (short) until covered.
-    disposition_min = clock.hhmm_to_min(
-        defaults.get("disposition_time"), clock.hhmm_to_min(engine.MODULE_DEFAULTS["disposition_time"], 0)
-    )
+    disposition_min = clock.hhmm_to_min(defaults.get("disposition_time"), DISPOSITION_MIN)
     if now_min >= disposition_min:
         actions += _dispose_shares(config, conn, cache_path=cache_path, when=when, day=day)
         actions += _dispose_longs(config, conn, cache_path=cache_path, when=when, day=day)
 
     # Phase: entries, any trading day inside the window, per (symbol, arm) with headroom.
-    window_start = clock.hhmm_to_min(defaults.get("entry_window_start"), _default_min("entry_window_start"))
-    window_end = clock.hhmm_to_min(defaults.get("entry_window_end"), _default_min("entry_window_end"))
+    window_start = clock.hhmm_to_min(defaults.get("entry_window_start"), ENTRY_START_MIN)
+    window_end = clock.hhmm_to_min(defaults.get("entry_window_end"), ENTRY_END_MIN)
     if window_start <= now_min <= window_end:
         phase = "entry"
         actions += _try_entries(config, conn, cache_path=cache_path, when=when, day=day)
@@ -872,8 +871,8 @@ def _manage_held_long(config: dict, conn, state: dict, *, cache_path: str, when:
 
     # roll_short / sell_short: both sell next week's short.
     if verdict.action == "sell_short":
-        window_start = clock.hhmm_to_min(params.get("entry_window_start"), _default_min("entry_window_start"))
-        window_end = clock.hhmm_to_min(params.get("entry_window_end"), _default_min("entry_window_end"))
+        window_start = clock.hhmm_to_min(params.get("entry_window_start"), ENTRY_START_MIN)
+        window_end = clock.hhmm_to_min(params.get("entry_window_end"), ENTRY_END_MIN)
         if not window_start <= clock.minute_of_day(when) <= window_end:
             return 0
         if db.open_assignment_count(conn, pid):

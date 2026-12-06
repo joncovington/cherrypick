@@ -92,3 +92,16 @@ def test_no_module_re_derives_the_eastern_zone():
         if f.parent.name != "clock" and 'ZoneInfo("America/New_York")' in f.read_text(encoding="utf-8")
     ]
     assert offenders == []
+
+
+def test_iso_date_is_the_date_as_iso_text_and_refuses_anything_else():
+    import argparse
+
+    import pytest
+
+    from cherrypick.core.clock import iso_date
+
+    assert iso_date("2026-12-05") == "2026-12-05"
+    for text in ("12/05/2026", "2026-13-01", "../x", ""):
+        with pytest.raises(argparse.ArgumentTypeError, match="is not a YYYY-MM-DD date"):
+            iso_date(text)
