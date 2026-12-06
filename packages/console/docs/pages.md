@@ -1152,7 +1152,7 @@ net per period, the intraday series and the broker account. Rules, stated on the
   gate's own figure, so a day that recycles its budget can exceed 100%. Never call it "max risk":
   that reads as the buying-power cap, which is a limit, not a use. One implementation,
   `readers/fliesPeakRisk.ts`, serves the Live page, the flies session tile ("daily peak risk") and
-  the flies performance slide (in place of return on capital, which flies cannot carry). The peak,
+  the flies performance slide (in place of return on capital traded, which flies cannot carry). The peak,
   in order (`peakSource`): `booked`, flies' own figure on the settled book (`fly_books.peak_risk`,
   actual fills, the one `core.analysis` reads, so this and the analysis slide agree); `recorded`,
   the live loop's `fly_live_marks.open_margin`, for a session not yet settled; `replayed` from the
@@ -1697,7 +1697,9 @@ over `GET /api/analysis/:module` (`routes/performance.ts` → `readers/analysis.
 `services/analysisBridge.ts` → `python -m cherrypick.core.analysis read`). Per arm: session and trade
 runs, drawdown episodes (high, low, new high; falling and recovering apart), the net without the top
 1/5/10% of winners, the reshuffle stress test, and capital: observed peak risk with the net over it
-("net / largest peak") and max drawdown over it, and the declared allocation (`<home>/config/arm_capital.json`, read by core:
+("net / largest peak") and max drawdown over it, the peak labelled by core's `basis`: "at once" where
+the ledger times its same-session positions, "in one session" where everything open on a session is
+summed (multi-day positions, flies' books), and the declared allocation (`<home>/config/arm_capital.json`, read by core:
 the bridge passes `--module`, never the file). Bridged, never mirrored.
 
 - "net / largest peak" is the whole net over the single largest peak. It is never labelled "return on
@@ -1751,7 +1753,9 @@ the bridge passes `--module`, never the file). Bridged, never mirrored.
   module's `measurement_breaks` name arms (flies, MEIC), its latest break, else the module's latest
   book-wide one, by `core.regimecuts`' own rule, so this and the regime cuts agree. Modules whose
   breaks name no arm read the suite window, and say why. The suite epoch is always the floor. Every
-  arm card states its window (`WindowLine`). The performance slide still reads the suite window, so
+  arm card states its window (`WindowLine`). Where the arm's first entry (`window.first_entry`, the
+  rule the session calendar starts from) comes after the window opens, the line leads with that entry
+  and names the window as its bound. The performance slide still reads the suite window, so
   the two can differ, and the page says so: an arm can read positive over the suite window and
   negative over its own era.
 - A withheld stress test (under 20 sessions) says why and shows dashes. A drawdown is shown as the

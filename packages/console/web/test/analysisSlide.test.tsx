@@ -182,6 +182,24 @@ describe("CapitalTiles", () => {
     expect(html).toContain("none declared");
   });
 
+  it("labels the peak by core's basis: at once only where positions are timed (#1722)", () => {
+    const withBasis = (basis: "session" | "intraday" | "mixed" | "book") =>
+      text(<CapitalTiles c={cap({ peak_risk: { ...cap().peak_risk, basis } })} />);
+    const session = withBasis("session");
+    expect(session).toContain("peak risk in one session");
+    expect(session).not.toContain("at once");
+    expect(withBasis("mixed")).toContain("peak risk in one session");
+    const book = withBasis("book");
+    expect(book).toContain("peak risk in one session");
+    expect(book).toContain("each book&#x27;s recorded session peak");
+    expect(withBasis("intraday")).toContain("peak risk at once");
+  });
+
+  it("labels a withheld or basis-less peak plainly", () => {
+    const html = text(<CapitalTiles c={cap({ peak_risk: { ...cap().peak_risk, basis: null } })} />);
+    expect(html).toContain(">peak risk<");
+  });
+
   it("never names its net-over-largest-peak the performance slide's return on peak risk", () => {
     // Two different ratios: Σ net / Σ session peaks there, whole net / largest peak here.
     const html = text(<CapitalTiles c={cap()} />);
@@ -329,6 +347,38 @@ describe("WindowLine", () => {
     );
     expect(html).toContain("2026-10-12");
     expect(html).toContain("its era: its own break (arm_added · range-high)");
+  });
+
+  it("leads with the arm's first entry where it comes after the window opens (#1722)", () => {
+    const suite = text(
+      <WindowLine
+        w={{
+          scope: "suite",
+          start: "2026-08-21",
+          first_entry: "2026-11-16",
+          break: null,
+          reason: "this ledger journals no measurement breaks",
+        }}
+      />,
+    );
+    expect(suite).toContain("read from <strong>2026-11-16</strong>, its first entry");
+    expect(suite).toContain("within the suite window from 2026-08-21: this ledger journals no measurement breaks");
+    const era = text(
+      <WindowLine
+        w={{
+          scope: "arm_era",
+          start: "2026-10-12",
+          first_entry: "2026-10-13",
+          break: { break_date: "2026-10-12", scope: "range-high", kind: "arm_added", reason: "enters the roster" },
+          reason: "its own break",
+        }}
+      />,
+    );
+    expect(era).toContain("read from <strong>2026-10-13</strong>, its first entry");
+    expect(era).toContain("within its era from 2026-10-12: its own break (arm_added · range-high)");
+    // An entry before the window opens (a lot bought before it, sold inside) leaves the line as it was.
+    const before = text(<WindowLine w={{ scope: "suite", start: "2026-08-21", first_entry: "2026-08-19", break: null, reason: "r" }} />);
+    expect(before).toContain("read from <strong>2026-08-21</strong> — the suite window: r");
   });
 
   it("names the suite window and why the arm is read over it", () => {

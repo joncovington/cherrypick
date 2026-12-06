@@ -102,3 +102,17 @@ def test_the_cli_reads_the_suite_window_when_asked(tmp_path):
     out = cli.cmd_read(_args(tmp_path, window="suite"))
     assert out["groups"]["range-high"]["reading"]["sample"] == 3
     assert out["groups"]["range-high"]["window"]["scope"] == "suite"
+
+
+def test_first_entry_takes_the_entry_over_the_close():
+    rows = [{"session": "2026-11-20", "entry_session": "2026-11-16"}, {"session": "2026-11-18"}, {"session": None}]
+    assert windows.first_entry(rows) == "2026-11-16"
+    assert windows.first_entry([]) is None
+
+
+def test_the_cli_names_each_arms_first_entry_in_its_window(tmp_path):
+    _flies(tmp_path / "f.db")
+    for mode in ("arm", "suite"):
+        groups = cli.cmd_read(_args(tmp_path, window=mode))["groups"]
+        assert groups["range-high"]["window"]["first_entry"] == ("2026-10-13" if mode == "arm" else "2026-10-01")
+        assert groups["control"]["window"]["first_entry"] == "2026-10-01"

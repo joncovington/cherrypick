@@ -100,12 +100,6 @@ def _marked(db: str, schema: str, groups: dict[str, list]) -> dict[str, dict]:
         conn.close()
 
 
-def _first_entry(group: list) -> str | None:
-    """The arm's first session: its earliest entry, else its earliest close."""
-    days = [d for r in group if (d := r.get("entry_session") or r.get("session"))]
-    return min(days) if days else None
-
-
 def _breaks(db: str) -> tuple[list[dict], str]:
     """The ledger's measurement breaks and their schema (`analysis.windows.read_breaks`)."""
     from cherrypick.core.analysis import windows
@@ -185,7 +179,7 @@ def cmd_read(args) -> dict:
             # Each weekday from the arm's first entry: its net, 0 where the loop ran and closed nothing,
             # partial where it was down for part of the session; `loop_log` false where the module
             # keeps no log of its runs, so a day with no close is unknown rather than quiet.
-            "calendar": session_calendar(dated, _first_entry(group), ran, now=read_at),
+            "calendar": session_calendar(dated, windows.first_entry(group), ran, now=read_at),
             "loop_log": ran is not None,
             # Closed net, open at its mark, the two together and the deepest fall below their high,
             # where the schema marks its arms whole (`core.excursions.armmarked`).

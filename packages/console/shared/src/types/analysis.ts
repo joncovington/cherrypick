@@ -20,6 +20,9 @@ export interface ArmWindow {
   start: string | null;
   break: { break_date: string | null; scope: string | null; kind: string | null; reason: string | null } | null;
   reason: string;
+  /** The arm's earliest entry among the records read (`windows.first_entry`), which can come long
+   *  after the window opens. Absent in replies from before it. */
+  first_entry?: string | null;
 }
 
 export interface AnalysisStreaks {
@@ -68,7 +71,8 @@ export interface StressReading {
   withheld: string | null;
 }
 
-/** `core.analysis.capital.peak_risk`: the most the arm had at risk at once. */
+/** `core.analysis.capital.peak_risk`: the most the arm had at risk in one session, or at once where
+ *  the ledger times its positions (`basis` "intraday"). */
 export interface PeakRiskReading {
   peak: number | null;
   session: string | null;
@@ -76,7 +80,7 @@ export interface PeakRiskReading {
   trades: number;
   capital_known: number;
   untimed: number;
-  basis: "session" | "intraday" | "mixed" | null;
+  basis: "session" | "intraday" | "mixed" | "book" | null;
   withheld: string | null;
 }
 

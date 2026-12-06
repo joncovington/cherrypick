@@ -4,8 +4,9 @@
 a disaster for an arm risking $500 and a rounding error for one risking $50,000. Two denominators,
 because they answer different questions:
 
-- **Observed peak risk** (`peak_risk`) -- the most money the arm had at risk at once, from the
-  per-trade `capital` `core.ledgers` records (each position's max loss). It needs no declaration,
+- **Observed peak risk** (`peak_risk`) -- the most money the arm had at risk, from the per-trade
+  `capital` `core.ledgers` records (each position's max loss): at once where the ledger times its
+  same-session positions (`basis` "intraday"), else in one session, every position open on it summed. It needs no declaration,
   applies to all of history, and follows a change of size on its own, because it is what the arm
   actually did. It answers "how hard was the money worked".
 - **Declared allocation** (`load_allocations`, `allocation_reading`) -- the account size a person
@@ -60,7 +61,8 @@ def _comparable(a: datetime, b: datetime) -> bool:
 
 
 def peak_risk(records: Sequence[Mapping]) -> dict:
-    """The most capital an arm had at risk at once, over the records given.
+    """The most capital an arm had at risk, over the records given: at once where the positions'
+    times say when they overlapped (`basis` "intraday"), else in one session (every other basis).
 
     Each record's `capital` is its position's max loss. How positions are known to overlap depends
     on what the ledger records:
