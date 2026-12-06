@@ -209,3 +209,39 @@ def test_a_provisional_row_has_a_recorded_date():
     ]
     dates = st.register_dates(history)
     assert dates[90]["recorded"].date() == date(2026, 12, 7)
+
+
+def test_a_yearly_arm_with_no_counted_year_or_that_beats_bills_in_its_hard_years_says_so():
+    d = _draft(yearly_doc(
+        control=_arm("pass", base=True),
+        a=_arm("pass", hard=2, hard_beat=2),
+        b=_arm("no verdict", counted=0, beat=0),
+    ))  # fmt: skip
+    p = d["paragraph"]
+    assert "`a` passes the history's bars and beats bills in most of its years, the hard ones included" in p
+    assert "`b` is no verdict: no year held enough trades to count" in p
+
+
+def test_a_yearly_study_that_judged_itself_is_recorded_provisional(
+    isolated_register, register_rows, tmp_path, monkeypatch
+):
+    from cherrypick.core import home as core_home
+
+    from cherrypick.orchestrator import studyautoqueue
+
+    monkeypatch.setattr(core_home, "home", lambda: tmp_path)
+    monkeypatch.setattr(studyautoqueue, "records_itself", lambda study: True)
+    monkeypatch.setattr(vs, "declared_verdicts", lambda doc, script, root: {"a": "pass"})
+    register_rows([{"id": 90, "study": "item90", "status": "declared", "outcome": None, "results": []}])
+    doc = {
+        "rule": YEARLY,
+        "arms": {"a": {"n": 300, "verdict": "pass", "why": "it held"}},
+        "verdict": {"a": "pass"},
+    }
+    vs.record_finished(
+        "item90", tmp_path / "item90" / "results.json", doc, item=90, by="queue", script="s.py"
+    )
+    row = hy.load()["hypotheses"][0]
+    assert row["status"] == "provisional" and row["outcome"].startswith("history pass:")
+    assert hy.results_path("item90").read_text(encoding="utf-8").startswith("- **Result (")
+    assert "history pass" in hy.results_path("item90").read_text(encoding="utf-8")
