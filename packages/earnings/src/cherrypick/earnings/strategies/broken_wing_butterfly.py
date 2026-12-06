@@ -53,6 +53,8 @@ DEFAULTS = {
     "wide_wing_multiple": 2.5,
     "leg_stop_delta_abs": 0.60,
 }
+# The shared exit it closes by, and so the values that exit takes when unset.
+EXIT_DEFAULTS = scanner.CREDIT_EXIT_DEFAULTS
 
 
 def _strategy_config(config: dict) -> dict:
@@ -99,7 +101,7 @@ def fetch_price_and_expected_move(
         winrate_result = scanner.compute_winrate(
             symbol,
             config,
-            config.get("winrate_lookback_quarters", scanner.MODULE_DEFAULTS["winrate_lookback_quarters"]),
+            scanner.winrate_lookback(config),
         )
         realized_move_dispersion = None
         if winrate_result.get("ok"):
@@ -191,15 +193,16 @@ def _wing_width_multiple(iv_rv_ratio: float | None, config: dict) -> float:
     full straddle/strangle credit, so the multiples/defaults are
     deliberately smaller than iron_fly's 2.5/3.0/3.5.
     """
+    config = {**DEFAULTS, **config}
     if iv_rv_ratio is None:
-        return config.get("wing_width_multiple_mid", DEFAULTS["wing_width_multiple_mid"])
-    low_max = config.get("wing_width_band_low_max", DEFAULTS["wing_width_band_low_max"])
-    mid_max = config.get("wing_width_band_mid_max", DEFAULTS["wing_width_band_mid_max"])
+        return config["wing_width_multiple_mid"]
+    low_max = config["wing_width_band_low_max"]
+    mid_max = config["wing_width_band_mid_max"]
     if iv_rv_ratio < low_max:
-        return config.get("wing_width_multiple_low", DEFAULTS["wing_width_multiple_low"])
+        return config["wing_width_multiple_low"]
     if iv_rv_ratio < mid_max:
-        return config.get("wing_width_multiple_mid", DEFAULTS["wing_width_multiple_mid"])
-    return config.get("wing_width_multiple_high", DEFAULTS["wing_width_multiple_high"])
+        return config["wing_width_multiple_mid"]
+    return config["wing_width_multiple_high"]
 
 
 def fetch_broken_wing_butterfly_order(

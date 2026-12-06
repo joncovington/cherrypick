@@ -44,6 +44,8 @@ DEFAULTS = {
     "profit_target_pct": 0.25,
     "stop_loss_pct_of_debit": 1.0,
 }
+# No shared exit: its own `evaluate_position` holds every exit value, in DEFAULTS.
+EXIT_DEFAULTS = {}
 
 
 def _strategy_config(config: dict) -> dict:
@@ -434,7 +436,7 @@ def evaluate_position(
       {"action": "close_side", "side": "call"|"put", "reason": "leg_stop"|"leg_stop_overnight_gap"}
     """
     gap_suffix = "_overnight_gap" if is_first_check_of_day else ""
-    cfg = _strategy_config(config)
+    cfg = {**DEFAULTS, **_strategy_config(config)}
     debit = abs(position["entry_credit"])
     by_role = {leg["leg_role"]: leg for leg in open_legs}
 
@@ -455,11 +457,9 @@ def evaluate_position(
                 cost_to_close -= q["bid"]
         net_credit_on_close = -cost_to_close
 
-        if net_credit_on_close >= debit * (1 + cfg.get("profit_target_pct", DEFAULTS["profit_target_pct"])):
+        if net_credit_on_close >= debit * (1 + cfg["profit_target_pct"]):
             return {"action": "close_all", "reason": "profit_target"}
-        if -net_credit_on_close >= debit * cfg.get(
-            "stop_loss_pct_of_debit", DEFAULTS["stop_loss_pct_of_debit"]
-        ):
+        if -net_credit_on_close >= debit * cfg["stop_loss_pct_of_debit"]:
             return {"action": "close_all", "reason": f"stop_loss{gap_suffix}"}
 
     front_expiration = datetime.strptime(position["expiration"], "%Y-%m-%d").date()
@@ -468,12 +468,10 @@ def evaluate_position(
     # being evaluated.
     today = scanner.et_today() if now is None else now.date()
     days_to_front_expiration = (front_expiration - today).days
-    if days_to_front_expiration <= cfg.get(
-        "exit_days_before_front_expiration", DEFAULTS["exit_days_before_front_expiration"]
-    ):
+    if days_to_front_expiration <= cfg["exit_days_before_front_expiration"]:
         return {"action": "close_all", "reason": "time_exit"}
 
-    leg_stop_delta_abs = cfg.get("leg_stop_delta_abs", DEFAULTS["leg_stop_delta_abs"])
+    leg_stop_delta_abs = cfg["leg_stop_delta_abs"]
     for side, role in (("call", "front_call"), ("put", "front_put")):
         leg = by_role.get(role)
         if leg is None:

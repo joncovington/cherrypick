@@ -48,6 +48,11 @@ CREDIT_EXIT_DEFAULTS = {"profit_target_pct": 0.10, "stop_loss_credit_multiple": 
 DEBIT_EXIT_DEFAULTS = {"profit_target_pct": 0.25, "stop_loss_pct_of_debit": 0.40}
 
 
+def winrate_lookback(config: dict) -> int:
+    """How many past quarters the win rate and the move history look back over."""
+    return config.get("winrate_lookback_quarters", MODULE_DEFAULTS["winrate_lookback_quarters"])
+
+
 def _load_config(profile: str | None = None) -> dict:
     """Load config.json, merge strategy_defaults + the symbol_screen levels
     into each strategy's sub-config, and return it.
@@ -2164,7 +2169,7 @@ def run_candidate_scan(
     """
     iso_date = datetime.strptime(args_date, "%m/%d/%Y").strftime("%Y-%m-%d")
     calendar = fetch_dolthub_calendar(iso_date, config)
-    lookback = config.get("winrate_lookback_quarters", MODULE_DEFAULTS["winrate_lookback_quarters"])
+    lookback = winrate_lookback(config)
 
     candidates = []
     for entry in calendar:

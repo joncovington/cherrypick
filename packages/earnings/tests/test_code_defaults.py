@@ -3,7 +3,10 @@ with the key absent, so the console's arm words can read them from the code's ow
 call them "the default"."""
 
 import ast
+import importlib
+import inspect
 import json
+import pkgutil
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -165,23 +168,39 @@ def test_weekly_options_are_required_with_nothing_set(base_strategy_config, good
 
 
 # ------------------------------------------------------------------ read from the tables, nowhere else
-TABLES = {
-    "scanner.MODULE_DEFAULTS": scanner.MODULE_DEFAULTS,
-    "scanner.SCREEN_DEFAULTS": scanner.SCREEN_DEFAULTS,
-    "scanner.CREDIT_EXIT_DEFAULTS": scanner.CREDIT_EXIT_DEFAULTS,
-    "scanner.DEBIT_EXIT_DEFAULTS": scanner.DEBIT_EXIT_DEFAULTS,
-    "sizing.DEFAULTS": sizing.DEFAULTS,
-    **{f"{m.__name__}.DEFAULTS": m.DEFAULTS for m in STRATEGIES},
-}
+PACKAGE = Path(scanner.__file__).parent
+
+
+def _modules():
+    for info in pkgutil.walk_packages([str(PACKAGE)], "cherrypick.earnings."):
+        yield importlib.import_module(info.name)
+
+
+# The credit structures' own same-session backstop (240 minutes) is never what runs: management
+# hands every `evaluate_position` the policy's value (`management.strategy_config`), and the arm
+# words read it from there.
+NEVER_RUN = {"exit_after_announcement_minutes"}
+
+
+def _literal(node):
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+        node = node.operand
+    return isinstance(node, ast.Constant)
 
 
 def test_no_setting_in_a_table_is_given_a_literal_value_anywhere_else():
-    """A literal beside a table's key is a second value the table does not show, so the arm words
-    would read one value and the code run another."""
-    keys = {k for table in TABLES.values() for k in table}
-    root = Path(scanner.__file__).parent
+    """A literal beside a key one of the package's `*DEFAULTS` tables holds is a second value the
+    table does not show, so the arm words would read one value and the code run another. It checks
+    that much only: which table a call site reads is pinned by what the code does, above."""
+    keys = {
+        key
+        for module in _modules()
+        for name, table in vars(module).items()
+        if name.endswith("DEFAULTS") and isinstance(table, dict)
+        for key in table
+    } - NEVER_RUN
     found = []
-    for path in sorted(root.rglob("*.py")):
+    for path in sorted(PACKAGE.rglob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if (
                 isinstance(node, ast.Call)
@@ -190,10 +209,26 @@ def test_no_setting_in_a_table_is_given_a_literal_value_anywhere_else():
                 and len(node.args) == 2
                 and isinstance(node.args[0], ast.Constant)
                 and node.args[0].value in keys
-                and isinstance(node.args[1], ast.Constant)
+                and _literal(node.args[1])
             ):
                 found.append(f"{path.name}:{node.lineno} {node.args[0].value}")
     assert found == []
+
+
+EXITS = {
+    "evaluate_credit_spread_exit": scanner.CREDIT_EXIT_DEFAULTS,
+    "evaluate_debit_spread_exit": scanner.DEBIT_EXIT_DEFAULTS,
+}
+
+
+@pytest.mark.parametrize("module", STRATEGIES, ids=lambda m: m.__name__.rsplit(".", 1)[-1])
+def test_a_strategy_s_exit_values_are_those_of_the_exit_it_closes_by(module):
+    """`EXIT_DEFAULTS` names the shared exit's table, so the arm words need not know which exit a
+    strategy calls; read here from the strategy's own `evaluate_position`."""
+    source = inspect.getsource(module.evaluate_position)
+    called = [name for name in EXITS if f"scanner.{name}(" in source]
+    assert module.EXIT_DEFAULTS == (EXITS[called[0]] if called else {})
+    assert len(called) <= 1
 
 
 def test_the_values_only_a_live_chain_would_show():

@@ -105,6 +105,10 @@ def _clock_minutes(value, default: int) -> int:
     return hour * 60 + minute
 
 
+_ENTRY_SCAN_MINUTE = _clock_minutes(ENTRY_SCAN_AT, 0)
+_ENTRY_WINDOW_END_MINUTE = _clock_minutes(ENTRY_WINDOW_END, 0)
+
+
 def _entry_minutes(config: dict) -> int:
     """When the automated entry scan STARTS.
 
@@ -114,7 +118,7 @@ def _entry_minutes(config: dict) -> int:
     """
     return _clock_minutes(
         config.get("entry_scan_at") or config.get("entry_window_start", ENTRY_SCAN_AT),
-        _clock_minutes(ENTRY_SCAN_AT, 0),
+        _ENTRY_SCAN_MINUTE,
     )
 
 
@@ -137,9 +141,7 @@ def _entry_deadline_minutes(config: dict) -> int:
     (it takes up to twenty-five minutes); it may not begin past it. A day whose scan never started
     is a missed entry, which the watchdog's SLA check already reports as one.
     """
-    return _clock_minutes(
-        config.get("entry_window_end", ENTRY_WINDOW_END), _clock_minutes(ENTRY_WINDOW_END, 0)
-    )
+    return _clock_minutes(config.get("entry_window_end", ENTRY_WINDOW_END), _ENTRY_WINDOW_END_MINUTE)
 
 
 def phase_for(now: datetime, config: dict, *, entry_done: bool, forward_scan_done: bool = True) -> str:

@@ -41,6 +41,8 @@ DEFAULTS = {
     "body_em_multiple": 1.0,
     "wing_em_multiple": 0.85,
 }
+# No shared exit: its own `evaluate_position` holds every exit value, in DEFAULTS.
+EXIT_DEFAULTS = {}
 
 
 NAME = "expected_move_butterfly"

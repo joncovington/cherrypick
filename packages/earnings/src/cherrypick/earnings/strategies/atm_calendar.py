@@ -42,6 +42,8 @@ DEFAULTS = {
     "back_month_min_days_after": 21,
     "exit_days_before_front_expiration": 5,
 }
+# The shared exit it closes by, and so the values that exit takes when unset.
+EXIT_DEFAULTS = scanner.DEBIT_EXIT_DEFAULTS
 
 
 def _strategy_config(config: dict) -> dict:
