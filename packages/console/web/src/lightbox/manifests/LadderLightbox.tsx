@@ -78,7 +78,8 @@ function LadderFrame({ slide }: { slide: string }) {
     {
       id: "positions",
       label: LABEL.positions,
-      render: () => (onLive ? <LadderLiveLots live={live.data} status={liveStatus.data} /> : <LadderPositions data={data} />),
+      render: () =>
+        onLive ? <LadderLiveLots live={live.data} status={liveStatus.data} /> : <LadderPositions data={data} summary={summary.data} />,
     },
     {
       id: "history",
@@ -104,7 +105,7 @@ function LadderFrame({ slide }: { slide: string }) {
           <div className="pf-layout">
             <LadderEquityCard equity={equity.data} order={armOptions} arm={arm} />
           </div>
-          <PerformanceSlide module="ladder" armCards={false} arm={arm} armLink={(a) => armHref("ladder", a)} />
+          <PerformanceSlide module="ladder" armCards={false} arm={arm} armLink={(a) => armHref("ladder", a)} armsShareLots />
         </>
       ),
     },

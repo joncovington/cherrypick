@@ -66,6 +66,37 @@ describe("ExcursionsCard", () => {
     expect(html).toContain("MAE median · all arms");
   });
 
+  it("on an arm's page gives that arm's own medians where core splits them by arm (#1740)", () => {
+    const data = {
+      ...OK.data!,
+      distributionByTag: {
+        control: { mae: { median: -20, n: 1 }, mfe: { median: 40, n: 1 } },
+        noflip: { mae: { median: -5, n: 1 }, mfe: { median: 10, n: 1 } },
+      },
+    };
+    const html = text(<ExcursionsCard excursions={{ ...OK, data }} arm="control" />);
+    expect(html).not.toContain("all arms");
+    expect(html).toContain("$20.00");
+    expect(html).not.toContain("$12.50");
+  });
+
+  it("where the arms hold the same lots, the tab reads one row per arm and no pooled median (#1740)", () => {
+    const data = {
+      ...OK.data!,
+      notPricedByTag: { noflip: { "no position 'x'": 2 } },
+      distributionByTag: {
+        control: { mae: { median: -20, n: 1 }, mfe: { median: 40, n: 1 } },
+        noflip: { mae: { median: -5, n: 1 }, mfe: { median: 10, n: 1 } },
+      },
+    };
+    const html = text(<ExcursionsCard excursions={{ ...OK, data }} byArm />);
+    expect(html).not.toContain("$12.50"); // the pooled MAE median
+    expect(html).not.toContain("$25.00"); // the pooled MFE median
+    expect(html).toMatch(/control.*-\$20\.00.*\$40\.00/s);
+    expect(html).toMatch(/noflip.*-\$5\.00.*\$10\.00.*2 not priced/s);
+    expect(html).not.toContain("not priced, so left out");
+  });
+
   it("draws every arm as before when the picked arm has no positions here", () => {
     const html = text(<ExcursionsCard excursions={OK} arm="absent" />);
     expect(html.match(/<circle/g)?.length).toBe(2);

@@ -19,7 +19,11 @@ const EXCURSIONS_HELP: CardHelpContent = {
       </p>
       <p>
         On an arm&apos;s page that arm is drawn in colour, over every other arm&apos;s positions in one faint layer, so it reads against the
-        whole tab. Hover gives the picked arm&apos;s positions; the tiles stay the whole tab&apos;s.
+        whole tab. Hover gives the picked arm&apos;s positions, and the tiles are the arm&apos;s own medians.
+      </p>
+      <p>
+        Where a module&apos;s arms hold the same lots (ladder), a median over every arm would count one lot once per arm holding it, so the
+        tab gives one row per arm in place of the two tiles.
       </p>
     </HelpSection>
   ),
@@ -33,7 +37,58 @@ const EXCURSIONS_HELP: CardHelpContent = {
  * origin reads as "closed near entry" and a cluster in the far lower-right reads as "wide swings
  * both ways," without reading 94 rows of a table.
  */
-export function ExcursionsCard({ excursions, arm = null }: { excursions: ExcursionsResult; arm?: string | null }) {
+/** One row per arm: its priced positions, its own MAE and MFE medians, and how many it left out. */
+function ByArmTable({
+  byTag,
+  notPricedByTag,
+}: {
+  byTag: NonNullable<NonNullable<ExcursionsResult["data"]>["distributionByTag"]>;
+  notPricedByTag: Record<string, Record<string, number>>;
+}) {
+  const tags = [...new Set([...Object.keys(byTag), ...Object.keys(notPricedByTag)])].sort();
+  return (
+    <table className="data-table">
+      <thead>
+        <tr>
+          <th>arm</th>
+          <th className="num">priced</th>
+          <th className="num">MAE median</th>
+          <th className="num">MFE median</th>
+          <th className="num">left out</th>
+        </tr>
+      </thead>
+      <tbody>
+        {tags.map((tag) => {
+          const d = byTag[tag];
+          const out = Object.entries(notPricedByTag[tag] ?? {});
+          const left = out.reduce((n, [, k]) => n + k, 0);
+          return (
+            <tr key={tag}>
+              <td>{tag}</td>
+              <td className="num">{String(d?.mae.n ?? 0)}</td>
+              <td className="num pnl-neg">{fmtMoney(d?.mae.median ?? null)}</td>
+              <td className="num pnl-pos">{fmtMoney(d?.mfe.median ?? null)}</td>
+              <td className="num muted" title={out.map(([reason, n]) => `${String(n)} — ${reason}`).join("; ") || undefined}>
+                {left === 0 ? "none" : `${String(left)} not priced`}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+export function ExcursionsCard({
+  excursions,
+  arm = null,
+  byArm = false,
+}: {
+  excursions: ExcursionsResult;
+  arm?: string | null;
+  /** The module's arms hold the same lots (ladder): with no arm picked, one row per arm and no pooled median. */
+  byArm?: boolean;
+}) {
   if (!excursions.ok || excursions.data === null) {
     return (
       <Card title="excursions (MAE / MFE)" collapseKey="performance-excursions">
@@ -42,7 +97,7 @@ export function ExcursionsCard({ excursions, arm = null }: { excursions: Excursi
     );
   }
 
-  const { positions, maeDistribution, mfeDistribution, notPriced, notPricedByTag } = excursions.data;
+  const { positions, maeDistribution, mfeDistribution, notPriced, notPricedByTag, distributionByTag } = excursions.data;
   // An arm's page counts its own positions left out, never the whole module's. A reading from a server
   // older than the split has no per-arm counts: it says none rather than the module's as the arm's.
   const unpriced = Object.entries(arm === null ? notPriced : (notPricedByTag?.[arm] ?? {})).sort((a, b) => b[1] - a[1]);
@@ -54,6 +109,12 @@ export function ExcursionsCard({ excursions, arm = null }: { excursions: Excursi
   const shown = picked === null ? positions : positions.filter((p) => p.tag === picked);
   const others = picked === null ? [] : positions.filter((p) => p.tag !== picked && Number.isFinite(p.mae) && Number.isFinite(p.mfe));
   const absent = arm !== null && picked === null;
+  // The picked arm's own medians where core splits them by arm; an older server's are the tab's.
+  const own = picked === null ? undefined : distributionByTag?.[picked];
+  const mae = own?.mae ?? maeDistribution;
+  const mfe = own?.mfe ?? mfeDistribution;
+  const pooledOnArm = picked !== null && own === undefined;
+  const perArm = byArm && arm === null && distributionByTag !== undefined;
 
   const width = 1150;
   const height = 320;
@@ -131,21 +192,25 @@ export function ExcursionsCard({ excursions, arm = null }: { excursions: Excursi
 
   return (
     <Card title="excursions (MAE / MFE)" collapseKey="performance-excursions" help={EXCURSIONS_HELP}>
-      <div className="stats-grid">
-        <Tile
-          label={picked === null ? "MAE median" : "MAE median · all arms"}
-          value={fmtMoney(maeDistribution.median)}
-          tone={maeDistribution.median === null ? "dim" : "neg"}
-          n={maeDistribution.n}
-        />
-        <Tile
-          label={picked === null ? "MFE median" : "MFE median · all arms"}
-          value={fmtMoney(mfeDistribution.median)}
-          tone={mfeDistribution.median === null ? "dim" : "pos"}
-          n={mfeDistribution.n}
-        />
-      </div>
-      {unpriced.length > 0 && (
+      {perArm ? (
+        <ByArmTable byTag={distributionByTag} notPricedByTag={notPricedByTag ?? {}} />
+      ) : (
+        <div className="stats-grid">
+          <Tile
+            label={pooledOnArm ? "MAE median · all arms" : "MAE median"}
+            value={fmtMoney(mae.median)}
+            tone={mae.median === null ? "dim" : "neg"}
+            n={mae.n}
+          />
+          <Tile
+            label={pooledOnArm ? "MFE median · all arms" : "MFE median"}
+            value={fmtMoney(mfe.median)}
+            tone={mfe.median === null ? "dim" : "pos"}
+            n={mfe.n}
+          />
+        </div>
+      )}
+      {!perArm && unpriced.length > 0 && (
         <p className="muted" style={{ marginTop: "0.4rem", fontSize: 12 }}>
           not priced, so left out: {unpriced.map(([reason, n]) => `${String(n)} — ${reason}`).join("; ")}
         </p>

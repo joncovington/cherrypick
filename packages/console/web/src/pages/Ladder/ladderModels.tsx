@@ -37,6 +37,33 @@ export function targetText(lot: Pick<LadderOpenLot, "targetPrice" | "targetStage
   return stage === null ? price(lot.targetPrice) : `${price(lot.targetPrice)} · ${stage}`;
 }
 
+/** One lot as it was bought, with every arm that holds it: the arms replay their rules on the same
+ *  quotes, so one fill is often held by several. Figures are the first holding's (they are the same
+ *  fill: shares, price, bid and value); each arm keeps its own target. */
+export interface HeldLot {
+  key: string;
+  lot: LadderOpenLot;
+  holders: Pick<LadderOpenLot, "arm" | "positionId" | "targetPrice" | "targetStage">[];
+}
+
+/** The holders' targets: one where they agree, else each with its arm (`decay 40.86 · breakeven`). */
+export function targetsText(holders: HeldLot["holders"]): string {
+  const each = holders.map((h) => ({ arm: h.arm, text: targetText(h) }));
+  return new Set(each.map((e) => e.text)).size <= 1 ? (each[0]?.text ?? "—") : each.map((e) => `${e.arm} ${e.text}`).join("; ");
+}
+
+/** The open lots, one per fill (fund, time, price and shares), in the order first seen. */
+export function heldLots(open: LadderOpenLot[]): HeldLot[] {
+  const byFill = new Map<string, HeldLot>();
+  for (const l of open) {
+    const key = `${l.symbol}|${l.buyTime}|${String(l.buyPrice)}|${String(l.quantity)}`;
+    const held = byFill.get(key) ?? { key, lot: l, holders: [] };
+    held.holders.push({ arm: l.arm, positionId: l.positionId, targetPrice: l.targetPrice, targetStage: l.targetStage });
+    byFill.set(key, held);
+  }
+  return [...byFill.values()];
+}
+
 const EXIT_WORDS: Record<string, string> = {
   target_gain: "sold at the +4% target",
   target_breakeven: "sold at breakeven after fees",

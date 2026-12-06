@@ -300,11 +300,59 @@ export function TailCard({
 }
 
 // ------------------------------------------------------------------ MAE against net
-/** Each position's worst open loss against its net, with core's MAE quartiles; unmatched said. */
-export function MaeNetCard({ maeNet, tag }: { maeNet: MaeNetResult; tag: string | null }) {
+/** Each arm's MAE quarters (core's `byTag`), one row per arm, for a module whose arms hold the same lots. */
+function MaeQuartersByArm({ byTag }: { byTag: MaeNetResult["byTag"] }) {
+  return (
+    <table className="data-table">
+      <thead>
+        <tr>
+          <th>arm</th>
+          <th className="num">positions</th>
+          <th className="num">worst quarter by MAE</th>
+          <th className="num">best quarter by MAE</th>
+        </tr>
+      </thead>
+      <tbody>
+        {Object.keys(byTag)
+          .sort()
+          .map((arm) => {
+            const q = byTag[arm];
+            return (
+              <tr key={arm}>
+                <td>{arm}</td>
+                {q === null || q === undefined ? (
+                  <td className="muted" colSpan={3}>
+                    under four positions: no quarters yet
+                  </td>
+                ) : (
+                  <>
+                    <td className="num">{String(q.positions)}</td>
+                    <td className="num">
+                      {fmtCash(q.worst.mae_at_most)} or worse · {String(q.worst.closed_above)} of {String(q.worst.positions)} closed above
+                      zero
+                    </td>
+                    <td className="num">
+                      {fmtCash(q.best.mae_at_least)} or better · {String(q.best.closed_above)} of {String(q.best.positions)} closed above
+                      zero
+                    </td>
+                  </>
+                )}
+              </tr>
+            );
+          })}
+      </tbody>
+    </table>
+  );
+}
+
+/** Each position's worst open loss against its net, with core's MAE quartiles; unmatched said. With
+ *  `byArm` (ladder, whose arms hold the same lots) and no arm picked, the quarters are each arm's,
+ *  never pooled: a pooled quarter would count one lot once per arm holding it. */
+export function MaeNetCard({ maeNet, tag, byArm = false }: { maeNet: MaeNetResult; tag: string | null; byArm?: boolean }) {
   if (!maeNet.ok) return <p className="muted">{maeNet.error ?? "Could not pair the excursions with their nets."}</p>;
   const pairs = tag === null ? maeNet.pairs : maeNet.pairs.filter((p) => p.tag === tag);
-  const q = tag === null ? maeNet.quartiles : (maeNet.byTag[tag] ?? null);
+  const perArm = byArm && tag === null;
+  const q = perArm ? null : tag === null ? maeNet.quartiles : (maeNet.byTag[tag] ?? null);
   if (pairs.length === 0)
     return (
       <p className="muted">
@@ -338,8 +386,9 @@ export function MaeNetCard({ maeNet, tag }: { maeNet: MaeNetResult; tag: string 
       )}
       <p className="muted pv-note">
         {maeNet.unmatched > 0 ? `${String(maeNet.unmatched)} with no matching trade, left out.` : "Every position paired with its trade."}
-        {q === null ? " Under four positions: no quarters yet." : ""}
+        {q === null && !perArm ? " Under four positions: no quarters yet." : ""}
       </p>
+      {perArm && <MaeQuartersByArm byTag={maeNet.byTag} />}
       <svg
         className="pv-scatter"
         width="100%"
@@ -361,7 +410,7 @@ export function MaeNetCard({ maeNet, tag }: { maeNet: MaeNetResult; tag: string 
       </svg>
       <p className="muted pv-note">
         One dot per position: across, the worst it was marked open (MAE, {fmtCash(mLo)} to $0); up, its net. Blue closed above zero, orange
-        below.
+        below.{perArm ? " A lot several arms hold is one dot per arm, drawn on top of each other." : ""}
       </p>
     </div>
   );

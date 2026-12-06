@@ -136,6 +136,23 @@ describe("the MAE-against-net card", () => {
     const html = text(<MaeNetCard maeNet={MAE} tag="strat_test:iron_fly" />);
     expect(html.match(/<circle/g)).toHaveLength(2);
   });
+
+  it("where the arms hold the same lots, gives one row per arm and no pooled quarters (#1740)", () => {
+    const byTag = {
+      "strat_test:iron_fly": {
+        positions: 4,
+        worst: { positions: 1, closed_above: 0, mae_at_most: -300 },
+        best: { positions: 1, closed_above: 1, mae_at_least: -20 },
+      },
+      "strat_test:iron_condor": null,
+    };
+    const html = text(<MaeNetCard maeNet={{ ...MAE, byTag }} tag={null} byArm />);
+    expect(html).not.toContain("paired with their trades"); // the pooled tiles' positions count
+    expect(html).not.toContain("or worse open"); // nor the pooled quarter tiles' notes
+    expect(html).not.toContain("Under four positions"); // nor the pooled line
+    expect(html).toMatch(/strat_test:iron_fly.*4.*-\$300\.00.*-\$20\.00/s);
+    expect(html).toMatch(/strat_test:iron_condor.*under four positions/s);
+  });
 });
 
 /** The regime card's line point count, read off its SVG path. */

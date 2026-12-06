@@ -162,3 +162,19 @@ def test_list_reads_the_window_metrics_reads_and_answers_in_json(tmp_path, capsy
     assert rc == 0 and doc["ok"] and doc["schema"] == "earnings"
     assert [p["id"] for p in doc["positions"]] == ["E"]
     assert asked == [("earnings", "2026-08-21", None, None)]
+
+
+def test_list_gives_each_arm_its_own_medians(tmp_path, monkeypatch):
+    """#1740: an arm's MAE and MFE medians are its own positions', never the tab's pooled ones (ladder's
+    arms hold the same lots, so a pooled median counts each up to five times)."""
+    conn = _earnings(tmp_path)
+
+    @contextmanager
+    def window(db, schema, start, end, era):
+        yield conn, [{"position_id": "E", "arm": "a"}, {"position_id": "nope", "arm": "b"}]
+
+    monkeypatch.setattr(ledgers, "open_window", window)
+    doc = cli.cmd_list(_ns(db=str(tmp_path / "earnings.db"), schema="earnings"))
+    assert doc["distribution_by_tag"] == {
+        "a": {"mae": {"median": -80.0, "n": 1}, "mfe": {"median": 30.0, "n": 1}},
+    }

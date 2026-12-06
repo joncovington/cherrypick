@@ -13,7 +13,7 @@ vi.mock("../src/lib/prefs", () => ({
 }));
 
 const { LadderToday, LadderPositions, LadderArms, LadderHelp } = await import("../src/pages/Ladder/LadderPages");
-const { lotModel, targetText, whenEt } = await import("../src/pages/Ladder/ladderModels");
+const { lotModel, targetText, targetsText, whenEt } = await import("../src/pages/Ladder/ladderModels");
 const { LADDER_SLIDES } = await import("../src/lightbox/navGroups");
 const { isModuleVisible } = await import("../src/lib/visibility");
 
@@ -152,6 +152,51 @@ describe("ladder's open lots", () => {
 
   it("names the decay arm's stepped target", () => {
     expect(targetText({ targetPrice: 55.8, targetStage: "breakeven" })).toBe("55.80 · breakeven");
+  });
+
+  it("gives one target where the arms holding a lot agree, else each arm's (#1740)", () => {
+    const h = (arm: string, targetPrice: number, targetStage: string | null) => ({ arm, positionId: arm, targetPrice, targetStage });
+    expect(targetsText([h("chain", 42.5, "gain"), h("session", 42.5, "gain")])).toBe("42.50 · +4%");
+    expect(targetsText([h("chain", 42.5, "gain"), h("decay", 40.86, "breakeven")])).toBe("chain 42.50 · +4%; decay 40.86 · breakeven");
+  });
+
+  it("lists a lot several arms hold once, with each arm and its own subtotal, at the bid, gross (#1740)", () => {
+    const shared = (arm: string, over: Partial<LadderOpenLot> = {}) =>
+      lot({
+        positionId: `${arm}:SOXL:2026-12-04:1`,
+        arm,
+        symbol: "SOXL",
+        quantity: 22,
+        buyPrice: 40.86,
+        buySession: "2026-12-04",
+        buyTime: "2026-12-04T08:15:43-05:00",
+        entryValue: -898.92,
+        lastBid: 36.1,
+        valueAtBid: 794.2,
+        unrealisedAtBid: -104.72,
+        ...over,
+      });
+    const second = {
+      positionId: "session:SOXL:2026-12-04:2",
+      quantity: 24,
+      entryValue: -980.64,
+      valueAtBid: 866.4,
+      unrealisedAtBid: -114.24,
+    };
+    const summary: LadderSummary = {
+      ok: true,
+      error: null,
+      arms: { chain: arm({ open: 1, unrealisedAtBid: -104.72 }), session: arm({ open: 2, unrealisedAtBid: -218.96 }) },
+    };
+    const out = html(
+      <LadderPositions data={payload({ openLots: [shared("chain"), shared("session"), shared("session", second)] })} summary={summary} />,
+    );
+    expect(out.match(/22 × 40\.86/g)?.length).toBe(1);
+    expect(out.match(/24 × 40\.86/g)?.length).toBe(1);
+    expect(out).toContain("at the bid, gross");
+    // Per-arm subtotals, the module's own (`ladder summary`): chain holds one lot, session two.
+    expect(out).toMatch(/chain<\/td><td[^>]*>1<\/td>.*?-\$104\.72/s);
+    expect(out).toMatch(/session<\/td><td[^>]*>2<\/td>.*?-\$218\.96/s);
   });
 
   it("says no lot is held on an empty book", () => {

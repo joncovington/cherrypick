@@ -8,8 +8,10 @@ Commands:
 `read` is {"ok": true, "schema": ..., "position_id": ..., **excursion(...)}. A position the module
 keeps no marks for is ok with `recorded: false` and the reason: that is an answer, not a failure.
 
-`list` is {"ok": true, "schema": ..., **positions(...)}: every closed record over the window, read as
-`core.metrics` reads them (`ledgers.open_window`), so each position pairs with its net. An unknown
+`list` is {"ok": true, "schema": ..., **positions(...), "distribution_by_tag": {arm: {"mae", "mfe":
+{median, n}}}}: every closed record over the window, read as `core.metrics` reads them
+(`ledgers.open_window`), so each position pairs with its net, and each arm's medians over its own
+positions alone. An unknown
 schema or an unreadable db is {"ok": false, "error": ...}, never a traceback. For a schema in
 `store.STORED_SCHEMAS` (MEIC) the positions come from the store the nightly job writes, not priced on
 the read, and `stored` says from where and when it last priced: a record it has not priced yet is
@@ -25,6 +27,7 @@ from __future__ import annotations
 import argparse
 import json
 import sqlite3
+import statistics
 import sys
 from pathlib import Path
 
@@ -45,6 +48,21 @@ def cmd_read(args) -> dict:
     return {"ok": True, "schema": args.schema, "position_id": args.position_id, **out}
 
 
+def by_tag(rows: list[dict]) -> dict:
+    """Each arm's MAE and MFE medians over its own priced positions. An arm's page reads its own, and a
+    module whose arms hold the same lots (ladder) reads one per arm rather than a pooled median that
+    counts a lot once per arm holding it. Here rather than beside `positions`, whose module source
+    `store.pricer_digest` pins: summarising re-prices nothing."""
+    tags: dict[str, list[dict]] = {}
+    for row in rows:
+        tags.setdefault(row["tag"], []).append(row)
+
+    def median(values: list[float]) -> dict:
+        return {"median": round(statistics.median(values), 2) if values else None, "n": len(values)}
+
+    return {tag: {k: median([r[k] for r in mine]) for k in ("mae", "mfe")} for tag, mine in tags.items()}
+
+
 def cmd_list(args) -> dict:
     try:
         with ledgers.open_window(args.db, args.schema, args.start, args.end, args.era) as (conn, records):
@@ -53,7 +71,13 @@ def cmd_list(args) -> dict:
             out = positions(conn, args.schema, records, price=price)
     except (ledgers.WindowRefused, sqlite3.Error) as refused:
         return {"ok": False, "error": str(refused)}
-    return {"ok": True, "schema": args.schema, **({"stored": stored} if stored else {}), **out}
+    return {
+        "ok": True,
+        "schema": args.schema,
+        **({"stored": stored} if stored else {}),
+        **out,
+        "distribution_by_tag": by_tag(out["positions"]),
+    }
 
 
 def cmd_price(args) -> dict:

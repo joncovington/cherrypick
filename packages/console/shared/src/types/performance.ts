@@ -258,6 +258,9 @@ export interface ExcursionsData {
   /** The same counts by arm, so an arm's page states its own and not the module's. Absent from a
    *  server older than the split. */
   notPricedByTag?: Record<string, Record<string, number>>;
+  /** Each arm's MAE and MFE medians over its own positions, so an arm's page and a module whose arms
+   *  hold the same lots (ladder) never read a median pooled across arms. Absent from an older server. */
+  distributionByTag?: Record<string, { mae: ExcursionsDistribution; mfe: ExcursionsDistribution }>;
 }
 
 export interface ExcursionsResult {

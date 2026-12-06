@@ -47,6 +47,7 @@ describe("the excursions bridge", () => {
       mfe_distribution: { median: 30, n: 1 },
       not_priced: { "no usable mark between entry and close": 12 },
       not_priced_by_tag: { "strat_test:iron_fly": { "no usable mark between entry and close": 12, bad: "x" } },
+      distribution_by_tag: { "strat_test:iron_fly": { mae: { median: -80, n: 1 }, mfe: { median: 30, n: 1 } }, junk: 3 },
     });
     expect(data.positions).toEqual([
       { id: "E1", tag: "strat_test:iron_fly", symbol: "TSM", mae: -80, mfe: 30, n: 2, basis: "gross_as_recorded" },
@@ -54,6 +55,9 @@ describe("the excursions bridge", () => {
     expect(data.notPriced).toEqual({ "no usable mark between entry and close": 12 });
     expect(data.notPricedByTag).toEqual({ "strat_test:iron_fly": { "no usable mark between entry and close": 12 } });
     expect(data.maeDistribution).toEqual({ median: -80, n: 1 });
+    expect(data.distributionByTag).toEqual({
+      "strat_test:iron_fly": { mae: { median: -80, n: 1 }, mfe: { median: 30, n: 1 } },
+    });
   });
 
   it("asks for MEIC through the same verb and schema", async () => {
