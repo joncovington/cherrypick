@@ -93,6 +93,6 @@ def try_runner(module: str, hashes: Mapping[str, str], first: str, last: str) ->
     and can seed this one (each run row keeps its window), so a failed write here is left for the
     flip's seeding and does not fail the run."""
     try:
-        return record("runner", module, hashes, first, last) if hashes else 0
+        return record("runner", module, hashes, first, last)
     except (sqlite3.Error, OSError):
         return 0
