@@ -93,10 +93,23 @@ def test_the_size_is_the_arm_s_own_and_the_put_band_falls_back_to_the_code():
     assert _rows(doc, "unhedged")["weeklyput:put_band"] == "1.5%, 12%"
 
 
-def test_a_window_that_does_not_read_is_said_so_and_never_stops_the_read():
+def test_a_window_that_does_not_read_is_said_so_and_puts_every_arm_off():
     config = copy.deepcopy(EXAMPLE)
     config["defaults"]["decision_window_minutes"] = "ten"
-    config["arms"]["spread-long3"]["names"] = "SPY"
+    config["arms"]["spread-long3"]["enabled"] = True
     doc = armwords.settings(config)
-    assert _rows(doc, "unhedged")["when"].startswith("the window does not read")
-    assert [a["name"] for a in doc["arms"]] == ["unhedged", "spread-long3"]
+    assert (
+        _rows(doc, "unhedged")["when"]
+        == "the window does not read: invalid literal for int() with base 10: 'ten'"
+    )
+    assert {a["state"] for a in doc["arms"]} == {"off"}
+    assert all(a["reason"].startswith("the window does not read") for a in doc["arms"])
+
+
+def test_an_arm_whose_block_does_not_read_is_off_and_the_others_still_read():
+    config = copy.deepcopy(EXAMPLE)
+    config["arms"]["spread-long3"] = ["not", "a", "block"]
+    doc = armwords.settings(config)
+    states = {a["name"]: (a["state"], a["reason"]) for a in doc["arms"]}
+    assert states["unhedged"] == ("running", None)
+    assert states["spread-long3"][0] == "off" and states["spread-long3"][1].startswith("ValueError")

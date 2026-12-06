@@ -47,21 +47,24 @@ def base_params(config: dict) -> dict:
     }
 
 
-def shared(symbols: str, params: Mapping) -> tuple[dict, list[dict]]:
+def window_words(base: Mapping) -> tuple[str, str | None]:
+    """The entry window as the when row reads it, and why it does not read, or None. A half day is
+    not traded, so it reads off the regular close. No weekday: the entry session is the one 7 days
+    before the expiry, a Thursday when a holiday moves the expiry, so the row says so."""
+    try:
+        start = RTH_CLOSE_MINUTE - int(base["decision_minutes_before_close"])
+        end = start + int(base["decision_window_minutes"])
+    except (KeyError, TypeError, ValueError) as exc:
+        return f"the window does not read: {exc}", f"the window does not read: {exc}"
+    return f"{min_to_hhmm(start)} to {min_to_hhmm(end)} ET, {clock.TENOR_DAYS} days before the expiry", None
+
+
+def shared(symbols: str, when: str, params: Mapping) -> tuple[dict, list[dict]]:
     """The settings an automation also has: the size in the automation format, and the names, legs,
-    expiry and entry window on the automation's own rows. `params` holds the module's window
-    (module-wide, laid over the arm's); a half day is not traded, so it reads off the regular close.
-    No weekday: the entry session is the one 7 days before the expiry, a Thursday when a holiday
-    moves the expiry, so the when row says so rather than a fixed day."""
+    expiry and entry window on the automation's own rows."""
     legs = f"sell the put nearest {words(engine.TARGET_DELTA)} delta"
     if params.get("long_delta") is not None:
         legs += f", buy the put nearest {words(params['long_delta'])} delta below it"
-    try:
-        start = RTH_CLOSE_MINUTE - int(params["decision_minutes_before_close"])
-        end = start + int(params["decision_window_minutes"])
-        when = f"{min_to_hhmm(start)} to {min_to_hhmm(end)} ET, {clock.TENOR_DAYS} days before the expiry"
-    except (KeyError, TypeError, ValueError) as exc:
-        when = f"the window does not read: {exc!r}"
     rows = [
         automation_row("symbol", symbols),
         automation_row("legs", legs),
@@ -71,28 +74,42 @@ def shared(symbols: str, params: Mapping) -> tuple[dict, list[dict]]:
     return {"size": {"contracts": params.get("quantity", 1)}}, rows
 
 
+def _why(exc: Exception) -> str:
+    return f"{type(exc).__name__}: {exc}"
+
+
 def settings(config: Mapping) -> dict:
     """Every declared arm's settings, each resolved as the paper loop resolves it, and whether it
-    runs by the loop's own test (`paper_loop.sound_arm`)."""
+    runs by the loop's own test (`paper_loop.sound_arm`) and a window that reads. One arm's block
+    never stops the others being read: whatever it raises marks that arm off with why."""
     config = dict(config)
+    base = base_params(config)
+    when, window_problem = window_words(base)
     arms, states, symbols = [], {}, {}
     for arm, block in _cfg.registry(config, label=MODULE).items():
-        own = dict(block or {})
-        arms.append((arm, paper_loop.merged_params(config, arm), own))
         try:
-            symbols[arm] = ", ".join(paper_loop.sound_arm(config, arm))
-            states[arm] = ("running", None) if own.get("enabled", True) else ("off", "not enabled")
-        # Wider than the loop's own catch: one arm's block must never stop the others being read.
-        except (ValueError, TypeError, KeyError, AttributeError) as exc:
-            symbols[arm] = f"its names do not read: {exc}"
-            states[arm] = ("off", str(exc))
+            own, params = dict(block or {}), paper_loop.merged_params(config, arm)
+        except Exception as exc:  # noqa: BLE001 - any shape of block; the arm reads off, the rest read
+            own, params = {}, {"arm": arm}
+            symbols[arm], states[arm] = f"its block does not read: {_why(exc)}", ("off", _why(exc))
+        else:
+            try:
+                symbols[arm] = ", ".join(paper_loop.sound_arm(config, arm))
+            except Exception as exc:  # noqa: BLE001 - as above
+                symbols[arm], states[arm] = f"its names do not read: {_why(exc)}", ("off", _why(exc))
+            else:
+                enabled = own.get("enabled", True)
+                states[arm] = ("off", window_problem) if window_problem else ("running", None)
+                if not enabled:
+                    states[arm] = ("off", "not enabled")
+        arms.append((arm, params, own))
     return arm_settings(
         MODULE,
         arms,
         TABLE,
         SKIP,
-        lambda p: shared(symbols[p["arm"]], p),
-        base=base_params(config),
+        lambda p: shared(symbols[p["arm"]], when, p),
+        base=base,
         states=states,
     )
 

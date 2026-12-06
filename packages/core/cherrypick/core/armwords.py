@@ -182,9 +182,10 @@ def arm_settings(
     every arm. `shared(params)` gives an arm's automation-format fragment and its rows on the keys an
     automation row also has.
 
-    `base` is the module's own resolved config: a module-wide setting reads its value there, laid
-    over every arm's. `states` maps an arm's name to (state, reason), each state one of `STATES`; an
-    arm it leaves out is running. `note` is the module's word for the tab, or None."""
+    `base` is the module's own resolved config, its code defaults included: a module-wide setting
+    reads its value there and only there, so one `base` leaves out reads absent in every arm.
+    `states` maps an arm's name to (state, reason), each state one of `STATES`; an arm it leaves out
+    is running. `note` is the module's word for the tab, or None."""
     table = list(table)
     names = set()
     base = base or {}
