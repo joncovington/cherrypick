@@ -310,9 +310,12 @@ def arm_params(strategy: str, config: Mapping, merged: Mapping) -> tuple[dict, d
 
 def _expiry(strategy: str, params: Mapping) -> str:
     first = "the first expiry on or after the reaction day"
+    days = params["back_month_min_days_after" if strategy in CALENDARS else "max_front_expiration_days"]
+    if isinstance(days, Said):  # a limit not set: said beside the expiry, not as a number of days
+        return f"{first}; its limit in days: {days}"
     if strategy in CALENDARS:
-        return f"{first}, against a monthly at least {params['back_month_min_days_after']} days later"
-    return f"{first}, at most {params['max_front_expiration_days']} days out"
+        return f"{first}, against a monthly at least {days} days later"
+    return f"{first}, at most {days} days out"
 
 
 def _size(params: Mapping) -> dict:
@@ -380,7 +383,8 @@ def settings(config: Mapping, session: str) -> dict:
     """Every registered strategy's settings as an arm, and whether it runs on `session` (an ISO date):
     retired, not yet started, or stopped because the config lacks a strategy's block or does not load,
     as the harness decides. A strategy the config declares that the harness does not know is listed
-    off, and one block that does not read puts that arm off with why."""
+    off. A management block that does not read puts that arm off with why; a strategy block that does
+    not merge stops every arm, as it stops the harness's load."""
     config = dict(config)
     merged, module_base, unreadable = _load(config)
     names = [entry["name"] for entry in STRATEGY_REGISTRY]

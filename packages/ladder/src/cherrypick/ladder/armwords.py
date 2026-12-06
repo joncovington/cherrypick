@@ -68,7 +68,6 @@ def shared(funds: Mapping[str, Mapping], params: Mapping) -> tuple[dict, list[di
     return {"weekdays": [0, 1, 2, 3, 4]}, rows
 
 
-
 def settings(config: Mapping) -> dict:
     """Every declared arm's settings, each resolved as the paper loop resolves it, and whether it runs
     by the loop's own test (`paper_loop.arm_params`). One arm's block never stops the others being

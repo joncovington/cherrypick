@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from datetime import date
 
 from cherrypick.earnings import paths
 
@@ -30,12 +31,22 @@ def cmd_arm_settings(args) -> int:
     return _print(armwords.read(args.config, args.session))
 
 
+def _session(text: str) -> str:
+    """An ISO date, refused otherwise: the harness's dates compare as ISO text."""
+    try:
+        return date.fromisoformat(text).isoformat()
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not an ISO date: {text}") from None
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="cherrypick.earnings.cli", description=__doc__.splitlines()[0])
     parser.add_argument("--config", help="the config file to read (default: the one the harness reads)")
     sub = parser.add_subparsers(dest="verb", required=True)
     verb = sub.add_parser("arm-settings", help="each strategy's settings in words")
-    verb.add_argument("--session", help="the ISO date whose state to show (default: today in Eastern)")
+    verb.add_argument(
+        "--session", type=_session, help="the ISO date whose state to show (default: today in Eastern)"
+    )
     verb.set_defaults(func=cmd_arm_settings)
     return parser
 

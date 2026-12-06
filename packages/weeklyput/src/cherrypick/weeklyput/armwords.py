@@ -78,7 +78,6 @@ def shared(symbols: str, when: str, params: Mapping) -> tuple[dict, list[dict]]:
     return {"size": {"contracts": params.get("quantity", 1)}}, rows
 
 
-
 def settings(config: Mapping) -> dict:
     """Every declared arm's settings, each resolved as the paper loop resolves it, and whether it
     runs by the loop's own test (`paper_loop.sound_arm`) and a window that reads. One arm's block

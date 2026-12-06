@@ -290,3 +290,14 @@ def test_a_block_that_does_not_read_is_the_reason_given_even_when_another_block_
         by_name["directional_credit_spread"]["reason"]
         == "no entry runs: the config has no block for iron_fly"
     )
+
+
+def test_an_expiry_limit_that_is_not_set_is_said_beside_the_expiry_not_spliced_into_it():
+    config = copy.deepcopy(EXAMPLE)
+    del config["strategies"]["iron_fly"]["max_front_expiration_days"]
+    config.setdefault("strategy_defaults", {}).pop("max_front_expiration_days", None)
+    expiry = _rows(_doc(config), "iron_fly")["Expiry"]
+    assert (
+        expiry
+        == "the first expiry on or after the reaction day; its limit in days: not set: the screen stops on it"
+    )

@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from cherrypick.earnings import cli
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "config" / "config.example.json"
@@ -44,3 +46,9 @@ def test_arm_settings_writes_nothing_in_an_empty_home(tmp_path):
     assert done.returncode == 0, done.stderr
     assert json.loads(done.stdout)["ok"] is True
     assert [p for p in home.rglob("*") if not p.is_dir()] == []
+
+
+def test_a_session_that_is_not_an_iso_date_is_refused(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["--config", str(EXAMPLE), "arm-settings", "--session", "12/05/2026"])
+    assert "12/05/2026" in capsys.readouterr().err
