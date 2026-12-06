@@ -227,3 +227,51 @@ def test_each_group_says_how_many_arms_it_was_read_among(meic_db):
     for g in out["groups"].values():
         assert g["reading"]["trials"] == {"arms": 3, "scored": 0, "sessions": 3}
         assert g["reading"]["dsr"] is None  # three sessions: no arm has a Sharpe to deflate
+
+
+@pytest.fixture
+def live_db(tmp_path):
+    """MEIC's live ledger: every row's `arm` is the account ('live'); the arm that took it is `live_arm`."""
+    path = tmp_path / "meic_trades.db"
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE ic_trades (symbol TEXT, arm TEXT, live_arm TEXT, pnl REAL, fees REAL, exit_time TEXT)"
+    )
+    conn.executemany(
+        "INSERT INTO ic_trades (symbol, arm, live_arm, pnl, fees, exit_time) VALUES (?,?,?,?,?,?)",
+        [
+            ("SPX", "live", "pm-200", 200.0, 5.0, "2026-10-27T15:45:00"),
+            ("SPX", "live", "pm-200", -80.0, 5.0, "2026-10-28T15:45:00"),
+            ("SPX", "live", None, 40.0, 2.0, "2026-10-15T15:45:00"),  # before the column: no arm recorded
+            ("SPX", None, None, 10.0, 1.0, "2026-06-30T15:45:00"),  # untagged
+        ],
+    )
+    conn.commit()
+    conn.close()
+    return str(path)
+
+
+def test_a_live_close_reads_under_the_arm_that_took_it_not_the_account(live_db):
+    groups = cli.cmd_read(_args(db=live_db, schema="meic_ic"))["groups"]
+    assert set(groups) == {"pm-200", "live", "unassigned"}
+    assert groups["pm-200"]["reading"]["net_pnl"] == 110.0
+    assert groups["pm-200"]["session_nets"] == [["2026-10-27", 195.0], ["2026-10-28", -85.0]]
+    # The drill from a cell lists the same trades under the same tag.
+    trades = cli.cmd_trades(_args(db=live_db, schema="meic_ic", tag="pm-200"))["trades"]
+    assert [t["tag"] for t in trades] == ["pm-200", "pm-200"]
+
+
+def test_the_reader_keeps_a_live_close_under_the_account_for_the_kill_check(live_db):
+    """The live loop's kill verdict reads `arm == 'live'` straight from the reader: naming the arm
+    there instead would leave the verdict no trades, and the drawdown and streak blind."""
+    from cherrypick.core import killcriteria, ledgers
+
+    conn = sqlite3.connect(live_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        records = ledgers.READERS["meic_ic"](conn)
+    finally:
+        conn.close()
+    assert {r["arm"] for r in records if r["live_arm"] == "pm-200"} == {"live"}
+    nets = killcriteria.live_nets(records, "live", {"written": "2026-10-01", "hand_limit_dollars": 300})
+    assert nets == [40.0 - 2.0, 195.0, -85.0]

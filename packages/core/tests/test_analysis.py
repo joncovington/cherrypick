@@ -446,3 +446,24 @@ def test_a_partial_session_is_never_quiet():
 def test_holds_overnight_follows_the_open_readers():
     assert not ledgers.holds_overnight("meic_ic") and not ledgers.holds_overnight("fly_book")
     assert ledgers.holds_overnight("ladder_lot") and ledgers.holds_overnight("weeklyput_put")
+
+
+def test_a_live_meic_close_is_analysed_under_the_arm_that_took_it(tmp_path):
+    """The analysis bridge groups as the metrics bridge does: a live close under its `live_arm`."""
+    path = tmp_path / "meic_trades.db"
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE ic_trades (symbol TEXT, arm TEXT, live_arm TEXT, pnl REAL, fees REAL, exit_time TEXT)"
+    )
+    conn.executemany(
+        "INSERT INTO ic_trades (symbol, arm, live_arm, pnl, fees, exit_time) VALUES (?,?,?,?,?,?)",
+        [
+            ("SPX", "live", "pm-200", 200.0, 5.0, "2026-10-27T15:45:00"),
+            ("SPX", "live", None, 40.0, 2.0, "2026-10-15T15:45:00"),
+        ],
+    )
+    conn.commit()
+    conn.close()
+    out = cli.cmd_read(argparse.Namespace(db=str(path), schema="meic_ic", start=None, end=None))
+    assert out["ok"] is True
+    assert set(out["groups"]) == {"pm-200", "live"}

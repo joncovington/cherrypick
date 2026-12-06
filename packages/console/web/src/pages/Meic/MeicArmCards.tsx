@@ -80,13 +80,10 @@ export function armRecord(g: ModulePerformanceGroup | undefined, until: string |
 }
 
 /** The performance read as the board takes it: the arms' records, or why there are none. */
-export type ArmPerf =
-  { status: "loading" | "failed" | "unsplit" } | { status: "ok"; groups: ModulePerformanceGroup[]; from: string | null };
+export type ArmPerf = { status: "loading" | "failed" } | { status: "ok"; groups: ModulePerformanceGroup[]; from: string | null };
 
-/** The board's record state. In live it is "unsplit": the performance read groups every live close
- *  under one tag, not the arm that took it (#1805), so no tile can be given its own record. */
-export function perfStatus(mode: TradingMode, q: { data?: ModulePerformanceResult; isError: boolean }): ArmPerf {
-  if (mode === "live") return { status: "unsplit" };
+/** The board's record state, the same in live and paper: a live close reads under the arm that took it. */
+export function perfStatus(q: { data?: ModulePerformanceResult; isError: boolean }): ArmPerf {
   if (q.data === undefined) return { status: q.isError ? "failed" : "loading" };
   return q.data.ok ? { status: "ok", groups: q.data.groups, from: q.data.era.from } : { status: "failed" };
 }
@@ -232,7 +229,6 @@ function SessionStrip({ arm, r, from }: { arm: string; r: ArmRecord; from: strin
 const NO_RECORD = {
   loading: "reading its record…",
   failed: "its record could not be read",
-  unsplit: "live closes are not split by arm here",
 } as const;
 
 function RecordLine({ t, perf }: { t: ArmTile; perf: ArmPerf }) {
@@ -290,7 +286,7 @@ function ArmBoard({ mode, scope, attemptsScope }: { mode: TradingMode; scope: Me
   const { search } = useLocation();
   const forest = useMeicForest(mode, scope, null);
   const attempts = useAttempts("meic", mode, scope.day, attemptsScope);
-  const perf = perfStatus(mode, useModulePerformance("meic", "current", mode, mode !== "live"));
+  const perf = perfStatus(useModulePerformance("meic", "current", mode));
   const live = (forest.data?.arms.length ?? 0) > 0;
   const forestArms = live ? (forest.data?.arms ?? []) : (forest.data?.asEntered ?? []);
   const tiles = armTiles(forestArms, attempts.data?.arms ?? [], perf, scope.day);

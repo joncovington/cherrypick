@@ -46,6 +46,7 @@ formula from `capital` alone.
 
   - "meic_ic"  : MEIC's `ic_trades`; closed = exit_time set; net = pnl - fees; tag = `risk_profile`.
                  Capital at risk is derived: (wing_width - net_credit) x multiplier x quantity.
+                 On the live ledger the tag is the account ('live'); `live_arm` carries the arm.
   - "earnings" : earnings' `trades`; closed = closed_at set; net = pnl - entry_cost - exit_cost;
                  tag = `profile`; capital = capital_at_risk stored at entry.
   - "fly_book" : flies' `fly_positions`; closed = status 'settled' and not voided (`void_reason`
@@ -419,7 +420,7 @@ def _meic_closed(conn, start: str | None = None, end: str | None = None) -> list
     rows = conn.execute(
         f"SELECT symbol, {arm} AS arm, pnl, fees, exit_time{slip_col}{cap_cols}{mult_col}{exp_col}"
         f"{_opt(cols, 'settlement_fees')}{_opt(cols, 'entry_time')}{_opt(cols, 'ic_order_id')}"
-        f"{_opt(cols, 'exit_reason')}"
+        f"{_opt(cols, 'exit_reason')}{_opt(cols, 'live_arm')}"
         f" FROM ic_trades WHERE exit_time IS NOT NULL{where}",
         params,
     ).fetchall()
@@ -447,6 +448,10 @@ def _meic_closed(conn, start: str | None = None, end: str | None = None) -> list
     return [
         {
             "arm": r["arm"] or MEIC_UNTAGGED,
+            # A live row's `arm` is the account ('live'), which the live kill check reads; the arm that
+            # took the trade (`live.arm`, written at entry) rides beside it (`by_arm_that_took_it`).
+            # None on paper and older rows.
+            "live_arm": _get(r, "live_arm"),
             "experiment_id": (r["experiment_id"] if has_exp else None),
             "symbol": r["symbol"],
             "strategy": None,
@@ -1649,6 +1654,20 @@ def open_window(db, schema: str, start: str | None = None, end: str | None = Non
         raise WindowRefused(f"cannot read {str(db)!r}: {exc}") from exc
     finally:
         conn.close()
+
+
+def by_arm_that_took_it(records: list[dict]) -> list[dict]:
+    """`records` with each one's `arm` set to the arm that took it, for a read that compares arms.
+
+    A live MEIC close's `arm` is the account ('live'); the arm it ran under is its `live_arm`. The
+    readers keep the account, because the live kill check counts a live book by it, so a read surface
+    calls this on its own copy: the metrics, analysis and excursions bridges do. A record with no
+    `live_arm` keeps its `arm`. The console's own live reads name the arm in SQL (`registryArm` in the
+    console server's `readers/db.ts`), which also falls back to the trade's filled entry attempt; no
+    live close on file has an attempt where it lacks `live_arm`, as `live_arm_backfill` copies them."""
+    for r in records:
+        r["arm"] = r.get("live_arm") or r["arm"]
+    return records
 
 
 def read_window(

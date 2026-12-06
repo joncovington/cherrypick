@@ -188,19 +188,17 @@ describe("each arm's record on its tile", () => {
     expect(text(tile(a!, null, undefined, empty))).toContain("no close since 21 Aug");
     expect(text(tile(a!, null))).toContain("reading its record");
     expect(text(tile(a!, null, undefined, { status: "failed" }))).toContain("its record could not be read");
-    expect(text(tile(a!, null, undefined, { status: "unsplit" }))).toContain("live closes are not split by arm here");
   });
 
-  it("reads the board's state from the performance query: live is unsplit whatever it holds", () => {
+  it("reads the board's state from the performance query, in live as in paper", () => {
     const ok = { ok: true, groups: [], era: { from: "2026-08-21" } } as never;
-    expect(perfStatus("live", { data: ok, isError: false })).toEqual({ status: "unsplit" });
-    expect(perfStatus("paper", { data: undefined, isError: false })).toEqual({ status: "loading" });
-    expect(perfStatus("paper", { data: undefined, isError: true })).toEqual({ status: "failed" });
-    expect(perfStatus("paper", { data: { ok: false } as never, isError: false })).toEqual({ status: "failed" });
-    expect(perfStatus("paper", { data: ok, isError: false })).toEqual({ status: "ok", groups: [], from: "2026-08-21" });
+    expect(perfStatus({ data: undefined, isError: false })).toEqual({ status: "loading" });
+    expect(perfStatus({ data: undefined, isError: true })).toEqual({ status: "failed" });
+    expect(perfStatus({ data: { ok: false } as never, isError: false })).toEqual({ status: "failed" });
+    expect(perfStatus({ data: ok, isError: false })).toEqual({ status: "ok", groups: [], from: "2026-08-21" });
     const g = group("a", days);
     const full = { ok: true, groups: [g], era: { from: null } } as never;
-    expect(perfStatus("paper", { data: full, isError: false })).toEqual({ status: "ok", groups: [g], from: null });
+    expect(perfStatus({ data: full, isError: false })).toEqual({ status: "ok", groups: [g], from: null });
   });
 
   it("puts each bar on its own side, scaled to the largest move whatever its sign", () => {
