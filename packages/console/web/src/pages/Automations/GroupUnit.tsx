@@ -7,6 +7,7 @@ import { FliesTile } from "../Flies/FliesSession";
 import { useGroupUnits } from "../../lib/api";
 import { fmtMoney, fmtFrac } from "../../lib/format";
 import { automationHref } from "./automationsModels";
+import { refusedFoot, refusedRow, refusedTotal, useGroupWords } from "./groupLimits";
 
 /**
  * A group read as one unit, and the "by automation / by group" switch on performance and costs. Every
@@ -52,7 +53,7 @@ const HELP: CardHelpContent = {
 
 const corr = (v: number | null): string => (v === null ? "—" : v.toFixed(2));
 
-export function GroupUnitBody({ g }: { g: AutomationsGroupUnit }) {
+export function GroupUnitBody({ g, refusedWords }: { g: AutomationsGroupUnit; refusedWords?: Record<string, string> }) {
   const l = g.line;
   const t = g.together;
   return (
@@ -82,12 +83,7 @@ export function GroupUnitBody({ g }: { g: AutomationsGroupUnit }) {
               : `on ${g.risk.session}; no cap set`
         }
       />
-      <FliesTile
-        title="refused"
-        value={String(g.refused.cap + g.refused.share + g.refused.unknown)}
-        tone="dim"
-        foot={`${String(g.refused.cap)} by the cap, ${String(g.refused.share)} by a member's share`}
-      />
+      <FliesTile title="refused" value={String(refusedTotal(g.refused))} tone="dim" foot={refusedFoot(g.refused, refusedWords)} />
       <Card title="how its members move together" collapseKey={`automations-group-together-${g.name}`} className="lv-12" help={HELP}>
         {t === null ? (
           <p className="muted">Fewer than two of its members have closed a trade, so there is nothing to set side by side yet.</p>
@@ -178,7 +174,7 @@ export function GroupUnitBody({ g }: { g: AutomationsGroupUnit }) {
               <td>
                 <Link to={automationHref(r.automation)}>{r.automation}</Link>
               </td>
-              <td>{r.by === "cap" ? "the group's cap" : r.by === "share" ? "its share" : "the cap (which not recorded)"}</td>
+              <td>{refusedRow(r, refusedWords)}</td>
             </tr>
           ))}
         </DataCard>
@@ -190,6 +186,7 @@ export function GroupUnitBody({ g }: { g: AutomationsGroupUnit }) {
 /** The group's own view in Groups: the unit beneath its controls and members. */
 export function GroupUnitSection({ group }: { group: string }) {
   const q = useGroupUnits();
+  const refused = useGroupWords().refused;
   const g = q.data?.groups.find((x) => x.name === group);
   return (
     <Section concept="income" tag="as a unit" question={`How is ${group} doing as one book?`}>
@@ -205,7 +202,7 @@ export function GroupUnitSection({ group }: { group: string }) {
           </p>
         </Card>
       ) : (
-        <GroupUnitBody g={g} />
+        <GroupUnitBody g={g} refusedWords={refused} />
       )}
     </Section>
   );

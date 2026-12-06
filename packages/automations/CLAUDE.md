@@ -205,7 +205,10 @@ session before a change decides as it did. An open position carries its symbol a
 from `engine.held` in the driver's book and the paper tick, and from its ledger row and legs in the paper
 loop (`feed.open_positions`); one recorded before they were kept matches nothing. The backtest driver
 replays one symbol, so a group spanning symbols counts only that symbol's members there, as with its cap.
-The Groups page does not edit them yet.
+The Groups page shows and edits them beside the budget (read-only once the group has run, then changed
+together from the next session), worded by `words.GROUP_LIMITS` through the Builder schema; `groupread`
+counts each refusal under its rule (`words.GROUP_REFUSED`) and words what bound (`words.GROUP_REFUSED_DETAIL`: the count, or the lean
+held on the symbol).
 
 **Safeguards are stated, never defaulted.** Every arm's `limits` names `max_open` and `per_day`; the
 engine reads them with no fallback, so an arm cannot run under a cap it did not state. `per_day` is 1:

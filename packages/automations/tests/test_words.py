@@ -253,3 +253,16 @@ def test_the_check_refuses_each_kind_of_gap(monkeypatch, break_it, expect):
         monkeypatch.setattr(words, name, copy.deepcopy(getattr(words, name)))
     break_it()
     assert any(expect in p for p in _problems(builderform.schema()))
+
+
+def test_a_groups_limits_and_refusals_are_worded_as_config_and_groupread_name_them():
+    from cherrypick.automations import config, groupread
+
+    assert set(words.GROUP_LIMITS) == set(config.GROUP_LIMIT_KEYS)
+    assert set(words.GROUP_LIMITS["exclude"]["choices"]) == {"", *config.EXCLUDES}
+    assert set(words.GROUP_LIMITS["exclude"]["values"]["exclude"]) == set(config.EXCLUDES)
+    named = {"cap", "share"} | {read(None) for read in groupread.REFUSALS.values()}
+    assert set(words.GROUP_REFUSED) == named
+    assert set(words.GROUP_REFUSED_DETAIL) <= named
+    assert words.schema()["group_limits"] is words.GROUP_LIMITS
+    assert words.schema()["group_refused"] is words.GROUP_REFUSED

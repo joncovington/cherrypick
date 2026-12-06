@@ -215,8 +215,20 @@ export interface GroupsEditMember {
   shape?: AutomationShape | null;
 }
 
-/** A group's budget: the allocation, the cap, each member's share. */
-export interface GroupBudget {
+/** The rule that refused a group member's entry (`groupread.REFUSALS`). */
+export type GroupRefusedBy = "cap" | "share" | "unknown" | "per_day" | "max_open" | "same_side";
+
+/** A group's limits on what its members hold together (`config.GROUP_LIMIT_KEYS`): the most entries it
+ *  makes in a session, the most it holds at once, and one bet per symbol and side (or and expiry). Dated
+ *  with the budget once the group has run. */
+export interface GroupLimits {
+  per_day?: number;
+  max_open?: number;
+  exclude?: "same_side" | "same_side_expiry";
+}
+
+/** A group's budget: the allocation, the cap, each member's share, and its limits. */
+export interface GroupBudget extends GroupLimits {
   allocation?: number;
   max_risk?: number;
   shares?: Record<string, number>;
@@ -230,18 +242,13 @@ export interface GroupSuggestion {
 }
 
 /** A group's spec as the module's `groups` block holds it (`config.groups`). */
-export interface GroupSpec {
+export interface GroupSpec extends GroupLimits {
   enabled: boolean;
   start?: string;
   allocation?: number;
   max_risk?: number;
   /** Each member's percent of the allocation and the cap, at most 100 in all. */
   shares?: Record<string, number>;
-  /** The group's limits on what its members hold together (`config.groups`). The page carries them
-   *  through unchanged; it does not edit them yet. */
-  per_day?: number;
-  max_open?: number;
-  exclude?: "same_side" | "same_side_expiry";
 }
 
 /** A group on the Groups pages: its spec with the budget its NEXT session carries (what a change starts
@@ -1256,12 +1263,17 @@ export interface AutomationsGroupUnit {
     limit: number | null;
     of_limit: number | null;
   }>;
-  /** Sessions missed with the group's cap or a member's share as the last reason. */
+  /** Sessions missed with one of the group's rules as the last reason, by the rule that bound: its cap,
+   *  a member's share, or (absent from an older module) its entries a day, its most open, the same bet. */
   refused: {
     cap: number;
     share: number;
     unknown: number;
-    latest: Array<{ session: string; automation: string; by: "cap" | "share" | "unknown" }>;
+    per_day?: number;
+    max_open?: number;
+    same_side?: number;
+    /** `words`, what bound in `words.GROUP_REFUSED`'s words, is absent from an older module. */
+    latest: Array<{ session: string; automation: string; by: GroupRefusedBy; words?: string }>;
   };
   together: {
     pairs: GroupPair[];
