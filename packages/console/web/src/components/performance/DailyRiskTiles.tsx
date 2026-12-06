@@ -98,8 +98,8 @@ export function dailyRiskNote(risk: DailyRisk | undefined, notRecorded: string |
       {notRecorded !== null && (
         <HelpWarn title="Not recorded">
           <p>
-            {notRecorded}, so the daily series stops before it. Ratios and a drawdown over part of the window would read as the whole, so
-            they are n/r.
+            {notRecorded}, so the daily series stops before that day. Ratios and a drawdown over part of the window would read as the whole,
+            so they are n/r.
           </p>
         </HelpWarn>
       )}

@@ -22,9 +22,10 @@ function isoDay(d: Date): string {
  *
  * As in core: a date the scope closed something on reads its net; a holiday reads closed; a session
  * the loop ran whole that the scope closed nothing on reads $0 quiet; a date whose net is null (a
- * condor's fees not recorded) is `unrecorded`, a session with no net rather than an unknown one; a session it was down for part
- * of carries `partial` and is never quiet; a date nothing is known of has no net. The days run from
- * the scope's first close to the latest session the loop ran or the scope closed.
+ * condor's fees not recorded) is `unrecorded`, a session with no net rather than an unknown one; a
+ * session it was down for part of carries `partial` and is never quiet; a date nothing is known of
+ * has no net. The days run from the scope's first close to the latest session the loop ran or the
+ * scope closed.
  */
 export function scopedSessionDays(nets: Array<{ date: string; net: number | null }>, frames: SessionDay[][]): SessionDay[] {
   if (nets.length === 0) return [];
