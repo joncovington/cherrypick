@@ -94,16 +94,14 @@ def test_the_size_is_the_arm_s_own_and_the_put_band_falls_back_to_the_code():
 
 
 def test_a_window_that_does_not_read_is_said_so_and_puts_every_arm_off():
-    config = copy.deepcopy(EXAMPLE)
-    config["defaults"]["decision_window_minutes"] = "ten"
-    config["arms"]["spread-long3"]["enabled"] = True
-    doc = armwords.settings(config)
-    assert (
-        _rows(doc, "unhedged")["when"]
-        == "the window does not read: invalid literal for int() with base 10: 'ten'"
-    )
-    assert {a["state"] for a in doc["arms"]} == {"off"}
-    assert all(a["reason"].startswith("the window does not read") for a in doc["arms"])
+    for bad in ("ten", float("inf"), None):
+        config = copy.deepcopy(EXAMPLE)
+        config["defaults"]["decision_window_minutes"] = bad
+        config["arms"]["spread-long3"]["enabled"] = True
+        doc = armwords.settings(config)
+        why = f"the window does not read: decision_window_minutes is {bad!r}, not a whole number of minutes"
+        assert _rows(doc, "unhedged")["when"] == why
+        assert [(a["state"], a["reason"]) for a in doc["arms"]] == [("off", why), ("off", why)]
 
 
 def test_an_arm_whose_block_does_not_read_is_off_and_the_others_still_read():

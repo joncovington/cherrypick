@@ -51,11 +51,15 @@ def window_words(base: Mapping) -> tuple[str, str | None]:
     """The entry window as the when row reads it, and why it does not read, or None. A half day is
     not traded, so it reads off the regular close. No weekday: the entry session is the one 7 days
     before the expiry, a Thursday when a holiday moves the expiry, so the row says so."""
-    try:
-        start = RTH_CLOSE_MINUTE - int(base["decision_minutes_before_close"])
-        end = start + int(base["decision_window_minutes"])
-    except (KeyError, TypeError, ValueError) as exc:
-        return f"the window does not read: {exc}", f"the window does not read: {exc}"
+    minutes = {}
+    for key in ("decision_minutes_before_close", "decision_window_minutes"):
+        try:
+            minutes[key] = int(base[key])
+        except (KeyError, TypeError, ValueError, OverflowError):
+            why = f"the window does not read: {key} is {base.get(key)!r}, not a whole number of minutes"
+            return why, why
+    start = RTH_CLOSE_MINUTE - minutes["decision_minutes_before_close"]
+    end = start + minutes["decision_window_minutes"]
     return f"{min_to_hhmm(start)} to {min_to_hhmm(end)} ET, {clock.TENOR_DAYS} days before the expiry", None
 
 
