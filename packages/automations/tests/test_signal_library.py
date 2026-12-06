@@ -67,3 +67,20 @@ def test_an_unknown_or_unpinned_reference_stops_the_load():
     # An arm handed straight to the engine's loader never reads a reference as a spec.
     with pytest.raises(ValueError):
         arms.load_arms({"crossing": arm_with({"library": "close-over", "version": "a" * 12})})
+
+
+def test_a_library_filter_reads_bars_of_its_own_width_checked_as_a_written_one():
+    lib = signallib.empty()
+    v1, _ = signallib.add(lib, "close-over", CROSS)
+    signal = {**CROSS, "only_when": [{"library": "close-over", "version": v1, "bar_minutes": 15}]}
+    arm = arm_with(signal)
+    arm["entry"]["bar_minutes"] = 5
+    cfg = {"arms": {"crossing": arm}}
+    loaded = config_mod.load_arms(cfg, library=lib)
+    assert loaded["crossing"]["entry"]["trigger"]["signal"]["only_when"] == [{**CROSS, "bar_minutes": 15}]
+    assert config_mod.signal_versions(cfg, ["crossing"]) == {
+        "crossing": [{"name": "close-over", "version": v1}]
+    }
+    cfg["arms"]["crossing"]["entry"]["trigger"]["signal"]["only_when"][0]["bar_minutes"] = 7
+    with pytest.raises(ValueError, match="whole multiple"):
+        config_mod.load_arms(cfg, library=lib)

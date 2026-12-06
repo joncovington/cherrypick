@@ -269,7 +269,7 @@ The config has no live gate; the suite's surfaces show pmcc as "no live path" (`
 | `src/cherrypick/pmcc/db.py` | schema, additive migrations, stale-writer guard, writers. |
 | `src/cherrypick/pmcc/stream_request.py` | declares symbols, open legs, per-symbol expirations, window hints. |
 | `src/cherrypick/pmcc/stream_window.py` | deep-window width: computed per target expiry, escalated on misses. |
-| `src/cherrypick/pmcc/cli.py` | `status` / `headline` / `worksheet` / `exposure` / `equity` / `ladder` / `tracker` / `tracker-index` / `weekly`. |
+| `src/cherrypick/pmcc/cli.py` | `status` / `headline` / `worksheet` / `exposure` / `equity` / `ladder` / `tracker` / `tracker-index` / `weekly` / `arm-settings`. |
 
 ## Commands
 

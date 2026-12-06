@@ -1,14 +1,24 @@
 import { useState } from "react";
-import type { StudyAdviceKind, StudyMeasureKey, StudyReport, StudyReportArm, StudyRow, StudyStat } from "@console/shared";
-import { useBridged } from "../../lib/bridged";
-import { fmtNum } from "../../lib/format";
+import type {
+  StudyAdviceKind,
+  StudyLongRun,
+  StudyLongRunArm,
+  StudyMeasureKey,
+  StudyReport,
+  StudyReportArm,
+  StudyRow,
+  StudyStat,
+} from "@console/shared";
+import { signTone, useBridged } from "../../lib/bridged";
+import { fmtCash, fmtNum, plural } from "../../lib/format";
 import { inline } from "../../lib/miniMarkdown";
 import { useMeasure } from "../../lib/useMeasure";
 import { Insights, ScorecardTable } from "./Scorecard";
 
 /**
  * A study's Report tab (orchestrator `study-report`): what the figures say, what to do next, the
- * gates in plain words, every arm charted on the measure you pick, and the arm table. Every figure,
+ * gates in plain words, every arm charted on the measure you pick, the arm table, and each arm's
+ * long run year by year where the study wrote one. Every figure,
  * sentence and piece of advice is the orchestrator's (`studyreport.py`); this draws and prints them
  * and works nothing out, so a reading here can never disagree with the one the CLI gives.
  */
@@ -170,7 +180,7 @@ function PairCell({ s }: { s: StudyStat | null }) {
   if (s === null) return <>–</>;
   return (
     <>
-      <span className={s.mean > 0 ? "pos" : s.mean < 0 ? "neg" : undefined}>{fmt(s.mean)}</span>
+      <span className={signTone(s.mean)}>{fmt(s.mean)}</span>
       {s.t === null ? null : <span className="muted"> t {fmtNum(s.t)}</span>}
     </>
   );
@@ -325,7 +335,7 @@ export function ReportBody({ report }: { report: StudyReport }) {
                 <tr key={`${a.arm}|${a.window}|${a.file}`}>
                   <td>{a.arm}</td>
                   <td>{a.window}</td>
-                  <td className={a.mean > 0 ? "pos" : a.mean < 0 ? "neg" : undefined}>{fmt(a.mean)}</td>
+                  <td className={signTone(a.mean)}>{fmt(a.mean)}</td>
                   <td>{a.t === null ? "–" : fmtNum(a.t)}</td>
                   <td>{a.n ?? "–"}</td>
                   <td>{rate(a.entryRate)}</td>
@@ -352,6 +362,7 @@ export function ReportBody({ report }: { report: StudyReport }) {
         </section>
       ) : null}
       <StudyScorecards arms={report.arms} />
+      <LongRun tables={report.longRun} />
       {report.provisional ? (
         <p className="muted">
           Provisional: the register&apos;s outcome says why (an earlier study read this data, or the holdout was small), so read it as a
@@ -359,6 +370,77 @@ export function ReportBody({ report }: { report: StudyReport }) {
         </p>
       ) : null}
     </div>
+  );
+}
+
+/** One arm's years and its whole-run row; the figures, sessions and market words are the study's. */
+function LongRunTable({ arm }: { arm: StudyLongRunArm }) {
+  return (
+    <table className="data-table">
+      <thead>
+        <tr>
+          <th>year</th>
+          <th>sessions</th>
+          <th>net</th>
+          <th>worst drawdown</th>
+          <th>market</th>
+        </tr>
+      </thead>
+      <tbody>
+        {arm.years.map((y) => (
+          <tr key={y.year}>
+            <td>{y.year}</td>
+            <td>{y.sessions}</td>
+            <td className={signTone(y.net)}>{fmtCash(y.net)}</td>
+            <td className={signTone(y.drawdown)}>{fmtCash(y.drawdown)}</td>
+            <td>{y.market ?? "—"}</td>
+          </tr>
+        ))}
+        <tr className="study-long-run-all">
+          <td>
+            <b>ALL</b>
+          </td>
+          <td>{plural(arm.all.years, "year")}</td>
+          <td className={signTone(arm.all.net)}>{fmtCash(arm.all.net)}</td>
+          <td className={signTone(arm.all.drawdown)}>{fmtCash(arm.all.drawdown)}</td>
+          <td>every market above</td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+/** Where an arm's table stops: each part its verdict did not read. */
+function Stops({ arm }: { arm: StudyLongRunArm }) {
+  const parts = arm.leftOut.map((p) =>
+    p.from === null ? `before ${p.before ?? "?"}` : p.before === null ? `from ${p.from}` : `${p.from} to ${p.before}`,
+  );
+  if (parts.length === 0) return null;
+  return <p className="muted study-report-note">{`Not shown, ${parts.join(" and ")}: the verdict did not read it.`}</p>;
+}
+
+/** Each arm's long run, year by year over the parts its verdict read: reported beside the verdict
+ *  and never judged. An arm is named above its table when there is more than one. */
+export function LongRun({ tables }: { tables: StudyLongRun[] }) {
+  if (tables.length === 0) return null;
+  const many = tables.length > 1 || tables.some((t) => t.arms.length > 1);
+  return (
+    <section className="study-report-table study-long-run">
+      <h4>The long run, year by year</h4>
+      {tables.flatMap((t) =>
+        t.arms.map((a) => (
+          <div key={`${t.file}|${a.arm}`}>
+            {many ? <div className="card-subhead">{tables.length > 1 ? `${a.arm} · ${t.file}` : a.arm}</div> : null}
+            <LongRunTable arm={a} />
+            <Stops arm={a} />
+          </div>
+        )),
+      )}
+      <p className="muted study-report-note">
+        Reported beside the verdict, never judged. A year&apos;s sessions are the weekdays the arm traded; &ldquo;from&rdquo; is the month
+        its coverage began or widened.
+      </p>
+    </section>
   );
 }
 
