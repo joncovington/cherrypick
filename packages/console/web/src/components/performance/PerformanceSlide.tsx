@@ -242,7 +242,7 @@ export function ShapeCards({
         <RollingCard eras={g.rolling ?? []} />
       </Card>
       <Card title="cumulative net by regime" collapseKey={`performance-${module}-regime`} updatedAt={updatedAt}>
-        <RegimeCard sessionNets={g.sessionNets} regime={regime} byRegime={g.byRegime} />
+        <RegimeCard sessionNets={g.sessionNets} regime={regime} byRegime={g.byRegime} firstUnscored={g.firstUnscored} />
       </Card>
       <Card title="session nets and the tail" collapseKey={`performance-${module}-tail`} updatedAt={updatedAt} flag="report-only">
         <TailCard
@@ -411,7 +411,9 @@ export function PerformanceSlide({
                 </>
               )}
               {ref.leftOff !== null && <p className="muted pf-pointer">{referenceNote}</p>}
-              {only?.underwater !== undefined && only.underwater.series.length > 0 && <UnderwaterCard u={only.underwater} />}
+              {only?.underwater !== undefined && only.underwater.series.length > 0 && (
+                <UnderwaterCard u={only.underwater} firstUnscored={only.firstUnscored} />
+              )}
               {tabs.length > 0 && (
                 <div className="pf-mores">
                   {tabs.map((x) => (
