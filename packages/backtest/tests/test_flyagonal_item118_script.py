@@ -246,3 +246,69 @@ def test_the_study_does_not_go_quiet(tmp_path):
     with StallGuard(limit=5 * STEP) as guard:
         _run(plan, paths)
     guard.assert_quiet()
+
+
+# --------------------------------------------------------------------------- the edges the proof found
+def test_a_long_expiry_on_an_early_close_is_not_entered():
+    assert m.week(date(2029, 12, 10)) is None  # short Friday 12-21, long Monday 12-24 an early close
+
+
+def test_each_later_session_marks_from_0935_to_the_last_bar_before_the_close():
+    ms = m.marks(m.week(date(2024, 6, 3)))
+    assert ("2024-06-04", "09:30") not in ms
+    assert ms[ms.index(("2024-06-03", "15:55")) + 1] == ("2024-06-04", "09:35")
+    assert len(ms) == 41 + 8 * 77  # entry day 12:35-15:55, then eight whole sessions
+
+
+def test_weeks_end_with_the_last_short_expiry_inside_the_window():
+    assert m.weeks("2024-06-03", "2024-06-13") == []
+    assert [w["entry"] for w in m.weeks("2024-06-03", "2024-06-14")] == ["2024-06-03"]
+
+
+def test_the_calls_sit_on_the_short_expiry():
+    w = m.week(date(2024, 6, 3))
+    legs = m.build(w, _chain(5000.0, 11), _chain(5000.0, 14), 5000.0, {})
+    assert [e for e, *_ in legs[:4]] == [w["short"]] * 4
+
+
+def _q(delta: float, bid: float = 1.0, ask: float = 1.2) -> dict:
+    return {"bid": bid, "ask": ask, "delta": delta, "underlying": 5000.0}
+
+
+def test_a_delta_tie_goes_further_from_spot_and_in_the_money_strikes_are_never_taken():
+    chain = {(4990.0, "C"): _q(0.5), (5010.0, "C"): _q(0.75), (5020.0, "C"): _q(0.25)}
+    assert m.nearest_delta(chain, "C", 0.5, 5000.0) == 5020.0
+    puts = {(5010.0, "P"): _q(-0.5), (4990.0, "P"): _q(-0.75), (4980.0, "P"): _q(-0.25)}
+    assert m.nearest_delta(puts, "P", 0.5, 5000.0) == 4980.0
+
+
+def test_a_strike_tie_goes_lower_and_below_is_strict():
+    chain = {(4990.0, "P"): _q(-0.4), (5010.0, "P"): _q(-0.6), (5000.0, "P"): _q(-0.5)}
+    assert m.nearest_strike({k: v for k, v in chain.items() if k[0] != 5000.0}, "P", 5000.0) == 4990.0
+    assert m.nearest_strike(chain, "P", 5010.0, below=5010.0) == 5000.0
+
+
+def test_a_one_sided_or_crossed_quote_leaves_the_bar_unpriced():
+    legs = [("a", "C", 100.0, 1), ("a", "C", 110.0, -2)]
+    good = {"bid": 2.0, "ask": 2.1}
+    for bad in ({"bid": None, "ask": 5.2}, {"bid": 5.3, "ask": 5.2}, {"bid": 0.0, "ask": 0.0}):
+        chains = {"a": {(100.0, "C"): bad, (110.0, "C"): good}}
+        assert m.quotes_for(legs, chains, beyond=lambda e, r, k: True) is None
+
+
+def test_the_three_fills_open_dearer_than_mid_and_close_cheaper():
+    legs = [("a", "C", 100.0, 1), ("a", "C", 110.0, -2), ("a", "C", 120.0, 1)]
+    qs = [{"bid": 5.0, "ask": 5.4}, {"bid": 2.0, "ask": 2.2}, {"bid": 0.5, "ask": 0.7}]
+    mid = m.held_mid(legs, qs) * 100
+    assert m.fill(legs, qs, "mid", opening=True)[0] == pytest.approx(mid)
+    for how in ("model", "working"):
+        assert m.fill(legs, qs, how, opening=True)[0] > mid > m.fill(legs, qs, how, opening=False)[0]
+    assert m.fill(legs, qs, "working", opening=True)[0] == pytest.approx(mid + 50 * (0.2 + 0.2 + 0.1))
+
+
+def test_the_target_variants_close_at_their_own_targets(tmp_path):
+    plan, paths = _small_store(tmp_path)
+    (arms, _), _ = _run(plan, paths)
+    (row,) = arms["placed"]
+    assert 0.10 * row["bp"] <= row["variants"]["target_0.10"] < row["net"]
+    assert row["variants"]["no_target"] != row["net"]
