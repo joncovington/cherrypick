@@ -45,6 +45,8 @@ def isolated_register(tmp_path, monkeypatch):
     # Nor does `load` import rows from the repo plan's register-row blocks: a test that wants that
     # points `plan_path` at a plan of its own.
     monkeypatch.setattr(hypotheses, "plan_path", lambda: tmp_path / "no-plan.md")
+    # Nor does a Declare read the plan on origin/main for the next free item number.
+    monkeypatch.setattr(hypotheses, "plans_md", lambda: "")
     return folder
 
 
@@ -151,3 +153,46 @@ def import_time_paths():
     """`IMPORT_TIME_PATHS`, for a test: a fixture rather than `from conftest import`, since every
     package has a conftest and a session that collects several holds only one under that name."""
     return IMPORT_TIME_PATHS
+
+
+#: The back-pointer key and the item key of each tool whose Declare writes a register row (#1772).
+DRAFT_TOOLS = {
+    "ideas": ("idea_search", "idea"),
+    "grid": ("settings_grid", "setting"),
+    "variants": ("advisor_variant", "variant"),
+    "library": ("library", "point"),
+}
+
+
+@pytest.fixture
+def drafted():
+    """A register row as the backtest drafts it on Declare: `drafted(tool, result, item)`, the result
+    its name. Every field the register asks for is there but the id, the study and, but for the
+    library's, the mechanism."""
+
+    def make(tool: str, result: str, item: str, *, mechanism=None) -> dict:
+        key, item_key = DRAFT_TOOLS[tool]
+        return {
+            "id": None,
+            "study": None,
+            "title": f"mine: {item}",
+            "status": "declared",
+            "legacy": False,
+            "setup": "mine",
+            "side": "filter",
+            "structure": "entry filter",
+            "window": "held-out sessions of one Builder run",
+            "measure": "the net of the sessions the filter would skip, per entry session",
+            "expected": "negative: the skipped sessions lost money",
+            "sample": "one run of mine, split fixed at 2026-07-18; the search read only sessions before it",
+            "rule": "on the sessions from 2026-07-18: the interval's upper bound below zero; tested once",
+            "mechanism": mechanism,
+            "rivals": [{"explanation": "chance", "check": "beat the best random filter of 40 tries"}],
+            key: {
+                "result": f"{{home}}/data/backtest/automations/{result}.json",
+                item_key: item,
+                "split": "2026-07-18",
+            },
+        }
+
+    return make

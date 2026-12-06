@@ -796,6 +796,8 @@ export interface IdeaSearchBrief {
 }
 
 export interface IdeaSearch extends IdeaSearchBrief {
+  /** The register's item number of each item declared from this result, by item id (#1772). */
+  items?: Record<string, number>;
   draws: number;
   null_min_median: number | null;
   rules: Record<string, number>;
@@ -903,6 +905,8 @@ export interface GridBrief {
 }
 
 export interface GridResult extends GridBrief {
+  /** The register's item number of each item declared from this result, by item id (#1772). */
+  items?: Record<string, number>;
   draws: number;
   null_max_median: number | null;
   /** Settings the module's check refused, each with its first problem; never replayed. */
@@ -978,6 +982,8 @@ export interface VariantBrief extends Omit<GridBrief, "base_matches_run"> {
 }
 
 export interface VariantBatch extends Omit<VariantBrief, "refused"> {
+  /** The register's item number of each item declared from this result, by item id (#1772). */
+  items?: Record<string, number>;
   draws: number;
   null_max_median: number | null;
   refused: VariantRefusal[];

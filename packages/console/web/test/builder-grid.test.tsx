@@ -96,6 +96,15 @@ describe("the settings grid", () => {
     expect(gridRowState(row({ declaration: {}, held_out_read: read }))).toBe("tested");
   });
 
+  it("names a declared setting by its register item, and never asks for a copy by hand", () => {
+    const first = GRID.rows[0]!;
+    const declared = { ...GRID, rows: [{ ...first, declaration: { status: "declared" } }, ...GRID.rows.slice(1)] };
+    const out = html(<GridView grid={{ ...declared, items: { [first.id]: 132 } }} />);
+    expect(out).toContain("item 132");
+    expect(out).not.toContain("hypotheses.json");
+    expect(html(<GridView grid={declared} />)).toContain("not yet in the register");
+  });
+
   it("says why a setting failed, or why it was not scored", () => {
     expect(gridFailedChecks(GRID.rows[1]!)).toEqual(["a lone peak: its neighbouring settings disagree", "the gain is gone at 1.5x costs"]);
     expect(gridFailedChecks(GRID.rows[2]!)).toEqual(["changes no session"]);

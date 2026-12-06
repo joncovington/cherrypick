@@ -87,13 +87,23 @@ describe("Declare and the held-out test", () => {
       automation_idea_declare: { ok: true, idea: IDEA, row: { status: "declared" } },
       features: features(false),
     });
-    const res = await post("/api/automations/builder/idea-declare", { name: "mine", id: ID, idea: IDEA });
+    const mechanism = "Dealers hedge into the close.";
+    const res = await post("/api/automations/builder/idea-declare", { name: "mine", id: ID, idea: IDEA, mechanism });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ ok: true, idea: IDEA, row: { status: "declared" } });
     expect(seen.filter((r) => r.op !== "features")).toEqual([
       { op: "automation_idea_search", name: "mine", id: ID },
-      { op: "automation_idea_declare", name: "mine", id: ID, idea: IDEA },
+      { op: "automation_idea_declare", name: "mine", id: ID, idea: IDEA, mechanism },
     ]);
+  });
+
+  it("refuses a mechanism that is not a short string, asking nothing (#1772)", async () => {
+    fakeBridge({ automation_idea_search: SEARCH(false), features: features(false) });
+    for (const mechanism of ["x".repeat(401), 7, ["a"]]) {
+      const res = await post("/api/automations/builder/idea-declare", { name: "mine", id: ID, idea: IDEA, mechanism });
+      expect(res.statusCode).toBe(400);
+    }
+    expect(seen.filter((r) => r.op !== "features")).toEqual([]);
   });
 
   it("never spends a withheld licensed search's held-out part", async () => {

@@ -14,7 +14,8 @@ a register label, and it never turns anything on. Its result goes beside the run
 when that run was; the driver checks the licence again before it reads a licensed store.
 
 **Declare and the held-out test** are the backtest package's (`backtest grid declare|holdout`), as the
-idea search's are: neither writes a config or the register.
+idea search's are: neither writes a config, and Declare's drafted row is written into the register with
+the mechanism the person typed (`declarerow`, #1772).
 """
 
 from __future__ import annotations
@@ -132,7 +133,8 @@ def grid(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _back
 
 
 def declare(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _backtest) -> dict[str, Any]:
-    """Draft one surviving setting's register row into its result, the split already fixed."""
+    """Declare one surviving setting: its row drafted into its result, the split already fixed, then
+    written into the register with the mechanism the person typed."""
     return item_verb(RESULTS, "declare", req, backtest)
 
 

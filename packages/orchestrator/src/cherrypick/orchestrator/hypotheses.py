@@ -11,6 +11,9 @@ empty one. A study's verdict is written into its row by `verdictstore`.
 A new study's row is declared in its plan section, as one fenced `register-row` block (`plan_rows`),
 and `load` imports each declared row the register does not hold yet, so declaring a study is one PR and
 no row is copied by hand. The repo never holds the register itself (`tools/check_docs.py` rule 13).
+A Builder search's idea, setting or variant, or a library point, is declared from its result instead
+(#1772): `add_declared` writes the row its tool drafted, which points back to that result (`BACKS`)
+in place of a plan section, scripts and tests.
 
 - `check`: every row is well formed, and every pointer names a heading that exists in the repo plan.
   Rows from item 18 on must fill every field, and one with a verdict names its result files; legacy
@@ -41,6 +44,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 from datetime import datetime
 from pathlib import Path
 
@@ -49,6 +53,7 @@ from cherrypick.core.clock import ET
 from cherrypick.core.jsonio import write_json_atomic
 
 from .researchqueue import SCRIPT_DIRS, repo_root
+from .util import CREATE_NO_WINDOW
 from .verdictdraft import PROVISIONAL, RECORDED
 
 #: `retired` (2026-10-30): declared and closed without a run, its reason in the plan section. It has
@@ -116,6 +121,17 @@ ACTED = ("proposed", "done", "declined")
 #: A figure in words meant for every surface: a decimal or a dollar amount. Whole numbers pass (an
 #: item number, a count of days, a delta), as they do in a recorded outcome.
 FIGURE = re.compile(r"\d+\.\d|\$")
+#: The key a row declared from a Builder search or a library result carries in place of a plan section
+#: (#1772): the result it was drafted from and the item in it, the split already fixed there. Its one
+#: held-out test is run from that tool, never by a script of the chain.
+BACKS = ("idea_search", "settings_grid", "advisor_variant", "library")
+#: The item a back-pointer names, by its key.
+BACK_ITEM = {
+    "idea_search": "idea",
+    "settings_grid": "setting",
+    "advisor_variant": "variant",
+    "library": "point",
+}
 
 
 class Refused(ValueError):
@@ -125,6 +141,34 @@ class Refused(ValueError):
 def _card_due(row: dict, rid) -> bool:
     """Whether a row must carry a whole card: one declared from `CARD_FROM` on, or any that has one."""
     return "card" in row or (isinstance(rid, int) and rid >= CARD_FROM)
+
+
+def back_of(row: dict) -> tuple[str, dict] | None:
+    """The back-pointer a row declared from a Builder search or a library result carries, or None."""
+    return next(((k, row[k]) for k in BACKS if isinstance(row.get(k), dict)), None)
+
+
+def same_item(a: tuple[str, dict] | None, b: tuple[str, dict] | None) -> bool:
+    """Whether two back-pointers name one item: the same tool, result and item."""
+    if a is None or b is None or a[0] != b[0]:
+        return False
+    item = BACK_ITEM[a[0]]
+    return a[1].get("result") == b[1].get("result") and a[1].get(item) == b[1].get(item)
+
+
+def row_declared(reg: dict, back: tuple[str, dict] | None) -> dict | None:
+    """The register's row for the item a back-pointer names, or None."""
+    return next((r for r in reg.get("hypotheses", []) if same_item(back_of(r), back)), None)
+
+
+def _back_problems(row: dict, tag: str) -> list[str]:
+    key, back = back_of(row)
+    out = []
+    if not (isinstance(back.get("result"), str) and back["result"].startswith(RESULT_PREFIX)):
+        out.append(f"{tag}: {key}.result must be a {RESULT_PREFIX}... path")
+    if not back.get(BACK_ITEM[key]):
+        out.append(f"{tag}: {key} names its {BACK_ITEM[key]}")
+    return out
 
 
 def row_for(reg: dict, study: str) -> dict | None:
@@ -336,7 +380,8 @@ def check(reg: dict, *, root: Path | None = None) -> list[str]:
                 if p in owners and owners[p] != rid:
                     problems.append(f"{tag}: result {p} is already row {owners[p]}'s")
                 owners.setdefault(p, rid)
-        problems += _chain_problems(row, tag, root)
+        if back_of(row) is None:
+            problems += _chain_problems(row, tag, root)
         if "retest_forward" in row:
             problems += [f"{tag}: {p}" for p in forward_problems(row["retest_forward"])]
             script = (
@@ -361,6 +406,10 @@ def check(reg: dict, *, root: Path | None = None) -> list[str]:
             and held["why"].strip()
         ):
             problems.append(f"{tag}: holdout_seen must be {{on: YYYY-MM-DD, why: words}}")
+        if back_of(row) is not None and not row.get("pointer"):
+            # Declared from its result (#1772): the back-pointer stands where the plan section would.
+            problems += _back_problems(row, tag)
+            continue
         pointer = str(row.get("pointer") or "")
         file, _, frag = pointer.partition("#")
         if not file or not frag:
@@ -633,6 +682,62 @@ def next_id(*registers: dict, plan_md: str = "") -> int:
     ids = [r.get("id") for reg in registers for r in (reg or {}).get("hypotheses", [])]
     ids += [int(m) for m in PLAN_HEADING.findall(plan_md or "")]
     return max([i for i in ids if isinstance(i, int)], default=0) + 1
+
+
+def plans_md() -> str:
+    """The plan as `origin/main` holds it, last fetched, then as this checkout holds it: what `next_id`
+    reads, so a number a merged or a local plan section took is never given again. A copy that cannot
+    be read counts as empty."""
+    try:
+        res = subprocess.run(
+            ["git", "show", f"origin/main:{PLAN}"],
+            cwd=repo_root(),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=20,
+            creationflags=CREATE_NO_WINDOW,
+        )
+        main = res.stdout if res.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        main = ""
+    try:
+        here = plan_path().read_text(encoding="utf-8")
+    except OSError:
+        here = ""
+    return main + "\n" + here
+
+
+def add_declared(draft: dict, *, mechanism: str, card: dict, retest_note: str, plan_md: str = "") -> dict:
+    """Write the row a Builder search or a library result drafted (#1772) into the register, once: the
+    next free item number (`next_id`, over the register and `plan_md`), its study `item<N>`, declared,
+    with the mechanism the person gave, its card and why it has no yearly re-test. The draft must carry
+    one back-pointer (`BACKS`); an item already in the register is refused, and so is a row the
+    register's check would refuse. Returns the row."""
+    back = back_of(draft)
+    if back is None:
+        raise Refused("a declared row names the result it was drafted from")
+    reg = load()
+    if (held := row_declared(reg, back)) is not None:
+        raise Refused(f"this {BACK_ITEM[back[0]]} is item {held.get('id')} already")
+    rid = next_id(reg, plan_md=plan_md)
+    row = {
+        **draft,
+        "id": rid,
+        "study": f"item{rid}",
+        "status": "declared",
+        "outcome": None,
+        "mechanism": " ".join(str(mechanism or "").split()),
+        "card": card,
+        "retest_note": retest_note,
+    }
+    # The row's own problems only: the plan's are not this row's to answer.
+    problems = [p for p in check({"hypotheses": [row]}) if p.startswith(f"row {rid}:")]
+    if problems:
+        raise Refused("; ".join(problems))
+    reg.setdefault("hypotheses", []).append(row)
+    write_json_atomic(register_path(), reg, default=None)
+    return row
 
 
 def taken(proposal: dict, *registers: dict) -> list[str]:

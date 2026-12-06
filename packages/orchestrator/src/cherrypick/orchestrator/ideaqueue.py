@@ -13,8 +13,9 @@ when that run was; the driver checks the licence again before it reads a license
 
 **Declare and the held-out test** are the backtest package's (`backtest ideas declare|holdout`): a
 surviving, testable idea's register row is drafted into its result, and a declared idea's one held-out
-test is read and logged there. Neither writes a config or the register itself; the row is added to
-the register on this machine (`data/research/hypotheses.json` under the home) by hand.
+test is read and logged there. Neither writes a config. The drafted row is then written into the
+register on this machine with the mechanism the person typed (`declarerow`, #1772), and a result read
+carries the item number of each item declared from it (`items`).
 """
 
 from __future__ import annotations
@@ -29,7 +30,7 @@ from typing import Any
 
 from cherrypick.core.clock import ET
 
-from . import researchqueue
+from . import declarerow, researchqueue
 from .util import CREATE_NO_WINDOW, first_json
 
 STUDY = "ideas"
@@ -192,7 +193,9 @@ def read_result(tool: Results, req: dict[str, Any], backtest: Backtest) -> dict[
     out = backtest(["read", tool.read, "--name", one[0], "--id", one[1]])
     if out is None:
         return _err(UNAVAILABLE, "unavailable")
-    return out if out.get("ok") else _err(str(out.get("error") or f"no such {tool.one}"), "not_found")
+    if not out.get("ok"):
+        return _err(str(out.get("error") or f"no such {tool.one}"), "not_found")
+    return {**out, "items": declarerow.numbered(declarerow.BACK_OF_GROUP[tool.group], one[1])}
 
 
 def item_verb(tool: Results, verb: str, req: dict[str, Any], backtest: Backtest) -> dict[str, Any]:
@@ -203,9 +206,14 @@ def item_verb(tool: Results, verb: str, req: dict[str, Any], backtest: Backtest)
     item = req.get(tool.key)
     if not isinstance(item, str) or not tool.item.match(item):
         return _err(f"needs one {tool.key} of that {tool.one} as '{tool.key}'")
+    if verb == "declare" and (why := declarerow.mechanism_problem(req, required=True)):
+        return _err(why)
     out = backtest([tool.group, verb, "--name", one[0], "--id", one[1], f"--{tool.key}", item])
     if out is None:
         return _err(UNAVAILABLE, "unavailable")
+    if verb == "declare":
+        # The draft is in the result now; the register row is written from it (#1772).
+        out = declarerow.finish(out, req)
     return out if out.get("ok") else _err(str(out.get("error") or "refused"), "invalid")
 
 
@@ -218,7 +226,8 @@ def search(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _ba
 
 
 def declare(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _backtest) -> dict[str, Any]:
-    """Draft one surviving idea's register row into its result, the split already fixed."""
+    """Declare one surviving idea: its row drafted into its result, the split already fixed, then
+    written into the register with the mechanism the person typed."""
     return item_verb(RESULTS, "declare", req, backtest)
 
 

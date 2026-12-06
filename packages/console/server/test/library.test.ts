@@ -137,6 +137,8 @@ describe("Declare", () => {
     const res = await post("/api/backtest/library/declare", { id: OURS, point: "base", extra: "x" });
     expect(res.statusCode).toBe(200);
     expect(seen.at(-1)).toEqual({ op: "library_declare", id: OURS, point: "base" });
+    await post("/api/backtest/library/declare", { id: OURS, point: "base", mechanism: "Puts are dear." });
+    expect(seen.at(-1)).toEqual({ op: "library_declare", id: OURS, point: "base", mechanism: "Puts are dear." });
     expect(res.json()).toMatchObject({ ok: true, id: OURS, point: "base" });
   });
 

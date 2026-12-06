@@ -7,6 +7,7 @@ import { useFeatures } from "../../lib/useFeatures";
 import { variantsOffReason } from "../../lib/visibility";
 import { heldOutUsed, useBuilderAct } from "./BuilderResult";
 import { BaseMismatchNote, RowAction, gridRowState, plateauWords } from "./BuilderGrid";
+import { DeclaredItems } from "./BuilderDeclare";
 
 /**
  * The advisor's variants (#1548): up to five changes to one saved automation, proposed by a model that
@@ -71,7 +72,7 @@ function VariantItem({
 }: {
   r: VariantRow;
   busy: boolean;
-  onDeclare: (id: string) => void;
+  onDeclare: (id: string, mechanism: string) => void;
   onTest: (id: string) => void;
 }) {
   return (
@@ -121,7 +122,7 @@ export function VariantView({
 }: {
   batch: VariantBatch;
   busy?: boolean;
-  onDeclare?: (id: string) => void;
+  onDeclare?: (id: string, mechanism: string) => void;
   onTest?: (id: string) => void;
 }) {
   const declared = batch.rows.filter((r) => r.declaration);
@@ -167,16 +168,12 @@ export function VariantView({
           </ul>
         </details>
       )}
-      {declared.map((r) => (
-        <details key={r.id} className="builder-idea-declaration">
-          <summary>Register row draft · {r.name ?? r.id}</summary>
-          <p className="muted">
-            Add it to the register on this machine (data/research/hypotheses.json) with its id, study slug and mechanism. It carries no
-            figures: the change, the split and the rule, and the model's reason as proposed, not as the mechanism.
-          </p>
-          <pre>{JSON.stringify(r.declaration, null, 2)}</pre>
-        </details>
-      ))}
+      <DeclaredItems
+        rows={declared.map((r) => ({ id: r.id, label: r.name ?? r.id, declaration: r.declaration }))}
+        items={batch.items}
+        busy={busy}
+        onDeclare={onDeclare}
+      />
       <p className="muted builder-variant-hindsight">
         A held-out pass is a reason to try a variant in paper, saved as an automation and switched off, never a verdict.
       </p>
@@ -202,7 +199,7 @@ function BatchPanel({ name, id, onClose }: { name: string; id: string; onClose: 
         <VariantView
           batch={q.data}
           busy={busy}
-          onDeclare={(variant) => void act(() => variantDeclare(name, id, variant))}
+          onDeclare={(variant, mechanism) => void act(() => variantDeclare(name, id, variant, mechanism))}
           onTest={(variant) => {
             if (window.confirm("Test this variant on the held-out sessions? Each variant gets one test, and every use is logged.")) {
               void act(() => variantHoldout(name, id, variant));

@@ -119,8 +119,13 @@ describe("the idea search view", () => {
     const declared = row({ declaration: { status: "declared", rule: "on the sessions from 2026-07-18" } });
     const out = html(<IdeaSearchView search={search([declared])} />);
     expect(out).toContain("Test once on held-out");
-    expect(out).toContain("Register row draft");
     expect(out).toContain("on the sessions from 2026-07-18");
+    // In its result and not yet in the register: Declare again writes the row from the draft (#1772).
+    expect(out).toContain("is declared in its result, not yet in the register");
+    expect(out).not.toContain("hypotheses.json");
+    const numbered = html(<IdeaSearchView search={{ ...search([declared]), items: { "vix:above:3": 131 } }} />);
+    expect(numbered).toContain("item 131");
+    expect(numbered).not.toContain("not yet in the register");
     const read = {
       idea: "vix:above:3",
       at: "t",

@@ -6,7 +6,7 @@ and the one held-out test. Which run a grid replays, and its split, are the idea
   (`paths.automations_dir`): licensed when that run or its store was. They hold every setting's trades
   over the whole span; a read here serves the rows and never the trades.
 - **Declare** (`declare`) drafts a surviving, testable setting's register row into its result, the split
-  already fixed. The row is added to the register on this machine by hand, with its mechanism.
+  already fixed. The orchestrator writes the row into the register with the mechanism the person typed.
 - **The held-out test** (`holdout`) reads the stored trades of the base and one declared setting on the
   sessions from the split, once: a second test of the same setting is refused, and every use is logged
   on the result (`held_out_uses`). The part is the run's, shared with the idea search and every other
@@ -135,8 +135,10 @@ def declare_item(
     if not (row.get("held_out") or {}).get("testable"):
         return _err(f"the held-out part cannot detect this {key}'s effect: not testable on our history")
     declared = doc.setdefault("declared", [])
-    if any(d.get(key) == item for d in declared):
-        return _err(f"this {key} is declared already")
+    if before := next((d for d in declared if d.get(key) == item), None):
+        # The stored draft comes back with the refusal, so a register write that failed after this
+        # file was written can be made from it (#1772).
+        return {**_err(f"this {key} is declared already"), "row": before.get("row")}
     try:
         row_draft = draft(doc, item, result_path=ideafiles.home_path(path))
     except ValueError as exc:

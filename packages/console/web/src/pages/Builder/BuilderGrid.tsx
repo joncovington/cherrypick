@@ -4,6 +4,7 @@ import type { BaseMismatch, GridGate, GridHeldOutRead, GridResult, GridRow, Grid
 import { builderTrySettings, gridDeclare, gridHoldout, useGridResult, useGrids } from "../../lib/api";
 import { fmtMoney } from "../../lib/format";
 import { heldOutUsed, useBuilderAct } from "./BuilderResult";
+import { DeclareButton, DeclaredItems } from "./BuilderDeclare";
 
 /**
  * The settings grid (#1294): exit and width settings for one saved automation, each replayed beside the
@@ -79,16 +80,12 @@ export function RowAction({
 }: {
   row: ScoredRow;
   busy: boolean;
-  onDeclare: (id: string) => void;
+  onDeclare: (id: string, mechanism: string) => void;
   onTest: (id: string) => void;
 }) {
   const state = gridRowState(row);
   if (state === "declare") {
-    return (
-      <button type="button" className="btn" disabled={busy} onClick={() => onDeclare(row.id)}>
-        Declare
-      </button>
-    );
+    return <DeclareButton id={row.id} busy={busy} onDeclare={onDeclare} />;
   }
   if (state === "test") {
     return (
@@ -157,7 +154,7 @@ export function GridView({
 }: {
   grid: GridResult;
   busy?: boolean;
-  onDeclare?: (id: string) => void;
+  onDeclare?: (id: string, mechanism: string) => void;
   onTest?: (id: string) => void;
 }) {
   const scored = grid.rows.filter((r) => r.scored);
@@ -213,16 +210,12 @@ export function GridView({
           .
         </p>
       )}
-      {declared.map((r) => (
-        <details key={r.id} className="builder-idea-declaration">
-          <summary>Register row draft · {r.setting}</summary>
-          <p className="muted">
-            Add it to the register on this machine (data/research/hypotheses.json) with its id, study slug and mechanism. It carries no
-            figures, only the setting, the split and the rule.
-          </p>
-          <pre>{JSON.stringify(r.declaration, null, 2)}</pre>
-        </details>
-      ))}
+      <DeclaredItems
+        rows={declared.map((r) => ({ id: r.id, label: r.setting, declaration: r.declaration }))}
+        items={grid.items}
+        busy={busy}
+        onDeclare={onDeclare}
+      />
     </div>
   );
 }
@@ -245,7 +238,7 @@ function GridPanel({ name, id, onClose }: { name: string; id: string; onClose: (
         <GridView
           grid={q.data}
           busy={busy}
-          onDeclare={(setting) => void act(() => gridDeclare(name, id, setting))}
+          onDeclare={(setting, mechanism) => void act(() => gridDeclare(name, id, setting, mechanism))}
           onTest={(setting) => {
             if (window.confirm("Test this setting on the held-out sessions? Each setting gets one test, and every use is logged.")) {
               void act(() => gridHoldout(name, id, setting));

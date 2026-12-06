@@ -58,6 +58,8 @@ export interface LibraryResult {
   rows: LibraryRow[];
   /** The ids of the points declared already. */
   declared: string[];
+  /** The register's item number of each declared point, by point id (#1772). */
+  items?: Record<string, number>;
 }
 
 export interface LibraryBoard {

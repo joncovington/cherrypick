@@ -335,8 +335,9 @@ alone):
     split are the backtest package's. Declare and the held-out test send the name, the search's id
     (`IDEA_SEARCH`) and one idea's id (`IDEA_ID`), checked by shape. Both read the search first, so a
     licensed search withheld by `backtestResultsOn` is never declared from or spent (403, fail
-    closed). Declare drafts a register row into the search's result; the row is added to the
-    register by hand.
+    closed). Declare also sends the mechanism the person typed (`mechanismOf`, at most 400
+    characters); the backtest drafts the row into the search's result and the orchestrator writes it
+    into the register. A read carries each declared item's register number (`items`).
   - **The Builder's settings grid queues, declares and tests the same way; it writes no config**
     (`/api/automations/builder/grid` and `/grids`, configcli `automation_grid` and `automation_grids`;
     `/grid-result`, `/grid-declare`, `/grid-holdout`, `BuilderGrid.tsx`). Try settings sends the name
@@ -359,7 +360,8 @@ alone):
     (`/api/backtest/library/declare` and `/save`, configcli `library_declare` and `automation_save`
     with `create_only`). Both send the result's id (`LIBRARY_RESULT`) and one setting's id
     (`LIBRARY_POINT`), checked by shape, and read the library first, so a withheld licensed result is
-    never declared from or saved (403, fail closed). Declare drafts a register row into the result; the
+    never declared from or saved (403, fail closed). Declare drafts a register row into the result and
+    the orchestrator writes it into the register, the scout's mechanism unless one is typed; the
     backtest refuses a signal entry its random-entry placebo has not answered yes for, and a signal with
     filters until its filtered control has too. Save takes the
     automation from the library's own read, never from the page, under a name not yet taken: the

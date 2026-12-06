@@ -19,7 +19,8 @@ failed model call leaves its replay held, never run: the queue holds a row whose
 
 **What it is not.** A variant is a hypothesis. Nothing here changes an automation, a config, a gate or
 a register label, or turns anything on. Declare and the held-out test are the backtest package's
-(`backtest variants declare|holdout`); neither writes a config or the register.
+(`backtest variants declare|holdout`); neither writes a config, and Declare's drafted row is written
+into the register with the mechanism the person typed (`declarerow`, #1772).
 """
 
 from __future__ import annotations
@@ -177,7 +178,8 @@ def batch(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _bac
 
 
 def declare(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _backtest) -> dict[str, Any]:
-    """Draft one surviving variant's register row into its result, the split already fixed."""
+    """Declare one surviving variant: its row drafted into its result, the split already fixed, then
+    written into the register with the mechanism the person typed."""
     return item_verb(RESULTS, "declare", req, backtest)
 
 

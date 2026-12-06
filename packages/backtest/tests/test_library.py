@@ -298,6 +298,8 @@ def test_declare_drafts_a_passing_points_row_with_its_sources_mechanism_and_spli
     assert row["library"]["result"] == ideafiles.home_path(path)
     again = library.declare(library.result_name(STAMP, "c1"), library.BASE, now="x")
     assert not again["ok"] and "declared already" in again["error"]
+    assert again["row"] == row, "the stored draft comes back, for a register write that failed"
+    assert len(json.loads(path.read_text(encoding="utf-8"))["declared"]) == 1
     listed = library.results()
     assert listed["results"][0]["declared"] == [library.BASE] and "trades" not in listed["results"][0]
 

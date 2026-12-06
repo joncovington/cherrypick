@@ -10,13 +10,15 @@ candidate is skipped by the queue's own refusal, and a candidate already screene
 (`screen` answers with its result), so queuing a batch again only retries the candidates with no result.
 
 **What it is not.** It reads the batch only to name its candidates. It never saves an automation,
-writes a config, a gate or the register, or turns anything on, and it asks no module on the request
-path.
+writes a config or a gate, or turns anything on, and it asks no module on the request path. Its one
+register write is Declare's row.
 
 **Results and Declare** (`results`, `declare`, #1733) are the backtest package's own verbs (`backtest
-library results|declare`), asked by subprocess: every result's rows as a person reads them, and one
-passing point's register row drafted into its result. A result's name and a point are checked by shape
-before either reaches a command line; the backtest decides whether the point may be declared.
+library results|declare`), asked by subprocess: every result's rows as a person reads them, with the
+register's item number of each declared point (`items`), and one passing point's register row drafted
+into its result. A result's name and a point are checked by shape before either reaches a command line;
+the backtest decides whether the point may be declared, and the row it drafts is then written into the
+register (`declarerow`, #1772), the scout's mechanism unless the person typed one.
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ from typing import Any
 
 from cherrypick.core import advisorfiles
 
-from . import researchqueue
+from . import declarerow, researchqueue
 from .ideaqueue import UNAVAILABLE, Backtest, _backtest, _err
 
 STUDY = "library"
@@ -76,17 +78,25 @@ def queue(
 def results(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _backtest) -> dict[str, Any]:
     """Every library result as a person reads it, never a trade. Reads only."""
     out = backtest(["library", "results"])
-    return out if out is not None else _err(UNAVAILABLE, "unavailable")
+    if out is None:
+        return _err(UNAVAILABLE, "unavailable")
+    for r in out.get("results") or [] if out.get("ok") else []:
+        r["items"] = declarerow.numbered("library", str(r.get("name")))
+    return out
 
 
 def declare(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _backtest) -> dict[str, Any]:
-    """Draft one passing point's register row into its library result. No config or register write."""
+    """Declare one passing point: the backtest drafts its row into the library result (behind its own
+    gate), then the row is written into the register (`declarerow`, #1772). No config write."""
     rid, point = req.get("id"), req.get("point")
     if not (isinstance(rid, str) and RESULT.fullmatch(rid)):
         return _err("library_declare needs a library result's name as 'id'")
     if not (isinstance(point, str) and POINT.fullmatch(point)):
         return _err("library_declare needs one point of that result as 'point'")
+    if why := declarerow.mechanism_problem(req, required=False):
+        return _err(why)
     out = backtest(["library", "declare", "--id", rid, "--point", point])
     if out is None:
         return _err(UNAVAILABLE, "unavailable")
+    out = declarerow.finish(out, req)
     return out if out.get("ok") else _err(str(out.get("error") or "refused"), "invalid")

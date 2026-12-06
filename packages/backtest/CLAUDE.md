@@ -604,7 +604,9 @@ over every try are reported beside it. `held_out.testable` is `planned_mde` over
 count against the uplift left after the menu's luck (`uplift_shrunk`). The result,
 `ideas-<automation>-<stamp>.json`, sits beside its run (licensed when the run was) with every
 session's features. `ideas declare` drafts a surviving testable idea's register row into it (no
-figures; the id, study and mechanism are the declarer's); `ideas holdout` reads a declared idea's
+figures; the id, study and mechanism are left for the orchestrator, which writes the row into the
+register with the mechanism the person typed); a second Declare is refused with the stored draft, so a
+register write that failed can be made from it; `ideas holdout` reads a declared idea's
 later sessions once, by the rule in its row, and logs each use in `held_out_uses`. A licensed run is
 searched or tested only while the licence allows new work. `read idea-searches` and `read
 idea-search` serve the Builder.
@@ -678,7 +680,8 @@ replaces one already written. It keeps each variant's name, change and hypothesi
 batch's hashes and model, and every replay's trades. Its reads (`read variant-batches`, `read
 variant-batch`; `variantfiles.py`) serve the rows with each variant's name, change and hypothesis, its
 refusals and the batch's ideas, never a trade or a variant's automation. `variants declare` drafts a
-surviving, testable variant's register row into the result (`variantgrid.declaration`: `setup` the
+surviving, testable variant's register row into the result, for the orchestrator to write into the
+register (`variantgrid.declaration`: `setup` the
 automation, `side` `variant`, no figures, the model's hypothesis kept as what was proposed and never as
 the mechanism), and `variants holdout` reads its later sessions once by the grid's own rule
 (`exitgrid.holdout`), logged in `held_out_uses` and counted in the run's shared part; both are the
@@ -732,7 +735,8 @@ count, never a trade. Each row also carries **its automation as a person can sav
 setting that automation with its one change (`exitgrid.setting`, the function the grid itself builds
 its settings with), so a setting loads to the trade the plan counted; a result whose plan or batch is
 gone or changed carries none and says why (`automations_refused`). `library declare --id --point`
-drafts a passing point's register row into its result once (`declaration`: `side` `entry`, the scout's
+drafts a passing point's register row into its result once, for the orchestrator to write into the
+register (a second Declare is refused with the stored draft) (`declaration`: `side` `entry`, the scout's
 sources and mechanism, the split, the library's trial count as the rival's check). **A signal entry is
 declared only once its placebo answers yes** (`why_not_declared`, mutant `library-declare-ungated`):
 "no", "too few" and "not run" refuse, and so does a result whose sealed plan cannot be read, since

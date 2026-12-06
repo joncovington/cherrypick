@@ -40,7 +40,11 @@ The register and the results live on your machine only, never in the repo, under
 
 A new study is declared in one PR: its plan section, with its register row in a fenced `register-row`
 block inside it (`tools/study_new.py` prints one to fill). The register imports that row the first time
-it is read after the PR lands, and never changes a row it already holds. A commit that puts
+it is read after the PR lands, and never changes a row it already holds. An idea, a setting or a
+variant the Builder found, or a library setting, is declared from its result instead: Declare writes
+its register row on this machine, the next free item number, with the mechanism the person typed (the
+library's scout gives its own) and a pointer back to the result in place of a plan section. Its one
+held-out test is run from that tool, never by a script of the chain, and it is never re-run by year. A commit that puts
 `research/hypotheses.json` back in the repo is refused, by CI and by the pre-commit hook.
 
 Once the PR is merged and the live checkout is on it, the study queues itself: every five minutes the
