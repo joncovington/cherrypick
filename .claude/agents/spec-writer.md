@@ -68,8 +68,9 @@ Return the spec as Markdown, these sections in this order:
     figure from it, out of `~/.cherrypick` into the repo, a doc, a test fixture, a PR or an issue.
     An ordinary repo edit is not a licence assumption.
 
-  An untagged assumption is one the builder may take. A tagged one is the owner's call. Write
-  "None." when there are none.
+  An untagged assumption is one the builder may take. A tagged one is the owner's call. A tag marks
+  an assumption that is one of these; never add a tagged line to say a category does not apply.
+  Write "None." when there are no assumptions.
 
 ## Rules
 
