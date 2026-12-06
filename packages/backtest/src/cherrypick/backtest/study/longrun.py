@@ -11,12 +11,12 @@ the parts that were not, so the table can say where it stops.
 
 **The sessions it covers.** A daily same-day rule reaches the earliest years only on the weekdays that
 had an expiry then. Each year's `sessions` holds the weekdays the arm traded, `from` the day its
-coverage began inside the year (the run's first trade in its first year; in a later year, the first
-day it traded a weekday new to the run, as when an index added its Tuesday and
+coverage began inside the year (the run's first trade in its first year; in a later year, the day it
+first traded the last of the weekdays new to the run, as when an index added its Tuesday and
 Thursday expiries) when that is after January, and `to` the run's last trade in its last year. The
 console words them.
 
-**The market in words** (the user's rule, 2026-12-05): rising, falling or flat from SPY's return over
+**The market in words**: rising, falling or flat from SPY's return over
 the year (from the last close before it; beyond 5% either way), and calm or volatile from the year's
 mean VIX close (under 16, over 22). Both are read from stores already on this machine (the stock
 history's daily bars, by file and read-only; the Cboe VIX file), only to the run's last trade, so the
@@ -49,18 +49,19 @@ WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 def market_closes(symbol: str = MARKET) -> dict[str, float]:
     """`symbol`'s daily closes by ISO session from the stock history, read-only; empty without it."""
-    db = home.data_dir("technicals") / "history.db"
+    db = home.data_dir("technicals", env="TECHNICALS_DATA_DIR") / "history.db"
     if not db.exists():
         return {}
-    conn = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True)
     try:
-        rows = conn.execute(
-            "SELECT date, close FROM bars WHERE symbol = ? ORDER BY date", (symbol,)
-        ).fetchall()
+        conn = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True)
+        try:
+            rows = conn.execute(
+                "SELECT date, close FROM bars WHERE symbol = ? ORDER BY date", (symbol,)
+            ).fetchall()
+        finally:
+            conn.close()
     except sqlite3.Error:
         return {}
-    finally:
-        conn.close()
     return {str(d)[:10]: float(c) for d, c in rows if c}
 
 
@@ -82,15 +83,16 @@ def market_words(year: int, closes: Mapping[str, float], vix: Mapping[str, float
     return words
 
 
-def sessions(days: list[str], last: bool, seen_before: set[int]) -> dict:
+def sessions(days: list[str], first: bool, last: bool, seen_before: set[int]) -> dict:
     """A year's coverage from its sorted trade dates: the weekdays traded, the day coverage began
-    inside the year when after January (the first day it traded a weekday the run had not, which in
-    the run's first year is its first trade), and the run's last day in its last year. `seen_before`
-    is the weekdays the run traded in earlier years."""
+    inside the year when after January (the run's first trade in its first year; in a later year, the
+    day it first traded the last of the weekdays new to the run), and the run's last day in its last
+    year. `seen_before` is the weekdays the run traded in earlier years."""
     first_on: dict[int, str] = {}
     for d in days:
         first_on.setdefault(date.fromisoformat(d).weekday(), d)
-    start = min((d for w, d in first_on.items() if w not in seen_before), default=None)
+    new = [d for w, d in first_on.items() if w not in seen_before]
+    start = days[0] if first else max(new, default=None)
     return {
         "weekdays": [WEEKDAYS[w] for w in sorted(first_on)],
         "from": start if start and start[5:7] != "01" else None,
@@ -117,7 +119,7 @@ def _arm(rows: list[dict], closes: Mapping[str, float], vix: Mapping[str, float]
     years, seen = [], set()
     for y in order:
         days = [r["date"] for r in by_year[y]]
-        cover = sessions(days, y == order[-1], seen)
+        cover = sessions(days, y == order[0], y == order[-1], seen)
         seen |= {date.fromisoformat(d).weekday() for d in days}
         years.append(
             {"year": y, "sessions": cover, **_summary(by_year[y]), "market": market_words(y, closes, vix)}

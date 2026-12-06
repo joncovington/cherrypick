@@ -72,15 +72,15 @@ def _days(start: str, end: str, weekdays: set[int]) -> list[str]:
 
 
 def test_the_sessions_hold_the_weekdays_traded_and_where_the_run_starts_and_ends():
-    assert longrun.sessions(["2020-01-06", "2020-01-08", "2020-01-10"], False, set()) == {
+    assert longrun.sessions(["2020-01-06", "2020-01-08", "2020-01-10"], True, False, set()) == {
         "weekdays": ["Mon", "Wed", "Fri"], "from": None, "to": None,
     }  # fmt: skip
-    assert longrun.sessions(["2020-03-02", "2020-03-04"], False, set())["from"] == "2020-03-02"
-    assert longrun.sessions(["2026-01-05", "2026-12-04"], True, {0, 4}) == {
+    assert longrun.sessions(["2020-03-02", "2020-03-04"], True, False, set())["from"] == "2020-03-02"
+    assert longrun.sessions(["2026-01-05", "2026-12-04"], False, True, {0, 4}) == {
         "weekdays": ["Mon", "Fri"], "from": None, "to": "2026-12-04",
     }  # fmt: skip
     # A later year that starts after January with no weekday new to the run began nothing.
-    assert longrun.sessions(["2023-03-06", "2023-03-08"], False, {0, 2})["from"] is None
+    assert longrun.sessions(["2023-03-06", "2023-03-08"], False, False, {0, 2})["from"] is None
 
 
 def test_a_year_whose_index_added_expiries_says_from_when_its_coverage_widened():
@@ -93,8 +93,18 @@ def test_a_year_whose_index_added_expiries_says_from_when_its_coverage_widened()
     years = longrun.long_run(_block("pass"), {"a": rows}, [], market=({}, {}))["arms"]["a"]["years"]
     assert [(y["year"], y["sessions"]) for y in years] == [
         (2021, {"weekdays": ["Mon", "Wed", "Fri"], "from": None, "to": None}),
-        (2022, {"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"], "from": "2022-05-03", "to": "2022-12-30"}),
+        (2022, {"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"], "from": "2022-05-05", "to": "2022-12-30"}),
     ]
+
+
+def test_coverage_widens_on_the_last_weekday_new_to_the_run():
+    # Tuesdays join in January, Thursdays only in May: the year is covered from May.
+    assert (
+        longrun.sessions(["2022-01-04", "2022-01-05", "2022-05-05"], False, False, {0, 2, 4})["from"]
+        == "2022-05-05"
+    )
+    # The run's first year starts at its first trade, whatever weekday comes later.
+    assert longrun.sessions(["2021-01-04", "2021-03-04"], True, False, set())["from"] is None
 
 
 def test_a_weekday_the_run_traded_in_any_earlier_year_is_not_new():
@@ -182,7 +192,7 @@ def test_the_market_is_read_from_this_machines_stores(tmp_path, monkeypatch):
     conn.executemany("INSERT INTO bars VALUES (?, ?, 0, 0, 0, ?)", bars)
     conn.commit()
     conn.close()
-    monkeypatch.setattr(longrun.home, "data_dir", lambda name: tmp_path / name)
+    monkeypatch.setattr(longrun.home, "data_dir", lambda name, env=None: tmp_path / name)
     monkeypatch.setattr(
         longrun.volindex, "closes", lambda index: {"2021-06-01": 14.0} if index == "VIX" else {}
     )
@@ -191,8 +201,26 @@ def test_the_market_is_read_from_this_machines_stores(tmp_path, monkeypatch):
     assert longrun.market_closes("SPY") == {"2020-12-31": 100.0, "2021-12-31": 120.0}
 
 
+def test_the_stock_history_is_found_where_the_technicals_store_is_kept(tmp_path, monkeypatch):
+    db = tmp_path / "elsewhere" / "history.db"
+    db.parent.mkdir()
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE bars (symbol TEXT, date TEXT, open REAL, high REAL, low REAL, close REAL)")
+    conn.execute("INSERT INTO bars VALUES ('SPY', '2021-12-31', 0, 0, 0, 120.0)")
+    conn.commit()
+    conn.close()
+    monkeypatch.setenv("TECHNICALS_DATA_DIR", str(db.parent))
+    assert longrun.market_closes() == {"2021-12-31": 120.0}
+
+
+def test_a_history_file_that_cannot_be_opened_says_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(longrun.home, "data_dir", lambda name, env=None: tmp_path / name)
+    (tmp_path / "technicals" / "history.db").mkdir(parents=True)  # a folder where the file should be
+    assert longrun.market_closes() == {}
+
+
 def test_without_the_stores_the_market_says_nothing(tmp_path, monkeypatch):
-    monkeypatch.setattr(longrun.home, "data_dir", lambda name: tmp_path / name)
+    monkeypatch.setattr(longrun.home, "data_dir", lambda name, env=None: tmp_path / name)
     assert longrun.market_closes() == {}
     db = tmp_path / "technicals" / "history.db"
     db.parent.mkdir()
