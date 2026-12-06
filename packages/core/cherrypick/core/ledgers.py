@@ -1660,13 +1660,13 @@ def open_window(db, schema: str, start: str | None = None, end: str | None = Non
 def by_arm_that_took_it(records: list[dict]) -> list[dict]:
     """`records` with each one's `arm` set to the arm that took it, for a read that compares arms.
 
-    A live MEIC close's `arm` is the account ('live'); the arm it ran under is its `live_arm`. The
-    readers keep the account, because the live kill check counts a live book by it, so a read surface
-    calls this on its own copy: `open_window` does, for the metrics, analysis, excursions and
-    attribution CLIs, and `core.portfolio` does. A record with no
-    `live_arm` keeps its `arm`. The console's own live reads name the arm in SQL (`registryArm` in the
-    console server's `readers/db.ts`), which also falls back to the trade's filled entry attempt; no
-    live close on file has an attempt where it lacks `live_arm`, as `live_arm_backfill` copies them."""
+    A live MEIC close's `arm` is the account ('live'); the arm it ran under is its `live_arm`. The readers
+    keep the account, because the live kill check counts a live book by it, so a read surface reads
+    through `open_window` (or `read_window`), which calls this: the metrics, analysis, excursions,
+    attribution and portfolio CLIs do. A record with no `live_arm` keeps its `arm`. The console's own live
+    reads name the arm in SQL (`registryArm` in the console server's `readers/db.ts`), which also falls
+    back to the trade's filled entry attempt; no live close on file has an attempt where it lacks
+    `live_arm`, as `live_arm_backfill` copies them."""
     for r in records:
         r["arm"] = r.get("live_arm") or r["arm"]
     return records
