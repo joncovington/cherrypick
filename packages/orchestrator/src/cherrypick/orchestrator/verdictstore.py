@@ -42,7 +42,7 @@ from . import verdictdraft
 #: The kit's RULE keys, its optional `holm` and `coverage` among them; a test holds this to the kit's own.
 KIT_KEYS = {"t_bar", "min_n", "holdout_min_n", "tail", "delta", "splits", "holm", "coverage", "years"}
 UNJUDGED = {"no verdict", "not read"}
-STATUSES = ("passed", "failed", "no_verdict", "provisional")
+STATUSES = verdictdraft.RECORDED
 ITEM_STUDY = re.compile(r"^item\d+$")
 RESULT_PREFIX = "{home}/"
 
@@ -74,7 +74,7 @@ def status_of(verdicts: dict[str, str], rule: dict | None = None) -> str:
     forward read), `no_verdict` when no arm was judged, else `failed`."""
     words = set(verdicts.values())
     if "pass" in words:
-        return "provisional" if verdictdraft.is_yearly(rule) else "passed"
+        return verdictdraft.status_for(verdictdraft.PASS, rule)
     if words <= UNJUDGED:
         return "no_verdict"
     return "failed"

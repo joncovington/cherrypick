@@ -32,8 +32,8 @@ from datetime import UTC, datetime
 
 from cherrypick.core.clock import ET
 
-#: The statuses a row is recorded at: a verdict, or a history pass waiting on its forward read (#1771).
-RECORDED = ("passed", "failed", "no_verdict", "provisional")
+from .verdictdraft import RECORDED
+
 STAGES = ("declared", "script", "queued", "fetched", "studied", "recorded")
 #: The spans reported between stages, each (name, from, to).
 SPANS = (

@@ -24,6 +24,10 @@ BAR_WORDS = {
     "delta": "the delta bar (edge beyond its financed delta)",
 }
 STATUS = {PASS: "passed", FAIL: "failed", NO_VERDICT: "no_verdict"}
+#: The register's status for a history pass under the yearly rule (#1771), and every status a recorded
+#: result stands behind. Spelt here, the leaf the register, the recorder and the study times all import.
+PROVISIONAL = "provisional"
+RECORDED = (*STATUS.values(), PROVISIONAL)
 YEARLY = "yearly"
 NUMBER = re.compile(r"\d[\d.,]*")
 ORDINALS = {1: "first", 2: "second", 3: "third", 4: "fourth", 5: "fifth"}
@@ -33,6 +37,11 @@ def is_yearly(rule) -> bool:
     """Whether a study's rule is the kit's yearly rule (#1771), whose pass is a history pass, recorded
     `provisional` until the sessions after its declaration confirm it."""
     return isinstance(rule, dict) and rule.get("splits") == YEARLY
+
+
+def status_for(word: str, rule) -> str:
+    """The register status for a study's word: a pass under the yearly rule is `provisional`."""
+    return PROVISIONAL if word == PASS and is_yearly(rule) else STATUS[word]
 
 
 def _bars(failed: list) -> str:
@@ -57,8 +66,8 @@ def _yearly_words(arm: str, a: dict) -> str:
     return f"{head} and beats bills in most of its years{hard}"
 
 
-def _arm_words(arm: str, a: dict) -> str:
-    if "years" in a:
+def _arm_words(arm: str, a: dict, yearly: bool = False) -> str:
+    if yearly:
         return _yearly_words(arm, a)
     parts = a.get("parts") or []
     word = a.get("verdict")
@@ -70,8 +79,7 @@ def _arm_words(arm: str, a: dict) -> str:
     for i, p in enumerate(parts):
         if p.get("verdict") == FAIL:
             where = "the design part" if i == 0 else f"the {ORDINALS.get(i, 'later')} holdout"
-            failed = [BAR_WORDS.get(b, b) for b in p.get("failed", [])]
-            return f"`{arm}` fails {' and '.join(failed) or 'its bars'} in {where}"
+            return f"`{arm}` fails {_bars(p.get('failed', []))} in {where}"
     return f"`{arm}` is {word}"
 
 
@@ -105,15 +113,15 @@ def draft(item: int, block: dict, *, day: str, provisional: bool, results_dir: s
             tail = "; the sessions after its declaration are read forward" if a.get("verdict") == PASS else ""
         else:
             tail = "; the holdouts after it are not read" if unread else ""
-        lines.append(f"  {_arm_words(arm, a)}{tail}.")
+        lines.append(f"  {_arm_words(arm, a, yearly)}{tail}.")
     lines.append(f"  Every figure is in the local result (`{results_dir}`).")
     paragraph = "\n".join(lines)
-    outcome = "; ".join(_arm_words(arm, a) for arm, a in sorted(arms.items()))
+    outcome = "; ".join(_arm_words(arm, a, yearly) for arm, a in sorted(arms.items()))
     if provisional:
         outcome = f"provisional: {outcome}"
     allowed = allowed_words(item, block, day)
     return {
-        "status": "provisional" if yearly and word == PASS else STATUS[word],
+        "status": status_for(word, block.get("rule")),
         "paragraph": paragraph,
         "outcome": outcome,
         "figures": figures(paragraph + "\n" + outcome, allowed),

@@ -49,13 +49,13 @@ from cherrypick.core.clock import ET
 from cherrypick.core.jsonio import write_json_atomic
 
 from .researchqueue import SCRIPT_DIRS, repo_root
+from .verdictdraft import PROVISIONAL, RECORDED
 
 #: `retired` (2026-10-30): declared and closed without a run, its reason in the plan section. It has
 #: no verdict and no result files, sits with the finished rows, and is never re-tested. `provisional`
 #: (#1771): a history pass under the yearly rule, recorded with its result and not a pass until the
 #: sessions after its declaration confirm it; never counted as judged or passed by `false_passes`, never
 #: re-tested, and apart from `is_provisional`, which reads the word in an older verdict's outcome.
-PROVISIONAL = "provisional"
 STATUSES = ("observation", "declared", "running", "passed", PROVISIONAL, "failed", "no_verdict", "retired")
 REJECTED = ("failed",)
 RETESTABLE = ("declared", "passed", "failed", "no_verdict")
@@ -63,8 +63,6 @@ MATCH_ON = ("setup", "side", "structure", "window")
 FOUR_PARTS = ("measure", "expected", "sample", "rule")
 REQUIRED_NEW = (*FOUR_PARTS, "mechanism", *MATCH_ON)
 VERDICTS = ("passed", "failed", "no_verdict")
-#: The statuses a recorded result stands behind: a verdict, or a history pass waiting on its forward read.
-RECORDED = (*VERDICTS, PROVISIONAL)
 RESULT_PREFIX = "{home}/"
 ITEM_STUDY = re.compile(r"^item\d+$")
 REREAD_AFTER = 100
