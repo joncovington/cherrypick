@@ -588,8 +588,8 @@ describe("today, live", () => {
         }}
       />,
     );
-    expect(out).toContain('<td>gex ratio</td><td>1.200</td><td class="pos">pass</td>');
-    expect(out).toContain('<td>mid price</td><td>0.100</td><td class="neg">fail</td>');
+    expect(out).toContain('<td>gex ratio</td><td>1.200</td><td class="pnl-pos">pass</td>');
+    expect(out).toContain('<td>mid price</td><td>0.100</td><td class="pnl-neg">fail</td>');
     expect(out).toContain("Would skip now:</strong> gate:mid price");
     expect(out).toContain("Nothing is placed from this page.");
   });

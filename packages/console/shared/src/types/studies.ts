@@ -262,6 +262,33 @@ export interface StudyReportVerdict {
   file: string;
 }
 
+/** One year of an arm's long run, as the study wrote it (`cherrypick.backtest.study.longrun`). */
+export interface StudyLongRunYear {
+  year: number;
+  /** The weekdays it traded, in the orchestrator's words: `Mon Wed Fri`, `every day from May`, `to Dec 4`. */
+  sessions: string;
+  n: number | null;
+  net: number;
+  /** The worst fall of the year's running net from its high, a negative dollar figure. */
+  drawdown: number | null;
+  /** The market that year in words (`rising, calm`), or null when the study could not read it. */
+  market: string | null;
+}
+
+/** One arm's long run, year by year over the parts its verdict read; reported, never judged. */
+export interface StudyLongRunArm {
+  arm: string;
+  years: StudyLongRunYear[];
+  all: { years: number; n: number | null; net: number; drawdown: number | null };
+  /** The parts the verdict did not read, where the table stops. */
+  leftOut: { from: string | null; before: string | null }[];
+}
+
+export interface StudyLongRun {
+  file: string;
+  arms: StudyLongRunArm[];
+}
+
 export interface StudyReport {
   study: string;
   provisional: boolean;
@@ -274,6 +301,8 @@ export interface StudyReport {
   reading: StudyParagraph[];
   advice: StudyAdvice[];
   failedSteps: string[];
+  /** Each result file's year-by-year table, where the study wrote one. */
+  longRun: StudyLongRun[];
 }
 
 export interface StudyTally {
