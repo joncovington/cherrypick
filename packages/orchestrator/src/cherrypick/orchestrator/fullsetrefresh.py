@@ -10,9 +10,9 @@ retries what one could not get.
 
 It queues nothing, and says why, when:
 - new work may not use the vendor (`backtestgate.backtest_feature`, read when it runs). When the key
-  is what is missing, the skip is written to `state/fullset-refresh.json` as `no_key`, the date, beside
-  the last session queued, and the store-freshness finding names it; the next run that finds the key
-  clears it. The job alone reads the keyring; the watchdog's tick reads only that file;
+  is what is missing, the date goes into `state/fullset-refresh.json` as `no_key`, beside the last
+  session queued, for the store-freshness finding to name; the next run that does not find it missing
+  clears it;
 - no set has been planned on this machine (no `paths.json` in its folder): it extends a set, never
   starts one;
 - a row of the set's own study, queued by hand or by the Builder's addition, is queued or running:
@@ -31,7 +31,6 @@ rows and its own state file.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
@@ -41,7 +40,7 @@ from cherrypick.core import calendar as cal
 from cherrypick.core import clock, jsonio
 from cherrypick.core import home as _home
 
-from . import backtestgate, fullsetadd, researchqueue, studychain
+from . import backtestgate, fullsetadd, researchqueue, studychain, util
 
 STUDY = "fullset-refresh"
 #: The state file's field for the date a night was skipped for want of the vendor key.
@@ -63,10 +62,7 @@ def state_path() -> Path:
 
 def _read_state(state: Path) -> dict[str, Any]:
     """The state file's fields; empty when there is none, or it is unreadable."""
-    try:
-        doc = json.loads(state.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
+    doc = util.read_json(state)
     return doc if isinstance(doc, dict) else {}
 
 
@@ -130,13 +126,15 @@ def run(
     state = state or state_path()
     gate = feature()
     reasons = gate.get("reasons") or []
+    # The record follows the last run: set when the key is what is missing, gone otherwise.
+    before = _read_state(state)
+    doc = {k: v for k, v in before.items() if k != KEY_SKIP}
+    if backtestgate.NO_KEY in reasons:
+        doc[KEY_SKIP] = (today or clock.now_et().date()).isoformat()
+    if doc != before:
+        jsonio.write_json_atomic(state, doc)
     if not gate.get("available"):
-        if backtestgate.NO_KEY in reasons:
-            day = (today or clock.now_et().date()).isoformat()
-            jsonio.write_json_atomic(state, {**_read_state(state), KEY_SKIP: day})
         return _skip("new work may not use the vendor: " + "; ".join(reasons))
-    if KEY_SKIP in (doc := _read_state(state)):
-        jsonio.write_json_atomic(state, {k: v for k, v in doc.items() if k != KEY_SKIP})
     results = results or studychain.results_for(fullsetadd.STUDY)
     if not (results / "paths.json").exists():
         return _skip("no full set has been planned on this machine to extend")

@@ -270,19 +270,21 @@ def _state(tmp):
     return json.loads((tmp / "state.json").read_text(encoding="utf-8"))
 
 
-def test_a_night_skipped_for_want_of_the_vendor_key_is_recorded_beside_the_last_session(setup):
+@pytest.mark.parametrize(
+    "before, after",
+    [
+        ('{"through": "2026-12-04"}', {"through": "2026-12-04", "no_key": "2026-12-08"}),
+        (None, {"no_key": "2026-12-08"}),
+    ],
+)
+def test_a_night_skipped_for_want_of_the_vendor_key_is_recorded_beside_the_last_session(setup, before, after):
     go, calls, _, tmp = setup
-    (tmp / "state.json").write_text('{"through": "2026-12-04"}', encoding="utf-8")
+    if before:
+        (tmp / "state.json").write_text(before, encoding="utf-8")
     out = go(feature=lambda: NO_KEY)
     assert out["ok"] and out["queued"] == [] and "no vendor key in the keyring" in out["skipped"]
-    assert _state(tmp) == {"through": "2026-12-04", "no_key": "2026-12-08"}, "the last session is kept"
+    assert _state(tmp) == after, "the last session is kept when there is one"
     assert calls["plan"] == [] and calls["queued"] == []
-
-
-def test_a_key_skip_is_recorded_on_a_machine_that_has_queued_nothing_yet(setup):
-    go, _, _, tmp = setup
-    go(feature=lambda: NO_KEY)
-    assert _state(tmp) == {"no_key": "2026-12-08"}
 
 
 def test_a_licence_or_data_skip_is_not_a_key_skip(setup):
@@ -304,3 +306,12 @@ def test_a_night_that_finds_the_key_again_clears_the_record_even_when_it_queues_
     queue[fr.STUDY].clear()
     go(today=date(2026, 12, 9))
     assert _state(tmp) == {"through": "2026-12-08"}, "a night that queues replaces the whole record"
+
+
+def test_a_night_skipped_for_another_reason_after_a_key_skip_clears_the_record(setup):
+    go, _, _, tmp = setup
+    (tmp / "state.json").write_text('{"through": "2026-12-04", "no_key": "2026-12-08"}', encoding="utf-8")
+    go(today=date(2026, 12, 9), feature=lambda: {"available": False, "reasons": ["vendor key not checked"]})
+    assert _state(tmp) == {"through": "2026-12-04"}, (
+        "the finding must not blame a key the gate no longer names"
+    )
