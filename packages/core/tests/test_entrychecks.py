@@ -361,6 +361,21 @@ def test_a_fixed_time_with_filters_enters_only_when_they_hold_on_the_last_bar_do
     assert not ec.entry_due({**trigger, "at": "09:31"}, now=at("09:31"), bars=[]).due
     # Without filters a fixed time fires as it always has.
     assert ec.entry_due({"at": "09:50", "within": 1}, now=at("09:50"), bars=day[:4]).due
+    # Before its time the filters are not read: not yet, and no firing named, though they hold now.
+    early = ec.entry_due({**trigger, "at": "09:50"}, now=at("09:45"), bars=day[:3])
+    assert (early.due, early.fired, early.reason) == (False, None, "not_yet")
+
+
+def test_a_fixed_time_enters_only_when_every_filter_holds_and_an_unknown_one_does_not():
+    day = bars([100, 101, 102])
+    trigger = {"at": "09:45", "within": 1}
+    under = {**ABOVE_95, "low": 0, "high": 101.5}  # the 09:45 bar closed at 102: out of it
+    assert ec.entry_due({**trigger, "only_when": [ABOVE_95]}, now=at("09:45"), bars=day).due
+    assert ec.entry_due({**trigger, "only_when": [under]}, now=at("09:40"), bars=day[:2]).due is False
+    assert not ec.entry_due({**trigger, "only_when": [ABOVE_95, under]}, now=at("09:45"), bars=day).due
+    # A 10-bar average over three bars has no value yet: unknown never counts as holding.
+    unknown = {**ABOVE_95, "a": {"name": "sma", "n": 10}}
+    assert not ec.entry_due({**trigger, "only_when": [ABOVE_95, unknown]}, now=at("09:45"), bars=day).due
 
 
 def test_a_fixed_time_filter_may_read_wider_bars_and_is_checked_as_a_signals_is():

@@ -4,6 +4,7 @@ that the vendor's is refused once its licence ends, and where a result goes. The
 
 from __future__ import annotations
 
+import copy
 import importlib.util
 import inspect
 import json
@@ -683,3 +684,14 @@ def test_the_filtered_control_replays_inside_the_filters_into_its_own_file(place
     capsys.readouterr()
     assert ab.main(["placebo", "--name", "builder-a-2612041000", "--filtered"]) == 0
     assert json.loads(capsys.readouterr().out)["path"] is None
+
+
+def test_the_filtered_control_is_queued_only_for_an_arm_with_filters_that_traded(monkeypatch):
+    plain = copy.deepcopy(FILTERED_ENTRY)
+    del plain["trigger"]["signal"]["only_when"]
+    added = []
+    monkeypatch.setattr(ab, "queue_add", lambda *a, **k: added.append(k["step"]) or {"id": len(added)})
+    out = ab.queue_placebo(
+        "builder-x", {"a": {"entry": plain}, "b": {"entry": FILTERED_ENTRY}}, [{"arm": "a"}]
+    )
+    assert "filtered" not in out and added == ["x-placebo"]

@@ -120,3 +120,19 @@ def test_the_engine_reads_a_symbol_label_for_the_arms_own_symbol(tmp_path):
         }
     }
     assert engine.events_for(trigger, snap)["ExDividend"] == ["2026-11-16"]
+
+
+def test_a_fixed_time_reads_the_event_dates_its_filters_name(tmp_path):
+    cal, sym = calendar_store(tmp_path)
+    snap = spx_snapshot()
+    snap.events = events.load_calendar(tmp_path / "none.json", store_root=cal, symbol_file=sym)
+    on = {
+        "kind": "event",
+        "event": "ExDividend",
+        "timing": "on",
+        "days": 0,
+        "unit": "sessions",
+        "at": "10:00",
+    }
+    assert engine.events_for({"at": "10:30", "only_when": [on]}, snap)["ExDividend"] == ["2026-11-16"]
+    assert engine.events_for({"at": "10:30"}, snap) is None

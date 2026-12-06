@@ -76,6 +76,9 @@ def test_the_filtered_control_is_the_arm_at_the_drawn_minute_inside_its_filters(
     }
     assert f["legs"] == arm["legs"] and f["exit"] == arm["exit"] and f["limits"] == arm["limits"]
     assert not arms_mod.validate({**f, "name": "x"})  # an arm the loader takes as written
+    voiced = signal_arm()
+    voiced["entry"]["volume"] = "SPY"
+    assert placebo.filtered_arm(voiced, 1, 600)["entry"]["volume"] == "SPY"  # filters read on the same bars
 
 
 def test_both_controls_ride_the_same_draws():

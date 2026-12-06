@@ -791,7 +791,19 @@ def test_a_candidate_whose_signal_keeps_filters_queues_both_controls_and_reads_b
     (result,) = library.results()["results"]
     base = next(r for r in result["rows"] if r["id"] == library.BASE)
     assert base["placebo_filtered"] == {"question": placebo.QUESTION_FILTERED, "answer": placebo.NOT_RUN}
+    replayed = []
+    run = eg.ab.driver.run
+
+    def seen_run(chosen, history, days, **kw):
+        replayed.append(dict(chosen))
+        return run(chosen, history, days, **kw)
+
+    monkeypatch.setattr(eg.ab.driver, "run", seen_run)
     code, done = _main("placebo", "--result", name, "--filtered")
+    streams = {n: a for arms in replayed for n, a in arms.items() if n != placebo.base_arm(n)}
+    assert streams and all(
+        placebo.FILTERED in n and a["entry"]["trigger"]["only_when"] == [ABOVE] for n, a in streams.items()
+    )
     assert code == 0 and done["path"].endswith(placebo.SUFFIX_FILTERED), done
     assert json.loads(Path(done["path"]).read_text(encoding="utf-8"))["kind"] == placebo.KIND_FILTERED
     assert not list(paths.library_dir(False).glob(f"*{placebo.SUFFIX}")), "the plain control is its own run"
@@ -802,3 +814,60 @@ def test_a_candidate_whose_signal_keeps_filters_queues_both_controls_and_reads_b
     )
     # A signal without filters reads no filtered control.
     assert library._inside_of(Path("x.json"), {}, {"arm": SIGNAL}) is None
+
+
+def test_a_screen_queues_only_the_control_still_due(world, monkeypatch):
+    batch, seen = world
+    _signal_batch(batch, FILTERED)
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, "own"))
+    name = library.result_name(STAMP, "c1")
+    _main("screen", "--batch", str(batch), "--candidate", "c1")
+    path = paths.library_dir(False) / f"{name}.json"
+    placebo.file_for(path).write_text(json.dumps({"kind": placebo.KIND, "arms": {}}), encoding="utf-8")
+    seen["queued"] = []
+    code, out = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and "placebo" not in out and out["placebo_filtered"]["queued"], out
+    assert [spec["args"] for (_s, _k, spec), _kw in seen["queued"]] == [
+        ["placebo", "--result", name, "--filtered"]
+    ]
+
+
+def test_the_filtered_control_of_a_signal_without_filters_replays_nothing(world, monkeypatch):
+    batch, _seen = world
+    _signal_batch(batch)
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, "own"))
+    _main("screen", "--batch", str(batch), "--candidate", "c1")
+    name = library.result_name(STAMP, "c1")
+    code, out = _main("placebo", "--result", name, "--filtered")
+    assert code == 0 and out["path"] is None and "keeps no filters" in out["why"], out
+    assert not list(paths.library_dir(False).glob(f"*{placebo.SUFFIX_FILTERED}"))
+
+
+@pytest.mark.parametrize("inside", [None, placebo.NO])
+def test_a_signal_with_filters_is_declared_only_once_both_controls_answer_yes(world, monkeypatch, inside):
+    """Shown to fail: Declare reading the plain control alone for a signal with filters."""
+    batch, _seen = world
+    _signal_batch(batch, FILTERED)
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, "own"))
+    _main("screen", "--batch", str(batch), "--candidate", "c1")
+    name = library.result_name(STAMP, "c1")
+    path = paths.library_dir(False) / f"{name}.json"
+    ids = [r["id"] for r in json.loads(path.read_text(encoding="utf-8"))["rows"]]
+    for filtered, answer in ((False, placebo.YES), (True, inside)):
+        if answer is not None:
+            c = placebo.CONTROLS[filtered]
+            arms = {i: {"question": c.question, "answer": answer} for i in ids}
+            placebo.file_for(path, filtered=filtered).write_text(
+                json.dumps({"kind": c.kind, "arms": arms}), encoding="utf-8"
+            )
+    row = next(r for r in library.results()["results"][0]["rows"] if r["id"] == library.BASE)
+    assert row["passes"], "the point passed the design read"
+    assert "inside them" in row["why_not"]
+    out = library.declare(name, library.BASE, now="x")
+    assert not out["ok"] and "inside them" in out["error"], out
+    # Both yes: declared.
+    c = placebo.CONTROLS[True]
+    placebo.file_for(path, filtered=True).write_text(
+        json.dumps({"kind": c.kind, "arms": {i: {"answer": placebo.YES} for i in ids}}), encoding="utf-8"
+    )
+    assert library.declare(name, library.BASE, now="x")["ok"]
