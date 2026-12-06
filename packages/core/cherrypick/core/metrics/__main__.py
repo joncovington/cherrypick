@@ -100,6 +100,29 @@ def _marked(db: str, schema: str, groups: dict[str, list]) -> dict[str, dict]:
         conn.close()
 
 
+def _held(db: str, schema: str, read_arms: set[str]) -> dict[str, dict]:
+    """Each arm holding a position now that closed nothing in the read, marked at its holdings alone
+    (closed zero), where `schema` marks its arms. Kept apart from the groups, which are the closed
+    records' readings: an arm here has no reading to give."""
+    if schema not in armmarked.ARM_MARKED:
+        return {}
+    try:
+        conn = connect_ro(db, row_factory=None)
+    except sqlite3.Error:
+        return {}
+    cache: dict = {}
+    try:
+        return {
+            arm: m
+            for arm in armmarked.held_arms(conn, schema)
+            if arm not in read_arms and (m := armmarked.arm_marked(conn, schema, arm, [], cache))
+        }
+    except sqlite3.Error:
+        return {}
+    finally:
+        conn.close()
+
+
 def _first_entry(group: list) -> str | None:
     """The arm's first session: its earliest entry, else its earliest close."""
     days = [d for r in group if (d := r.get("entry_session") or r.get("session"))]
@@ -213,6 +236,8 @@ def cmd_read(args) -> dict:
         "groups": groups,
         # Every group together, so a costs tab totals nothing itself.
         "money": money(records),
+        # Arms holding positions that closed nothing in the read: their marked strip alone (#1737).
+        **({"held": held} if (held := _held(args.db, args.schema, set(by_arm))) else {}),
         # Each session's market trend, for the ribbon (#996); its labels are what `by_regime` split by.
         **({"regime": regime} if regime is not None else {}),
     }

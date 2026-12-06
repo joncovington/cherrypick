@@ -64,6 +64,8 @@ export interface ModuleMetrics {
   money: GroupMoney | null;
   /** Each session's market trend (`core.marketregime`); absent from an older core. */
   regime?: SessionRegime;
+  /** Arms holding positions that closed nothing in the read, marked at their holdings alone. */
+  held?: Record<string, ArmMarked>;
 }
 
 export interface ModuleMetricsResult {

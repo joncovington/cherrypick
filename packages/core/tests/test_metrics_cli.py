@@ -293,3 +293,39 @@ def test_the_reader_keeps_a_live_close_under_the_account_for_the_kill_check(live
     assert {r["arm"] for r in records if r["live_arm"] == "pm-200"} == {"live"}
     nets = killcriteria.live_nets(records, "live", {"written": "2026-10-01", "hand_limit_dollars": 300})
     assert nets == [40.0 - 2.0, 195.0, -85.0]
+
+
+def test_an_arm_holding_positions_with_no_close_reads_in_held_only(tmp_path, meic_db):
+    """`held` names each arm that holds a position and closed nothing in the read, with its marked
+    strip; an arm with closes stays in `groups` alone. A schema that does not mark its arms has none."""
+    path = tmp_path / "automations.db"
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE automations_positions (position_id TEXT, arm TEXT, entry_time TEXT, entry_value REAL, "
+        "status TEXT, exit_time TEXT)"
+    )
+    conn.execute(
+        "CREATE TABLE automations_marks (id INTEGER PRIMARY KEY, position_id TEXT, ts TEXT, usable INTEGER, "
+        "mark_value REAL)"
+    )
+    conn.executemany(
+        "INSERT INTO automations_positions VALUES (?,?,?,?,?,?)",
+        [
+            ("A1", "with-close", "2026-12-01T10:00:00-05:00", 100.0, "open", None),
+            ("H1", "held-only", "2026-12-01T10:00:00-05:00", 500.0, "open", None),
+            ("H2", "held-only", "2026-12-02T10:00:00-05:00", 300.0, "open", None),
+        ],
+    )
+    conn.executemany(
+        "INSERT INTO automations_marks (position_id, ts, usable, mark_value) VALUES (?,?,?,?)",
+        [("H1", "2026-12-01T11:00:00-05:00", 1, -900.0), ("H2", "2026-12-02T11:00:00-05:00", 1, -400.0)],
+    )
+    conn.commit()
+    conn.close()
+    held = cli._held(str(path), "automations_trade", {"with-close"})
+    assert set(held) == {"held-only"}
+    h = held["held-only"]
+    assert (h["closed"], h["open"], h["open_n"], h["marked"]) == (0.0, -500.0, 2, -500.0)
+    assert h["deepest"]["depth"] == -500.0
+    assert cli._held(meic_db, "meic_ic", set()) == {}
+    assert "held" not in cli.cmd_read(_args(db=meic_db, schema="meic_ic"))

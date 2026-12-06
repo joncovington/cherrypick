@@ -16,6 +16,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
+from cherrypick.core import excursions as paths
 from cherrypick.core.clock import ET
 from cherrypick.core.excursions import armmarked as excursions
 
@@ -30,14 +31,15 @@ def _automations(tmp_path) -> sqlite3.Connection:
     conn = sqlite3.connect(tmp_path / "automations.db")
     conn.execute(
         "CREATE TABLE automations_positions (position_id TEXT, arm TEXT, entry_time TEXT, entry_value REAL, "
-        "status TEXT, exit_time TEXT)"
+        "status TEXT, exit_time TEXT, gross_pnl REAL)"
     )
     conn.execute(
         "CREATE TABLE automations_marks (id INTEGER PRIMARY KEY, position_id TEXT, ts TEXT, usable INTEGER, "
         "mark_value REAL)"
     )
     conn.executemany(
-        "INSERT INTO automations_positions VALUES (?,?,?,?,?,?)",
+        "INSERT INTO automations_positions (position_id, arm, entry_time, entry_value, status, exit_time) "
+        "VALUES (?,?,?,?,?,?)",
         [
             ("P1", "a", _iso(20, 15), 300.0, "closed", _iso(24, 10)),
             ("P2", "a", _iso(23, 15), 200.0, "open", None),
@@ -121,7 +123,9 @@ def test_a_closed_position_leaves_the_open_sum_and_cents_are_kept(tmp_path):
 def test_a_closed_position_with_no_close_time_is_left_out(tmp_path):
     conn = _automations(tmp_path)
     conn.execute(
-        "INSERT INTO automations_positions VALUES ('P3', 'a', ?, 100.0, 'closed', NULL)", (_iso(21, 9),)
+        "INSERT INTO automations_positions (position_id, arm, entry_time, entry_value, status, exit_time) "
+        "VALUES ('P3', 'a', ?, 100.0, 'closed', NULL)",
+        (_iso(21, 9),),
     )
     conn.execute(
         "INSERT INTO automations_marks (position_id, ts, usable, mark_value) VALUES ('P3', ?, 1, -900.0)",
@@ -141,3 +145,30 @@ def test_a_close_at_a_loss_is_valued_when_it_lands(tmp_path):
         _automations(tmp_path), "automations_trade", "a", [{"position_id": "P1", "net_pnl": -500.0}]
     )
     assert m["deepest"] == {"depth": -610.0, "at": _iso(24, 10), "high": 50.0, "high_at": _iso(20, 15, 30)}
+
+
+def test_the_open_figure_is_the_excursion_paths_last_gross(tmp_path):
+    """The strip and the position's own MAE/MFE path read one mark: a held position's open value is
+    the path's last point, so the two cannot drift."""
+    conn = _automations(tmp_path)
+    conn.row_factory = sqlite3.Row
+    path = paths._automations_path(conn, "P2")
+    m = excursions.arm_marked(conn, "automations_trade", "a", CLOSED)
+    assert m["open_n"] == 1 and m["open"] == path["path"][-1][1]
+
+
+def test_held_arms_are_those_holding_a_position_now(tmp_path):
+    conn = _automations(tmp_path)
+    conn.execute(
+        "INSERT INTO automations_positions (position_id, arm, entry_time, entry_value, status, exit_time) "
+        "VALUES ('C1', 'c', ?, 100.0, 'closed', ?)",
+        (_iso(20, 15), _iso(21, 15)),
+    )
+    assert excursions.held_arms(conn, "automations_trade") == ["a", "b"]  # c holds nothing now
+    assert excursions.held_arms(conn, "no_such_schema") == []
+
+
+def test_an_arm_with_nothing_closed_is_marked_at_its_holdings(tmp_path):
+    """Arm b closed nothing in the window: closed is zero and its put is open at its mark."""
+    m = excursions.arm_marked(_automations(tmp_path), "automations_trade", "b", [])
+    assert (m["closed"], m["open"], m["open_n"], m["marked"], m["unmarked"]) == (0.0, 800.0, 1, 800.0, 0)

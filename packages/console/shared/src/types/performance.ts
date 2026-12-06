@@ -301,5 +301,9 @@ export interface ModulePerformanceResult {
   maeNet?: MaeNetResult;
   /** Each session's market trend, the labels `byRegime` splits by; absent from an older core. */
   regime?: SessionRegime;
+  /** Arms holding positions that closed nothing in the read, each marked at its holdings alone
+   *  (`core.metrics read`'s `held`), kept apart from `groups`, which are closed records' readings.
+   *  Absent where none is held or the module does not mark its arms. */
+  held?: Record<string, ArmMarked>;
   error: string | null;
 }

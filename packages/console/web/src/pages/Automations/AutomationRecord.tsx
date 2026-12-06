@@ -30,7 +30,7 @@ import { RetiredSection } from "./RetiredSection";
 import { StandingLine } from "../../components/armpage/ModuleArmPage";
 import { UnderwaterCard } from "../../components/performance/UnderwaterCard";
 import { AnalysisSlide } from "../../components/analysis/AnalysisSlide";
-import { ArmStrip } from "../../components/performance/ArmStrip";
+import { ArmStrip, heldGroup } from "../../components/performance/ArmStrip";
 
 /**
  * One automation's page (`/automations/automation/<name>`): everything about one automation in one
@@ -190,7 +190,11 @@ export function AutomationRecordPage({ name }: { name: string }) {
   const perf = useAutomationsPerformance();
   const book = useAutomations();
   // Where it stands and its fall below its highs come with the shared performance read (`armStatus.ts`).
-  const reading = useModulePerformance("automations", "current", "paper").data?.groups.find((g) => g.tag === name);
+  const perfRead = useModulePerformance("automations", "current", "paper").data;
+  const reading = perfRead?.groups.find((g) => g.tag === name);
+  // An automation that holds positions and closed nothing has no group, only its holdings (`held`).
+  const heldMarked = reading === undefined ? perfRead?.held?.[name] : undefined;
+  const stripGroup = reading?.strip !== undefined ? reading : heldMarked !== undefined ? heldGroup(name, heldMarked) : undefined;
   if (view.isLoading) return <div className="muted">Reading the automation…</div>;
   if (view.error || !view.data)
     return <div className="error">Could not read the automations{view.error ? `: ${String(view.error)}` : "."}</div>;
@@ -257,9 +261,9 @@ export function AutomationRecordPage({ name }: { name: string }) {
       <WorkingSection name={name} />
       <Section id="automation-record" concept="hist" tag="what it did" question="What has it done on paper?">
         {/* Closed, open at its mark and the two together, where core marks the automation whole (#1737). */}
-        {reading?.strip !== undefined && (
+        {stripGroup !== undefined && (
           <Card title="closed, open and marked" collapseKey="automations-automation-strip" className="lv-12">
-            <ArmStrip module="automations" g={reading} ruled={false} />
+            <ArmStrip module="automations" g={stripGroup} ruled={false} />
           </Card>
         )}
         <FliesTile

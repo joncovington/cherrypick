@@ -203,6 +203,34 @@ describe("one automation's page", () => {
     expect(record.indexOf("open, marked")).toBeLessThan(record.indexOf("closed trades"));
   });
 
+  it("draws the strip from core's held arms for an automation that has closed nothing (#1737)", () => {
+    const c = client(VIEW, {});
+    c.setQueryData(["performance", "automations", "current", "paper"], {
+      groups: [],
+      held: {
+        "iron-condor-1345": {
+          basis: "gross_at_mid",
+          at: "mid",
+          closed: 0,
+          open: -1107.5,
+          open_n: 2,
+          marked: -1107.5,
+          as_of: "2026-12-04T15:48:28-05:00",
+          ticks: 30,
+          deepest: { depth: -1257.5, at: "2026-12-04T15:03:06-05:00", high: 0, high_at: null },
+          unmarked: 0,
+        },
+      },
+    } as unknown as ModulePerformanceResult);
+    const out = html(<AutomationRecordPage name="iron-condor-1345" />, c);
+    const record = out.slice(out.indexOf('id="automation-record"'), out.indexOf('id="automation-entries"'));
+    expect(record).toContain("closed, open and marked");
+    expect(record).toContain("-$1,107.50");
+    expect(record).toContain("2 trades held · mid 15:48");
+    expect(record).toContain("-$1,257.50");
+    expect(record).toContain("nothing closed yet");
+  });
+
   it("draws no strip where core does not mark the automation", () => {
     const c = client(VIEW, { "iron-condor-1345": line({ trades: 9, net: 128 }) });
     c.setQueryData(["performance", "automations", "current", "paper"], {

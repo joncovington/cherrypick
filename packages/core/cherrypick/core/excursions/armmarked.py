@@ -13,6 +13,14 @@ from typing import NamedTuple
 from . import _cols, as_et, iso_et
 
 
+def _has(conn, table: str, cache: dict) -> bool:
+    """Whether the ledger has `table`, asked once per read: every arm of one ledger shares the answer."""
+    key = ("has", table)
+    if key not in cache:
+        cache[key] = bool(_cols(conn, table))
+    return cache[key]
+
+
 class _Fall:
     """The deepest an arm's marked value fell below its running high, over the ticks it is given in
     time order. The high starts at zero, as `analysis.underwater`'s does."""
@@ -56,7 +64,7 @@ def _ladder_marked(conn, arm: str, closed: list[dict], cache: dict) -> dict | No
     the read window (`core.metrics read`'s records); a lot sold in the window was held before it, so
     it is priced at the bid until its sale and counts its recorded net after. Every lot still held is
     priced now. None where the ledger keeps no snapshots."""
-    if not _cols(conn, "ladder_snapshots"):
+    if not _has(conn, "ladder_snapshots", cache):
         return None
     sold = {r["position_id"]: r for r in closed if r.get("net_pnl") is not None}
     lots = []
@@ -137,7 +145,6 @@ def _ladder_marked(conn, arm: str, closed: list[dict], cache: dict) -> dict | No
 class _Held(NamedTuple):
     since: object  # aware datetime of the entry
     until: object  # aware datetime of the close; None while held
-    net: float | None  # the recorded net, once closed
 
 
 def _recorded_marked(conn, arm: str, closed: list[dict], positions_sql: str, marks_sql: str, at: str) -> dict:
@@ -149,14 +156,14 @@ def _recorded_marked(conn, arm: str, closed: list[dict], positions_sql: str, mar
     unknown, never a partial sum. `positions_sql` gives (id, entry time, exit time, status) and
     `marks_sql` (time, id, gross at the mark or NULL where unusable), in time order, each for `?` = arm.
     """
-    sold = {r["position_id"]: r for r in closed if r.get("net_pnl") is not None}
+    sold = {r["position_id"]: float(r["net_pnl"]) for r in closed if r.get("net_pnl") is not None}
     held: dict[str, _Held] = {}
     for pid, entered, exited, status in conn.execute(positions_sql, (arm,)):
         since = as_et(entered)
         until = as_et(exited) if status == "closed" else None
         if since is None or (status == "closed" and (pid not in sold or until is None)):
             continue  # outside the read window, or sold at a time the ledger does not say
-        held[pid] = _Held(since, until, float(sold[pid]["net_pnl"]) if status == "closed" else None)
+        held[pid] = _Held(since, until)
     closes = sorted((p.until, pid) for pid, p in held.items() if p.until is not None)
     mark: dict[str, float] = {}  # each position still held at its latest usable mark
     marked: set[str] = set()  # every position that had one while held
@@ -164,17 +171,20 @@ def _recorded_marked(conn, arm: str, closed: list[dict], positions_sql: str, mar
     fall = _Fall()
     e = 0
 
+    def _flush(when) -> None:
+        fall.add(closed_net + open_sum, when)
+
     def close_through(when) -> None:
         """Book each close up to `when` (every one left, given None), valued as it lands: a position
         that closes at a loss after its last mark falls by its recorded net, not by its mark."""
         nonlocal closed_net, open_sum, e
         while e < len(closes) and (when is None or closes[e][0] <= when):
-            at, pid = closes[e]
-            closed_net += held[pid].net
+            closed_at, pid = closes[e]
+            closed_net += sold[pid]
             open_sum -= mark.pop(pid, 0.0)
             e += 1
-            if e == len(closes) or closes[e][0] != at:
-                fall.add(closed_net + open_sum, at)
+            if e == len(closes) or closes[e][0] != closed_at:
+                _flush(closed_at)
 
     pending = None  # the time of the marks read and not yet valued: one pass marks every position
     for ts, pid, gross in conn.execute(marks_sql, (arm,)):
@@ -183,7 +193,7 @@ def _recorded_marked(conn, arm: str, closed: list[dict], positions_sql: str, mar
         if when is None or p is None or when < p.since or (p.until is not None and when >= p.until):
             continue
         if pending is not None and when != pending:
-            fall.add(closed_net + open_sum, pending)
+            _flush(pending)
         close_through(when)
         pending = when
         if gross is not None:
@@ -191,7 +201,7 @@ def _recorded_marked(conn, arm: str, closed: list[dict], positions_sql: str, mar
             mark[pid] = float(gross)
             marked.add(pid)
     if pending is not None:
-        fall.add(closed_net + open_sum, pending)
+        _flush(pending)
     close_through(None)  # closes after the last mark
     now = [pid for pid, p in held.items() if p.until is None]
     open_value = sum(mark[pid] for pid in now) if all(pid in mark for pid in now) else None
@@ -209,42 +219,55 @@ def _recorded_marked(conn, arm: str, closed: list[dict], positions_sql: str, mar
     }
 
 
+#: A usable mark's gross: the entry value plus what closing would bring. Must match the per-position
+#: path's SQL in `excursions._automations_path` (pinned by `PRICER_VERSION`, so it is not shared).
+_USABLE_GROSS = "CASE WHEN m.usable = 1 AND m.mark_value IS NOT NULL THEN p.entry_value + m.mark_value END"
+
+
 class _MarkTable(NamedTuple):
-    """A ledger that records each position's own mark: its positions table and exit-time column, its
-    marks table, and what a usable mark is worth gross (SQL over `p` the position and `m` the mark)."""
+    """A ledger that records each position's own mark (`_USABLE_GROSS`): its positions table and
+    exit-time column, its marks table, and the price its marks are taken at."""
 
     positions: str
     exit_col: str
     marks: str
-    gross: str
     at: str
 
 
 def _mark_table_marked(spec: _MarkTable, conn, arm: str, closed: list[dict], cache: dict) -> dict | None:
     """The arm marked whole from a `_MarkTable` ledger (`_recorded_marked`). None where it keeps no marks."""
-    if not _cols(conn, spec.marks):
+    if not _has(conn, spec.marks, cache):
         return None
     return _recorded_marked(
         conn,
         arm,
         closed,
         f"SELECT position_id, entry_time, {spec.exit_col}, status FROM {spec.positions} WHERE arm = ?",
-        "SELECT m.ts, m.position_id, "
-        f"CASE WHEN m.usable = 1 AND m.mark_value IS NOT NULL THEN {spec.gross} END "
+        f"SELECT m.ts, m.position_id, {_USABLE_GROSS} "
         f"FROM {spec.marks} m JOIN {spec.positions} p ON p.position_id = m.position_id "
         "WHERE p.arm = ? ORDER BY m.ts, m.id",
         spec.at,
     )
 
 
-#: Automations: any defined-risk structure at mid, its entry value plus what closing would bring
-#: (`excursions._automations_path`'s gross), whatever the arm trades.
-AUTOMATIONS = _MarkTable(
-    "automations_positions", "exit_time", "automations_marks", "p.entry_value + m.mark_value", "mid"
-)
+#: Automations: any defined-risk structure at mid, whatever the arm trades.
+AUTOMATIONS = _MarkTable("automations_positions", "exit_time", "automations_marks", "mid")
 
 #: The schemas whose arms are marked whole (`arm_marked`). Any other has no marked arm figures.
 ARM_MARKED = {"ladder_lot": _ladder_marked, "automations_trade": partial(_mark_table_marked, AUTOMATIONS)}
+
+#: Each marked schema's positions table, whose open rows say which arms hold something now.
+_POSITIONS = {"ladder_lot": "ladder_positions", "automations_trade": AUTOMATIONS.positions}
+
+
+def held_arms(conn, schema: str) -> list[str]:
+    """The arms of a marked schema holding a position now, sorted; none for any other schema."""
+    table = _POSITIONS.get(schema)
+    if table is None or not _cols(conn, table):
+        return []
+    return [
+        a for (a,) in conn.execute(f"SELECT DISTINCT arm FROM {table} WHERE status = 'open' ORDER BY arm")
+    ]
 
 
 def arm_marked(conn, schema: str, arm: str, closed: list[dict], cache: dict | None = None) -> dict | None:
