@@ -365,3 +365,176 @@ def test_the_fingerprint_holds_counts_and_a_hash_never_a_value():
     fp = m.fingerprint(world(0.3, 0.1, 20))
     assert set(fp) == {"counts", "sha256"} and fp["counts"]["reports"] == 20 * 32
     assert fp["sha256"] != m.fingerprint(world(0.3, 0.1, 20, 2))["sha256"]
+
+
+# --------------------------------------------------------------------------- one check at a time
+
+
+def _synthetic(spread_of, per_quarter=(lambda year: 70)) -> list[dict]:
+    """Movers built by hand: 32 quarters of 2018-2025, each with equal counts in the five quintiles and
+    a beat spread `spread_of(year, quarter_index, half)` between the top and bottom ones."""
+    rows = []
+    for year in range(2018, 2026):
+        for qi in range(4):
+            n = per_quarter(year) // 5
+            for q in range(5):
+                for i in range(n):
+                    half = i % 2
+                    gap = spread_of(year, qi, half)
+                    rows.append(
+                        {
+                            "q": q,
+                            "year": year,
+                            "quarter": f"{year}Q{qi + 1}",
+                            "half": half,
+                            "beat": 0.5 + (gap / 2 if q == 4 else -gap / 2 if q == 0 else 0.0),
+                        }
+                    )
+    return rows
+
+
+def _beat(rows: list[dict]) -> dict:
+    return m.judge_test(rows, RULE, "beat", resamples=300)
+
+
+def test_a_spread_above_its_floor_with_a_wide_standard_error_fails_on_the_t_bar_alone():
+    doc = _beat(_synthetic(lambda y, qi, h: 0.06 + 0.4 * (-1) ** (y + qi)))
+    assert doc["checks"] == {"effect": True, "t": False, "years": True, "halves": True}
+    assert doc["verdict"] == "fail" and 0 < doc["t"] < RULE["t_bar"]
+
+
+def test_an_effect_in_one_name_half_alone_fails_on_the_halves():
+    doc = _beat(_synthetic(lambda y, qi, h: 0.3 + 0.02 * (-1) ** (y + qi) if h == 0 else -0.01))
+    assert doc["checks"] == {"effect": True, "t": True, "years": True, "halves": False}
+    assert doc["verdict"] == "fail"
+
+
+def test_half_the_years_signed_is_not_most_of_them():
+    doc = _beat(_synthetic(lambda y, qi, h: 0.4 if y % 2 == 0 else -0.1))
+    assert doc["checks"] == {"effect": True, "t": True, "years": False, "halves": True}
+    assert doc["verdict"] == "fail"
+
+
+def test_enough_years_with_too_few_movers_is_no_verdict_and_a_thin_year_does_not_count():
+    few = _synthetic(lambda y, qi, h: 0.3, per_quarter=lambda y: 55)  # 8 years of 220: 1,760 movers
+    assert _beat(few)["verdict"] == "no verdict" and _beat(few)["years_counted"] == 8
+    mixed = _synthetic(lambda y, qi, h: 0.3, per_quarter=lambda y: 150 if y < 2023 else 40)
+    doc = _beat(mixed)  # the last three years hold 160 movers each, under the 200 a year needs
+    assert doc["years_counted"] == 5 and doc["verdict"] == "pass"
+
+
+def test_a_quarter_with_exactly_25_movers_is_kept_and_one_with_24_is_thin():
+    keep, counts = m.quintiled(_movers(25), RULE)
+    thin, thin_counts = m.quintiled(_movers(24), RULE)
+    assert len(keep) == 25 and counts["thin_quarters"] == 0
+    assert thin == [] and thin_counts["thin_quarters"] == 1
+
+
+# --------------------------------------------------------------------------- the forward bar
+
+
+def _forward_rows(slope: float, seed: int = 3) -> list[dict]:
+    rng = random.Random(seed)
+    rows = []
+    for label in ("2026Q4", "2027Q1", "2027Q2"):
+        for i in range(150):
+            rows.append(
+                {
+                    "symbol": f"S{i:03d}", "quarter": label, "year": int(label[:4]), "half": i % 2,
+                    "revision": float(i + 1), "early": 1.0, "sales_revision": None, "prior4w": None,
+                    "beat": 0.5 + slope * (i / 150 - 0.5) + rng.gauss(0, 0.25),
+                    "move1": 0.0, "drift5": 0.0, "drift21": 0.0, "surprise": 0.0, "beat_vs_history": None,
+                }
+            )  # fmt: skip
+    return rows
+
+
+def test_the_forward_bar_is_a_t_of_1645_in_the_declared_direction():
+    rule = dict(RULE, forward=dict(RULE["forward"], min_movers=400))
+    weak = m.forward_doc(_forward_rows(0.05), {}, rule, resamples=300)
+    assert 0 < weak["tests"]["beat"]["t"] < RULE["forward"]["t_bar"] and weak["verdict"]["beat"] == "fail"
+    strong = m.forward_doc(_forward_rows(0.5), {}, rule, resamples=300)
+    assert strong["verdict"]["beat"] == "pass"
+    wrong = m.forward_doc(_forward_rows(-0.5), {}, rule, resamples=300)
+    assert wrong["tests"]["beat"]["t"] < 0 and wrong["verdict"]["beat"] == "fail"
+    assert strong["verdict"]["move1"] == "no verdict"  # a test with no spread to read, however many movers
+
+
+# --------------------------------------------------------------------------- guards on the pieces
+
+
+def test_a_snapshot_on_the_report_day_or_far_from_its_mark_is_never_read():
+    d = date(2020, 2, 10)
+    snaps = [[(d - timedelta(days=k)).isoformat(), "2019-12-31", float(k), 5] for k in (28, 7, 0, -3)]
+    early, late, _ = m.snapshot_pair(snaps, "2019-12-31", d, RULE)
+    assert (early[2], late[2]) == (28.0, 7.0)  # the day-of and the later ones are not the late snapshot
+    far = [[(d - timedelta(days=k)).isoformat(), "2019-12-31", float(k), 5] for k in (42, 7)]
+    assert m.snapshot_pair(far, "2019-12-31", d, RULE)[2] == "no early snapshot"  # 14 days off its mark
+
+
+def test_a_period_ending_on_the_report_day_is_not_the_quarter_just_ended_and_the_latest_wins():
+    d = date(2020, 2, 10)
+    hist = [["2019-11-15", 1.0, 1.0], ["2019-12-31", 2.0, 1.9], ["2020-02-10", 9.0, 9.0]]
+    assert m.target_period(hist, d, RULE) == ("2019-12-31", 2.0, 1.9)
+
+
+def test_a_split_on_the_last_close_drops_the_report_and_one_on_the_base_day_does_not():
+    days, closes = _tape()
+    d = date.fromisoformat(days[30])  # before the open: base 29, reaction 30, last drift close 51
+    assert m.price_outcomes(days, closes, d, BO, [days[51]], RULE)[1] == "split in the window"
+    assert m.price_outcomes(days, closes, d, BO, [days[29]], RULE)[0] is not None
+    assert m.price_outcomes(days, closes, d, BO, [days[52]], RULE)[0] is not None
+
+
+def _one_report(reported: float, consensus: float) -> dict:
+    days, closes = _tape()
+    d = date.fromisoformat(days[30])
+    snaps = [
+        [(d - timedelta(days=k)).isoformat(), "2019-12-31", c, 5] for k, c in ((28, 2.0), (7, consensus))
+    ]
+    return {
+        "reports": [["AAA", d.isoformat(), BO]], "estimates": {"AAA": snaps}, "sales": {},
+        "history": {"AAA": [["2019-12-31", reported, 2.0]]}, "prices": {"AAA": {"d": days, "c": closes}},
+        "splits": {},
+    }  # fmt: skip
+
+
+def test_a_report_equal_to_the_consensus_is_not_a_beat():
+    for reported, beat in ((2.2, 0.0), (2.3, 1.0), (2.1, 0.0)):
+        rows, dropped = m.build_reports(
+            _one_report(reported, 2.2), RULE, first="2017-12-01", through="2026-10-30"
+        )
+        assert [r["beat"] for r in rows] == [beat] and not dropped
+
+
+# --------------------------------------------------------------------------- the clone and the steps
+
+
+def test_the_snapshot_query_is_bounded_by_the_window_and_a_snapshot_after_the_last_report_is_ignored():
+    d = date(2020, 2, 3)
+    earn = _Conn(
+        {
+            "earnings_calendar": [("AAA", d, BO)],
+            "eps_estimate": [
+                ("AAA", d - timedelta(days=7), date(2019, 12, 31), 2, 6),
+                ("AAA", d + timedelta(days=10), date(2019, 12, 31), 3, 4),  # after the name's last report
+            ],
+            "sales_estimate": [],
+            "eps_history": [],
+        }
+    )
+    out = m.read_clone(earn, _Conn({"ohlcv": [], "split": []}), ["AAA"], "2020-01-01", "2020-03-01")
+    assert out["estimates"] == {"AAA": [["2020-01-27", "2019-12-31", 2.0, 6]]}
+    assert earn.cur.params[1][:2] == ("2019-11-27", "2020-03-01")
+    assert " date >= %s AND date < %s " in earn.cur.sql[1]
+
+
+def test_the_study_step_writes_a_result_and_a_smoke_the_queue_can_record(tmp_path):
+    inp = tmp_path / "inputs.json"
+    inp.write_text(json.dumps(world(0.3, 0.1, 20)), encoding="utf-8")
+    rule = studyresult.declared_rule(Path(m.__file__).read_text(encoding="utf-8"))
+    for flag, name in (([], "results.json"), (["--smoke"], "smoke.json")):
+        out = tmp_path / name
+        assert m.main(["study", *flag, "--inputs", str(inp), "--out", str(out)]) == 0
+        doc = json.loads(out.read_text(encoding="utf-8"))
+        assert studyresult.problems(doc, rule) == [] and doc.get("smoke", False) is bool(flag)
