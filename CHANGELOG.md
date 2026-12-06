@@ -55,7 +55,9 @@ beyond the latest release.
   gives each such store's last session and how many sessions it is behind, and a new study may read
   only those stores. Each trading morning at 06:00 ET the `fullset-refresh` job queues the full set's
   fetches through the last finished session, with each added underlying's, ahead of other research.
-  Its tasks finish without a message; one that fails is on the watchdog's list.
+  Its tasks finish without a message; one that fails is on the watchdog's list. A store more than a
+  session behind is a watchdog and doctor warning (`backtest.freshness`) naming each store and its
+  last session; it posts when a store falls behind and once when all are current again.
 - **A study says why it exists** (#1765). A new study declares a card in its `register-row` block:
   purpose, hypothesis, what we hope to find, and what changes if it passes and if it fails. A block
   without it is refused. `run.py study-card` shows a study's card, writes one for a study declared

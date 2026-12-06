@@ -516,6 +516,23 @@ def _research_queue_checks() -> list[Check]:
     ]
 
 
+def _store_freshness_checks(cfg: dict[str, Any]) -> list[Check]:
+    """How current the stores new studies read are: the watchdog's own finding from its cached verdict
+    (`watchdog._check_store_freshness`, never a subprocess here), so the two surfaces agree. Nothing
+    before the watchdog has asked, or while no store is expected to be kept current."""
+    from . import watchdog  # local import avoids a cycle at module load
+
+    try:
+        findings = watchdog._check_store_freshness(cfg, timeutil.now_et(), ask=False)
+    except Exception as exc:
+        return [
+            Check("backtest.freshness", WARN, f"the store freshness check raised {type(exc).__name__}: {exc}")
+        ]
+    return [
+        Check(f.key, OK if f.status == watchdog.OK else WARN, f"{f.title}: {f.message}") for f in findings
+    ]
+
+
 def run(cfg: dict[str, Any] | None = None, fast: bool = False) -> list[Check]:
     """Run the readiness checks. `fast=True` skips the broker/keyring check — the only one that makes
     an authenticated broker round-trip (a 35s-timeout subprocess) — so it's safe to poll on a short
@@ -806,6 +823,7 @@ def run(cfg: dict[str, Any] | None = None, fast: bool = False) -> list[Check]:
 
     checks.extend(_supervisor_checks(cfg, fast))
     checks.extend(_research_queue_checks())
+    checks.extend(_store_freshness_checks(cfg))
     checks.extend(_suite_task_checks(cfg))
     checks.append(_backup_check(cfg))
     checks.append(_config_backup_check(cfg))
