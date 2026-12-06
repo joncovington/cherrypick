@@ -30,14 +30,6 @@ const EXCURSIONS_HELP: CardHelpContent = {
   ),
 };
 
-/**
- * MAE/MFE (packages/core/docs/module-map.md) -- the deepest a position went against its entry and the
- * best it got before close, per `services/excursionsBridge.ts`. Distribution tiles first (the
- * suite-wide summary every module's reading already carries elsewhere), then one point per
- * position: x = MAE (always <= 0), y = MFE (always >= 0), colored by tag -- so a cluster near the
- * origin reads as "closed near entry" and a cluster in the far lower-right reads as "wide swings
- * both ways," without reading 94 rows of a table.
- */
 /** Positions left out, each count with its reason: `12 — no usable mark …; 1 — no position 'x'`. */
 const leftOutWords = (counts: [string, number][]): string => counts.map(([reason, n]) => `${String(n)} — ${reason}`).join("; ");
 
@@ -77,6 +69,14 @@ function ByArmTable({ byTag, notPricedByTag }: { byTag: ArmDistributions; notPri
   );
 }
 
+/**
+ * MAE/MFE (packages/core/docs/module-map.md) -- the deepest a position went against its entry and the
+ * best it got before close, per `services/excursionsBridge.ts`. Distribution tiles first (the
+ * suite-wide summary every module's reading already carries elsewhere), then one point per
+ * position: x = MAE (always <= 0), y = MFE (always >= 0), colored by tag -- so a cluster near the
+ * origin reads as "closed near entry" and a cluster in the far lower-right reads as "wide swings
+ * both ways," without reading 94 rows of a table.
+ */
 export function ExcursionsCard({ excursions, arm = null }: { excursions: ExcursionsResult; arm?: string | null }) {
   if (!excursions.ok || excursions.data === null) {
     return (
