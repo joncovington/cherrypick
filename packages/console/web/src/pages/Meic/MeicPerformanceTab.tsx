@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { meicSetApartGroup, type ChangeRow, type TradingMode } from "@console/shared";
+import { meicSetApartGroup, type ChangeRow, type FeesUnrecorded, type TradingMode } from "@console/shared";
 import { READING_CHIP, gapWords, readingWords } from "../../components/changes/ChangesSlide";
 import { useModuleChanges, getJson } from "../../lib/api";
 import { historyFoldLabel, standingLabel, useArmStandings } from "../../components/performance/ArmList";
@@ -16,6 +16,7 @@ import { Section } from "../../components/Section";
 import { powerNote, WithheldNote } from "../../lib/power";
 import { BucketTable, type BreakdownRow } from "./MeicBreakdownsPanel";
 import { DailyRiskTiles, dailyRiskFlag, dailyRiskNote } from "../../components/performance/DailyRiskTiles";
+import { plural } from "../../lib/format";
 import { tokenAlpha } from "../../components/chart/cssvars";
 import { useOpenParam } from "../Backtest/CardLightbox";
 import { BoxOpen, FliesBoxHost, type FliesBox } from "../Flies/FliesBoxes";
@@ -34,7 +35,9 @@ interface Performance {
     profitFactor: number | null;
     maxDrawdown: number | null;
   }>;
+  /** Stops before the first day holding a condor without recorded fees (`seriesFees`). */
   equity: Array<{ date: string; netPnl: number; equity: number; drawdown: number }>;
+  seriesFees: FeesUnrecorded;
   risk: {
     sharpe: number | null;
     sortino: number | null;
@@ -47,15 +50,16 @@ interface Performance {
   periods: Array<{
     period: string;
     trades: number;
-    netPnl: number;
-    cumulative: number;
+    /** Null (n/r) for a period holding a condor without recorded fees, as is every cumulative from it on. */
+    netPnl: number | null;
+    cumulative: number | null;
     winRatePct: number | null;
     profitFactor: number | null;
     avgWin: number | null;
     avgLoss: number | null;
     expectancy: number | null;
   }>;
-  studyArms: Array<{ arm: string; points: Array<{ date: string; cumulative: number }> }>;
+  studyArms: Array<{ arm: string; points: Array<{ date: string; cumulative: number }>; fees: FeesUnrecorded }>;
   bySession: BreakdownRow[];
   byIvRank: BreakdownRow[];
   regimeCoverage: Array<{ dimension: string; tagged: number; untagged: number; coveragePct: number; degenerate: boolean }>;
@@ -200,6 +204,39 @@ export function setApartWords(lines: StudyArm[]): string {
   return `${who.charAt(0).toUpperCase()}${who.slice(1)}: ${trades} hundreds of condors a session, so on the arms' axis ${flatten} flatten them.`;
 }
 
+/** "n/r from 2026-06-29: fees not recorded on 1 condor", or null while the series has a net throughout. */
+export function feesGapWords(fees: FeesUnrecorded | undefined): string | null {
+  return fees?.from == null ? null : `n/r from ${fees.from}: fees not recorded on ${plural(fees.condors, "condor")}`;
+}
+
+/** The per-period chart's bars and cumulative line: a period with no net has no bar, and the line
+ *  stops where the cumulative does, so neither is drawn as $0. */
+export function periodBars(periods: Performance["periods"]): {
+  bars: Array<{ x: string; y: number }>;
+  overlay: Array<{ x: string; y: number }>;
+} {
+  return {
+    bars: periods.flatMap((p) => (p.netPnl === null ? [] : [{ x: p.period, y: p.netPnl }])),
+    overlay: periods.flatMap((p) => (p.cumulative === null ? [] : [{ x: p.period, y: p.cumulative }])),
+  };
+}
+
+/** The periods without a net for want of fees, said under the bars: null where every period has one. */
+export function periodGapNote(periods: Performance["periods"]): string | null {
+  const nr = periods.filter((p) => p.netPnl === null && p.trades > 0);
+  if (nr.length === 0) return null;
+  const which = nr.length === 1 ? `${nr[0]!.period} is` : `${String(nr.length)} periods, from ${nr[0]!.period}, are`;
+  return `${which} n/r: a condor's fees are not recorded, so the bar is left out and the cumulative stops before it.`;
+}
+
+/** The study lines that stop short for unrecorded fees, one sentence each; empty when none does. */
+export function studyGapNotes(lines: StudyArm[]): string[] {
+  return lines.flatMap((a) => {
+    const words = feesGapWords(a.fees);
+    return words === null ? [] : [`${a.arm}: ${words}; its line stops before that day.`];
+  });
+}
+
 /** One axis of study lines with its legend. */
 /** `first` offsets the colours, so no colour names two arms across the card's two axes. */
 function StudyLines({ lines, first = 0 }: { lines: StudyArm[]; first?: number }) {
@@ -210,6 +247,11 @@ function StudyLines({ lines, first = 0 }: { lines: StudyArm[]; first?: number })
         series={lines.map((a, i) => ({ label: a.arm, color: colour(i), points: a.points.map((p) => ({ x: p.date, y: p.cumulative })) }))}
       />
       <SeriesLegend items={lines.map((a, i) => ({ label: a.arm, color: colour(i) }))} />
+      {studyGapNotes(lines).map((note) => (
+        <p key={note} className="muted">
+          {note}
+        </p>
+      ))}
     </>
   );
 }
@@ -348,6 +390,8 @@ export function MeicPerformanceTab({
   const risk = data?.risk;
   const equity = data?.equity ?? [];
   const periods = data?.periods ?? [];
+  const seriesGap = feesGapWords(data?.seriesFees);
+  const periodNote = periodGapNote(periods);
   const study = splitStudyArms(data?.studyArms ?? []);
 
   const boxes: FliesBox[] = [
@@ -368,10 +412,14 @@ export function MeicPerformanceTab({
           className="lv-12"
           collapseKey="meic-perf-risk"
           updatedAt={dataUpdatedAt}
-          help={{ title: "Risk-adjusted ratios", body: dailyRiskNote(risk) }}
-          flag={dailyRiskFlag(risk)}
+          help={{ title: "Risk-adjusted ratios", body: dailyRiskNote(risk, seriesGap) }}
+          flag={dailyRiskFlag(risk, seriesGap)}
         >
-          <DailyRiskTiles risk={risk} maxDrawdown={equity.length > 0 ? Math.max(...equity.map((e) => e.drawdown), 0) : null} />
+          <DailyRiskTiles
+            risk={risk}
+            maxDrawdown={equity.length > 0 ? Math.max(...equity.map((e) => e.drawdown), 0) : null}
+            notRecorded={seriesGap}
+          />
         </Card>
 
         <Card title="arm comparison" className="lv-12" collapseKey="meic-perf-arms" updatedAt={dataUpdatedAt} help={ARMS_HELP}>
@@ -482,6 +530,7 @@ export function MeicPerformanceTab({
                   { label: "underwater", color: "var(--neg)" },
                 ]}
               />
+              {seriesGap !== null && <p className="muted">{seriesGap}, so the curve stops before that day.</p>}
             </>
           )}
         </Card>
@@ -497,16 +546,14 @@ export function MeicPerformanceTab({
             skeleton()
           ) : (
             <>
-              <TimeBarChart
-                bars={periods.map((p) => ({ x: p.period, y: p.netPnl }))}
-                overlay={periods.map((p) => ({ x: p.period, y: p.cumulative }))}
-              />
+              <TimeBarChart {...periodBars(periods)} />
               <SeriesLegend
                 items={[
                   { label: "period net", color: "var(--pos)" },
                   { label: "cumulative", color: "var(--accent)" },
                 ]}
               />
+              {periodNote !== null && <p className="muted">{periodNote}</p>}
               {periods.length > 0 && (
                 <div className="pf-mores pf-push">
                   <BoxOpen lb={lb} id="trends">

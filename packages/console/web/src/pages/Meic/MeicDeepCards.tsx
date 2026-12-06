@@ -10,7 +10,8 @@ import { scopedSessionDays } from "../../lib/sessionDays";
 import { BreakdownsPanel, type BreakdownCut, type BreakdownRow } from "./MeicBreakdownsPanel";
 
 interface DeepAnalytics {
-  calendar: Array<{ date: string; net: number; trades: number }>;
+  /** A day holding a condor without recorded fees has no net (null): its cell reads n/r. */
+  calendar: Array<{ date: string; net: number | null; trades: number }>;
   nlv: Array<{ date: string; nlv: number }>;
   byDelta: BreakdownRow[];
   byWing: BreakdownRow[];
@@ -123,7 +124,7 @@ function MeicSessionsCalendar({
 }: {
   mode: TradingMode;
   profile: string | null;
-  nets: Array<{ date: string; net: number }>;
+  nets: Array<{ date: string; net: number | null }>;
   netsLoading: boolean;
   onPick?: (date: string) => void;
 }) {
@@ -150,7 +151,7 @@ function MeicSessionsCalendar({
   );
 }
 
-const NO_NETS: Array<{ date: string; net: number }> = [];
+const NO_NETS: Array<{ date: string; net: number | null }> = [];
 
 export function MeicDeepCards({
   mode,

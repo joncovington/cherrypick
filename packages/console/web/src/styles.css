@@ -16308,7 +16308,7 @@ a.ga-over-row:focus-visible {
 .sc-c { border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; min-width: 0; background: var(--surface-sunken); border: 1px solid var(--border); }
 .sc-d { font-size: 11px; color: var(--text); }
 .sc-v { font-family: var(--num-face); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sc-quiet .sc-v, .sc-unknown .sc-v { color: var(--text-muted); }
+.sc-quiet .sc-v, .sc-unknown .sc-v, .sc-nr .sc-v { color: var(--text-muted); }
 .sc-off { background: repeating-linear-gradient(135deg, var(--surface-sunken) 0 6px, var(--surface-raised) 6px 12px); }
 .sc-off .sc-v { color: var(--text-dim); font-size: 11px; font-family: inherit; }
 .sc-none { background: transparent; border-color: transparent; }
