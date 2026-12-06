@@ -242,6 +242,8 @@ HELD_LONG_READS = (
     "leap_dte_max",
     "leap_dte_target",
     "entry_symbols_per_session",
+    "entry_window_start",
+    "entry_window_end",
 )
 WEEKLY_READS = ("long_dte_min", "long_dte_max", "long_dte_target", "tv_managed_exit", "tv_close_threshold")
 

@@ -17,7 +17,6 @@ name and nothing else, and folding them together would invent a coupling the str
 
 from __future__ import annotations
 
-import argparse
 from datetime import date, datetime
 
 try:
@@ -90,6 +89,8 @@ def hhmm_to_min(value: str, default: int) -> int:
 def iso_date(text: str) -> str:
     """A command-line date as ISO text, refused at the argument otherwise: an ISO date compares as text,
     and one that names a file can carry no path fragment. For argparse's `type=`."""
+    import argparse
+
     try:
         return date.fromisoformat(text).isoformat()
     except ValueError:

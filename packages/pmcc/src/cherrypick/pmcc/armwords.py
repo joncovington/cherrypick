@@ -47,8 +47,8 @@ TABLE = (
     Setting("leap_dte_min", "TRADE", "Year-long call expiry at least, days"),
     Setting("leap_dte_max", "TRADE", "Year-long call expiry at most, days"),
     Setting("leap_dte_target", "TRADE", "Year-long call expiry nearest, days"),
-    Setting("entry_window_start", "ENTRY", "Entry window from", "time"),
-    Setting("entry_window_end", "ENTRY", "Entry window to", "time"),
+    Setting("entry_window_start", "ENTRY", "Weekly short sold from", "time"),
+    Setting("entry_window_end", "ENTRY", "Weekly short sold to", "time"),
     Setting("entry_symbols_per_session", "ENTRY", "First entries a session", absent="no cap"),
     Setting("from", "ENTRY", "Starts on", "text", absent="from the start"),
     Setting("max_positions", "ENTRY", "Positions open at most, an arm", scope="module"),
@@ -120,6 +120,9 @@ HELD_LONG_ONLY = frozenset(
         "leap_dte_max",
         "leap_dte_target",
         "entry_symbols_per_session",
+        # An arm's own window times only a held-long arm's weekly short; entries read `defaults`' (when).
+        "entry_window_start",
+        "entry_window_end",
     }
 )
 WEEKLY_ONLY = frozenset(
