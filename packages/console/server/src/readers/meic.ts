@@ -42,8 +42,7 @@ import { emptyPage, pagedQuery, FIRST_PAGE, type PageRequest, type SortAccessors
 import { payoffAt, type Leg } from "../analytics/payoff.js";
 import { shapeOf, summaryWindow } from "./summary/common.js";
 import { cachedQuote } from "./streamcache.js";
-import { markCondors, meicOpenMark, type MarkLegs } from "./meicLive.js";
-import { legToStreamer } from "./manageLive.js";
+import { markCondors, markLegsOf, sumMarks, type MarkLegs } from "./meicMark.js";
 import { equityCurve, periodKey, riskSummary, stdev } from "../analytics/riskMetrics.js";
 
 /**
@@ -258,8 +257,8 @@ function meicDbPath(config: ConsoleConfig, mode: TradingMode): string {
  * of the event loop on every poll in the served console (2026-11-02), all of them on an unchanged
  * ledger. The date is in the key as well, so nothing anchored to "today" can outlive its day.
  */
-function etToday(): string {
-  return new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+function etToday(now: Date = new Date()): string {
+  return now.toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 }
 
 /** The page-wide reads' scope, as one key fragment. */
@@ -2082,22 +2081,19 @@ interface HeldCondor {
 }
 
 /**
- * The summary's held condors marked now, as the Live page marks MEIC's (`meicLive.meicOpenMark`): only
+ * The summary's held condors marked now, as the Live page marks MEIC's (`meicMark.meicOpenMark`): only
  * while the window reaches today's session, and outside the summary's memo, since the mark moves with
  * the stream cache, not the ledger. A row from a past session, a side already closed or a leg without a
  * fresh quote leaves its condor unmarked, and one unmarked condor makes the sum n/r.
  */
 function withOpenMark(config: ConsoleConfig, slice: MeicSummarySlice, held: HeldCondor[], now: Date): MeicSummarySlice {
-  const today = now.toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  const today = etToday(now);
   const reachesToday = (slice.window.to ?? slice.window.from ?? "") >= today;
   if (held.length === 0 || !reachesToday) return slice;
   const markable = held.filter((h) => h.tradeDate === today && h.bothSidesHeld && h.legs !== null);
   const marks = markCondors(config, new Map(markable.map((h) => [h.id, h.legs!])), now.getTime());
-  const rows = held.map((h) => ({ working: false, mark: marks.get(h.id) ?? null, entryCash: h.entryCash, feesToDate: h.feesToDate }));
-  const unmarked = rows.filter((r) => r.mark === null || r.entryCash === null || r.feesToDate === null).length;
-  const mark = meicOpenMark(rows);
-  if (mark === null) return slice;
-  return { ...slice, hero: { ...slice.hero, openMark: { value: mark.value, at: mark.at, unmarked, basis: mark.basis } } };
+  const openMark = sumMarks(held.map((h) => ({ mark: marks.get(h.id) ?? null, entryCash: h.entryCash, feesToDate: h.feesToDate })));
+  return { ...slice, hero: { ...slice.hero, openMark } };
 }
 
 export function readMeicSummary(
@@ -2230,14 +2226,13 @@ export function readMeicSummary(
         .map((r) => {
           const mult = num(r["dollar_multiplier"]) ?? 100;
           const qty = num(r["quantity"]) ?? 1;
-          const symbols = ["put_symbol", "long_put_symbol", "call_symbol", "long_call_symbol"].map((k) => legToStreamer(str(r[k]) ?? ""));
           return {
             id: num(r["id"]) ?? 0,
             tradeDate: str(r["trade_date"]) ?? "",
             entryCash: meicEntryCash(num(r["net_credit"]), num(r["put_credit"]), num(r["call_credit"]), mult, qty),
             feesToDate: num(r["fees"]),
             bothSidesHeld: num(r["put_stop_cost"]) === null && num(r["call_stop_cost"]) === null,
-            legs: symbols.every((s) => s !== "") ? { symbols: symbols as MarkLegs["symbols"], scale: mult * qty } : null,
+            legs: markLegsOf(r),
           };
         });
       const gross = Math.round(Number(t["gross"] ?? 0) * 100) / 100;

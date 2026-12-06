@@ -6,7 +6,8 @@ import Database from "better-sqlite3";
 import { loadConfig } from "../src/config.js";
 import { closePooledDbs } from "../src/readers/db.js";
 import { readMeicSummary } from "../src/readers/meic.js";
-import { meicOpenMark, readMeicLive } from "../src/readers/meicLive.js";
+import { readMeicLive } from "../src/readers/meicLive.js";
+import { meicOpenMark } from "../src/readers/meicMark.js";
 
 /**
  * #1800: the today tab marks what it holds as the Live page marks MEIC's live book: each held condor's

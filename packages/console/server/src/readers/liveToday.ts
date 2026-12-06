@@ -65,7 +65,6 @@ import {
   meicLiveAccounts,
   meicLiveBlock,
   meicLiveDbPath,
-  meicOpenMark,
   minutesOf,
   readBrokerHealth,
   readHeld,
@@ -73,6 +72,7 @@ import {
   readOrphans,
   totalsOf,
 } from "./meicLive.js";
+import { meicOpenMark } from "./meicMark.js";
 import { readBwb, readBwbHistory } from "./bwb.js";
 import { readLadderLive } from "./ladderLive.js";
 import { readLiveHandAll } from "./liveHand.js";
@@ -800,8 +800,6 @@ export function isRetired(l: Omit<LiveTodayLoop, "retired">): boolean {
     l.overdue.length === 0
   );
 }
-
-export { MEIC_MARK_BASIS, meicOpenMark } from "./meicLive.js";
 
 /** MEIC's `--status` `dry_run`, as the chip shows it: only the status's own boolean counts, anything else is unknown. */
 export function dryRunOfMeic(r: LiveMeicReadiness): LiveDryRun {

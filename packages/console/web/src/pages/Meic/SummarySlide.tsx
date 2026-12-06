@@ -118,7 +118,7 @@ function SessionCard({ s }: { s: MeicSummarySlice }) {
   const ev = s.evaluations;
   const settlement = h.settlement === null ? "n/r" : fmtUsdPlain(h.settlement);
   // Marked only while something is held and the window reaches today (the reader's rule).
-  const mark = h.openTrades > 0 ? (h.openMark ?? null) : null;
+  const mark = h.openMark ?? null;
   const markedNet = mark === null || mark.value === null || h.net === null ? null : Math.round((h.net + mark.value) * 100) / 100;
   const netNote = noCloses
     ? "nothing settled in this window"
@@ -135,38 +135,39 @@ function SessionCard({ s }: { s: MeicSummarySlice }) {
           note={netNote}
         />
         {mark === null ? (
-          <Tile
-            label="open"
-            value={h.openTrades === 0 ? "none" : `${h.openTrades} held`}
-            tone="dim"
-            note={h.openTrades === 0 ? "nothing held" : `open risk ${fmtUsdPlain(h.openRisk)} · not marked here`}
-          />
+          <>
+            <Tile
+              label="open"
+              value={h.openTrades === 0 ? "none" : `${h.openTrades} held`}
+              tone="dim"
+              note={h.openTrades === 0 ? "nothing held" : `open risk ${fmtUsdPlain(h.openRisk)} · not marked here`}
+            />
+            <Tile
+              label="net per condor"
+              value={mean === null ? "—" : fmtUsd(mean)}
+              tone={tone(mean)}
+              note={intervalLine(h.shape) ?? (noCloses ? "no closed condors" : "too few to state an interval")}
+            />
+          </>
         ) : (
-          <Tile
-            label="open, marked"
-            value={mark.value === null ? "n/r" : fmtUsd(mark.value)}
-            tone={mark.value === null ? "dim" : tone(mark.value)}
-            note={
-              mark.value === null
-                ? `${mark.unmarked} of ${plural(h.openTrades, "condor")} held could not be marked`
-                : `${plural(h.openTrades, "condor")} held · marked ${etClock(mark.at)}`
-            }
-          />
-        )}
-        {mark === null ? (
-          <Tile
-            label="net per condor"
-            value={mean === null ? "—" : fmtUsd(mean)}
-            tone={tone(mean)}
-            note={intervalLine(h.shape) ?? (noCloses ? "no closed condors" : "too few to state an interval")}
-          />
-        ) : (
-          <Tile
-            label="marked net"
-            value={markedNet === null ? "n/r" : fmtUsd(markedNet)}
-            tone={markedNet === null ? "dim" : tone(markedNet)}
-            note="closed + open, before closing costs"
-          />
+          <>
+            <Tile
+              label="open, marked"
+              value={mark.value === null ? "n/r" : fmtUsd(mark.value)}
+              tone={mark.value === null ? "dim" : tone(mark.value)}
+              note={
+                mark.value === null
+                  ? `${mark.unmarked} of ${plural(h.openTrades, "condor")} held could not be marked`
+                  : `${plural(h.openTrades, "condor")} held · marked ${etClock(mark.at)}`
+              }
+            />
+            <Tile
+              label="marked net"
+              value={markedNet === null ? "n/r" : fmtUsd(markedNet)}
+              tone={markedNet === null ? "dim" : tone(markedNet)}
+              note="closed + open, before closing costs"
+            />
+          </>
         )}
         <Tile
           label="won"
