@@ -152,6 +152,7 @@ describe("the MAE-against-net card", () => {
     expect(html).not.toContain("Under four positions"); // nor the pooled line
     expect(html).toMatch(/strat_test:iron_fly.*4.*-\$300\.00.*-\$20\.00/s);
     expect(html).toMatch(/strat_test:iron_condor.*under four positions/s);
+    expect(text(<MaeNetCard maeNet={{ ...MAE, byTag: { "": null }, armsShareLots: true }} tag={null} />)).toContain("<td>(no arm)</td>");
     // Sorted by arm, though the reading listed iron_fly first.
     expect(html.indexOf("strat_test:iron_condor")).toBeLessThan(html.indexOf("strat_test:iron_fly"));
     expect(html).toContain("A lot several arms hold is one dot per arm, drawn on top of each other.");

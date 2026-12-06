@@ -133,6 +133,18 @@ describe("ExcursionsCard", () => {
     expect(text(<ExcursionsCard excursions={OK} />)).not.toContain(note);
   });
 
+  it("on the page of an arm with nothing priced, says none priced and never the module's medians (#1740)", () => {
+    const data = {
+      ...OK.data!,
+      armsShareLots: true,
+      distributionByTag: { control: { mae: { median: -20, n: 1 }, mfe: { median: 40, n: 1 } } },
+    };
+    const html = text(<ExcursionsCard excursions={{ ...OK, data }} arm="idle" />);
+    expect(html).toContain("none priced");
+    expect(html).not.toContain("$12.50"); // the pooled MAE median
+    expect(html).not.toContain("$25.00"); // the pooled MFE median
+  });
+
   it("where the arms hold the same lots, an arm's page still shows that arm's own tiles (#1740)", () => {
     const data = {
       ...OK.data!,

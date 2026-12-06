@@ -323,7 +323,7 @@ function MaeQuartersByArm({ byTag }: { byTag: MaeNetResult["byTag"] }) {
             .sort(([a], [b]) => a.localeCompare(b))
             .map(([arm, q]) => (
               <tr key={arm}>
-                <td>{arm}</td>
+                <td>{arm === "" ? "(no arm)" : arm}</td>
                 {q === null ? (
                   <td className="muted" colSpan={3}>
                     under four positions: no quarters yet

@@ -109,11 +109,14 @@ export function ExcursionsCard({ excursions, arm = null }: { excursions: Excursi
   const shown = picked === null ? positions : positions.filter((p) => p.tag === picked);
   const others = picked === null ? [] : positions.filter((p) => p.tag !== picked && Number.isFinite(p.mae) && Number.isFinite(p.mfe));
   const absent = arm !== null && picked === null;
-  // The picked arm's own medians where core splits them by arm; an older server's are the tab's.
-  const own = picked === null ? undefined : distributionByTag?.[picked];
+  // An arm's page reads that arm's own medians where core splits them by arm, and says "none priced"
+  // for an arm with none: never the module's. Only an older server's reading falls back to the tab's.
+  const split = arm !== null && distributionByTag !== undefined;
+  const own = split ? distributionByTag[arm] : undefined;
+  const nonePriced = split && (own === undefined || own.mae.n === 0);
   const mae = own?.mae ?? maeDistribution;
   const mfe = own?.mfe ?? mfeDistribution;
-  const pooledOnArm = picked !== null && own === undefined;
+  const pooledOnArm = arm !== null && !split;
   // Arms that hold the same lots (ladder) read per arm on the tab: a pooled median counts a lot per arm.
   const perArm = armsShareLots === true && arm === null && distributionByTag !== undefined;
 
@@ -199,15 +202,15 @@ export function ExcursionsCard({ excursions, arm = null }: { excursions: Excursi
         <div className="stats-grid">
           <Tile
             label={pooledOnArm ? "MAE median · all arms" : "MAE median"}
-            value={fmtMoney(mae.median)}
-            tone={mae.median === null ? "dim" : "neg"}
-            n={mae.n}
+            value={nonePriced ? "none priced" : fmtMoney(mae.median)}
+            tone={nonePriced || mae.median === null ? "dim" : "neg"}
+            n={nonePriced ? 0 : mae.n}
           />
           <Tile
             label={pooledOnArm ? "MFE median · all arms" : "MFE median"}
-            value={fmtMoney(mfe.median)}
-            tone={mfe.median === null ? "dim" : "pos"}
-            n={mfe.n}
+            value={nonePriced ? "none priced" : fmtMoney(mfe.median)}
+            tone={nonePriced || mfe.median === null ? "dim" : "pos"}
+            n={nonePriced ? 0 : mfe.n}
           />
         </div>
       )}
