@@ -3,9 +3,60 @@ import { renderToString } from "react-dom/server";
 import type { BuilderSchema } from "@console/shared";
 import FIXTURE from "./fixtures/builderSchema.json";
 import { BuilderForm, type OpenSections } from "../src/pages/Builder/BuilderForm";
-import { allocationHint, compoundNote } from "../src/pages/Builder/sizeNotes";
+import { allocationHint, compoundNote, groupAllocationOf } from "../src/pages/Builder/sizeNotes";
 
 const html = (el: React.ReactElement) => renderToString(el).replace(/<!--\s*-->/g, "");
+
+describe("a percent of the group's allocation (#1853)", () => {
+  it("sizes from the whole of the group's allocation, and says nothing until there is one", () => {
+    expect(allocationHint({ group_allocation_pct: 5 }, 400, 10000)).toBe(
+      "At the example's worst case of $400 a contract, 5% of the group's $10,000 ($500) fits up to 1 contract.",
+    );
+    expect(allocationHint({ group_allocation_pct: 5, allocation: 99 }, 400, 10000)).toContain("5% of the group's $10,000");
+    expect(allocationHint({ group_allocation_pct: 5 }, 400, null)).toBeNull();
+  });
+  it("reads the group's allocation today, none for no group or a group without one", () => {
+    const groups = [
+      { name: "a", allocation: 9, budget: { today: { allocation: 5000 } } },
+      { name: "b", budget: { today: {} } },
+      { name: "c", allocation: 7000 },
+    ];
+    expect(groupAllocationOf(groups, "a")).toBe(5000);
+    expect(groupAllocationOf(groups, "b")).toBeNull();
+    expect(groupAllocationOf(groups, "c")).toBe(7000);
+    expect(groupAllocationOf(groups, "z")).toBeNull();
+    expect(groupAllocationOf(groups, null)).toBeNull();
+    expect(groupAllocationOf(undefined, "a")).toBeNull();
+  });
+  it("is offered only to an automation whose group has an allocation, or whose size already says it", () => {
+    const schema = {
+      ...(FIXTURE as unknown as BuilderSchema),
+      sizes: { ...(FIXTURE as unknown as BuilderSchema).sizes, group_allocation_pct: ["group_allocation_pct", "max_dollars"] },
+    } as BuilderSchema;
+    const form = (size: Record<string, unknown>, groupAllocation: number | null) =>
+      html(
+        <BuilderForm
+          schema={schema}
+          spec={{ symbol: "SPX", legs: [], size }}
+          labels={{}}
+          onChange={() => {}}
+          open={{ trade: false, entry: false, filters: false, exits: false, size: true }}
+          onOpen={() => {}}
+          strategy={null}
+          setStrategy={() => {}}
+          preset={null}
+          setPreset={() => {}}
+          payoff={{ empty: false, stale: false, data: { name: "x", symbol: "SPX", state: "placed", max_loss: 400 }, last: null } as never}
+          groupAllocation={groupAllocation}
+        />,
+      );
+    const offered = 'value="group_allocation_pct"';
+    expect(form({ contracts: 1 }, null)).not.toContain(offered);
+    expect(form({ contracts: 1 }, 50000)).toContain(offered);
+    expect(form({ group_allocation_pct: 5 }, null)).toContain(offered);
+    expect(form({ group_allocation_pct: 5 }, 50000)).toContain("5% of the group&#x27;s $50,000 ($2,500) fits up to 6 contracts");
+  });
+});
 
 describe("allocationHint: what a share of an allocation fits on this shape", () => {
   it("divides the budget by the example's worst case, rounding down", () => {

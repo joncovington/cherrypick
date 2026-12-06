@@ -113,6 +113,13 @@ def test_strikes_not_listed_and_a_size_of_none_each_refuse():
     assert tiny["checks"]["close"]["read"] == 0, "nothing after a failed check is read"
 
 
+def test_a_percent_of_the_group_allocation_is_sized_from_the_whole_allocation():
+    days = sessions()
+    budget = {"group": "g", "members": ["x"], "allocation": 1.0, "group_allocation": 1e6}
+    sized = run(arm(size={"group_allocation_pct": 50}, budget=budget), eod(days), days)
+    assert "size" not in sized["refuse"]
+
+
 def test_a_close_before_expiry_the_store_cannot_price_refuses():
     days = sessions()
     # Every Friday's chain is centred far from the strikes the legs took: none is held at the close.

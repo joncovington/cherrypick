@@ -11,13 +11,26 @@ const money = (v: number): string =>
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
+/** The allocation a percent of the group's allocation sizes from today: the whole of the arm's group's
+ *  (`config.budget`'s `group_allocation`), null when it is in no group or its group sets none. */
+export function groupAllocationOf(
+  groups: ReadonlyArray<{ name: string; allocation?: number; budget?: { today: { allocation?: number } } }> | undefined,
+  group: unknown,
+): number | null {
+  const g = typeof group === "string" ? groups?.find((x) => x.name === group) : undefined;
+  if (g === undefined) return null;
+  return (g.budget ? g.budget.today.allocation : g.allocation) ?? null;
+}
+
 /** What a share of an allocation fits on this shape: its budget against the example's worst case a
  *  contract. Null until there is a percent, an allocation and a worst case to divide by. `maxLoss` is
  *  the payoff example's: dollars a contract, a positive magnitude, the basis the engine sizes on. With
- *  compounding the allocation moves, so the count is where it starts. */
-export function allocationHint(size: Size, maxLoss: number | null | undefined): string | null {
-  const pct = num(size["allocation_pct"]);
-  const allocation = num(size["allocation"]);
+ *  compounding the allocation moves, so the count is where it starts. A percent of the group's
+ *  allocation sizes from `group` (`groupAllocationOf`). */
+export function allocationHint(size: Size, maxLoss: number | null | undefined, group: number | null = null): string | null {
+  const ofGroup = "group_allocation_pct" in size;
+  const pct = num(size[ofGroup ? "group_allocation_pct" : "allocation_pct"]);
+  const allocation = ofGroup ? num(group) : num(size["allocation"]);
   const worst = num(maxLoss);
   if (pct === null || allocation === null || worst === null || worst === 0) return null;
   const share = (allocation * pct) / 100;
@@ -29,7 +42,8 @@ export function allocationHint(size: Size, maxLoss: number | null | undefined): 
   const fits = maxContracts === null ? room : Math.min(room, maxContracts);
   const minimum = num(size["minimum"]) ?? 0;
   const capped = budget < share || fits < room ? ", held down by its caps" : "";
-  const basis = `At the example's worst case of ${money(risk)} a contract, ${pct}% of ${money(allocation)} (${money(budget)})`;
+  const of = `${ofGroup ? "the group's " : ""}${money(allocation)}`;
+  const basis = `At the example's worst case of ${money(risk)} a contract, ${pct}% of ${of} (${money(budget)})`;
   if (fits >= minimum && fits >= 1) {
     const moves = size["compound"] === true || size["progression"] !== undefined ? " to start with" : "";
     return `${basis} fits up to ${String(fits)} contract${fits === 1 ? "" : "s"}${moves}${capped}.`;

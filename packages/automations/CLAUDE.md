@@ -166,8 +166,9 @@ anything is written (`tests/test_configcheck.py`, each guard shown to fail).
 
 **What the advisor's scout reads** (`scoutcatalog.py`, pure; #1728). `cli scout-catalog` is the Builder's schema (`builderform.schema`) and worked examples (the shipped automations cut to their trade by `core.automationkey.spec`, and each entry preset's entry), and it reads **no config**: it can reach a model with web access (`tests/test_scoutcatalog.py`, every way into the config raising). `cli scout-known` is the other way round: the trade hash (`core.automationkey.spec_sha`) of every automation saved here, in the written spelling `drafts.editable` gives, which is the spelling `cli draft` returns for a candidate, so a candidate already saved under another name is refused. Hashes only; it never reaches a model. The scout checks each candidate with `cli draft` as `scout-<name>`, which writes nothing.
 
-**Sizing** (`sizing.py`). A size is a count, a risk budget (`max_risk`), or a percent of an allocation
-(`allocation_pct`, capped by `max_dollars` and `max_contracts`), and any of them can carry a
+**Sizing** (`sizing.py`). A size is a count, a risk budget (`max_risk`), a percent of an allocation
+(`allocation_pct`, capped by `max_dollars` and `max_contracts`), or a percent of its group's whole
+allocation (`group_allocation_pct`, the same caps), and any of them can carry a
 `progression`: the count steps by a set number of contracts, or doubles, after each loss (or each win)
 in the arm's current run of closed trades, between a stated floor and ceiling. A trade's outcome is its
 `net_pnl` at the verdict fill. An `allocation_pct` size can **compound**: the allocation it reads is the
@@ -184,7 +185,11 @@ on its own results. The decision's size check names what was gained (`compounded
 paper ledger give the engine each compounding arm's closed results
 (`driver.results_for`, `db.closed_results`). A group can set an `allocation` (what an `allocation_pct` size reads when
 it states none), a `max_risk` on its members' open risk at once, and `shares`, each member's percent of
-both. `config.apply_groups` puts each member's slice on it as `budget`; an arm never writes one. Risk is
+both. `config.apply_groups` puts each member's slice on it as `budget`, with the whole allocation beside
+it (`group_allocation`); an arm never writes one. A `group_allocation_pct` size reads the whole
+(`sizing.allocation_of`), so its share, where it has one, is only a cap on its risk, and only under a
+group `max_risk`. It states no `allocation` and never compounds; one outside a group with an allocation
+is refused, and the Builder offers it only to an automation whose group has one. Risk is
 the maximum loss at the mid, whole-position dollars, the paper ledger's `capital`. A group cap cuts the
 count to fit and refuses the entry (`group_risk`) when not one fits; a size's `minimum` never lifts it
 over the cap. The driver's book and the paper ledger give the engine the same two readings, each open

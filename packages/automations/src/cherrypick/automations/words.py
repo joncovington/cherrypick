@@ -826,6 +826,17 @@ SIZES: dict[str, Words] = {
             }
         },
     },
+    "group_allocation_pct": {
+        "label": "Share of the group's allocation",
+        "about": "The most contracts whose risk fits a percent of its group's whole allocation. Its share of"
+        " the group, if it has one, then only caps its risk under the group's max risk.",
+        "sentence": "Trade as many as fit {group_allocation_pct}% of the group's allocation",
+        "more": {
+            "minimum": "never fewer than {minimum}",
+            "max_dollars": "at most ${max_dollars} of risk",
+            "max_contracts": "at most {max_contracts} contracts",
+        },
+    },
 }
 
 PROGRESSION: Words = {

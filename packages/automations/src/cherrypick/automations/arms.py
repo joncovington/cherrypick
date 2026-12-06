@@ -43,8 +43,9 @@ that defaulted silently would change what is measured):
                   later leg refers to an earlier one by it, whichever expiry either sits on. Either
                   spelling takes "expiry": "near" (the default) or "far" (`far_expiry`)
     gates         [{"gate": <gates.REGISTRY name>, ...}]
-    size          {"contracts": N}, {"max_risk": dollars, "minimum": n} or
-                  {"allocation_pct": p, "allocation": dollars, "max_dollars": x, "max_contracts": n},
+    size          {"contracts": N}, {"max_risk": dollars, "minimum": n},
+                  {"allocation_pct": p, "allocation": dollars, "max_dollars": x, "max_contracts": n} or
+                  {"group_allocation_pct": p, "max_dollars": x, "max_contracts": n},
                   any with "progression": {"after", "step", "floor", "ceiling"} (`sizing` docstring)
     limits        {"max_open": N, "per_day": 1, "every_days": N, "one_per_expiry": bool}: `max_open` and
                   `per_day` required, no default (`per_day` is 1: the entry register keeps one row per

@@ -23,6 +23,7 @@ import {
   useAutomationsPerformance,
   useBuilderRuns,
   useBuilderSchema,
+  useGroupsEdit,
   type FullSetAdded,
   type FullSetPlan,
 } from "../../lib/api";
@@ -30,6 +31,7 @@ import { BuilderForm, type OpenSections, type Preset, type Spec, type Strategy }
 import { Coverage } from "./builderTips";
 import { Marked } from "./sentence";
 import { automationWords } from "./specWords";
+import { groupAllocationOf } from "./sizeNotes";
 import { ShapeZoom, usePayoff } from "./TradeShape";
 import { ExploreRunsList, RunCardPanel } from "./BuilderRunCard";
 import { GridsPanel } from "./BuilderGrid";
@@ -499,6 +501,7 @@ export function Workspace({
   const [wasCompounding, setWasCompounding] = useState<boolean | null>(null);
   const traded = useAutomationsPerformance().data?.arms?.[name]?.trades ?? null;
   const closedTrades = name === source && wasCompounding === false ? traded : null;
+  const groupAllocation = groupAllocationOf(useGroupsEdit().data?.groups, spec?.["group"]);
   const payoff = usePayoff(name, dirty && spec ? spec : undefined);
 
   useEffect(() => {
@@ -791,6 +794,7 @@ export function Workspace({
           setPreset={setPreset}
           payoff={payoff}
           closedTrades={closedTrades}
+          groupAllocation={groupAllocation}
         />
       )}
 

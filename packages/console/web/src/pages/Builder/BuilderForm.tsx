@@ -764,6 +764,7 @@ function SizeSection({
   tips,
   payoff,
   closedTrades,
+  groupAllocation = null,
 }: {
   schema: BuilderSchema;
   W: BuilderWords;
@@ -772,6 +773,7 @@ function SizeSection({
   tips: ReturnType<typeof useTips>;
   payoff: Payoff;
   closedTrades?: number | null;
+  groupAllocation?: number | null;
 }) {
   const size = obj(spec["size"]);
   const limits = obj(spec["limits"]);
@@ -781,7 +783,13 @@ function SizeSection({
   const st = schema.types?.size;
   const setSize = (next: Obj) => onChange(withKey(spec, "size", next));
   const setLimit = (k: string, v: unknown) => onChange(withKey(spec, "limits", withKey(limits, k, v)));
-  const hint = kind === "allocation_pct" ? allocationHint(size, payoff.stale ? null : payoff.data?.max_loss) : null;
+  const hint =
+    kind === "allocation_pct" || kind === "group_allocation_pct"
+      ? allocationHint(size, payoff.stale ? null : payoff.data?.max_loss, groupAllocation)
+      : null;
+  // A percent of the group's allocation is offered only to an automation whose group has one, unless
+  // its size already says it.
+  const kinds = Object.keys(schema.sizes).filter((k) => k !== "group_allocation_pct" || k === kind || groupAllocation !== null);
   const compound = compoundNote(size, closedTrades);
   const prog = size["progression"] === undefined ? null : obj(size["progression"]);
   // Compounding changes what the size means, so it sits on the Size line, not inside "More options".
@@ -829,7 +837,7 @@ function SizeSection({
             setSize(withKey({}, "progression", size["progression"]));
           }}
         >
-          {Object.keys(schema.sizes).map((k) => (
+          {kinds.map((k) => (
             <option key={k} value={k}>
               {W.sizes[k]?.label ?? k}
             </option>
@@ -942,6 +950,7 @@ export function BuilderForm({
   setPreset,
   payoff,
   closedTrades,
+  groupAllocation = null,
 }: {
   schema: BuilderSchema;
   spec: Spec;
@@ -958,6 +967,8 @@ export function BuilderForm({
   payoff: Payoff;
   /** Closed paper trades under this name, for the note on turning compounding on. */
   closedTrades?: number | null;
+  /** Its group's allocation today (`groupAllocationOf`): null offers no percent of the group's. */
+  groupAllocation?: number | null;
 }) {
   const tips = useTips();
   const W = schema.words;
@@ -1028,7 +1039,16 @@ export function BuilderForm({
         <ExitsSection schema={schema} W={W} spec={spec} onChange={onChange} kind={(payoff.data ?? payoff.last)?.entry_kind} />
       </Sec>
       <Sec {...sec(4)} line={[...said.size, ...(said.limits.length ? [{ t: " · " }, ...joined(said.limits, " · ")] : [])]}>
-        <SizeSection schema={schema} W={W} spec={spec} onChange={onChange} tips={tips} payoff={payoff} closedTrades={closedTrades} />
+        <SizeSection
+          schema={schema}
+          W={W}
+          spec={spec}
+          onChange={onChange}
+          tips={tips}
+          payoff={payoff}
+          closedTrades={closedTrades}
+          groupAllocation={groupAllocation}
+        />
         <p className="muted">
           Fills are paper's (mid with the suite's slippage model) and fees are core's: neither is set here. P&amp;L is net.
         </p>

@@ -13,6 +13,10 @@ A `size` rule is one of:
         the most contracts whose risk fits p% of the allocation, that budget capped at `max_dollars`
         and the count at `max_contracts`; `allocation` may be left to the group (`config.groups`),
         which gives each member its share of the group's allocation
+    {"group_allocation_pct": p, "max_dollars": x, "max_contracts": n, "minimum": n}
+        the same, from the whole of its group's allocation whatever its share: the share, where the
+        group sets one, is then only a cap on its risk (`member_max_risk`, under the group's max risk).
+        It needs a group with an allocation, and never compounds: a group's allocation is fixed
 
 **Compounding.** The allocation a percent size reads can move with results: the allocation plus the
 net P&L (verdict fill, the ledger's `net_pnl`) of the trades closed so far, floored at nothing. The
@@ -43,10 +47,22 @@ SIZE_KEYS = {
     "allocation_pct": frozenset(
         {"allocation_pct", "allocation", "max_dollars", "max_contracts", "minimum", "progression", "compound"}
     ),
+    "group_allocation_pct": frozenset(
+        {"group_allocation_pct", "max_dollars", "max_contracts", "minimum", "progression"}
+    ),
+}
+#: The percent sizes: the allocation each reads (`allocation_of`).
+PERCENT_KINDS = ("allocation_pct", "group_allocation_pct")
+#: Why a percent of the group's allocation states no key of its own for these.
+_GROUP_READS = {
+    "allocation": "a group_allocation_pct size reads its group's allocation",
+    "compound": "a group's allocation is fixed, so a group_allocation_pct size does not compound",
 }
 PROGRESSION_KEYS = frozenset({"after", "step", "floor", "ceiling"})
 #: The keys `config.apply_groups` sets on a member as its `budget`.
-BUDGET_KEYS = frozenset({"group", "allocation", "group_max_risk", "member_max_risk", "members"})
+BUDGET_KEYS = frozenset(
+    {"group", "allocation", "group_allocation", "group_max_risk", "member_max_risk", "members"}
+)
 
 
 def _whole(v, least: int = 1) -> bool:
@@ -71,6 +87,9 @@ def problems(where: str, rule) -> list[str]:
     if kind is None:
         return [f"{where}: one of {sorted(SIZE_KEYS)}"]
     extra = set(rule) - SIZE_KEYS[kind]
+    if kind == "group_allocation_pct" and extra & set(_GROUP_READS):
+        k = sorted(extra & set(_GROUP_READS))[0]
+        return [f"{where}.{k}: {_GROUP_READS[k]}"]
     if extra:
         return [f"{where}: unknown key {sorted(extra)[0]!r} for {kind}"]
     p = []
@@ -78,10 +97,10 @@ def problems(where: str, rule) -> list[str]:
         p.append(f"{where}.contracts: a whole number of at least 1")
     if kind == "max_risk" and not _positive(rule["max_risk"]):
         p.append(f"{where}.max_risk: dollars, more than 0")
-    if kind == "allocation_pct":
-        pct = rule["allocation_pct"]
+    if kind in PERCENT_KINDS:
+        pct = rule[kind]
         if not (_positive(pct) and pct <= 100):
-            p.append(f"{where}.allocation_pct: a percent, more than 0 and at most 100")
+            p.append(f"{where}.{kind}: a percent, more than 0 and at most 100")
         for k in ("allocation", "max_dollars"):
             if k in rule and not _positive(rule[k]):
                 p.append(f"{where}.{k}: dollars, more than 0")
@@ -139,10 +158,16 @@ def gain(name: str, rule: dict, by_arm: dict[str, list[float]]) -> float:
     return sum(sum(by_arm.get(n, [])) for n in reads(name, rule))
 
 
+def allocation_of(rule: dict, budget: dict) -> float | None:
+    """The allocation a percent size reads from its group's `budget` when it states none of its own: the
+    whole group's for `group_allocation_pct`, else the member's share of it."""
+    return budget.get("group_allocation" if "group_allocation_pct" in rule else "allocation")
+
+
 def base(rule: dict, loss_per_share: float, *, allocation: float | None = None, gained: float = 0.0) -> int:
-    """The rule's own count, before any progression or group cap. `allocation` is the member's share of
-    its group's allocation, read when the rule states none; `gained` is what compounding adds to it
-    (`gain`); an allocation compounded to nothing or less sizes no entry."""
+    """The rule's own count, before any progression or group cap. `allocation` is what a percent size
+    reads from its group (`allocation_of`) when the rule states none; `gained` is what compounding adds to
+    it (`gain`); an allocation compounded to nothing or less sizes no entry."""
     if "contracts" in rule:
         return int(rule["contracts"])
     per = risk_per_contract(loss_per_share)
@@ -156,7 +181,8 @@ def base(rule: dict, loss_per_share: float, *, allocation: float | None = None, 
         alloc = float(alloc) + gained
         if alloc <= 0:
             return 0
-        budget = alloc * float(rule["allocation_pct"]) / 100.0
+        pct = rule["allocation_pct"] if "allocation_pct" in rule else rule["group_allocation_pct"]
+        budget = alloc * float(pct) / 100.0
         if "max_dollars" in rule:
             budget = min(budget, float(rule["max_dollars"]))
         cap = rule.get("max_contracts")
@@ -230,7 +256,7 @@ def count(
     budget = arm.get("budget") or {}
     results_by_arm = results_by_arm or {}
     gained = gain(arm["name"], rule, results_by_arm)
-    n = base(rule, loss_per_share, allocation=budget.get("allocation"), gained=gained)
+    n = base(rule, loss_per_share, allocation=allocation_of(rule, budget), gained=gained)
     how: dict = {"base": n}
     if compounding(rule):
         how["compounded"] = round(gained, 2)

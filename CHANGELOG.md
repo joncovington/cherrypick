@@ -13,6 +13,13 @@ beyond the latest release.
 
 ### What's new
 
+- **An automation in a group can size from the group's whole allocation** (#1853). A new size, a
+  percent of the group's allocation (`group_allocation_pct`), takes as many contracts as fit that
+  percent of the whole allocation, with the same dollar, contract and minimum caps as a percent of an
+  allocation. Its share of the group, where it has one, then only caps its risk under the group's max
+  risk. It needs a group with an allocation and never compounds. The Builder offers it to an automation
+  whose group has an allocation, with what it fits on the shape drawn.
+
 - **A signal with filters is measured against random entries inside those filters** (#1792). Beside the
   plain random-entry control, an arm whose signal keeps `only_when` filters gets a second one: its
   structure at the same random minutes, entered only where every filter holds. An edge that lives in the

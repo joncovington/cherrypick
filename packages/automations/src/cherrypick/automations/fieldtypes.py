@@ -124,6 +124,7 @@ SIZE = {
     "max_risk": POS,
     "minimum": INT0,
     "allocation_pct": {"type": "number", "above": 0, "max": 100},
+    "group_allocation_pct": {"type": "number", "above": 0, "max": 100},
     "allocation": POS,
     "max_dollars": POS,
     "max_contracts": INT1,
