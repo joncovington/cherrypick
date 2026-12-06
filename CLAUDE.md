@@ -68,3 +68,6 @@ package docs too.
   **A new test must be seen to fail** first (written before the change, or broken by hand once).
   **A new guard must be shown to fail** by breaking its invariant on purpose. See
   [working-rules.md](docs/conventions/working-rules.md).
+- **Owner's calls:** a spec's assumptions tagged `measurement`, `live`, `money` or `licence` are the
+  owner's to decide; the tags and the suite's spec rules are in
+  [working-rules.md](docs/conventions/working-rules.md#owners-calls).
