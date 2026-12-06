@@ -74,6 +74,16 @@ def defaults(config: dict) -> dict:
     return {**DEFAULTS, **_cfg.section(config, "defaults", label="ladder", log=_log)}
 
 
+def arm_params(config: dict, arm: str, block: dict) -> dict:
+    """One arm's params: the defaults with its own block laid over them. Raises ValueError when its
+    entry or target rule is not one the rules know, as `arms` skips it; the one test of an arm's
+    block, so the console's word on whether an arm runs (`armwords`) is the loop's own."""
+    p = {**defaults(config), **{k: v for k, v in block.items() if not k.startswith("_")}, "arm": arm}
+    if p.get("entry") not in rules.ENTRY_RULES or p.get("target") not in rules.TARGET_RULES:
+        raise ValueError(f"entry {p.get('entry')!r} / target {p.get('target')!r} not a known rule")
+    return p
+
+
 def arms(config: dict) -> dict[str, dict]:
     """{arm: params} for every enabled arm, each with its entry and target rule checked."""
     out = {}
@@ -81,13 +91,10 @@ def arms(config: dict) -> dict[str, dict]:
         block = block or {}
         if str(arm).startswith("_") or block.get("enabled", True) is False:
             continue
-        p = {**defaults(config), **{k: v for k, v in block.items() if not k.startswith("_")}, "arm": arm}
-        if p.get("entry") not in rules.ENTRY_RULES or p.get("target") not in rules.TARGET_RULES:
-            _log(
-                f"arm {arm}: entry {p.get('entry')!r} / target {p.get('target')!r} not a known rule; skipped"
-            )
-            continue
-        out[arm] = p
+        try:
+            out[arm] = arm_params(config, arm, block)
+        except ValueError as exc:
+            _log(f"arm {arm}: {exc}; skipped")
     return out
 
 

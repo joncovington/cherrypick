@@ -4,7 +4,7 @@
  */
 
 /** The modules whose arms Compare › settings offers. */
-export const ARM_SETTING_MODULES = ["meic", "weeklyput"] as const;
+export const ARM_SETTING_MODULES = ["meic", "weeklyput", "ladder"] as const;
 export type ArmSettingModule = (typeof ARM_SETTING_MODULES)[number];
 
 export const isArmSettingModule = (m: string): m is ArmSettingModule => (ARM_SETTING_MODULES as readonly string[]).includes(m);

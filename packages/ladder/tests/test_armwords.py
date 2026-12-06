@@ -1,0 +1,86 @@
+"""ladder's arms in words (#1798): every setting the config can hold is worded or skipped, each arm
+resolves as the paper loop resolves it, a fund's own lot size reads after the arm's, and the hours
+read the module's value."""
+
+import copy
+import json
+from pathlib import Path
+
+from cherrypick.core.armwords import unknown_keys
+
+from cherrypick.ladder import armwords, paper_loop
+
+EXAMPLE_PATH = Path(__file__).resolve().parents[1] / "config.example.json"
+EXAMPLE = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+
+
+def _rows(doc, arm):
+    return {r["key"]: r["value"] for r in next(a for a in doc["arms"] if a["name"] == arm)["rows"]}
+
+
+def test_every_setting_the_config_or_the_code_holds_is_worded_or_skipped():
+    keys = set(EXAMPLE["defaults"]) | set(paper_loop.DEFAULTS)
+    keys |= {k for block in EXAMPLE["arms"].values() for k in block}
+    assert unknown_keys(keys, armwords.TABLE, armwords.SKIP) == []
+
+
+def test_each_declared_arm_resolves_as_the_loop_does():
+    doc = armwords.settings(copy.deepcopy(EXAMPLE))
+    assert [(a["name"], a["state"]) for a in doc["arms"]] == [
+        ("chain", "running"),
+        ("once", "running"),
+        ("decay", "running"),
+        ("session", "running"),
+    ]
+    decay = _rows(doc, "decay")
+    assert decay["symbol"] == "TQQQ"
+    assert decay["legs"] == "buy shares of the fund in lots, each lot sold on its own"
+    assert decay["expiry"] == "none: held until its target"
+    assert decay["when"] == "08:15 to 20:00 ET"
+    assert (decay["ladder:entry"], decay["ladder:target"]) == ("once", "decay")
+    assert (decay["ladder:drop"], decay["ladder:gain"]) == ("7%", "4%")
+    assert decay["ladder:lot_dollars"] == "$1000" and decay["ladder:min_shares"] == "3"
+    assert doc["arms"][0]["spec"] == {"weekdays": [0, 1, 2, 3, 4]}
+
+
+def test_a_fund_that_sizes_its_own_lots_reads_after_the_arm_s_value_in_every_arm():
+    config = copy.deepcopy(EXAMPLE)
+    config["names"]["SOXL"] = {"lot_dollars": 500, "max_open_lots": 2}
+    config["arms"]["chain"]["lot_dollars"] = 750
+    doc = armwords.settings(config)
+    chain, once = _rows(doc, "chain"), _rows(doc, "once")
+    assert chain["ladder:lot_dollars"] == "$750 · SOXL: $500"
+    assert once["ladder:lot_dollars"] == "$1000 · SOXL: $500"
+    assert once["ladder:max_open_lots"] == "3 · SOXL: 2"
+    assert once["ladder:min_shares"] == "3"
+    assert chain["symbol"] == "TQQQ, SOXL"
+
+
+def test_the_hours_read_the_module_and_an_arm_that_sets_them_is_told_it_is_not_read():
+    config = copy.deepcopy(EXAMPLE)
+    config["defaults"]["session_start"] = "09:30"
+    config["arms"]["chain"]["session_end"] = "16:00"
+    doc = armwords.settings(config)
+    chain, once = _rows(doc, "chain"), _rows(doc, "once")
+    assert chain["when"] == "09:30 to 20:00 ET" == once["when"]
+    assert chain["ladder:session_end"] == "20:00 ET"
+    assert chain["ladder:session_end:arm"] == "16:00 ET, not read: the module's value runs"
+    assert once["ladder:session_end:arm"] == "not set"
+
+
+def test_an_arm_not_enabled_or_with_a_rule_the_loop_skips_is_off_and_says_why():
+    config = copy.deepcopy(EXAMPLE)
+    config["arms"]["once"]["enabled"] = False
+    config["arms"]["decay"]["target"] = "trail"
+    config["arms"]["session"] = ["not", "a", "block"]
+    states = {a["name"]: (a["state"], a["reason"]) for a in armwords.settings(config)["arms"]}
+    assert states["chain"] == ("running", None)
+    assert states["once"] == ("off", "not enabled")
+    assert states["decay"][0] == "off" and "'trail'" in states["decay"][1]
+    assert states["session"][0] == "off" and states["session"][1].startswith("ValueError")
+
+
+def test_the_loop_still_skips_an_arm_whose_rule_it_does_not_know():
+    config = copy.deepcopy(EXAMPLE)
+    config["arms"]["decay"]["target"] = "trail"
+    assert "decay" not in paper_loop.arms(config) and "chain" in paper_loop.arms(config)
