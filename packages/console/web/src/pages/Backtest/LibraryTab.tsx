@@ -116,17 +116,20 @@ function RankCell({ place, result, row }: { place: Map<string, string>; result: 
   );
 }
 
-function Actions({ result, row }: { result: LibraryResult; row: LibraryRow }) {
+export function Actions({ result, row }: { result: LibraryResult; row: LibraryRow }) {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [naming, setNaming] = useState<string | null>(null);
   const declared = result.declared.includes(row.id);
+  // Its register item (#1772); a point in its result and not in the register may be declared again.
+  const item = result.items?.[row.id];
+  const unregistered = declared && result.items !== undefined && item === undefined;
   const declare = async () => {
     setBusy(true);
     const out = await libraryDeclare(result.name, row.id);
     setBusy(false);
-    setNote(out.ok ? "declared: its register row is drafted into the result" : (out.error ?? "refused"));
+    setNote(out.ok ? `declared as item ${out.item ?? "?"}: its row is in the register` : (out.error ?? "refused"));
     if (out.ok) void qc.invalidateQueries({ queryKey: ["backtest-library"] });
   };
   const save = async (name: string) => {
@@ -138,13 +141,24 @@ function Actions({ result, row }: { result: LibraryResult; row: LibraryRow }) {
   };
   return (
     <div className="lib-act">
-      {declared ? <span className="chip chip-ok">declared</span> : null}
+      {declared ? <span className="chip chip-ok">{item !== undefined ? `declared · item ${item}` : "declared"}</span> : null}
+      {unregistered ? (
+        <button
+          type="button"
+          className="btn"
+          disabled={busy}
+          title="write its register row from the drafted one"
+          onClick={() => void declare()}
+        >
+          Declare again
+        </button>
+      ) : null}
       {!declared && row.passes ? (
         <button
           type="button"
           className="btn"
           disabled={busy || row.why_not !== null}
-          title={row.why_not ?? "draft its register row into the result"}
+          title={row.why_not ?? "write its register row"}
           onClick={() => void declare()}
         >
           Declare
@@ -665,8 +679,8 @@ function LibraryBody({ board, schema }: { board: LibraryBoard; schema: BuilderSc
       <p className="muted lib-sm lib-foot">
         Net is after fees and slippage, over the design sessions only: the held-out sessions are never shown here. A random-entry answer is
         run for the setting as published and each setting that passed. The rank is across every try in the library. Save as automation saves
-        it switched off, through the orchestrator’s editor; Declare drafts a register row for a setting that passed, with its sources and
-        mechanism.
+        it switched off, through the orchestrator’s editor; Declare writes a register row for a setting that passed, with its sources and
+        mechanism, and the studies board shows it by its item number.
       </p>
     </div>
   );

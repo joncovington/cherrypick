@@ -2453,34 +2453,6 @@ def _study_folders() -> set[str]:
     return out
 
 
-def _read_text(path) -> str:
-    try:
-        return Path(path).read_text(encoding="utf-8")
-    except OSError:
-        return ""
-
-
-def _git_show(rel: str) -> str:
-    """`origin/main:<rel>` as last fetched, or "" (no remote ref, no git)."""
-    try:
-        res = subprocess.run(
-            ["git", "show", f"origin/main:{rel}"],
-            cwd=hypotheses.repo_root(),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=20,
-            creationflags=CREATE_NO_WINDOW,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return ""
-    return res.stdout if res.returncode == 0 else ""
-
-
-def _plan_on_main() -> str:
-    return _git_show("research/edge-hypotheses-plan.md")
-
-
 def cmd_hypotheses(cfg, args) -> None:
     """B7: check the register, list rule changes due a re-read, and (--similar) rejected look-alikes."""
     reg = hypotheses.load()
@@ -2490,8 +2462,7 @@ def cmd_hypotheses(cfg, args) -> None:
     problems += [
         f"study {s} (queue or result folder): no register row" for s in hypotheses.unregistered(reg, studies)
     ]
-    local_plan = hypotheses.repo_root() / "research" / "edge-hypotheses-plan.md"
-    plan = _plan_on_main() + "\n" + _read_text(local_plan)
+    plan = hypotheses.plans_md()
     out = {
         "ok": not problems,
         "problems": problems,

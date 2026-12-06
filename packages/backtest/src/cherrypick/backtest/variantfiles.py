@@ -6,8 +6,8 @@ and the one held-out test, as the settings grid's (`gridfiles`).
   replay's trades over the whole span; a read here serves the rows, each variant's name, change and
   hypothesis, and never the trades.
 - **Declare** (`declare`) drafts a surviving, testable variant's register row into its result, the split
-  already fixed (`variantgrid.declaration`). The row is added to the register on this machine by hand,
-  with its mechanism.
+  already fixed (`variantgrid.declaration`). The orchestrator writes the row into the register, with the
+  mechanism the person typed.
 - **The held-out test** (`holdout`) reads the stored trades of the base and one declared variant on the
   sessions from the split, once, by the grid's own rule (`exitgrid.holdout`): a second test of the same
   variant is refused, and every use is logged on the result (`held_out_uses`). The part is the run's,

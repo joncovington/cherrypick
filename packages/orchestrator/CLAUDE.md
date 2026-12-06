@@ -464,7 +464,13 @@ filename; override with `paper.sla_state_prefix`.
   search: `backtest ideas plan` names the run and the split, then one `script` row, study `ideas`, step
   `<name>-<YYMMDDHHMM>`, runs `idea_search.py run` with both in its command; one live row per
   automation. Declare and the held-out test are `backtest ideas declare|holdout`, by name, search and
-  idea; neither writes a config or the register. `automation_grid`, `automation_grids`,
+  idea; neither writes a config. Declare needs the mechanism the person typed and then writes the
+  drafted row into the register (`declarerow.finish`, `hypotheses.add_declared`): the next free item
+  number over the register and both plans, a card in fixed sentences, a `retest_note`, and the
+  result's back-pointer (`hypotheses.BACK`, one entry per tool) in place of a plan section and a chain. A repeat Declare
+  the backtest refuses with its stored draft writes the row the register lacks; one it holds is
+  refused with its item number. The same holds for the grid's, the variants' and the library's
+  Declare, and each result read carries `items`, the register number of each item declared from it. `automation_grid`, `automation_grids`,
   `automation_grid_result`, `automation_grid_declare` and `automation_grid_holdout` (`gridqueue.py`)
   are its settings grid, the same shape: `backtest grid plan` (the idea search's plan), then one
   `script` row, study `grid`, running `exit_grid.py run`; Declare and the held-out test are `backtest
@@ -486,7 +492,8 @@ filename; override with `paper.sla_state_prefix`.
   and one already screened finishes at once, so queuing a batch again retries only those with no result. It
   saves no automation and writes no config. `library_results` and `library_declare` (#1733) ask
   the backtest's own `library results|declare` by subprocess, a result's name and a point checked by
-  shape first; the backtest decides whether a point may be declared. A run may also wait `after` an addition to the full set
+  shape first; the backtest decides whether a point may be declared, and the drafted row is written
+  into the register with the scout's mechanism. A run may also wait `after` an addition to the full set
   (`fullset/add-...` only); it then queues without `possible` and without a source, the driver
   choosing by coverage once the data is in. `fullset_plan` and `fullset_add` (`fullsetadd.py`) add an
   underlying to the full set: the backtest script's `add SYM --dry-run` sizes it, `add` refuses

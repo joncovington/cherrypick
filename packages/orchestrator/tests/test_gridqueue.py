@@ -78,9 +78,17 @@ def test_grids_lists_this_automations_rows_and_results():
     ]
 
 
-def test_declare_and_holdout_name_one_grid_and_one_setting():
-    bt = _Backtest({"ok": True})
-    req = {"name": "mine", "id": "grid-mine-2611181000", "setting": "width=x1.5"}
+def test_declare_and_holdout_name_one_grid_and_one_setting(drafted):
+    def reply(argv):
+        return {"ok": True, "row": drafted("grid", argv[5], argv[7])}
+
+    bt = _Backtest(reply)
+    req = {
+        "name": "mine",
+        "id": "grid-mine-2611181000",
+        "setting": "width=x1.5",
+        "mechanism": "A reason in words.",
+    }
     assert gq.declare({}, req, backtest=bt)["ok"] and gq.holdout({}, req, backtest=bt)["ok"]
     assert bt.calls == [
         ["grid", "declare", "--name", "mine", "--id", "grid-mine-2611181000", "--setting", "width=x1.5"],

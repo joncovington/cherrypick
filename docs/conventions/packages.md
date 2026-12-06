@@ -145,10 +145,10 @@ what it may write. The package's own CLAUDE.md holds the detail.
   search of one saved automation's newest long run, its settings grid (one replay of that run's
   automation and each exit and width setting beside it) and its advisor variants (one batch of a
   model's proposed changes and its replay, queued together, needing the `claude` capability); each
-  has a Declare (one surviving row drafted into its result) and one held-out test per declared item,
-  logged there.
+  has a Declare (one surviving row drafted into its result, then written into the register on this
+  machine with the mechanism the person typed) and one held-out test per declared item, logged there.
   The Backtest › library tab adds two, through the orchestrator: Declare on one library setting (its
-  register row drafted into its result; the backtest refuses a signal entry its random-entry placebo has
+  row drafted into its result and written into the register; the backtest refuses a signal entry its random-entry placebo has
   not answered yes for, and a signal with filters until its filtered control has too) and saving one library setting as a new automation, always off, under a name
   not yet taken (the automation the library tested, never one the page sends). Neither is offered on a
   licensed result while licensed results are withheld.

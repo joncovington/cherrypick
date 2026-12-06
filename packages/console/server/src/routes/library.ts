@@ -3,7 +3,7 @@ import { LIBRARY_POINT, LIBRARY_RESULT, type LibraryBoard, type LibraryResult, t
 import { callConfigCli, statusForCode, type BridgeResult } from "../services/configBridge.js";
 import { backtestResultsOn, getFeatures } from "../services/featuresBridge.js";
 import { invalidateAutomationsBuilder } from "../services/automationsBuilderBridge.js";
-import { ARM_NAME, WITHHELD, sendBridgeFailure } from "./configOps.js";
+import { ARM_NAME, WITHHELD, mechanismOf, sendBridgeFailure } from "./configOps.js";
 
 /**
  * `GET /api/backtest/library`, `POST /api/backtest/library/declare` and
@@ -16,8 +16,9 @@ import { ARM_NAME, WITHHELD, sendBridgeFailure } from "./configOps.js";
  * closed: withheld, the result, its rows and its place in the ranking never leave the server, and only
  * their count does.
  *
- * Declare drafts one passing point's register row into its result; the backtest package decides
- * whether the point may be declared and its refusal is passed on as worded. Save as automation takes
+ * Declare drafts one passing point's register row into its result and the orchestrator writes it into
+ * the register (the scout's mechanism, unless one is typed); the backtest package decides whether the
+ * point may be declared and its refusal is passed on as worded. Save as automation takes
  * the point's automation from the library's own read, never from the request, and saves it off through
  * the orchestrator's editor (`automation_save` with `create_only`, the Builder's own write): the
  * module checks it, and a name already taken is refused in the same step as the write. Neither turns
@@ -90,9 +91,12 @@ export function registerLibraryRoutes(app: FastifyInstance): void {
   });
 
   app.post("/api/backtest/library/declare", async (req, reply) => {
-    const at = await point(reply, (req.body ?? {}) as Record<string, unknown>);
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const mechanism = mechanismOf(body);
+    if (typeof mechanism === "string") return reply.code(400).send({ error: mechanism });
+    const at = await point(reply, body);
     if (at === null) return reply;
-    const result = sendBridgeFailure(reply, await callConfigCli({ op: "library_declare", id: at.id, point: at.row.id }));
+    const result = sendBridgeFailure(reply, await callConfigCli({ op: "library_declare", id: at.id, point: at.row.id, ...mechanism }));
     if (result === null) return reply;
     resetLibraryCache();
     app.log.info(`library point declared: ${at.id} ${at.row.id}`);
