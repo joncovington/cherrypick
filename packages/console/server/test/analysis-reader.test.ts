@@ -177,7 +177,7 @@ const FULL = {
     ],
   },
   session_streaks: { current: { kind: "loss", length: 3 } },
-  capital: { peak_risk: { peak: 2162.85 }, return_on_peak_risk: -1.3365, max_drawdown_over_peak_risk: 1.5625 },
+  capital: { peak_risk: { peak: 2162.85, span: "one_session" }, return_on_peak_risk: -1.3365, max_drawdown_over_peak_risk: 1.5625 },
   execution: { breakeven_multiple: null },
   window: { scope: "arm_era", start: "2026-10-05", break: null, reason: "the module's latest book-wide break" },
 } as unknown as ArmAnalysis;
@@ -211,6 +211,7 @@ describe("the Compare risk tab's rows", () => {
       sessions: 9,
       net: -2890.62,
       peakRisk: 2162.85,
+      peakSpan: "one_session",
       netOverLargestPeak: -1.3365,
       maxDrawdown: 3379.47,
       drawdownOverPeak: 1.5625,

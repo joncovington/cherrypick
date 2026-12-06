@@ -100,12 +100,6 @@ def _marked(db: str, schema: str, groups: dict[str, list]) -> dict[str, dict]:
         conn.close()
 
 
-def _first_entry(group: list) -> str | None:
-    """The arm's first session: its earliest entry, else its earliest close."""
-    days = [d for r in group if (d := r.get("entry_session") or r.get("session"))]
-    return min(days) if days else None
-
-
 def _breaks(db: str) -> tuple[list[dict], str]:
     """The ledger's measurement breaks and their schema (`analysis.windows.read_breaks`)."""
     from cherrypick.core.analysis import windows
@@ -186,7 +180,9 @@ def cmd_read(args) -> dict:
             # Each weekday from the arm's first entry: its net, 0 where the loop ran and closed nothing,
             # partial where it was down for part of the session; `loop_log` false where the module
             # keeps no log of its runs, so a day with no close is unknown rather than quiet.
-            "calendar": session_calendar(dated, _first_entry(group), ran, now=read_at, held=held.get(arm)),
+            "calendar": session_calendar(
+                dated, windows.first_entry(group), ran, now=read_at, held=held.get(arm)
+            ),
             "loop_log": ran is not None,
             # Closed net, open at its mark, the two together and the deepest fall below their high,
             # where the schema marks its arms whole (`core.excursions.armmarked`).
@@ -259,7 +255,8 @@ def cmd_mae_net(args) -> dict:
     """Each position's MAE (from `core.excursions list`, on stdin as {positions: [{id, tag,
     mae}]}) beside its net from this ledger, joined on the position id (#996). A position with no
     trade of that id is counted in `unmatched`, never dropped quietly or given a net. Quartiles
-    overall and per tag (`mae_quartiles`)."""
+    overall and per tag (`mae_quartiles`), and whether the schema's arms hold the same lots
+    (`ledgers.arms_share_lots`), where only the per-tag quartiles mean anything."""
     records, refusal = _records(args)
     if refusal is not None:
         return refusal
@@ -290,6 +287,7 @@ def cmd_mae_net(args) -> dict:
         "unmatched": unmatched,
         "quartiles": mae_quartiles([pair for side in per_tag.values() for pair in side]),
         "by_tag": {t: mae_quartiles(per_tag[t]) for t in sorted(per_tag)},
+        "arms_share_lots": ledgers.arms_share_lots(args.schema),
     }
 
 

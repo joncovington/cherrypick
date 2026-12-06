@@ -13,7 +13,7 @@ vi.mock("../src/lib/prefs", () => ({
 }));
 
 const { LadderToday, LadderPositions, LadderArms, LadderHelp } = await import("../src/pages/Ladder/LadderPages");
-const { lotModel, targetText, whenEt } = await import("../src/pages/Ladder/ladderModels");
+const { heldLots, lotModel, targetText, targetsText, whenEt } = await import("../src/pages/Ladder/ladderModels");
 const { LADDER_SLIDES } = await import("../src/lightbox/navGroups");
 const { isModuleVisible } = await import("../src/lib/visibility");
 
@@ -152,6 +152,91 @@ describe("ladder's open lots", () => {
 
   it("names the decay arm's stepped target", () => {
     expect(targetText({ targetPrice: 55.8, targetStage: "breakeven" })).toBe("55.80 · breakeven");
+  });
+
+  it("gives one target where the arms holding a lot agree, else each arm's (#1740)", () => {
+    const h = (arm: string, targetPrice: number, targetStage: string | null) => ({ arm, positionId: arm, targetPrice, targetStage });
+    expect(targetsText([h("chain", 42.5, "gain"), h("session", 42.5, "gain")])).toBe("42.50 · +4%");
+    expect(targetsText([h("chain", 42.5, "gain"), h("decay", 40.86, "breakeven")])).toBe("chain 42.50 · +4%; decay 40.86 · breakeven");
+  });
+
+  it("lists a lot several arms hold once, with each arm and its own subtotal, at the bid, gross (#1740)", () => {
+    const shared = (arm: string, over: Partial<LadderOpenLot> = {}) =>
+      lot({
+        positionId: `${arm}:SOXL:2026-12-04:1`,
+        arm,
+        symbol: "SOXL",
+        quantity: 22,
+        buyPrice: 40.86,
+        buySession: "2026-12-04",
+        buyTime: "2026-12-04T08:15:43-05:00",
+        entryValue: -898.92,
+        lastBid: 36.1,
+        valueAtBid: 794.2,
+        unrealisedAtBid: -104.72,
+        ...over,
+      });
+    const second = {
+      positionId: "session:SOXL:2026-12-04:2",
+      quantity: 24,
+      entryValue: -980.64,
+      valueAtBid: 866.4,
+      unrealisedAtBid: -114.24,
+    };
+    const summary: LadderSummary = {
+      ok: true,
+      error: null,
+      arms: { chain: arm({ open: 1, unrealisedAtBid: -104.72 }), session: arm({ open: 2, unrealisedAtBid: -218.96 }) },
+    };
+    const out = html(
+      <LadderPositions data={payload({ openLots: [shared("chain"), shared("session"), shared("session", second)] })} summary={summary} />,
+    );
+    expect(out.match(/22 × 40\.86/g)?.length).toBe(1);
+    expect(out.match(/24 × 40\.86/g)?.length).toBe(1);
+    expect(out).toContain("open lots · at the bid, gross");
+    expect(out).toContain("(-$104.72 each)"); // a lot two arms hold: each arm's figure
+    expect(out).toContain("(-$114.24)</span>"); // one arm's lot: no "each"
+    expect(out).toMatch(/class="chip"[^>]*>chain<\/span><span class="chip"[^>]*>session<\/span>/);
+    // Per-arm subtotals, the module's own (`ladder summary`): chain holds one lot, session two.
+    expect(out).toMatch(/chain<\/td><td[^>]*>1<\/td>.*?-\$104\.72/s);
+    expect(out).toMatch(/session<\/td><td[^>]*>2<\/td>.*?-\$218\.96/s);
+    expect(out).not.toMatch(/<\/td><span/); // every figure sits in a cell, never straight in the row
+  });
+
+  it("keeps two fills of the same fund, price and shares at different times apart (#1740)", () => {
+    const at = (buyTime: string) =>
+      lot({ positionId: buyTime, symbol: "SOXL", quantity: 22, buyPrice: 40.86, buySession: "2026-12-04", buyTime });
+    expect(heldLots([at("2026-12-04T08:15:43-05:00"), at("2026-12-04T09:30:00-05:00")])).toHaveLength(2);
+    const other = { ...at("2026-12-04T08:15:43-05:00"), arm: "session" };
+    expect(heldLots([at("2026-12-04T08:15:43-05:00"), other])).toHaveLength(1);
+  });
+
+  it("never folds two lots of one arm, or lots marked apart, into one row (#1740)", () => {
+    const at = (arm: string, over: Partial<LadderOpenLot> = {}) =>
+      lot({
+        positionId: `${arm}:${String(Math.random())}`,
+        arm,
+        symbol: "SOXL",
+        quantity: 22,
+        buyPrice: 40.86,
+        buySession: "2026-12-04",
+        buyTime: "2026-12-04T08:15:43-05:00",
+        lastBid: 36.1,
+        lastMarkTime: "2026-12-04T19:59:00-05:00",
+        ...over,
+      });
+    // Two lots of the same arm, same fill: two rows, the arm once in each.
+    const twice = heldLots([at("session"), at("session"), at("chain")]);
+    expect(twice.map((r) => r.holders.map((h) => h.arm))).toEqual([["session", "chain"], ["session"]]);
+    // A holder marked at another bid, or at another time, is its own row.
+    expect(heldLots([at("session"), at("chain", { lastBid: 36.2 })])).toHaveLength(2);
+    expect(heldLots([at("session"), at("chain", { lastMarkTime: "2026-12-04T19:58:00-05:00" })])).toHaveLength(2);
+  });
+
+  it("says so in the by-arm card when the module's summary could not be read (#1740)", () => {
+    const out = html(<LadderPositions data={payload()} summary={{ ok: false, error: "ladder summary timed out", arms: {} }} />);
+    expect(out).toContain("open, by arm · at the bid, gross");
+    expect(out).toContain("ladder summary timed out");
   });
 
   it("says no lot is held on an empty book", () => {

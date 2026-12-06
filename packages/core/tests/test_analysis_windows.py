@@ -102,3 +102,47 @@ def test_the_cli_reads_the_suite_window_when_asked(tmp_path):
     out = cli.cmd_read(_args(tmp_path, window="suite"))
     assert out["groups"]["range-high"]["reading"]["sample"] == 3
     assert out["groups"]["range-high"]["window"]["scope"] == "suite"
+
+
+def test_first_entry_takes_the_entry_over_the_close():
+    rows = [
+        {"session": "2026-11-20", "entry_session": "2026-11-16"},
+        {"session": "2026-11-18"},
+        {"session": None},
+    ]
+    assert windows.first_entry(rows) == "2026-11-16"
+    assert windows.first_entry([]) is None
+
+
+def test_the_read_starts_at_the_later_of_the_window_and_the_first_entry():
+    assert windows.read_from("2026-08-21", "2026-11-16") == {
+        "read_from": "2026-11-16",
+        "read_from_set_by": "first_entry",
+    }
+    assert windows.read_from("2026-08-21", "2026-08-19") == {
+        "read_from": "2026-08-21",
+        "read_from_set_by": "window",
+    }
+    assert windows.read_from("2026-08-21", "2026-08-21") == {
+        "read_from": "2026-08-21",
+        "read_from_set_by": "window",
+    }
+    assert windows.read_from(None, "2026-11-16") == {
+        "read_from": "2026-11-16",
+        "read_from_set_by": "first_entry",
+    }
+    assert windows.read_from("2026-08-21", None) == {"read_from": "2026-08-21", "read_from_set_by": "window"}
+    assert windows.read_from(None, None) == {"read_from": None, "read_from_set_by": "window"}
+
+
+def test_the_cli_names_each_arms_first_entry_and_where_its_read_starts(tmp_path):
+    _flies(tmp_path / "f.db")
+    for mode in ("arm", "suite"):
+        groups = cli.cmd_read(_args(tmp_path, window=mode))["groups"]
+        rh, control = groups["range-high"]["window"], groups["control"]["window"]
+        assert rh["first_entry"] == ("2026-10-13" if mode == "arm" else "2026-10-01")
+        assert control["first_entry"] == "2026-10-01"
+        # The suite floor (08-21) opens before either arm traded, so the first entry sets the read.
+        assert (control["read_from"], control["read_from_set_by"]) == ("2026-10-01", "first_entry")
+    rh = cli.cmd_read(_args(tmp_path))["groups"]["range-high"]["window"]
+    assert (rh["read_from"], rh["read_from_set_by"]) == ("2026-10-13", "first_entry")

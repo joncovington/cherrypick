@@ -14,7 +14,8 @@ def _local(y, m, d, hh=10):
 def _ledger(path):
     conn = sqlite3.connect(path)
     conn.execute(
-        "CREATE TABLE trades (symbol TEXT, arm TEXT, strategy TEXT, capital_at_risk REAL, opened_at REAL, closed_at REAL)"
+        "CREATE TABLE trades (symbol TEXT, arm TEXT, strategy TEXT, capital_at_risk REAL, "
+        "opened_at REAL, closed_at REAL)"
     )
     conn.executemany(
         "INSERT INTO trades VALUES (?, ?, 'iron_fly', 500, ?, ?)",
@@ -60,8 +61,14 @@ def test_reads_the_ledger_once_however_many_sessions_it_spans(tmp_path, monkeypa
 def test_a_position_closed_on_its_entry_session_is_never_held_at_a_close(tmp_path):
     db = tmp_path / "paper_trades.db"
     conn = sqlite3.connect(db)
-    conn.execute("CREATE TABLE trades (symbol TEXT, arm TEXT, strategy TEXT, capital_at_risk REAL, opened_at REAL, closed_at REAL)")
-    conn.execute("INSERT INTO trades VALUES ('ZZD', 'strat_test:iron_fly', 'iron_fly', 500, ?, ?)", (_local(2026, 12, 1), _local(2026, 12, 1, 15)))
+    conn.execute(
+        "CREATE TABLE trades (symbol TEXT, arm TEXT, strategy TEXT, capital_at_risk REAL, "
+        "opened_at REAL, closed_at REAL)"
+    )
+    conn.execute(
+        "INSERT INTO trades VALUES ('ZZD', 'strat_test:iron_fly', 'iron_fly', 500, ?, ?)",
+        (_local(2026, 12, 1), _local(2026, 12, 1, 15)),
+    )
     conn.commit()
     conn.close()
     assert ledgers.held_by_session(str(db), "earnings", "2026-12-03") == {}
