@@ -126,6 +126,8 @@ def _atm_pick(rows: list[dict], spot: float):
 def _summarize(snap: dict, defaults: dict) -> dict:
     """The calibration summary: the delta->moneyness map, liquidity per delta bucket, and what the
     yield rule would have taken. Every number here is measured off `snap`; nothing is modelled."""
+    from cherrypick.pmcc import engine
+
     rows, spot = snap["rows"], snap["spot"]
     buckets: dict[str, dict] = {}
     for r in rows:
@@ -156,14 +158,14 @@ def _summarize(snap: dict, defaults: dict) -> dict:
 
     # The long the entry would have bought, judged by the delta band now (85-90), falling back to
     # the extrinsic bound only when no candidate has a delta on file.
-    delta_min = defaults.get("long_delta_min", 0.85)
-    delta_max = defaults.get("long_delta_max", 0.90)
+    delta_min = defaults.get("long_delta_min", engine.LONG_DEFAULTS["long_delta_min"])
+    delta_max = defaults.get("long_delta_max", engine.LONG_DEFAULTS["long_delta_max"])
     banded = [r for r in rows if r.get("delta") is not None and delta_min <= r["delta"] <= delta_max]
     if banded:
         mid_target = (delta_min + delta_max) / 2.0
         long_row = min(banded, key=lambda r: abs(r["delta"] - mid_target))
     else:
-        max_ext = defaults.get("max_long_extrinsic", 0.15)
+        max_ext = defaults.get("max_long_extrinsic", engine.LONG_DEFAULTS["max_long_extrinsic"])
         longs = [
             r for r in rows if r["extrinsic"] is not None and 0 <= r["extrinsic"] <= max_ext and r["usable"]
         ]

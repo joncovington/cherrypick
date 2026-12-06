@@ -62,6 +62,11 @@ def _log(message: str) -> None:
     _loop.log(message)
 
 
+def _default_min(key: str) -> int:
+    """A clock setting's code value (`management.PARAM_DEFAULTS`), as minutes of the day."""
+    return clock.hhmm_to_min(management.PARAM_DEFAULTS[key], 0)
+
+
 def in_session(now_min: int, day: date | None = None) -> bool:
     """Regular trading hours, closing at the session's own bell when `day` is given (13:00 on an
     early close), else at 16:00."""
@@ -310,14 +315,16 @@ def run_once(
     # Phase: disposals — oldest obligation first, before this tick can enter anything new.
     # Delivered shares go first and on EVERY session: a short-call assignment hands them over at
     # Friday's settlement and the account carries them (short) until covered.
-    disposition_min = clock.hhmm_to_min(defaults.get("disposition_time"), 9 * 60 + 45)
+    disposition_min = clock.hhmm_to_min(
+        defaults.get("disposition_time"), clock.hhmm_to_min(engine.MODULE_DEFAULTS["disposition_time"], 0)
+    )
     if now_min >= disposition_min:
         actions += _dispose_shares(config, conn, cache_path=cache_path, when=when, day=day)
         actions += _dispose_longs(config, conn, cache_path=cache_path, when=when, day=day)
 
     # Phase: entries, any trading day inside the window, per (symbol, arm) with headroom.
-    window_start = clock.hhmm_to_min(defaults.get("entry_window_start"), 10 * 60)
-    window_end = clock.hhmm_to_min(defaults.get("entry_window_end"), 15 * 60 + 30)
+    window_start = clock.hhmm_to_min(defaults.get("entry_window_start"), _default_min("entry_window_start"))
+    window_end = clock.hhmm_to_min(defaults.get("entry_window_end"), _default_min("entry_window_end"))
     if window_start <= now_min <= window_end:
         phase = "entry"
         actions += _try_entries(config, conn, cache_path=cache_path, when=when, day=day)
@@ -406,7 +413,9 @@ def paced_reach(config: dict, conn, *, cache_path: str, day: str) -> dict:
     14,000. The one refusal this cannot see is the snapshot's own; a predicted symbol that fails
     there leaves the next one unwindowed for the day, which costs one entry a day, never a quote."""
     arms = session_books(config, day)
-    max_positions = int((config.get("defaults") or {}).get("max_positions", 3))
+    max_positions = int(
+        (config.get("defaults") or {}).get("max_positions", engine.MODULE_DEFAULTS["max_positions"])
+    )
     sim = _held_long_entries_today(conn, config, day)
     params_by_arm = {b: arm_params(config, b) for b in arms}
     held = [b for b in arms if management.is_held_long(params_by_arm[b])]
@@ -454,7 +463,7 @@ def _refuse_entry(
 def _try_entries(config: dict, conn, *, cache_path: str, when: datetime, day: str) -> int:
     arms = session_books(config, day)
     defaults = config.get("defaults") or {}
-    max_positions = int(defaults.get("max_positions", 3))
+    max_positions = int(defaults.get("max_positions", engine.MODULE_DEFAULTS["max_positions"]))
     opened_count = 0
     params_by_arm = {b: arm_params(config, b) for b in arms}
     paced = _held_long_entries_today(conn, config, day)
@@ -863,8 +872,8 @@ def _manage_held_long(config: dict, conn, state: dict, *, cache_path: str, when:
 
     # roll_short / sell_short: both sell next week's short.
     if verdict.action == "sell_short":
-        window_start = clock.hhmm_to_min(params.get("entry_window_start"), 10 * 60)
-        window_end = clock.hhmm_to_min(params.get("entry_window_end"), 15 * 60 + 30)
+        window_start = clock.hhmm_to_min(params.get("entry_window_start"), _default_min("entry_window_start"))
+        window_end = clock.hhmm_to_min(params.get("entry_window_end"), _default_min("entry_window_end"))
         if not window_start <= clock.minute_of_day(when) <= window_end:
             return 0
         if db.open_assignment_count(conn, pid):
@@ -1004,7 +1013,9 @@ def _dispose_shares(config: dict, conn, *, cache_path: str, when: datetime, day:
     open_shares = db.open_assignments(conn, before_session=day)
     if not open_shares:
         return 0
-    max_age = (config.get("defaults") or {}).get("max_quote_age_seconds", 300)
+    max_age = (config.get("defaults") or {}).get(
+        "max_quote_age_seconds", provider.DEFAULT_MAX_QUOTE_AGE_SECONDS
+    )
     actions = 0
     spots: dict[str, float | None] = {}
     for assignment in open_shares:
@@ -1086,7 +1097,9 @@ def run_settle(
         }
     out = []
     for symbol in expiring_symbols:
-        max_age = (config.get("defaults") or {}).get("settlement_max_age_seconds", 300)
+        max_age = (config.get("defaults") or {}).get(
+            "settlement_max_age_seconds", engine.MODULE_DEFAULTS["settlement_max_age_seconds"]
+        )
         spot = price if price is not None else provider.read_spot(cache_path, symbol, max_age_seconds=max_age)
         if spot is None:
             _log(
