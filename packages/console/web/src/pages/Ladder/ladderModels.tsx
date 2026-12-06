@@ -37,6 +37,45 @@ export function targetText(lot: Pick<LadderOpenLot, "targetPrice" | "targetStage
   return stage === null ? price(lot.targetPrice) : `${price(lot.targetPrice)} · ${stage}`;
 }
 
+/** One lot as it was bought, with every arm that holds it: the arms replay their rules on the same
+ *  quotes, so one fill is often held by several. A row's figures are its first holding's, so a row holds
+ *  only lots that are the same fill marked at the same bid and time, and each arm once; each arm keeps
+ *  its own target. `key` is the first holding's position id. */
+export interface HeldLot {
+  key: string;
+  lot: LadderOpenLot;
+  holders: Pick<LadderOpenLot, "arm" | "positionId" | "targetPrice" | "targetStage">[];
+}
+
+/** The holders' targets: one where they agree, else each with its arm (`decay 40.86 · breakeven`). */
+export function targetsText(holders: HeldLot["holders"]): string {
+  const each = holders.map((h) => ({ arm: h.arm, text: targetText(h) }));
+  return new Set(each.map((e) => e.text)).size <= 1 ? (each[0]?.text ?? "—") : each.map((e) => `${e.arm} ${e.text}`).join("; ");
+}
+
+/** The open lots, one row per fill (fund, time, price and shares) and mark, in the order first seen. A
+ *  second lot of an arm already in a row, or a lot marked at another bid or time, starts a row of its own. */
+export function heldLots(open: LadderOpenLot[]): HeldLot[] {
+  const rows: HeldLot[] = [];
+  const byFill = new Map<string, HeldLot[]>();
+  for (const l of open) {
+    // ladder_positions carries no fill or order id shared across arms (position_id is per arm), so a fill is its fund, time, price and shares.
+    const fill = `${l.symbol}|${l.buyTime}|${String(l.buyPrice)}|${String(l.quantity)}`;
+    const same = byFill.get(fill) ?? [];
+    let row = same.find(
+      (r) => r.lot.lastBid === l.lastBid && r.lot.lastMarkTime === l.lastMarkTime && !r.holders.some((h) => h.arm === l.arm),
+    );
+    if (row === undefined) {
+      row = { key: l.positionId, lot: l, holders: [] };
+      same.push(row);
+      rows.push(row);
+      byFill.set(fill, same);
+    }
+    row.holders.push({ arm: l.arm, positionId: l.positionId, targetPrice: l.targetPrice, targetStage: l.targetStage });
+  }
+  return rows;
+}
+
 const EXIT_WORDS: Record<string, string> = {
   target_gain: "sold at the +4% target",
   target_breakeven: "sold at breakeven after fees",

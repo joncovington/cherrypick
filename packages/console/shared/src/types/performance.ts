@@ -193,6 +193,9 @@ export interface MaeNetResult {
   unmatched: number;
   quartiles: MaeQuartiles | null;
   byTag: Record<string, MaeQuartiles | null>;
+  /** The module's arms hold the same lots (`core.ledgers.arms_share_lots`): only `byTag` means anything
+   *  then. Absent from an older server and from a failed read. */
+  armsShareLots?: boolean;
   error: string | null;
 }
 
@@ -249,6 +252,9 @@ export interface ExcursionsDistribution {
   n: number;
 }
 
+/** Each arm's MAE and MFE medians over its own positions, by arm. */
+export type ArmDistributions = Record<string, { mae: ExcursionsDistribution; mfe: ExcursionsDistribution }>;
+
 export interface ExcursionsData {
   positions: ExcursionPosition[];
   maeDistribution: ExcursionsDistribution;
@@ -258,6 +264,12 @@ export interface ExcursionsData {
   /** The same counts by arm, so an arm's page states its own and not the module's. Absent from a
    *  server older than the split. */
   notPricedByTag?: Record<string, Record<string, number>>;
+  /** Each arm's MAE and MFE medians over its own positions, so an arm's page and a module whose arms
+   *  hold the same lots (ladder) never read a median pooled across arms. Absent from an older server. */
+  distributionByTag?: ArmDistributions;
+  /** The module's arms hold the same lots (`core.ledgers.arms_share_lots`: ladder): a figure pooled across
+   *  arms counts such a lot once per arm, so the tab reads its excursions per arm. Absent from an older server. */
+  armsShareLots?: boolean;
 }
 
 export interface ExcursionsResult {

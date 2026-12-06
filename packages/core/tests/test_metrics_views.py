@@ -9,7 +9,7 @@ import sqlite3
 
 import pytest
 
-from cherrypick.core import metrics
+from cherrypick.core import ledgers, metrics
 from cherrypick.core.analysis import windows
 from cherrypick.core.metrics import __main__ as cli
 
@@ -177,6 +177,16 @@ def test_mae_net_pairs_on_the_position_id_and_counts_what_it_cannot(meic_db, mon
     assert len(out["pairs"]) == 2
     assert out["unmatched"] == 1  # 999 has no trade: counted, never given a net
     assert out["pairs"][0]["net"] == round(records[0]["net_pnl"], 2)
+
+
+def test_mae_net_says_whether_the_arms_hold_the_same_lots(meic_db, monkeypatch):
+    """#1740: the card reads per arm from mae-net's own answer, so a failed excursions read cannot
+    bring back quarters pooled across arms that hold the same lots."""
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"positions": []})))
+    assert cli.cmd_mae_net(_args(db=meic_db, schema="meic_ic"))["arms_share_lots"] is False
+    monkeypatch.setattr(ledgers, "ARMS_SHARE_LOTS", frozenset({"meic_ic"}))
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"positions": []})))
+    assert cli.cmd_mae_net(_args(db=meic_db, schema="meic_ic"))["arms_share_lots"] is True
 
 
 def test_mae_net_pairs_a_position_once_however_often_it_is_handed_over(meic_db, monkeypatch):

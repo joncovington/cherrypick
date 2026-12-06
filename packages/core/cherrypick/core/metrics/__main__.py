@@ -252,7 +252,8 @@ def cmd_mae_net(args) -> dict:
     """Each position's MAE (from `core.excursions list`, on stdin as {positions: [{id, tag,
     mae}]}) beside its net from this ledger, joined on the position id (#996). A position with no
     trade of that id is counted in `unmatched`, never dropped quietly or given a net. Quartiles
-    overall and per tag (`mae_quartiles`)."""
+    overall and per tag (`mae_quartiles`), and whether the schema's arms hold the same lots
+    (`ledgers.arms_share_lots`), where only the per-tag quartiles mean anything."""
     records, refusal = _records(args)
     if refusal is not None:
         return refusal
@@ -283,6 +284,7 @@ def cmd_mae_net(args) -> dict:
         "unmatched": unmatched,
         "quartiles": mae_quartiles([pair for side in per_tag.values() for pair in side]),
         "by_tag": {t: mae_quartiles(per_tag[t]) for t in sorted(per_tag)},
+        "arms_share_lots": ledgers.arms_share_lots(args.schema),
     }
 
 

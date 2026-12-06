@@ -1392,6 +1392,16 @@ LOOP_TABLES = {
 }
 
 
+#: Schemas whose arms replay their rules on the same quotes, so one fill is often held by several arms:
+#: a figure pooled across arms counts such a lot once per arm holding it.
+ARMS_SHARE_LOTS = frozenset({"ladder_lot"})
+
+
+def arms_share_lots(schema: str) -> bool:
+    """Whether `schema`'s arms can hold the same lot (`ARMS_SHARE_LOTS`): read per arm, never pooled."""
+    return schema in ARMS_SHARE_LOTS
+
+
 def holds_overnight(schema: str) -> bool:
     """Whether `schema` can hold a position past the close (its open reader is not `_no_overnight`)."""
     return OPEN_READERS.get(schema) is not _no_overnight

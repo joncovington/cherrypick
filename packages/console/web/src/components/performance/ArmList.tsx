@@ -117,7 +117,10 @@ export function ArmList({
       <div className="al-grid" role="group" aria-label={href ? "Arms: each opens its own page" : "Arms: pick one to show it below"}>
         <div className="al-hdr" aria-hidden="true">
           <span>arm</span>
-          <span>sessions</span>
+          <span>
+            <span className="al-long">sessions with a close</span>
+            <span className="al-short">sessions</span>
+          </span>
           <span>trades</span>
           <span>net</span>
           <span>
@@ -163,7 +166,8 @@ export function ArmList({
                       <span className={`al-c num ${worstCls}`}>{fmtMoney(r.worst)}</span>
                       <span className="al-m">
                         <span>
-                          <span className="num">{num(r.sessions)}</span> sessions · <span className="num">{num(r.trades)}</span> trades
+                          <span className="num">{num(r.sessions)}</span> sessions with a close ·{" "}
+                          <span className="num">{num(r.trades)}</span> trades
                         </span>
                         <span>
                           fall <span className={`num ${fallCls}`}>{fmtMoney(r.fall)}</span>
