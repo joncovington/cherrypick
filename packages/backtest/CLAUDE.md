@@ -789,7 +789,7 @@ a request is sent.
 IWM, GLD and TLT from 2020-01-01 in three stores per underlying (same-day at 60 s under the `full` tag,
 1-7 days out at one minute, 8-90 days out at five minutes) and a fourth for SPX alone, plus every weekly,
 monthly and quarter-end expiry's end-of-day path and open interest. SPX's fourth store is
-`SPX-long-5m.db`: the standard monthlies 30-120 days out under the AM-settled `SPX` root, every strike,
+`SPX-long-5m.db`: the standard monthlies 15-120 days out under the AM-settled `SPX` root, every strike,
 at five minutes (`fullset.LONG_DAYS`, the spec's `long_root`), so a structure with a far wing (a 3-delta
 put about 100 days out) is marked intraday. The middle store's strike range stops short of that wing, so
 a study holding one reads the long store alone, never a union with the middle store over the days both
