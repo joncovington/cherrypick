@@ -21,7 +21,7 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMeicSummary } from "../../lib/api";
-import { fmtCount, plural } from "../../lib/format";
+import { fmtCount, fmtDollarsShort, plural } from "../../lib/format";
 import { etClock } from "../../lib/etTime";
 import { feeDragPct, meicSetApartGroup, type MeicSummarySlice } from "@console/shared";
 import type { TradingMode } from "@console/shared";
@@ -467,6 +467,29 @@ function Evaluations({ s, className }: { s: MeicSummarySlice; className?: string
  * into invisibility, and volume has its own honest row in the entry-time card.
  * ------------------------------------------------------------------------- */
 
+/** A weekday column's figure at $1,000 or more, short enough for a narrow card's column: whole
+ *  dollars (`-$1,235`), exact to the dollar since a phone has no hover to read the title by, and
+ *  from $100,000 thousands (`+$124K`). Null below $1,000, where the full figure fits. */
+export function weekdayShort(v: number): string | null {
+  const a = Math.abs(v);
+  if (a < 1000) return null;
+  const sign = v < 0 ? "-" : "+";
+  return a < 100_000 ? `${sign}$${Math.round(a).toLocaleString("en-US")}` : `${sign}${fmtDollarsShort(v)}`;
+}
+
+/** The figure under a weekday column: in full, and where it has a short form, that too, which a
+ *  narrow card shows in its place (`.ts-wday-short`). */
+function WeekdayFigure({ v }: { v: number }) {
+  const short = weekdayShort(v);
+  if (short === null) return <>{fmtUsd(v)}</>;
+  return (
+    <>
+      <span className="ts-wday-full">{fmtUsd(v)}</span>
+      <span className="ts-wday-short">{short}</span>
+    </>
+  );
+}
+
 /** The window is one session: its by-wing, by-delta and by-weekday splits say nothing yet. */
 export function oneDay(s: Pick<MeicSummarySlice, "window">): boolean {
   return s.window.from !== null && s.window.from === s.window.to;
@@ -490,39 +513,41 @@ function ByWeekday({ s, windowLabel, className }: { s: MeicSummarySlice; windowL
         </span>
       }
     >
-      <div className="ts-week">
-        {rows.map((r) => {
-          const v = valueOf(r);
-          const h = `${((Math.abs(v ?? 0) / max) * 100).toFixed(1)}%`;
-          const tip = [
-            r.bucket,
-            ...(v === null
-              ? ["n/r: fees not recorded on a condor here"]
-              : [`avg ${fmtUsd(r.avgNet ?? 0)}/trade`, `total ${fmtUsd((r.avgNet ?? 0) * r.trades)}`]),
-            `${r.trades} ${r.trades === 1 ? "trade" : "trades"}`,
-            r.winPct === null ? "nothing settled" : `win ${r.winPct.toFixed(1)}%`,
-          ].join(" · ");
-          return (
-            <div className="ts-wday" key={r.bucket} title={tip}>
-              {/* Fixed half-height in px; the bar is a percentage of it, up or down from zero. */}
-              <div className="ts-wday-axis" style={{ height: "90px" }}>
-                {v === null ? null : v >= 0 ? (
-                  <div className="ts-vbar ts-pos" style={{ height: h }} />
-                ) : (
-                  <div className="ts-vbar ts-neg" style={{ height: h }} />
-                )}
+      <div className="ts-week-box">
+        <div className="ts-week">
+          {rows.map((r) => {
+            const v = valueOf(r);
+            const h = `${((Math.abs(v ?? 0) / max) * 100).toFixed(1)}%`;
+            const tip = [
+              r.bucket,
+              ...(v === null
+                ? ["n/r: fees not recorded on a condor here"]
+                : [`avg ${fmtUsd(r.avgNet ?? 0)}/trade`, `total ${fmtUsd((r.avgNet ?? 0) * r.trades)}`]),
+              `${r.trades} ${r.trades === 1 ? "trade" : "trades"}`,
+              r.winPct === null ? "nothing settled" : `win ${r.winPct.toFixed(1)}%`,
+            ].join(" · ");
+            return (
+              <div className="ts-wday" key={r.bucket} title={tip}>
+                {/* Fixed half-height in px; the bar is a percentage of it, up or down from zero. */}
+                <div className="ts-wday-axis" style={{ height: "90px" }}>
+                  {v === null ? null : v >= 0 ? (
+                    <div className="ts-vbar ts-pos" style={{ height: h }} />
+                  ) : (
+                    <div className="ts-vbar ts-neg" style={{ height: h }} />
+                  )}
+                </div>
+                <div className="ts-wday-label">
+                  <span className="ts-wday-day">{r.bucket}</span>
+                  <span className="ts-wday-pill">{r.trades}</span>
+                  <span className={`ts-wday-pill ${r.winPct === null ? "" : r.winPct >= 50 ? "ts-wday-win" : "ts-wday-lose"}`}>
+                    {r.winPct === null ? "n/r" : `${Math.round(r.winPct)}%`}
+                  </span>
+                </div>
+                <div className="ts-wday-sub">{v === null ? "n/r" : <WeekdayFigure v={v} />}</div>
               </div>
-              <div className="ts-wday-label">
-                <span className="ts-wday-day">{r.bucket}</span>
-                <span className="ts-wday-pill">{r.trades}</span>
-                <span className={`ts-wday-pill ${r.winPct === null ? "" : r.winPct >= 50 ? "ts-wday-win" : "ts-wday-lose"}`}>
-                  {r.winPct === null ? "n/r" : `${Math.round(r.winPct)}%`}
-                </span>
-              </div>
-              <div className="ts-wday-sub">{v === null ? "n/r" : fmtUsd(v)}</div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
     </TsCard>
   );
