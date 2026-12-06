@@ -78,6 +78,7 @@ function figures(fees: number | null) {
     perfArmWin: perf.arms[0]?.winRatePct,
     perfArmExpectancy: perf.arms[0]?.expectancy,
     perfArmProfitFactor: perf.arms[0]?.profitFactor,
+    perfArmDrawdown: perf.arms[0]?.maxDrawdown,
     perfSessionAvg: perf.bySession[0]?.avgNet,
     deepWingAvg: deep.byWing[0]?.avgNet,
     deepWingWin: deep.byWing[0]?.winPct,

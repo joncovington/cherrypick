@@ -18,7 +18,8 @@ the same way, so modules can be compared. Flies is the reference implementation;
   the split was never recorded, the total stays in fees and settlement reads `n/r` — never a zero.
 - **No fees recorded, no net.** A settled row whose fees were never recorded has no net: it reads
   `n/r`, and so does every total, average and win rate built over it, never gross less $0. A row
-  with no net is neither a win nor a loss.
+  with no net is neither a win nor a loss. The console's MEIC day and cumulative series (equity,
+  drawdown, period bars) still count a missing fee as $0: a curve has no n/r yet.
 - **Slippage is its own column and says which model it is.** Where the modelled fill already concedes
   it (flies, meic) it is inside gross — shown as a measure, never subtracted again. Where fills are at
   mid and slippage is charged as a cost (bwb, calendars, pmcc, curve, earnings) it is its own cost

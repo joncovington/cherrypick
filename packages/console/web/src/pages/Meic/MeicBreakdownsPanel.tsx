@@ -48,8 +48,9 @@ export function BucketTable({ rows, head }: { rows: BreakdownRow[]; head: string
                   )}
                 </td>
                 <td>{fmtCount(r.trades)}</td>
-                <td>{fmtPct(r.winPct)}</td>
-                <td>{r.avgNet !== null ? <PnlCell v={r.avgNet} /> : "—"}</td>
+                {/* A bucket with trades and no figure has a condor without fees: n/r, not "nothing". */}
+                <td>{r.trades > 0 && r.winPct === null ? <span className="muted">n/r</span> : fmtPct(r.winPct)}</td>
+                <td>{r.avgNet !== null ? <PnlCell v={r.avgNet} /> : r.trades > 0 ? <span className="muted">n/r</span> : "—"}</td>
                 <td className="muted">{fmtCount(r.sessions)}</td>
               </tr>
             );

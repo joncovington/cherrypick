@@ -878,7 +878,7 @@ export interface MeicPerformance {
     winRatePct: number | null;
     expectancy: number | null;
     profitFactor: number | null;
-    maxDrawdown: number;
+    maxDrawdown: number | null;
   }>;
   /** Daily equity path on a $100k bankroll, with the underwater curve. */
   equity: Array<{ date: string; netPnl: number; equity: number; drawdown: number }>;
@@ -1057,7 +1057,7 @@ export function readMeicPerformance(
                 winRatePct: !feesMissing && resolvedNets.length > 0 ? (wins / resolvedNets.length) * 100 : null,
                 expectancy: !feesMissing && rs.length > 0 ? (gross - fees) / rs.length : null,
                 profitFactor: !feesMissing && gl > 0 ? gw / gl : null,
-                maxDrawdown: maxdd,
+                maxDrawdown: feesMissing ? null : maxdd,
               };
             })
             .sort((a, b) => (a.netPnl === null ? (b.netPnl === null ? 0 : 1) : b.netPnl === null ? -1 : b.netPnl - a.netPnl));
@@ -2399,7 +2399,7 @@ export function readMeicSummary(
       const clean = withLegs.filter((r) => str(r["put_status"]) === "expired" && str(r["call_status"]) === "expired").length;
       const doubleStop = withLegs.filter((r) => str(r["put_status"]) === "stopped" && str(r["call_status"]) === "stopped").length;
       // n/r while a pair has no fees recorded: its fee would average in as $0.
-      const pairFeesMissing = withLegs.some((r) => toNum(r["fees"]) === null);
+      const pairFeesMissing = feesUnrecorded(t) || withLegs.some((r) => toNum(r["fees"]) === null);
       const avgPairFee = pairCount > 0 ? withLegs.reduce((s, r) => s + (toNum(r["fees"]) ?? 0), 0) / pairCount : 0;
       const avgPairCredit =
         pairCount > 0 ? withLegs.reduce((s, r) => s + (toNum(r["net_credit"]) ?? 0) * (toNum(r["mult"]) ?? 10000), 0) / pairCount : 0;

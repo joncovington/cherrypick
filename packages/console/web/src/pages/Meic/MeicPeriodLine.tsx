@@ -16,7 +16,14 @@ const cents = (v: number | null) => (v === null ? null : Math.round(v * 100));
 export function foldPeriods(periods: PeriodRow[]): PeriodRow[] {
   const all = periods.find((p) => p.label.toLowerCase() === "all");
   return periods.filter(
-    (p) => !(p.label.toLowerCase() === "year" && all !== undefined && cents(p.net) === cents(all.net) && p.trades === all.trades),
+    (p) =>
+      !(
+        p.label.toLowerCase() === "year" &&
+        all !== undefined &&
+        p.net !== null &&
+        cents(p.net) === cents(all.net) &&
+        p.trades === all.trades
+      ),
   );
 }
 

@@ -281,6 +281,23 @@ describe("MeicSummary (trade summary, the one-read slide)", () => {
     expect(page).toContain("total +$501.88");
   });
 
+  it("a weekday with a condor without recorded fees reads n/r and draws no bar (#1829)", () => {
+    const week = slice({
+      window: { from: "2026-10-05", to: "2026-10-09", label: "week of 2026-10-05" },
+      weekday: [
+        { bucket: "Thu", trades: 0, winPct: null, avgNet: null },
+        { bucket: "Fri", trades: 10, winPct: null, avgNet: null },
+      ],
+    });
+    useMeicSummaryMock.mockReturnValueOnce({ data: week, isLoading: false, isError: false, error: null });
+    const page = render("/", <MeicSummary {...PROPS} />);
+    expect(page).toContain('title="Fri · n/r: fees not recorded on a condor here · 10 trades · nothing settled"');
+    expect(page).toMatch(/<div class="ts-wday-axis" style="height:90px"><\/div><div class="ts-wday-label"><span class="ts-wday-day">Fri/);
+    expect(page).toContain('<div class="ts-wday-sub">n/r</div>');
+    // A day that did not trade is no figure to miss: $0.
+    expect(page).toMatch(/Thu[\s\S]*?<div class="ts-wday-sub">\+\$0\.00<\/div>/);
+  });
+
   it("the entries page rides the URL — ?page=2 reaches the query and the pager renders", () => {
     render("/?page=2", <MeicSummary {...PROPS} />);
     const arg = useMeicSummaryMock.mock.calls[0][0];

@@ -32,7 +32,7 @@ interface Performance {
     winRatePct: number | null;
     expectancy: number | null;
     profitFactor: number | null;
-    maxDrawdown: number;
+    maxDrawdown: number | null;
   }>;
   equity: Array<{ date: string; netPnl: number; equity: number; drawdown: number }>;
   risk: {
@@ -430,7 +430,9 @@ export function MeicPerformanceTab({
                             "—"
                           )}
                         </td>
-                        <td className="pnl-neg">{fmtMoney(-p.maxDrawdown)}</td>
+                        <td className="pnl-neg">
+                          {p.maxDrawdown === null ? <span className="muted">n/r</span> : fmtMoney(-p.maxDrawdown)}
+                        </td>
                         <td>
                           <VsControl row={vsByArm.get(p.arm)} arm={p.arm} />
                         </td>

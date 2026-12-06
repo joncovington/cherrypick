@@ -476,8 +476,10 @@ function ByWeekday({ s, windowLabel, className }: { s: MeicSummarySlice; windowL
   const [face, , setFace] = useFace("breakdown:by weekday", PER_FACES);
   const rows = s.weekday;
   if (rows.length === 0) return <TsEmpty what="by weekday" className={className} />;
-  const valueOf = (r: (typeof rows)[number]) => (face === "total" ? (r.avgNet ?? 0) * r.trades : (r.avgNet ?? 0));
-  const max = Math.max(...rows.map((r) => Math.abs(valueOf(r))), 1);
+  // A day that traded with no average has a condor without fees: n/r, no bar. A day that did not trade is $0.
+  const unrecorded = (r: (typeof rows)[number]) => r.trades > 0 && r.avgNet === null;
+  const valueOf = (r: (typeof rows)[number]) => (unrecorded(r) ? null : face === "total" ? (r.avgNet ?? 0) * r.trades : (r.avgNet ?? 0));
+  const max = Math.max(...rows.map((r) => Math.abs(valueOf(r) ?? 0)), 1);
   return (
     <TsCard
       title="by weekday"
@@ -491,11 +493,12 @@ function ByWeekday({ s, windowLabel, className }: { s: MeicSummarySlice; windowL
       <div className="ts-week">
         {rows.map((r) => {
           const v = valueOf(r);
-          const h = `${((Math.abs(v) / max) * 100).toFixed(1)}%`;
+          const h = `${((Math.abs(v ?? 0) / max) * 100).toFixed(1)}%`;
           const tip = [
             r.bucket,
-            `avg ${fmtUsd(r.avgNet ?? 0)}/trade`,
-            `total ${fmtUsd((r.avgNet ?? 0) * r.trades)}`,
+            ...(v === null
+              ? ["n/r: fees not recorded on a condor here"]
+              : [`avg ${fmtUsd(r.avgNet ?? 0)}/trade`, `total ${fmtUsd((r.avgNet ?? 0) * r.trades)}`]),
             `${r.trades} ${r.trades === 1 ? "trade" : "trades"}`,
             r.winPct === null ? "nothing settled" : `win ${r.winPct.toFixed(1)}%`,
           ].join(" · ");
@@ -503,7 +506,7 @@ function ByWeekday({ s, windowLabel, className }: { s: MeicSummarySlice; windowL
             <div className="ts-wday" key={r.bucket} title={tip}>
               {/* Fixed half-height in px; the bar is a percentage of it, up or down from zero. */}
               <div className="ts-wday-axis" style={{ height: "90px" }}>
-                {v >= 0 ? (
+                {v === null ? null : v >= 0 ? (
                   <div className="ts-vbar ts-pos" style={{ height: h }} />
                 ) : (
                   <div className="ts-vbar ts-neg" style={{ height: h }} />
@@ -516,7 +519,7 @@ function ByWeekday({ s, windowLabel, className }: { s: MeicSummarySlice; windowL
                   {r.winPct === null ? "n/r" : `${Math.round(r.winPct)}%`}
                 </span>
               </div>
-              <div className="ts-wday-sub">{fmtUsd(v)}</div>
+              <div className="ts-wday-sub">{v === null ? "n/r" : fmtUsd(v)}</div>
             </div>
           );
         })}
