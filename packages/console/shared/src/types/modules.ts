@@ -1665,12 +1665,22 @@ export interface MeicSummarySlice {
     outcomes: Array<{ outcome: string; n: number; dominantDetail: string | null }>;
     market: { gexNegPct: number | null; medianIvRank: number | null; quality: string | null };
   };
-  /** By arm over the window: the hero's money per arm plus the arm's own slice of the gate. */
-  arms: Array<{ arm: string; symbol: string; evaluated: number; filled: number; refused: number; dominant: string | null; net: number }>;
+  /** By arm over the window: the hero's money per arm plus the arm's own slice of the gate. `net` is
+   *  null (n/r) while any of the row's settled condors never recorded its fees, as the hero's is. */
+  arms: Array<{
+    arm: string;
+    symbol: string;
+    evaluated: number;
+    filled: number;
+    refused: number;
+    dominant: string | null;
+    net: number | null;
+  }>;
   /** What the pooled figures above left out (`meicSetApartGroup`): one line per group that traded
    *  in the window, its settled trades and net over the same rows the hero sums. Empty when an arm
-   *  is picked, and optional so an older server's payload still renders. */
-  setApart?: Array<{ group: MeicSetApartGroup; arms: number; trades: number; net: number }>;
+   *  is picked, and optional so an older server's payload still renders. `net` is null (n/r) while
+   *  any of the group's settled condors never recorded its fees. */
+  setApart?: Array<{ group: MeicSetApartGroup; arms: number; trades: number; net: number | null }>;
   /** Era-window signal breakdowns — the module's own buckets and measures. */
   delta: MeicSummaryBreakdown[];
   wing: MeicSummaryBreakdown[];

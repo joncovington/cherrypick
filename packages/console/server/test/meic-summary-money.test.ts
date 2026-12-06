@@ -166,14 +166,15 @@ describe("the MEIC summary's money", () => {
   it("foots the by-arm card to the hero, leaving an open condor's entry fees out of both", () => {
     for (const range of ["day", "week", "month"] as const) {
       const s = readMeicSummary(config, "paper", ALL_ERAS, range, DAY, 1);
-      const arms = s.arms.reduce((sum, a) => sum + a.net, 0);
+      const arms = s.arms.reduce((sum, a) => sum + a.net!, 0);
       expect(Math.round(arms * 100)).toBe(Math.round(s.hero.net! * 100));
     }
     // Every era takes in t6, whose fees were never recorded: its net is n/r, with nothing to foot to.
     const all = readMeicSummary(config, "paper", ALL_ERAS, "all", DAY, 1);
     expect(all.hero.net).toBeNull();
-    // The arm rows keep their own sums rather than being plugged to a null total.
-    expect(all.arms.find((a) => a.arm === "bp-25k")!.net).toBe(173); // 90 + 17 + 36 + 30
+    // An arm with a fee-less condor is n/r too, as the hero is: a sum would count t6's fees at $0.
+    expect(all.arms.find((a) => a.arm === "bp-25k")!.net).toBeNull();
+    // An arm whose every condor recorded its fees keeps its own sum, never plugged to a null total.
     expect(all.arms.find((a) => a.arm === "live-shadow")!.net).toBe(45);
     const bp = readMeicSummary(config, "paper", ALL_ERAS, "day", DAY, 1).arms.find((a) => a.arm === "bp-25k")!;
     expect(bp.net).toBe(90); // t1's 100 - 10; t2's 4 of entry fees wait for it to settle
