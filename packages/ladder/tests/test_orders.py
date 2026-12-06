@@ -335,6 +335,24 @@ def test_a_sell_is_placed_on_the_fill_at_the_target():
     assert sell.spec["legs"][0]["quantity"] == 10 and sell.spec["legs"][0]["action"] == "sell to close"
 
 
+@pytest.mark.parametrize("target", ["fixed", "decay"])
+def test_the_hypothetical_sell_is_the_one_the_planner_places(target):
+    """The dry-run sell check prices the sell a buy intent would lead to; it must be the planner's own."""
+    rule = {**RULE, "target": target}
+    buy = "ldr.b.TQQQ.20261123.1.10x9300"
+    held = {"id": "session:TQQQ:2026-11-23:1", "symbol": "TQQQ", "shares": 10, "cost": 93.0, "buy_date": DAY}
+    p, _ = run(rule=rule, lots=[held], marks={"TQQQ": 93.0})
+    placed = next(a for a in p.places if a.side == "sell")
+    assert orders.hypothetical_sell(buy, 10, 93.0, "session", rule) == placed
+    assert orders.hypothetical_sell("ldr.b.TQQQ.20261123.1.10x9301", 10, 93.01, "session", rule) != placed
+
+
+def test_a_hypothetical_sell_needs_one_of_our_buys_and_a_whole_share():
+    assert orders.hypothetical_sell("hand-order", 10, 93.0, "session", RULE) is None
+    assert orders.hypothetical_sell("ldr.s.lot-1.10x9672", 10, 93.0, "session", RULE) is None
+    assert orders.hypothetical_sell("ldr.b.TQQQ.20261123.1.0x9300", 0, 93.0, "session", RULE) is None
+
+
 def test_a_sell_is_placed_even_before_the_session_window():
     p, _ = run(when=at("07:00"), lots=[lot()])
     assert [a.side for a in p.places] == ["sell"]

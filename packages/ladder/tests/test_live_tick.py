@@ -58,6 +58,8 @@ class FakeBroker:
         self.positions_calls = 0
         self.refuse_validation: str | None = None  # the broker's dry run refuses with this reason
         self.validation_error: Exception | None = None  # the broker's dry run cannot be reached
+        self.refuse_sell_validation: str | None = None  # ... refuses a sell only, with this reason
+        self.sell_validation_error: Exception | None = None  # ... cannot be reached for a sell only
         # The account's cash read (`cash_funds`): margin unless a test makes it a cash account.
         self.funds: dict | None = {"margin_or_cash": "Margin", "cash_balance": 50_000.0,
                                    "cash_available_to_withdraw": 50_000.0, "equity_buying_power": 50_000.0,
@@ -83,6 +85,15 @@ class FakeBroker:
         self.calls.append(("place", eid, live))
         if not live:
             # The broker's dry run: it checks the order and states its effect, and books nothing.
+            sell = spec["legs"][0]["action"] == "sell to close"
+            if sell and self.sell_validation_error is not None:
+                raise self.sell_validation_error
+            if sell and self.refuse_sell_validation:
+                return {
+                    "ok": False,
+                    "error": "pre-flight validation failed",
+                    "problems": [self.refuse_sell_validation],
+                }
             if self.refuse_validation:
                 return {
                     "ok": False,
@@ -234,6 +245,7 @@ def decisions(w, mode):
 
 
 BUY1 = "ldr.b.TQQQ.20261123.1.10x9300"
+SELLCHK = orders.sell_id("session:TQQQ:2026-11-23:1", 10, 96.72)  # the sell BUY1 would lead to
 
 
 # --------------------------------------------------------------------------- reconcile before plan
@@ -428,7 +440,9 @@ def test_dry_run_sends_nothing_and_journals_the_intended_orders(world):
     cfg = live_config(dry_run=True)
     out = tick(world, cfg, "09:00")
     # the one broker call is its own dry run of the intent: nothing goes out live, nothing is booked
-    assert world.broker.calls == [("place", BUY1, False)] and world.broker.book == {}
+    # ... and its dry run of the sell that intent would lead to
+    assert world.broker.calls == [("place", BUY1, False), ("place", SELLCHK, False)]
+    assert world.broker.book == {}
     assert out["dry_run"] is True and out["placed"] == 1
     [row] = decisions(world, "dry_run")
     assert BUY1 in row["reason"] and row["accepted"] == 1
@@ -441,7 +455,7 @@ def test_dry_run_sends_nothing_and_journals_the_intended_orders(world):
     assert [i["what"] for i in live_tick.read_checks()["intents"]] == [
         f"place buy TQQQ {BUY1}"
     ]  # ... and is listed
-    assert world.broker.calls == [("place", BUY1, False)]  # ... and not validated again
+    assert len(world.broker.calls) == 2  # ... and neither it nor its sell is validated again
 
 
 # --------------------------------------------------------------------------- validate-only (#1496)
@@ -462,7 +476,7 @@ def test_a_refused_intent_journals_the_brokers_reasons_and_is_not_asked_again(wo
     [row] = decisions(world, "dry_run")
     v = json.loads(row["detail"])["validation"]
     assert v["ok"] is False and v["problems"] == ["Extended hours orders are not allowed for this account"]
-    assert world.broker.calls == [("place", BUY1, False)]  # an answer is an answer: asked once
+    assert world.broker.calls == [("place", BUY1, False), ("place", SELLCHK, False)]  # asked once each
 
 
 def test_an_unreachable_broker_is_asked_again_and_its_answer_lands_on_the_same_row(world):
@@ -475,9 +489,10 @@ def test_an_unreachable_broker_is_asked_again_and_its_answer_lands_on_the_same_r
     tick(world, cfg, "09:01")
     [row] = decisions(world, "dry_run")  # still one row, now with the broker's answer
     assert json.loads(row["detail"])["validation"]["ok"] is True
-    assert world.broker.calls == [("place", BUY1, False), ("place", BUY1, False)]
+    # the broker was down for the buy, so its sell waited; both are asked now
+    assert world.broker.calls == [("place", BUY1, False), ("place", BUY1, False), ("place", SELLCHK, False)]
     tick(world, cfg, "09:02")
-    assert len(world.broker.calls) == 2  # answered: not asked a third time
+    assert len(world.broker.calls) == 3  # answered: not asked again
 
 
 def test_a_broker_that_gives_no_answer_is_asked_once_a_tick_not_once_an_intent(world):
@@ -487,13 +502,80 @@ def test_a_broker_that_gives_no_answer_is_asked_once_a_tick_not_once_an_intent(w
     world.broker.validation_error = TimeoutError("broker down")
     cfg = two_fund_config(dry_run=True)
     tick(world, cfg, "09:00")
-    assert len(world.broker.calls) == 1  # the second fund's intent waits for the next tick
+    assert (
+        len(world.broker.calls) == 1
+    )  # the first intent's sell and the second fund's wait for the next tick
     rows = decisions(world, "dry_run")
     assert len(rows) == 2 and all(json.loads(r["detail"])["validation"]["ok"] is False for r in rows)
     world.broker.validation_error = None
     tick(world, cfg, "09:01")
-    assert len(world.broker.calls) == 3  # both asked again once the broker answers
+    assert len(world.broker.calls) == 5  # both intents and both sells asked once the broker answers
     assert all(json.loads(r["detail"])["validation"]["ok"] is True for r in decisions(world, "dry_run"))
+
+
+def sell_checks(w):
+    return decisions(w, "sell_check")
+
+
+def test_a_dry_run_buy_intent_gets_a_validated_hypothetical_sell(world):
+    tick(world, live_config(dry_run=True), "09:00")
+    [row] = sell_checks(world)
+    assert row["reason"] == f"sell check TQQQ {SELLCHK}" and row["accepted"] == 1
+    d = json.loads(row["detail"])
+    assert d["hypothetical"] is True and d["buy"] == BUY1 and d["lot"] == "session:TQQQ:2026-11-23:1"
+    assert d["shares"] == 10 and d["limit"] == 96.72 and d["tif"] == "GTC Ext"
+    assert d["validation"]["ok"] is True and d["validation"]["fees"] == {"total_fees": "0.01"}
+    assert "account" not in json.dumps(d["validation"])
+    # the sell check is not an intent: `--status` lists the buy alone
+    assert [i["what"] for i in live_tick.read_checks()["intents"]] == [f"place buy TQQQ {BUY1}"]
+
+
+def test_the_sell_check_places_nothing_and_writes_no_lot_or_order(world):
+    cfg = live_config(dry_run=True)
+    out = tick(world, cfg, "09:00")
+    tick(world, cfg, "09:01")
+    assert world.broker.book == {} and all(call[2] is False for call in world.broker.calls)
+    assert lots(world) == [] and live_db.orders(world.conn) == []
+    assert live_loop.book_counts() == (0, 0)
+    assert out["placed"] == 1  # the buy intent alone
+    assert [a["side"] for a in out["plan"]["actions"]] == ["buy"]  # and no sell is planned from it
+
+
+def test_a_refused_sell_check_is_asked_once_and_the_buys_answer_is_its_own(world):
+    world.broker.refuse_sell_validation = "GTC extended orders are not allowed"
+    cfg = live_config(dry_run=True)
+    tick(world, cfg, "09:00")
+    tick(world, cfg, "09:01")
+    [buy] = decisions(world, "dry_run")
+    assert json.loads(buy["detail"])["validation"]["ok"] is True
+    [row] = sell_checks(world)
+    v = json.loads(row["detail"])["validation"]
+    assert v["ok"] is False and v["problems"] == ["GTC extended orders are not allowed"]
+    assert world.broker.calls == [("place", BUY1, False), ("place", SELLCHK, False)]
+
+
+def test_a_sell_check_the_broker_could_not_answer_is_asked_again_on_the_same_row(world):
+    world.broker.sell_validation_error = TimeoutError("broker down")
+    cfg = live_config(dry_run=True)
+    tick(world, cfg, "09:00")
+    [row] = sell_checks(world)
+    assert json.loads(row["detail"])["validation"] == {"ok": False, "error": "TimeoutError: broker down"}
+    world.broker.sell_validation_error = None
+    tick(world, cfg, "09:01")
+    [row] = sell_checks(world)
+    assert json.loads(row["detail"])["validation"]["ok"] is True
+    assert world.broker.calls == [
+        ("place", BUY1, False),
+        ("place", SELLCHK, False),
+        ("place", SELLCHK, False),
+    ]
+
+
+def test_an_account_number_in_the_brokers_text_is_masked_on_a_sell_check_too(world):
+    world.broker.refuse_sell_validation = "not permitted for account_number=5WX12345"
+    tick(world, live_config(dry_run=True), "09:00")
+    [row] = sell_checks(world)
+    assert "5WX12345" not in row["detail"] and "2345" in row["detail"]
 
 
 def test_an_account_number_in_the_brokers_text_is_masked_in_the_journal_and_the_checks(world):
@@ -508,6 +590,7 @@ def test_validation_can_be_switched_off(world):
     tick(world, live_config(dry_run=True, validate_dry_run=False), "09:00")
     [row] = decisions(world, "dry_run")
     assert world.broker.calls == [] and "validation" not in json.loads(row["detail"])
+    assert sell_checks(world) == []  # no validation, so no sell check either
 
 
 @pytest.mark.parametrize("value", [True, None, "false", 0])
@@ -520,6 +603,7 @@ def test_validation_is_on_unless_exactly_false(value):
 def test_live_mode_does_not_validate_separately(world):
     tick(world, live_config(dry_run=False), "09:00")
     assert world.broker.calls == [("place", BUY1, True)]  # the live path's own preflight is core's
+    assert sell_checks(world) == []  # and a live buy builds no hypothetical sell
 
 
 @pytest.mark.parametrize("value", [True, "false", None, 0, "no"])

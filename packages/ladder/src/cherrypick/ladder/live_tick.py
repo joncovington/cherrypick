@@ -42,6 +42,7 @@ import os
 import time
 from collections.abc import Callable
 from datetime import date, datetime
+from functools import partial
 
 from cherrypick.core import auth as _auth
 from cherrypick.core import broker as _broker
@@ -727,6 +728,67 @@ def _validation_settled(prior: dict | None) -> bool:
     return _answered(_prior_validation(prior))
 
 
+def dry_run_place(broker, spec: dict) -> dict:
+    """The broker's own dry run of one order: it checks the order and states its buying-power effect and
+    fees, and places nothing. The one call every dry-run validation, buy or sell check, goes through."""
+    return broker.place(spec, False)
+
+
+def _dry_row(conn, validate, check, unreachable, *, day, arm, symbol, mode, reason, detail, spec):
+    """Journal one dry-run row, with the broker's validation of `spec` when `check`: new, or its terms
+    changed, or still without an answer. Returns the row's detail and whether the broker is now known
+    unreachable this tick. A standing row with an answer keeps it; the journal collapses a repeat into
+    a count and keeps the first detail, so a late answer is written onto that first row."""
+    prior = live_db.last_dry_run(conn, arm, symbol, reason, mode)
+    same = _same_terms(prior, detail)
+    retry = check and same and not _validation_settled(prior) and not unreachable
+    if check and not unreachable and (not same or retry):
+        try:
+            detail["validation"] = _validation(validate(spec))
+        except Exception as exc:  # noqa: BLE001 -- a validation that raised is no answer, not a stop
+            detail["validation"] = _masked({"ok": False, "error": f"{type(exc).__name__}: {exc}"})
+        unreachable = not _answered(detail["validation"])
+    elif check and _prior_validation(prior) is not None:
+        detail["validation"] = _prior_validation(prior)
+    elif check:
+        detail["validation"] = {"ok": False, "error": "not asked this tick: the broker gave no answer"}
+    if not same:
+        _journal(
+            conn, day=day, arm=arm, symbol=symbol, mode=mode, reason=reason, accepted=True, detail=detail
+        )
+    elif retry:
+        live_db.set_decision_detail(
+            conn, prior["id"], _redact.redact_accounts(json.dumps(detail, default=str))
+        )
+    return detail, unreachable
+
+
+def _sell_check(conn, validate, unreachable, a, leg, spec, *, arm, day, rule) -> bool:
+    """The broker's dry run of the sell a dry-run buy intent would lead to, so the `GTC Ext` order type
+    and its fee lines are checked while the dry-run book holds no lot. The lot is hypothetical: built
+    from the intent, priced by the planner's own sell, never saved, and its row is `sell_check`, not an
+    intent, so nothing that reads intents (`--status`, the shadow report, the notifier) sees it."""
+    sell = orders.hypothetical_sell(
+        a.get("external_identifier"), int(leg["quantity"]), float(spec["price"]), arm, rule
+    )
+    if sell is None:
+        return unreachable
+    sleg = sell.spec["legs"][0]
+    detail = {
+        "buy": a["external_identifier"],
+        "lot": sell.lot,
+        "hypothetical": True,
+        "shares": sleg["quantity"],
+        "limit": sell.spec["price"],
+        "tif": sell.spec["time_in_force"],
+    }
+    _, unreachable = _dry_row(
+        conn, validate, True, unreachable, day=day, arm=arm, symbol=sell.symbol, mode="sell_check",
+        reason=f"sell check {sell.symbol} {sell.external_identifier}", detail=detail, spec=sell.spec,
+    )  # fmt: skip
+    return unreachable
+
+
 def _record_results(
     conn,
     results: list[dict],
@@ -736,6 +798,7 @@ def _record_results(
     dry: bool,
     account: str | None,
     validate: Callable[[dict], dict] | None = None,
+    rule: dict | None = None,
 ) -> list[dict]:
     """Journal what the executor did. Returns the dry-run intents (the orders it would send), which
     `--status` lists; the journal takes one only when it is new or its terms changed since the last
@@ -745,7 +808,11 @@ def _record_results(
     journaled with it (`validation`); a standing intent is validated again only while it has no
     answer, so a broker that was unreachable is asked again and one that answered is not. After the
     first call in a tick that gets no answer, the rest wait for the next tick: a broker that is down
-    would otherwise cost every intent its full call deadline, one after another, inside one tick."""
+    would otherwise cost every intent its full call deadline, one after another, inside one tick.
+
+    With `validate` and the arm's `rule`, each new buy intent is also followed by a sell check (a
+    `sell_check` row), the broker's dry run of the sell it would lead to; it shares that rule and that
+    throttle."""
     intents: list[dict] = []
     unreachable = False
     for r in results:
@@ -758,32 +825,15 @@ def _record_results(
             detail.update(shares=leg.get("quantity"), limit=spec.get("price"), tif=spec.get("time_in_force"))
         if dry:
             reason = f"would {what}"
-            prior = live_db.last_dry_run(conn, arm, a["symbol"], reason)
-            same = _same_terms(prior, detail)
             check = validate is not None and a["kind"] == "place" and bool(spec)
-            retry = check and same and not _validation_settled(prior) and not unreachable
-            if check and not unreachable and (not same or retry):
-                try:
-                    detail["validation"] = _validation(validate(spec))
-                except Exception as exc:  # noqa: BLE001 -- a validation that raised is no answer, not a stop
-                    detail["validation"] = _masked({"ok": False, "error": f"{type(exc).__name__}: {exc}"})
-                unreachable = not _answered(detail["validation"])
-            elif check and _prior_validation(prior) is not None:
-                detail["validation"] = _prior_validation(prior)
-            elif check:
-                detail["validation"] = {
-                    "ok": False,
-                    "error": "not asked this tick: the broker gave no answer",
-                }
+            detail, unreachable = _dry_row(
+                conn, validate, check, unreachable, day=day, arm=arm, symbol=a["symbol"],
+                mode="dry_run", reason=reason, detail=detail, spec=spec,
+            )  # fmt: skip
             intents.append({"what": what, **detail})
-            if not same:
-                _journal(conn, day=day, arm=arm, symbol=a["symbol"], mode="dry_run", reason=reason,
-                         accepted=True, detail=detail)  # fmt: skip
-            elif retry:
-                # The same intent, now with the broker's answer: the journal collapses a repeated row
-                # into a count and keeps its first detail, so the answer is written onto that row.
-                live_db.set_decision_detail(
-                    conn, prior["id"], _redact.redact_accounts(json.dumps(detail, default=str))
+            if check and rule is not None and a["side"] == "buy":
+                unreachable = _sell_check(
+                    conn, validate, unreachable, a, leg, spec, arm=arm, day=day, rule=rule
                 )
             continue
         if not r.get("ok"):
@@ -909,8 +959,10 @@ def _cycle(conn, broker, config, rule, *, when, cache_path, account, armed, halt
         note("blocked", symbol if why else "-", why or text)
     results = orders.Executor(broker, dry_run=dry, log=log).apply(the_plan)
     # In dry-run the broker still checks each new intent, through its own dry run, and places nothing.
-    validate = (lambda spec: broker.place(spec, False)) if dry and validate_dry_run(config) else None
-    intents = _record_results(conn, results, arm=arm, day=day, dry=dry, account=account, validate=validate)
+    validate = partial(dry_run_place, broker) if dry and validate_dry_run(config) else None
+    intents = _record_results(
+        conn, results, arm=arm, day=day, dry=dry, account=account, validate=validate, rule=rule
+    )
     _write_checks(
         {
             "at": now_iso(),
