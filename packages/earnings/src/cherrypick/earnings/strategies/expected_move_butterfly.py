@@ -35,6 +35,16 @@ from datetime import date
 
 from cherrypick.earnings import scanner
 
+# What this strategy takes for a setting its block leaves out.
+DEFAULTS = {
+    "take_profit_width_frac": 0.5,
+    "body_em_multiple": 1.0,
+    "wing_em_multiple": 0.85,
+}
+# No shared exit: its own `evaluate_position` holds every exit value, in DEFAULTS.
+EXIT_DEFAULTS = {}
+
+
 NAME = "expected_move_butterfly"
 
 
@@ -223,8 +233,8 @@ def fetch_expected_move_butterfly_order(
         legs = symmetric_legs(
             sorted(quoted),
             price,
-            sign * config.get("body_em_multiple", 1.0) * em,
-            config.get("wing_em_multiple", 0.85) * em,
+            sign * config.get("body_em_multiple", DEFAULTS["body_em_multiple"]) * em,
+            config.get("wing_em_multiple", DEFAULTS["wing_em_multiple"]) * em,
         )
         if legs is None:
             return {"ok": False, "error": "no_symmetric_wings"}
@@ -300,7 +310,7 @@ def evaluate_position(
     width = _wing_width(legs)
     if width is None:
         return {"action": "hold"}
-    if value_per_contract >= cfg.get("take_profit_width_frac", 0.5) * width:
+    if value_per_contract >= cfg.get("take_profit_width_frac", DEFAULTS["take_profit_width_frac"]) * width:
         return {"action": "close_all", "reason": "profit_target"}
     return {"action": "hold"}
 

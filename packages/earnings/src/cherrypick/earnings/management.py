@@ -275,10 +275,10 @@ def _assignment_risk(legs, quotes, spot, policy, now, dividend_lookup) -> tuple[
     set when the ex-date is the next trading day: the exercise decision is made tonight, so the close
     may not wait on the spread gate.
     """
-    if spot is None or not policy.get("assignment_guard", True):
+    if spot is None or not policy.get("assignment_guard", POLICY_DEFAULTS["assignment_guard"]):
         return None
-    floor = float(policy.get("assignment_extrinsic_floor", 0.05))
-    deep_pct = float(policy.get("assignment_deep_itm_pct", 0.03))
+    floor = float(policy.get("assignment_extrinsic_floor", POLICY_DEFAULTS["assignment_extrinsic_floor"]))
+    deep_pct = float(policy.get("assignment_deep_itm_pct", POLICY_DEFAULTS["assignment_deep_itm_pct"]))
     today = now.date()
     dividends: dict[str, dict] = {}
     for leg in legs:
@@ -546,7 +546,7 @@ def _spread_blocks(snapshot: dict, policy: dict) -> bool:
     if not quotes:
         widest = snapshot.get("max_spread_pct")
         return widest is not None and widest > max_pct
-    max_abs = policy.get("max_leg_spread_abs", 0.05)
+    max_abs = policy.get("max_leg_spread_abs", POLICY_DEFAULTS["max_leg_spread_abs"])
     max_abs_zero_bid = policy.get("max_leg_spread_abs_zero_bid", max_abs)
     for q in quotes.values():
         bid, ask, mid = q.get("bid"), q.get("ask"), q.get("mid")

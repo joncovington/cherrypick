@@ -408,7 +408,7 @@ def _compute_symbol_entry(
     `tier`/`tier_reasons` (see classify_tier) are computed last, over the finished entry, so
     they always reflect exactly what's in the row -- including `None` when price/term_structure/
     expected_move_pct/combined_open_interest never resolved."""
-    lookback = config.get("winrate_lookback_quarters", 8)
+    lookback = _scanner.winrate_lookback(config)
 
     dolt_iv_rv = _scanner.fetch_iv_rv_ratio(symbol, config)
     dolt_iv_rv_ratio = dolt_iv_rv.get("iv_rv_ratio") if dolt_iv_rv.get("ok") else None

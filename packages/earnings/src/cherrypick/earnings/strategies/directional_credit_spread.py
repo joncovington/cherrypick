@@ -46,6 +46,19 @@ from datetime import date
 
 from cherrypick.earnings import scanner
 
+# What this strategy takes for a setting its block leaves out.
+DEFAULTS = {
+    "max_realized_move_dispersion_pct": 0.25,
+    "wing_width_credit_multiple": 3.0,
+    "wing_width_band_low_max": 1.25,
+    "wing_width_band_mid_max": 1.75,
+    "wing_width_multiple_low": 2.5,
+    "wing_width_multiple_mid": 3.0,
+    "wing_width_multiple_high": 3.5,
+}
+# The shared exit it closes by, and so the values that exit takes when unset.
+EXIT_DEFAULTS = scanner.CREDIT_EXIT_DEFAULTS
+
 
 def _strategy_config(config: dict) -> dict:
     return config.get("strategies", {}).get("directional_credit_spread", {})
@@ -99,7 +112,7 @@ def fetch_price_and_term_structure(
             method=scanner.expected_move_method(config),
         )
 
-        winrate_result = scanner.compute_winrate(symbol, config, config.get("winrate_lookback_quarters", 8))
+        winrate_result = scanner.compute_winrate(symbol, config, scanner.winrate_lookback(config))
         realized_move_dispersion = None
         if winrate_result.get("ok"):
             realized_moves = [
@@ -172,7 +185,9 @@ def apply_tiering(criteria: dict, config: dict) -> dict:
 
     # Entry condition: Realized move dispersion
     if criteria.get("realized_move_dispersion_pct") is not None:
-        max_dispersion = config.get("max_realized_move_dispersion_pct", 0.25)
+        max_dispersion = config.get(
+            "max_realized_move_dispersion_pct", DEFAULTS["max_realized_move_dispersion_pct"]
+        )
         if criteria["realized_move_dispersion_pct"] > max_dispersion:
             hard_fail.append("realized_move_too_inconsistent")
 
@@ -194,15 +209,16 @@ def _wing_width_multiple(iv_rv_ratio: float | None, config: dict) -> float:
     per-file convention) -- wing width sizing scaled by this candidate's
     own IV/RV ratio.
     """
+    config = {**DEFAULTS, **config}
     if iv_rv_ratio is None:
-        return config.get("wing_width_credit_multiple", 3.0)
-    low_max = config.get("wing_width_band_low_max", 1.25)
-    mid_max = config.get("wing_width_band_mid_max", 1.75)
+        return config["wing_width_credit_multiple"]
+    low_max = config["wing_width_band_low_max"]
+    mid_max = config["wing_width_band_mid_max"]
     if iv_rv_ratio < low_max:
-        return config.get("wing_width_multiple_low", 2.5)
+        return config["wing_width_multiple_low"]
     if iv_rv_ratio < mid_max:
-        return config.get("wing_width_multiple_mid", 3.0)
-    return config.get("wing_width_multiple_high", 3.5)
+        return config["wing_width_multiple_mid"]
+    return config["wing_width_multiple_high"]
 
 
 def _select_short_strike(

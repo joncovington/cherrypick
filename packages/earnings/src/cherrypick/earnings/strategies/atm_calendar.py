@@ -37,6 +37,14 @@ from datetime import date, datetime
 
 from cherrypick.earnings import scanner
 
+# What this strategy takes for a setting its block leaves out.
+DEFAULTS = {
+    "back_month_min_days_after": 21,
+    "exit_days_before_front_expiration": 5,
+}
+# The shared exit it closes by, and so the values that exit takes when unset.
+EXIT_DEFAULTS = scanner.DEBIT_EXIT_DEFAULTS
+
 
 def _strategy_config(config: dict) -> dict:
     return config.get("strategies", {}).get("atm_calendar", {})
@@ -77,7 +85,7 @@ def fetch_price_and_term_structure(
         if front_exp is None:
             return {"ok": False, "error": err}
 
-        min_days = strategy_config.get("back_month_min_days_after", 21)
+        min_days = strategy_config.get("back_month_min_days_after", DEFAULTS["back_month_min_days_after"])
         back_exp = scanner.select_back_expiration(expirations, front_exp, min_days)
         if back_exp is None:
             return {
@@ -183,7 +191,7 @@ def fetch_atm_calendar_order(
         if front_exp is None:
             return {"ok": False, "error": err}
 
-        min_days = config.get("back_month_min_days_after", 21)
+        min_days = config.get("back_month_min_days_after", DEFAULTS["back_month_min_days_after"])
         back_exp = scanner.select_back_expiration(expirations, front_exp, min_days)
         if back_exp is None:
             return {
@@ -339,7 +347,9 @@ def evaluate_position(
     # being evaluated.
     today = scanner.et_today() if now is None else now.date()
     days_to_front_expiration = (front_expiration - today).days
-    if days_to_front_expiration <= cfg.get("exit_days_before_front_expiration", 5):
+    if days_to_front_expiration <= cfg.get(
+        "exit_days_before_front_expiration", DEFAULTS["exit_days_before_front_expiration"]
+    ):
         return {"action": "close_all", "reason": "time_exit"}
 
     exit_debit = scanner.compute_generic_exit_debit(legs, quotes, scanner.exit_basis(position))
