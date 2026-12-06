@@ -82,20 +82,17 @@ def market_words(year: int, closes: Mapping[str, float], vix: Mapping[str, float
     return words
 
 
-def sessions(days: list[str], first: bool, last: bool, seen_before: set[int]) -> dict:
+def sessions(days: list[str], last: bool, seen_before: set[int]) -> dict:
     """A year's coverage from its sorted trade dates: the weekdays traded, the day coverage began
-    inside the year when after January (see the module), and the run's last day in its last year.
-    `seen_before` is the weekdays the run traded in earlier years."""
-    weekdays = {date.fromisoformat(d).weekday() for d in days}
-    if first:
-        start = days[0]
-    else:
-        new = {}
-        for d in days:
-            new.setdefault(date.fromisoformat(d).weekday(), d)
-        start = min((d for w, d in new.items() if w not in seen_before), default=None)
+    inside the year when after January (the first day it traded a weekday the run had not, which in
+    the run's first year is its first trade), and the run's last day in its last year. `seen_before`
+    is the weekdays the run traded in earlier years."""
+    first_on: dict[int, str] = {}
+    for d in days:
+        first_on.setdefault(date.fromisoformat(d).weekday(), d)
+    start = min((d for w, d in first_on.items() if w not in seen_before), default=None)
     return {
-        "weekdays": [WEEKDAYS[w] for w in sorted(weekdays)],
+        "weekdays": [WEEKDAYS[w] for w in sorted(first_on)],
         "from": start if start and start[5:7] != "01" else None,
         "to": days[-1] if last else None,
     }
@@ -120,7 +117,7 @@ def _arm(rows: list[dict], closes: Mapping[str, float], vix: Mapping[str, float]
     years, seen = [], set()
     for y in order:
         days = [r["date"] for r in by_year[y]]
-        cover = sessions(days, y == order[0], y == order[-1], seen)
+        cover = sessions(days, y == order[-1], seen)
         seen |= {date.fromisoformat(d).weekday() for d in days}
         years.append(
             {"year": y, "sessions": cover, **_summary(by_year[y]), "market": market_words(y, closes, vix)}

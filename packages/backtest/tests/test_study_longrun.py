@@ -44,6 +44,22 @@ def test_each_year_is_worded_from_its_return_and_its_mean_vix(year, words):
 
 def test_a_year_with_no_close_before_it_is_measured_from_its_first():
     assert longrun.market_words(2021, {"2021-01-04": 100.0, "2021-12-31": 104.0}, {}) == "flat"
+    assert longrun.market_words(2021, {"2021-01-04": 100.0, "2021-12-31": 110.0}, {}) == "rising"
+
+
+@pytest.mark.parametrize(
+    "last, mean, words",
+    [
+        (97.0, 16.0, "flat"),
+        (94.0, 15.9, "falling, calm"),
+        (104.0, 22.0, "flat"),
+        (106.0, 22.1, "rising, volatile"),
+    ],
+)
+def test_the_thresholds_are_strict(last, mean, words):
+    # A fall inside 5% is flat; a mean of exactly 16 is not calm, nor exactly 22 volatile.
+    closes = {"2020-12-31": 100.0, "2021-12-31": last}
+    assert longrun.market_words(2021, closes, {"2021-06-01": mean}) == words
 
 
 def _days(start: str, end: str, weekdays: set[int]) -> list[str]:
@@ -56,15 +72,15 @@ def _days(start: str, end: str, weekdays: set[int]) -> list[str]:
 
 
 def test_the_sessions_hold_the_weekdays_traded_and_where_the_run_starts_and_ends():
-    assert longrun.sessions(["2020-01-06", "2020-01-08", "2020-01-10"], True, False, set()) == {
+    assert longrun.sessions(["2020-01-06", "2020-01-08", "2020-01-10"], False, set()) == {
         "weekdays": ["Mon", "Wed", "Fri"], "from": None, "to": None,
     }  # fmt: skip
-    assert longrun.sessions(["2020-03-02", "2020-03-04"], True, False, set())["from"] == "2020-03-02"
-    assert longrun.sessions(["2026-01-05", "2026-12-04"], False, True, {0, 4}) == {
+    assert longrun.sessions(["2020-03-02", "2020-03-04"], False, set())["from"] == "2020-03-02"
+    assert longrun.sessions(["2026-01-05", "2026-12-04"], True, {0, 4}) == {
         "weekdays": ["Mon", "Fri"], "from": None, "to": "2026-12-04",
     }  # fmt: skip
     # A later year that starts after January with no weekday new to the run began nothing.
-    assert longrun.sessions(["2023-03-06", "2023-03-08"], False, False, {0, 2})["from"] is None
+    assert longrun.sessions(["2023-03-06", "2023-03-08"], False, {0, 2})["from"] is None
 
 
 def test_a_year_whose_index_added_expiries_says_from_when_its_coverage_widened():
@@ -79,6 +95,32 @@ def test_a_year_whose_index_added_expiries_says_from_when_its_coverage_widened()
         (2021, {"weekdays": ["Mon", "Wed", "Fri"], "from": None, "to": None}),
         (2022, {"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"], "from": "2022-05-03", "to": "2022-12-30"}),
     ]
+
+
+def test_a_weekday_the_run_traded_in_any_earlier_year_is_not_new():
+    # Mondays in 2021, a Tuesday in 2022, then Mondays again from March 2023: nothing widened in 2023.
+    rows = [_row(d, 1) for d in ["2021-01-04", "2022-01-04", "2023-03-06", "2023-03-13"]]
+    years = longrun.long_run(_block("pass"), {"a": rows}, [], market=({}, {}))["arms"]["a"]["years"]
+    assert [y["sessions"]["from"] for y in years] == [None, None, None]
+
+
+def test_trades_in_any_order_are_read_in_entry_order():
+    rows = [
+        _row("2021-03-02", -50),
+        _row("2021-03-01", 100),
+        _row("2021-03-03", 0.1),
+        _row("2021-03-04", 0.2),
+    ]
+    table = longrun.long_run(_block("pass"), {"a": rows}, [], market=({}, {}))["arms"]["a"]
+    assert table["years"][0]["drawdown"] == -50.0 and table["years"][0]["sessions"]["from"] == "2021-03-01"
+    assert table["all"]["from"] == "2021-03-01" and table["all"]["net"] == 50.3
+
+
+def test_net_is_given_to_the_cent():
+    rows = [_row("2021-03-01", 0.1), _row("2021-03-02", 0.2)]
+    assert (
+        longrun.long_run(_block("pass"), {"a": rows}, [], market=({}, {}))["arms"]["a"]["all"]["net"] == 0.3
+    )
 
 
 def test_a_sparse_arm_says_from_only_for_a_weekday_new_to_the_run():
@@ -135,7 +177,8 @@ def test_the_market_is_read_from_this_machines_stores(tmp_path, monkeypatch):
     db.parent.mkdir()
     conn = sqlite3.connect(db)
     conn.execute("CREATE TABLE bars (symbol TEXT, date TEXT, open REAL, high REAL, low REAL, close REAL)")
-    bars = [("SPY", "2020-12-31", 100.0), ("SPY", "2021-12-31", 120.0), ("QQQ", "2021-12-31", 1.0)]
+    bars = [("SPY", "2020-12-31", 100.0), ("SPY", "2021-12-31 00:00:00", 120.0), ("SPY", "2021-12-30", 0.0),
+            ("QQQ", "2021-12-31", 1.0)]  # fmt: skip
     conn.executemany("INSERT INTO bars VALUES (?, ?, 0, 0, 0, ?)", bars)
     conn.commit()
     conn.close()
