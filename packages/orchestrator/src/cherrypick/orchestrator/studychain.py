@@ -28,7 +28,7 @@ before the ET date the chain is queued (a fetch that runs through the last finis
   not get, and a pass with nothing left to do is done. A plan that must plan again from what was
   fetched declares its second plan and fetch steps explicitly.
 - A step may declare `"once": true`: a setup step (the full set's probe) that `queue-chain` queues and the
-  nightly refresh (`fullsetrefresh`) leaves out.
+  nightly refresh (`fullsetrefresh`) leaves out. No later step should read its `output`.
 - Every step is checked before any row is added: one live row per name, and each kind's arguments. A
   chain is queued whole or not at all.
 
