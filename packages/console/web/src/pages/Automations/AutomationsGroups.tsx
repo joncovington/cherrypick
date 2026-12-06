@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import type {
   AutomationState,
+  AutomationsOpenMark,
   GroupSpec,
   GroupsChange,
   GroupsCheckResult,
@@ -26,7 +27,7 @@ import {
 import { ReadingChip } from "./AutomationsVsBacktest";
 import { fmtMoney } from "../../lib/format";
 import { AutomationRecordPage } from "./AutomationRecord";
-import { automationHref } from "./automationsModels";
+import { automationHref, openWords, sumOpen } from "./automationsModels";
 import { GroupUnitSection } from "./GroupUnit";
 import { ShapeIcon } from "./ShapeIcon";
 import { LockedSwitch, Toggle } from "./Toggle";
@@ -474,7 +475,13 @@ function OwnSwitch({ m, on, staged, onChange }: { m: GroupsEditMember; on: boole
   return <Toggle on={on} label={`${m.name}: its own switch`} pending={staged} onChange={onChange} />;
 }
 
-type Paper = { trades: Record<string, number>; net: Record<string, number | null>; open: Record<string, number> };
+type Paper = {
+  trades: Record<string, number>;
+  net: Record<string, number | null>;
+  open: Record<string, number>;
+  /** What each automation holds open, at its mark: stands where a net would while nothing has closed. */
+  marked: Record<string, AutomationsOpenMark>;
+};
 
 function usePaper(): Paper {
   const perf = useAutomationsPerformance();
@@ -487,7 +494,7 @@ function usePaper(): Paper {
   }
   const open: Record<string, number> = {};
   for (const p of book.data?.positions ?? []) if (p.status === "open") open[p.arm] = (open[p.arm] ?? 0) + 1;
-  return { trades, net, open };
+  return { trades, net, open, marked: perf.data?.open ?? {} };
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -517,6 +524,7 @@ function GroupsIndex({
     for (const r of members) if (r.m.verdict !== null) verdicts[r.m.verdict] = (verdicts[r.m.verdict] ?? 0) + 1;
     const open = members.reduce((s, r) => s + (paper.open[r.m.name] ?? 0), 0);
     const nets = members.map((r) => paper.net[r.m.name]).filter((v): v is number => typeof v === "number");
+    const closedTrades = members.reduce((s, r) => s + (paper.trades[r.m.name] ?? 0), 0);
     const key = name ?? NONE;
     return (
       <tr key={key}>
@@ -559,7 +567,13 @@ function GroupsIndex({
           </span>
         </td>
         <td className="num">{open}</td>
-        <td className="num">{nets.length ? fmtMoney(nets.reduce((a, b) => a + b, 0)) : "—"}</td>
+        <td className="num">
+          {closedTrades > 0 ? (
+            fmtMoney(nets.reduce((a, b) => a + b, 0))
+          ) : (
+            <span className="muted">{openWords(sumOpen(members.map((r) => paper.marked[r.m.name])))}</span>
+          )}
+        </td>
         <td className="grp-actions">
           {spec !== undefined && members.length === 0 && (
             <button
@@ -1267,7 +1281,13 @@ function GroupPage({
                           </td>
                         )}
                         <td className="num">{paper.open[r.m.name] ?? 0}</td>
-                        <td className="num">{fmtMoney(paper.net[r.m.name] ?? null)}</td>
+                        <td className="num">
+                          {(paper.trades[r.m.name] ?? 0) > 0 ? (
+                            fmtMoney(paper.net[r.m.name] ?? null)
+                          ) : (
+                            <span className="muted">{openWords(paper.marked[r.m.name])}</span>
+                          )}
+                        </td>
                         <td className="grp-actions">
                           <Link
                             className="btn"

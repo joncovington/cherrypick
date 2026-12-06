@@ -7,6 +7,7 @@ import type {
   AutomationsLeg,
   AutomationsLine,
   AutomationsMark,
+  AutomationsOpenMark,
   AutomationsPayload,
   AutomationsPerformance,
   AutomationsPosition,
@@ -437,7 +438,7 @@ export function lineOf(closed: readonly ClosedRow[]): AutomationsLine {
 }
 
 export function readAutomationsPerformance(config: ConsoleConfig): AutomationsPerformance {
-  const empty: AutomationsPerformance = { dbPresent: false, arms: {}, combined: lineOf([]) };
+  const empty: AutomationsPerformance = { dbPresent: false, arms: {}, open: {}, combined: lineOf([]) };
   return withReadOnlyDb<AutomationsPerformance>(dbPath(config), empty, (db) => {
     if (!hasTable(db, "automations_positions")) return { ...empty, dbPresent: true };
     const closed: ClosedRow[] = rows(db, "SELECT * FROM automations_positions WHERE status = 'closed' AND net_pnl IS NOT NULL").map(
@@ -462,7 +463,24 @@ export function readAutomationsPerformance(config: ConsoleConfig): AutomationsPe
     return {
       dbPresent: true,
       arms: Object.fromEntries([...byArm.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([a, rs]) => [a, lineOf(rs)])),
+      open: openMarks(db),
       combined: lineOf(closed),
     };
   });
+}
+
+/** Each automation's open positions and their mark, on the basis the positions page's `unrealised` reads. */
+function openMarks(db: DatabaseHandle): Record<string, AutomationsOpenMark> {
+  const marks = latestMarks(db);
+  const out: Record<string, AutomationsOpenMark> = {};
+  for (const r of rows(db, "SELECT position_id, arm, entry_value FROM automations_positions WHERE status = 'open'")) {
+    const arm = str(r["arm"]) ?? "";
+    const entry = num(r["entry_value"]);
+    const mark = marks.get(str(r["position_id"]) ?? "")?.value ?? null;
+    const held = out[arm] ?? { positions: 0, marked: 0 };
+    held.positions += 1;
+    held.marked = held.marked === null || entry === null || mark === null ? null : round2(held.marked + entry + mark);
+    out[arm] = held;
+  }
+  return out;
 }

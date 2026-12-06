@@ -22,7 +22,7 @@ vi.mock("../src/lib/prefs", () => ({
 
 const { AutomationsToday, AutomationsPositions, AutomationsPerformancePage, AutomationsCosts, AutomationsHelp } =
   await import("../src/pages/Automations/AutomationsPages");
-const { closedModel, dailyCurve, openModel, shapeWords } = await import("../src/pages/Automations/automationsModels");
+const { closedModel, dailyCurve, openModel, openWords, shapeWords, sumOpen } = await import("../src/pages/Automations/automationsModels");
 const { AUTOMATIONS_SLIDES, NAV_DECL, resolveSlide } = await import("../src/lightbox/navGroups");
 const { isModuleVisible } = await import("../src/lib/visibility");
 
@@ -132,6 +132,7 @@ const line = (over: Partial<AutomationsLine>): AutomationsLine => ({
 
 const perf: AutomationsPerformance = {
   dbPresent: true,
+  open: {},
   arms: {
     alpha: line({ net: 76, gross: 100, fees: 7.8, settlement: 1.2, slippage: 15, drawdown: 127.6 }),
     [ARM]: line({ net: -25.3, gross: 0, fees: 7.8, settlement: 1.5, slippage: 16, drawdown: 131.9 }),
@@ -248,6 +249,25 @@ describe("automations' models", () => {
     expect(m.after.join(" ")).toContain("held to the posted close · exit -$10.00");
     expect(m.after.join(" ")).toContain("fees $2.60 · settlement $1.20 · slippage $5.00");
     expect(m.legs).toHaveLength(4);
+  });
+});
+
+describe("what an automation holds open stands where its net would (#1742)", () => {
+  it("adds the marks, and one position with no mark leaves the sum unmarked", () => {
+    expect(sumOpen([undefined, undefined])).toBeUndefined();
+    expect(sumOpen([{ positions: 1, marked: -50 }, undefined, { positions: 2, marked: 20.5 }])).toEqual({ positions: 3, marked: -29.5 });
+    expect(
+      sumOpen([
+        { positions: 1, marked: -50 },
+        { positions: 1, marked: null },
+      ]),
+    ).toEqual({ positions: 2, marked: null });
+  });
+
+  it("words the mark, the missing mark and nothing open", () => {
+    expect(openWords({ positions: 2, marked: -1107.5 })).toBe("open -$1,107.50 marked");
+    expect(openWords({ positions: 1, marked: null })).toBe("open · 1 not marked yet");
+    expect(openWords(undefined)).toBe("—");
   });
 });
 

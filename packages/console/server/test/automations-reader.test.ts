@@ -358,6 +358,15 @@ describe("automations' net and drawdown", () => {
     expect(p.arms[ZZ]).toMatchObject({ trades: 2, net: -25.3, wins: 1, drawdown: 131.9 });
   });
 
+  it("marks what each arm holds open on the basis of the positions page, and never sums a position with no mark (#1742)", () => {
+    const { open } = readAutomationsPerformance(config);
+    // alpha: entry value 130 plus its latest usable mark -85 (a later refused mark is not one).
+    expect(open["alpha"]).toEqual({ positions: 1, marked: 45 });
+    // The GLD spread has no mark at all: its figure is unknown, not a partial sum.
+    expect(open[ZZ]).toEqual({ positions: 1, marked: null });
+    expect(open["beta"]).toBeUndefined();
+  });
+
   it("stacks the arms for the combined line, in exit order", () => {
     const c = readAutomationsPerformance(config).combined;
     expect(c).toMatchObject({ trades: 5, net: 50.7, gross: 100, fees: 15.6, settlement: 2.7, slippage: 31, drawdown: 259.5 });

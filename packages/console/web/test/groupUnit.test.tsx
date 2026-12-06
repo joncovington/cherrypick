@@ -120,8 +120,30 @@ describe("a group as a unit", () => {
   });
 });
 
+describe("a line with no closed trade (#1742)", () => {
+  const none: AutomationsLine = { ...line(0), trades: 0, wins: 0, mean: null, worst: null };
+  const perf: AutomationsPerformance = {
+    dbPresent: true,
+    arms: { held: none, idle: none, a: line(100) },
+    open: { held: { positions: 2, marked: -1107.5 } },
+    combined: line(100),
+  };
+
+  it("reads what it holds at its mark, or a dash with nothing open, never a green $0", () => {
+    const out = html(<AutomationsPerformancePage perf={perf} />);
+    expect(out).toContain('<span class="muted">open -$1,107.50 marked</span>');
+    expect(out).toContain('<span class="muted">—</span>');
+    expect(out).not.toContain('pnl-pos">$0.00');
+  });
+
+  it("stands in the net tile while nothing at all has closed", () => {
+    const flat: AutomationsPerformance = { ...perf, arms: { held: none }, combined: none };
+    expect(html(<AutomationsPerformancePage perf={flat} />)).toContain("open -$1,107.50 marked");
+  });
+});
+
 describe("performance and costs by group", () => {
-  const perf: AutomationsPerformance = { dbPresent: true, arms: { a: line(100) }, combined: line(100) };
+  const perf: AutomationsPerformance = { dbPresent: true, arms: { a: line(100) }, open: {}, combined: line(100) };
 
   it("shows each automation by default, with the switch", () => {
     const out = html(<AutomationsPerformancePage perf={perf} />);

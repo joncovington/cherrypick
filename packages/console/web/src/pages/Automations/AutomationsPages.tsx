@@ -4,6 +4,7 @@ import type {
   AutomationsGroupsRead,
   AutomationsHistoryRow,
   AutomationsLine,
+  AutomationsOpenMark,
   AutomationsPayload,
   AutomationsPerformance,
   AutomationsPosition,
@@ -26,9 +27,9 @@ import { GuideLink } from "../../components/GuideLink";
 import { useAutomationsHistory, useGroupUnits } from "../../lib/api";
 import { fmtCash, fmtMoney, fmtNum } from "../../lib/format";
 import { TradeCard, TradeCards } from "../Live/TradeCard";
-import { automationHref, closedModel, floorFoot, dailyCurve, openModel, shapeWords } from "./automationsModels";
+import { automationHref, closedModel, floorFoot, dailyCurve, openModel, openWords, shapeWords, sumOpen } from "./automationsModels";
 import { AutomationsDayView } from "./AutomationsDay";
-import { ByToggle, groupHref, groupRows, useBy, type By } from "./GroupUnit";
+import { ByToggle, groupHref, NO_GROUP_LABEL, useBy, type By } from "./GroupUnit";
 
 /**
  * automations' pages (packages/automations): research item 75's arms in paper. An arm is one configured
@@ -253,10 +254,19 @@ function perfRows(
   perf: AutomationsPerformance | undefined,
   by: By,
   units: AutomationsGroupsRead | undefined,
-): Array<[string, AutomationsLine]> {
+): Array<[string, AutomationsLine, AutomationsOpenMark | undefined]> {
   if (perf === undefined) return [];
-  const each = by === "group" ? groupRows(units) : Object.entries(perf.arms);
-  return [...each, [COMBINED, perf.combined]];
+  const each: Array<[string, AutomationsLine, AutomationsOpenMark | undefined]> =
+    by === "group"
+      ? (units?.groups ?? []).map((g): [string, AutomationsLine, AutomationsOpenMark | undefined] => [
+          g.name,
+          g.line,
+          sumOpen(g.members.map((m) => perf.open[m])),
+        ])
+      : Object.entries(perf.arms).map(([arm, line]) => [arm, line, perf.open[arm]]);
+  if (by === "group" && units !== undefined && units.ungrouped.members.length > 0)
+    each.push([NO_GROUP_LABEL, units.ungrouped.line, sumOpen(units.ungrouped.members.map((m) => perf.open[m]))]);
+  return [...each, [COMBINED, perf.combined, sumOpen(Object.values(perf.open))]];
 }
 
 /** A row's name: an automation's links to its page, a group's to its view in Groups. */
@@ -292,8 +302,14 @@ export function AutomationsPerformancePage({ perf }: { perf: AutomationsPerforma
       <Section concept="stand" tag="all arms" question="What have the arms earned together, and how far did that fall?">
         <FliesTile
           title="net P&L"
-          value={combined === undefined ? null : fmtMoney(combined.net)}
-          tone={combined === undefined ? "dim" : tone(combined.net)}
+          value={
+            combined === undefined
+              ? null
+              : combined.trades === 0
+                ? openWords(sumOpen(Object.values(perf?.open ?? {})))
+                : fmtMoney(combined.net)
+          }
+          tone={combined === undefined || combined.trades === 0 ? "dim" : tone(combined.net)}
           foot={floorFoot(combined, "net at the suite's slippage model, every arm stacked as sized")}
         />
         <FliesTile
@@ -354,7 +370,7 @@ export function AutomationsPerformancePage({ perf }: { perf: AutomationsPerforma
             "Net is net at the suite's slippage model, the verdict. Net at stress takes fills halfway from the mid to the natural fill and net at mid takes them at the mid: both are context for how much the verdict leans on the fill assumption. Drawdown is the largest peak-to-trough fall of the running net over that arm's closed trades, in exit order; the last row stacks every arm, so its fall is not the sum or the larger of the arms'.",
           )}
         >
-          {rows.map(([arm, l]) => (
+          {rows.map(([arm, l, open]) => (
             <tr key={arm} style={arm === COMBINED ? { fontWeight: 600 } : undefined}>
               <td>
                 <RowName name={arm} by={by} />
@@ -363,9 +379,7 @@ export function AutomationsPerformancePage({ perf }: { perf: AutomationsPerforma
               <td>{l.wins}</td>
               <td>{l.mean === null ? "—" : fmtMoney(l.mean)}</td>
               <td>{l.worst === null ? "—" : fmtMoney(l.worst)}</td>
-              <td>
-                <PnlCell v={l.net} />
-              </td>
+              <td>{l.trades === 0 ? <span className="muted">{openWords(open)}</span> : <PnlCell v={l.net} />}</td>
               <td className="muted">{fmtMoney(l.netStress)}</td>
               <td className="muted">{fmtMoney(l.netMid)}</td>
               <td className={l.drawdown > 0 ? "pnl-neg" : "muted"}>{l.drawdown > 0 ? fmtMoney(-l.drawdown) : "—"}</td>
