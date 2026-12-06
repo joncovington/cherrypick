@@ -326,12 +326,16 @@ def test_a_time_exit_with_a_partly_quoted_entry_bar_takes_the_next_whole_bar(tmp
             "AND expiration = '2024-05-17' AND right = 'PUT' AND strike = ?",
             (e.strikes["lower"],),
         )
-        first = m.trades(inputs, conn, _Quiet(), rate=_flat_rate)["arms"]["pl5"][0]
+        run = m.trades(inputs, conn, _Quiet(), rate=_flat_rate)
     finally:
         conn.close()
+    first = run["arms"]["pl5"][0]
     assert (first["date"], first["exit"], first["exit_bar"], first["reason"], first["forced_legs"]) == (
         "2024-02-20", "2024-04-22", "14:00", "time", [],
     )  # fmt: skip
+    # Both slots fall due that day and close after the entry bar: neither refills before next session.
+    assert "2024-04-22" not in run["coverage"]["pl5"]["eligible"]
+    assert "2024-04-23" in run["coverage"]["pl5"]["eligible"]
 
 
 def test_a_slot_freed_at_the_entry_bar_refills_there(tmp_path):

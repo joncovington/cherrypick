@@ -531,7 +531,9 @@ def trades(inputs: Windows, conn: sqlite3.Connection, rep: progress.Reporter, ra
             id(p): inputs.marks(conn, day, p.entry.expiry, sorted(set(p.entry.strikes.values())))
             for p in book
         }
-        # Before and at the entry bar: the targets and stops, then the time exit at the entry bar.
+        # Before and at the entry bar: the targets and stops, then the time exit at the entry bar. A
+        # time exit taken at a later bar (the entry bar unquoted) still holds its slot at this entry.
+        held_late: set[int] = set()
         for p in list(book):
             bars = marks[id(p)]
             if walk(p, day, bars, "", ENTRY_BAR):
@@ -539,6 +541,8 @@ def trades(inputs: Windows, conn: sqlite3.Connection, rep: progress.Reporter, ra
             elif day >= p.due and (at := time_bar(p, bars)):
                 record(p, day, bars[at], "time")
                 book.remove(p)
+                if at > ENTRY_BAR:
+                    held_late.add(p.slot)
         # The entry: priced on every full session (the year coverage), taken when a slot is free. A
         # half day is no entry day (the suite's rule); what is open is still marked and closed.
         if cal.is_early_close(date.fromisoformat(day)):
@@ -552,13 +556,14 @@ def trades(inputs: Windows, conn: sqlite3.Connection, rep: progress.Reporter, ra
                 else entry_for(day, exp, inputs.chain_at(conn, day, exp, ENTRY_BAR))
             )
             priceable[day] = e is not None
-        if len(book) < SLOTS and day in priceable:
+        taken = {q.slot for q in book} | held_late
+        if len(taken) < SLOTS and day in priceable:
             eligible.append(day)
             if e is None:
                 skipped.append(day)
                 why_skipped[day] = why
             else:
-                slot = min(set(range(SLOTS)) - {q.slot for q in book})
+                slot = min(set(range(SLOTS)) - taken)
                 p = open_position(e, slot, due_session(sessions, i))
                 book.append(p)
                 marks[id(p)] = inputs.marks(conn, day, exp, sorted(set(e.strikes.values())), after=ENTRY_BAR)
