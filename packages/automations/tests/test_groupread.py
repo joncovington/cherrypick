@@ -147,6 +147,10 @@ def test_a_group_limit_refusal_counts_under_its_rule_and_says_what_bound():
     broken = [{**limit("a", "2026-11-06", "group_per_day", 2), "detail": "not json"}]
     (row,) = groupread.read(ARMS, SPEC, [], broken)["groups"][0]["refused"]["latest"]
     assert row["words"] == "the group's entries a day"
+    # A lean with no symbol on its row names the rule rather than a symbol it does not have.
+    bare = [limit("a", "2026-11-06", "group_same_side", "bullish", symbol=None)]
+    (row,) = groupread.read(ARMS, SPEC, [], bare)["groups"][0]["refused"]["latest"]
+    assert row["words"] == "the same bet"
 
 
 def test_members_that_move_together_read_so_and_a_short_record_is_thin():

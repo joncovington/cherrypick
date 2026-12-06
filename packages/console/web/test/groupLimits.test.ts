@@ -55,6 +55,9 @@ describe("a group's limits", () => {
     expect(limitValue("max_open", undefined, W)).toBe("any");
     expect(limitValue("exclude", undefined, W)).toBe("allowed");
     expect(limitValue("exclude", "same_side_expiry", W)).toBe("one per symbol, side and expiry");
+    // Before the module's words load: no rule still reads "allowed", a rule its own key.
+    expect(limitValue("exclude", undefined, undefined)).toBe("allowed");
+    expect(limitValue("exclude", "same_side", undefined)).toBe("same_side");
   });
 
   it("knows when a limit moved", () => {
