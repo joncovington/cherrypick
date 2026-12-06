@@ -45,6 +45,7 @@ def cmd_read(args) -> dict:
             breaks, break_schema = windows.read_breaks(conn)
     except ledgers.WindowRefused as refused:
         return {"ok": False, "error": str(refused)}
+    ledgers.by_arm_that_took_it(records)  # as core.metrics reads them: a live close under its arm
     # Each arm's window (windows.py): its own era where the ledger's breaks name arms, else the
     # suite's. Evaluated as of the latest session read, so the same rows always give the same
     # windows. `--window suite` reads every arm over the suite window alone.

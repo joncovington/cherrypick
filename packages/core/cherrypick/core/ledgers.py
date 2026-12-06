@@ -449,7 +449,8 @@ def _meic_closed(conn, start: str | None = None, end: str | None = None) -> list
         {
             "arm": r["arm"] or MEIC_UNTAGGED,
             # A live row's `arm` is the account ('live'), which the live kill check reads; the arm that
-            # took the trade (`live.arm`, written at entry) rides beside it. None on paper and older rows.
+            # took the trade (`live.arm`, written at entry) rides beside it (`by_arm_that_took_it`).
+            # None on paper and older rows.
             "live_arm": _get(r, "live_arm"),
             "experiment_id": (r["experiment_id"] if has_exp else None),
             "symbol": r["symbol"],
@@ -1653,6 +1654,18 @@ def open_window(db, schema: str, start: str | None = None, end: str | None = Non
         raise WindowRefused(f"cannot read {str(db)!r}: {exc}") from exc
     finally:
         conn.close()
+
+
+def by_arm_that_took_it(records: list[dict]) -> list[dict]:
+    """`records` with each one's `arm` set to the arm that took it, for a read that compares arms.
+
+    A live MEIC close's `arm` is the account ('live'); the arm it ran under is its `live_arm`. The
+    readers keep the account, because the live kill check counts a live book by it, so a read surface
+    calls this on its own copy. A record with no `live_arm` keeps its `arm`. The console's live reads
+    apply the same rule in SQL (`registryArm` in the console server's `readers/db.ts`)."""
+    for r in records:
+        r["arm"] = r.get("live_arm") or r["arm"]
+    return records
 
 
 def read_window(
