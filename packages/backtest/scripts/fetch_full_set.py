@@ -15,8 +15,9 @@ vendor session; nothing here calls the vendor.
 
 Needs the vendor configured and its key set (`python -m cherrypick.backtest status`). On a tier that
 starts later than 2020 the vendor answers the earlier requests with nothing, recorded as `empty`.
-Resumable: every fetch skips what its store already holds. To extend the set later, run `plan` again
-(it plans through today) and queue the chain again.
+Resumable: every fetch skips what its store already holds. The orchestrator's `fullset-refresh` job
+extends the set each trading morning: it runs `plan --through` the last finished session and queues the
+chain again (without the probe) with each addition's. `plan` prints each addition's first session for it.
 
 Writes only the request files, and the stores the queued fetches write, under the backtest data
 directory (the stores in the marked vendor directory). Prints counts only.
@@ -144,7 +145,8 @@ def last_session() -> str:
 
 def cmd_plan(args) -> int:
     through = args.through or last_session()
-    files = fullset.plan(args.start, through, fullsetadd.load(out_dir()))
+    additions = fullsetadd.load(out_dir())
+    files = fullset.plan(args.start, through, additions)
     out = out_dir()
     out.mkdir(parents=True, exist_ok=True)
     counts, gb = {}, 0.0
@@ -156,7 +158,8 @@ def cmd_plan(args) -> int:
             gb += estimate(doc) * ROW_BYTES / 1e9
     nxt = "python packages/orchestrator/run.py queue-chain --study fullset --script " + SCRIPT_REL
     print(json.dumps({"from": args.start, "through": through, "folder": str(out), "requests": counts,
-                      "intraday_gb_at_most": round(gb, 1), "next": nxt}, indent=1))  # fmt: skip
+                      "intraday_gb_at_most": round(gb, 1), "next": nxt,
+                      "additions": {s: e["from"] for s, e in sorted(additions.items())}}, indent=1))  # fmt: skip
     return 0
 
 

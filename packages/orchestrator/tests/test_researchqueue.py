@@ -368,6 +368,23 @@ def test_one_run_takes_the_oldest_ready_row_and_notifies(files, tmp_path, monkey
     assert statuses == {"first": "done", "second": "queued"}
 
 
+def test_a_nightly_refresh_row_finishes_quietly_with_or_without_gaps(files, tmp_path, monkeypatch):
+    """The full set's nightly refresh (`fullsetrefresh`) is logged, never announced (the user's call,
+    2026-12-05): no notice for a done row, nor for one done with gaps. Another study's still speaks."""
+    monkeypatch.setattr(rq, "session_held", lambda state_dir=None: False)
+    monkeypatch.setattr(rq, "log_dir", lambda: tmp_path / "logs")
+    db = tmp_path / "q.db"
+    rq.add("fullset-refresh", "fetch-chains", {"requests": str(files["req"])}, step="clean", path=db)
+    rq.add("fullset-refresh", "fetch-chains", {"requests": str(files["req"])}, step="gaps", path=db)
+    rq.add("fullset", "fetch-chains", {"requests": str(files["req"])}, step="by-hand", path=db)
+    result, _, sent = _run(db, "2026-10-24T20:00")
+    assert result["status"] == "done" and sent == []
+    result, _, sent = _run(db, "2026-10-24T20:00", out='{"complete": 1, "empty": 9}')
+    assert result["status"] == "done" and sent == []
+    result, _, sent = _run(db, "2026-10-24T20:00", out='{"complete": 1, "empty": 9}')
+    assert sent == [("WARNING", "Research task done with gaps: fullset/by-hand")]
+
+
 def test_each_task_is_opted_out_of_power_throttling_at_its_spawn(files, tmp_path, monkeypatch):
     """2026-11-05: the opt-out is not inherited, and the queue left its tasks to Windows, so every
     study ran throttled under the service. Each spawned task is handed to `never_throttle_child`."""

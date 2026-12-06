@@ -101,6 +101,8 @@ Subcommands:
   queue-auto           Queue the chain of each declared study, from item 117 on, whose card is whole
                        and whose script is committed on main here and has never been queued; say
                        why any other could not be (the research-auto-queue job runs it).
+  fullset-refresh      Plan the full set through the last finished session and queue its chain again,
+                       quietly (the fullset-refresh job runs it; says why when it queues nothing).
   queue-list           The research queue's rows, newest first (--study narrows), why a queued one
                        waits, and where a finished one's result is.
   queue-cancel         Cancel a queued task (--task-id).
@@ -1976,6 +1978,17 @@ def cmd_queue_auto(cfg, args) -> None:
     _emit({"ok": True, **out})
 
 
+def cmd_fullset_refresh(cfg, args) -> None:
+    """The fullset-refresh job: queue the full set's chain through the last finished session
+    (orchestrator/fullsetrefresh.py), or say why not. Exits 1 when it could not."""
+    from cherrypick.orchestrator import fullsetrefresh
+
+    out = fullsetrefresh.run()
+    _emit(out)
+    if not out.get("ok"):
+        sys.exit(1)
+
+
 def cmd_queue_list(cfg, args) -> None:
     """The queue's rows, newest first, each queued one with why it waits now and its `position` in the
     order the runner would take them (`researchqueue.queue_order`)."""
@@ -3184,6 +3197,7 @@ def build_parser() -> argparse.ArgumentParser:
             "queue-add",
             "queue-chain",
             "queue-auto",
+            "fullset-refresh",
             "queue-list",
             "queue-cancel",
             "queue-dismiss",
@@ -3684,6 +3698,7 @@ def main() -> None:
         "queue-add": lambda: cmd_queue_add(args),
         "queue-chain": lambda: cmd_queue_chain(args),
         "queue-auto": lambda: cmd_queue_auto(cfg, args),
+        "fullset-refresh": lambda: cmd_fullset_refresh(cfg, args),
         "queue-list": lambda: cmd_queue_list(cfg, args),
         "queue-cancel": lambda: cmd_queue_cancel(args),
         "queue-dismiss": lambda: cmd_queue_dismiss(args),

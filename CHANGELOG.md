@@ -51,7 +51,9 @@ beyond the latest release.
   study from the scaffold writes that shape and tests it.
 - **Each store new studies read says how far it is current** (#1769). The backtest's inventory read
   gives each such store's last session and how many sessions it is behind, and a new study may read
-  only those stores.
+  only those stores. Each trading morning at 06:00 ET the `fullset-refresh` job queues the full set's
+  fetches through the last finished session, with each added underlying's, ahead of other research.
+  Its tasks finish without a message; one that fails is on the watchdog's list.
 - **A study says why it exists** (#1765). A new study declares a card in its `register-row` block:
   purpose, hypothesis, what we hope to find, and what changes if it passes and if it fails. A block
   without it is refused. `run.py study-card` shows a study's card, writes one for a study declared

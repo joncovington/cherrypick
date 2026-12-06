@@ -485,7 +485,10 @@ filename; override with `paper.sla_state_prefix`.
   the script records it and writes its request files, and its `ADD_CHAIN` (read with its
   placeholders filled, `studychain.read_chain(script, name, subs)`) is queued whole in study
   `fullset` at `PRIORITY` 11, with the named automation's run after its last row. The queue's
-  `fetch-sessions` takes the `added` store tag with an added underlying's symbol only. Its `features` op
+  `fetch-sessions` takes the `added` store tag with an added underlying's symbol only. The
+  `fullset-refresh` job (`fullsetrefresh.py`) queues the set's chain again each trading morning
+  through the last finished session, in study `fullset-refresh` at `PRIORITY` 10, never while a
+  `fullset` row is at work; its finished rows are quiet (`researchqueue.QUIET_STUDIES`). The bridge's `features` op
   (`capabilities.py`) is the console's only answer to "what is on": `capabilities`, `modules`
   (switch plus capabilities), `services`, `features` (`backtest` and `backtest_results` fail closed:
   new vendor work, and showing the vendor's results until the purge date) and `live`, each module's live master
