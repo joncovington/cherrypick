@@ -81,14 +81,16 @@ function legsByPosition(db: DatabaseHandle): Map<string, AutomationsLeg[]> {
 
 // --------------------------------------------------------------------------------------- marks
 
-/** The latest usable mark of each open position. */
-function latestMarks(db: DatabaseHandle): Map<string, AutomationsMark> {
+/** The latest usable mark of each position, or of each open one (`openOnly`: the performance read needs no more). */
+function latestMarks(db: DatabaseHandle, openOnly = false): Map<string, AutomationsMark> {
   const out = new Map<string, AutomationsMark>();
   if (!hasTable(db, "automations_marks")) return out;
   for (const r of rows(
     db,
     `SELECT m.* FROM automations_marks m
-       JOIN (SELECT position_id, MAX(ts) AS ts FROM automations_marks WHERE usable = 1 GROUP BY position_id) last
+       JOIN (SELECT position_id, MAX(ts) AS ts FROM automations_marks
+              WHERE usable = 1${openOnly ? " AND position_id IN (SELECT position_id FROM automations_positions WHERE status = 'open')" : ""}
+              GROUP BY position_id) last
          ON last.position_id = m.position_id AND last.ts = m.ts
       WHERE m.usable = 1`,
   )) {
@@ -471,15 +473,16 @@ export function readAutomationsPerformance(config: ConsoleConfig): AutomationsPe
 
 /** Each automation's open positions and their mark, on the basis the positions page's `unrealised` reads. */
 function openMarks(db: DatabaseHandle): Record<string, AutomationsOpenMark> {
-  const marks = latestMarks(db);
+  const marks = latestMarks(db, true);
   const out: Record<string, AutomationsOpenMark> = {};
   for (const r of rows(db, "SELECT position_id, arm, entry_value FROM automations_positions WHERE status = 'open'")) {
     const arm = str(r["arm"]) ?? "";
-    const entry = num(r["entry_value"]);
+    const entry = num(r["entry_value"]) ?? 0; // as `position()` reads it
     const mark = marks.get(str(r["position_id"]) ?? "")?.value ?? null;
     const held = out[arm] ?? { positions: 0, marked: 0 };
     held.positions += 1;
-    held.marked = held.marked === null || entry === null || mark === null ? null : round2(held.marked + entry + mark);
+    // Once a position has no mark the arm's figure stays unknown: never a partial sum.
+    held.marked = held.marked === null || mark === null ? null : round2(held.marked + entry + mark);
     out[arm] = held;
   }
   return out;

@@ -27,9 +27,19 @@ import { GuideLink } from "../../components/GuideLink";
 import { useAutomationsHistory, useGroupUnits } from "../../lib/api";
 import { fmtCash, fmtMoney, fmtNum } from "../../lib/format";
 import { TradeCard, TradeCards } from "../Live/TradeCard";
-import { automationHref, closedModel, floorFoot, dailyCurve, openModel, openWords, shapeWords, sumOpen } from "./automationsModels";
+import {
+  automationHref,
+  closedModel,
+  floorFoot,
+  dailyCurve,
+  netOrOpen,
+  openModel,
+  openWords,
+  shapeWords,
+  sumOpen,
+} from "./automationsModels";
 import { AutomationsDayView } from "./AutomationsDay";
-import { ByToggle, groupHref, NO_GROUP_LABEL, useBy, type By } from "./GroupUnit";
+import { ByToggle, groupHref, groupRows, useBy, type By } from "./GroupUnit";
 
 /**
  * automations' pages (packages/automations): research item 75's arms in paper. An arm is one configured
@@ -250,22 +260,15 @@ export function AutomationsDecisions() {
 
 const COMBINED = "all arms";
 
-function perfRows(
-  perf: AutomationsPerformance | undefined,
-  by: By,
-  units: AutomationsGroupsRead | undefined,
-): Array<[string, AutomationsLine, AutomationsOpenMark | undefined]> {
+/** A row of the performance tables: its name, its closed line and what it holds open. */
+type PerfRow = [string, AutomationsLine, AutomationsOpenMark | undefined];
+
+function perfRows(perf: AutomationsPerformance | undefined, by: By, units: AutomationsGroupsRead | undefined): PerfRow[] {
   if (perf === undefined) return [];
-  const each: Array<[string, AutomationsLine, AutomationsOpenMark | undefined]> =
+  const each: PerfRow[] =
     by === "group"
-      ? (units?.groups ?? []).map((g): [string, AutomationsLine, AutomationsOpenMark | undefined] => [
-          g.name,
-          g.line,
-          sumOpen(g.members.map((m) => perf.open[m])),
-        ])
+      ? groupRows(units).map(([name, line, members]) => [name, line, sumOpen(members.map((m) => perf.open[m]))])
       : Object.entries(perf.arms).map(([arm, line]) => [arm, line, perf.open[arm]]);
-  if (by === "group" && units !== undefined && units.ungrouped.members.length > 0)
-    each.push([NO_GROUP_LABEL, units.ungrouped.line, sumOpen(units.ungrouped.members.map((m) => perf.open[m]))]);
   return [...each, [COMBINED, perf.combined, sumOpen(Object.values(perf.open))]];
 }
 
@@ -283,6 +286,7 @@ export function AutomationsPerformancePage({ perf }: { perf: AutomationsPerforma
   const rows = perfRows(perf, by, units.data);
   const each = rows.filter(([name]) => name !== COMBINED);
   const combined = perf?.combined;
+  const noClosed = combined?.trades === 0;
   const word = by === "group" ? "group" : "arm";
   const series =
     perf === undefined
@@ -302,14 +306,8 @@ export function AutomationsPerformancePage({ perf }: { perf: AutomationsPerforma
       <Section concept="stand" tag="all arms" question="What have the arms earned together, and how far did that fall?">
         <FliesTile
           title="net P&L"
-          value={
-            combined === undefined
-              ? null
-              : combined.trades === 0
-                ? openWords(sumOpen(Object.values(perf?.open ?? {})))
-                : fmtMoney(combined.net)
-          }
-          tone={combined === undefined || combined.trades === 0 ? "dim" : tone(combined.net)}
+          value={combined === undefined ? null : noClosed ? openWords(sumOpen(Object.values(perf?.open ?? {}))) : fmtMoney(combined.net)}
+          tone={combined === undefined || noClosed ? "dim" : tone(combined.net)}
           foot={floorFoot(combined, "net at the suite's slippage model, every arm stacked as sized")}
         />
         <FliesTile
@@ -379,7 +377,7 @@ export function AutomationsPerformancePage({ perf }: { perf: AutomationsPerforma
               <td>{l.wins}</td>
               <td>{l.mean === null ? "—" : fmtMoney(l.mean)}</td>
               <td>{l.worst === null ? "—" : fmtMoney(l.worst)}</td>
-              <td>{l.trades === 0 ? <span className="muted">{openWords(open)}</span> : <PnlCell v={l.net} />}</td>
+              <td>{netOrOpen(l.trades, <PnlCell v={l.net} />, open)}</td>
               <td className="muted">{fmtMoney(l.netStress)}</td>
               <td className="muted">{fmtMoney(l.netMid)}</td>
               <td className={l.drawdown > 0 ? "pnl-neg" : "muted"}>{l.drawdown > 0 ? fmtMoney(-l.drawdown) : "—"}</td>

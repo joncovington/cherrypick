@@ -27,7 +27,7 @@ import {
 import { ReadingChip } from "./AutomationsVsBacktest";
 import { fmtMoney } from "../../lib/format";
 import { AutomationRecordPage } from "./AutomationRecord";
-import { automationHref, openWords, sumOpen } from "./automationsModels";
+import { automationHref, netOrOpen, sumOpen } from "./automationsModels";
 import { GroupUnitSection } from "./GroupUnit";
 import { ShapeIcon } from "./ShapeIcon";
 import { LockedSwitch, Toggle } from "./Toggle";
@@ -568,11 +568,7 @@ function GroupsIndex({
         </td>
         <td className="num">{open}</td>
         <td className="num">
-          {closedTrades > 0 ? (
-            fmtMoney(nets.reduce((a, b) => a + b, 0))
-          ) : (
-            <span className="muted">{openWords(sumOpen(members.map((r) => paper.marked[r.m.name])))}</span>
-          )}
+          {netOrOpen(closedTrades, fmtMoney(nets.reduce((a, b) => a + b, 0)), sumOpen(members.map((r) => paper.marked[r.m.name])))}
         </td>
         <td className="grp-actions">
           {spec !== undefined && members.length === 0 && (
@@ -1282,11 +1278,7 @@ function GroupPage({
                         )}
                         <td className="num">{paper.open[r.m.name] ?? 0}</td>
                         <td className="num">
-                          {(paper.trades[r.m.name] ?? 0) > 0 ? (
-                            fmtMoney(paper.net[r.m.name] ?? null)
-                          ) : (
-                            <span className="muted">{openWords(paper.marked[r.m.name])}</span>
-                          )}
+                          {netOrOpen(paper.trades[r.m.name] ?? 0, fmtMoney(paper.net[r.m.name] ?? null), paper.marked[r.m.name])}
                         </td>
                         <td className="grp-actions">
                           <Link

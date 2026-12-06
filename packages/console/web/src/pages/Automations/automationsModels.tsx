@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type {
   AutomationsEntryRow,
   AutomationsHistoryRow,
@@ -112,13 +113,18 @@ export function sumOpen(list: Array<AutomationsOpenMark | undefined>): Automatio
   const held = list.filter((o): o is AutomationsOpenMark => o !== undefined);
   if (held.length === 0) return undefined;
   const positions = held.reduce((s, o) => s + o.positions, 0);
-  return { positions, marked: held.some((o) => o.marked === null) ? null : held.reduce((s, o) => s + (o.marked ?? 0), 0) };
+  return { positions, marked: held.some((o) => o.marked === null) ? null : held.reduce((s, o) => s + o.marked!, 0) };
 }
 
 /** What stands where a net would, for a line with no closed trade: what it holds at its mark, never a green $0. */
 export function openWords(open: AutomationsOpenMark | undefined): string {
   if (open === undefined) return "—";
   return open.marked === null ? `open · ${String(open.positions)} not marked yet` : `open ${fmtMoney(open.marked)} marked`;
+}
+
+/** A net cell: the net where the line has a closed trade, else what it holds open at its mark, never a green $0. */
+export function netOrOpen(trades: number, net: ReactNode, open: AutomationsOpenMark | undefined): ReactNode {
+  return trades > 0 ? net : <span className="muted">{openWords(open)}</span>;
 }
 
 /** A closed structure as a trade card: the order that opened it, then how it ended and the costs apart. */
