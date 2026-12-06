@@ -68,8 +68,11 @@ def _records(args) -> tuple[list[dict] | None, dict | None]:
     if records is None:
         return None, {"ok": False, "error": why}
     # One group per arm. Each past advisor book is its own arm, one experiment each, so the arm
-    # alone keeps them apart (an `experiment_id` column some ledgers keep is inert history).
+    # alone keeps them apart (an `experiment_id` column some ledgers keep is inert history). A live
+    # MEIC close reads under the arm that took it, not the account its `arm` names; the reader keeps
+    # the account, because the live kill check counts by it.
     for r in records:
+        r["arm"] = r.get("live_arm") or r["arm"]
         r["group_tag"] = r["arm"]
     return records, None
 

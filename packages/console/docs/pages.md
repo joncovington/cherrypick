@@ -958,9 +958,8 @@ down red, scaled within the tile, a non-zero session never flat), with its first
 its net and sessions since the suite's evidence window opens under it. When a past session is
 picked, the strip ends there and the net and sessions under it are its closes up to that session. An arm with
 no close in the window says so; while the read is out, or if it failed, the line says that. In live
-the line says live closes are not split by arm: the performance read groups the live ledger under
-its `arm` column, which reads `live` for every live close. Under it
-its checks: fills of attempts, and the refusal that turned most away as a count of the checks ("134
+the record is the arm that took each close (the trade's `live_arm`); a live close from before that
+column is grouped as `live`. Under it its checks: fills of attempts, and the refusal that turned most away as a count of the checks ("134
 of 392 refused: window"), the bar its share. Arms sort by realised net this session; a losing arm's
 tile has a red edge. Control on another scale (`controlScaleOf`, the Backtest tiles' rule) is
 dashed, sorts last, says "not ranked", and is left out of the large tile. A tile opens the arm's page
