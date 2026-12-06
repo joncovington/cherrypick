@@ -509,6 +509,17 @@ def sell_action(lot: dict, tgt: float, tries: int = 0) -> Action:
     )  # fmt: skip
 
 
+def buy_session(parsed: dict) -> str:
+    """The session date (YYYY-MM-DD) a parsed buy client id was placed for."""
+    s = parsed["session"]
+    return f"{s[:4]}-{s[4:6]}-{s[6:]}"
+
+
+def buy_lot_id(arm: str, parsed: dict) -> str:
+    """The id of the lot a parsed buy client id becomes: `<arm>:<fund>:<session>:<n>`, the id paper uses."""
+    return f"{arm}:{parsed['symbol']}:{buy_session(parsed)}:{parsed['n']}"
+
+
 def hypothetical_sell(buy_client_id: str, shares: int, level: float, arm: str, rule: dict) -> Action | None:
     """The sell a buy intent would lead to once it filled at its level: a lot made from the intent
     (id as the tick makes it from a buy, cost the level, age 0) and the planner's own sell for it.
@@ -516,9 +527,8 @@ def hypothetical_sell(buy_client_id: str, shares: int, level: float, arm: str, r
     parsed = parse_id(buy_client_id)
     if parsed is None or parsed["side"] != "buy" or shares < 1:
         return None
-    s = parsed["session"]
     lot = {
-        "id": f"{arm}:{parsed['symbol']}:{s[:4]}-{s[4:6]}-{s[6:]}:{parsed['n']}",
+        "id": buy_lot_id(arm, parsed),
         "symbol": parsed["symbol"],
         "shares": int(shares),
         "cost": float(level),

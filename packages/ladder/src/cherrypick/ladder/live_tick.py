@@ -277,12 +277,12 @@ def _lot_from_buy(conn, row: dict, rule: dict, arm: str, qty: int, avg: float, a
     parsed = orders.parse_id(row["client_id"])
     if parsed is None or parsed["side"] != "buy":
         return None
-    session = f"{parsed['session'][:4]}-{parsed['session'][4:6]}-{parsed['session'][6:]}"
-    position_id = f"{arm}:{parsed['symbol']}:{session}:{parsed['n']}"
+    session = orders.buy_session(parsed)
+    position_id = orders.buy_lot_id(arm, parsed)
     if live_db.lot(conn, position_id) is not None:
         return None
     fee = _fees.stock_trade_fee(qty, avg, side="buy", ndigits=4)
-    tgt = rules.target(rule["target"], cost=avg, shares=qty, age=0, gain=float(rule["gain"]))
+    tgt = orders.sell_target({"cost": avg, "shares": qty}, rule, 0)
     lot = {
         "position_id": position_id,
         "arm": arm,
@@ -734,11 +734,19 @@ def dry_run_place(broker, spec: dict) -> dict:
     return broker.place(spec, False)
 
 
-def _dry_row(conn, validate, check, unreachable, *, day, arm, symbol, mode, reason, detail, spec):
-    """Journal one dry-run row, with the broker's validation of `spec` when `check`: new, or its terms
-    changed, or still without an answer. Returns the row's detail and whether the broker is now known
-    unreachable this tick. A standing row with an answer keeps it; the journal collapses a repeat into
-    a count and keeps the first detail, so a late answer is written onto that first row."""
+def _spec_terms(spec: dict) -> dict:
+    """The terms of an order spec a dry-run row states: shares, limit and time in force."""
+    leg = (spec.get("legs") or [{}])[0]
+    return {"shares": leg.get("quantity"), "limit": spec.get("price"), "tif": spec.get("time_in_force")}
+
+
+def _dry_row(conn, validate, unreachable, *, day, arm, symbol, mode, reason, detail, spec) -> bool:
+    """Journal one dry-run row, with the broker's validation of `spec` when `validate` is given (not
+    None): new, or its terms changed, or still without an answer. `detail` gets the validation in place.
+    Returns whether the broker is now known unreachable this tick. A standing row with an answer keeps
+    it; the journal collapses a repeat into a count and keeps the first detail, so a late answer is
+    written onto that first row."""
+    check = validate is not None
     prior = live_db.last_dry_run(conn, arm, symbol, reason, mode)
     same = _same_terms(prior, detail)
     retry = check and same and not _validation_settled(prior) and not unreachable
@@ -760,33 +768,22 @@ def _dry_row(conn, validate, check, unreachable, *, day, arm, symbol, mode, reas
         live_db.set_decision_detail(
             conn, prior["id"], _redact.redact_accounts(json.dumps(detail, default=str))
         )
-    return detail, unreachable
+    return unreachable
 
 
-def _sell_check(conn, validate, unreachable, a, leg, spec, *, arm, day, rule) -> bool:
+def _sell_check(conn, validate, unreachable, buy_id, shares, level, *, arm, day, rule) -> bool:
     """The broker's dry run of the sell a dry-run buy intent would lead to, so the `GTC Ext` order type
     and its fee lines are checked while the dry-run book holds no lot. The lot is hypothetical: built
     from the intent, priced by the planner's own sell, never saved, and its row is `sell_check`, not an
     intent, so nothing that reads intents (`--status`, the shadow report, the notifier) sees it."""
-    sell = orders.hypothetical_sell(
-        a.get("external_identifier"), int(leg["quantity"]), float(spec["price"]), arm, rule
-    )
+    sell = orders.hypothetical_sell(buy_id, shares, level, arm, rule)
     if sell is None:
         return unreachable
-    sleg = sell.spec["legs"][0]
-    detail = {
-        "buy": a["external_identifier"],
-        "lot": sell.lot,
-        "hypothetical": True,
-        "shares": sleg["quantity"],
-        "limit": sell.spec["price"],
-        "tif": sell.spec["time_in_force"],
-    }
-    _, unreachable = _dry_row(
-        conn, validate, True, unreachable, day=day, arm=arm, symbol=sell.symbol, mode="sell_check",
+    detail = {"buy": buy_id, "lot": sell.lot, "hypothetical": True, **_spec_terms(sell.spec)}
+    return _dry_row(
+        conn, validate, unreachable, day=day, arm=arm, symbol=sell.symbol, mode="sell_check",
         reason=f"sell check {sell.symbol} {sell.external_identifier}", detail=detail, spec=sell.spec,
     )  # fmt: skip
-    return unreachable
 
 
 def _record_results(
@@ -822,19 +819,20 @@ def _record_results(
         what = f"{a['kind']} {a['side']} {a['symbol']} {a.get('external_identifier')}"
         detail = {"reason": a.get("reason"), "lot": a.get("lot"), "ok": r.get("ok")}
         if spec:
-            detail.update(shares=leg.get("quantity"), limit=spec.get("price"), tif=spec.get("time_in_force"))
+            detail.update(_spec_terms(spec))
         if dry:
             reason = f"would {what}"
-            check = validate is not None and a["kind"] == "place" and bool(spec)
-            detail, unreachable = _dry_row(
-                conn, validate, check, unreachable, day=day, arm=arm, symbol=a["symbol"],
+            check = validate if a["kind"] == "place" and spec else None
+            unreachable = _dry_row(
+                conn, check, unreachable, day=day, arm=arm, symbol=a["symbol"],
                 mode="dry_run", reason=reason, detail=detail, spec=spec,
             )  # fmt: skip
             intents.append({"what": what, **detail})
-            if check and rule is not None and a["side"] == "buy":
+            if check and rule is not None:  # a sell, or a spec that is not ours, builds no sell check
                 unreachable = _sell_check(
-                    conn, validate, unreachable, a, leg, spec, arm=arm, day=day, rule=rule
-                )
+                    conn, check, unreachable, a["external_identifier"], detail["shares"], detail["limit"],
+                    arm=arm, day=day, rule=rule,
+                )  # fmt: skip
             continue
         if not r.get("ok"):
             detail.update(error=r.get("error"), skipped=r.get("skipped"), uncertain=r.get("uncertain"),
