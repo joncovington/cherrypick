@@ -78,7 +78,8 @@ def test_the_reader_sees_a_plain_write_in_its_one_line_and_its_wrapped_forms():
 
 def test_the_atomic_write_leaves_the_same_bytes_and_no_tmp(tmp_path):
     doc = {"net": -12.5, "name": "café", "when": "2026-12-06", "rows": [1, 2, {"a": None}]}
-    for text in (json.dumps(doc, indent=1), json.dumps(doc), json.dumps(doc, indent=0) + "\n"):
+    # json.dumps escapes "café", so the last text is raw: a downloaded history is written as it came.
+    for text in (json.dumps(doc, indent=1), json.dumps(doc), json.dumps(doc, indent=0) + "\n", "café — ü\n"):
         plain, atomic = tmp_path / "plain.json", tmp_path / "atomic.json"
         plain.write_text(text, encoding="utf-8")
         write_text_atomic(atomic, text)
