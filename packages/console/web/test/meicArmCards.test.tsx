@@ -62,7 +62,7 @@ describe("the MEIC arm tiles", () => {
       [rail("a", 100, 4, { cadence_blocked: 60, window_blocked: 36 }), rail("b", 200, 5, { sign_rule_blocked: 50 }), rail("c", 40, 3, {})],
     );
     expect(tiles.map((t) => t.arm)).toEqual(["c", "a", "b"]);
-    expect(tiles.find((t) => t.arm === "a")!.refusal).toEqual({ reason: "cadence", count: 60, of: 100 });
+    expect(tiles.find((t) => t.arm === "a")!.refusal).toEqual({ reason: "too soon after its last entry", count: 60, of: 100 });
     expect(tiles.find((t) => t.arm === "c")!.refusal).toBeNull();
   });
 
@@ -84,7 +84,7 @@ describe("the MEIC arm tiles", () => {
     const html = text(tile(quiet, null));
     expect(html).toContain("no book to draw");
     expect(html).toContain("0 filled of 80 checks");
-    expect(html).toContain("80 of 80 refused: window");
+    expect(html).toContain("80 of 80 refused: outside its entry times, on a no-entry day, or at an entry limit");
     expect(html).not.toContain("100%");
   });
 
@@ -116,19 +116,33 @@ describe("the MEIC arm tiles", () => {
     expect(armParamTarget(new URLSearchParams("mode=live"), meicArmHref)).toBeNull();
   });
 
+  it("says each refusal in words, and an outcome it does not know by its own name", () => {
+    const refusal = (key: string) => armTiles([], [rail("a", 10, 0, { [key]: 4 })])[0]!.refusal!.reason;
+    expect(refusal("duplicate_blocked")).toBe("the same structure already held");
+    expect(refusal("gate_blocked")).toBe("an entry gate or a wait");
+    expect(refusal("no_candidate")).toBe("no candidate it could enter");
+    // An entry that cleared every gate and did not fill was turned away by no rule.
+    const unfilled = armTiles([], [rail("a", 10, 0, { no_fill: 6, window_blocked: 3 })])[0]!.refusal!;
+    expect(unfilled).toEqual({ reason: "outside its entry times, on a no-entry day, or at an entry limit", count: 3, of: 10 });
+    expect(armTiles([], [rail("a", 10, 0, { no_fill: 6 })])[0]!.refusal).toBeNull();
+    expect(refusal("new_rule_blocked")).toBe("new rule blocked");
+  });
+
   it("labels the big figure as this session's, so a good day is not read as the arm's record", () => {
     const [a] = armTiles([forestArm("bp-25k", 44, 4800.06)], [rail("bp-25k", 392, 44, { sign_rule_blocked: 125 })]);
     const html = text(tile(a!, null));
     expect(html).toMatch(/this session \+\$4,800\.06/);
     expect(tile(a!, null)).toContain('aria-label="bp-25k: this session +$4,800.06"');
     expect(html).toContain("44 filled of 392 checks");
-    expect(html).toContain("125 of 392 refused: sign rule");
+    expect(html).toContain("125 of 392 refused: the sign rule, or a strike already held");
     expect(tile(a!, null)).toContain('style="width:31.9%"');
   });
 
   it("draws no refusal bar for an arm with no refusal, nor for control on another scale", () => {
     const [a] = armTiles([forestArm("a", 4, 10)], [rail("a", 40, 4, {})]);
     expect(tile(a!, null)).toContain('style="width:0%"');
+    expect(tile(a!, null)).not.toContain("<span></span>");
+    expect(text(tile(a!, null))).not.toContain("refused");
     const c = armTiles([forestArm("control", 296, 900), forestArm("a", 5, 10)], [rail("control", 400, 296, { window_blocked: 104 })]).find(
       (t) => t.arm === "control",
     )!;

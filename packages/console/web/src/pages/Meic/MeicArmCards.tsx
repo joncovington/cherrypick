@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import type { ModulePerformanceGroup, ModulePerformanceResult, TradingMode } from "@console/shared";
 import { armParamTarget } from "../../components/armpage/ModuleArmPage";
 import { useAttempts, type ArmRailEntry, type AttemptsScope } from "../../components/Attempts";
-import { ARM_COLORS, OUTCOME_LABEL_OF } from "../../components/chart/tokens";
+import { ARM_COLORS, OUTCOME_REASON_OF } from "../../components/chart/tokens";
 import { fmtCash, plural } from "../../lib/format";
 import { armNetAndSessions } from "../../components/performance/ArmStrip";
 import { useModulePerformance } from "../../lib/api";
@@ -50,11 +50,15 @@ export interface ArmTile {
   otherScale: boolean;
 }
 
+/** The rule that turned most of the arm's checks away. An entry that did not fill (`no_fill`) cleared
+ *  every rule, so it is no refusal. */
 function dominantRefusal(r: ArmRailEntry | undefined): ArmTile["refusal"] {
   if (r === undefined || r.attempts === 0) return null;
-  const top = Object.entries(r.refusals).sort((a, b) => b[1] - a[1])[0];
+  const top = Object.entries(r.refusals)
+    .filter(([k]) => k !== "no_fill")
+    .sort((a, b) => b[1] - a[1])[0];
   if (top === undefined || top[1] === 0) return null;
-  return { reason: OUTCOME_LABEL_OF[top[0]] ?? top[0].replace(/_/g, " "), count: top[1], of: r.attempts };
+  return { reason: OUTCOME_REASON_OF[top[0]] ?? top[0].replace(/_/g, " "), count: top[1], of: r.attempts };
 }
 
 /** Sessions on an arm's strip. */
@@ -240,6 +244,7 @@ function RecordLine({ t, perf }: { t: ArmTile; perf: ArmPerf }) {
 
 export function ArmTileView({ t, spot, to, perf }: { t: ArmTile; spot: number | null; to: string; perf: ArmPerf }) {
   const refusal = t.otherScale ? null : t.refusal;
+  const refused = t.otherScale ? "not ranked" : refusal === null ? null : `${refusal.count} of ${refusal.of} refused: ${refusal.reason}`;
   const cls = ["study-tile", "meic-arm-tile", t.realised !== null && t.realised < 0 ? "is-neg" : "", t.otherScale ? "is-other-scale" : ""]
     .filter(Boolean)
     .join(" ");
@@ -260,12 +265,8 @@ export function ArmTileView({ t, spot, to, perf }: { t: ArmTile; spot: number | 
       </span>
       <RecordLine t={t} perf={perf} />
       <span className="meic-arm-checks">
-        <span className="meic-arm-checks-line">
-          <span>{t.attempts === null ? "no checks recorded" : `${t.fills ?? 0} filled of ${t.attempts} checks`}</span>
-          <span>
-            {t.otherScale ? "not ranked" : refusal === null ? "" : `${refusal.count} of ${refusal.of} refused: ${refusal.reason}`}
-          </span>
-        </span>
+        <span>{t.attempts === null ? "no checks recorded" : `${t.fills ?? 0} filled of ${t.attempts} checks`}</span>
+        {refused !== null && <span>{refused}</span>}
         <span className="meic-arm-bar" aria-hidden="true">
           <span style={{ width: `${refusal === null ? 0 : ((refusal.count / refusal.of) * 100).toFixed(1)}%` }} />
         </span>

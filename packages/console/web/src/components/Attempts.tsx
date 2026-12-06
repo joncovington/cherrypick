@@ -24,7 +24,7 @@ import { AXIS_MUTED } from "./Charts";
 // The two ledgers stamp their attempts differently and both mean ET — see etTime.ts for why
 // reading them with one rule silently slides a whole session sideways.
 import { etClock, etMinuteOfDay, parseSuiteTs } from "../lib/etTime";
-import { OUTCOMES } from "./chart/tokens";
+import { OUTCOME_COLOR_OF, OUTCOME_LABEL_OF, OUTCOMES } from "./chart/tokens";
 import { getJson } from "../lib/api";
 
 /**
@@ -82,12 +82,6 @@ export interface AttemptsPayload {
       rows -- what OccupancyMap reads instead of tallying timeline itself. */
   blockedByStrike: Record<string, number>;
 }
-
-// Outcome vocabulary (key/label/colour), in the order a refusal is most worth knowing about --
-// moved to components/chart/tokens.ts (2026-09) so OccupancyMap and any future consumer share the
-// one list rather than each keeping its own copy.
-const COLOR_OF: Record<string, string> = Object.fromEntries(OUTCOMES.map((o) => [o.key, o.color]));
-const LABEL_OF: Record<string, string> = Object.fromEntries(OUTCOMES.map((o) => [o.key, o.label]));
 
 /**
  * Builds the query string for the divergence/session request (MeicDivergenceCard).
@@ -349,7 +343,7 @@ export function ArmRail({
 
                   <div style={{ fontSize: 12, marginTop: "0.35rem" }}>
                     {remaining !== null ? (
-                      <span style={{ color: COLOR_OF["cadence_blocked"] }}>
+                      <span style={{ color: OUTCOME_COLOR_OF["cadence_blocked"] }}>
                         next entry in <strong>{fmtGap(remaining)}</strong>
                       </span>
                     ) : a.lastRefusal !== null ? (
@@ -379,7 +373,7 @@ export function ArmRail({
                   {/* The count that would have stopped a debrief calling a two-position arm a
                     validated thesis. On the card, not in a tooltip. */}
                   {a.fills > 0 && a.fills < 5 && (
-                    <div style={{ fontSize: 11, marginTop: "0.15rem", color: COLOR_OF["no_fill"] }}>
+                    <div style={{ fontSize: 11, marginTop: "0.15rem", color: OUTCOME_COLOR_OF["no_fill"] }}>
                       {a.fills} {a.fills === 1 ? "entry" : "entries"} — too few to read
                     </div>
                   )}
@@ -392,7 +386,7 @@ export function ArmRail({
                       style={{
                         fontSize: 11,
                         marginTop: "0.15rem",
-                        color: a.sessionsSeen > 1 ? COLOR_OF["gate_blocked"] : undefined,
+                        color: a.sessionsSeen > 1 ? OUTCOME_COLOR_OF["gate_blocked"] : undefined,
                       }}
                       className={a.sessionsSeen > 1 ? undefined : "muted"}
                       title="Enabled and evaluating, but it has never taken an entry. Check the dominant refusal — a gate may be holding it out permanently rather than situationally."
@@ -417,7 +411,7 @@ export function ArmRail({
                       className={a.doubleStoppedToday === 0 ? "muted" : undefined}
                       title="Both short sides stopped in the same session — the whipsaw case, and the only outcome that can lose multiples of the credit."
                     >
-                      <span style={a.doubleStoppedToday > 0 ? { color: COLOR_OF["gate_blocked"] } : undefined}>
+                      <span style={a.doubleStoppedToday > 0 ? { color: OUTCOME_COLOR_OF["gate_blocked"] } : undefined}>
                         {a.doubleStoppedToday} double-stopped
                       </span>{" "}
                       of {a.resolvedToday} resolved
@@ -433,10 +427,10 @@ export function ArmRail({
                         {refusals.map(([outcome, n]) => (
                           <span
                             key={outcome}
-                            title={`${LABEL_OF[outcome] ?? outcome}: ${n}`}
+                            title={`${OUTCOME_LABEL_OF[outcome] ?? outcome}: ${n}`}
                             style={{
                               width: `${(n / (a.attempts - a.fills || 1)) * 100}%`,
-                              background: COLOR_OF[outcome] ?? "var(--text-dim)",
+                              background: OUTCOME_COLOR_OF[outcome] ?? "var(--text-dim)",
                             }}
                           />
                         ))}
@@ -444,7 +438,7 @@ export function ArmRail({
                       <div className="muted" style={{ fontSize: 11, marginTop: "0.3rem" }}>
                         {refusals
                           .slice(0, 3)
-                          .map(([outcome, n]) => `${LABEL_OF[outcome] ?? outcome} ${n}`)
+                          .map(([outcome, n]) => `${OUTCOME_LABEL_OF[outcome] ?? outcome} ${n}`)
                           .join(" · ")}
                       </div>
                     </>
@@ -652,7 +646,7 @@ export function AttemptTimeline({
                           y={y + (filled ? 3 : 7)}
                           width={filled ? 4 : 2}
                           height={filled ? LANE_H - 6 : LANE_H - 14}
-                          fill={COLOR_OF[r.outcome] ?? "var(--text-dim)"}
+                          fill={OUTCOME_COLOR_OF[r.outcome] ?? "var(--text-dim)"}
                           opacity={filled ? 1 : 0.75}
                           onMouseEnter={() => setHover(r)}
                         />
@@ -674,7 +668,7 @@ export function AttemptTimeline({
 
           <p className="muted" style={{ fontSize: 12, minHeight: "1.2em", margin: "0.35rem 0 0" }}>
             {hover !== null
-              ? `${etClock(hover.ts)} ${hover.arm} — ${LABEL_OF[hover.outcome] ?? hover.outcome}` +
+              ? `${etClock(hover.ts)} ${hover.arm} — ${OUTCOME_LABEL_OF[hover.outcome] ?? hover.outcome}` +
                 (hover.blockDetail !== null ? ` (${hover.blockDetail})` : "") +
                 (hover.blockingStrike !== null ? ` at ${hover.blockingStrike}` : "") +
                 (hover.secondsUntilCadenceClear !== null ? `, ${Math.round(hover.secondsUntilCadenceClear)}s still to wait` : "") +
