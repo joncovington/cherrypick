@@ -188,6 +188,9 @@ def test_first_unscored_is_empty_when_every_record_has_a_net_or_none_has_a_sessi
     assert metrics.first_unscored([]) == {"session": None, "records": 0}
     # Unscored, but on no session: nothing to cut at, still counted.
     assert metrics.first_unscored([{"net_pnl": None, "session": None}]) == {"session": None, "records": 1}
+    # Beside one that has a session, it is counted and the cut falls on the other.
+    both = [{"net_pnl": None, "session": None}, {"net_pnl": None, "session": "2026-07-22"}]
+    assert metrics.first_unscored(both) == {"session": "2026-07-22", "records": 2}
 
 
 def _days(n, entries_per_day=1, day_net=lambda i: 10.0 if i % 3 else -12.0):

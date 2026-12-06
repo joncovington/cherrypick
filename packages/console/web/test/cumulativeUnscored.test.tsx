@@ -1,7 +1,14 @@
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import type { ModulePerformanceGroup } from "@console/shared";
-import { CumulativeCard, drawnNets, markerHost, unscoredNotes } from "../src/components/performance/CumulativeCard";
+import {
+  CumulativeCard,
+  cumulativePoints,
+  drawnNets,
+  markerHost,
+  markerSessions,
+  unscoredNotes,
+} from "../src/components/performance/CumulativeCard";
 
 /**
  * #1848: a session holding a trade with no recorded net has no net, so an arm's cumulative line has
@@ -49,6 +56,23 @@ describe("an arm's cumulative line with a trade whose net is not recorded (#1848
     const other = group({ tag: "control", sessionNets: NETS.slice(0, 3) });
     expect(markerHost([cut, other])).toBe(1);
     expect(markerHost([group(), other])).toBe(0);
+    // Equal as drawn: the first of them.
+    expect(markerHost([group({ tag: "control", sessionNets: NETS.slice(0, 1) }), cut])).toBe(0);
+  });
+
+  it("places the break markers over the host line's drawn sessions", () => {
+    const cut = group({ firstUnscored: { session: "2026-11-05", records: 1 } });
+    expect(markerSessions([cut])).toEqual(["2026-11-02", "2026-11-03"]);
+    expect(markerSessions([])).toEqual([]);
+  });
+
+  it("draws the running net up to the cut and no further", () => {
+    const cut = group({ firstUnscored: { session: "2026-11-05", records: 1 } });
+    expect(cumulativePoints(cut)).toEqual([
+      { session: "2026-11-02", value: 40 },
+      { session: "2026-11-03", value: 30 },
+    ]);
+    expect(cumulativePoints(group()).at(-1)).toEqual({ session: "2026-11-06", value: 60 });
   });
 
   it("says which line stops, where and why, and nothing for a whole line", () => {
@@ -59,6 +83,8 @@ describe("an arm's cumulative line with a trade whose net is not recorded (#1848
       "control: n/r from 2026-11-03: net not recorded on 2 trades; its line stops before that session.",
     ]);
     expect(unscoredNotes([group()])).toEqual([]);
+    // Unscored on no session: the line does not stop, so nothing says it does.
+    expect(unscoredNotes([group({ firstUnscored: { session: null, records: 1 } })])).toEqual([]);
   });
 
   it("prints the notes under the chart", () => {

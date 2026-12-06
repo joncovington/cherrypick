@@ -54,6 +54,21 @@ export function markerHost(groups: ModulePerformanceGroup[]): number {
   return lengths.reduce((best, n, i) => (n > lengths[best]! ? i : best), 0);
 }
 
+/** The sessions the break markers are placed over: the marker host's line as drawn. */
+export function markerSessions(groups: ModulePerformanceGroup[]): string[] {
+  const g = groups[markerHost(groups)];
+  return g === undefined ? [] : drawnNets(g).map(([s]) => s);
+}
+
+/** An arm's line: the running net after each session it draws. */
+export function cumulativePoints(g: ModulePerformanceGroup): Array<{ session: string; value: number }> {
+  let cum = 0;
+  return drawnNets(g).map(([session, net]) => {
+    cum += net;
+    return { session, value: cum };
+  });
+}
+
 /**
  * Cumulative net P&L per arm, one line per tag -- the mount/teardown-once, update-via-setData
  * pattern the Overview's suite equity card established (removed 2026-10-01; this is now its
@@ -85,18 +100,10 @@ export function CumulativeCard({
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const host = markerHost(groups);
-  const hostGroup = groups[host];
-  const hostSessions = useMemo(() => (hostGroup === undefined ? undefined : drawnNets(hostGroup)), [hostGroup]);
   const notes = unscoredNotes(groups);
   const breakGroups = useMemo(
-    () =>
-      grouped && hostSessions !== undefined
-        ? groupBreaks(
-            breaks,
-            hostSessions.map(([s]) => s),
-          )
-        : [],
-    [grouped, breaks, hostSessions],
+    () => (grouped && groups.length > 0 ? groupBreaks(breaks, markerSessions(groups)) : []),
+    [grouped, breaks, groups],
   );
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<Map<string, ISeriesApi<"Line">>>(new Map());
@@ -140,11 +147,7 @@ export function CumulativeCard({
     }
 
     groups.forEach((g, i) => {
-      let cum = 0;
-      const points = drawnNets(g).map(([session, net]) => {
-        cum += net;
-        return { time: t(session), value: cum };
-      });
+      const points = cumulativePoints(g).map(({ session, value }) => ({ time: t(session), value }));
       let line = series.get(g.tag);
       if (line === undefined) {
         line = chart.addSeries(LineSeries, {
