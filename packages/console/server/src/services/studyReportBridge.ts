@@ -179,9 +179,7 @@ function toYear(v: unknown): StudyLongRunYear | null {
   if (year === null || net === null) return null;
   return {
     year,
-    weekdays: strings(r["weekdays"]),
-    from: s(r["from"]),
-    to: s(r["to"]),
+    sessions: s(r["sessions"]) ?? "",
     n: n(r["n"]),
     net,
     drawdown: n(r["drawdown"]),

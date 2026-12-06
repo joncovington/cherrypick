@@ -265,12 +265,8 @@ export interface StudyReportVerdict {
 /** One year of an arm's long run, as the study wrote it (`cherrypick.backtest.study.longrun`). */
 export interface StudyLongRunYear {
   year: number;
-  /** The weekdays it traded, `Mon`..`Fri`. */
-  weekdays: string[];
-  /** The day its coverage began or widened inside the year, when after January. */
-  from: string | null;
-  /** The run's last day, in its last year. */
-  to: string | null;
+  /** The weekdays it traded, in the orchestrator's words: `Mon Wed Fri`, `every day from May`, `to Dec 4`. */
+  sessions: string;
   n: number | null;
   net: number;
   /** The worst fall of the year's running net from its high, a negative dollar figure. */

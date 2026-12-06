@@ -3,6 +3,8 @@ invented: real results are licensed and never leave the home."""
 
 from __future__ import annotations
 
+import pytest
+
 from cherrypick.orchestrator import studyreport as sr
 
 
@@ -326,9 +328,7 @@ def test_each_files_long_run_comes_through_as_the_study_wrote_it():
                     "years": [
                         {
                             "year": 2022,
-                            "weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"],
-                            "from": "2022-05-03",
-                            "to": None,
+                            "sessions": "every day from May",
                             "n": 120,
                             "net": -310.5,
                             "drawdown": -900.0,
@@ -342,6 +342,24 @@ def test_each_files_long_run_comes_through_as_the_study_wrote_it():
         }
     ]
     assert rep["arms"] == [], "the long run is never read as a table of arms"
+
+
+@pytest.mark.parametrize(
+    "cover, words",
+    [
+        ({"weekdays": ["Mon", "Wed", "Fri"]}, "Mon Wed Fri"),
+        ({"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"], "from": "2022-05-03"}, "every day from May"),
+        ({"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"]}, "every day"),
+        ({"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"], "to": "2026-12-04"}, "to Dec 4"),
+        ({"weekdays": ["Mon", "Wed", "Fri"], "to": "2026-12-04"}, "Mon Wed Fri to Dec 4"),
+        (
+            {"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"], "from": "2026-03-02", "to": "2026-12-04"},
+            "every day from Mar to Dec 4",
+        ),
+    ],
+)
+def test_each_years_sessions_are_worded_as_the_mockup_has_them(cover, words):
+    assert sr.sessions_words(cover) == words
 
 
 def test_a_file_without_a_long_run_or_with_one_it_cannot_read_gives_none():

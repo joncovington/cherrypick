@@ -9,7 +9,6 @@ import {
   baselineRisk,
   measureT,
   measureValue,
-  sessionsWords,
   windowFill,
 } from "../src/pages/Backtest/StudyReport";
 import { mondayOf } from "../src/pages/Backtest/StudyWeek";
@@ -144,24 +143,12 @@ describe("gains and losses in the report's tables", () => {
 describe("the long run, year by year", () => {
   const y = (over: Partial<StudyLongRunYear>): StudyLongRunYear => ({
     year: 2021,
-    weekdays: ["Mon", "Wed", "Fri"],
-    from: null,
-    to: null,
+    sessions: "Mon Wed Fri",
     n: 150,
     net: 1234.5,
     drawdown: -400,
     market: "rising, calm",
     ...over,
-  });
-  const EVERY = ["Mon", "Tue", "Wed", "Thu", "Fri"];
-
-  it("words each year's sessions as the mockup does", () => {
-    expect(sessionsWords(y({}))).toBe("Mon Wed Fri");
-    expect(sessionsWords(y({ weekdays: EVERY, from: "2022-05-03" }))).toBe("every day from May");
-    expect(sessionsWords(y({ weekdays: EVERY }))).toBe("every day");
-    expect(sessionsWords(y({ weekdays: EVERY, to: "2026-12-04" }))).toBe("to Dec 4");
-    expect(sessionsWords(y({ to: "2026-12-04" }))).toBe("Mon Wed Fri to Dec 4");
-    expect(sessionsWords(y({ weekdays: EVERY, from: "2026-03-02", to: "2026-12-04" }))).toBe("every day from Mar to Dec 4");
   });
 
   it("draws each year, the whole run, and where it stops; nothing when the study wrote none", () => {
@@ -173,7 +160,7 @@ describe("the long run, year by year", () => {
             arms: [
               {
                 arm: "wide",
-                years: [y({}), y({ year: 2022, weekdays: EVERY, net: -310.5, drawdown: -900, market: null, to: "2022-12-30" })],
+                years: [y({}), y({ year: 2022, sessions: "to Dec 30", net: -310.5, drawdown: -900, market: null })],
                 all: { years: 2, n: 300, net: 924, drawdown: -1300 },
                 leftOut: [{ from: "2023-01-01", before: null }],
               },

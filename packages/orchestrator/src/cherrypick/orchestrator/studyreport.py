@@ -375,26 +375,70 @@ def _str(x) -> str | None:
     return x if isinstance(x, str) and x else None
 
 
+def _num_or(d: dict, key: str, default=None):
+    return d[key] if _num(d.get(key)) else default
+
+
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def sessions_words(cover: dict) -> str:
+    """A year's sessions in words from the study's coverage pieces: the weekdays it traded ("every
+    day" for all five), "from May" where its coverage began or widened, "to Dec 4" in the run's last
+    year. A last year traded every weekday from January says only where it stops."""
+    weekdays = [d for d in cover.get("weekdays") or [] if isinstance(d, str)]
+    every = all(d in weekdays for d in ("Mon", "Tue", "Wed", "Thu", "Fri"))
+    words = "every day" if every else " ".join(weekdays)
+    start, end = _str(cover.get("from")), _str(cover.get("to"))
+    if start:
+        words += f" from {_MONTHS[int(start[5:7]) - 1]}"
+    if not end:
+        return words
+    to = f"to {_MONTHS[int(end[5:7]) - 1]} {int(end[8:10])}"
+    return to if every and not start else f"{words} {to}"
+
+
 def _long_run_year(y) -> dict | None:
     if not isinstance(y, dict) or not isinstance(y.get("year"), int) or not _num(y.get("net")):
         return None
-    cover = y.get("sessions") if isinstance(y.get("sessions"), dict) else {}
     return {
         "year": y["year"],
-        "weekdays": [d for d in cover.get("weekdays") or [] if isinstance(d, str)],
-        "from": _str(cover.get("from")),
-        "to": _str(cover.get("to")),
-        "n": y["n"] if _num(y.get("n")) else None,
+        "sessions": sessions_words(y["sessions"] if isinstance(y.get("sessions"), dict) else {}),
+        "n": _num_or(y, "n"),
         "net": y["net"],
-        "drawdown": y["drawdown"] if _num(y.get("drawdown")) else None,
+        "drawdown": _num_or(y, "drawdown"),
         "market": _str(y.get("market")),
+    }
+
+
+def _long_run_arm(arm: str, t) -> dict | None:
+    if not isinstance(t, dict):
+        return None
+    years = [y for y in map(_long_run_year, t.get("years") or []) if y]
+    whole = t.get("all") if isinstance(t.get("all"), dict) else {}
+    if not years or not _num(whole.get("net")):
+        return None
+    return {
+        "arm": arm,
+        "years": years,
+        "all": {
+            "years": _num_or(whole, "years", len(years)),
+            "n": _num_or(whole, "n"),
+            "net": whole["net"],
+            "drawdown": _num_or(whole, "drawdown"),
+        },
+        "left_out": [
+            {"from": _str(p.get("from")), "before": _str(p.get("before"))}
+            for p in t.get("left_out") or []
+            if isinstance(p, dict)
+        ],
     }
 
 
 def long_run(files: list[dict], holdout_seen: bool = False) -> list[dict]:
     """Each result file's year-by-year table (`long_run`), as `[{file, arms: [{arm, years, all,
-    left_out}]}]`, its figures as the study wrote them. A study whose holdout was seen keeps only
-    its design files'."""
+    left_out}]}]`, its figures as the study wrote them and each year's sessions in words. A study
+    whose holdout was seen keeps only its design files'."""
     out = []
     for f in files:
         block = f["data"].get("long_run") if isinstance(f["data"], dict) else None
@@ -402,29 +446,7 @@ def long_run(files: list[dict], holdout_seen: bool = False) -> list[dict]:
             continue
         if holdout_seen and _file_window(f["name"], None) != "design":
             continue
-        tables = []
-        for arm, t in block["arms"].items():
-            if not isinstance(t, dict):
-                continue
-            years = [y for y in map(_long_run_year, t.get("years") or []) if y]
-            whole = t.get("all") if isinstance(t.get("all"), dict) else None
-            if not years or whole is None or not _num(whole.get("net")):
-                continue
-            tables.append({
-                "arm": arm,
-                "years": years,
-                "all": {
-                    "years": whole["years"] if _num(whole.get("years")) else len(years),
-                    "n": whole["n"] if _num(whole.get("n")) else None,
-                    "net": whole["net"],
-                    "drawdown": whole["drawdown"] if _num(whole.get("drawdown")) else None,
-                },
-                "left_out": [
-                    {"from": _str(p.get("from")), "before": _str(p.get("before"))}
-                    for p in t.get("left_out") or []
-                    if isinstance(p, dict)
-                ],
-            })  # fmt: skip
+        tables = [t for t in (_long_run_arm(a, t) for a, t in block["arms"].items()) if t]
         if tables:
             out.append({"file": f["name"], "arms": tables})
     return out

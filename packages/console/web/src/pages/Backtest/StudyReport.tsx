@@ -2,14 +2,14 @@ import { useState } from "react";
 import type {
   StudyAdviceKind,
   StudyLongRun,
-  StudyLongRunYear,
+  StudyLongRunArm,
   StudyMeasureKey,
   StudyReport,
   StudyReportArm,
   StudyRow,
   StudyStat,
 } from "@console/shared";
-import { useBridged } from "../../lib/bridged";
+import { signTone, useBridged } from "../../lib/bridged";
 import { fmtCash, fmtNum, plural } from "../../lib/format";
 import { inline } from "../../lib/miniMarkdown";
 import { useMeasure } from "../../lib/useMeasure";
@@ -180,7 +180,7 @@ function PairCell({ s }: { s: StudyStat | null }) {
   if (s === null) return <>–</>;
   return (
     <>
-      <span className={signClass(s.mean)}>{fmt(s.mean)}</span>
+      <span className={signTone(s.mean)}>{fmt(s.mean)}</span>
       {s.t === null ? null : <span className="muted"> t {fmtNum(s.t)}</span>}
     </>
   );
@@ -335,7 +335,7 @@ export function ReportBody({ report }: { report: StudyReport }) {
                 <tr key={`${a.arm}|${a.window}|${a.file}`}>
                   <td>{a.arm}</td>
                   <td>{a.window}</td>
-                  <td className={signClass(a.mean)}>{fmt(a.mean)}</td>
+                  <td className={signTone(a.mean)}>{fmt(a.mean)}</td>
                   <td>{a.t === null ? "–" : fmtNum(a.t)}</td>
                   <td>{a.n ?? "–"}</td>
                   <td>{rate(a.entryRate)}</td>
@@ -373,34 +373,49 @@ export function ReportBody({ report }: { report: StudyReport }) {
   );
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-function monthOf(day: string): string {
-  return MONTHS[Number(day.slice(5, 7)) - 1] ?? day;
-}
-
-/** A year's sessions in words, as the mockup has them: `Mon Wed Fri`, `every day from May`, `to Dec 4`. */
-export function sessionsWords(y: StudyLongRunYear): string {
-  const every = ["Mon", "Tue", "Wed", "Thu", "Fri"].every((d) => y.weekdays.includes(d));
-  const days = every ? "every day" : y.weekdays.join(" ");
-  const from = y.from === null ? "" : ` from ${monthOf(y.from)}`;
-  if (y.to === null) return `${days}${from}`;
-  const to = `to ${monthOf(y.to)} ${String(Number(y.to.slice(8, 10)))}`;
-  // A last year traded every weekday from January says only where it stops.
-  return every && from === "" ? to : `${days}${from} ${to}`;
-}
-
-/** The console's gain and loss colours for a signed figure; none for zero or a missing one. */
-function signClass(v: number | null): string | undefined {
-  return v === null ? undefined : v > 0 ? "pnl-pos" : v < 0 ? "pnl-neg" : undefined;
+/** One arm's years and its whole-run row; the figures, sessions and market words are the study's. */
+function LongRunTable({ arm }: { arm: StudyLongRunArm }) {
+  return (
+    <table className="data-table">
+      <thead>
+        <tr>
+          <th>year</th>
+          <th>sessions</th>
+          <th>net</th>
+          <th>worst drawdown</th>
+          <th>market</th>
+        </tr>
+      </thead>
+      <tbody>
+        {arm.years.map((y) => (
+          <tr key={y.year}>
+            <td>{y.year}</td>
+            <td>{y.sessions}</td>
+            <td className={signTone(y.net)}>{fmtCash(y.net)}</td>
+            <td className={signTone(y.drawdown)}>{fmtCash(y.drawdown)}</td>
+            <td>{y.market ?? "—"}</td>
+          </tr>
+        ))}
+        <tr className="study-long-run-all">
+          <td>
+            <b>ALL</b>
+          </td>
+          <td>{plural(arm.all.years, "year")}</td>
+          <td className={signTone(arm.all.net)}>{fmtCash(arm.all.net)}</td>
+          <td className={signTone(arm.all.drawdown)}>{fmtCash(arm.all.drawdown)}</td>
+          <td>every market above</td>
+        </tr>
+      </tbody>
+    </table>
+  );
 }
 
 /** Each arm's long run, year by year over the parts its verdict read: reported beside the verdict
- *  and never judged. The figures and the market words are the study's. */
+ *  and never judged. An arm is named above its table when there is more than one. */
 export function LongRun({ tables }: { tables: StudyLongRun[] }) {
   if (tables.length === 0) return null;
   const many = tables.length > 1 || tables.some((t) => t.arms.length > 1);
-  const stops = [...new Set(tables.flatMap((t) => t.arms.flatMap((a) => a.leftOut.map((p) => p.from)).filter((d) => d !== null)))];
+  const stops = [...new Set(tables.flatMap((t) => t.arms.flatMap((a) => a.leftOut.flatMap((p) => (p.from === null ? [] : [p.from])))))];
   return (
     <section className="study-report-table study-long-run">
       <h4>The long run, year by year</h4>
@@ -408,37 +423,7 @@ export function LongRun({ tables }: { tables: StudyLongRun[] }) {
         t.arms.map((a) => (
           <div key={`${t.file}|${a.arm}`}>
             {many ? <div className="card-subhead">{tables.length > 1 ? `${a.arm} · ${t.file}` : a.arm}</div> : null}
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>year</th>
-                  <th>sessions</th>
-                  <th>net</th>
-                  <th>worst drawdown</th>
-                  <th>market</th>
-                </tr>
-              </thead>
-              <tbody>
-                {a.years.map((y) => (
-                  <tr key={y.year}>
-                    <td>{y.year}</td>
-                    <td>{sessionsWords(y)}</td>
-                    <td className={signClass(y.net)}>{fmtCash(y.net)}</td>
-                    <td className={signClass(y.drawdown)}>{fmtCash(y.drawdown)}</td>
-                    <td>{y.market ?? "—"}</td>
-                  </tr>
-                ))}
-                <tr className="study-long-run-all">
-                  <td>
-                    <b>ALL</b>
-                  </td>
-                  <td>{plural(a.all.years, "year")}</td>
-                  <td className={signClass(a.all.net)}>{fmtCash(a.all.net)}</td>
-                  <td className={signClass(a.all.drawdown)}>{fmtCash(a.all.drawdown)}</td>
-                  <td>every market above</td>
-                </tr>
-              </tbody>
-            </table>
+            <LongRunTable arm={a} />
           </div>
         )),
       )}
