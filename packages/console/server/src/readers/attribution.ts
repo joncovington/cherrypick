@@ -6,12 +6,11 @@ import { MODULE_SCHEMA, moduleLedgerPath } from "./performance.js";
 
 /**
  * Greek P&L attribution for the console (`GET /api/attribution`, `GET /api/attribution/trade`),
- * through `services/attributionBridge.ts`. Core reads MEIC's SPX and XSP condors from the paper
- * ledger and says "not read for this module" for any other; the live ledger is not read yet, so a
- * live request is answered here, without asking core, and draws nothing.
+ * through `services/attributionBridge.ts`, from the ledger the header's mode names: MEIC's paper
+ * ledger or its live one. Core reads MEIC's SPX and XSP condors and says "not read for this module"
+ * for any other. A live close is read under the arm that took it (its `live_arm`); one with no arm
+ * recorded reads under `live`, the account tag.
  */
-
-export const PAPER_ONLY = "paper only for now: the attribution is read from the paper ledger";
 
 /** One arm's attribution over the header's era: its totals and its over-bound trades. */
 export async function readArmAttribution(
@@ -21,7 +20,6 @@ export async function readArmAttribution(
   era: string | null,
   mode: TradingMode,
 ): Promise<AttributionArmResult> {
-  if (mode === "live" && module === "meic") return { ok: true, read: false, paperOnly: true, reason: PAPER_ONLY, error: null, data: null };
   const dbPath = moduleLedgerPath(config, module, mode);
   if (dbPath === null) return { ok: false, read: false, reason: null, error: `${module} keeps no ${mode} ledger`, data: null };
   // Only MEIC's ledger has eras by date; another module's window is the whole ledger, which core
@@ -38,9 +36,6 @@ export async function readTradeAttribution(
   positionId: string,
   mode: TradingMode,
 ): Promise<AttributionTradeResult> {
-  if (mode === "live" && module === "meic") {
-    return { ok: true, read: false, paperOnly: true, attributed: false, reason: PAPER_ONLY, error: null, trade: null };
-  }
   const dbPath = moduleLedgerPath(config, module, mode);
   if (dbPath === null)
     return { ok: false, read: false, attributed: false, reason: null, error: `${module} keeps no ${mode} ledger`, trade: null };

@@ -1702,23 +1702,27 @@ the bridge passes `--module`, never the file). Bridged, never mirrored.
   release day and month, one column set. A row under core's `min_sessions` is `thin`: dimmed, chip,
   and no tone, since a colour would read as a finding it cannot carry. A release day the calendar
   cannot vouch for is "unknown", never "none".
-- "Greeks" (MEIC arm page only, after Breakdowns, jump link "Greeks") is core's Greek P&L attribution
-  (`core.attribution`, `data/attribution/store.db`), bridged by `services/attributionBridge.ts`
-  through `list` and `read` only (it never passes `price` or a store path, so it cannot write the
-  store; a test and a guard mutant hold that). Routes: `/api/attribution` (arm and era window, 120 s
-  memo) and `/api/attribution/trade` (one condor; steps load on click, only an attributed read is
-  cached, 40 kept). The section holds the arm's ladder (delta, gamma, theta, vega, rho, residual, then
-  gross, fees, settlement, net) with a per-trade column, the theta and vega tile, the declared
-  overnight and weekend fractions of the trading-time clock, the over-bound list (each entry opens
-  its trade in History through `?trade=`), the trades core could not read counted under their
-  reasons, unpriced leg steps counted, and coverage against core's 0.9 floor. A trade not priced
-  yet is counted and never drawn as zero. Fees and settlement are signed cash; an unrecorded
-  settlement reads "n/r", never 0; slippage is inside gross and shown only as a measure. A ladder that
-  does not add up to the net in whole cents says so instead of drawing.
+- "Greeks" (MEIC arm page only, after Breakdowns, jump link "Greeks") is core's Greek P&L
+  attribution (`core.attribution`, `data/attribution/store.db`), bridged by
+  `services/attributionBridge.ts` through `list` and `read` only (it never passes `price` or a store
+  path, so it cannot write the store; a test and a guard mutant hold that), from the ledger the
+  header's mode names: the paper ledger, or MEIC's live one, where a close reads under the arm that
+  took it (`live_arm`) and the window line ends `· live`. A live close with no arm recorded reads
+  under core's `live`, so it is in no recorded arm's figures, and its trade card says the arm is not
+  recorded. Routes: `/api/attribution` (arm and era window, 120 s memo) and `/api/attribution/trade`
+  (one condor; steps load on click, only an attributed read is cached, 40 kept). The section holds
+  the arm's ladder (delta, gamma, theta, vega, rho, residual, then gross, fees, settlement, net)
+  with a per-trade column, the theta and vega tile, the declared overnight and weekend fractions of
+  the trading-time clock, the over-bound list (each entry opens its trade in History through
+  `?trade=`, keeping the header's mode), the trades core could not read counted under their reasons,
+  unpriced leg steps counted, and coverage against core's 0.9 floor. A trade not priced yet is
+  counted and never drawn as zero. Fees and settlement are signed cash; an unrecorded settlement
+  reads "n/r", never 0; slippage is inside gross and shown only as a measure. A ladder that does not
+  add up to the net in whole cents says so instead of drawing.
 - A MEIC History row opens a trade card (`components/attribution/TradeAttribution.tsx`) and so does
   a MEIC trade in the Compare calendar drill: factor lines from entry to exit, no-quote stretches
   shaded, the stop marked, a quarter-hour table, and "all N steps". Other modules say "not read for
-  this module". Live mode says the attribution is paper only and never calls core. Automations'
+  this module". Automations'
   multi-day trades are not read yet.
 - "Regime" (flies and MEIC only) is the module's NIGHTLY regime cut for that arm
   (`components/analysis/ArmRegime.tsx`, the regime tab's own payload via `useRegimeCuts`, one fetch

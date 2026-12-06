@@ -42,14 +42,14 @@ const HELP: CardHelpContent = {
 
 /**
  * MEIC's Greek attribution on an arm's page: where the arm's money came from, over the header's era,
- * from the store the nightly job fills. Other modules say they are not read; with the header on Live
- * the section says it reads the paper ledger only.
+ * from the store the nightly job fills, read from the ledger the header's mode names. Other modules say
+ * they are not read.
  */
 export function AttributionSection({ module, mode, arm, era }: { module: string; mode: TradingMode; arm: string; era: string | null }) {
   const { data, isLoading, isError } = useArmAttribution(module, arm, era, mode);
   return (
     <Section concept="live" tag="greeks" question={QUESTION}>
-      <AttributionBody result={isError ? undefined : data} loading={isLoading} failed={isError} arm={arm} era={era} />
+      <AttributionBody result={isError ? undefined : data} loading={isLoading} failed={isError} arm={arm} era={era} mode={mode} />
     </Section>
   );
 }
@@ -61,12 +61,14 @@ export function AttributionBody({
   failed,
   arm,
   era,
+  mode,
 }: {
   result: AttributionArmResult | undefined;
   loading: boolean;
   failed: boolean;
   arm: string;
   era: string | null;
+  mode: TradingMode;
 }) {
   const title = "where the money came from";
   if (loading || (result === undefined && !failed)) {
@@ -87,30 +89,24 @@ export function AttributionBody({
     return (
       <Card title={title} collapseKey="meic-greeks">
         <p className="ga-line">
-          <span className={`chip ${result.paperOnly === true ? "chip-warn" : ""}`}>
-            {result.paperOnly === true ? "paper only for now" : (result.reason ?? "not read for this module")}
-          </span>{" "}
-          <span className="muted">
-            {result.paperOnly === true
-              ? "With the header on Live, the attribution is read from the paper ledger only, and nothing is drawn."
-              : "Attribution is read for MEIC's SPX and XSP condors only."}
-          </span>
+          <span className="chip">{result.reason ?? "not read for this module"}</span>{" "}
+          <span className="muted">Attribution is read for MEIC's SPX and XSP condors only.</span>
         </p>
       </Card>
     );
   }
-  return <ArmCards a={result.data} arm={arm} era={era} />;
+  return <ArmCards a={result.data} arm={arm} era={era} mode={mode} />;
 }
 
-function windowWords(a: AttributionArm, arm: string, era: string | null): string {
+function windowWords(a: AttributionArm, arm: string, era: string | null, mode: TradingMode): string {
   const t = a.totals;
   const span = t.firstSession === null ? "no priced session" : `${t.firstSession} to ${t.lastSession ?? t.firstSession}`;
   const sessions = `${t.sessions.toLocaleString()} session${t.sessions === 1 ? "" : "s"}`;
   const from = a.window.from === null ? "every era" : `era ${era ?? "current"} from ${a.window.from}`;
-  return `${arm} · ${span} · ${sessions} priced · ${from} · paper`;
+  return `${arm} · ${span} · ${sessions} priced · ${from} · ${mode}`;
 }
 
-function ArmCards({ a, arm, era }: { a: AttributionArm; arm: string; era: string | null }) {
+function ArmCards({ a, arm, era, mode }: { a: AttributionArm; arm: string; era: string | null; mode: TradingMode }) {
   const t = a.totals;
   const notRead = Object.entries(t.notRead).sort((x, y) => y[1] - x[1]);
   const notReadTotal = notRead.reduce((s, [, n]) => s + n, 0);
@@ -119,7 +115,7 @@ function ArmCards({ a, arm, era }: { a: AttributionArm; arm: string; era: string
     <>
       <Card title="where the money came from" collapseKey="meic-greeks" help={HELP} updatedAt={asOf} className="lv-12">
         <div className="ga">
-          <p className="ga-line muted">{windowWords(a, arm, era)}</p>
+          <p className="ga-line muted">{windowWords(a, arm, era, mode)}</p>
           {t.trades > 0 ? (
             <TileGrid count={5}>
               <Tile
@@ -206,14 +202,14 @@ function ArmCards({ a, arm, era }: { a: AttributionArm; arm: string; era: string
           )}
         </div>
       </Card>
-      {a.overBound.length > 0 && <OverBoundCard a={a} arm={arm} />}
+      {a.overBound.length > 0 && <OverBoundCard a={a} arm={arm} mode={mode} />}
     </>
   );
 }
 
 const SHOWN = 25;
 
-function OverBoundCard({ a, arm }: { a: AttributionArm; arm: string }) {
+function OverBoundCard({ a, arm, mode }: { a: AttributionArm; arm: string; mode: TradingMode }) {
   const [all, setAll] = useState(false);
   const rows = [...a.overBound].sort((x, y) =>
     `${y.session ?? ""}${y.entryTime ?? ""}`.localeCompare(`${x.session ?? ""}${x.entryTime ?? ""}`),
@@ -240,7 +236,7 @@ function OverBoundCard({ a, arm }: { a: AttributionArm; arm: string }) {
             <span />
           </div>
           {shown.map((r) => (
-            <OverRow key={r.positionId} r={r} a={a} arm={arm} />
+            <OverRow key={r.positionId} r={r} a={a} arm={arm} mode={mode} />
           ))}
         </div>
         {rows.length > shown.length && (
@@ -257,17 +253,18 @@ function OverBoundCard({ a, arm }: { a: AttributionArm; arm: string }) {
 }
 
 /** Where a listed trade opens: the arm's history over its session, with that row open. */
-export function overBoundHref(arm: string, r: AttributionOverBound): string {
-  const q = new URLSearchParams({ from: r.session ?? "", to: r.session ?? "", trade: r.positionId });
+export function overBoundHref(arm: string, r: AttributionOverBound, mode: TradingMode): string {
+  // The mode is always stated: with the live-by-default preference, a link without one opens Live.
+  const q = new URLSearchParams({ from: r.session ?? "", to: r.session ?? "", trade: r.positionId, mode });
   return `/meic/arm/${encodeURIComponent(arm)}?${q.toString()}#meic-arm-history`;
 }
 
-function OverRow({ r, a, arm }: { r: AttributionOverBound; a: AttributionArm; arm: string }) {
+function OverRow({ r, a, arm, mode }: { r: AttributionOverBound; a: AttributionArm; arm: string; mode: TradingMode }) {
   return (
     <Link
       className="ga-over-row"
       role="row"
-      to={overBoundHref(arm, r)}
+      to={overBoundHref(arm, r, mode)}
       title={r.cause === null ? undefined : causeWords(r.cause.reason, a.reasons)}
     >
       <span>
