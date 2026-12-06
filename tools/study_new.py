@@ -66,6 +66,7 @@ from pathlib import Path
 from cherrypick.backtest.study import rule as kit_rule
 from cherrypick.backtest.study import run as study_run
 from cherrypick.backtest.study.inputs import Inputs
+from cherrypick.core.jsonio import write_text_atomic
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
 REPLAY_CORRECTIONS = ()
@@ -146,7 +147,7 @@ def report(rows: list[dict]) -> dict:
 
 def cmd_plan(args) -> int:
     path = Path(args.out) if args.out else out_dir() / "path_requests.json"
-    path.write_text(json.dumps({{"requests": requests()}}, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps({{"requests": requests()}}, indent=1))
     print(json.dumps({{"written": str(path)}}))
     return 0
 

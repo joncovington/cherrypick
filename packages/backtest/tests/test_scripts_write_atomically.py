@@ -1,4 +1,5 @@
-"""Every script under packages/backtest/scripts writes its JSON through `core.jsonio`'s atomic
+"""Every study script under packages/backtest/scripts, the backtest package they run on and the
+scaffold that writes new ones (tools/study_new.py) write their JSON through `core.jsonio`'s atomic
 writers, never `Path.write_text(json.dumps(...))`: a kill mid-write would leave a truncated result
 that breaks the studies board, the register reader and `reproduce_studies.py` (#1637). Read from the
 source, never run.
@@ -7,13 +8,18 @@ source, never run.
 from __future__ import annotations
 
 import ast
+import importlib.util
 import json
 from pathlib import Path
 
 from cherrypick.core.jsonio import write_text_atomic
 
 REPO = Path(__file__).resolve().parents[3]
-BACKTEST_SCRIPTS = REPO / "packages" / "backtest" / "scripts"
+BACKTEST = REPO / "packages" / "backtest"
+SOURCES = [
+    *sorted((BACKTEST / "scripts").glob("*.py")),
+    *sorted((BACKTEST / "src").rglob("*.py")),
+]
 
 
 def _dumps_text(node: ast.AST) -> bool:
@@ -44,11 +50,20 @@ def plain_json_writes(source: str) -> list[int]:
 
 def test_no_script_writes_json_with_a_plain_write_text():
     offenders = {
-        path.name: lines
-        for path in sorted(BACKTEST_SCRIPTS.glob("*.py"))
+        path.relative_to(REPO).as_posix(): lines
+        for path in SOURCES
         if (lines := plain_json_writes(path.read_text(encoding="utf-8")))
     }
     assert offenders == {}, f"use core.jsonio.write_text_atomic (or write_json_atomic): {offenders}"
+
+
+def test_a_scaffolded_study_script_writes_atomically():
+    spec = importlib.util.spec_from_file_location("study_new", REPO / "tools" / "study_new.py")
+    study_new = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(study_new)
+    script = study_new.SCRIPT.format(n=999)
+    assert "write_text_atomic(" in script
+    assert plain_json_writes(script) == []
 
 
 def test_the_reader_sees_a_plain_write_in_its_one_line_and_its_wrapped_forms():

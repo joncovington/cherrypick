@@ -158,7 +158,7 @@ def cmd_fetch(args) -> int:
         if len(new) < len(old) or not new:
             print(f"SPX history refused: {len(new)} sessions against {len(old)} kept", file=sys.stderr)
             return 1
-        spx_path().write_text(text, encoding="utf-8")
+        write_text_atomic(spx_path(), text)
         rep.advance("sources", key="spx", current="spx")
     print(json.dumps({"written": str(spx_path()), "sessions": len(new), "last": new[-1][0]}))
     return code

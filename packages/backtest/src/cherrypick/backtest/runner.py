@@ -77,6 +77,7 @@ from cherrypick.core import looplock
 from cherrypick.core import procs as core_procs
 from cherrypick.core import progress as core_progress
 from cherrypick.core.db import connect_ro
+from cherrypick.core.jsonio import write_text_atomic
 
 from . import paths, results, stats, store
 
@@ -293,7 +294,7 @@ def _claim(
                 c["file"].unlink(missing_ok=True)
     pending = _pending_path(_spec_key(parts))
     pending.parent.mkdir(parents=True, exist_ok=True)
-    pending.write_text(json.dumps({"run_id": run_id, "pid": os.getpid(), "code": code}), encoding="utf-8")
+    write_text_atomic(pending, json.dumps({"run_id": run_id, "pid": os.getpid(), "code": code}))
     return run_id, taken
 
 
@@ -310,9 +311,7 @@ def _discard_ledger(db: Path) -> None:
 
 
 def _write_marker(path: Path, out: dict) -> None:
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(out, default=str), encoding="utf-8")
-    os.replace(tmp, path)
+    write_text_atomic(path, json.dumps(out, default=str))
 
 
 def sessions_in(
@@ -531,7 +530,7 @@ def _flies_load() -> tuple[dict, dict[str, Path]]:
 
 def _flies_snapshot(config: dict, ledger_dir: Path) -> Path:
     path = ledger_dir / "flies-config.json"
-    path.write_text(json.dumps(config, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps(config, indent=1))
     return path
 
 
@@ -541,9 +540,9 @@ def _meic_load() -> tuple[dict, dict[str, Path]]:
 
 
 def _meic_snapshot(config: dict, ledger_dir: Path) -> Path:
-    (ledger_dir / "meic-risk.json").write_text(json.dumps(config["registry"], indent=1), encoding="utf-8")
+    write_text_atomic(ledger_dir / "meic-risk.json", json.dumps(config["registry"], indent=1))
     path = ledger_dir / "meic-config.json"
-    path.write_text(json.dumps(config["base"], indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps(config["base"], indent=1))
     return path
 
 
@@ -727,8 +726,9 @@ def run(
             n = len(check["sessions"])
             log(f"the replay's code changed before {day}; {n} sessions replayed identically")
             current["code"] = now
-            _pending_path(_spec_key(parts)).write_text(
-                json.dumps({"run_id": run_id, "pid": os.getpid(), "code": now}), encoding="utf-8"
+            write_text_atomic(
+                _pending_path(_spec_key(parts)),
+                json.dumps({"run_id": run_id, "pid": os.getpid(), "code": now}),
             )
 
     def one(item):
@@ -855,7 +855,7 @@ def run(
     rconn.commit()
     rconn.close()
     out_path = paths.results_dir() / "runs" / f"{run_id}.json"
-    out_path.write_text(json.dumps(report, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(out_path, json.dumps(report, indent=1, default=str))
     if clean:
         _pending_path(_spec_key(parts)).unlink(missing_ok=True)  # recorded: never taken over again
     report["written"] = str(out_path)

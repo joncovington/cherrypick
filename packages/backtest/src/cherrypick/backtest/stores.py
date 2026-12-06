@@ -35,6 +35,7 @@ from cherrypick.core import calendar as cal
 from cherrypick.core import sources as src
 from cherrypick.core.clock import ET
 from cherrypick.core.db import connect_ro
+from cherrypick.core.jsonio import write_text_atomic
 
 from . import fullset, fullsetadd, paths
 
@@ -380,11 +381,8 @@ def inventory(
         if name is not None:
             recounted.append(name)
         try:
-            cache_file.parent.mkdir(parents=True, exist_ok=True)
             # Written whole then swapped in, so a read never sees half a file.
-            tmp = cache_file.with_suffix(".tmp")
-            tmp.write_text(json.dumps({k: v for k, v in cache.items() if k in on_disk}), encoding="utf-8")
-            tmp.replace(cache_file)
+            write_text_atomic(cache_file, json.dumps({k: v for k, v in cache.items() if k in on_disk}))
         except OSError:
             pass
 
