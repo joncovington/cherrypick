@@ -37,9 +37,11 @@ def reporter(item: int | str, smoke: bool) -> core_progress.Reporter:
     return core_progress.Reporter(f"item{item}-{'smoke' if smoke else 'study'}")
 
 
-def reported_beside(block: dict, arms: dict[str, list[dict]], splits: list[str], report: Callable) -> dict:
+def reported_beside(block: dict, arms: dict[str, list[dict]], splits, report: Callable) -> dict:
     """`report` over each arm's rows in the parts that arm's verdict read, nothing from a part it did
-    not. `block` is the kit's block (after any gate the study adds), `arms` each arm's trades."""
+    not. `block` is the kit's block (after any gate the study adds), `arms` each arm's trades;
+    `splits` the rule's (a yearly rule's word reads the block's own cuts, `rule.cuts_for`)."""
+    splits = kit_rule.cuts_for(block, splits)
     parts = kit_reported.read_parts(block)
     return {a: report(kit_reported.only_read(arms[a], parts[a], splits)) for a in arms}
 

@@ -366,14 +366,21 @@ def test_each_year_of_a_yearly_study_is_worded_against_bills(bills, against):
 @pytest.mark.parametrize(
     "bills, against",
     [
-        ({"counted": 7, "held": 5, "hard": 0, "hard_held": 0}, {"words": "held in 5 of 7", "held": True}),
         (
-            {"counted": 6, "held": 3, "hard": 2, "hard_held": 1},
+            {"counted": 7, "held": 5, "majority": True, "hard": 0, "hard_held": 0},
+            {"words": "held in 5 of 7", "held": True},
+        ),
+        (
+            {"counted": 6, "held": 3, "majority": False, "hard": 2, "hard_held": 1},
             {"words": "held in 3 of 6; 1 of 2 hard", "held": False},
         ),
-        ({"counted": 0, "held": 0, "hard": 0, "hard_held": 0}, {"words": "no year counted", "held": None}),
-        ({"counted": 7, "held": True, "hard": 0, "hard_held": 0}, None),
-        ({"counted": 7, "held": 5, "hard": 0}, None),
+        (
+            {"counted": 0, "held": 0, "majority": False, "hard": 0, "hard_held": 0},
+            {"words": "no year counted", "held": None},
+        ),
+        ({"counted": 7, "held": True, "majority": True, "hard": 0, "hard_held": 0}, None),
+        ({"counted": 7, "held": 5, "majority": True, "hard": 0}, None),
+        ({"counted": 7, "held": 5, "majority": "yes", "hard": 0, "hard_held": 0}, None),
     ],
 )  # fmt: skip
 def test_the_whole_run_of_a_yearly_study_is_held_in_n_of_its_counted_years(bills, against):
@@ -383,7 +390,13 @@ def test_the_whole_run_of_a_yearly_study_is_held_in_n_of_its_counted_years(bills
 def test_a_yearly_studys_long_run_carries_its_words_and_its_baseline():
     block = _long_run()
     block["arms"]["wide"]["years"][0]["bills"] = {"held": False, "counted": True, "hard": True}
-    block["arms"]["wide"]["all"]["bills"] = {"counted": 1, "held": 0, "hard": 1, "hard_held": 0}
+    block["arms"]["wide"]["all"]["bills"] = {
+        "counted": 1,
+        "held": 0,
+        "majority": False,
+        "hard": 1,
+        "hard_held": 0,
+    }
     block["bills"] = {"baseline": "control", "min_trades": 20}
     (table,) = sr.report(
         {"title": "t", "queue": {"tasks": []}}, [{"name": "r.json", "data": {"long_run": block}}]

@@ -156,13 +156,10 @@ def result_doc(arms: dict[str, list[dict]]) -> dict:
     queue records a verdict from (`cherrypick.core.studyresult`), and what is reported beside it."""
     block = study_run.with_reasons(kit_rule.evaluate(RULE, arms))
     doc = {{"licence": "derived from licensed vendor data: never commit or publish", "item": {n}, **block}}
-    # Everything reported beside the verdict covers only the parts each arm's verdict read, cut where
-    # the block was (a yearly rule's cuts are the block's own, not RULE's literal).
-    cuts = kit_rule.cuts_of(block)
-    doc["reported"] = study_run.reported_beside(block, arms, cuts, report)
-    # Year by year over the same parts, with the market each year (and, under the yearly rule, each
-    # year against bills): reported, never judged (#1770, #1771).
-    doc["long_run"] = study_run.long_run(block, arms, cuts)
+    # Everything reported beside the verdict covers only the parts each arm's verdict read.
+    doc["reported"] = study_run.reported_beside(block, arms, RULE["splits"], report)
+    # Year by year over the same parts, with the market each year: reported, never judged (#1770).
+    doc["long_run"] = study_run.long_run(block, arms, RULE["splits"])
     return doc
 
 

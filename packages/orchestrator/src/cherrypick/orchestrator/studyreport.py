@@ -132,6 +132,10 @@ def _num(x) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool)
 
 
+def _whole(x) -> bool:
+    return isinstance(x, int) and not isinstance(x, bool)
+
+
 def _stat_paths(d: dict) -> dict | None:
     for p in STAT_PATHS:
         s = d.get(p) if p else d
@@ -424,18 +428,16 @@ def against_year(b) -> dict | None:
 
 def against_all(b) -> dict | None:
     """A yearly study's whole run against bills: held in N of its M counted years, and in how many of
-    its hard ones; `held` when it is a majority. None when the study wrote none."""
+    its hard ones; `held` is the verdict's own majority. None when the study wrote none."""
     keys = ("counted", "held", "hard", "hard_held")
-    if not isinstance(b, dict) or not all(
-        isinstance(b.get(k), int) and not isinstance(b[k], bool) for k in keys
-    ):
+    if not isinstance(b, dict) or not all(_whole(b.get(k)) for k in keys) or _flag(b, "majority") is None:
         return None
     if not b["counted"]:
         return {"words": "no year counted", "held": None}
     words = f"held in {b['held']} of {b['counted']}"
     if b["hard"]:
         words += f"; {b['hard_held']} of {b['hard']} hard"
-    return {"words": words, "held": 2 * b["held"] > b["counted"]}
+    return {"words": words, "held": b["majority"]}
 
 
 def _long_run_year(y) -> dict | None:
@@ -486,10 +488,9 @@ def _bills(b) -> dict | None:
     """A yearly study's baseline arm and year floor, beside its tables; None without them."""
     if not isinstance(b, dict) or not isinstance(b.get("baseline"), str):
         return None
-    floor = b.get("min_trades")
-    if not isinstance(floor, int) or isinstance(floor, bool):
+    if not _whole(b.get("min_trades")):
         return None
-    return {"baseline": b["baseline"], "min_trades": floor}
+    return {"baseline": b["baseline"], "min_trades": b["min_trades"]}
 
 
 def long_run(files: list[dict], holdout_seen: bool = False) -> list[dict]:

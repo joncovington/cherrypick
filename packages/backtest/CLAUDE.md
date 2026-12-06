@@ -104,8 +104,9 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   last day) for the console to word. It is reported beside
   the verdict and never judged; `left_out` names the parts the verdict did not read. Under the yearly
   rule each year also carries `bills`, its own part of the verdict (held: its net beat bills; counted;
-  hard), the whole-run row the arm's year counts, and the block the baseline arm and the floor. The
-  table is cut where the block was (`rule.cuts_of`), which the scaffold passes to both tail helpers.
+  hard), the whole-run row the arm's year counts and whether they are a majority, and the block the
+  baseline arm and the floor. Both tail helpers read a yearly rule's word as the block's own cuts
+  (`rule.cuts_for`), so a script passes `RULE["splits"]` under either kind of rule.
 - **A run into the holdout needs a design pass on record** where the declaration reads the holdout
   only after one. A flag alone (`--allow-holdout`) is not enough: the script reads its own design
   result through `study.holdout.refusal`, which refuses a missing file, another window, or any arm

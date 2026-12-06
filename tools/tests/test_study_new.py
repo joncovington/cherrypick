@@ -91,7 +91,7 @@ def test_what_the_study_reports_is_cut_to_the_parts_its_verdict_read(repo):
         if isinstance(n, ast.Assign) and any(ast.unparse(t) == "doc['reported']" for t in n.targets)
     ]
     assert reported, "result_doc writes no reported block"
-    assert ast.unparse(reported[0].value) == "study_run.reported_beside(block, arms, cuts, report)"
+    assert ast.unparse(reported[0].value) == "study_run.reported_beside(block, arms, RULE['splits'], report)"
 
 
 def test_every_result_carries_the_long_run_over_the_parts_its_verdict_read(repo):
@@ -104,10 +104,7 @@ def test_every_result_carries_the_long_run_over_the_parts_its_verdict_read(repo)
         if isinstance(n, ast.Assign) and any(ast.unparse(t) == "doc['long_run']" for t in n.targets)
     ]
     assert long_run, "result_doc writes no long_run block"
-    assert ast.unparse(long_run[0].value) == "study_run.long_run(block, arms, cuts)"
-    # Cut where the block was: a yearly rule's RULE["splits"] is the word "yearly", not dates.
-    cuts = [n for n in ast.walk(study) if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "cuts"]
-    assert [ast.unparse(n.value) for n in cuts] == ["kit_rule.cuts_of(block)"]
+    assert ast.unparse(long_run[0].value) == "study_run.long_run(block, arms, RULE['splits'])"
 
 
 def test_the_result_is_one_the_queue_can_record_and_the_generated_test_holds_it_there(repo):

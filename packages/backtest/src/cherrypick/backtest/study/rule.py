@@ -250,6 +250,12 @@ def cuts_of(block: dict) -> list[str]:
     return block["splits"] if block["rule"]["splits"] == YEARLY else block["rule"]["splits"]
 
 
+def cuts_for(block: dict, splits=None) -> list[str]:
+    """The cuts a tail helper reads the block's rows at: the block's own (`cuts_of`) when it is given
+    none or a yearly rule's word, as a script passing `RULE["splits"]` does; else the dates given."""
+    return cuts_of(block) if splits is None or splits == YEARLY else splits
+
+
 def _excess(r: dict) -> float:
     return r["net"] - ck.bill_on(r.get("bp", 1.0), r["rate"], r["days"])
 

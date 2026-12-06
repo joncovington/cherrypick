@@ -306,18 +306,22 @@ def test_each_year_of_a_yearly_study_is_shown_against_bills():
         2025: {"held": True, "counted": True, "hard": False},
         2026: {"held": True, "counted": False, "hard": False},
     }
-    assert wide["all"]["bills"] == {"counted": 5, "held": 3, "hard": 1, "hard_held": 1}
+    assert wide["all"]["bills"] == {"counted": 5, "held": 3, "majority": True, "hard": 1, "hard_held": 1}
     assert next(y for y in wide["years"] if y["year"] == 2023)["net"] > 0, "a year above zero can fall short"
     assert doc["bills"] == {"baseline": "control", "min_trades": 20}
     # Only the history: the forward trades from the declaration on are not in 2026's row.
     assert next(y for y in wide["years"] if y["year"] == 2026)["n"] == 8
 
 
-def test_the_yearly_table_is_cut_where_the_block_was_when_no_splits_are_given():
+def test_the_yearly_table_and_what_is_reported_are_cut_where_the_block_was():
+    # A script passes RULE["splits"], which under the yearly rule is the word, not dates.
     block, arms = _yearly_run()
-    assert longrun.long_run(block, arms, market=({}, {})) == longrun.long_run(
-        block, arms, block["splits"], market=({}, {})
-    )
+    cut = longrun.long_run(block, arms, block["splits"], market=({}, {}))
+    assert longrun.long_run(block, arms, "yearly", market=({}, {})) == cut
+    assert longrun.long_run(block, arms, market=({}, {})) == cut
+    counts = study_run.reported_beside(block, arms, "yearly", lambda rows: len(rows))
+    # The history's trades only: the forward part from the declaration is unread.
+    assert counts == {"control": 180, "wide": 173}
 
 
 def test_a_study_under_dated_splits_has_no_bills():
