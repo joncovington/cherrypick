@@ -37,7 +37,7 @@ function ledger() {
 
 let n = 0;
 /** One settled condor; `arm` null is a trade whose arm was never recorded (no attempt row then). */
-function trade(db: Database.Database, arm: string | null, pnl: number, symbol = "SPX", fees = 1): void {
+function trade(db: Database.Database, arm: string | null, pnl: number, symbol = "SPX", fees: number | null = 1): void {
   n += 1;
   db.prepare(
     `INSERT INTO ic_trades (ic_order_id, trade_date, arm, symbol, status, pnl, fees, net_credit, quantity,
@@ -139,11 +139,50 @@ describe("MEIC's pooled figures, edge cases", () => {
     trade(db, "control", 10.004, "SPX", 0);
     trade(db, "control", 10.004, "XSP", 0);
     const s = readMeicSummary(config, "paper", ALL, "day", DAY, undefined);
-    const cents = (arms: string[]) => Math.round(s.arms.filter((a) => arms.includes(a.arm)).reduce((t, a) => t + a.net, 0) * 100);
+    const cents = (arms: string[]) => Math.round(s.arms.filter((a) => arms.includes(a.arm)).reduce((t, a) => t + a.net!, 0) * 100);
     expect(s.hero.net).toBe(20.01);
     expect(cents(["bp-25k", "bp-10k"])).toBe(2001);
     expect(s.setApart).toEqual([{ group: "control", arms: 1, trades: 2, net: 20.01 }]);
     expect(cents(["control"])).toBe(2001);
+    db.close();
+  });
+
+  it("read a set-apart line n/r while one of its condors never recorded its fees, as its arm row reads", () => {
+    const { db, config } = ledger();
+    seed(db);
+    trade(db, "control", 50, "SPX", null);
+    const s = readMeicSummary(config, "paper", ALL, "day", DAY, undefined);
+    expect(s.hero.net).toBe(30); // the pooled arms recorded every fee
+    expect(s.setApart?.find((l) => l.group === "control")).toEqual({ group: "control", arms: 1, trades: 4, net: null });
+    expect(s.arms.find((a) => a.arm === "control")?.net).toBeNull();
+    expect(s.arms.find((a) => a.arm === "bp-25k")?.net).toBe(30);
+    db.close();
+  });
+
+  it("keep an n/r arm row n/r with an arm picked, plug no other row, and list it last", () => {
+    const { db, config } = ledger();
+    trade(db, "bp-25k", 10.004, "SPX", 0);
+    trade(db, "bp-10k", 10.004, "SPX", 0);
+    trade(db, "bp-5k", 20, "SPX", null); // settled without its fees
+    const s = readMeicSummary(config, "paper", { ...ALL, profile: "bp-25k" }, "day", DAY, undefined);
+    expect(s.arms.map((a) => [a.arm, a.net])).toEqual([
+      ["bp-10k", 10],
+      ["bp-25k", 10],
+      ["bp-5k", null],
+    ]);
+    db.close();
+  });
+
+  it("read an arm's net while a condor it still holds has no fees yet: only a settled one makes it n/r", () => {
+    const { db, config } = ledger();
+    trade(db, "bp-25k", 11); // net 10
+    db.prepare(
+      `INSERT INTO ic_trades (ic_order_id, trade_date, arm, symbol, status, pnl, fees, net_credit, quantity,
+         wing_width, entry_time, call_delta_at_entry, created_at, updated_at)
+       VALUES ('held', ?, 'bp-25k', 'SPX', 'open', NULL, NULL, 1.0, 1, 5, ?, 0.1, ?, ?)`,
+    ).run(DAY, `${DAY}T13:00:00`, `${DAY}T13:00:00`, `${DAY}T13:00:00`);
+    const s = readMeicSummary(config, "paper", ALL, "day", DAY, undefined);
+    expect(s.arms.find((a) => a.arm === "bp-25k")?.net).toBe(10);
     db.close();
   });
 });

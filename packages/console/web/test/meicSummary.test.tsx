@@ -328,6 +328,30 @@ describe("MeicSummary (trade summary, the one-read slide)", () => {
     expect(words).toContain("return on risk n/r: fees not recorded on every condor");
   });
 
+  it("an arm row or set-apart line over condors whose fees were never recorded reads n/r, as the hero does", () => {
+    useMeicSummaryMock.mockReturnValue({
+      data: slice({
+        arms: [
+          { arm: "control", symbol: "SPX", evaluated: 386, filled: 9, refused: 377, dominant: "window_blocked", net: null },
+          { arm: "bp-1000", symbol: "SPX", evaluated: 386, filled: 1, refused: 385, dominant: "gate_blocked", net: 170.61 },
+        ],
+        setApart: [{ group: "control", arms: 1, trades: 9, net: null }],
+      }),
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
+    const words = text(render("/", <MeicSummary {...PROPS} />));
+    expect(words).toContain("control n/r on 9 trades");
+    expect(words).toContain("+$170.61");
+    expect(words).toContain("n/r: fees not recorded on one of that row's condors");
+    const page = render("/", <MeicSummary {...PROPS} />);
+    // The control row's own net cell.
+    expect(page).toMatch(
+      /<td>control<span class="ts-muted"> · set apart<\/span><\/td>(?:(?!<\/tr>).)*<td class="num"><span class="ts-muted">n\/r<\/span><\/td><\/tr>/s,
+    );
+  });
+
   it("an open condor is counted with its risk, and the strip says it is not marked here", () => {
     useMeicSummaryMock.mockReturnValue({
       data: slice({ hero: { ...slice().hero, openTrades: 2, openRisk: 820 } }),
@@ -338,6 +362,45 @@ describe("MeicSummary (trade summary, the one-read slide)", () => {
     const words = text(render("/", <MeicSummary {...PROPS} />));
     expect(words).toContain("open2 held");
     expect(words).toContain("open risk $820.00 · not marked here");
+  });
+
+  it("a held book marked today shows its mark and the marked net in place of net per condor", () => {
+    const basis = "unrealised net if bought back now";
+    useMeicSummaryMock.mockReturnValue({
+      data: slice({
+        hero: {
+          ...slice().hero,
+          openTrades: 2,
+          openRisk: 820,
+          openMark: { value: -310.5, at: "2026-10-09T17:05:00.000Z", unmarked: 0, basis },
+        },
+      }),
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
+    const words = text(render("/", <MeicSummary {...PROPS} />));
+    expect(words).toContain("open, marked-$310.50");
+    expect(words).toContain("2 condors held · marked 13:05");
+    expect(words).toContain("marked net+$1,091.38"); // +$1,401.88 closed − $310.50 open
+    expect(words).toContain("closed + open, before closing costs");
+    expect(words).not.toContain("net per condor+$140.19"); // the tile, not the entry-time caption
+    expect(words).not.toContain("not marked here");
+  });
+
+  it("a held book with a condor it could not mark reads n/r, and says how many", () => {
+    useMeicSummaryMock.mockReturnValue({
+      data: slice({
+        hero: { ...slice().hero, openTrades: 3, openRisk: 900, openMark: { value: null, at: null, unmarked: 1, basis: "" } },
+      }),
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
+    const words = text(render("/", <MeicSummary {...PROPS} />));
+    expect(words).toContain("open, markedn/r");
+    expect(words).toContain("1 of 3 condors held could not be marked or have no fees recorded");
+    expect(words).toContain("marked netn/r");
   });
 
   it("a window with nothing closed or held folds its empty cards into one waiting line", () => {

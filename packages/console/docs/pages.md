@@ -1038,8 +1038,16 @@ positions and the attempts, and a collapsed statistics line (premium capture, re
 capital and coverage, fee drag, open risk). Each figure appears once. While any settled condor in the
 window never recorded its fees the reader returns the net null (`feesMissing` says how many), and
 every figure read over it is n/r too: net per condor, the win rate, fees, fee drag, capture and
-return on risk. What is open is counted with its open risk and is not marked here. The set-apart line
-follows. A window with nothing closed or held says "no closes" in its label and folds the trade cards
+return on risk. By arm and the set-apart line take the same rule row by row: an arm's row or a
+group's line with such a condor reads n/r, and the card says why under its table. While the window
+reaches today (all time does) and something is held, `partial_entry` included as the loop counts it, the reader marks it as Live marks MEIC's book (`meicOpenMark`:
+entry credit plus the close at the stream cache's mids, less fees to date), outside its memo so the
+mark moves with the quotes: the open tile shows the mark and its time, and the third tile becomes the
+marked net (closed plus open, before closing costs) in place of net per condor. A held condor it
+cannot mark (a side already closed or not yet filled, a leg without a fresh quote, a past session's row, no
+fees) makes
+both n/r, and the tile says how many. Held in a past window, it is counted with its open risk and not
+marked. The set-apart line follows. A window with nothing closed or held says "no closes" in its label and folds the trade cards
 into one line, "waiting on a close" while the window reaches today and "nothing closed" for one that is
 over; evaluations keeps its card, and by arm keeps its card when the set-apart arms traded. Under "the
 trades": leg outcomes and evaluations, by arm and by entry time (net per condor above the line,

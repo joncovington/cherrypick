@@ -42,6 +42,7 @@ import { emptyPage, pagedQuery, FIRST_PAGE, type PageRequest, type SortAccessors
 import { payoffAt, type Leg } from "../analytics/payoff.js";
 import { shapeOf, summaryWindow } from "./summary/common.js";
 import { cachedQuote } from "./streamcache.js";
+import { markCondors, markLegsOf, sumMarks, type MarkLegs } from "./meicMark.js";
 import { equityCurve, periodKey, riskSummary, stdev } from "../analytics/riskMetrics.js";
 
 /**
@@ -256,8 +257,8 @@ function meicDbPath(config: ConsoleConfig, mode: TradingMode): string {
  * of the event loop on every poll in the served console (2026-11-02), all of them on an unchanged
  * ledger. The date is in the key as well, so nothing anchored to "today" can outlive its day.
  */
-function etToday(): string {
-  return new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+function etToday(now: Date = new Date()): string {
+  return now.toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 }
 
 /** The page-wide reads' scope, as one key fragment. */
@@ -2069,6 +2070,32 @@ function toNum(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** A condor the summary's window holds, as the mark needs it. */
+interface HeldCondor {
+  id: number;
+  tradeDate: string;
+  entryCash: number | null;
+  feesToDate: number | null;
+  bothSidesHeld: boolean;
+  legs: MarkLegs | null;
+}
+
+/**
+ * The summary's held condors marked now, as the Live page marks MEIC's (`meicMark.meicOpenMark`): only
+ * while the window reaches today's session, and outside the summary's memo, since the mark moves with
+ * the stream cache, not the ledger. A row from a past session, a side already closed or a leg without a
+ * fresh quote leaves its condor unmarked, and one unmarked condor makes the sum n/r.
+ */
+function withOpenMark(config: ConsoleConfig, slice: MeicSummarySlice, held: HeldCondor[], now: Date): MeicSummarySlice {
+  const today = etToday(now);
+  const reachesToday = (slice.window.to ?? today) >= today;
+  if (held.length === 0 || !reachesToday) return slice;
+  const markable = held.filter((h) => h.tradeDate === today && h.bothSidesHeld && h.legs !== null);
+  const marks = markCondors(config, new Map(markable.map((h) => [h.id, h.legs!])), now.getTime());
+  const openMark = sumMarks(held.map((h) => ({ mark: marks.get(h.id) ?? null, entryCash: h.entryCash, feesToDate: h.feesToDate })));
+  return { ...slice, hero: { ...slice.hero, openMark } };
+}
+
 export function readMeicSummary(
   config: ConsoleConfig,
   mode: TradingMode,
@@ -2076,6 +2103,7 @@ export function readMeicSummary(
   range: string | undefined,
   day: string | null,
   entryPage: number | undefined,
+  now: Date = new Date(),
 ): MeicSummarySlice {
   const file = mode === "live" ? "meic_trades.db" : "paper_trades.db";
   const dbPath = path.join(config.paths.meicDir, file);
@@ -2123,7 +2151,7 @@ export function readMeicSummary(
   // One snapshot (`withReadSnapshot`'s transaction, inside the memo): the hero and the arm rows are
   // separate queries, and must sum over the same ledger.
   const key = `meic-summary:${dbPath}:${etToday()}:${scopeKey(scope)}:${range ?? ""}:${resolvedDay ?? ""}:${entryPage ?? ""}`;
-  return memoReadOnlyDb<MeicSummarySlice>(dbPath, key, empty, (db) =>
+  const read = memoReadOnlyDb<{ slice: MeicSummarySlice; held: HeldCondor[] }>(dbPath, key, { slice: empty, held: [] }, (db) =>
     db.transaction(() => {
       const win = summaryWindow(range, resolvedDay);
       const era = scope.era ?? CURRENT_ERA;
@@ -2177,14 +2205,38 @@ export function readMeicSummary(
         if (Number(r["net"] ?? 0) > 0) daysWon += 1;
         else if (Number(r["net"] ?? 0) < 0) daysLost += 1;
       }
+      // Held, as the live loop counts it: a `partial_entry` condor holds legs too (it is never marked).
+      const heldWhere = `status IN ('open', 'partial', 'partial_entry')${sc.and}${winAnd}`;
       const open =
         db
           .prepare<string[], Record<string, unknown>>(
             `SELECT COUNT(*) AS n,
                 COALESCE(SUM((wing_width - COALESCE(net_credit, 0.0)) * ${mult}), 0.0) AS cap
-           FROM ic_trades WHERE status IN ('open', 'partial')${sc.and}${winAnd}`,
+           FROM ic_trades WHERE ${heldWhere}`,
           )
           .get(...params) ?? {};
+      // The same held rows, each as the mark needs it (`withOpenMark`, outside the memo).
+      const legCol = (name: string) => `${meicCol(db, name)} AS ${name}`;
+      const held: HeldCondor[] = db
+        .prepare<string[], Record<string, unknown>>(
+          `SELECT id, trade_date, status, net_credit, put_credit, call_credit, quantity, fees, put_stop_cost, call_stop_cost,
+                ${legCol("dollar_multiplier")}, ${legCol("put_symbol")}, ${legCol("long_put_symbol")},
+                ${legCol("call_symbol")}, ${legCol("long_call_symbol")}
+           FROM ic_trades WHERE ${heldWhere}`,
+        )
+        .all(...params)
+        .map((r) => {
+          const mult = num(r["dollar_multiplier"]) ?? 100;
+          const qty = num(r["quantity"]) ?? 1;
+          return {
+            id: num(r["id"]) ?? 0,
+            tradeDate: str(r["trade_date"]) ?? "",
+            entryCash: meicEntryCash(num(r["net_credit"]), num(r["put_credit"]), num(r["call_credit"]), mult, qty),
+            feesToDate: num(r["fees"]),
+            bothSidesHeld: str(r["status"]) !== "partial_entry" && num(r["put_stop_cost"]) === null && num(r["call_stop_cost"]) === null,
+            legs: markLegsOf(r),
+          };
+        });
       const gross = Math.round(Number(t["gross"] ?? 0) * 100) / 100;
       const feesTotal = Number(t["fees_total"] ?? 0);
       // The UNrounded net sum, kept beside the hero's cent-rounded one: the return-on-risk ratio
@@ -2216,6 +2268,7 @@ export function readMeicSummary(
         daysLost,
         openTrades: Number(open["n"] ?? 0),
         openRisk: Math.round(Number(open["cap"] ?? 0) * 100) / 100,
+        openMark: null,
         feesMissing,
         // The cards' second faces: per-trade nets over the same settled rows the totals sum; none
         // while a row's fees are unrecorded, since each would read that row's fees as $0.
@@ -2510,7 +2563,8 @@ export function readMeicSummary(
           `SELECT ${armCol} AS arm, symbol,
                 ${SETTLED} AS trades, ${NET} AS net,
                 COALESCE(SUM(pnl), 0) AS gross,
-                COALESCE(SUM(CASE WHEN pnl IS NOT NULL THEN fees END), 0) AS fees_total
+                COALESCE(SUM(CASE WHEN pnl IS NOT NULL THEN fees END), 0) AS fees_total,
+                SUM(CASE WHEN pnl IS NOT NULL AND fees IS NULL THEN 1 ELSE 0 END) AS fees_missing
            FROM ic_trades WHERE ${armWhere} GROUP BY ${armCol}, symbol`,
         )
         .all(...armParams);
@@ -2531,14 +2585,20 @@ export function readMeicSummary(
       // sums can drift a cent from the hero's rounded total. The suite's money rule says rows add
       // up, so the residual — display rounding, never a money error — is assigned to the
       // largest-magnitude arm, the way a ledger foots a column.
-      const plugResidual = (rows: Array<{ net: number }>, total: number): void => {
-        const drift = Math.round(total * 100) - Math.round(rows.reduce((s, r) => s + r.net, 0) * 100);
+      // An n/r total, or an n/r row, has no figure to foot: nothing is plugged.
+      const plugResidual = (rows: Array<{ net: number | null }>, total: number | null): void => {
+        if (total === null || rows.some((r) => r.net === null)) return;
+        const drift = Math.round(total * 100) - Math.round(rows.reduce((s, r) => s + (r.net ?? 0), 0) * 100);
         if (drift !== 0 && rows.length > 0) {
-          const idx = rows.reduce((best, r, i) => (Math.abs(r.net) > Math.abs(rows[best]!.net) ? i : best), 0);
+          const idx = rows.reduce((best, r, i) => (Math.abs(r.net ?? 0) > Math.abs(rows[best]!.net ?? 0) ? i : best), 0);
           const row = rows[idx]!;
-          row.net = Math.round((row.net + drift / 100) * 100) / 100;
+          row.net = Math.round(((row.net ?? 0) + drift / 100) * 100) / 100;
         }
       };
+      // A settled condor whose fees were never recorded makes its row's net n/r, as the hero's is: a
+      // sum over it would count those fees at $0.
+      const unrecordedFees = (r: Record<string, unknown>) => Number(r["fees_missing"] ?? 0) > 0;
+      const netOf = (r: Record<string, unknown>) => Number(r["gross"] ?? 0) - Number(r["fees_total"] ?? 0);
       const arms = armMoney.map((r) => {
         const arm = str(r["arm"]) ?? "—";
         const symbol = str(r["symbol"]);
@@ -2552,12 +2612,11 @@ export function readMeicSummary(
           filled: Number(ev?.["filled"] ?? 0),
           refused: ev === undefined ? 0 : Number(ev["evaluated"]) - Number(ev["filled"]),
           dominant: dom === undefined ? null : (str(dom["outcome"]) ?? null),
-          net: Math.round((Number(r["gross"] ?? 0) - Number(r["fees_total"] ?? 0)) * 100) / 100,
+          net: unrecordedFees(r) ? null : Math.round(netOf(r) * 100) / 100,
         };
       });
       // -- Set apart (#1738): what the pooled figures left out, one line per group, from the same
       //    settled rows the by-arm card sums. Only with no arm picked: a picked arm reads alone.
-      const netOf = (r: Record<string, unknown>) => Number(r["gross"] ?? 0) - Number(r["fees_total"] ?? 0);
       const setApart =
         scope.profile !== null
           ? []
@@ -2569,7 +2628,7 @@ export function readMeicSummary(
                   group,
                   arms: new Set(rows.map((r) => str(r["arm"]))).size,
                   trades: rows.reduce((n, r) => n + Number(r["trades"] ?? 0), 0),
-                  net: Math.round(rows.reduce((n, r) => n + netOf(r), 0) * 100) / 100,
+                  net: rows.some(unrecordedFees) ? null : Math.round(rows.reduce((n, r) => n + netOf(r), 0) * 100) / 100,
                 },
               ];
             });
@@ -2577,8 +2636,6 @@ export function readMeicSummary(
         // The card's rows foot to what the slide shows beside them: the pooled arms to the hero, each
         // set-apart group to its own line, so the card's total is the hero plus those lines to the cent.
         for (const [group, total] of [[null, hero.net], ...setApart.map((l) => [l.group, l.net] as const)] as const) {
-          // A net that is n/r has no total to foot to.
-          if (total === null) continue;
           plugResidual(
             arms.filter((a) => meicSetApartGroup(a.arm) === group),
             total,
@@ -2586,10 +2643,11 @@ export function readMeicSummary(
         }
       } else {
         // With an arm picked the card (every arm) foots to its own total, not the narrowed hero's.
-        const armsTotal = armMoney.reduce((sum, r) => sum + netOf(r), 0);
-        plugResidual(arms, Math.round(armsTotal * 100) / 100);
+        const armsTotal = armMoney.some(unrecordedFees) ? null : armMoney.reduce((sum, r) => sum + netOf(r), 0);
+        plugResidual(arms, armsTotal === null ? null : Math.round(armsTotal * 100) / 100);
       }
-      arms.sort((a, b) => b.net - a.net);
+      // Highest net first, n/r rows last.
+      arms.sort((a, b) => (a.net === null ? (b.net === null ? 0 : 1) : b.net === null ? -1 : b.net - a.net));
 
       // -- Signal breakdowns: the module's buckets verbatim, over the window. Same denominators as
       //    the deep-analytics read: resolved, settled rows; avg net re-derived per bucket, never an
@@ -2715,7 +2773,7 @@ export function readMeicSummary(
         page: entryPageClamped,
       };
 
-      return {
+      const slice: MeicSummarySlice = {
         mode,
         window: win,
         era: eraBound ? era : null,
@@ -2734,6 +2792,8 @@ export function readMeicSummary(
         weekday,
         entries,
       };
+      return { slice, held };
     })(),
   );
+  return withOpenMark(config, read.slice, read.held, now);
 }

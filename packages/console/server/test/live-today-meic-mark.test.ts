@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { LiveMeicOpenRow } from "@console/shared";
 import type { LiveTodayLoop } from "@console/shared";
-import { meicOpenMark, unrealisedOf } from "../src/readers/liveToday.js";
+import { unrealisedOf } from "../src/readers/liveToday.js";
+import { meicOpenMark } from "../src/readers/meicMark.js";
 
 /**
  * Live > today's MEIC mark (2026-11-07): the open condors' stream-cache marks summed as whole-position

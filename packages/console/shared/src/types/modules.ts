@@ -1617,6 +1617,12 @@ export interface MeicSummarySlice {
     daysWon: number;
     daysLost: number;
     openTrades: number;
+    /** The held condors marked at the stream cache's mid, as the Live page marks MEIC's (`meicOpenMark`):
+     *  entry credit plus the close at the mark, less fees to date, before closing costs. Null where the
+     *  window does not reach today's session or nothing is held. `value` is n/r while any held condor
+     *  could not be marked (a side already closed, a leg without a fresh quote, a past session's row
+     *  left open, no fees recorded); `unmarked` says how many. Optional for an older server. */
+    openMark?: { value: number | null; at: string | null; unmarked: number; basis: string } | null;
     /** Capital at risk over open rows: the module's own formula, mirrored (readMeicOpenExposure). */
     openRisk: number;
     /** Settled trades that never recorded their fees; while above zero `net` is null. */
@@ -1665,12 +1671,22 @@ export interface MeicSummarySlice {
     outcomes: Array<{ outcome: string; n: number; dominantDetail: string | null }>;
     market: { gexNegPct: number | null; medianIvRank: number | null; quality: string | null };
   };
-  /** By arm over the window: the hero's money per arm plus the arm's own slice of the gate. */
-  arms: Array<{ arm: string; symbol: string; evaluated: number; filled: number; refused: number; dominant: string | null; net: number }>;
+  /** By arm over the window: the hero's money per arm plus the arm's own slice of the gate. `net` is
+   *  null (n/r) while any of the row's settled condors never recorded its fees, as the hero's is. */
+  arms: Array<{
+    arm: string;
+    symbol: string;
+    evaluated: number;
+    filled: number;
+    refused: number;
+    dominant: string | null;
+    net: number | null;
+  }>;
   /** What the pooled figures above left out (`meicSetApartGroup`): one line per group that traded
    *  in the window, its settled trades and net over the same rows the hero sums. Empty when an arm
-   *  is picked, and optional so an older server's payload still renders. */
-  setApart?: Array<{ group: MeicSetApartGroup; arms: number; trades: number; net: number }>;
+   *  is picked, and optional so an older server's payload still renders. `net` is null (n/r) while
+   *  any of the group's settled condors never recorded its fees. */
+  setApart?: Array<{ group: MeicSetApartGroup; arms: number; trades: number; net: number | null }>;
   /** Era-window signal breakdowns — the module's own buckets and measures. */
   delta: MeicSummaryBreakdown[];
   wing: MeicSummaryBreakdown[];

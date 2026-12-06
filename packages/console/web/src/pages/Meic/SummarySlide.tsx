@@ -22,6 +22,7 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMeicSummary } from "../../lib/api";
 import { fmtCount, plural } from "../../lib/format";
+import { etClock } from "../../lib/etTime";
 import { feeDragPct, meicSetApartGroup, type MeicSummarySlice } from "@console/shared";
 import type { TradingMode } from "@console/shared";
 import type { MeicScope } from "./MeicTables";
@@ -70,7 +71,7 @@ export interface MeicSummaryProps {
 export function setApartWords(lines: NonNullable<MeicSummarySlice["setApart"]>): string[] {
   return lines.map((l) => {
     const who = l.group === "control" ? "control" : plural(l.arms, "past advisor arm");
-    return `${who} ${fmtUsd(l.net)} on ${l.trades.toLocaleString("en-US")} trade${l.trades === 1 ? "" : "s"}`;
+    return `${who} ${l.net === null ? "n/r" : fmtUsd(l.net)} on ${l.trades.toLocaleString("en-US")} trade${l.trades === 1 ? "" : "s"}`;
   });
 }
 
@@ -104,8 +105,11 @@ function statisticsLine(s: MeicSummarySlice): string {
 /**
  * The session's strip: closed net, what is held, net per condor with its interval, condors won, and
  * evaluations filled. Each figure appears once on the slide. A net over condors whose fees were never
- * recorded is n/r (the reader counts those fees at $0). What is held is counted with its risk: the
- * summary read does not mark an open condor, and the tile says so rather than showing a mark it lacks.
+ * recorded is n/r (the reader counts those fees at $0). While the window reaches today and something is
+ * held, the reader marks it (`hero.openMark`, the Live page's MEIC mark): the open tile shows the mark
+ * and the third tile the marked net, closed plus open before closing costs, in place of net per
+ * condor. A held condor it could not mark makes both n/r, and the tile says how many. Held in a past
+ * window, it is counted with its risk and not marked.
  */
 function SessionCard({ s }: { s: MeicSummarySlice }) {
   const h = s.hero;
@@ -113,6 +117,9 @@ function SessionCard({ s }: { s: MeicSummarySlice }) {
   const mean = h.shape?.mean ?? null;
   const ev = s.evaluations;
   const settlement = h.settlement === null ? "n/r" : fmtUsdPlain(h.settlement);
+  // Marked only while something is held and the window reaches today (the reader's rule).
+  const mark = h.openMark ?? null;
+  const markedNet = mark === null || mark.value === null || h.net === null ? null : Math.round((h.net + mark.value) * 100) / 100;
   const netNote = noCloses
     ? "nothing settled in this window"
     : h.feesMissing > 0
@@ -127,18 +134,41 @@ function SessionCard({ s }: { s: MeicSummarySlice }) {
           tone={noCloses ? "dim" : tone(h.net)}
           note={netNote}
         />
-        <Tile
-          label="open"
-          value={h.openTrades === 0 ? "none" : `${h.openTrades} held`}
-          tone="dim"
-          note={h.openTrades === 0 ? "nothing held" : `open risk ${fmtUsdPlain(h.openRisk)} · not marked here`}
-        />
-        <Tile
-          label="net per condor"
-          value={mean === null ? "—" : fmtUsd(mean)}
-          tone={tone(mean)}
-          note={intervalLine(h.shape) ?? (noCloses ? "no closed condors" : "too few to state an interval")}
-        />
+        {mark === null ? (
+          <>
+            <Tile
+              label="open"
+              value={h.openTrades === 0 ? "none" : `${h.openTrades} held`}
+              tone="dim"
+              note={h.openTrades === 0 ? "nothing held" : `open risk ${fmtUsdPlain(h.openRisk)} · not marked here`}
+            />
+            <Tile
+              label="net per condor"
+              value={mean === null ? "—" : fmtUsd(mean)}
+              tone={tone(mean)}
+              note={intervalLine(h.shape) ?? (noCloses ? "no closed condors" : "too few to state an interval")}
+            />
+          </>
+        ) : (
+          <>
+            <Tile
+              label="open, marked"
+              value={mark.value === null ? "n/r" : fmtUsd(mark.value)}
+              tone={mark.value === null ? "dim" : tone(mark.value)}
+              note={
+                mark.value === null
+                  ? `${mark.unmarked} of ${plural(h.openTrades, "condor")} held could not be marked or have no fees recorded`
+                  : `${plural(h.openTrades, "condor")} held · marked ${etClock(mark.at)}`
+              }
+            />
+            <Tile
+              label="marked net"
+              value={markedNet === null ? "n/r" : fmtUsd(markedNet)}
+              tone={markedNet === null ? "dim" : tone(markedNet)}
+              note="closed + open, before closing costs"
+            />
+          </>
+        )}
         <Tile
           label="won"
           value={noCloses ? "—" : h.net === null ? "n/r" : `${h.wins} of ${h.trades}`}
@@ -589,13 +619,18 @@ function ByArm({ s, className }: { s: MeicSummarySlice; className?: string }) {
                 <td className="num">{a.filled}</td>
                 <td className="ts-muted">{a.dominant === null ? "—" : a.dominant.replace(/_/g, " ")}</td>
                 <td className="num">
-                  <span className={a.net >= 0 ? "ts-pos" : "ts-neg"}>{fmtUsd(a.net)}</span>
+                  {a.net === null ? (
+                    <span className="ts-muted">n/r</span>
+                  ) : (
+                    <span className={a.net >= 0 ? "ts-pos" : "ts-neg"}>{fmtUsd(a.net)}</span>
+                  )}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {s.arms.some((a) => a.net === null) && <p className="ts-muted">n/r: fees not recorded on one of that row's condors.</p>}
     </TsCard>
   );
 }

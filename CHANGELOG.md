@@ -126,6 +126,9 @@ beyond the latest release.
   again over" its two halves or as long before it adds a by-window card: the same arms' headline
   figures over each window, side by side, each with its sessions and marked thin where they are few.
   `core.portfolio read` takes `--from`, `--last` and `--compare`. Nothing to do.
+- **A library filter can read bars of its own width** (#1789). A signal-library reference in an
+  automation's `only_when` may carry `bar_minutes`, as a filter written in place can; before, it read
+  the trigger's bars only.
 - **A group can limit what its members hold together** (#1732). In `automations.json`, a group may set
   `per_day` (the most entries its members make in a session), `max_open` (the most positions they hold
   open at once) and `exclude`: `same_side` skips a member's entry while the group holds a position on
