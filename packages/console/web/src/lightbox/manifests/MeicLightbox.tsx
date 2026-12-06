@@ -125,6 +125,10 @@ function useMeicAnalytics(mode: TradingMode, symbol: string | null, profile: str
 /** The sessions the header's select offers: the newest 20 with a close, and ahead of them the day it
  *  names where that is not one of them (a day opened from the sessions calendar can be older, or one
  *  that closed nothing), so the select never reads a day it does not show. */
+export function sessionChoices(day: string | null, newest: string[]): string[] {
+  return day !== null && !newest.includes(day) ? [day, ...newest] : newest;
+}
+
 /** One session in the daily summaries: its win rate and net n/r while a condor that session has no fees recorded. */
 export function SessionSummaryRow({ s }: { s: MeicSummaryRow }) {
   return (
@@ -138,10 +142,6 @@ export function SessionSummaryRow({ s }: { s: MeicSummaryRow }) {
       <td>{s.netPnl === null ? <span className="muted">n/r</span> : <PnlCell v={s.netPnl} />}</td>
     </tr>
   );
-}
-
-export function sessionChoices(day: string | null, newest: string[]): string[] {
-  return day !== null && !newest.includes(day) ? [day, ...newest] : newest;
 }
 
 export function MeicLightbox({ slide }: { slide: string }) {

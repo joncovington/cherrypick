@@ -96,6 +96,13 @@ export function useMeicForest(mode: TradingMode, scope: MeicScope, forestSymbol:
 /** Condor lines the hover readout lists before it says "+N more": a paper day can stack dozens. */
 const HOVER_CONDOR_CAP = 10;
 
+/** The realised net of the arms drawn: null (n/r, no line) for none, or while an arm's is, since a
+ *  condor there has no fees recorded. */
+export function realisedTotal(arms: Array<Pick<ForestArm, "outcome">>): number | null {
+  if (arms.length === 0 || !arms.every((a) => typeof a.outcome?.realisedNet === "number")) return null;
+  return arms.reduce((sum, a) => sum + (a.outcome?.realisedNet ?? 0), 0);
+}
+
 /** A payoff path over the window: extended flat to its edges (an IC is flat beyond its wings);
  *  the plot's clip trims whatever a narrower window leaves outside. */
 function path(prices: number[], pnl: number[], X: (v: number) => number, Y: (v: number) => number, xMin: number, xMax: number): string {
@@ -140,11 +147,7 @@ export function MeicForestCard({ mode, scope }: { mode: TradingMode; scope: Meic
   const { fx: hoverX, onMouseMove: onHoverMove, onMouseLeave: onHoverLeave } = useHoverX(width, pad.l, pad.r);
 
   // Realised across the arms actually drawn, so the reference line and the legend cannot disagree.
-  // n/r (no line) while an arm's realised net is: a condor there has no fees recorded.
-  const realisedNet =
-    shown.length > 0 && shown.every((a) => a.outcome?.realisedNet !== null)
-      ? shown.reduce((sum, a) => sum + (a.outcome?.realisedNet ?? 0), 0)
-      : null;
+  const realisedNet = realisedTotal(shown);
   const stopped = shown.reduce((n, a) => n + (a.outcome?.stopped ?? 0), 0);
   const expired = shown.reduce((n, a) => n + (a.outcome?.expired ?? 0), 0);
   const halfOpen = live ? shown.reduce((n, a) => n + a.positions.filter((p) => p.held != null).length, 0) : 0;
