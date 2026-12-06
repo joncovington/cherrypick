@@ -42,6 +42,18 @@ from cherrypick.core.structures import STRADDLE_TO_EM_FACTOR
 
 from cherrypick.earnings import scanner
 
+# What this strategy takes for a setting its block leaves out (read by `armwords` too).
+DEFAULTS = {
+    "max_realized_move_dispersion_pct": 0.20,
+    "wing_width_band_low_max": 1.25,
+    "wing_width_band_mid_max": 1.75,
+    "wing_width_multiple_low": 1.0,
+    "wing_width_multiple_mid": 1.25,
+    "wing_width_multiple_high": 1.5,
+    "wide_wing_multiple": 2.5,
+    "leg_stop_delta_abs": 0.60,
+}
+
 
 def _strategy_config(config: dict) -> dict:
     return config.get("strategies", {}).get("broken_wing_butterfly", {})
@@ -84,7 +96,11 @@ def fetch_price_and_expected_move(
         expected_move = STRADDLE_TO_EM_FACTOR * (front_call["mid"] + front_put["mid"])
         expected_move_pct = expected_move / price
 
-        winrate_result = scanner.compute_winrate(symbol, config, config.get("winrate_lookback_quarters", 8))
+        winrate_result = scanner.compute_winrate(
+            symbol,
+            config,
+            config.get("winrate_lookback_quarters", scanner.MODULE_DEFAULTS["winrate_lookback_quarters"]),
+        )
         realized_move_dispersion = None
         if winrate_result.get("ok"):
             realized_moves = [
@@ -148,7 +164,9 @@ def apply_tiering(criteria: dict, config: dict) -> dict:
 
     # Entry condition: Realized move dispersion
     if criteria.get("realized_move_dispersion_pct") is not None:
-        max_dispersion = config.get("max_realized_move_dispersion_pct", 0.20)
+        max_dispersion = config.get(
+            "max_realized_move_dispersion_pct", DEFAULTS["max_realized_move_dispersion_pct"]
+        )
         if criteria["realized_move_dispersion_pct"] > max_dispersion:
             hard_fail.append("realized_move_too_inconsistent")
 
@@ -174,14 +192,14 @@ def _wing_width_multiple(iv_rv_ratio: float | None, config: dict) -> float:
     deliberately smaller than iron_fly's 2.5/3.0/3.5.
     """
     if iv_rv_ratio is None:
-        return config.get("wing_width_multiple_mid", 1.25)
-    low_max = config.get("wing_width_band_low_max", 1.25)
-    mid_max = config.get("wing_width_band_mid_max", 1.75)
+        return config.get("wing_width_multiple_mid", DEFAULTS["wing_width_multiple_mid"])
+    low_max = config.get("wing_width_band_low_max", DEFAULTS["wing_width_band_low_max"])
+    mid_max = config.get("wing_width_band_mid_max", DEFAULTS["wing_width_band_mid_max"])
     if iv_rv_ratio < low_max:
-        return config.get("wing_width_multiple_low", 1.0)
+        return config.get("wing_width_multiple_low", DEFAULTS["wing_width_multiple_low"])
     if iv_rv_ratio < mid_max:
-        return config.get("wing_width_multiple_mid", 1.25)
-    return config.get("wing_width_multiple_high", 1.5)
+        return config.get("wing_width_multiple_mid", DEFAULTS["wing_width_multiple_mid"])
+    return config.get("wing_width_multiple_high", DEFAULTS["wing_width_multiple_high"])
 
 
 def fetch_broken_wing_butterfly_order(
@@ -251,7 +269,7 @@ def fetch_broken_wing_butterfly_order(
         iv_rv_ratio = ivrv["iv_rv_ratio"] if ivrv.get("ok") else None
         narrow_multiple = _wing_width_multiple(iv_rv_ratio, config)
         narrow_width = narrow_multiple * body_entry["mid"]
-        wide_wing_multiple = config.get("wide_wing_multiple", 2.5)
+        wide_wing_multiple = config.get("wide_wing_multiple", DEFAULTS["wide_wing_multiple"])
         wide_width = narrow_width * wide_wing_multiple
 
         # put: near wing sits ABOVE the body (toward current price, which
@@ -366,7 +384,7 @@ def evaluate_position(
 
     # PER-LEG DELTA STOP: Close if either short body leg goes deep ITM
     # (this prevents gamma blowout risk during announcement volatility)
-    leg_stop_delta_abs = cfg.get("leg_stop_delta_abs", 0.60)
+    leg_stop_delta_abs = cfg.get("leg_stop_delta_abs", DEFAULTS["leg_stop_delta_abs"])
     for leg in legs:
         q = quotes.get(leg["symbol"])
         if q is not None and leg["action"] == "Sell to Open":
