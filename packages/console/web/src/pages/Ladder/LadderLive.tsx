@@ -1,5 +1,6 @@
 import {
   LADDER_HOSPITAL_DAYS,
+  type LadderLiveDay,
   type LadderLiveGate,
   type LadderLiveOrder,
   type LadderLivePayload,
@@ -124,6 +125,12 @@ export function sessionClosed(dayDate: string | null, end: string, now: number =
   return dayDate !== etToday(new Date(now)) || etTimeOfDay(now).slice(0, 5) >= end;
 }
 
+/** Whether today's session is over, by the clock and the latest session the module has, whichever day
+ *  the page is showing. Null before a day has loaded: unknown, never closed. */
+export function liveClosed(day: LadderLiveDay | null, now: number = Date.now()): boolean | null {
+  return day === null ? null : sessionClosed(day.sessions.latest, day.hours?.end ?? "20:00", now);
+}
+
 /** The live loop's state in one line: the mode, whether it is armed, ready or waiting for the day's
  *  arm record (neutral, the ordinary state), and the account, arm, halt flag, held submissions,
  *  orphans and loop beside it. The detail of each is in the gate table and the cards below. */
@@ -138,7 +145,7 @@ export function LiveStatusLine({
   status: LadderLiveStatus | undefined;
   arm?: string | null;
   funds?: string[];
-  closed: boolean;
+  closed: boolean | null;
 }) {
   const iteration = live?.lastIteration ?? null;
   const w = liveStatusWords(status, {
@@ -161,10 +168,15 @@ export function LiveStatusLine({
 /** The live loop on the paper today page: its line, its latest session in a sentence and the gates.
  *  Drawn only where the module has a live block (its status lists gates). Read only. */
 export function LadderLiveBrief({ live, status }: { live: LadderLivePayload | undefined; status: LadderLiveStatus | undefined }) {
-  const day = useLadderLiveDay(null);
   if (status === undefined || !status.ok || status.gates.length === 0) return null;
+  return <LiveBrief live={live} status={status} />;
+}
+
+/** The brief's body, which owns the live-day read: it is only mounted where the module has a live block. */
+function LiveBrief({ live, status }: { live: LadderLivePayload | undefined; status: LadderLiveStatus }) {
+  const day = useLadderLiveDay(null);
   const d = day.data?.ok === true ? day.data.data : null;
-  const closed = sessionClosed(d?.date ?? null, d?.hours?.end ?? "20:00");
+  const closed = liveClosed(d);
   return (
     <Section concept="dir" tag="live" question="Is the live loop ready?">
       <Card title="the live loop" collapseKey="ladder-day-live" className="wh-wide ld-card">
@@ -514,7 +526,7 @@ export function LadderLiveToday({ live, status }: { live: LadderLivePayload | un
   // The gates are today's: a session's self-disarm explains the arm record's gate only when it is today's.
   const d = day.data?.data ?? null;
   const ended = d !== null && d.date === etToday() && isSelfDisarm(d.armed.disarm_reason) ? d.armed.disarmed_at : null;
-  const closed = sessionClosed(d?.date ?? null, d?.hours?.end ?? "20:00");
+  const closed = liveClosed(d);
   const detail = (
     <Section concept="dir" tag="detail" question="Every gate, check and journal row">
       <Card title="the live loop" collapseKey="ladder-live-line" className="lv-12">

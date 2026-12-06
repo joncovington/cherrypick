@@ -75,6 +75,13 @@ describe("ladder equity panels", () => {
     expect(out).toContain("open lots under water");
   });
 
+  it("names its basis: net, the sale cost estimated, and keeps the aria-label on net", () => {
+    const eq: LadderEquity = { ok: true, error: null, arms: { chain: [pt("2026-11-20", 300.19, -279.14)] } };
+    const out = html(<LadderEquityCard equity={eq} order={["chain"]} />);
+    expect(out).toContain("net, sale cost estimated");
+    expect(out).toContain('aria-label="chain: realized and marked net by session"');
+  });
+
   it("says when sessions have no mark, and when the read failed", () => {
     const gap: LadderEquity = { ok: true, error: null, arms: { chain: [pt("2026-11-19", 0, 10), pt("2026-11-20", 0, null)] } };
     expect(html(<LadderEquityCard equity={gap} order={["chain"]} />)).toContain("One session has no mark");

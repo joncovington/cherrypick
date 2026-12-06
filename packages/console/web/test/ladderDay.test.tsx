@@ -339,8 +339,8 @@ describe("the ladder's live day", () => {
 // --------------------------------------------------------------------------- #1741: the today page's design
 const { DayStepper } = await import("../src/pages/Ladder/LadderDay");
 const { SessionCalendar } = await import("../src/components/performance/SessionCalendar");
-const { LadderLiveToday, LadderLiveBrief, LiveStatusLine, sessionClosed } = await import("../src/pages/Ladder/LadderLive");
-const { DayCalendar } = await import("../src/pages/Ladder/LadderDay");
+const { LadderLiveToday, LadderLiveBrief, LiveStatusLine, sessionClosed, liveClosed } = await import("../src/pages/Ladder/LadderLive");
+const { DayCalendar, popoverCloses } = await import("../src/pages/Ladder/LadderDay");
 
 /** Rendered with a query cache already holding the reads the component asks for. */
 const htmlWith = (seed: [readonly unknown[], unknown][], el: React.ReactElement, path = "/") => {
@@ -743,5 +743,75 @@ describe("the today page's edges (#1741)", () => {
     const live = html(<LiveStatusLine live={undefined} status={status({ mode: "live" })} closed={false} />);
     expect(live).toContain('<span class="badge badge-live">LIVE</span>');
     expect(html(<LiveStatusLine live={undefined} status={status()} closed={false} />)).toContain('class="badge badge-dryrun"');
+  });
+});
+
+// --------------------------------------------------------------------------- #1741: review fixes
+describe("the live line's clock, its unknown state and the popover (#1741 review)", () => {
+  const at = (iso: string) => Date.parse(iso);
+
+  it("counts the session closed by the clock against today's window, whichever day is being viewed", () => {
+    const past = liveDay({
+      date: "2026-12-02",
+      sessions: { all: ["2026-12-02", "2026-12-04"], prev: null, next: "2026-12-04", latest: "2026-12-04" },
+    });
+    expect(liveClosed(past, at("2026-12-04T10:00:00-05:00"))).toBe(false); // a past day on a trading morning
+    expect(liveClosed(past, at("2026-12-04T20:30:00-05:00"))).toBe(true);
+    expect(liveClosed(past, at("2026-12-05T10:00:00-05:00"))).toBe(true); // no session today
+    expect(liveClosed(null, at("2026-12-04T21:00:00-05:00"))).toBeNull(); // not loaded: unknown, not closed
+  });
+
+  it("does not say the session closed before the day has loaded", () => {
+    expect(words.liveStatusWords(status(), { closed: null }).head).not.toContain("closed");
+    expect(words.liveStatusWords(status(), { closed: null })).toMatchObject({ tone: "wait", head: "Not armed." });
+    const out = html(<LadderLiveToday live={undefined} status={status()} />);
+    expect(out).not.toContain("Session closed.");
+    expect(out).toContain("ld-livestatus-wait");
+  });
+
+  it("reads every gate holding with the arm state unknown as ready, not as a red fault", () => {
+    const w = words.liveStatusWords(status({ armedToday: null, unmetGates: [] }), { closed: false });
+    expect(w).toMatchObject({ tone: "wait", head: "Every gate holds; whether it is armed today is not known." });
+    expect(words.liveStatusWords(status({ armedToday: false, unmetGates: [] }), { closed: false })).toMatchObject({
+      tone: "wait",
+      head: "Not armed today; every gate holds.",
+    });
+    expect(words.liveStatusWords(status({ armedToday: null, unmetGates: ["live.limits"] }), { closed: false })).toMatchObject({
+      tone: "bad",
+      head: "Not ready: live.limits.",
+    });
+  });
+
+  it("starts no live-day read where the module has no live block", () => {
+    const client = new QueryClient();
+    const draw = (st: LadderLiveStatus) =>
+      renderToString(
+        <QueryClientProvider client={client}>
+          <MemoryRouter>
+            <LadderLiveBrief live={undefined} status={st} />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    draw(status({ gates: [] }));
+    draw(status({ ok: false, error: "boom" }));
+    expect(client.getQueryCache().find({ queryKey: ["ladder-live-day", null] })).toBeUndefined();
+    draw(status());
+    expect(client.getQueryCache().find({ queryKey: ["ladder-live-day", null] })).toBeDefined();
+  });
+
+  it("says why a fund has no next-session level: not posted yet, or none for this fund", () => {
+    const base = quiet({ next_session: null });
+    expect(html(<LadderPaperDay res={{ ok: true, data: base, error: null }} />)).toContain("its levels show once this session");
+    const posted = quiet({ next_session: { date: "2026-12-02", half_day: false, ref_closes: {}, buys: {} } });
+    const out = html(<LadderPaperDay res={{ ok: true, data: posted, error: null }} />);
+    expect(out).not.toContain("its levels show once this session");
+    expect(out).toContain("no level for this fund");
+  });
+
+  it("closes the calendar on Escape and on a press outside it, and on nothing else", () => {
+    expect(popoverCloses({ type: "keydown", key: "Escape" })).toBe(true);
+    expect(popoverCloses({ type: "keydown", key: "Enter" })).toBe(false);
+    expect(popoverCloses({ type: "pointerdown", within: false })).toBe(true);
+    expect(popoverCloses({ type: "pointerdown", within: true })).toBe(false);
   });
 });

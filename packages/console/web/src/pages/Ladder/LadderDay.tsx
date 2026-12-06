@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import type { BridgedResult, LadderDay, LadderDayFund, LadderLiveDay, LadderLiveStatus } from "@console/shared";
 import { Card } from "../../components/DataTable";
@@ -72,6 +72,12 @@ function dayHref(search: string, d: string | null): string {
 
 /** Two links and the date: stepping changes only which session the page reads. Where a `calendar` is
  *  given, the date is a button that opens it (a session picked there is the page's `?day=`). */
+/** Whether an event dismisses the calendar popover: Escape, or a press outside the stepper and the
+ *  popover. A press on the date button itself is inside, so its own click toggles. Pure. */
+export function popoverCloses(e: { type: "keydown"; key: string } | { type: "pointerdown"; within: boolean }): boolean {
+  return e.type === "keydown" ? e.key === "Escape" : !e.within;
+}
+
 export function DayStepper({
   sessions,
   date,
@@ -83,6 +89,31 @@ export function DayStepper({
 }) {
   const { search } = useLocation();
   const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  // Closing by key, the close button or a pick hands focus back to the date; a press elsewhere keeps it there.
+  const dismiss = (restoreFocus: boolean) => {
+    setOpen(false);
+    if (restoreFocus) trigger.current?.focus();
+  };
+  useEffect(() => {
+    if (!open) return;
+    pop.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (popoverCloses({ type: "keydown", key: e.key })) dismiss(true);
+    };
+    const onPress = (e: PointerEvent) => {
+      if (popoverCloses({ type: "pointerdown", within: e.target instanceof Node && wrap.current?.contains(e.target) === true }))
+        dismiss(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPress);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPress);
+    };
+  }, [open]);
   const prev = sessions?.prev ?? null;
   const next = sessions?.next ?? null;
   const step = (to: string | null, label: string, glyph: string) =>
@@ -105,7 +136,7 @@ export function DayStepper({
     </>
   );
   return (
-    <div className="ld-stepper-wrap">
+    <div className="ld-stepper-wrap" ref={wrap}>
       <nav className="ld-stepper" aria-label="session">
         {step(prev, "Previous session", "‹")}
         {calendar === undefined ? (
@@ -113,6 +144,7 @@ export function DayStepper({
         ) : (
           <button
             type="button"
+            ref={trigger}
             className="ld-step-day ld-step-pick"
             aria-expanded={open}
             aria-haspopup="dialog"
@@ -125,15 +157,8 @@ export function DayStepper({
         {step(next, "Next session", "›")}
       </nav>
       {open && calendar !== undefined && (
-        <div
-          className="ld-cal-pop"
-          role="dialog"
-          aria-label="Pick a session"
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setOpen(false);
-          }}
-        >
-          {calendar(() => setOpen(false))}
+        <div className="ld-cal-pop" role="dialog" aria-label="Pick a session" ref={pop} tabIndex={-1}>
+          {calendar(() => dismiss(true))}
         </div>
       )}
     </div>
@@ -287,13 +312,15 @@ function FundLevels({ day, symbol }: { day: LadderDay; symbol: string }) {
           next buy {line(now)}
         </span>
       )}
-      {following !== null && ahead !== undefined && ref !== undefined ? (
+      {following === null ? (
+        <span className="muted">next session: its levels show once this session&apos;s close posts</span>
+      ) : ahead !== undefined && ref !== undefined ? (
         <span className="muted">
           next session, {longDate(following.date)}, from the {price(ref)} close
           {following.half_day ? " (a half day: the ladder takes no new lot, so these never rest)" : ""}: {line(foldLevels(ahead))}
         </span>
       ) : (
-        <span className="muted">next session: its levels show once this session&apos;s close posts</span>
+        <span className="muted">next session, {longDate(following.date)}: no level for this fund</span>
       )}
     </div>
   );

@@ -243,8 +243,9 @@ describe("the state, the gates and the checks", () => {
     expect(out).toContain("arm stamp is None, today is 2026-11-20 -- arming is per-day");
     expect(out).toContain("stops new buys only");
     // the day's missing arm record is the ordinary state, told in one neutral line (#1741)
-    expect(out).toContain("Session closed.");
-    expect(out).toContain("arms the next session when a record is written");
+    expect(out).toContain("Not armed."); // the day has not loaded: the clock is unknown, so no "Session closed."
+    expect(out).not.toContain("Session closed.");
+    expect(out).toContain("arms when a record is written");
     expect(out).toContain(">waits<");
     expect(out).not.toContain("not ready");
   });

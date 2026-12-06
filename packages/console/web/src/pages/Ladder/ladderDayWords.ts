@@ -599,7 +599,7 @@ export interface LiveStatusWords {
  */
 export function liveStatusWords(
   status: LadderLiveStatus | undefined,
-  context: { arm?: string | null; funds?: string[]; closed: boolean; orphans?: number | null; loop?: string | null },
+  context: { arm?: string | null; funds?: string[]; closed: boolean | null; orphans?: number | null; loop?: string | null },
 ): LiveStatusWords {
   if (status === undefined) return { tone: "wait", head: "Reading the live status…", facts: [] };
   if (!status.ok) return { tone: "bad", head: "The live status could not be read.", facts: status.error !== null ? [status.error] : [] };
@@ -619,10 +619,23 @@ export function liveStatusWords(
       : { tone: "bad", head: `Armed, but not ready: ${unmet.join(", ")}.`, facts };
   }
   if (onlyArmRecordUnmet(status)) {
+    // `closed` null is a day not yet read: the loop's own state is known, the clock's is not.
+    const head = context.closed === null ? "Not armed." : context.closed ? "Session closed." : "Not armed today.";
+    const when =
+      context.closed === null
+        ? "arms when a record is written"
+        : context.closed
+          ? "arms the next session when a record is written"
+          : "arms when today's record is written";
+    return { tone: "wait", head, facts: [when, ...facts] };
+  }
+  if (unmet.length === 0) {
+    // Nothing is unmet and the loop is not armed: ready, never a fault.
     return {
       tone: "wait",
-      head: context.closed ? "Session closed." : "Not armed today.",
-      facts: [context.closed ? "arms the next session when a record is written" : "arms when today's record is written", ...facts],
+      head:
+        status.armedToday === false ? "Not armed today; every gate holds." : "Every gate holds; whether it is armed today is not known.",
+      facts,
     };
   }
   const others = unmet.filter((g) => g !== "arm.record");

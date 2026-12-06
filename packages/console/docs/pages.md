@@ -1233,8 +1233,10 @@ day. Pinned by `server/test/ladder-day-bridge.test.ts` (the last test runs the m
 **The ladder's `performance` tab** opens with **realized and marked, by session**
 (`pages/Ladder/LadderEquityCard.tsx` over `GET /api/ladder/equity` → `services/ladderBridge.ts` →
 `ladder equity`), above the shared performance slide. One panel per arm on one shared scale: realized
-net dashed, marked (realized plus the open lots at the session's last bid, gross, before the cost of
-selling, as the arm strip and the today tab mark) solid, the gap between them shaded by sign. The shared slide's cumulative line is
+net dashed, marked (realized plus the open lots at what a sale at the session's last bid would net,
+fees included) solid, the gap between them shaded by sign. The card says so in its legend ("net, sale
+cost estimated"): it is the one place the held lots are valued net, while the today tab, its strip, the
+open lots and the arms list mark gross at the bid, before the cost of selling (owner's call). The shared slide's cumulative line is
 closed lots only, which under a no-stop rule only climbs; this card is where the held lots show. The
 figures are the module's (`analytics.equity`); the page scales them and computes no money. A session
 with no bid for an open lot breaks the solid line, never carries a price forward. Paper only: the live
