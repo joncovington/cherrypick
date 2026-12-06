@@ -130,7 +130,7 @@ from cherrypick.core import progress as _progress
 from cherrypick.core.clock import ET
 
 from . import vendorlicence
-from .util import CREATE_NO_WINDOW, pid_alive
+from .util import CREATE_NO_WINDOW, NEW_SESSION, pid_alive
 
 DB_NAME = "research_queue.db"
 # The nightly backtest-fetch (18:45 ET, trading days) and its run: no ThetaData task starts inside it.
@@ -1708,6 +1708,9 @@ def run_next(
                 # Below normal: unthrottled research takes only the CPU the live and paper loops leave,
                 # and the task's replays inherit the class (2026-11-05).
                 creationflags=CREATE_NO_WINDOW | _procs.BELOW_NORMAL_PRIORITY_CLASS,
+                # POSIX: the task leads its own group, so a stop (`queue-stop`) ends its whole tree
+                # without psutil rather than the one pid.
+                start_new_session=NEW_SESSION,
                 env=env,
             )
             # The opt-out is not inherited from the queue's job: a task left to Windows ran throttled

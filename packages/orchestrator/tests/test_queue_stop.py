@@ -130,7 +130,10 @@ CHILD = (
 
 
 def test_a_real_task_and_the_process_it_started_both_end(tmp_path):
-    proc = subprocess.Popen([sys.executable, "-c", CHILD], stdout=subprocess.PIPE, text=True)
+    # Started as the runner starts a task: on POSIX in its own session, which the tree kill relies on.
+    proc = subprocess.Popen(
+        [sys.executable, "-c", CHILD], stdout=subprocess.PIPE, text=True, start_new_session=os.name != "nt"
+    )
     deadline = time.monotonic() + 30
     grandchild = None
     while grandchild is None and time.monotonic() < deadline:
@@ -179,6 +182,20 @@ def test_a_busy_store_is_not_a_stop_request():
             raise sqlite3.OperationalError("database is locked")
 
     assert rq._stop_asked(Busy(), 1) is False
+
+
+def test_a_task_is_started_in_its_own_session_on_posix(q, monkeypatch):
+    seen = {}
+
+    def spawn(argv, **kw):
+        seen.update(kw)
+        proc = _Slow()
+        proc.ended = True
+        return proc
+
+    rq.run_next(path=q["db"], now=lambda: datetime(2026, 10, 24, 20, 0, tzinfo=ET),
+                is_trading_day=lambda d: d.weekday() < 5, spawn=spawn, notify=lambda *a: None)  # fmt: skip
+    assert seen["start_new_session"] is (os.name != "nt")
 
 
 def test_the_runner_stops_with_the_tree_kill_unless_told_otherwise():
@@ -404,6 +421,7 @@ def test_a_gone_runner_with_no_request_is_queued_again_as_before(q, monkeypatch)
 
 def _cli(monkeypatch, capsys, *argv):
     monkeypatch.setattr(cli.sys, "argv", ["run.py", *argv])
+    monkeypatch.setattr(cli.cfgmod, "load_config", lambda *a, **k: {})  # never the home config
     code = 0
     try:
         cli.main()
