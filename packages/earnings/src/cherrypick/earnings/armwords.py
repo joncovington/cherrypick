@@ -323,7 +323,7 @@ def _size(params: Mapping) -> dict:
         return {}
     try:
         share = Decimal(repr(pct)) * Decimal(repr(params["risk_pct_multiplier"])) * 100
-    except (ArithmeticError, TypeError):  # a value that is not a number: its row shows it as written
+    except ArithmeticError:  # a value that is not a number: its row shows it as written
         return {}
     return {
         "size": {

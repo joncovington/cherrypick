@@ -222,3 +222,71 @@ def test_the_size_share_is_the_decimal_one_and_a_share_that_is_no_number_gives_n
     assert by_name["iron_fly"]["spec"]["size"]["allocation_pct"] == 7.0
     assert "size" not in by_name["expected_move_butterfly"]["spec"]
     assert _rows(_doc(config), "expected_move_butterfly")["Risk a trade, of capital"] == "lots"
+
+
+def test_the_merge_carries_the_screen_into_each_block_and_leaves_a_config_without_strategies_alone():
+    merged = scanner.merged_config(EXAMPLE)
+    assert all(b["_symbol_screen"] == EXAMPLE["symbol_screen"] for b in merged["strategies"].values())
+    assert scanner.merged_config({"symbol_screen": {}}) == {"symbol_screen": {}}
+
+
+def test_a_code_default_the_strategy_never_reads_does_not_apply():
+    rows = _rows(_doc(), "iron_fly")
+    assert rows["Skew read at delta"] == "does not apply"
+
+
+@pytest.mark.parametrize(
+    "name", ["iron_fly", "iron_condor", "directional_credit_spread", "broken_wing_butterfly"]
+)
+def test_the_overnight_policy_applies_to_each_strategy_held_overnight(name):
+    rows = _rows(_doc(), name)
+    assert rows["Hold winners at most, sessions"] != "does not apply"
+    assert rows["Close losers the first morning"] != "does not apply"
+
+
+def test_the_size_caps_the_contracts_the_module_sets():
+    config = copy.deepcopy(EXAMPLE)
+    config["max_contracts_per_leg"] = 3
+    fly = next(a for a in _doc(config)["arms"] if a["name"] == "strat_test:iron_fly")
+    assert fly["spec"]["size"]["max_contracts"] == 3
+
+
+def test_the_shared_defaults_and_the_live_block_are_skipped_not_worded():
+    assert unknown_keys({"strategy_defaults", "live"}, armwords.TABLE, armwords.SKIP) == []
+
+
+def test_every_setting_every_strategy_reads_is_held_by_the_example_or_the_code():
+    held = set(EXAMPLE.get("strategy_defaults", {}))
+    held |= set(scanner.SCREEN_DEFAULTS) | set(sizing.DEFAULTS)
+    held |= {k for block in EXAMPLE["strategies"].values() for k in block}
+    held |= {k for name in NAMES for k in _evidence(name)}
+    assert set(armwords.COMMON) <= held
+
+
+def test_a_strategies_entry_that_is_no_block_of_strategies_says_so():
+    config = copy.deepcopy(EXAMPLE)
+    config["strategies"] = ["iron_fly"]
+    doc = _doc(config)
+    assert {a["name"] for a in doc["arms"]} == {f"strat_test:{n}" for n in NAMES}
+    fly = next(a for a in doc["arms"] if a["name"] == "strat_test:iron_fly")
+    assert "strategies is not a block of strategies" in fly["reason"]
+
+
+def test_a_module_wide_value_set_in_the_strategy_s_management_block_is_told_it_is_not_read():
+    config = copy.deepcopy(EXAMPLE)
+    config["management"]["iron_fly"] = {"available_capital_paper_mode": 1}
+    assert (
+        _rows(_doc(config), "iron_fly")["Capital, set on this arm"] == "$1, not read: the module's value runs"
+    )
+
+
+def test_a_block_that_does_not_read_is_the_reason_given_even_when_another_block_is_missing():
+    config = copy.deepcopy(EXAMPLE)
+    config["management"]["iron_condor"] = 5
+    del config["strategies"]["iron_fly"]
+    by_name = {a["name"].split(":")[1]: a for a in _doc(config)["arms"]}
+    assert by_name["iron_condor"]["reason"].startswith("TypeError")
+    assert (
+        by_name["directional_credit_spread"]["reason"]
+        == "no entry runs: the config has no block for iron_fly"
+    )
