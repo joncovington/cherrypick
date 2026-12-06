@@ -62,8 +62,8 @@ def _no_groups(*_args, **_kwargs):
     return {}
 
 
-def _places_live(_broker, _spec):
-    raise AssertionError("the mutant: a dry-run validation would have gone out live")
+def _places_live(broker, spec):
+    return broker.place(spec, True)
 
 
 def _unguarded(_log, fn, *args, **kwargs):
