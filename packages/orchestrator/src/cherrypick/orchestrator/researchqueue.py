@@ -113,6 +113,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import sqlite3
@@ -129,7 +130,7 @@ from cherrypick.core import progress as _progress
 from cherrypick.core.clock import ET
 
 from . import vendorlicence
-from .util import CREATE_NO_WINDOW, pid_alive
+from .util import CREATE_NO_WINDOW, NEW_SESSION, pid_alive
 
 DB_NAME = "research_queue.db"
 # The nightly backtest-fetch (18:45 ET, trading days) and its run: no ThetaData task starts inside it.
@@ -977,7 +978,8 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
 # (2026-10-25), a row that waits for another row's success; `priority` (2026-11-03), the order the
 # queue is run in; `dismissed_at` and `dismissed_why`, a failure set aside and the reason;
 # `lock_retries`, how often a fetch was queued again after finding its store locked, and
-# `repeat_passes`, how often after a pass that fetched nothing.
+# `repeat_passes`, how often after a pass that fetched nothing; `stop_requested_at`, when someone asked
+# a running row to stop (`request_stop`).
 ADDED_COLUMNS = (
     ("after", "TEXT"),
     ("priority", "INTEGER NOT NULL DEFAULT 0"),
@@ -985,6 +987,7 @@ ADDED_COLUMNS = (
     ("dismissed_why", "TEXT"),
     ("lock_retries", "INTEGER NOT NULL DEFAULT 0"),
     ("repeat_passes", "INTEGER NOT NULL DEFAULT 0"),
+    ("stop_requested_at", "TEXT"),
 )
 
 
@@ -1205,12 +1208,121 @@ def studies(path: Path | None = None) -> set[str]:
         return {row[0] for row in conn.execute("SELECT DISTINCT study FROM tasks")}
 
 
-def cancel(task_id: int, path: Path | None = None) -> dict:
-    """Cancel a queued row. A running one is left alone: stop its process with `run.py stop`."""
+#: How often a running task's runner looks for a stop request (`request_stop`), in seconds.
+STOP_POLL_SECONDS = 5
+#: Looks between one stop of a task's tree and the next while it is still there (a kill that failed).
+RESTOP_LOOKS = 6
+
+
+def request_stop(task_id: int, path: Path | None = None) -> dict:
+    """Ask the queue to stop a running row. The stop is its runner's to do: the task runs under the
+    queue's job, which may hold rights a person's shell does not. Within `STOP_POLL_SECONDS` the runner
+    stops the task and everything it started, removes what the run left (`clear_partial`) and cancels
+    the row. A queued row is cancelled with `cancel`."""
     with connect(path) as conn:
         r = conn.execute("SELECT status FROM tasks WHERE id = ?", (task_id,)).fetchone()
         if r is None:
             return {"ok": False, "error": f"no task {task_id}"}
+        if r["status"] == "queued":
+            return {"ok": False, "error": f"task {task_id} has not started: cancel it with queue-cancel"}
+        cur = conn.execute(
+            "UPDATE tasks SET stop_requested_at = ? WHERE id = ? AND status = 'running'",
+            (_now_iso(), task_id),
+        )
+        if cur.rowcount != 1:
+            return {"ok": False, "error": f"task {task_id} is {r['status']}; only a running task is stopped"}
+    return {"ok": True, "id": task_id, "status": "stop requested", "within_seconds": STOP_POLL_SECONDS}
+
+
+def clear_partial(row: dict, since: float) -> list[str]:
+    """What a run stopped by hand left behind, removed: its progress files (the task's and its
+    children's, which would otherwise read as orphaned) and its declared output when this run wrote it
+    (modified at or after `since`, epoch seconds). An output older than the run is kept: it is an
+    earlier run's. The names removed."""
+    own = progress_file(row["id"])
+    # A child writes a sibling named for its pid (`core.progress`): `<stem>.<pid>.json`.
+    paths = [own, *sorted(own.parent.glob(f"{own.stem}.*.json"))]
+    if row.get("output"):
+        out = Path(str(row["output"])).expanduser()
+        try:
+            if out.is_file() and out.stat().st_mtime >= since:
+                paths.append(out)
+        except OSError:
+            pass
+    removed = []
+    for path in paths:
+        try:
+            path.unlink()
+            removed.append(path.name)
+        except OSError:
+            pass
+    return removed
+
+
+def end_stopped(
+    conn: sqlite3.Connection, row: dict, exit_code: int | None = None, since: float | None = None
+) -> dict:
+    """End a row stopped by hand, by its runner or, once the runner is gone, by `recover`: the row is
+    cancelled, what the run left is removed (`clear_partial`, against `since`, the runner's own cut-off;
+    without one, the row's `started_at`) and the note names what went. Only the run that was asked: a
+    row restarted or ended since is left alone, files included. The note, the names removed, and
+    whether this call ended the row (`ended`)."""
+    note = "stopped by hand (queue-stop)"
+    cur = conn.execute(
+        "UPDATE tasks SET status = 'cancelled', finished_at = ?, pid = NULL, exit_code = ?, note = ?,"
+        " stop_requested_at = NULL WHERE id = ? AND status = 'running' AND pid IS ?",
+        (_now_iso(), exit_code, note, row["id"], row["pid"]),
+    )
+    if cur.rowcount != 1:
+        return {"note": note, "removed": [], "ended": False}
+    if since is None:
+        since = datetime.fromisoformat(row["started_at"]).replace(tzinfo=ET).timestamp()
+    removed = clear_partial(row, since)
+    if removed:
+        note += f"; removed {', '.join(removed)}"
+        conn.execute("UPDATE tasks SET note = ? WHERE id = ?", (note, row["id"]))
+    return {"note": note, "removed": removed, "ended": True}
+
+
+def _stop_asked(conn: sqlite3.Connection, task_id: int) -> bool:
+    """Whether the row was asked to stop: a request is on it, or another pass's `recover` has already
+    ended it (only a stop cancels a running row: `cancel` refuses one)."""
+    try:
+        r = conn.execute("SELECT status, stop_requested_at FROM tasks WHERE id = ?", (task_id,)).fetchone()
+    except sqlite3.Error:
+        return False  # a busy store is asked again at the next look
+    return bool(r and (r["stop_requested_at"] or r["status"] == "cancelled"))
+
+
+def wait_or_stop(
+    proc, asked: Callable[[], bool], stop: Callable[[int], Any], poll: float = STOP_POLL_SECONDS
+):
+    """`proc`'s output once it ends, and whether it was stopped: every `poll` seconds `asked()` is
+    read, and once it says so `stop(proc.pid)` ends the task's tree, whose output is then drained. A
+    tree still there `RESTOP_LOOKS` looks later is stopped again, so a kill that failed is not waited on
+    for good."""
+    since = None  # looks since the last stop
+    while True:
+        try:
+            out, _ = proc.communicate(timeout=poll)
+            return out, since is not None
+        except subprocess.TimeoutExpired:
+            if since is None and not asked():
+                continue
+            if since is None or since >= RESTOP_LOOKS:
+                stop(proc.pid)
+                since = 0
+            since += 1
+
+
+def cancel(task_id: int, path: Path | None = None) -> dict:
+    """Cancel a queued row. A running one is stopped with `request_stop` (`queue-stop`)."""
+    with connect(path) as conn:
+        r = conn.execute("SELECT status FROM tasks WHERE id = ?", (task_id,)).fetchone()
+        if r is None:
+            return {"ok": False, "error": f"no task {task_id}"}
+        if r["status"] == "running":
+            return {"ok": False, "error": f"task {task_id} is running: stop it with queue-stop"}
         if r["status"] != "queued":
             return {"ok": False, "error": f"task {task_id} is {r['status']}; only a queued task is cancelled"}
         cur = conn.execute(
@@ -1220,7 +1332,7 @@ def cancel(task_id: int, path: Path | None = None) -> dict:
         if cur.rowcount != 1:  # a local job started it between the read and here
             return {
                 "ok": False,
-                "error": f"task {task_id} started just now; stop its process with `run.py stop`",
+                "error": f"task {task_id} started just now; stop it with queue-stop",
             }
     return {"ok": True, "id": task_id, "status": "cancelled"}
 
@@ -1356,19 +1468,31 @@ def session_held(state_dir: Path | None = None) -> bool:
     return pid_alive(pid)
 
 
-def recover(conn: sqlite3.Connection) -> list[int]:
-    """Rows left `running` by a process that is gone go back to the queue; their ids."""
+def recover(conn: sqlite3.Connection, stop: Callable[[int], Any] = _procs.terminate_tree) -> list[int]:
+    """Rows left `running` by a process that is gone go back to the queue; their ids. One someone asked
+    to stop (`request_stop`) is ended instead, as its runner would have: what it left is removed
+    (`clear_partial`) and it is cancelled. One asked to stop whose task is still there has its tree
+    stopped (`stop`), in case its runner is gone; its runner, or the next pass, then ends the row."""
     back = []
-    for r in conn.execute("SELECT id, pid FROM tasks WHERE status = 'running'").fetchall():
-        if not (r["pid"] and pid_alive(r["pid"])):
-            # Only the run this read saw: another job may have re-queued and started it since.
-            cur = conn.execute(
-                "UPDATE tasks SET status = 'queued', pid = NULL, note = ?"
-                " WHERE id = ? AND status = 'running' AND pid IS ?",
-                ("its process ended without a result (a restart?); queued again", r["id"], r["pid"]),
-            )
-            if cur.rowcount == 1:
-                back.append(r["id"])
+    rows = conn.execute(
+        "SELECT id, pid, output, started_at, stop_requested_at FROM tasks WHERE status = 'running'"
+    ).fetchall()
+    for r in rows:
+        if r["pid"] and pid_alive(r["pid"]):
+            if r["stop_requested_at"]:
+                stop(r["pid"])
+            continue
+        if r["stop_requested_at"]:
+            end_stopped(conn, dict(r))
+            continue
+        # Only the run this read saw: another job may have re-queued and started it since.
+        cur = conn.execute(
+            "UPDATE tasks SET status = 'queued', pid = NULL, note = ?"
+            " WHERE id = ? AND status = 'running' AND pid IS ?",
+            ("its process ended without a result (a restart?); queued again", r["id"], r["pid"]),
+        )
+        if cur.rowcount == 1:
+            back.append(r["id"])
     return back
 
 
@@ -1468,10 +1592,13 @@ def run_next(
     notify: Callable[[str, str, str], Any] | None = None,
     licence: Callable[[], dict | None] | None = None,
     lane: str | None = None,
+    stop: Callable[[int], Any] = _procs.terminate_tree,
 ) -> dict:
     """Recover orphaned rows, then run the first ready row by `run_order` (a study whose inputs are
     in, then the highest priority, then the oldest) to its end. Returns what it did. With a `lane`,
-    only that lane's rows: one running in it stops the run, one running in the other does not."""
+    only that lane's rows: one running in it stops the run, one running in the other does not. A row
+    asked to stop while it runs (`request_stop`) is ended by `stop` (`core.procs.terminate_tree`),
+    cleared (`clear_partial`) and cancelled."""
     if lane is not None and lane not in LANES:
         raise ValueError(f"lane is one of {', '.join(LANES)}")
     if is_trading_day is None:
@@ -1484,7 +1611,7 @@ def run_next(
     conn = connect(path)
     try:
         with conn:
-            recovered = recover(conn)
+            recovered = recover(conn, stop)
         cancelled = cancel_lapsed(conn, licence or _vendor_licence)
         if cancelled:
             from . import hypotheses
@@ -1567,6 +1694,11 @@ def run_next(
             # The task's progress file (core.progress): the job writes it, its children report beside
             # it, and queue-list reads it -- no counting subprocess per row.
             env = dict(os.environ, **{_progress.ENV: str(progress_file(pick["id"]))})
+            # What a stop may remove of the declared output: only a file this run created. One there
+            # before is an earlier run's, even once this run has rewritten it; one absent then is this
+            # run's whatever its time (a file's clock runs coarser than ours).
+            had = bool(pick.get("output")) and Path(str(pick["output"])).expanduser().exists()
+            since = math.inf if had else -math.inf
             proc = spawn(
                 argv,
                 stdout=subprocess.PIPE,
@@ -1576,19 +1708,36 @@ def run_next(
                 # Below normal: unthrottled research takes only the CPU the live and paper loops leave,
                 # and the task's replays inherit the class (2026-11-05).
                 creationflags=CREATE_NO_WINDOW | _procs.BELOW_NORMAL_PRIORITY_CLASS,
+                # POSIX: the task leads its own group, so a stop (`queue-stop`) ends its whole tree
+                # without psutil rather than the one pid.
+                start_new_session=NEW_SESSION,
                 env=env,
             )
             # The opt-out is not inherited from the queue's job: a task left to Windows ran throttled
             # under the service (2026-11-05). The backtest runner opts out each replay it starts.
             _procs.never_throttle_child(proc)
             conn.execute(
-                "UPDATE tasks SET status = 'running', started_at = ?, runs = runs + 1, pid = ?, note = NULL"
-                " WHERE id = ?",
-                (_now_iso(), proc.pid, pick["id"]),
+                "UPDATE tasks SET status = 'running', started_at = ?, runs = runs + 1, pid = ?, note = NULL,"
+                " stop_requested_at = NULL WHERE id = ?",
+                (started := _now_iso(), proc.pid, pick["id"]),
             )
-        out, _ = proc.communicate()
+        out, stopped = wait_or_stop(proc, lambda: _stop_asked(conn, pick["id"]), stop)
         fh.write(out or "")
         fh.close()
+        # Asked after the last look, or ended by another pass's `recover`: a stop all the same, unless
+        # the task finished cleanly by itself first, whose result stands.
+        if stopped or (proc.returncode != 0 and _stop_asked(conn, pick["id"])):
+            with conn:
+                ended = end_stopped(
+                    conn, {**pick, "started_at": started, "pid": proc.pid}, proc.returncode, since
+                )
+            from . import hypotheses
+
+            if ended["ended"]:  # one notice, from whichever pass ended the row
+                title = hypotheses.shown(pick, hypotheses.names())
+                notify("INFO", f"Research task stopped: {title}", ended["note"])
+            return {"ok": True, "ran": pick["id"], "status": "cancelled", "exit_code": proc.returncode,
+                    "removed": ended["removed"], "recovered": recovered}  # fmt: skip
         report = last_json(out or "")
         status = outcome(pick, proc.returncode, report, now())
         result = result_of(pick, report, log)

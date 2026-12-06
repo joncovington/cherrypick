@@ -118,7 +118,7 @@ class _Proc:
     pid = 4321
     returncode = 0
 
-    def communicate(self):
+    def communicate(self, timeout=None):
         return "", None
 
 
