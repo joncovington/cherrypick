@@ -143,17 +143,17 @@ def resolve(obj: Any, lib: Mapping) -> tuple[Any, list[tuple[str, str]]]:
 
     def walk(x, where, in_filter=False):
         if is_ref(x):
-            own = set(signals.FILTER_RULES) if in_filter else set()
-            extra = set(x) - REF_KEYS - own
+            own = sorted(signals.FILTER_RULES) if in_filter else []
+            extra = set(x) - REF_KEYS - set(own)
             if extra:
-                takes = "library, version and the filter's own keys" if in_filter else "library and version"
+                takes = ", ".join(["library", "version", *own])
                 raise ValueError(f"{where}: a signal reference takes only {takes}, not {sorted(extra)[0]!r}")
             if not isinstance(x.get("version"), str) or not x["version"]:
                 raise ValueError(f"{where}: a signal reference names its version")
             spec = get(lib, x["library"], x["version"])
             if (x["library"], x["version"]) not in used:
                 used.append((x["library"], x["version"]))
-            return {**spec, **{k: x[k] for k in own if k in x}}
+            return {**spec, **{k: v for k, v in x.items() if k not in REF_KEYS}}
         if isinstance(x, Mapping):
             return {k: walk(v, f"{where}.{k}", k == "only_when") for k, v in x.items()}
         if isinstance(x, list):

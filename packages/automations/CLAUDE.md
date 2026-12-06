@@ -224,8 +224,8 @@ library, `{"library": name, "version": hash}` (`core.signallib`). `config.load_a
 that version's spec before validating, reading the library file only when an arm holds a reference;
 one it cannot answer stops the load. A reference takes no other key, except that one in `only_when`
 may carry the filter's own `bar_minutes`, so a library filter can read bars wider than the trigger's
-(a whole multiple of them, as for a filter written in place). The version is always named, so moving a paper automation to a
-new version is a config edit, a measurement change made at a boundary.
+(a whole multiple of them, as for a filter written in place). The version is always named, so moving
+a paper automation to a new version is a config edit, a measurement change made at a boundary.
 
 **Volume.** A signal that reads bar volume (a volume-weighted VWAP, relative volume, a volume ratio;
 `core.signals.needs_volume`) names the symbol whose volume weighs the bars: `volume` on the trigger
