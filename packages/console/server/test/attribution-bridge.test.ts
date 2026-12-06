@@ -349,15 +349,34 @@ describe("GET /api/attribution", () => {
     expect(asked).toEqual(["paper_trades.db", "meic_ic", "2026-08-21", null]);
   });
 
-  it("answers the live ledger without asking core, and says so", async () => {
+  it("reads MEIC's live ledger, a close under the arm that took it and not under the account tag", async () => {
+    let askedArm: unknown[] = [];
+    let askedTrade: unknown[] = [];
+    const live = {
+      ...LIST,
+      // Core keys a live close by its `live_arm`; one with none stays under `live`, the account tag.
+      arms: { "dc-35": totals({ trades: 3, not_priced_yet: 0 }), live: totals({ trades: 2, not_priced_yet: 7 }) },
+    };
     setAttributionCallers(
-      () => Promise.reject(new Error("core must not be asked for live")),
-      () => Promise.reject(new Error("core must not be asked for live")),
+      (db, schema, from, to) => {
+        askedArm = [path.basename(db), schema, from, to];
+        return Promise.resolve(live);
+      },
+      (db, schema, positionId) => {
+        askedTrade = [path.basename(db), schema, positionId];
+        return Promise.resolve({ ok: true, attributed: false, reason: "no quote history" });
+      },
     );
-    const arm = (await app.inject({ method: "GET", url: "/api/attribution?module=meic&arm=control&mode=live" })).json();
-    expect(arm).toMatchObject({ ok: true, read: false, paperOnly: true, data: null });
-    const trade = (await app.inject({ method: "GET", url: "/api/attribution/trade?module=meic&position=P1&mode=live" })).json();
-    expect(trade).toMatchObject({ ok: true, read: false, paperOnly: true, trade: null });
+    const arm = (await app.inject({ method: "GET", url: "/api/attribution?module=meic&arm=dc-35&mode=live&era=ALL" })).json();
+    expect(askedArm).toEqual(["meic_trades.db", "meic_ic", null, null]);
+    expect(arm.read).toBe(true);
+    expect(arm.paperOnly).toBeUndefined();
+    expect(arm.data.totals.trades).toBe(3);
+    expect(arm.data.totals.notPricedYet).toBe(0);
+    const trade = (await app.inject({ method: "GET", url: "/api/attribution/trade?module=meic&position=LP1&mode=live" })).json();
+    expect(askedTrade).toEqual(["meic_trades.db", "meic_ic", "LP1"]);
+    expect(trade).toMatchObject({ ok: true, attributed: false, reason: "no quote history" });
+    expect(trade.paperOnly).toBeUndefined();
   });
 
   it("refuses an unknown module and a missing arm or position by name", async () => {
