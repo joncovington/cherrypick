@@ -17,7 +17,7 @@ the plan is made, so planning again later extends it and a re-run fetches only w
   each session at five minutes: `<SYM>-mid-5m.db`, by `fetch-intraday-chains`. An underlying whose
   spec names `mid_daily_days` (SPX, 28) also takes every trading-day expiry out to that many days,
   so a calendar entered on any weekday finds both its expiries.
-- **Long expiries** (`LONG_DAYS`), the standard monthlies 30 to 120 days out, every strike, each
+- **Long expiries** (`LONG_DAYS`), the standard monthlies 15 to 120 days out, every strike, each
   session at five minutes: `<SYM>-long-5m.db`, by `fetch-intraday-chains`, for the underlyings whose
   spec names a `long_root` (SPX, under its AM-settled monthly root `SPX`: the far monthlies trade
   there, not under SPXW). The middle part's strike range stops well short of a far wing (a 3-delta
@@ -77,8 +77,10 @@ NEAR_INTERVAL = "1m"
 MID_DAYS = (8, 90)
 MID_WEEKLY_DAYS = 45
 MID_INTERVAL = "5m"
-#: The long part's monthlies, calendar days out, and its cadence.
-LONG_DAYS = (30, 120)
+#: The long part's monthlies, calendar days out, and its cadence. The floor reaches below where a
+#: position entered near 100 days out is closed at a 60-day limit (item 117), so its hold is marked
+#: to the end.
+LONG_DAYS = (15, 120)
 LONG_INTERVAL = "5m"
 #: Strikes an SPX monthly lists per right (calls, or puts), roughly: what the plan's size estimate
 #: counts for a long request, which asks for the whole chain. An estimate only.

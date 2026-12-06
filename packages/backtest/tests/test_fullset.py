@@ -189,10 +189,10 @@ def test_spx_middle_expiries_take_every_trading_day_to_28_days_and_the_others_do
     assert {r["expiration"] for r in qqq} == {e.isoformat() for e in fullset.mid_expiries(day)}
 
 
-# --- the long part: monthlies 30-120 days out, every strike, at five minutes -------------------------
+# --- the long part: monthlies 15-120 days out, every strike, at five minutes -------------------------
 
 
-def test_long_expiries_are_the_monthlies_30_to_120_days_out():
+def test_long_expiries_are_the_monthlies_15_to_120_days_out():
     day = date(2026, 1, 5)
     exps = fullset.long_expiries(day)
     lo, hi = fullset.LONG_DAYS
@@ -200,10 +200,10 @@ def test_long_expiries_are_the_monthlies_30_to_120_days_out():
     assert exps == [date(2026, 2, 20), date(2026, 3, 20), date(2026, 4, 17)]
 
 
-def test_long_expiries_hold_a_monthly_exactly_30_and_120_days_out_and_not_one_day_more():
+def test_long_expiries_hold_a_monthly_exactly_15_and_120_days_out_and_not_one_day_more():
     feb, may = date(2026, 2, 20), date(2026, 5, 15)  # third Fridays
-    assert feb in fullset.long_expiries(feb - timedelta(days=30))
-    assert feb not in fullset.long_expiries(feb - timedelta(days=29))
+    assert feb in fullset.long_expiries(feb - timedelta(days=15))
+    assert feb not in fullset.long_expiries(feb - timedelta(days=14))
     assert may in fullset.long_expiries(may - timedelta(days=120))
     assert may not in fullset.long_expiries(may - timedelta(days=121))
 
