@@ -76,13 +76,20 @@ def draft(item: int, block: dict, *, day: str, provisional: bool, results_dir: s
     outcome = "; ".join(_arm_words(arm, a) for arm, a in sorted(arms.items()))
     if provisional:
         outcome = f"provisional: {outcome}"
-    allowed = {str(item), *(block.get("rule") or {}).get("splits", []), *arms, *day.split("-"), day}
+    allowed = allowed_words(item, block, day)
     return {
         "status": STATUS[word],
         "paragraph": paragraph,
         "outcome": outcome,
         "figures": figures(paragraph + "\n" + outcome, allowed),
     }
+
+
+def allowed_words(item: int, block: dict, day: str) -> set[str]:
+    """What the figure check lets through: the item, the dates the run was cut at (a yearly block's
+    own `splits`, else its rule's list), the arms' names and the day."""
+    cuts = block["splits"] if "splits" in block else (block.get("rule") or {}).get("splits", [])
+    return {str(item), *cuts, *(block.get("arms") or {}), *day.split("-"), day}
 
 
 def figures(text: str, allowed: set[str]) -> list[str]:

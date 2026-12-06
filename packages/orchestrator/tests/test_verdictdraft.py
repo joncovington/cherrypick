@@ -70,3 +70,10 @@ def test_a_failing_holdout_and_a_provisional_verdict_read_so():
     assert d["status"] == "failed" and "(2026-11-14, provisional): fail, every arm." in d["paragraph"]
     assert "fails the delta bar (edge beyond its financed delta) in the first holdout" in d["paragraph"]
     assert d["outcome"].startswith("provisional: ") and d["figures"] == []
+
+
+def test_a_yearly_blocks_cut_dates_are_allowed_and_its_rules_word_is_not_spelt_out():
+    block = {"rule": {"splits": "yearly"}, "splits": ["2025-01-01", "2026-03-02"], "arms": {"A": {}}}
+    assert vd.allowed_words(9, block, "2026-12-05") == {
+        "9", "2025-01-01", "2026-03-02", "A", "2026", "12", "05", "2026-12-05",
+    }  # fmt: skip

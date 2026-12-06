@@ -73,6 +73,7 @@ def test_a_yearly_rule_is_accepted_and_needs_no_holdout_floor():
         ({"splits": []}, "years"),
         ({"splits": "monthly", "years": None, "holdout_min_n": 30}, "splits is a list"),
         ({"years": {**RULE["years"], "declared": "2026-02-30"}}, "declared"),
+        ({"years": {**RULE["years"], "declared": "20260302"}}, "declared"),
         ({"years": {**RULE["years"], "min_trades": 0}}, "min_trades"),
         ({"years": {**RULE["years"], "baseline": ""}}, "baseline"),
         ({"years": {**RULE["years"], "forward": {"sessions": 40}}}, "forward"),
@@ -117,7 +118,7 @@ def test_each_year_is_a_part_and_the_sessions_after_the_declaration_are_not_read
         ("2021-01-01", "2022-01-01"),
     ]
     assert a["parts"][-1] == {"from": DECLARED, "before": None, "n": len(forward), "verdict": ru.NOT_READ}
-    assert a["verdict"] == ck.PASS and a["n"] == 300 + len(forward)
+    assert a["verdict"] == ck.PASS and a["n"] == 300
     assert a["history"]["n"] == 300 and (a["history"]["from"], a["history"]["before"]) == (None, DECLARED)
 
 
@@ -326,7 +327,7 @@ def test_a_yearly_arm_says_why_in_years():
 
 
 @pytest.mark.parametrize(
-    "history, said",
+    "hist, said",
     [
         (
             {"verdict": ck.NO_VERDICT, "why": "too many entries unpriced"},
@@ -343,6 +344,6 @@ def test_a_yearly_arm_says_why_in_years():
         ({"verdict": ck.FAIL, "failed": []}, "the history failed on the declared bars"),
     ],
 )
-def test_a_yearly_arm_without_a_history_pass_says_what_its_history_found(history, said):
-    arm = {"n": 1, "history": history, "years": {}, "parts": [], "verdict": history["verdict"]}
+def test_a_yearly_arm_without_a_history_pass_says_what_its_history_found(hist, said):
+    arm = {"n": 1, "history": hist, "years": {}, "parts": [], "verdict": hist["verdict"]}
     assert study_run.with_reasons({"arms": {"A": arm}})["arms"]["A"]["why"] == said

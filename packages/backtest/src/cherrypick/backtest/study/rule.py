@@ -50,12 +50,15 @@ Two keys are optional, each judged inside the loop above, never by rewriting the
     },
 
 The cuts (`year_cuts`) are each new year from the first trade of any arm, then the declared date,
-one list for every arm, written into the block as `splits` (the rule keeps its literal, which the
+one list for every arm (so the first year starts at the first trade and the last ends the day before
+the declaration, each counted like any other once it holds `min_trades`), written into the block as
+`splits` (the rule keeps its literal, which the
 result echoes); `cuts_of` reads either kind of block. Each year is a part: its `net`, its `excess`
 (the net less the bill on its buying power, the capital bar's measure summed), `above_zero`,
 `beat_bills`, `counted` (at least `min_trades` trades) and `hard` (a counted year the baseline's net
 lost), and its verdict pass, fail or no verdict for beat, fell short or under the floor. The part
-from the declared date is the forward part, never read here. The history, every trade before the
+from the declared date is the forward part, never read here, and an arm's `n` counts the history's
+trades only. The history, every trade before the
 declared date, is judged on the three bars as one part (`history`; `holm` reads its p and `coverage`
 its counts summed). An arm passes when the history passes and it beat bills in a majority of its
 counted years (more than half) and in at least half of its counted hard years; the baseline arm,
@@ -165,9 +168,11 @@ def _check_years(years) -> None:
     if not isinstance(years, dict) or set(years) != YEARS_KEYS:
         raise BadRule(f"RULE: years needs exactly {sorted(YEARS_KEYS)}")
     try:
-        date.fromisoformat(years["declared"])
+        canonical = date.fromisoformat(years["declared"]).isoformat() == years["declared"]
     except (TypeError, ValueError):
-        raise BadRule("RULE: years.declared is a YYYY-MM-DD date") from None
+        canonical = False
+    if not canonical:  # the cuts compare dates as text, so only YYYY-MM-DD orders right
+        raise BadRule("RULE: years.declared is a YYYY-MM-DD date")
     if not _whole(years["min_trades"]):
         raise BadRule("RULE: years.min_trades is a whole number of trades, 1 or more")
     if not isinstance(years["baseline"], str) or not years["baseline"]:
@@ -426,7 +431,7 @@ def _evaluate_yearly(rule: dict, arms: dict[str, list[dict]], coverage: dict | N
                 judged[arm] = {**judged[arm], "verdict": ck.NO_VERDICT, "why": UNPRICED}
 
     out = {}
-    for arm, rows in arms.items():
+    for arm in arms:
         year_parts = [
             _year_part(spans[i], part, min_trades, i in hard_years) for i, part in enumerate(years_of[arm])
         ]
@@ -438,7 +443,7 @@ def _evaluate_yearly(rule: dict, arms: dict[str, list[dict]], coverage: dict | N
         elif word == ck.PASS and not (bar["majority"] and bar["hard_half"] is not False):
             word = ck.FAIL
         out[arm] = {
-            "n": len(rows),
+            "n": len(history[arm]),
             "history": {"from": None, "before": declared, "n": len(history[arm]), **judged[arm]},
             "years": bar,
             "parts": [*year_parts, forward],
