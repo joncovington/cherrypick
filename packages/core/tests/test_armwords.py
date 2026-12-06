@@ -110,3 +110,65 @@ def test_a_later_arm_lines_up_too_and_a_key_only_the_merge_holds_gets_no_row():
     a, b = ({r["key"]: r["value"] for r in arm["rows"]} for arm in doc["arms"])
     assert a == {"mod:delta": "0.2", "mod:stop": DEFAULT, "mod:novel": DEFAULT}
     assert b == {"mod:delta": "0.2", "mod:stop": "2×", "mod:novel": "3"}
+
+
+MODULE_WIDE = (
+    Setting("delta", "TRADE", "Short delta", absent="none: a naked put"),
+    Setting("window", "ENTRY", "Window", "min", scope="module"),
+)
+
+
+def test_a_module_wide_setting_reads_the_module_and_an_arm_that_sets_it_is_told_it_is_not_read():
+    doc = arm_settings(
+        "mod",
+        [("a", {"delta": 0.2, "window": 99}, {"window": 99}), ("b", {"window": 10}, {})],
+        MODULE_WIDE,
+        skip=(),
+        base={"window": 10},
+    )
+    a, b = (
+        {r["key"]: (r["section"], r["value"], r.get("scope")) for r in arm["rows"]} for arm in doc["arms"]
+    )
+    assert a["mod:window"] == ("ENTRY", "10 min", "module") == b["mod:window"]
+    # The arm's own value runs nowhere: it says so, in every arm, so the rows still line up.
+    assert a["mod:window:arm"] == ("OTHER", "99 min, not read: the module's value runs", None)
+    assert b["mod:window:arm"] == ("OTHER", "not set", None)
+    assert a["mod:delta"][1] == "0.2" and b["mod:delta"][1] == "none: a naked put"
+    labels = [r["label"] for r in doc["arms"][0]["rows"] if r["key"] == "mod:window:arm"]
+    assert labels == ["Window, set on this arm"]
+
+
+def test_a_module_wide_setting_the_module_has_none_of_reads_absent_never_the_arm_s_value():
+    doc = arm_settings("mod", [("a", {"window": 99}, {"window": 99})], MODULE_WIDE, skip=(), base={})
+    rows = {r["key"]: r["value"] for r in doc["arms"][0]["rows"]}
+    assert "mod:window" not in rows
+    assert rows["mod:window:arm"] == "99 min, not read: the module's value runs"
+
+
+def test_each_arm_carries_its_state_and_the_module_its_note():
+    doc = arm_settings(
+        "mod",
+        [("a", {}, {}), ("b", {}, {}), ("c", {}, {})],
+        TABLE,
+        skip=(),
+        states={"b": ("off", None), "c": ("retired", "retired 2026-10-15")},
+        note="winding down",
+    )
+    assert [(a["name"], a["state"], a["reason"]) for a in doc["arms"]] == [
+        ("a", "running", None),
+        ("b", "off", None),
+        ("c", "retired", "retired 2026-10-15"),
+    ]
+    assert doc["note"] == "winding down"
+    assert arm_settings("mod", [("a", {}, {})], TABLE, skip=())["note"] is None
+
+
+def test_a_state_or_scope_the_tab_cannot_read_is_refused():
+    import pytest
+
+    with pytest.raises(ValueError):
+        Setting("x", "TRADE", "X", scope="arms")
+    with pytest.raises(ValueError):
+        arm_settings("mod", [("a", {}, {})], TABLE, skip=(), states={"a": ("asleep", None)})
+    with pytest.raises(ValueError):
+        arm_settings("mod", [("a", {}, {})], TABLE, skip=(), states={"typo": ("off", None)})

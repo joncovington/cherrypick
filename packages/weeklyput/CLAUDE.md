@@ -113,8 +113,9 @@ extra subscriptions on an entry session and a handful the rest of the week.
 
 `clock.py` (the calendar and the window, pure), `engine.py` (forward, pick, sale, settlement,
 pure), `provider.py` (read-only cache views), `db.py` (ledger), `paper_loop.py` (the tick),
-`stream_request.py`, `analytics.py` (cycles and the forward read), `cli.py` (status, positions,
-cycles, summary, marks, calendar).
+`stream_request.py`, `analytics.py` (cycles and the forward read), `armwords.py` (each arm's settings in
+words for the console's Compare › settings), `cli.py` (status, positions, cycles, summary, marks,
+calendar, arm-settings).
 
 ## Commands
 

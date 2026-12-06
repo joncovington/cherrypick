@@ -7,10 +7,11 @@
     summary    each arm's forward read: finished cycles, mean, spread, worst, per name, dollars
     marks      one put's mark path (--position)
     calendar   the expiries this module sells into between two dates, with their entry sessions
+    arm-settings  each declared arm's settings in words, for the console's Compare › settings
 
 The paper loop's own argv (`python -m cherrypick.weeklyput.paper_loop --once|--interval|--status`)
-is what the orchestrator drives. The console reads `status`, `cycles` and `summary`: keep their
-JSON shapes stable.
+is what the orchestrator drives. The console reads `status`, `cycles`, `summary` and `arm-settings`:
+keep their JSON shapes stable.
 """
 
 from __future__ import annotations
@@ -103,7 +104,13 @@ def cmd_check(args) -> int:
     return _print(answer)
 
 
-def main(argv=None) -> int:
+def cmd_arm_settings(args) -> int:
+    from cherrypick.weeklyput import armwords
+
+    return _print(armwords.read(args.config))
+
+
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="weeklyput", description="cherrypick-weeklyput read side")
     ap.add_argument("--config")
     ap.add_argument("--db")
@@ -127,7 +134,12 @@ def main(argv=None) -> int:
     p.add_argument("--start", required=True)
     p.add_argument("--end", required=True)
     p.set_defaults(fn=cmd_calendar)
-    args = ap.parse_args(argv)
+    sub.add_parser("arm-settings").set_defaults(fn=cmd_arm_settings)
+    return ap
+
+
+def main(argv=None) -> int:
+    args = build_parser().parse_args(argv)
     return args.fn(args)
 
 
