@@ -258,7 +258,7 @@ def read_forward(
         raise Refused("the result is not a yearly rule's verdict block")
     try:
         reads = forwardread.arm_reads(doc)
-    except (KeyError, TypeError, IndexError) as exc:
+    except (KeyError, TypeError, IndexError, AttributeError) as exc:
         raise Refused(f"the result's forward windows cannot be read ({type(exc).__name__})") from None
     state = forwardread.row_state(reads)
     target = hypotheses.register_path()

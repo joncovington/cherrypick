@@ -81,6 +81,8 @@ def test_an_open_window_collects_and_an_arm_whose_history_did_not_pass_is_not_re
         (["kill", "kill"], "kill"),
         (["confirm", "kill"], "confirm"),
         (["confirm", "collecting"], "collecting"),
+        (["drift", "collecting"], "collecting"),
+        (["collecting", "drift", "kill"], "collecting"),
         (["kill", "collecting"], "collecting"),
         (["confirm", "drift"], "drift"),
         (["drift", "kill"], "drift"),
@@ -158,6 +160,10 @@ def test_an_open_window_writes_nothing(register_rows):
         ({**doc(a=arm(read="confirm")), "smoke": True}, "not a yearly"),
         ({**doc(a=arm(read="confirm")), "rule": {**YEARLY, "splits": ["2025-01-01"]}}, "not a yearly"),
         ({"rule": YEARLY, "arms": {"a": {"verdict": "pass"}}}, "cannot be read"),
+        ({"rule": YEARLY, "arms": [1]}, "cannot be read"),
+        ({"rule": YEARLY, "arms": {"a": 5}}, "cannot be read"),
+        ({"rule": YEARLY, "arms": {"a": {**arm(), "parts": []}}}, "cannot be read"),
+        ({"rule": YEARLY, "arms": {"a": {**arm(), "parts": [{"window": 3}]}}}, "cannot be read"),
     ],
 )
 def test_a_result_that_is_not_a_yearly_block_is_refused(register_rows, result, said):
@@ -244,3 +250,93 @@ def test_a_drifted_read_waits_on_the_user_and_is_listed_for_a_decision():
 
 def test_forward_read_is_recorded_on_the_machine_never_declared():
     assert "forward_read" in hy.LOCAL_KEYS
+
+
+def test_a_malformed_result_is_said_by_the_queue_never_raised(register_rows):
+    register_rows([_row()])
+    said = rq.record_verdict(_task(), {"rule": YEARLY, "arms": [1]})
+    assert said.startswith("forward read not recorded: the result's forward windows cannot be read")
+
+
+def test_every_value_in_the_window_is_read():
+    # Mean of all forty just above the drift line; drop either end and it falls under it.
+    values = [0.004] + [0.048 / 38] * 38 + [0.004]
+    a = {**arm(), "parts": [{}, {"window": {**window(0.0), "values": values}}]}
+    assert fr.arm_reads(doc(a=a))["a"]["state"] == "confirm"
+
+
+def test_the_plan_names_its_steps_and_skips_a_month_already_queued():
+    rows = plan(_row(retest_forward=RECIPE))["chains"]["item90"]["rows"]
+    assert [r["step"] for r in rows] == ["forward-2027-03-study"] == [hy.forward_step("2027-03", "study")]
+    reg = {"hypotheses": [_row(retest_forward=RECIPE)]}
+    day, res = date(2027, 3, 1), lambda s: Path("/res") / s
+    queued = hy.forward_plan(reg, day, results_for=res, queued={"item90/forward-2027-03-study"})
+    assert queued["already_queued"] == ["item90"] and queued["chains"] == {}
+    earlier = hy.forward_plan(reg, day, results_for=res, queued={"item90/forward-2027-02-study"})
+    assert "item90" in earlier["chains"]
+
+
+@pytest.mark.parametrize(
+    "step, is_one",
+    [("forward-2027-03-study", True), ("forward-2027-03-run", True), ("study", False),
+     ("xforward-2027-03-a", False), ("forward-2027-3-a", False), ("forward-20271-03-a", False), ("", False)],
+)  # fmt: skip
+def test_a_forward_step_is_told_by_its_month(step, is_one):
+    assert hy.is_forward_step(step) is is_one
+
+
+@pytest.mark.parametrize("status", ["failed", "declared", "no_verdict"])
+def test_only_a_passed_or_provisional_row_is_retested_forward(status):
+    assert plan(_row(status=status, retest_forward=RECIPE))["chains"] == {}
+
+
+def test_a_figure_in_the_words_is_refused_and_nothing_is_written(register_rows):
+    register_rows([_row()])
+    with pytest.raises(vs.Refused, match="no figures"):
+        vs.read_forward("item90", _out(), doc(**{"a1.5": arm(read="confirm")}), by="t")
+    assert "forward_read" not in hy.load()["hypotheses"][0]
+
+
+@pytest.mark.parametrize("outcome", [None, ""])
+def test_a_row_with_no_outcome_takes_the_words_alone(register_rows, outcome):
+    register_rows([_row(outcome=outcome)])
+    vs.read_forward("item90", _out(), doc(a=arm(read="confirm")), by="t", now=NOW)
+    assert hy.load()["hypotheses"][0]["outcome"] == "confirmed forward: `a`"
+
+
+def test_the_result_paragraph_gains_one_line(register_rows):
+    register_rows([_row()], results={"item90": "- **Result (2026-12-08):** history pass.\n\n"})
+    vs.read_forward("item90", _out(), doc(a=arm(read="confirm")), by="t", now=NOW)
+    assert hy.results_path("item90").read_text(encoding="utf-8") == (
+        "- **Result (2026-12-08):** history pass.\n- **Forward read (2027-03-01):** confirmed forward: `a`.\n"
+    )
+
+
+def test_a_read_recorded_already_is_refused_even_while_another_window_is_open(register_rows):
+    register_rows([_row(forward_read={"state": "drift"})])
+    with pytest.raises(vs.Refused, match="recorded already"):
+        vs.read_forward("item90", _out(), doc(a=arm()), by="t")
+
+
+def test_a_study_with_no_row_or_no_item_slug_is_refused(register_rows):
+    register_rows([_row()])
+    with pytest.raises(vs.Refused, match="no register row") as no_row:
+        vs.read_forward("item91", _out(), doc(a=arm(read="confirm")), by="t")
+    assert not isinstance(no_row.value, vs.NotProvisional)
+    with pytest.raises(vs.Refused, match="slug"):
+        vs.read_forward("smoke", _out(), doc(a=arm(read="confirm")), by="t")
+
+
+def test_the_queue_reads_only_an_item_studys_yearly_result(register_rows):
+    register_rows([_row()])
+    said = rq.record_verdict(_task(study="plan-x"), doc(a=arm(read="kill")))
+    assert said == "not a register study's result: not recorded"
+    assert rq.record_verdict(_task(), None) == "not a register study's result: not recorded"
+    assert "forward_read" not in hy.load()["hypotheses"][0]
+
+
+def test_a_register_that_cannot_be_read_is_said(isolated_register):
+    isolated_register.mkdir(parents=True, exist_ok=True)
+    (isolated_register / "hypotheses.json").write_text("{not json", encoding="utf-8")
+    said = rq.record_verdict(_task(), doc(a=arm(read="confirm")))
+    assert said.startswith("forward read not recorded (JSONDecodeError")
