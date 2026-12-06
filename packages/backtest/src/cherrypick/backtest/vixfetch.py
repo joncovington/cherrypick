@@ -12,8 +12,9 @@ Written into the store's `market_regime_history`, the recorder's own table, in t
 reads a vendor session exactly as it reads a recorded one. A session is filled whole or not at all; a
 session already holding VIX rows is skipped (resumable), and `refetch` replaces them. A refusal
 that is the account's, not the session's, stops the pass with every session left reported refused:
-`vendor.FATAL`, and `not_on_tier` (a tier whose quotes carry no underlying price, Value, refuses
-every session alike).
+`vendor.FATAL` always, and `not_on_tier` while the pass has written nothing (a tier whose quotes
+carry no underlying price, Value, refuses every session alike; once a session has been written the
+tier serves VIX, and a later `not_on_tier` is that session's gap).
 """
 
 from __future__ import annotations
@@ -29,8 +30,6 @@ SYMBOL = "VIX"
 EXPIRIES_TRIED = 3
 #: The progress file of a `fetch-vix` run of its own (inside `fetch` the caller's file carries it).
 JOB = "backtest-fetch-vix"
-#: Refusals that stop the pass: the vendor's own fatal ones, and a tier that cannot serve the read.
-STOPS_THE_PASS = (*FATAL, "not_on_tier")
 
 
 def _sessions(conn, symbol: str, start: str, end: str) -> list[str]:
@@ -43,6 +42,11 @@ def _sessions(conn, symbol: str, start: str, end: str) -> list[str]:
             (symbol.upper(), store.COMPLETE, start, end),
         )
     ]
+
+
+def _stops_the_pass(reason: str, written: dict) -> bool:
+    """`vendor.FATAL` stops the pass; so does a tier refusal before any session has been written."""
+    return reason in FATAL or (reason == "not_on_tier" and not written)
 
 
 def _has_vix(conn, day: str) -> bool:
@@ -98,7 +102,7 @@ def fetch_vix(
         # Every complete session of the span is counted; those already holding a series are skipped.
         progress.split("vix", [sym] * len(asked), unit="sessions", done=[sym] * (len(asked) - len(days)))
         written, empty, refused = {}, [], {}
-        stop = None  # a refusal that is the account's, not the session's (STOPS_THE_PASS)
+        stop = None  # a refusal that is the account's, not the session's: the pass stops
         try:
             expirations = sorted(client.expirations(SYMBOL)) if days else []
         except Exception as exc:  # noqa: BLE001 -- the listing refused: every session waits, nothing raises
@@ -126,7 +130,7 @@ def fetch_vix(
                         minutes = client.vix_minutes(day, expiry)
                     except Exception as exc:  # noqa: BLE001 -- one session's refusal, never the run's
                         last_error = f"{type(exc).__name__}: {exc}"[:200]
-                        if isinstance(exc, VendorRefusal) and exc.reason in STOPS_THE_PASS:
+                        if isinstance(exc, VendorRefusal) and _stops_the_pass(exc.reason, written):
                             stop = f"vix_minutes: {last_error}"[:200]
                             break
                         continue

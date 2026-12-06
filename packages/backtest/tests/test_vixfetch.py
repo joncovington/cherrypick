@@ -146,6 +146,34 @@ def test_an_account_refusal_stops_the_pass_at_the_first_request(tmp_path, reason
     assert "aborted" in vixfetch.shortfall(out)
 
 
+@pytest.mark.parametrize("reason", ["not_on_tier", "unauthenticated"])
+def test_after_a_written_session_only_a_fatal_refusal_stops_the_pass(tmp_path, reason):
+    """Once a session is written the tier serves VIX, so a later `not_on_tier` is that session's own
+    gap: recorded and passed over. A lost login still stops the pass, the written session kept."""
+    from cherrypick.backtest.vendor import VendorRefusal
+
+    first, second = "2026-10-14", "2026-10-15"
+    s = _store(tmp_path, days=(first, second, DAY))
+
+    class LaterRefused(FakeVix):
+        def vix_minutes(self, day, expiration):
+            self.calls.append((day, expiration))
+            if day == first:
+                return self.minutes
+            raise VendorRefusal(reason, "refused")
+
+    client = LaterRefused()
+    out = vixfetch.fetch_vix(s, client, "SPX", first, DAY, log=lambda _m: None)
+    assert out["written"] == {first: 2}
+    assert sorted(out["refused"]) == [second, DAY]
+    if reason == "unauthenticated":
+        assert "unauthenticated" in out["aborted"]
+        assert client.calls == [(first, "2026-10-21"), (second, "2026-10-21")]
+    else:
+        assert "aborted" not in out
+        assert [d for d, _e in client.calls] == [first, second, second, DAY, DAY]
+
+
 def test_an_empty_or_failed_session_writes_nothing(tmp_path):
     s = _store(tmp_path)
     assert vixfetch.fetch_vix(s, FakeVix(minutes=[]), "SPX", DAY, DAY, log=lambda _m: None)["empty"] == [DAY]
