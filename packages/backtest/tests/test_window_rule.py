@@ -9,7 +9,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from cherrypick.backtest import exitgrid, ideafiles, ideasearch, library, placebo, runner, variantgrid
+from cherrypick.backtest import exitgrid, ideafiles, ideasearch, library, parts, placebo, runner, variantgrid
 from cherrypick.backtest.study import rule
 
 SPLIT = "2026-07-18"
@@ -118,3 +118,57 @@ def test_every_day_of_three_years_falls_where_the_rules_say():
         design = library.design_only(days, split)
         assert design == [d for d in days if rule.part_of(d, [split]) == 0]
         assert all(placebo.part_of(d, split) == ("design" if d in design else "holdout") for d in days)
+
+
+TRADES = [{"session": f"{d}T10:00:00", "net": 10.0} for d in DAYS]
+
+
+def test_the_grid_scores_the_design_part_and_counts_the_rest(monkeypatch):
+    menu = {"a": {"axis": "x", "value": 1, "words": "w"}}
+    setting = {"a": [{**t, "net": 12.0} for t in TRADES]}
+    seen: list[list[str]] = []
+    real = exitgrid.changes
+    monkeypatch.setattr(exitgrid, "changes", lambda b, s, days: seen.append(list(days)) or real(b, s, days))
+    out = exitgrid.score(
+        TRADES,
+        setting,
+        menu,
+        DAYS,
+        SPLIT,
+        plateau_of=lambda k, m: {"verdict": "plateau"},
+        rules_doc={},
+        draws=20,
+    )
+    assert seen[0] == DAYS[:2], "the menu is read on the design days only"
+    assert out["base"] == {"sessions": 2, "trades": 2, "net": 20.0, "held_out_sessions": 2}
+
+
+def test_the_variants_read_their_design_part_for_the_plateau(monkeypatch):
+    seen: list[list[str]] = []
+    monkeypatch.setattr(variantgrid, "plateau_reader", lambda b, s, leaves, design: seen.append(list(design)))
+    monkeypatch.setattr(exitgrid, "score", lambda *a, **k: {})
+    variantgrid.search(TRADES, {}, {}, {}, DAYS, SPLIT, earlier={})
+    assert seen == [DAYS[:2]]
+
+
+def test_the_idea_search_reads_its_design_part_and_counts_the_held_out_by_name(monkeypatch):
+    seen: dict[str, list[str]] = {}
+    monkeypatch.setattr(
+        ideasearch, "menu", lambda feats, design: seen.setdefault("design", list(design)) and {}
+    )
+    out = ideasearch.search(TRADES, {}, SPLIT, draws=10)
+    assert seen["design"] == DAYS[:2]
+    assert out["base"]["trades"] == 2 and out["base"]["held_out_sessions"] == 2
+
+
+def test_a_runs_sessions_are_its_entry_days():
+    doc = {"trades": [*reversed(TRADES), {"session": None}]}
+    assert ideafiles._entry_sessions(doc) == DAYS
+
+
+def test_the_edges_of_the_rule():
+    assert rule.part_of(SPLIT, []) == 0, "no split: one part"
+    assert parts.held_days(DAYS, SPLIT) == DAYS[2:] and parts.design_days(DAYS, SPLIT) == DAYS[:2]
+    s = {"windows": {"design": ["2022-05-16", "2025-06-30"], "holdout": ["2025-07-01", "2026-10-12"]}}
+    assert runner.reads_holdout(s, "2025-01-01", "2027-01-01"), "a span holding the whole holdout reads it"
+    assert library.window("2026-01-01", "2026-01-02")["split"] == "2026-01-02", "a split on the last day"
