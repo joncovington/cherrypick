@@ -41,7 +41,7 @@ ASK = "scripts/advisor_variants.py"
 REPLAY = "packages/backtest/scripts/variant_replay.py"
 ASK_SUFFIX = "-ask"
 #: A call in these states never ran to the end, so the replay held behind it never will.
-DEAD = ("failed", "stopped", "cancelled")
+DEAD = researchqueue.DEAD
 #: A variant's id in a batch, as the advisor gives it.
 VARIANT = re.compile(r"^v[1-9][0-9]*$")
 

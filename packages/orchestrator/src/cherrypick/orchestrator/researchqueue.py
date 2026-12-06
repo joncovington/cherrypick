@@ -142,6 +142,12 @@ STATUSES = ("queued", "running", "done", "failed", "stopped", "cancelled")
 # what it does there (plan, fetch-chains, study). One live row per name; a free-text label never.
 SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 LIVE = ("queued", "running")
+#: A prerequisite in one of these states never releases the rows behind it.
+DEAD = ("failed", "stopped", "cancelled")
+#: Studies whose finished rows are logged, never announced: the full set's nightly refresh
+#: (`fullsetrefresh`, the user's call of 2026-12-05). A failed or held one is still on the watchdog's
+#: `research.queue` list.
+QUIET_STUDIES = frozenset({"fullset-refresh"})
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tasks (
@@ -1618,7 +1624,7 @@ def run_next(
             )
         # A failure is not told here: the row's note carries why, and the watchdog's standing list
         # (`attention`) says it once, and again whenever a new row joins.
-        if status in ("done", "stopped"):
+        if status in ("done", "stopped") and pick["study"] not in QUIET_STUDIES:
             from . import hypotheses
 
             # Named by its study's title; the notice opens with what the study is for.

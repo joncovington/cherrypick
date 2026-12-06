@@ -963,6 +963,7 @@ def research_queue_settings(cfg: dict[str, Any]) -> dict[str, Any]:
     q = cfg.get("research_queue", {}) or {}
     fr = q.get("forward_retests", {}) or {}
     aq = q.get("auto_queue", {}) or {}
+    fs = q.get("fullset_refresh", {}) or {}
     return {
         "enabled": bool(q.get("enabled", True)),
         "interval_seconds": int(q.get("interval_seconds", 60)),
@@ -976,6 +977,12 @@ def research_queue_settings(cfg: dict[str, Any]) -> dict[str, Any]:
         "auto_queue": {
             "enabled": bool(q.get("enabled", True)) and bool(aq.get("enabled", True)),
             "interval_minutes": max(1, int(aq.get("interval_minutes", 5))),
+        },
+        # The full set kept current (#1769, `fullsetrefresh`): on with the queue, each trading day at
+        # `at` ET. The vendor gate and whether a set exists are read when it runs.
+        "fullset_refresh": {
+            "enabled": bool(q.get("enabled", True)) and bool(fs.get("enabled", True)),
+            "at": str(fs.get("at", "06:00")),
         },
         # The monthly forward retests of passed items (#1085): OFF by default, since each queues
         # vendor fetches; `day` of the month and `at` (local) as the log archive takes them.
