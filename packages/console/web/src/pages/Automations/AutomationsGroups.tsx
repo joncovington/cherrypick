@@ -568,7 +568,11 @@ function GroupsIndex({
         </td>
         <td className="num">{open}</td>
         <td className="num">
-          {netOrOpen(closedTrades, fmtMoney(nets.reduce((a, b) => a + b, 0)), sumOpen(members.map((r) => paper.marked[r.m.name])))}
+          {netOrOpen(
+            closedTrades,
+            nets.length ? fmtMoney(nets.reduce((a, b) => a + b, 0)) : "—",
+            sumOpen(members.map((r) => paper.marked[r.m.name])),
+          )}
         </td>
         <td className="grp-actions">
           {spec !== undefined && members.length === 0 && (
