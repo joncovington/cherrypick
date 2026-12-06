@@ -49,6 +49,7 @@ from pathlib import Path
 from cherrypick.core import calendar as cal
 from cherrypick.core import fees, progress, robustness
 
+from cherrypick.backtest.fullset import MID_DAYS, NEAR_DAYS, weekly_expiry
 from cherrypick.backtest.study import checks as ck
 from cherrypick.backtest.study import rule as kit_rule
 from cherrypick.backtest.study import run as study_run
@@ -84,8 +85,6 @@ ENTRY_BAR = "12:30"
 EXIT_BAR = "15:45"
 EXIT_SESSIONS_BEFORE = 3
 STEP_MINUTES = 5
-NEAR_DAYS = (1, 7)
-MID_DAYS = (8, 90)
 #: The legs, as Steve Ganz's 2026-11-30 trade placed them (SPY 734/740x2/747 calls, 726 put on the
 #: Friday, 725 put on the Monday, spot 732.12): deltas from his screen, distances as shares of spot.
 SHORT_CALL_DELTA = 0.39
@@ -125,14 +124,6 @@ def _hhmm(minutes: int) -> str:
 def _minutes(hhmm: str) -> int:
     h, _, m = hhmm.partition(":")
     return int(h) * 60 + int(m)
-
-
-def weekly_expiry(friday: date) -> date:
-    """A week's expiry: the Friday, or the trading day before it when the Friday is a holiday."""
-    d = friday
-    while not cal.is_trading_day(d):
-        d -= timedelta(days=1)
-    return d
 
 
 def entry_session(monday: date) -> date | None:
@@ -205,9 +196,9 @@ def marks(w: dict) -> list[tuple[str, str]]:
 
 
 def store_for(session: str, expiry: str) -> str | None:
-    """Which part holds `expiry` on `session`: `near`, `mid`, or None outside both."""
+    """Which part holds `expiry` on `session`, by the full set's split: `near`, `mid`, or None."""
     days = (date.fromisoformat(expiry) - date.fromisoformat(session)).days
-    if NEAR_DAYS[0] <= days <= NEAR_DAYS[1]:
+    if 1 <= days <= NEAR_DAYS:
         return "near"
     if MID_DAYS[0] <= days <= MID_DAYS[1]:
         return "mid"
@@ -223,13 +214,12 @@ QUOTES_SQL = (
 
 class Store:
     """The near and middle stores, read one (session, expiry, bar) at a time, only for the expiries the
-    plan names. It counts what was read for the result's fingerprint, and calls `on_read` after each
-    read so the run reports as it goes."""
+    plan names. It counts what was read for the result's fingerprint."""
 
-    def __init__(self, conns: dict, plan: list[dict], on_read=None):
+    def __init__(self, conns: dict, plan: list[dict]):
         self.conns = conns
         self.expiries = {e for w in plan for e in (w["short"], w["long"])}
-        self.on_read = on_read
+        self.edges: dict = {}
         self.rows = 0
         self.keys = 0
         self.digest = hashlib.sha256()
@@ -253,25 +243,29 @@ class Store:
         self.keys += 1
         self.rows += len(out)
         self.digest.update(f"{session}|{expiry}|{bar}|{len(out)};".encode())
-        if self.on_read:
-            self.on_read(f"{session} {bar}")
         return out
 
     def beyond(self, session: str, expiry: str, bar: str, right: str, strike: float) -> bool:
         """Whether `strike` lies past the far out-of-the-money end of what the bar lists for `right`
-        (above the highest call, below the lowest put). A bar that lists nothing is not beyond."""
+        (above the highest call, below the lowest put). A bar that lists nothing is not beyond. Each
+        edge is read once per bar, however many positions ask."""
         part = store_for(session, expiry)
         if part is None:
             return False
-        agg = "MAX" if right == "C" else "MIN"
-        sql = (
-            f"SELECT {agg}(strike) FROM intraday_chain_quotes WHERE symbol = ? AND session = ? "
-            "AND expiration = ? AND bar = ? AND right IN (?, ?)"
-        )
-        names = ("C", "CALL") if right == "C" else ("P", "PUT")
-        (edge,) = self.conns[part].execute(sql, (ROOT, session, expiry, bar, *names)).fetchone()
-        if self.on_read:
-            self.on_read(f"{session} {bar} range")
+        key = (session, expiry, bar, right)
+        if key not in self.edges:
+            if self.edges and next(iter(self.edges))[::2] != (session, bar):
+                self.edges.clear()
+            agg = "MAX" if right == "C" else "MIN"
+            sql = (
+                f"SELECT {agg}(strike) FROM intraday_chain_quotes WHERE symbol = ? AND session = ? "
+                "AND expiration = ? AND bar = ? AND right IN (?, ?)"
+            )
+            names = ("C", "CALL") if right == "C" else ("P", "PUT")
+            self.edges[key] = (
+                self.conns[part].execute(sql, (ROOT, session, expiry, bar, *names)).fetchone()[0]
+            )
+        edge = self.edges[key]
         if edge is None:
             return False
         return strike > edge if right == "C" else strike < edge
@@ -361,7 +355,7 @@ def quotes_for(legs: list[tuple], chains: dict, beyond=None) -> list[dict] | Non
     qs = []
     for e, r, k, n in legs:
         q = chains.get(e, {}).get((k, r))
-        if not two_sided(q) and q is None and n > 0 and beyond is not None and beyond(e, r, k):
+        if q is None and n > 0 and chains.get(e) and beyond is not None and beyond(e, r, k):
             q = BEYOND
         elif not two_sided(q):
             return None
@@ -422,16 +416,16 @@ def position_delta(legs: list[tuple], qs: list[dict]) -> float:
 
 
 # --------------------------------------------------------------------------- the replay
-def replay_week(store: Store, w: dict, *, variants: dict) -> dict | None:
+def replay_week(store: Store, w: dict, rep: progress.Reporter | None = None) -> dict | None:
     """One week: the declared position and each variant, opened at the entry bar and walked through the
-    marks. None when the declared position cannot be placed or priced at entry."""
+    marks, each mark counted on `rep`. None when the declared position cannot be placed or priced."""
     short0 = store.chain(w["entry"], w["short"], ENTRY_BAR)
     long0 = store.chain(w["entry"], w["long"], ENTRY_BAR)
     spot = spot_of(short0)
     if spot is None:
         return None
     plans = {}
-    for name, v in {"": {}, **variants}.items():
+    for name, v in {"": {}, **VARIANTS}.items():
         legs = build(w, short0, long0, spot, v)
         qs = quotes_for(legs, {w["short"]: short0, w["long"]: long0}) if legs else None
         if qs is None:
@@ -440,10 +434,9 @@ def replay_week(store: Store, w: dict, *, variants: dict) -> dict | None:
             continue
         plans[name] = {"legs": legs, "qs": qs, "target": v.get("target", TARGET)}
     strikes = {
-        e: [k for p in plans.values() for ee, _, k, _ in p["legs"] if ee == e]
+        e: sorted({k for p in plans.values() for ee, _, k, _ in p["legs"] if ee == e})
         for e in (w["short"], w["long"])
     }
-    out = {"spot": spot}
     opened = {}
     for name, p in plans.items():
         for how in FILLS if name == "" else (VERDICT_FILL,):
@@ -452,10 +445,15 @@ def replay_week(store: Store, w: dict, *, variants: dict) -> dict | None:
             opened[(name, how)] = {"cost": cost, "loss": max_loss(p["legs"], cost), "fee": fee, "paid": paid}
     stop = (w["exit"], exit_bar(date.fromisoformat(w["exit"])))
     closed: dict = {}
-    for session, bar in marks(w):
+    ms = marks(w)
+    if rep is not None:
+        rep.phase("bars", total=len(ms), unit="bars")
+    for session, bar in ms:
         if len(closed) == len(opened):
             break
-        chains = {e: store.chain(session, e, bar, strikes[e]) for e in strikes if strikes[e]}
+        if rep is not None:
+            rep.advance("bars", current=f"{session} {bar}")
+        chains = {e: store.chain(session, e, bar, ks) for e, ks in strikes.items()}
         at_or_after_stop = (session, bar) >= stop
         for (name, how), o in opened.items():
             if (name, how) in closed:
@@ -477,26 +475,20 @@ def replay_week(store: Store, w: dict, *, variants: dict) -> dict | None:
                     "how": "target" if hit else "time",
                     "s1": spot_of(chains[w["short"]]) or spot,
                 }
-    if (("", VERDICT_FILL)) not in closed:
+    if ("", VERDICT_FILL) not in closed:
         return None
-    base = opened[("", VERDICT_FILL)]
-    out.update(
-        {
-            "legs": [[e, r, k, n] for e, r, k, n in plans[""]["legs"]],
-            "delta": round(position_delta(plans[""]["legs"], plans[""]["qs"]), 2),
-            "cost": round(base["cost"], 2),
-            "loss": round(base["loss"], 2),
-            "fills": {how: closed[("", how)]["net"] for how in FILLS if ("", how) in closed},
-            "variants": {
-                n: closed[(n, VERDICT_FILL)]["net"] for n in variants if (n, VERDICT_FILL) in closed
-            },
-            **closed[("", VERDICT_FILL)],
-        }
-    )
-    out["slip_fee"] = round(
-        base["paid"] - held_mid(plans[""]["legs"], plans[""]["qs"]) * 100 + base["fee"], 2
-    )
-    return out
+    base, legs, qs = opened[("", VERDICT_FILL)], plans[""]["legs"], plans[""]["qs"]
+    return {
+        "spot": spot,
+        "legs": [[e, r, k, n] for e, r, k, n in legs],
+        "delta": round(position_delta(legs, qs), 2),
+        "cost": round(base["cost"], 2),
+        "loss": round(base["loss"], 2),
+        "slip_fee": round(base["paid"] - held_mid(legs, qs) * 100 + base["fee"], 2),
+        "fills": {how: closed[("", how)]["net"] for how in FILLS if ("", how) in closed},
+        "variants": {n: closed[(n, VERDICT_FILL)]["net"] for n in VARIANTS if (n, VERDICT_FILL) in closed},
+        **closed[("", VERDICT_FILL)],
+    }
 
 
 def kit_row(w: dict, t: dict, rate: float) -> dict:
@@ -526,11 +518,8 @@ def trades(
     planned is eligible; one the replay cannot place or price is skipped)."""
     rows, skipped = [], []
     rep.split("sessions", [SYMBOL] * len(plan), unit="weeks")
-    # Each read reports where it is: a week reads hundreds of bars, too many to stay quiet between.
-    rep.phase("bars", unit="bars")
-    store.on_read = lambda where: rep.at("bars", where)
     for w in plan:
-        t = replay_week(store, w, variants=VARIANTS)
+        t = replay_week(store, w, rep)
         if t is None or t["loss"] <= 0:
             skipped.append(w["entry"])
         else:
@@ -605,12 +594,9 @@ def cmd_plan(args) -> int:
     return 0
 
 
-def result_doc(arms: dict[str, list[dict]], coverage: dict | None = None) -> dict:
+def result_doc(arms: dict[str, list[dict]], coverage: dict) -> dict:
     """The result: the kit's verdict block judged by RULE with each arm's one-line `why`, the shape the
     queue records a verdict from (`cherrypick.core.studyresult`), and what is reported beside it."""
-    coverage = coverage or {
-        a: {"eligible": [r["date"] for r in rows], "skipped": []} for a, rows in arms.items()
-    }
     block = study_run.with_reasons(kit_rule.evaluate(RULE, arms, coverage=coverage))
     doc = {"licence": "derived from licensed vendor data: never commit or publish", "item": 118, **block}
     # Everything reported beside the verdict covers only the parts each arm's verdict read.
@@ -633,15 +619,11 @@ def _stores() -> dict:
 def _rates():
     from cherrypick.core import treasury
 
-    seen: dict[str, float] = {}
-
     def rate_of(session: str) -> float:
-        if session not in seen:
-            got = treasury.yield_before(session, "3m")
-            if got is None or (date.fromisoformat(session) - got[0]).days > RATE_STALE_DAYS:
-                raise SystemExit(f"no Treasury 3-month yield within {RATE_STALE_DAYS} days before {session}")
-            seen[session] = got[1] / 100.0
-        return seen[session]
+        got = treasury.yield_before(session, "3m")
+        if got is None or (date.fromisoformat(session) - got[0]).days > RATE_STALE_DAYS:
+            raise SystemExit(f"no Treasury 3-month yield within {RATE_STALE_DAYS} days before {session}")
+        return got[1] / 100.0
 
     return rate_of
 
@@ -671,12 +653,13 @@ def cmd_study(args) -> int:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="step", required=True)
-    for name, fn in (("plan", cmd_plan), ("study", cmd_study)):
-        p = sub.add_parser(name)
-        p.add_argument("--out", default=None)
-        if name == "study":
-            p.add_argument("--smoke", action="store_true", help="run on the first weeks only")
-        p.set_defaults(fn=fn)
+    plan = sub.add_parser("plan")
+    plan.add_argument("--out", default=None)
+    plan.set_defaults(fn=cmd_plan)
+    study = sub.add_parser("study")
+    study.add_argument("--out", default=None)
+    study.add_argument("--smoke", action="store_true", help="run on the first weeks only")
+    study.set_defaults(fn=cmd_study)
     args = ap.parse_args(argv)
     return args.fn(args)
 

@@ -33,7 +33,8 @@ def test_the_result_is_one_the_queue_can_record():
          "cost": 0.5, "how": "time", "move": 0.001 * (d - 5), "fills": {}, "variants": {}}
         for d in range(2, 9)
     ]  # fmt: skip
-    doc = json.loads(json.dumps(m.result_doc({"placed": rows}), default=str))
+    coverage = {"placed": {"eligible": [r["date"] for r in rows], "skipped": []}}
+    doc = json.loads(json.dumps(m.result_doc({"placed": rows}, coverage), default=str))
     rule = studyresult.declared_rule(Path(m.__file__).read_text(encoding="utf-8"))
     assert studyresult.problems(doc, rule) == []
 
@@ -41,6 +42,7 @@ def test_the_result_is_one_the_queue_can_record():
 def test_the_chain_plans_smokes_and_studies_with_no_fetch():
     # The full set's near and middle stores already hold the span, so nothing is fetched.
     assert [s["step"] for s in m.CHAIN] == ["plan", "smoke", "study"]
+    assert not any("fetch" in json.dumps(s) for s in m.CHAIN)
 
 
 # --------------------------------------------------------------------------- the calendar
@@ -168,8 +170,7 @@ def _small_store(tmp_path, *, drift: float = 0.0, priced: bool = True):
     for session, bar in [(w["entry"], m.ENTRY_BAR), *m.marks(w)]:
         if not priced and (session, bar) != (w["entry"], m.ENTRY_BAR):
             continue
-        h, mm = map(int, bar.split(":"))
-        frac = (h * 60 + mm - 570) / 390
+        frac = (m._minutes(bar) - m._minutes("09:30")) / 390
         elapsed = (date.fromisoformat(session) - date.fromisoformat(w["entry"])).days + frac
         spot = 5000.0 + drift * elapsed
         for e in (w["short"], w["long"], "2024-07-19", "2024-08-16"):
