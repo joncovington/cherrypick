@@ -291,7 +291,7 @@ export function MeicArmRecord({ name, mode }: { name: string; mode: TradingMode 
             <ShapeCards module="meic" g={g} regime={data.regime} updatedAt={dataUpdatedAt} />
             {g.underwater !== undefined && g.underwater.series.length > 0 && (
               <Card title="drawdown" className="lv-12 ar-drawdown" collapseKey="meic-arm-drawdown" updatedAt={dataUpdatedAt}>
-                <UnderwaterCard u={g.underwater} />
+                <UnderwaterCard u={g.underwater} firstUnscored={g.firstUnscored} />
               </Card>
             )}
           </Section>

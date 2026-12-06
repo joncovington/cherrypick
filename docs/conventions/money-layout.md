@@ -21,8 +21,10 @@ the same way, so modules can be compared. Flies is the reference implementation;
   with no net is neither a win nor a loss. The console's MEIC day series stop before the first day
   holding such a row: that day reads `n/r`, and so does every cumulative, drawdown and ratio from it
   on. The cumulative net card on a module's performance tab and on an arm's page stops each arm's
-  line before the first session holding a trade with no net, and says so under the chart. The rule
-  is enforced where a ledger can close a row before its fees are known: MEIC and earnings
+  line before the first session holding a trade with no net, and says so under the chart; the
+  drawdown chart under it and the regime card's running net stop there too, each with its own line.
+  The drawdown's figures (current, deepest, typical, days to a new high) still read every session.
+  The rule is enforced where a ledger can close a row before its fees are known: MEIC and earnings
   (`core.ledgers.ROW_NET`). Flies and bwb write their fees in the statement that closes the row, so
   core and the console's flies and bwb readers subtract a missing fee as nothing; no settled row in
   either ledger lacks one.
