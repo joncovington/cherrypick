@@ -55,6 +55,19 @@ ARM_RULES = {
         "assignment_roll": True,
     },
 }
+# The code's own values for a key neither `defaults` nor an arm's block sets: the long's delta band and
+# its no-delta extrinsic bound (`select_long`), the held-long short's delta (`select_short_by_delta`),
+# and what the loop reads once from `defaults` for every arm. Here rather than beside
+# `management.PARAM_DEFAULTS` because `management` imports this module and every reader can.
+LONG_DEFAULTS = {"long_delta_min": 0.85, "long_delta_max": 0.90, "max_long_extrinsic": 0.15}
+SHORT_DELTA_DEFAULTS = {"short_delta_target": 0.70, "short_delta_min": 0.65, "short_delta_max": 0.78}
+MODULE_DEFAULTS = {
+    "quantity": 1,
+    "max_positions": 3,
+    "settlement_max_age_seconds": 300,
+    "disposition_time": "09:45",
+}
+
 # Whether an arm the config does not declare may enter. Only control: an arm joins a suite because
 # its config says so, never because the code grew one (each new arm widens the stream request).
 DEFAULT_ENABLED = {"control": True}
@@ -222,9 +235,9 @@ def select_long(entries: list[dict], quotes: dict, greeks: dict, spot: float, pa
     candidate — a strike with no delta on file is then skipped rather than admitted, useful for
     isolating whether the extrinsic-only fallback is itself shaping results.
     """
-    max_extrinsic = params.get("max_long_extrinsic", 0.15)
-    delta_min = params.get("long_delta_min", 0.85)
-    delta_max = params.get("long_delta_max", 0.90)
+    max_extrinsic = params.get("max_long_extrinsic", LONG_DEFAULTS["max_long_extrinsic"])
+    delta_min = params.get("long_delta_min", LONG_DEFAULTS["long_delta_min"])
+    delta_max = params.get("long_delta_max", LONG_DEFAULTS["long_delta_max"])
     delta_mid = (delta_min + delta_max) / 2.0
     allow_fallback = params.get("allow_extrinsic_fallback", True)
     best_delta = None
@@ -323,9 +336,9 @@ def select_short_by_delta(
     No fallback: a strike with no delta on file is skipped, and none qualifying refuses
     `no_short_delta`. The short is the measured half of this structure, so it is never chosen on a
     guess at its delta."""
-    target = params.get("short_delta_target", 0.70)
-    lo = params.get("short_delta_min", 0.65)
-    hi = params.get("short_delta_max", 0.78)
+    target = params.get("short_delta_target", SHORT_DELTA_DEFAULTS["short_delta_target"])
+    lo = params.get("short_delta_min", SHORT_DELTA_DEFAULTS["short_delta_min"])
+    hi = params.get("short_delta_max", SHORT_DELTA_DEFAULTS["short_delta_max"])
     best = None
     for e in _quoted_calls(entries, quotes):
         strike = e["strike_price"]

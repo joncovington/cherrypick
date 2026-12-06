@@ -41,7 +41,7 @@ def enter_position(
     pid = position_id(plan["symbol"], arm, entry_session)
     if conn.execute("SELECT 1 FROM pmcc_positions WHERE position_id = ?", (pid,)).fetchone():
         return None
-    quantity = int((config.get("defaults") or {}).get("quantity", 1))
+    quantity = int((config.get("defaults") or {}).get("quantity", engine.MODULE_DEFAULTS["quantity"]))
     leg_quotes = [{"bid": leg["bid"], "ask": leg["ask"]} for leg in plan["legs"]]
     cost = engine.entry_cost(plan["symbol"], leg_quotes, quantity, config)
     now = clock.now_iso()

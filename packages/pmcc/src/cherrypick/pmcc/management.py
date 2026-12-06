@@ -74,6 +74,9 @@ PARAM_DEFAULTS = {
     "pin_buffer_pct": 0.02,
 }
 
+# The exec window's code value as minutes of the day, for the gates' fallback.
+EXEC_START_MIN = clock.hhmm_to_min(PARAM_DEFAULTS["exec_window_start"], 0)
+
 HELD_LONG = "held_long"
 #: The retirement switch (`defaults.wind_down: true`): no arm enters (`paper_loop.session_books`) and
 #: every open position closes at the next tick its execution gate allows, recorded with this reason.
@@ -237,7 +240,7 @@ def short_execution_gate(quotes: list[dict | None], params: dict, *, now: dateti
     """Why a short-only ticket (a roll, a sale, a buyback) may not be acted on, or None. The roll
     trades the short legs only, so it is gated on them -- not on the ~1-year long, whose own spread
     has nothing to do with this ticket and would otherwise hold every roll of every week behind it."""
-    exec_start = clock.hhmm_to_min(params.get("exec_window_start"), 9 * 60 + 40)
+    exec_start = clock.hhmm_to_min(params.get("exec_window_start"), EXEC_START_MIN)
     if clock.minute_of_day(now) < exec_start:
         return "before_exec_window"
     for quote in quotes:
@@ -258,7 +261,7 @@ def execution_gate(mark_snapshot: dict, params: dict, *, now: datetime) -> str |
     verdict is still recorded — an exit seen at 09:33 and taken at 09:41 must be legible as that."""
     if not mark_snapshot.get("ok"):
         return "unusable_mark"
-    exec_start = clock.hhmm_to_min(params.get("exec_window_start"), 9 * 60 + 40)
+    exec_start = clock.hhmm_to_min(params.get("exec_window_start"), EXEC_START_MIN)
     if clock.minute_of_day(now) < exec_start:
         return "before_exec_window"
     if _spread_blocks(mark_snapshot, params):
