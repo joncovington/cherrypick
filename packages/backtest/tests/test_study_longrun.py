@@ -274,12 +274,13 @@ def _yearly_run():
     from cherrypick.backtest.study import rule as kit_rule
 
     up, down = 4.0, -1.0
-    # The control lost 2021, so 2021 is the hard year. 2026 has 8 trades before the declaration (under
+    # The control lost 2021 and 2022, the hard years. 2026 has 8 trades before the declaration (under
     # the floor) and its forward trades after it, which the verdict leaves unread.
     control = [
         *_weekly(2020, up),
         *_weekly(2021, down),
-        *[r for y in range(2022, 2026) for r in _weekly(y, up)],
+        *_weekly(2022, down),
+        *[r for y in range(2023, 2026) for r in _weekly(y, up)],
     ]
     wide = [
         *_weekly(2020, up), *_weekly(2021, up), *_weekly(2022, down),
@@ -288,7 +289,15 @@ def _yearly_run():
         *_weekly(2024, up, n=15), *_weekly(2025, up),
         *_weekly(2026, up, n=8), *_weekly(2026, up, start=(3, 9)),
     ]  # fmt: skip
-    arms = {"control": control, "wide": wide}
+    # Two more: one that held most years and neither hard one, and one that held under half.
+    calm = [*_weekly(2020, up), *_weekly(2021, down), *_weekly(2022, down), *_weekly(2023, up),
+            *_weekly(2024, up), *_weekly(2025, up)]  # fmt: skip
+    narrow = [
+        *[r for y in range(2020, 2024) for r in _weekly(y, down)],
+        *_weekly(2024, up),
+        *_weekly(2025, up),
+    ]
+    arms = {"control": control, "wide": wide, "calm": calm, "narrow": narrow}
     return kit_rule.evaluate(YEARLY_RULE, arms), arms
 
 
@@ -300,13 +309,16 @@ def test_each_year_of_a_yearly_study_is_shown_against_bills():
     assert against == {
         2020: {"held": True, "counted": True, "hard": False},
         2021: {"held": True, "counted": True, "hard": True},
-        2022: {"held": False, "counted": True, "hard": False},
+        2022: {"held": False, "counted": True, "hard": True},
         2023: {"held": False, "counted": True, "hard": False},
         2024: {"held": True, "counted": False, "hard": False},
         2025: {"held": True, "counted": True, "hard": False},
         2026: {"held": True, "counted": False, "hard": False},
     }
-    assert wide["all"]["bills"] == {"counted": 5, "held": 3, "majority": True, "hard": 1, "hard_held": 1}
+    assert wide["all"]["bills"] == {"counted": 5, "held": 3, "majority": True, "hard": 2, "hard_held": 1}
+    calm, narrow = doc["arms"]["calm"]["all"]["bills"], doc["arms"]["narrow"]["all"]["bills"]
+    assert calm == {"counted": 6, "held": 4, "majority": True, "hard": 2, "hard_held": 0}
+    assert narrow == {"counted": 6, "held": 2, "majority": False, "hard": 2, "hard_held": 0}
     assert next(y for y in wide["years"] if y["year"] == 2023)["net"] > 0, "a year above zero can fall short"
     assert doc["bills"] == {"baseline": "control", "min_trades": 20}
     # Only the history: the forward trades from the declaration on are not in 2026's row.
@@ -321,7 +333,7 @@ def test_the_yearly_table_and_what_is_reported_are_cut_where_the_block_was():
     assert longrun.long_run(block, arms, market=({}, {})) == cut
     counts = study_run.reported_beside(block, arms, "yearly", lambda rows: len(rows))
     # The history's trades only: the forward part from the declaration is unread.
-    assert counts == {"control": 180, "wide": 173}
+    assert counts == {"control": 180, "wide": 173, "calm": 180, "narrow": 180}
 
 
 def test_a_study_under_dated_splits_has_no_bills():

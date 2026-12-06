@@ -278,4 +278,26 @@ describe("the long run, year by year", () => {
     expect(html).toContain("<td>rising, calm</td><td>—</td></tr>");
     expect(html).toContain("A hard year is one the control arm lost. A year with fewer than 20 trades is shown and not counted.");
   });
+
+  it("draws the column when only the years, or only the whole run, carry a word, and the note from any table", () => {
+    const held = { words: "held", held: true };
+    const arm = (years: StudyLongRunYear["against"], all: StudyLongRunYear["against"]) => ({
+      arm: "wide",
+      years: [y({ against: years })],
+      all: { years: 1, n: 150, net: 1234.5, drawdown: -400, against: all },
+      leftOut: [],
+    });
+    for (const a of [arm(held, null), arm(null, held)]) {
+      expect(renderToString(<LongRun tables={[{ file: "results.json", arms: [a], bills: null }]} />)).toContain("<th>against bills</th>");
+    }
+    const note = renderToString(
+      <LongRun
+        tables={[
+          { file: "design.json", arms: [arm(held, held)], bills: null },
+          { file: "results.json", arms: [arm(held, held)], bills: { baseline: "control", minTrades: 20 } },
+        ]}
+      />,
+    );
+    expect(note).toContain("A hard year is one the control arm lost.");
+  });
 });

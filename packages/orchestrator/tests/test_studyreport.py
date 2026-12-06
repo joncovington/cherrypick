@@ -405,11 +405,16 @@ def test_a_yearly_studys_long_run_carries_its_words_and_its_baseline():
     assert arm["years"][0]["against"] == {"words": "fell short, a hard year", "held": False}
     assert arm["all"]["against"] == {"words": "held in 0 of 1; 0 of 1 hard", "held": False}
     assert table["bills"] == {"baseline": "control", "min_trades": 20}
-    block["bills"] = {"baseline": "control", "min_trades": True}
-    (table,) = sr.report(
-        {"title": "t", "queue": {"tasks": []}}, [{"name": "r.json", "data": {"long_run": block}}]
-    )["long_run"]
-    assert table["bills"] is None
+    for bad in (
+        {"baseline": "control", "min_trades": True},
+        {"baseline": 5, "min_trades": 20},
+        {"min_trades": 20},
+    ):
+        block["bills"] = bad
+        (table,) = sr.report(
+            {"title": "t", "queue": {"tasks": []}}, [{"name": "r.json", "data": {"long_run": block}}]
+        )["long_run"]
+        assert table["bills"] is None, bad
 
 
 @pytest.mark.parametrize(
