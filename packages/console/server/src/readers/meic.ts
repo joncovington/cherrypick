@@ -4,7 +4,7 @@ import {
   feeDragPct,
   meicSetApartGroup,
   sumIfAllRecorded,
-  MEIC_ADVISED_PREFIX,
+  notAdvisedClause,
   MEIC_CONTROL_ARM,
   type ArmCostsPayload,
   type MeicSetApartGroup,
@@ -138,11 +138,7 @@ function scopeSql(db: DatabaseHandle, scope: MeicScopeFilter): { and: string; pa
  * a pooled figure adds up. Each clause leads with `arm`, so the gate ledger's subquery can alias it.
  */
 export function pooledArmClauses(arm: string): Array<[clause: string, param: string]> {
-  return [
-    [`${arm} != ?`, MEIC_CONTROL_ARM],
-    // GLOB, not LIKE: case-sensitive, as `startsWith` is (LIKE would set `ADVISED:x` apart too).
-    [`${arm} NOT GLOB ?`, `${MEIC_ADVISED_PREFIX}*`],
-  ];
+  return [[`${arm} != ?`, MEIC_CONTROL_ARM], notAdvisedClause(arm)];
 }
 
 /**

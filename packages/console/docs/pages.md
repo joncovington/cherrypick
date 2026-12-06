@@ -703,9 +703,10 @@ carries ½, and a day with no record of a run reads a dash. A session the loop m
 half an hour of the regular session (`core.analysis.loop_gap`, from the loop log's `ran_at`: the host
 down, the loop stopped) has a dashed edge, reads partial where it closed nothing and never $0, and
 says the gap in its title. A module that keeps no loop log (MEIC; `loopLog` false) cannot tell a quiet
-session from an unknown one, and the note under the calendar says so. In a module that holds positions
-overnight a cell also carries `● N held` where positions were open at that session's close
-(`ledgers.held_by_session`, the as-of rule of `OPEN_AS_OF_READERS`), so a $0 day that was carrying
+session from an unknown one, and the note under the calendar says so. In earnings, which holds positions
+overnight, a cell also carries `● N held` where positions were open at that session's close
+(`ledgers.held_by_session`: one read of each position's entry and exit, by the as-of rule of
+`OPEN_AS_OF_READERS`), so a $0 day that was carrying
 risk reads so; the note explains the mark once. It is display only: the metrics still count the sessions with a close.
 
 MEIC's sessions tab draws the same calendar for the page's scope (`scopedSessionDays` in
@@ -1042,9 +1043,12 @@ each module decides what its simple view lists.
 
 **Earnings' today and performance tabs** (#1744) read one scope: every pooled figure is the 7
 strategy arms' (`strat_test:<strategy>`), named on each tile ("7 arms"). The advised twins
-(`advised:<experiment>:<strategy>`, `earningsSetApartGroup` in `shared/src/setApart.ts`, its SQL twin
-`earningsPooledClause` in `readers/earnings.ts`) are set apart, as MEIC's are (#1738): never added in,
-shown on a line of their own on today and on cards of their own on performance.
+(`advised:<experiment>:<strategy>`, `isAdvisedArm` in `shared/src/setApart.ts`, the rule MEIC's
+advisor arms share, and its SQL twin `notAdvisedClause`) are set apart, as MEIC's are (#1738): never
+added in, shown on a line of their own on today and on cards of their own on performance. The readers
+split them once and hand the pages each side apart: the analytics' figures and held count
+(`kpis.held`) are the strategy arms', the closes come without the twins, and the performance reader
+marks a twin's group `setApart`.
 
 - **Today** (`pages/Earnings/EarningsSession.tsx`): under "Where do the strategy arms stand?" the
   weekly net beside the strip (closed net, open at its mark, marked net, sessions with a close,
@@ -1052,7 +1056,8 @@ shown on a line of their own on today and on cards of their own on performance.
   held position yet (#1737), so a position a strategy arm holds now reads open as "—" and the marked
   net with it, never a partial figure. There is no pooled deepest fall: each arm's is on its card and
   page. Below the window's numbers the summary draws the window's closes (`EarningsDayCloses`, through
-  `ModuleSummary`'s `windowDetail`) in place of its by-structure, by-exit and by-arm tables, which
+  `ModuleSummary`'s `windowDetail`, from `GET /api/earnings/closes`: the first 25 and the window's
+  count, the rest in the history) in place of its by-structure, by-exit and by-arm tables, which
   repeated performance: each trade once, gross, fees, settlement, slippage and net, the twins left out.
   Below 560 px of card each row stacks as a card of label and figure (`.tbl-stack`). The summary
   reader's figures are the strategy arms' too, and its notes name the twins' trades and net in the window.
@@ -1060,7 +1065,7 @@ shown on a line of their own on today and on cards of their own on performance.
   first, every strategy's net ÷ capital at risk with its event-clustered interval in one chart
   (`EarningsEdgeSection`), in the verdict's scope (paper ledger, controls only, flagged rows left out
   unless included). Then one card per strategy arm (name and standing, net and trades, its running net
-  as a sparkline stopped before a session with no recorded net, per trade, won, and its deepest fall
+  as a sparkline (`Spark`, one scale across the grid) stopped before a session with no recorded net, per trade, won, and its deepest fall
   closed by session), the twins' cards under "set apart", and one waiting line for what is on each
   arm's own page or waits on the earnings mark. Each card and each strategy in the chart opens the arm's
   page; `/earnings/analysis` and `/earnings/strategies` (the old verdict board) reach performance, its

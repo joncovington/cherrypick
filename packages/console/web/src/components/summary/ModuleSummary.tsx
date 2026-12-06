@@ -534,24 +534,25 @@ export function ModuleSummary({
                 })()}
                 <Tiles tiles={s.tiles} />
               </Section>
-              {windowDetail !== undefined && windowDetail(s.window, label)}
-              {windowDetail === undefined && s.breakdowns.length > 0 && (
-                <Section concept="edge" tag="breakdowns" question="Where did the result come from?">
-                  {s.breakdowns.map((b) => (
-                    <BreakdownCard
-                      key={b.title}
-                      title={b.title}
-                      column={b.column}
-                      rows={asRows(b)}
-                      className={s.breakdowns.length >= 3 ? "fl-w4" : "fl-w6"}
-                    />
-                  ))}
-                </Section>
-              )}
-              {windowDetail === undefined && (
-                <Section concept="dir" tag="by arm" question="Which arm made it?">
-                  <BreakdownCard title="by arm" column="arm" rows={armRows(s)} note={armNote} className="lv-12" />
-                </Section>
+              {windowDetail?.(s.window, label) ?? (
+                <>
+                  {s.breakdowns.length > 0 && (
+                    <Section concept="edge" tag="breakdowns" question="Where did the result come from?">
+                      {s.breakdowns.map((b) => (
+                        <BreakdownCard
+                          key={b.title}
+                          title={b.title}
+                          column={b.column}
+                          rows={asRows(b)}
+                          className={s.breakdowns.length >= 3 ? "fl-w4" : "fl-w6"}
+                        />
+                      ))}
+                    </Section>
+                  )}
+                  <Section concept="dir" tag="by arm" question="Which arm made it?">
+                    <BreakdownCard title="by arm" column="arm" rows={armRows(s)} note={armNote} className="lv-12" />
+                  </Section>
+                </>
               )}
             </div>
           )}

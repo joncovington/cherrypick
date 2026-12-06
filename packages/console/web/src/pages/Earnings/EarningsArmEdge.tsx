@@ -139,16 +139,20 @@ function ConcentrationSection({ arm }: { arm: VerdictArm }) {
   );
 }
 
-/** The entry readings with too few readings to split into thirds: one waiting line, not a row each. */
-export function unsplitReadings(arm: VerdictArm): string[] {
-  return Object.entries(arm.covariates)
-    .filter(([, c]) => c.buckets.length === 0)
-    .map(([k]) => COVARIATE_LABEL[k] ?? k);
+/** The entry readings split into thirds (a row each), and the labels of those with too few readings
+ *  to split (one waiting line, not a row each), in one pass. */
+export function splitReadings(arm: VerdictArm): { rows: Array<[string, VerdictArm["covariates"][string]]>; waiting: string[] } {
+  const rows: Array<[string, VerdictArm["covariates"][string]]> = [];
+  const waiting: string[] = [];
+  for (const [k, c] of Object.entries(arm.covariates)) {
+    if (c.buckets.length > 0) rows.push([k, c]);
+    else waiting.push(COVARIATE_LABEL[k] ?? k);
+  }
+  return { rows, waiting };
 }
 
 function ReadingsSection({ arm }: { arm: VerdictArm }) {
-  const rows = Object.entries(arm.covariates).filter(([, c]) => c.buckets.length > 0);
-  const waiting = unsplitReadings(arm);
+  const { rows, waiting } = splitReadings(arm);
   if (rows.length === 0 && waiting.length === 0) return null;
   return (
     <Section concept="dir" tag="entry readings" question="Does any reading at entry sort the winners?">

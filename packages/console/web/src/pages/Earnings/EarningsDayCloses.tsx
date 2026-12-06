@@ -1,25 +1,15 @@
 import { Link } from "react-router-dom";
-import { earningsSetApartGroup, type EarningsTradeRow, type ModuleSummarySlice } from "@console/shared";
+import { earningsArmName, type EarningsTradeRow, type ModuleSummarySlice } from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { Section } from "../../components/Section";
-import { useEarnings } from "../../lib/api";
+import { useEarningsCloses } from "../../lib/api";
 import { fmtMoney, plural } from "../../lib/format";
 
-/** The history's widest page: one read covers a window of closes. */
-const READ = { limit: 500, offset: 0 };
-const NO_REVIEWS = { limit: 50, offset: 0 };
-/** The rows drawn; a longer window points to the history for the rest. */
+/** The rows drawn, and asked for; a longer window points to the history for the rest. */
 const SHOWN = 25;
 
-/** The window's closes the card lists: paper, the strategy arms' (the twins are set apart), newest first. */
-export function windowCloses(rows: EarningsTradeRow[]): EarningsTradeRow[] {
-  return rows
-    .filter((r) => r.mode === "paper" && r.closedAt !== null && earningsSetApartGroup(r.arm ?? "") === null)
-    .sort((a, b) => (b.closedAt ?? "").localeCompare(a.closedAt ?? ""));
-}
-
 /** The arm's strategy, from its book name (`strat_test:iron_fly` reads `iron_fly`). */
-const armName = (r: EarningsTradeRow) => (r.arm ?? r.strategy).replace(/^strat_test:/, "");
+const armName = (r: EarningsTradeRow) => (r.arm === null ? r.strategy : earningsArmName(r.arm).name);
 
 const money = (v: number | null) => (v === null ? "n/r" : fmtMoney(v));
 /** A cost as the signed cash flow it is: out, so negative; zero stays zero. */
@@ -32,19 +22,16 @@ const sign = (v: number | null) => (v === null || v === 0 ? "" : v > 0 ? "pnl-po
  * fees, settlement, slippage, net). Below 560 px of card each row stacks as a card of label and figure.
  */
 export function EarningsDayCloses({ window, label }: { window: ModuleSummarySlice["window"]; label: string }) {
-  const q = useEarnings(READ, NO_REVIEWS, null, { from: window.from, to: window.to });
-  const rows = windowCloses(q.data?.trades.rows ?? []);
+  const q = useEarningsCloses({ from: window.from, to: window.to }, SHOWN);
+  const rows = q.data?.rows ?? [];
+  const total = q.data?.total ?? 0;
   return (
     <Section
       concept="dir"
       tag="the closes"
       question={window.label === "day" ? `What closed on ${label}?` : `What closed in this ${label}?`}
     >
-      <Card
-        title={`closed · ${plural(rows.length, "trade")} · strategy arms`}
-        className="lv-12 tbl-stack-host"
-        collapseKey="earnings-day-closes"
-      >
+      <Card title={`closed · ${plural(total, "trade")} · strategy arms`} className="lv-12 tbl-stack-host" collapseKey="earnings-day-closes">
         {q.isLoading ? (
           <p className="muted">reading…</p>
         ) : rows.length === 0 ? (
@@ -64,7 +51,7 @@ export function EarningsDayCloses({ window, label }: { window: ModuleSummarySlic
                 </tr>
               </thead>
               <tbody>
-                {rows.slice(0, SHOWN).map((r) => (
+                {rows.map((r) => (
                   <tr key={r.orderId}>
                     <td>
                       {r.symbol} <span className="muted">· {armName(r)}</span>
@@ -95,9 +82,9 @@ export function EarningsDayCloses({ window, label }: { window: ModuleSummarySlic
           </div>
         )}
         <p className="muted" style={{ fontSize: 12, margin: 0 }}>
-          {rows.length > SHOWN && (
+          {total > rows.length && (
             <>
-              {rows.length - SHOWN} more in the <Link to="/earnings/history">history</Link>.{" "}
+              {total - rows.length} more in the <Link to="/earnings/history">history</Link>.{" "}
             </>
           )}
           By structure, by exit and by arm across the era are on <Link to="/earnings/performance">performance</Link>; they are not repeated

@@ -16647,11 +16647,6 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
 .ea-small {
   font-size: 0.75rem;
 }
-.ea-spark {
-  display: block;
-  width: 100%;
-  height: 44px;
-}
 .ea-figs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

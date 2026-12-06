@@ -89,6 +89,9 @@ export interface ModulePerformanceGroup {
   strip?: "marked" | "by_session";
   /** Where the arm stands: trading, retired or history (`readers/armStatus.ts`). */
   standing?: ArmStanding;
+  /** Set on an advisor arm (`isAdvisedArm`), a twin of a strategy's own book that no pooled figure
+   *  adds in: the reader splits it once, so a page shows the twins apart without its own rule. */
+  setApart?: "advised";
 }
 
 /** An arm marked whole: closed net, each held position at its mark (`basis`), the two together, and

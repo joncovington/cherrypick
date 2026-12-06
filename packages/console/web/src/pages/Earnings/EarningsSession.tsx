@@ -1,5 +1,4 @@
 import { Link } from "react-router-dom";
-import { earningsSetApartGroup } from "@console/shared";
 import { BarChart } from "../../components/Charts";
 import { Card } from "../../components/DataTable";
 import { Section } from "../../components/Section";
@@ -8,10 +7,9 @@ import { TileGrid } from "../../components/performance/TileGrid";
 import { fmtCash, fmtMoney, plural } from "../../lib/format";
 
 export interface EarningsAnalytics {
-  /** The strategy arms' alone: the advised twins are in `setApart`. */
-  kpis: { totalNet: number; closedTrades: number; expectancy: number | null; strategiesActive: number; sessions: number };
+  /** The strategy arms' alone, split by the server: the advised twins are in `setApart`. */
+  kpis: { totalNet: number; closedTrades: number; expectancy: number | null; strategiesActive: number; sessions: number; held: number };
   openPositions: Array<{
-    arm: string;
     strategy: string;
     symbol: string;
     quantity: number | null;
@@ -24,14 +22,6 @@ export interface EarningsAnalytics {
   }>;
   weekly: Array<{ week: string; net: number }>;
   setApart: { arms: number; trades: number; net: number };
-  strategies: Array<{
-    strategy: string;
-    trades: number;
-    winRatePct: number | null;
-    profitFactor: number | null;
-    expectancy: number | null;
-    net: number;
-  }>;
 }
 
 /** The weeks the weekly-net chart draws. */
@@ -52,7 +42,7 @@ export function scopeWords(arms: number): string {
  */
 export function EarningsStrip({ a }: { a: EarningsAnalytics }) {
   const scope = scopeWords(a.kpis.strategiesActive);
-  const held = a.openPositions.filter((p) => earningsSetApartGroup(p.arm) === null).length;
+  const held = a.kpis.held;
   const net = a.kpis.totalNet;
   return (
     <TileGrid count={5}>

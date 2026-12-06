@@ -1,61 +1,37 @@
 import { Link } from "react-router-dom";
-import { earningsSetApartGroup, type ModulePerformanceGroup } from "@console/shared";
+import { earningsArmName, type ModulePerformanceGroup } from "@console/shared";
 import { armHref } from "../../components/armpage/ModuleArmPage";
+import { Spark } from "../../components/chart/Spark";
 import { Card } from "../../components/DataTable";
 import { Section } from "../../components/Section";
 import { beforeUnscored } from "../../components/performance/unscored";
 import { useModulePerformance } from "../../lib/api";
 import { fmtCash, fmtMoney, plural } from "../../lib/format";
 
-/** An arm's name on its card: the strategy for a `strat_test:` book; the experiment for an advised twin,
- *  with the strategy it twins (`advised:<experiment>:<strategy>`). */
-export function armTitle(tag: string): { name: string; twinOf: string | null } {
-  if (tag.startsWith("strat_test:")) return { name: tag.slice("strat_test:".length), twinOf: null };
-  if (earningsSetApartGroup(tag) !== null) {
-    const parts = tag.split(":");
-    return { name: parts.slice(1, -1).join(":") || tag, twinOf: parts.length > 2 ? parts.at(-1)! : null };
-  }
-  return { name: tag, twinOf: null };
-}
-
 const num = (g: ModulePerformanceGroup, k: string) => (typeof g.reading[k] === "number" ? (g.reading[k] as number) : null);
 const tone = (v: number | null) => (v === null || v === 0 ? "" : v > 0 ? "pnl-pos" : "pnl-neg");
 
-/** The arm's running net as a sparkline, stopped before a session with no recorded net (#1848). */
-function Sparkline({ g }: { g: ModulePerformanceGroup }) {
-  const series = beforeUnscored(g.sessionNets, g.firstUnscored);
-  if (series.length < 2) return null;
-  let run = 0;
-  const ys = series.map(([, v]) => (run += v));
-  const lo = Math.min(0, ...ys);
-  const hi = Math.max(0, ...ys);
-  const W = 220;
-  const H = 44;
-  const y = (v: number) => (hi === lo ? H / 2 : 2 + ((hi - v) / (hi - lo)) * (H - 4));
-  const x = (i: number) => 2 + (i / (ys.length - 1)) * (W - 4);
-  const end = ys.at(-1)!;
-  return (
-    <svg
-      className="ea-spark"
-      viewBox={`0 0 ${W} ${H}`}
-      preserveAspectRatio="none"
-      role="img"
-      aria-label={`${g.tag} running net over ${plural(series.length, "session")} with a close, ending ${fmtMoney(end)}`}
-    >
-      <line x1={0} x2={W} y1={y(0)} y2={y(0)} stroke="var(--border-strong)" strokeDasharray="2 3" />
-      <polyline
-        fill="none"
-        stroke={end >= 0 ? "var(--pos)" : "var(--neg)"}
-        strokeWidth={1.6}
-        points={ys.map((v, i) => `${x(i)},${y(v)}`).join(" ")}
-      />
-    </svg>
-  );
+/** An arm's per-session nets to draw: stopped before a session with no recorded net (#1848). */
+const drawn = (g: ModulePerformanceGroup) => beforeUnscored(g.sessionNets, g.firstUnscored).map(([, v]) => v);
+
+/** One y-extent for a grid of running nets, zero included, so the cards' lines compare honestly (`Spark`'s `domain`). */
+export function sharedDomain(groups: ModulePerformanceGroup[]): [number, number] {
+  let lo = 0;
+  let hi = 0;
+  for (const g of groups) {
+    let run = 0;
+    for (const v of drawn(g)) {
+      run += v;
+      lo = Math.min(lo, run);
+      hi = Math.max(hi, run);
+    }
+  }
+  return [lo, hi];
 }
 
 /** One arm's card: name and standing, net and trades, its running net, per trade, won and deepest fall. */
-export function ArmCard({ g }: { g: ModulePerformanceGroup }) {
-  const { name, twinOf } = armTitle(g.tag);
+export function ArmCard({ g, domain }: { g: ModulePerformanceGroup; domain?: [number, number] }) {
+  const { name, twinOf } = earningsArmName(g.tag);
   const net = num(g, "net_pnl");
   const trades = num(g, "sample");
   const sessions = num(g, "sessions") ?? g.sessionNets.length;
@@ -82,7 +58,14 @@ export function ArmCard({ g }: { g: ModulePerformanceGroup }) {
         <span className={tone(net)}>{fmtCash(net)}</span>
         <span className="muted ea-small">{trades === null ? "" : plural(trades, "trade")}</span>
       </div>
-      <Sparkline g={g} />
+      <Spark
+        values={drawn(g)}
+        mode="cumulative"
+        domain={domain}
+        width={220}
+        height={44}
+        title={`${g.tag} running net over ${plural(drawn(g).length, "session")} with a close, on the grid's shared scale`}
+      />
       <div className="ea-figs">
         <span>
           <span className="stat-label">per trade</span>
@@ -102,14 +85,16 @@ export function ArmCard({ g }: { g: ModulePerformanceGroup }) {
   );
 }
 
-/** Split the groups into the strategy arms and the advised twins set apart (`earningsSetApartGroup`). A
- *  strategy arm the registry no longer lists (history) is left out; a twin is never in the registry, so
- *  every twin stays. */
+/** The groups as the reader split them: the strategy arms, less any the registry no longer lists
+ *  (history), and the advised twins (`setApart`), every one kept: a twin is never in the registry. */
 export function splitArms(groups: ModulePerformanceGroup[]): { arms: ModulePerformanceGroup[]; twins: ModulePerformanceGroup[] } {
-  return {
-    arms: groups.filter((g) => earningsSetApartGroup(g.tag) === null && g.standing?.kind !== "history"),
-    twins: groups.filter((g) => earningsSetApartGroup(g.tag) !== null),
-  };
+  const arms: ModulePerformanceGroup[] = [];
+  const twins: ModulePerformanceGroup[] = [];
+  for (const g of groups) {
+    if (g.setApart !== undefined) twins.push(g);
+    else if (g.standing?.kind !== "history") arms.push(g);
+  }
+  return { arms, twins };
 }
 
 /**
@@ -120,25 +105,22 @@ export function splitArms(groups: ModulePerformanceGroup[]): { arms: ModulePerfo
  */
 export function EarningsArmCards() {
   const { data, isLoading, dataUpdatedAt } = useModulePerformance("earnings");
-  if (isLoading || data === undefined) {
+  if (isLoading || data === undefined || !data.ok) {
     return (
       <Section concept="stand" tag="the arms" question="How has each strategy arm done?">
-        <Card title="the arms">
-          <span className="skeleton skeleton-text" style={{ width: "50%" }} />
-        </Card>
-      </Section>
-    );
-  }
-  if (!data.ok) {
-    return (
-      <Section concept="stand" tag="the arms" question="How has each strategy arm done?">
-        <Card title="the arms" isError>
-          <p className="muted">{data.error ?? "the performance reading is unavailable"}</p>
+        <Card title="the arms" isError={data !== undefined && !data.ok}>
+          {data === undefined || data.ok ? (
+            <span className="skeleton skeleton-text" style={{ width: "50%" }} />
+          ) : (
+            <p className="muted">{data.error ?? "the performance reading is unavailable"}</p>
+          )}
         </Card>
       </Section>
     );
   }
   const { arms, twins } = splitArms(data.groups);
+  const armScale = sharedDomain(arms);
+  const twinScale = sharedDomain(twins);
   const twinNet = twins.reduce((s, g) => s + (num(g, "net_pnl") ?? 0), 0);
   const twinTrades = twins.reduce((s, g) => s + (num(g, "sample") ?? 0), 0);
   return (
@@ -152,7 +134,7 @@ export function EarningsArmCards() {
         >
           <div className="ea-grid">
             {arms.map((g) => (
-              <ArmCard key={g.tag} g={g} />
+              <ArmCard key={g.tag} g={g} domain={armScale} />
             ))}
           </div>
         </Card>
@@ -174,7 +156,7 @@ export function EarningsArmCards() {
           >
             <div className="ea-grid">
               {twins.map((g) => (
-                <ArmCard key={g.tag} g={g} />
+                <ArmCard key={g.tag} g={g} domain={twinScale} />
               ))}
             </div>
           </Card>

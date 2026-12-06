@@ -1,5 +1,5 @@
 import path from "node:path";
-import { earningsSetApartGroup } from "@console/shared";
+import { isAdvisedArm } from "@console/shared";
 import type { EarningsTradeRow, ModuleSummarySlice, SummaryGauge, SummaryTile } from "@console/shared";
 import type { ConsoleConfig } from "../../config.js";
 import { readRetiredArms } from "../armStatus.js";
@@ -67,7 +67,7 @@ async function historyRows(config: ConsoleConfig): Promise<EarningsTradeRow[]> {
  * `strat_test:<strategy>` or an advised twin -- while `strategy` is the structure type. The by-arm
  * card is the arm; the structure table is the strategy. Earnings has a live ledger, so `q.mode` is
  * honoured. Every figure is the strategy arms' alone: the advised twins are set apart
- * (`earningsSetApartGroup`, owner's call 2026-12-06), named in a note with their own count and net.
+ * (`isAdvisedArm`, owner's call 2026-12-06), named in a note with their own count and net.
  */
 export async function readEarningsSummary(config: ConsoleConfig, q: SummaryQuery): Promise<ModuleSummarySlice> {
   const mode = q.mode;
@@ -106,28 +106,29 @@ export async function readEarningsSummary(config: ConsoleConfig, q: SummaryQuery
   }
 
   const rows = (await historyRows(config)).filter((r) => r.mode === mode && r.closedAt !== null && r.gross !== null && r.net !== null);
-  const twins = rows.filter((r) => earningsSetApartGroup(r.arm ?? "") !== null);
-  const settled: EarningsSummaryTrade[] = rows
-    .filter((r) => earningsSetApartGroup(r.arm ?? "") === null)
-    .flatMap((r) => {
-      const session = sessionDate(r.closedAt);
-      if (session === null) return [];
-      return [
-        {
-          session,
-          arm: r.arm ?? "default",
-          gross: r.gross!,
-          fees: r.fees,
-          settlement: r.settlementFees,
-          slippage: r.slippage,
-          net: r.net!,
-          orderId: r.orderId,
-          symbol: r.symbol,
-          strategy: r.strategy,
-          exitReason: r.exitReason,
-        },
-      ];
-    });
+  // The set-apart split, once: the twins on one side, the strategy arms' rows on the other.
+  const twins: EarningsTradeRow[] = [];
+  const arms: EarningsTradeRow[] = [];
+  for (const r of rows) (isAdvisedArm(r.arm ?? "") ? twins : arms).push(r);
+  const settled: EarningsSummaryTrade[] = arms.flatMap((r) => {
+    const session = sessionDate(r.closedAt);
+    if (session === null) return [];
+    return [
+      {
+        session,
+        arm: r.arm ?? "default",
+        gross: r.gross!,
+        fees: r.fees,
+        settlement: r.settlementFees,
+        slippage: r.slippage,
+        net: r.net!,
+        orderId: r.orderId,
+        symbol: r.symbol,
+        strategy: r.strategy,
+        exitReason: r.exitReason,
+      },
+    ];
+  });
 
   const session = sessionNeighbours(
     settled.map((t) => t.session),

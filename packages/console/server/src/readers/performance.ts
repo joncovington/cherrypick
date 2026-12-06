@@ -1,5 +1,6 @@
 import path from "node:path";
 import {
+  isAdvisedArm,
   PERFORMANCE_MODULE_SCHEMA,
   type ExitReasonRow,
   type HeldBackRow,
@@ -193,6 +194,7 @@ export async function readModulePerformance(
     ...(g.marked ? { marked: g.marked } : {}),
     ...(g.strip ? { strip: g.strip } : {}),
     standing: standings.get(tag)!,
+    ...(isAdvisedArm(tag) ? { setApart: "advised" as const } : {}),
   }));
   // Flies has no per-trade capital, so `return_on_capital` is always empty for it; return on peak
   // risk stands in, per group, over the same window the reading covers.

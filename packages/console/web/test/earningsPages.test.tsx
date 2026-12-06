@@ -2,10 +2,16 @@ import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { EarningsTradeRow, ModulePerformanceGroup, ModuleSummarySlice } from "@console/shared";
+import {
+  earningsArmName,
+  type EarningsCloses,
+  type EarningsTradeRow,
+  type ModulePerformanceGroup,
+  type ModuleSummarySlice,
+} from "@console/shared";
 import { ModuleSummary } from "../src/components/summary/ModuleSummary";
-import { ArmCard, armTitle, splitArms } from "../src/pages/Earnings/EarningsArmCards";
-import { windowCloses } from "../src/pages/Earnings/EarningsDayCloses";
+import { ArmCard, sharedDomain, splitArms } from "../src/pages/Earnings/EarningsArmCards";
+import { EarningsDayCloses } from "../src/pages/Earnings/EarningsDayCloses";
 import { EarningsSession, EarningsStrip, SetApartLine, type EarningsAnalytics } from "../src/pages/Earnings/EarningsSession";
 
 /**
@@ -24,8 +30,7 @@ const html = (el: React.ReactElement, client = new QueryClient()) =>
     .replace(/<!--\s*-->/g, "")
     .replace(/ data-discover="true"/g, "");
 
-const open = (arm: string) => ({
-  arm,
+const open = () => ({
   strategy: "iron_fly",
   symbol: "ZZA",
   quantity: 1,
@@ -38,14 +43,13 @@ const open = (arm: string) => ({
 });
 
 const A: EarningsAnalytics = {
-  kpis: { totalNet: 4907.77, closedTrades: 472, expectancy: 10.4, strategiesActive: 7, sessions: 55 },
-  openPositions: [open("advised:pead-gate-off:iron_fly")],
+  kpis: { totalNet: 4907.77, closedTrades: 472, expectancy: 10.4, strategiesActive: 7, sessions: 55, held: 0 },
+  openPositions: [open()],
   weekly: [
     { week: "2026-W48", net: -4531.95 },
     { week: "2026-W49", net: 2896.71 },
   ],
   setApart: { arms: 6, trades: 90, net: -2558.76 },
-  strategies: [],
 };
 
 describe("earnings today: one scope, the twins set apart", () => {
@@ -59,13 +63,13 @@ describe("earnings today: one scope, the twins set apart", () => {
     expect(out).not.toContain("deepest");
   });
 
-  it("reads a twin's open position as nothing the strategy arms hold", () => {
+  it("reads the strategy arms' held count from the server, never the twins' positions it lists", () => {
     const out = html(<EarningsStrip a={A} />);
     expect(out).toContain("none held");
   });
 
   it("reads open as — while a strategy arm holds a position it cannot mark yet, never a partial figure", () => {
-    const out = html(<EarningsStrip a={{ ...A, openPositions: [open("strat_test:iron_fly")] }} />);
+    const out = html(<EarningsStrip a={{ ...A, kpis: { ...A.kpis, held: 1 } }} />);
     expect(out).toContain("1 position held · not marked yet");
     expect(out).not.toContain("none held");
     expect(out).toContain("waits on the open mark");
@@ -112,15 +116,15 @@ const row = (over: Partial<EarningsTradeRow>): EarningsTradeRow => ({
 });
 
 describe("earnings today: the window's closes", () => {
-  it("lists the strategy arms' paper closes, newest first, leaving the twins and live out", () => {
-    const rows = windowCloses([
-      row({ orderId: "a", closedAt: "2026-12-04T09:40:00-05:00" }),
-      row({ orderId: "b" }),
-      row({ orderId: "twin", arm: "advised:pead-gate-off:iron_fly" }),
-      row({ orderId: "live", mode: "live" }),
-      row({ orderId: "open", closedAt: null }),
-    ]);
-    expect(rows.map((r) => r.orderId)).toEqual(["b", "a"]);
+  it("draws the closes the server split and limited, and points to the history for the rest", () => {
+    const client = new QueryClient();
+    const closes: EarningsCloses = { rows: [row({ orderId: "b" }), row({ orderId: "a", symbol: "ZZB" })], total: 30 };
+    client.setQueryData(["earnings-closes", "2026-12-04", "2026-12-04", 25], closes);
+    const out = html(<EarningsDayCloses window={{ from: "2026-12-04", to: "2026-12-04", label: "day" }} label="Fri 4 Dec" />, client);
+    expect(out).toContain("closed · 30 trades · strategy arms");
+    expect(out).toContain("28 more in the");
+    expect(out).toContain("iron_fly");
+    expect(out).toContain("-$5.12");
   });
 
   const slice: ModuleSummarySlice = {
@@ -183,12 +187,14 @@ const group = (tag: string, net: number, over: Partial<ModulePerformanceGroup> =
 
 describe("earnings performance: one card per arm, the twins apart", () => {
   it("names a strategy arm by its strategy and a twin by its experiment", () => {
-    expect(armTitle("strat_test:iron_condor")).toEqual({ name: "iron_condor", twinOf: null });
-    expect(armTitle("advised:pead-gate-off:iron_fly")).toEqual({ name: "pead-gate-off", twinOf: "iron_fly" });
+    expect(earningsArmName("strat_test:iron_condor")).toEqual({ name: "iron_condor", twinOf: null });
+    expect(earningsArmName("advised:pead-gate-off:iron_fly")).toEqual({ name: "pead-gate-off", twinOf: "iron_fly" });
   });
 
-  it("splits the twins from the strategy arms", () => {
-    const { arms, twins } = splitArms([group("strat_test:iron_condor", 1), group("advised:pead-gate-off:iron_fly", 2)]);
+  const twin = { setApart: "advised" as const };
+
+  it("splits by the reader's mark, never a rule of its own", () => {
+    const { arms, twins } = splitArms([group("strat_test:iron_condor", 1), group("advised:pead-gate-off:iron_fly", 2, twin)]);
     expect(arms.map((g) => g.tag)).toEqual(["strat_test:iron_condor"]);
     expect(twins.map((g) => g.tag)).toEqual(["advised:pead-gate-off:iron_fly"]);
   });
@@ -198,7 +204,7 @@ describe("earnings performance: one card per arm, the twins apart", () => {
     const { arms, twins } = splitArms([
       group("strat_test:iron_condor", 1),
       group("strat_test:old_book", 1, history),
-      group("advised:pead-gate-off:iron_fly", 2, history),
+      group("advised:pead-gate-off:iron_fly", 2, { ...history, ...twin }),
     ]);
     expect(arms.map((g) => g.tag)).toEqual(["strat_test:iron_condor"]);
     expect(twins.map((g) => g.tag)).toEqual(["advised:pead-gate-off:iron_fly"]);
@@ -216,8 +222,14 @@ describe("earnings performance: one card per arm, the twins apart", () => {
     expect(out).toContain("running net over 3 sessions");
   });
 
+  it("draws every card's running net on one scale, zero included", () => {
+    expect(sharedDomain([group("strat_test:a", 1), group("strat_test:b", 1, { sessionNets: [["2026-11-03", 5000]] })])).toEqual([
+      -2429.73, 5000,
+    ]);
+  });
+
   it("marks a twin and the strategy it twins", () => {
-    const out = html(<ArmCard g={group("advised:pead-gate-off:iron_fly", 798.34)} />);
+    const out = html(<ArmCard g={group("advised:pead-gate-off:iron_fly", 798.34, twin)} />);
     expect(out).toContain("advised twin");
     expect(out).toContain("twin of iron_fly");
   });

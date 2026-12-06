@@ -148,6 +148,7 @@ def cmd_read(args) -> dict:
 
     breaks, break_schema = _breaks(args.db)
     ran = ledgers.sessions_run(args.db, args.schema)
+    held = ledgers.held_by_session(args.db, args.schema, date.today().isoformat())
     read_at = time.time()  # a session still running is not one cut short
     by_arm: dict[str, list] = {}
     for r in records:
@@ -157,7 +158,6 @@ def cmd_read(args) -> dict:
     # schema holds nothing past the close, none where it holds positions it does not yet mark whole.
     overnight = ledgers.holds_overnight(args.schema)
     as_of = max((r.get("session") or "" for r in records), default=None) or None
-    held = ledgers.held_by_session(args.db, args.schema, min(filter(None, map(_first_entry, by_arm.values())), default=None), as_of)
     next_day = (date.fromisoformat(as_of) + timedelta(days=1)).isoformat() if as_of else None
     # The market's trend per session costs a stream-cache read, and only the performance tab draws it.
     regime = None

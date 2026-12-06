@@ -116,6 +116,19 @@ describe("readModulePerformance", () => {
     expect(out.money).toEqual(money);
   });
 
+  it("marks an advisor arm set apart, once, so no page needs a rule of its own", async () => {
+    const control = READING.metrics.groups.control;
+    setMetricsCaller(() => ({
+      ...READING,
+      metrics: { ...READING.metrics, groups: { "strat_test:iron_fly": control, "advised:x:iron_fly": control } },
+    }));
+    const out = await readModulePerformance(fakeConfig(null), "earnings", "ALL");
+    expect(out.groups.map((g) => [g.tag, g.setApart])).toEqual([
+      ["strat_test:iron_fly", undefined],
+      ["advised:x:iron_fly", "advised"],
+    ]);
+  });
+
   it("passes the reading through, tagged by profile", async () => {
     setMetricsCaller(() => READING);
     const out = await readModulePerformance(fakeConfig(null), "curve", "ALL");

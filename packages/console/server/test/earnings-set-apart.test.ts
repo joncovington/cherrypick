@@ -3,9 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
-import { earningsSetApartGroup } from "@console/shared";
+import { earningsSetApartGroup, meicSetApartGroup, notAdvisedClause } from "@console/shared";
 import type { ConsoleConfig } from "../src/config.js";
-import { earningsPooledClause, readEarningsAnalytics } from "../src/readers/earnings.js";
+import { readEarningsAnalytics, readEarningsCloses } from "../src/readers/earnings.js";
 
 /**
  * Earnings' pooled figures are the 7 strategy arms' alone (owner's call, 2026-12-06, as #1738 for
@@ -34,6 +34,7 @@ beforeAll(() => {
   ins.run("c", "iron_fly", -300, at("2026-10-13"), at("2026-10-14"), "closed", "advised:pead-gate-off:iron_fly"); // net -302
   ins.run("d", "iron_condor", 20, at("2026-10-13"), at("2026-10-15"), "closed", "advised:condor-take-earlier:iron_condor"); // net 18
   ins.run("e", "iron_fly", null, at("2026-10-15"), null, "open", "advised:pead-gate-off:iron_fly");
+  ins.run("f", "iron_condor", null, at("2026-10-15"), null, "open", "strat_test:iron_condor");
   db.close();
   const configDir = path.join(tmp, "config");
   fs.mkdirSync(configDir);
@@ -48,23 +49,40 @@ describe("earnings: advised twins set apart", () => {
     const a = readEarningsAnalytics(config, "paper", "ALL");
     expect(a.kpis.closedTrades).toBe(2);
     expect(a.kpis.totalNet).toBe(146);
-    expect(a.strategies.map((s) => s.strategy).sort()).toEqual(["iron_condor", "iron_fly"]);
+    expect(a.kpis.strategiesActive).toBe(2);
     expect(a.weekly.reduce((s, w) => s + w.net, 0)).toBe(146);
     expect(a.setApart).toEqual({ arms: 2, trades: 2, net: -284 });
   });
 
-  it("names each open position's arm, so a twin's can be set apart", () => {
+  it("counts the strategy arms' held positions apart from a twin's, and lists the book whole", () => {
     const a = readEarningsAnalytics(config, "paper", "ALL");
-    expect(a.openPositions.map((p) => p.arm)).toEqual(["advised:pead-gate-off:iron_fly"]);
+    expect(a.kpis.held).toBe(1);
+    expect(a.openPositions).toHaveLength(2);
+  });
+
+  it("hands the window's closes over already split: the strategy arms' alone, newest first, as many as asked", () => {
+    const range = { from: "2026-10-14", to: "2026-10-15" };
+    const all = readEarningsCloses(config, range, 25);
+    expect(all.total).toBe(2);
+    expect(all.rows.map((r) => r.arm).sort()).toEqual(["strat_test:iron_condor", "strat_test:iron_fly"]);
+    const one = readEarningsCloses(config, range, 1);
+    expect([one.rows.length, one.total]).toEqual([1, 2]);
   });
 
   it("agrees with the shared rule: the SQL keeps exactly the arms earningsSetApartGroup pools", () => {
     const db = new Database(":memory:");
     const arms = ["strat_test:iron_fly", "advised:pead-gate-off:iron_fly", "ADVISED:x:iron_fly", "advisedx:iron_fly", "", "default"];
-    const [clause, param] = earningsPooledClause("arm");
+    const [clause, param] = notAdvisedClause("arm");
     const kept = arms.filter(
       (arm) => db.prepare<[string, string], { k: number }>(`SELECT (${clause}) AS k FROM (SELECT ? AS arm)`).get(param, arm)?.k === 1,
     );
     expect(kept).toEqual(arms.filter((a) => earningsSetApartGroup(a) === null));
+  });
+});
+
+describe("one advised rule for every module", () => {
+  it("sets the same arms apart as advised in MEIC and earnings", () => {
+    const arms = ["advised:x", "advised:x:iron_fly", "ADVISED:x", "strat_test:iron_fly", "baseline", "control"];
+    expect(arms.map((a) => earningsSetApartGroup(a) === "advised")).toEqual(arms.map((a) => meicSetApartGroup(a) === "advised"));
   });
 });
