@@ -121,6 +121,23 @@ The suite's spec rules, on top of the agent's own:
 - **Account numbers** are masked `****1234`.
 - **A request that would cross a package boundary** in packages.md becomes the first Assumption, tagged. The spec then describes the version that stays inside the boundary.
 
+The user-level `approver` agent reads this section as well. After review, it labels a branch `low-risk` or
+`escalate` and never merges. On top of the four tags, it always escalates a change to:
+
+- the installers (`install.*`, `upgrade.*`, `uninstall.*`);
+- the supervisor (`supervisor.py`, `jobspec.py`, `watchdog.py` and `winservice.py` under
+  `packages/orchestrator/src/cherrypick/orchestrator/`);
+- the console's list of writes in packages.md;
+- a guard mutant table.
+
+It takes boundary-reviewer's report as given. A finding graded `blocking` or `owner's call` there
+means escalate.
+
+Every PR body carries an acceptance-criteria table, one row per criterion: `met` or `not met`, and the
+evidence. The section is in [the PR template](../../.github/pull_request_template.md). A console row
+names its screenshot and the widths and account views it was taken at. The table holds verdicts and
+commands only, under the same no-figures rule as the spec.
+
 ## Formatting
 
 Python is formatted by `ruff format`, which CI checks. The console's scripts (`.ts`, `.tsx`, `.mts`,
