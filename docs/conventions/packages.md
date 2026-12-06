@@ -153,10 +153,10 @@ what it may write. The package's own CLAUDE.md holds the detail.
   not yet taken (the automation the library tested, never one the page sends). Neither is offered on a
   licensed result while licensed results are withheld.
   The Automations › Groups tab adds one more: the automation groups (switch, start, allocation, cap,
-  shares, membership) and each automation's own switch and start, written after the automations
+  shares, the group's limits on what its members hold together, membership) and each automation's own switch and start, written after the automations
   module's check; a switch turned on starts today while its entry is still more than the stream lead
   away, else the next trading day (the module sets it), a start set by hand is no earlier than that, and
-  once a group has run a budget change is dated from the next session not yet open. An automation's page adds the last: retiring
+  once a group has run a budget change, its limits included, is dated from the next session not yet open. An automation's page adds the last: retiring
   or reinstating it (`retired` and `enabled` false), after the module's check. Paper only.
   **One live exception, off by default:** with `live_arming` true in `config/console.json`, the Live
   page's today tab has an arm-for-today switch on each live loop's card (MEIC's main account and the
