@@ -148,19 +148,22 @@ describe("the long run, year by year", () => {
     net: 1234.5,
     drawdown: -400,
     market: "rising, calm",
+    against: null,
     ...over,
   });
 
   const one = (arm: string, leftOut: { from: string | null; before: string | null }[] = []) => ({
     arm,
     years: [y({})],
-    all: { years: 1, n: 150, net: 1234.5, drawdown: -400 },
+    all: { years: 1, n: 150, net: 1234.5, drawdown: -400, against: null },
     leftOut,
   });
 
   it("names each arm above its table when there is more than one, and its file when there are several", () => {
     const stop = { from: "2023-01-01", before: null };
-    const twoArms = renderToString(<LongRun tables={[{ file: "results.json", arms: [one("wide", [stop]), one("narrow", [stop])] }]} />);
+    const twoArms = renderToString(
+      <LongRun tables={[{ file: "results.json", arms: [one("wide", [stop]), one("narrow", [stop])], bills: null }]} />,
+    );
     expect(twoArms).toContain('<div class="card-subhead">wide</div>');
     expect(twoArms).toContain('<div class="card-subhead">narrow</div>');
     // Each arm says where its own table stops.
@@ -176,8 +179,9 @@ describe("the long run, year by year", () => {
                 { from: "2023-01-01", before: "2024-01-01" },
               ]),
             ],
+            bills: null,
           },
-          { file: "holdout.json", arms: [one("wide")] },
+          { file: "holdout.json", arms: [one("wide")], bills: null },
         ]}
       />,
     );
@@ -197,10 +201,11 @@ describe("the long run, year by year", () => {
               {
                 arm: "wide",
                 years: [y({}), y({ year: 2022, sessions: "to Dec 30", net: -310.5, drawdown: -900, market: null })],
-                all: { years: 2, n: 300, net: 924, drawdown: -1300 },
+                all: { years: 2, n: 300, net: 924, drawdown: -1300, against: null },
                 leftOut: [{ from: "2023-01-01", before: null }],
               },
             ],
+            bills: null,
           },
         ]}
       />,
@@ -230,9 +235,72 @@ describe("the long run, year by year", () => {
     const tables = [
       {
         file: "results.json",
-        arms: [{ arm: "wide", years: [y({})], all: { years: 1, n: 150, net: 1234.5, drawdown: -400 }, leftOut: [] }],
+        arms: [{ arm: "wide", years: [y({})], all: { years: 1, n: 150, net: 1234.5, drawdown: -400, against: null }, leftOut: [] }],
+        bills: null,
       },
     ];
     expect(renderToString(<ReportBody report={{ ...REPORT, longRun: tables }} />)).toContain("The long run, year by year");
+    // A study under dated splits has no against-bills column and no note about it.
+    expect(html).not.toContain("against bills");
+    expect(html).not.toContain("Against bills");
+    expect(html).not.toContain("study-long-run-bills");
+  });
+
+  it("draws a yearly study's years against bills in the verdict colours, with what it means", () => {
+    const html = renderToString(
+      <LongRun
+        tables={[
+          {
+            file: "results.json",
+            arms: [
+              {
+                arm: "wide",
+                years: [
+                  y({ against: { words: "held", held: true } }),
+                  y({ year: 2022, against: { words: "fell short, a hard year", held: false } }),
+                  y({ year: 2023, against: { words: "too few trades", held: null } }),
+                  y({ year: 2024 }),
+                ],
+                all: { years: 4, n: 400, net: 900, drawdown: -1300, against: { words: "held in 1 of 2; 0 of 1 hard", held: false } },
+                leftOut: [],
+              },
+            ],
+            bills: { baseline: "control", minTrades: 20 },
+          },
+        ]}
+      />,
+    );
+    expect(html).toContain("<th>against bills</th>");
+    // Only a table with the column is drawn wider (a phone scrolls the rest less).
+    expect(html).toContain('<table class="data-table study-long-run-bills">');
+    expect(html).toContain('<td class="against-held">held</td>');
+    expect(html).toContain('<td class="against-short">fell short, a hard year</td>');
+    expect(html).toContain('<td class="muted">too few trades</td>');
+    expect(html).toContain('<td class="against-short">held in 1 of 2; 0 of 1 hard</td>');
+    // A year the study wrote no word for is a dash, so the column stays whole.
+    expect(html).toContain("<td>rising, calm</td><td>—</td></tr>");
+    expect(html).toContain("A hard year is one the control arm lost. A year with fewer than 20 trades is shown and not counted.");
+  });
+
+  it("draws the column when only the years, or only the whole run, carry a word, and the note from any table", () => {
+    const held = { words: "held", held: true };
+    const arm = (years: StudyLongRunYear["against"], all: StudyLongRunYear["against"]) => ({
+      arm: "wide",
+      years: [y({ against: years })],
+      all: { years: 1, n: 150, net: 1234.5, drawdown: -400, against: all },
+      leftOut: [],
+    });
+    for (const a of [arm(held, null), arm(null, held)]) {
+      expect(renderToString(<LongRun tables={[{ file: "results.json", arms: [a], bills: null }]} />)).toContain("<th>against bills</th>");
+    }
+    const note = renderToString(
+      <LongRun
+        tables={[
+          { file: "design.json", arms: [arm(held, held)], bills: null },
+          { file: "results.json", arms: [arm(held, held)], bills: { baseline: "control", minTrades: 20 } },
+        ]}
+      />,
+    );
+    expect(note).toContain("A hard year is one the control arm lost.");
   });
 });

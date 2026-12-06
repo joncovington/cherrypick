@@ -23,6 +23,13 @@ history's daily bars, by file and read-only; the Cboe VIX file), only to the run
 words move with the study's own window and not with a store that grew after it; a year either cannot
 read says nothing rather than a guess.
 
+**Against bills** (#1771): under the yearly rule each year row carries `bills`, that year's part of
+the verdict: `held` (its net beat the bill on its buying power), `counted` (it held the rule's
+`min_trades`) and `hard` (a counted year the baseline arm lost); the whole-run row carries the arm's
+year counts (`counted`, `held`, `hard`, `hard_held`) and whether they are the verdict's `majority`,
+and the block names the `baseline` and the
+floor. A study under dated splits has none of them.
+
 **Drawdown** is the worst fall of the year's running net from its high, the running sum starting at
 zero (`core.killcriteria.drawdown_and_streak`), over the arm's trades in entry order, as a negative
 dollar figure. The whole-run row's is over every trade read.
@@ -32,12 +39,13 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Mapping
-from datetime import date
+from datetime import date, timedelta
 from statistics import fmean
 
 from cherrypick.core import home, killcriteria, volindex
 
 from . import reported as kit_reported
+from . import rule as kit_rule
 
 #: SPY's return over a year beyond which it is rising or falling.
 TREND = 0.05
@@ -128,14 +136,44 @@ def _arm(rows: list[dict], closes: Mapping[str, float], vix: Mapping[str, float]
     return {"years": years, "all": whole}
 
 
+def _year_of(part: dict) -> int:
+    """The calendar year a yearly part covers: its start's, or for the first part (which starts at
+    the run's first trade) the year of the day before its end."""
+    if part.get("from"):
+        return int(part["from"][:4])
+    return (date.fromisoformat(part["before"]) - timedelta(days=1)).year
+
+
+def _bills(arm: dict) -> tuple[dict[int, dict], dict]:
+    """A yearly arm's years against bills, by calendar year, and its whole-run counts."""
+    by_year = {
+        _year_of(p): {"held": p["beat_bills"], "counted": p["counted"], "hard": p["hard"]}
+        for p in arm["parts"]
+        if "counted" in p
+    }
+    bar = arm["years"]
+    whole = {
+        "counted": bar["counted"],
+        "held": bar["beat_bills"],
+        "majority": bar["majority"],
+        "hard": bar["hard"],
+        "hard_held": bar["hard_beat"],
+    }
+    return by_year, whole
+
+
 def long_run(
     block: dict,
     arms: dict[str, list[dict]],
-    splits: list[str],
+    splits=None,
     market: tuple[Mapping[str, float], Mapping[str, float]] | None = None,
 ) -> dict:
-    """Each arm's year-by-year table over the parts its verdict read, and the parts it left out.
-    `market` is (SPY closes, VIX closes) by session; read from this machine's stores when not given."""
+    """Each arm's year-by-year table over the parts its verdict read, and the parts it left out; under
+    the yearly rule each year against bills as well. `splits` is the rule's; none, or a yearly rule's
+    word, reads the block's own cuts (`rule.cuts_for`). `market` is (SPY closes, VIX closes) by
+    session; read from this machine's stores when not given."""
+    splits = kit_rule.cuts_for(block, splits)
+    yearly = block.get("rule", {}).get("splits") == kit_rule.YEARLY
     closes, vix = market if market is not None else (market_closes(), volindex.closes("VIX"))
     parts = kit_reported.read_parts(block)
     kept = {a: kit_reported.only_read(rows, parts[a], splits) for a, rows in arms.items()}
@@ -150,5 +188,15 @@ def long_run(
             for i, p in enumerate(block["arms"][a]["parts"])
             if i not in parts[a]
         ]
+        if yearly:
+            by_year, whole = _bills(block["arms"][a])
+            for row in table["years"]:
+                row["bills"] = by_year.get(row["year"])
+            if table["all"] is not None:
+                table["all"]["bills"] = whole
         out[a] = table
-    return {"reported": "beside the verdict, never judged", "market": MARKET, "arms": out}
+    doc = {"reported": "beside the verdict, never judged", "market": MARKET, "arms": out}
+    if yearly:
+        years = block["rule"]["years"]
+        doc["bills"] = {"baseline": years["baseline"], "min_trades": years["min_trades"]}
+    return doc

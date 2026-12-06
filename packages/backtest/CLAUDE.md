@@ -102,7 +102,11 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   flat; the year's mean VIX under 16 calm, over 22 volatile, both read only to the run's last trade)
   and a whole-run row. The sessions are stored as pieces (weekdays, the day coverage began, the run's
   last day) for the console to word. It is reported beside
-  the verdict and never judged; `left_out` names the parts the verdict did not read.
+  the verdict and never judged; `left_out` names the parts the verdict did not read. Under the yearly
+  rule each year also carries `bills`, its own part of the verdict (held: its net beat bills; counted;
+  hard), the whole-run row the arm's year counts and whether they are a majority, and the block the
+  baseline arm and the floor. Both tail helpers read a yearly rule's word as the block's own cuts
+  (`rule.cuts_for`), so a script passes `RULE["splits"]` under either kind of rule.
 - **A run into the holdout needs a design pass on record** where the declaration reads the holdout
   only after one. A flag alone (`--allow-holdout`) is not enough: the script reads its own design
   result through `study.holdout.refusal`, which refuses a missing file, another window, or any arm

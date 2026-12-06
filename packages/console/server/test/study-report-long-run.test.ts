@@ -38,14 +38,50 @@ describe("study report long run", () => {
                 net: -310.5,
                 drawdown: -900,
                 market: "falling, volatile",
+                against: null,
               },
             ],
-            all: { years: 1, n: 120, net: -310.5, drawdown: -900 },
+            all: { years: 1, n: 120, net: -310.5, drawdown: -900, against: null },
             leftOut: [{ from: "2023-01-01", before: null }],
           },
         ],
+        bills: null,
       },
     ]);
+  });
+
+  it("carries a yearly study's years against bills, its baseline and its floor", () => {
+    const yearly = table({
+      years: [
+        year({ against: { words: "fell short, a hard year", held: false } }),
+        year({ year: 2023, against: { words: "too few trades", held: null } }),
+      ],
+      all: { years: 2, n: 120, net: -310.5, drawdown: -900, against: { words: "held in 0 of 1; 0 of 1 hard", held: false } },
+    });
+    const r = shapeReport({
+      ok: true,
+      error: null,
+      json: { ok: true, long_run: [{ file: "r.json", arms: [yearly], bills: { baseline: "control", min_trades: 20 } }] },
+    });
+    const t = r.data!.longRun[0]!;
+    expect(t.bills).toEqual({ baseline: "control", minTrades: 20 });
+    expect(t.arms[0]!.years.map((y) => y.against)).toEqual([
+      { words: "fell short, a hard year", held: false },
+      { words: "too few trades", held: null },
+    ]);
+    expect(t.arms[0]!.all.against).toEqual({ words: "held in 0 of 1; 0 of 1 hard", held: false });
+  });
+
+  it("reads no against or bills it cannot read", () => {
+    const odd = table({ years: [year({ against: { words: "held", held: "yes" } }), year({ year: 2023, against: { held: true } })] });
+    const r = shapeReport({
+      ok: true,
+      error: null,
+      json: { ok: true, long_run: [{ file: "r.json", arms: [odd], bills: { baseline: "control" } }] },
+    });
+    const t = r.data!.longRun[0]!;
+    expect(t.arms[0]!.years.map((y) => y.against)).toEqual([null, null]);
+    expect(t.bills).toBeNull();
   });
 
   it("drops a year, an arm or a file it cannot read, and reads none from an older orchestrator", () => {
@@ -75,7 +111,7 @@ describe("study report long run", () => {
       },
     });
     const arm = r.data!.longRun[0]!.arms[0]!;
-    expect(arm.all).toEqual({ years: 1, n: null, net: 5, drawdown: null });
+    expect(arm.all).toEqual({ years: 1, n: null, net: 5, drawdown: null, against: null });
     expect(arm.leftOut).toEqual([{ from: "2023-01-01", before: "2024-01-01" }]);
   });
 });
