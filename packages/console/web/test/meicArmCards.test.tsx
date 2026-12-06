@@ -121,6 +121,7 @@ describe("the MEIC arm tiles", () => {
     expect(refusal("duplicate_blocked")).toBe("the same structure already held");
     expect(refusal("gate_blocked")).toBe("an entry gate or a wait");
     expect(refusal("no_candidate")).toBe("no usable strikes");
+    expect(refusal("no_fill")).toBe("it cleared every gate and did not fill");
     expect(refusal("new_rule_blocked")).toBe("new rule blocked");
   });
 
