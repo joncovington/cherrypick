@@ -1321,3 +1321,35 @@ def test_a_stopped_refresh_row_is_as_quiet_as_a_done_one(files, tmp_path, monkey
     assert result["status"] == "stopped" and sent == []
     result, _, sent = _run(db, when, out='{"complete": 1, "stopped": true}')
     assert result["status"] == "stopped" and sent == [("INFO", "Research task stopped: fullset/cut")]
+
+
+def _finished(db, study, step, status, day):
+    """A finished row as the runner leaves it, without running anything."""
+    with rq.connect(db) as conn:
+        cur = conn.execute(
+            "INSERT INTO tasks (study, step, kind, args, status, created_at, finished_at)"
+            " VALUES (?, ?, 'fetch-chains', '{}', ?, ?, ?)",
+            (study, step, status, f"{day}T05:00:00", f"{day}T06:00:00"),
+        )
+        return cur.lastrowid
+
+
+def test_pruning_deletes_old_done_rows_but_keeps_what_a_reader_of_the_name_still_needs(tmp_path):
+    db = tmp_path / "q.db"
+    old, new = "2026-11-01", "2026-12-05"
+    s = "fullset-refresh"
+    run = [_finished(db, s, "x", "done", old) for _ in range(3)]
+    fixed = [_finished(db, s, "y", status, old) for status in ("failed", "done", "cancelled")]
+    young = [_finished(db, s, "z", "done", new), _finished(db, s, "z", "done", new)]
+    both = [_finished(db, s, "v", status, old) for status in ("failed", "done", "done")]
+    other = _finished(db, "item17", "x", "done", old), _finished(db, "item17", "x", "done", old)
+    assert rq.prune_done(s, "2026-11-24", db) == 3
+    kept = {r["id"] for r in rq.rows(db, limit=100)}
+    assert kept == {run[2], *fixed, *young, both[0], both[2], *other}, (
+        "an old done row goes unless it is its name's newest done row; a failure, a cancelled row and "
+        "a younger row stay; another study's rows are not touched"
+    )
+    failed = next(r for r in rq.rows(db, limit=100) if r["id"] == fixed[0])
+    assert rq.failure_state(failed, rq.rows(db, limit=100)) == {"state": "resolved", "by": fixed[1]}, (
+        "the run that resolved a failure is never pruned"
+    )

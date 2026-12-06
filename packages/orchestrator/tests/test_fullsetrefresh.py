@@ -23,7 +23,7 @@ def setup(tmp_path):
     results = tmp_path / "fullset"
     results.mkdir()
     (results / "paths.json").write_text("{}", encoding="utf-8")
-    calls = {"plan": [], "queued": [], "cancelled": []}
+    calls = {"plan": [], "queued": [], "cancelled": [], "pruned": []}
     queue = {"fullset": [], fr.STUDY: []}
 
     def plan(args):
@@ -46,6 +46,7 @@ def setup(tmp_path):
             rows=lambda study=None, limit=200: queue[study][:limit],
             queue_rows=queue_rows,
             cancel=cancel,
+            prune=lambda study, before: 0,
             state=tmp_path / "state.json",
             results=results,
             root=ROOT,
@@ -337,3 +338,25 @@ def test_the_refresh_leaves_out_a_step_the_chain_marks_once_and_drops_every_repe
     assert fr._once(chain) == [
         {"step": "fetch", "kind": "fetch-chains", "task_args": {}, "priority": fr.PRIORITY}
     ]
+
+
+def test_the_night_prunes_the_refreshs_own_finished_rows_older_than_two_weeks(setup):
+    go, calls, _, _ = setup
+    out = go(prune=lambda study, before: calls["pruned"].append((study, before)) or 4)
+    assert calls["pruned"] == [(fr.STUDY, "2026-11-24")], "two weeks before the 8th"
+    assert out["ok"] and out["pruned"] == 4
+
+
+def test_a_night_that_queues_nothing_still_prunes_and_a_failed_prune_does_not_fail_the_night(setup):
+    import sqlite3
+
+    go, calls, _, _ = setup
+    out = go(feature=lambda: {"available": False, "reasons": ["vendor licence ended"]},
+             prune=lambda study, before: calls["pruned"].append(study) or 0)  # fmt: skip
+    assert calls["pruned"] == [fr.STUDY] and out["ok"] and out["queued"] == []
+
+    def locked(study, before):
+        raise sqlite3.OperationalError("database is locked")
+
+    out = go(prune=locked)
+    assert out["ok"] and out["queued"], "the night is queued all the same"

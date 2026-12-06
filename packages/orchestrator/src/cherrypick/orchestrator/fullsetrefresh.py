@@ -23,6 +23,9 @@ It queues nothing, and says why, when:
 A refresh row held behind one that failed, stopped or was cancelled can never run, so the night's
 queued rows are cancelled and the refresh queued again.
 
+Each run first prunes the refresh's own finished rows (about 23 a night): a `done` row older than
+`RETAIN_DAYS` goes, unless it is its name's newest `done` row (`researchqueue.prune_done`). A failed, stopped or cancelled row stays until someone clears it.
+
 Its rows are quiet (`researchqueue.QUIET_STUDIES`): one that finishes is logged, never announced. A
 failed or held one is on the watchdog's `research.queue` list, and how far each store has got is the
 store-freshness finding's. It places no order and writes no config: the set's request files, queue
@@ -32,8 +35,9 @@ rows and its own state file.
 from __future__ import annotations
 
 import contextlib
+import sqlite3
 from collections.abc import Callable
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -48,6 +52,8 @@ KEY_SKIP = "no_key"
 #: The set's own rows' priority: ahead of every other row (the user's rule of 2026-11-17, kept for the
 #: nightly rows on 2026-12-05).
 PRIORITY = 10
+#: How long a finished refresh row is kept: the queue list and the meter read every row.
+RETAIN_DAYS = 14
 #: Rows read back per study: a night is about 23 rows and 5 an addition, so this reaches every row a
 #: live one can wait on, where the queue's default 200 soon would not.
 HISTORY = 5000
@@ -106,19 +112,25 @@ def run(
     rows: Callable[..., list[dict]] = researchqueue.rows,
     queue_rows: Callable[..., dict] = studychain.queue_rows,
     cancel: Callable[[int], dict] = researchqueue.cancel,
+    prune: Callable[[str, str], int] = researchqueue.prune_done,
     state: Path | None = None,
     results: Path | None = None,
     root: Path | None = None,
 ) -> dict[str, Any]:
     """Queue the night's refresh of the full set, or say why not."""
     state = state or state_path()
+    day = today or clock.now_et().date()
+    try:
+        pruned = prune(STUDY, (day - timedelta(days=RETAIN_DAYS)).isoformat())
+    except sqlite3.Error:  # housekeeping: a locked queue must not cost the night
+        pruned = 0
     gate = feature()
     reasons = gate.get("reasons") or []
     # The record follows the last run: set when the key is what is missing, gone otherwise.
     before = _read_state(state)
     doc = {k: v for k, v in before.items() if k != KEY_SKIP}
     if backtestgate.NO_KEY in reasons:
-        doc[KEY_SKIP] = (today or clock.now_et().date()).isoformat()
+        doc[KEY_SKIP] = day.isoformat()
     if doc != before:
         with contextlib.suppress(OSError):  # advisory: a locked state folder must not fail the night
             jsonio.write_json_atomic(state, doc)
@@ -165,4 +177,5 @@ def run(
         "additions": sorted(additions),
         "queued": [a.get("id") for a in queued.get("added") or []],
         "cancelled": cancelled,
+        "pruned": pruned,
     }

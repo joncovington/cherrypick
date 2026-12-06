@@ -1315,6 +1315,19 @@ def wait_or_stop(
             since += 1
 
 
+def prune_done(study: str, before: str, path: Path | None = None) -> int:
+    """Delete `study`'s `done` rows finished before the date `before` (ISO), and say how many. A name's
+    newest `done` row stays whatever its age: it is what resolves an older failure of the name
+    (`failure_state`), and when the name's newest row is done it is the one an `after` link reads.
+    A failed, stopped or cancelled row is never deleted."""
+    with connect(path) as conn:
+        return conn.execute(
+            "DELETE FROM tasks WHERE study = ? AND status = 'done' AND finished_at < ?"
+            " AND id NOT IN (SELECT MAX(id) FROM tasks WHERE study = ? AND status = 'done' GROUP BY step)",
+            (study, before, study),
+        ).rowcount
+
+
 def cancel(task_id: int, path: Path | None = None) -> dict:
     """Cancel a queued row. A running one is stopped with `request_stop` (`queue-stop`)."""
     with connect(path) as conn:
