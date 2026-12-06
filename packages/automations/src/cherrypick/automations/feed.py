@@ -311,8 +311,9 @@ def open_positions(conn, today: date) -> list[OpenPosition]:
             p["entry_session"],
             p["expiration"],
             float(p.get("capital") or 0.0),
-            p["symbol"],
-            pricing.direction(legs.get(p["position_id"], [])),
+            str(p["symbol"]).upper(),
+            # A position with no legs recorded leans no way the engine can read: it matches nothing.
+            pricing.direction(legs[p["position_id"]]) if legs.get(p["position_id"]) else "",
         )
         for p in db.open_positions(conn)
         if p["expiration"] > today.isoformat()

@@ -279,3 +279,19 @@ def test_each_group_refusal_is_worded_and_counted_as_a_limit():
 
     for reason in groupread.REFUSALS:
         assert reason in day.REASON_WORDS and reason in (entries.LIMITS | entries.SIZE), reason
+
+
+def test_a_ledger_position_without_legs_matches_nothing_and_symbols_compare_in_one_case():
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.executescript(db._SCHEMA)
+    conn.execute(
+        "INSERT INTO automations_positions (position_id, arm, symbol, entry_session, expiration, entry_value,"
+        " entry_json, status, capital) VALUES ('p1', ?, 'spx', ?, '2026-11-20', 0, '{}', 'open', 0)",
+        (COPY, MON),
+    )
+    (row,) = feed.open_positions(conn, date(2026, 11, 16))
+    assert (row.symbol, row.direction) == ("SPX", "")
+    assert engine.decide(group(exclude="same_side")[FLY], spx_snapshot(open_positions=[row])).enter
+    entry = engine.decide(A[FLY], spx_snapshot()).entry
+    assert engine.held(entry, "spx").symbol == "SPX"

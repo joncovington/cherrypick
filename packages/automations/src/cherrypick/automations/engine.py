@@ -293,7 +293,7 @@ def decide(arm: dict, snap: Snapshot, *, costs: dict | None = None) -> Decision:
         alike = any(
             p.arm in members
             for p in snap.open_positions
-            if p.symbol == snap.symbol
+            if p.symbol == snap.symbol.upper()
             and p.direction == lean
             and (group["exclude"] != "same_side_expiry" or p.expiry == expiry)
         )
@@ -419,7 +419,7 @@ def held(entry: Entry, symbol: str) -> OpenPosition:
     """What the engine reads of `entry` once it is held: the one form the driver's book and the paper
     tick give it (the paper ledger's is `feed.open_positions`, from the same fields)."""
     lean = pricing.direction(entry.legs)
-    return OpenPosition(entry.arm, entry.session, entry.expiry, risk(entry), symbol, lean)
+    return OpenPosition(entry.arm, entry.session, entry.expiry, risk(entry), symbol.upper(), lean)
 
 
 # --------------------------------------------------------------------------- holding
