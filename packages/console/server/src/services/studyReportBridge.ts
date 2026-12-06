@@ -3,6 +3,7 @@ import type {
   BridgedResult,
   StudyAdvice,
   StudyAdviceKind,
+  StudyAgainstBills,
   StudyDigest,
   StudyDigestRow,
   StudyGate,
@@ -172,6 +173,21 @@ function nonNull<T>(x: T | null): x is T {
   return x !== null;
 }
 
+function toAgainst(v: unknown): StudyAgainstBills | null {
+  const r = rec(v);
+  const words = s(r["words"]);
+  const held = r["held"];
+  if (words === null || !(held === null || typeof held === "boolean")) return null;
+  return { words, held };
+}
+
+function toBills(v: unknown): StudyLongRun["bills"] {
+  const r = rec(v);
+  const baseline = s(r["baseline"]);
+  const minTrades = n(r["min_trades"]);
+  return baseline === null || minTrades === null ? null : { baseline, minTrades };
+}
+
 function toYear(v: unknown): StudyLongRunYear | null {
   const r = rec(v);
   const year = n(r["year"]);
@@ -184,6 +200,7 @@ function toYear(v: unknown): StudyLongRunYear | null {
     net,
     drawdown: n(r["drawdown"]),
     market: s(r["market"]),
+    against: toAgainst(r["against"]),
   };
 }
 
@@ -197,7 +214,13 @@ function toLongRunArm(v: unknown): StudyLongRunArm | null {
   return {
     arm,
     years,
-    all: { years: n(all["years"]) ?? years.length, n: n(all["n"]), net, drawdown: n(all["drawdown"]) },
+    all: {
+      years: n(all["years"]) ?? years.length,
+      n: n(all["n"]),
+      net,
+      drawdown: n(all["drawdown"]),
+      against: toAgainst(all["against"]),
+    },
     leftOut: list(r["left_out"]).map((p) => ({ from: s(rec(p)["from"]), before: s(rec(p)["before"]) })),
   };
 }
@@ -205,7 +228,7 @@ function toLongRunArm(v: unknown): StudyLongRunArm | null {
 function toLongRun(v: unknown): StudyLongRun | null {
   const r = rec(v);
   const arms = list(r["arms"]).map(toLongRunArm).filter(nonNull);
-  return arms.length === 0 ? null : { file: s(r["file"]) ?? "", arms };
+  return arms.length === 0 ? null : { file: s(r["file"]) ?? "", arms, bills: toBills(r["bills"]) };
 }
 
 function failed(res: SpawnedJson): string | null {

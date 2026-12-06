@@ -21,7 +21,9 @@ run cards show) carries it through on its row, as written, for the Report tab to
 
 A result file's `long_run` block (`cherrypick.backtest.study.longrun`: each arm year by year over the
 parts its verdict read, reported and never judged) comes through as written, shape-checked, under
-`long_run`; a study whose holdout was seen keeps only its design files' tables.
+`long_run`; a study whose holdout was seen keeps only its design files' tables. Under the yearly rule
+(#1771) each year and the whole run also come worded against bills (`against`: `words`, and `held`
+true, false, or null for a year under the floor), with the baseline arm and the floor beside them.
 """
 
 from __future__ import annotations
@@ -128,6 +130,10 @@ GATES = (
 
 def _num(x) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool)
+
+
+def _whole(x) -> bool:
+    return isinstance(x, int) and not isinstance(x, bool)
 
 
 def _stat_paths(d: dict) -> dict | None:
@@ -404,6 +410,36 @@ def sessions_words(cover: dict) -> str:
     return to if every and not start else f"{words} {to}".strip()
 
 
+def _flag(b: dict, key: str) -> bool | None:
+    v = b.get(key)
+    return v if isinstance(v, bool) else None
+
+
+def against_year(b) -> dict | None:
+    """A yearly study's year against bills, in words: held or fell short, a hard year said, and too
+    few trades for one under the floor. None when the study wrote none (or not in this shape)."""
+    if not isinstance(b, dict) or None in (_flag(b, "held"), _flag(b, "counted"), _flag(b, "hard")):
+        return None
+    if not b["counted"]:
+        return {"words": "too few trades", "held": None}
+    words = "held" if b["held"] else "fell short"
+    return {"words": f"{words}, a hard year" if b["hard"] else words, "held": b["held"]}
+
+
+def against_all(b) -> dict | None:
+    """A yearly study's whole run against bills: held in N of its M counted years, and in how many of
+    its hard ones; `held` is the verdict's own majority. None when the study wrote none."""
+    keys = ("counted", "held", "hard", "hard_held")
+    if not isinstance(b, dict) or not all(_whole(b.get(k)) for k in keys) or _flag(b, "majority") is None:
+        return None
+    if not b["counted"]:
+        return {"words": "no year counted", "held": None}
+    words = f"held in {b['held']} of {b['counted']}"
+    if b["hard"]:
+        words += f"; {b['hard_held']} of {b['hard']} hard"
+    return {"words": words, "held": b["majority"]}
+
+
 def _long_run_year(y) -> dict | None:
     if (
         not isinstance(y, dict)
@@ -419,6 +455,7 @@ def _long_run_year(y) -> dict | None:
         "net": y["net"],
         "drawdown": _num_or(y, "drawdown"),
         "market": _str(y.get("market")),
+        "against": against_year(y.get("bills")),
     }
 
 
@@ -437,6 +474,7 @@ def _long_run_arm(arm: str, t) -> dict | None:
             "n": _num_or(whole, "n"),
             "net": whole["net"],
             "drawdown": _num_or(whole, "drawdown"),
+            "against": against_all(whole.get("bills")),
         },
         "left_out": [
             {"from": _day(p.get("from")), "before": _day(p.get("before"))}
@@ -444,6 +482,15 @@ def _long_run_arm(arm: str, t) -> dict | None:
             if isinstance(p, dict) and (_day(p.get("from")) or _day(p.get("before")))
         ],
     }
+
+
+def _bills(b) -> dict | None:
+    """A yearly study's baseline arm and year floor, beside its tables; None without them."""
+    if not isinstance(b, dict) or not isinstance(b.get("baseline"), str):
+        return None
+    if not _whole(b.get("min_trades")):
+        return None
+    return {"baseline": b["baseline"], "min_trades": b["min_trades"]}
 
 
 def long_run(files: list[dict], holdout_seen: bool = False) -> list[dict]:
@@ -459,7 +506,7 @@ def long_run(files: list[dict], holdout_seen: bool = False) -> list[dict]:
             continue
         tables = [t for t in (_long_run_arm(a, t) for a, t in block["arms"].items()) if t]
         if tables:
-            out.append({"file": f["name"], "arms": tables})
+            out.append({"file": f["name"], "arms": tables, "bills": _bills(block.get("bills"))})
     return out
 
 
