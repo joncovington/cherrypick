@@ -133,7 +133,11 @@ def test_what_an_arm_s_lifecycle_never_reads_says_so():
 def test_a_weekly_arm_that_picks_its_short_by_delta_reads_the_delta_and_a_block_s_lifecycle_rules():
     config = copy.deepcopy(EXAMPLE)
     config["books"]["control"]["short_rule"] = "delta"
-    assert _rows(_doc(config), "control")["Short call delta nearest"] == "0.7"
+    control = _rows(_doc(config), "control")
+    assert control["Short call delta nearest"] == "0.7"
+    assert (
+        control["Legs"] == "buy a call at 0.85 to 0.9 delta, sell a weekly call at 0.7 delta above its strike"
+    )
     config["books"]["control"]["lifecycle"] = "held_long"
     control = _rows(_doc(config), "control")
     assert control["Close when the long call is at, days"] == "45"
@@ -217,3 +221,49 @@ def test_with_no_scalar_in_defaults_a_symbol_the_arm_s_map_leaves_out_reads_the_
     assert _rows(_doc(config), "shield")["Strikes fetched below spot, by symbol"].startswith(
         "XSP: 30% · QQQ: 10%"
     )
+
+
+LABELS = {s.key: s.label for s in armwords.TABLE}
+
+
+# What each lifecycle alone reads, listed here from the readers (`management.evaluate_held_long`,
+# `clock.held_long_plan`, the paced entries; `management.evaluate`, `clock.expiration_plan`).
+HELD_LONG_READS = (
+    "early_roll_decay",
+    "breach_roll",
+    "assignment_roll",
+    "stop_loss_frac",
+    "long_close_dte",
+    "roll_time_offset",
+    "roll_deadline_offset",
+    "account_policy",
+    "pin_buffer_pct",
+    "leap_dte_min",
+    "leap_dte_max",
+    "leap_dte_target",
+    "entry_symbols_per_session",
+)
+WEEKLY_READS = ("long_dte_min", "long_dte_max", "long_dte_target", "tv_managed_exit", "tv_close_threshold")
+
+
+@pytest.mark.parametrize(("arm", "unread"), [("control", HELD_LONG_READS), ("shield", WEEKLY_READS)])
+def test_every_setting_the_other_lifecycle_alone_reads_does_not_apply(arm, unread):
+    rows = _rows(_doc(), arm)
+    assert {LABELS[k]: rows[LABELS[k]] for k in unread} == {LABELS[k]: "does not apply" for k in unread}
+
+
+def test_with_no_scalar_in_defaults_the_window_reads_the_code_s():
+    config = copy.deepcopy(EXAMPLE)
+    del config["defaults"]["deep_window_pct"]
+    assert _rows(_doc(config), "control")["Strikes fetched below spot"] == "20%"
+
+
+def test_read_shows_today_in_eastern_when_no_session_is_given(monkeypatch, tmp_path):
+    from datetime import datetime
+
+    config = _enabled()
+    path = tmp_path / "pmcc.json"
+    path.write_text(json.dumps(config), encoding="utf-8")
+    monkeypatch.setattr(clock, "now_et", lambda: datetime(2026, 10, 25, 12, 0, tzinfo=clock.ET))
+    reasons = {a["name"]: a["reason"] for a in armwords.read(str(path))["arms"]}
+    assert reasons["shield_guard"] == "starts 2026-10-26"

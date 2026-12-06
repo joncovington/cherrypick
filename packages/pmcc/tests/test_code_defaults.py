@@ -46,7 +46,7 @@ def test_the_held_long_short_s_delta_band_is_0_65_to_0_78(delta, ok):
 
 def test_the_held_long_short_takes_the_delta_nearest_0_70():
     quotes = {f"s{k}": {"bid": 0.99, "ask": 1.01, "mid": 1.0} for k in (104, 106)}
-    greeks = {"s104": {"delta": 0.705}, "s106": {"delta": 0.66}}
+    greeks = {"s104": {"delta": 0.695}, "s106": {"delta": 0.715}}  # either side: only 0.70 picks 104
     pick = engine.select_short_by_delta([_entry(104), _entry(106)], quotes, greeks, SPOT, {})
     assert pick["strike"] == 104.0
 
@@ -107,6 +107,21 @@ def _literal_defaults():
                 key = _get_key(node)
             if key in lifted:
                 found.append(f"{path.name}:{node.lineno} {key}")
+        found += _other_keys(path)
+    return found
+
+
+def _other_keys(path):
+    """Each `.get("<key>", TABLE["<another key>"])`: a fallback read from the wrong constant."""
+    found = []
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        key = _get_key(node)
+        if key is None or len(node.args) != 2:
+            continue
+        default = node.args[1]
+        if isinstance(default, ast.Subscript) and isinstance(default.slice, ast.Constant):
+            if default.slice.value != key:
+                found.append(f"{path.name}:{node.lineno} {key} falls back on {default.slice.value}")
     return found
 
 

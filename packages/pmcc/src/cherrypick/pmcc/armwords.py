@@ -74,7 +74,6 @@ TABLE = (
     Setting("disposition_time", "OTHER", "Shares covered and longs sold from", "time", scope="module"),
     Setting("settlement_max_age_seconds", "OTHER", "Settlement print at most", "sec", scope="module"),
 )
-MODULE_KEYS = frozenset(s.key for s in TABLE if s.scope == "module")
 
 # Not settings, or said elsewhere: the size goes in the automation fragment and the names in the
 # symbol row; the declared calendars, roots and settlement styles are data the loop checks against;
@@ -221,7 +220,7 @@ def _one(config: Mapping, arm: str, block, symbols: list[str], session: str) -> 
     try:
         if not isinstance(block, Mapping):
             raise TypeError(f"the {arm} block is not a block of settings")
-        own = {k: v for k, v in block.items() if not str(k).startswith("_")}
+        own = dict(block)  # its notes (`_`) are no setting: core leaves them out
         return arm_params(config, arm, symbols), own, _state(block, arm, session)
     except Exception as exc:  # noqa: BLE001 - any shape of block; the arm reads off, the rest read
         return {"arm": arm}, {}, ("off", why(exc))
