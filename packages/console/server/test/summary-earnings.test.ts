@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 import type { ConsoleConfig } from "../src/config.js";
+import { earningsSetApartGroup } from "@console/shared";
 import { readEarnings } from "../src/readers/earnings.js";
 import { readEarningsSummary } from "../src/readers/summary/earnings.js";
 
@@ -13,9 +14,10 @@ setVerdictCaller(() => ({ ok: false, verdict: null, error: "stubbed" }));
 
 /**
  * Earnings' simplified-view summary on a fixture ledger (earnings' own generated schema): the hero
- * is the history reader's rows summed, a cost a row never recorded reads n/r, windows follow the
- * page's session, open positions carry no money, every arm is listed, live honours its own book,
- * and a missing ledger is an empty slice.
+ * is the history reader's strategy-arm rows summed (the advised twins set apart, named in a note),
+ * a cost a row never recorded reads n/r, windows follow the page's session, open positions carry no
+ * money, every strategy arm is listed, live honours its own book, and a missing ledger is an empty
+ * slice.
  */
 
 const SCHEMA = fs.readFileSync(path.join(__dirname, "fixtures", "earnings-ledger-schema.sql"), "utf-8");
@@ -179,28 +181,38 @@ describe("earnings summary money", () => {
       const s = await readEarningsSummary(config, { mode: "paper", range, day: DAY });
       const w = s.window;
       const h = await readEarnings(config, undefined, null, { from: w.from, to: w.to });
-      const rows = h.trades.rows.filter((r) => r.mode === "paper");
+      const rows = h.trades.rows.filter((r) => r.mode === "paper" && earningsSetApartGroup(r.arm ?? "") === null);
       expect(s.hero.trades).toBe(rows.length);
       expect(s.hero.net).toBe(sum(rows.map((r) => r.net ?? 0)));
       expect(s.hero.gross).toBe(sum(rows.map((r) => r.gross ?? 0)));
     }
     const day = await readEarningsSummary(config, { mode: "paper", range: "day", day: DAY });
-    expect(day.hero.net).toBe(-90);
-    expect(day.hero.gross).toBe(-80);
+    // a alone: b is an advised twin, set apart.
+    expect(day.hero.net).toBe(115);
+    expect(day.hero.gross).toBe(120);
     expect(day.hero.costs).toEqual([
-      { label: "fees", amount: 8.2 },
+      { label: "fees", amount: 4 },
       { label: "settlement", amount: 0, note: expect.any(String) },
-      { label: "slippage (charged)", amount: 1.8 },
+      { label: "slippage (charged)", amount: 1 },
     ]);
-    // Paper only: the live ledger's same-day trade is not in the paper hero.
+    // Paper only: the live ledger's same-day trade is not in the paper hero. The history browses every row.
     const paperOnly = (await readEarnings(config, undefined, null, { from: DAY, to: DAY })).totals;
-    expect(paperOnly.net).toBe(-90 + 86);
+    expect(paperOnly.net).toBe(115 - 205 + 86);
+  });
+
+  it("sets the advised twins apart, naming them in a note", async () => {
+    const day = await readEarningsSummary(config, { mode: "paper", range: "day", day: DAY });
+    expect(day.hero.trades).toBe(1);
+    expect(day.notes.find((n) => n.startsWith("The advised twins are set apart"))).toContain("1 trade in this window, −$205.00 net");
+    // A window with no twin says nothing of them.
+    const month = await readEarningsSummary(config, { mode: "paper", range: "month", day: "2026-09-02" });
+    expect(month.notes.some((n) => n.includes("advised twins"))).toBe(false);
   });
 
   it("reads settlement n/r when a row never recorded it", async () => {
     const s = await readEarningsSummary(config, { mode: "paper", range: "week", day: DAY });
-    expect(s.hero.trades).toBe(3);
-    expect(s.hero.net).toBe(-53);
+    expect(s.hero.trades).toBe(2);
+    expect(s.hero.net).toBe(152);
     expect(s.hero.costs.find((c) => c.label === "settlement")?.amount).toBeNull();
   });
 
@@ -217,32 +229,28 @@ describe("earnings summary money", () => {
   it("resolves a null day to the latest settled session, with neighbours", async () => {
     const s = await readEarningsSummary(config, { mode: "paper", range: "day", day: null });
     expect(s.session).toEqual({ day: DAY, prev: "2026-10-13", next: null });
-    expect(s.hero.trades).toBe(2);
+    expect(s.hero.trades).toBe(1);
   });
 
   it("keeps open positions out of the money, counting them", async () => {
     const s = await readEarningsSummary(config, { mode: "paper", range: "day", day: DAY });
     expect(s.hero.open).toBe(1);
-    expect(s.tiles.find((t) => t.label === "names traded")?.value).toBe(2);
+    expect(s.tiles.find((t) => t.label === "names traded")?.value).toBe(1);
     // An earlier window's end precedes the open position's entry.
     expect((await readEarningsSummary(config, { mode: "paper", range: "month", day: "2026-09-02" })).hero.open).toBe(0);
   });
 
   it("states return on capital at risk with its coverage", async () => {
     const s = await readEarningsSummary(config, { mode: "paper", range: "week", day: DAY });
-    // c recorded no max loss: (115 - 205) / (500 + 400) = -10%.
-    expect(s.gauges[0]?.rawPct).toBe(-10);
-    expect(s.gauges[0]?.caption).toContain("2/3");
-    expect(s.tiles.find((t) => t.label === "average sessions held")?.note).toContain("2/3");
+    // c recorded no max loss, and b is a twin: 115 / 500 = 23%.
+    expect(s.gauges[0]?.rawPct).toBe(23);
+    expect(s.gauges[0]?.caption).toContain("1/2");
+    expect(s.tiles.find((t) => t.label === "average sessions held")?.note).toContain("1/2");
   });
 
-  it("lists every arm in the window, footed to the hero", async () => {
+  it("lists every strategy arm in the window, footed to the hero", async () => {
     const s = await readEarningsSummary(config, { mode: "paper", range: "all", day: DAY });
-    expect(s.arms.map((a) => a.arm).sort()).toEqual([
-      "advised:condor-take-earlier:iron_condor",
-      "strat_test:atm_calendar",
-      "strat_test:iron_fly",
-    ]);
+    expect(s.arms.map((a) => a.arm).sort()).toEqual(["strat_test:atm_calendar", "strat_test:iron_fly"]);
     expect(sum(s.arms.map((a) => a.net))).toBe(s.hero.net);
     expect(s.arms.every((a) => a.retired === false)).toBe(true);
   });
@@ -252,8 +260,8 @@ describe("earnings summary money", () => {
     const [byStrategy, byExit, bySymbol] = s.breakdowns;
     expect(byStrategy?.rows.find((r) => r.bucket === "iron_fly")).toMatchObject({ trades: 2, net: 173 });
     for (const b of s.breakdowns) expect(sum(b.rows.map((r) => r.net))).toBe(s.hero.net);
-    expect(byExit?.rows.map((r) => r.bucket).sort()).toEqual(["front_expiry", "profit_target", "stop_loss", "time_exit"]);
-    expect(bySymbol?.rows[0]?.bucket).toBe("AEO");
+    expect(byExit?.rows.map((r) => r.bucket).sort()).toEqual(["front_expiry", "profit_target", "time_exit"]);
+    expect(bySymbol?.rows[0]?.bucket).toBe("ZM");
   });
 
   it("honours live mode against the live ledger, its unrecorded costs n/r", async () => {

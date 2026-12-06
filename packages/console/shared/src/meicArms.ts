@@ -5,10 +5,12 @@
  * theirs. They are set apart, never added to the arms, and each still reads alone when picked.
  * The server's SQL twin is `pooledArmClauses` in the MEIC reader; a test pins that the two name the same arms.
  */
+import { ADVISED_ARM_PREFIX } from "./setApart.js";
+
 export type MeicSetApartGroup = "control" | "advised";
 
 export const MEIC_CONTROL_ARM = "control";
-export const MEIC_ADVISED_PREFIX = "advised:";
+export const MEIC_ADVISED_PREFIX = ADVISED_ARM_PREFIX;
 
 /** The group a MEIC arm is set apart in, or null for one of the arms a pooled figure adds up. */
 export function meicSetApartGroup(arm: string): MeicSetApartGroup | null {

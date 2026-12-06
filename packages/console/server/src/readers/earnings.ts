@@ -1,6 +1,7 @@
 import { inRange, NO_RANGE, type DateRange } from "./dateRange.js";
 import fs from "node:fs";
 import path from "node:path";
+import { ADVISED_ARM_PREFIX } from "@console/shared";
 import type { EarningsPayload, EarningsTradeRow, EarningsTradeTotals, EntryReviewRow, TradingMode } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { registryArms } from "./armStatus.js";
@@ -49,6 +50,15 @@ function registryBooksOnly(db: DatabaseHandle, config: ConsoleConfig): string {
   if (books === null) return `(${arm} IS NULL OR substr(${arm}, 1, ${STRAT_TEST.length}) = '${STRAT_TEST}')`;
   const list = [...books].map((b) => `'${b.replace(/'/g, "''")}'`).join(", ");
   return `(${arm} IS NULL OR ${arm} IN (${list}))`;
+}
+
+/**
+ * `earningsSetApartGroup`'s rule in SQL, negated: `arm` (an SQL expression, never NULL) is one of the
+ * strategy arms a pooled figure adds up, not an advised twin. GLOB, not LIKE: case-sensitive, as
+ * `startsWith` is. A test pins that the two agree.
+ */
+export function earningsPooledClause(arm: string): [clause: string, param: string] {
+  return [`${arm} NOT GLOB ?`, `${ADVISED_ARM_PREFIX}*`];
 }
 
 function round2(v: number): number {
@@ -451,6 +461,8 @@ export interface EarningsAnalytics {
   /** Strategy-dashboard KPIs: net = pnl − entry_cost − exit_cost on closed trades. */
   kpis: { totalNet: number; closedTrades: number; expectancy: number | null; strategiesActive: number };
   openPositions: Array<{
+    /** The book it is held in; an advised twin's position is set apart from the pooled strip. */
+    arm: string;
     strategy: string;
     symbol: string;
     quantity: number | null;
@@ -464,6 +476,9 @@ export interface EarningsAnalytics {
     expiration: string | null;
   }>;
   weekly: Array<{ week: string; net: number }>;
+  /** The advised twins, set apart from every figure above (`earningsSetApartGroup`): how many arms
+   *  closed a trade in the era, their trades and their net together, on a line of its own. */
+  setApart: { arms: number; trades: number; net: number };
   /** Cross-strategy comparison: win rate, profit factor, expectancy on net. */
   strategies: Array<{
     strategy: string;
@@ -484,19 +499,27 @@ export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, 
     kpis: { totalNet: 0, closedTrades: 0, expectancy: null, strategiesActive: 0 },
     openPositions: [],
     weekly: [],
+    setApart: { arms: 0, trades: 0, net: 0 },
     strategies: [],
   };
   return withReadOnlyDb<EarningsAnalytics>(dbPath, empty, (db) => {
-    const closed = db
-      .prepare<[], Record<string, unknown>>(
-        `SELECT opened_at, closed_at, strategy,
-                pnl - COALESCE(entry_cost, 0) - COALESCE(exit_cost, 0) AS net
-           FROM trades WHERE closed_at IS NOT NULL AND pnl IS NOT NULL AND ${registryBooksOnly(db, config)}`,
-      )
-      .all()
-      // Era-bounded on the ENTRY stamp; open positions below stay unbounded because "open" is
-      // current by definition.
-      .filter((r) => onOrAfter(r["opened_at"], since));
+    const arm = `COALESCE(${armColumnOf(db, "trades")}, '')`;
+    const [pooledClause, pooledParam] = earningsPooledClause(arm);
+    // Era-bounded on the ENTRY stamp; open positions below stay unbounded because "open" is
+    // current by definition.
+    const closedRows = (where: string, param: string) =>
+      db
+        .prepare<[string], Record<string, unknown>>(
+          `SELECT opened_at, closed_at, strategy, ${arm} AS arm,
+                  pnl - COALESCE(entry_cost, 0) - COALESCE(exit_cost, 0) AS net
+             FROM trades WHERE closed_at IS NOT NULL AND pnl IS NOT NULL AND ${where}`,
+        )
+        .all(param)
+        .filter((r) => onOrAfter(r["opened_at"], since));
+    // The pooled figures are the strategy arms' alone (owner's call, 2026-12-06): an advised twin is
+    // left out even where the registry still holds it.
+    const closed = closedRows(`${registryBooksOnly(db, config)} AND ${pooledClause}`, pooledParam);
+    const twins = closedRows(`${arm} GLOB ?`, pooledParam);
     const totalNet = closed.reduce((s, r) => s + Number(r["net"]), 0);
     const strategies = new Set(closed.map((r) => String(r["strategy"])));
 
@@ -518,7 +541,7 @@ export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, 
 
     const openPositions = db
       .prepare<[], Record<string, unknown>>(
-        `SELECT strategy, symbol, quantity, entry_credit, capital_at_risk, entry_cost, expiration
+        `SELECT strategy, symbol, quantity, entry_credit, capital_at_risk, entry_cost, expiration, ${arm} AS arm
            FROM trades WHERE closed_at IS NULL ORDER BY expiration`,
       )
       .all()
@@ -526,6 +549,7 @@ export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, 
         const credit = num(r["entry_credit"]);
         const entryCost = num(r["entry_cost"]);
         return {
+          arm: str(r["arm"]) ?? "",
           strategy: str(r["strategy"]) ?? "?",
           symbol: str(r["symbol"]) ?? "?",
           quantity: num(r["quantity"]),
@@ -579,6 +603,11 @@ export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, 
         strategiesActive: strategies.size,
       },
       openPositions,
+      setApart: {
+        arms: new Set(twins.map((r) => String(r["arm"]))).size,
+        trades: twins.length,
+        net: round2(twins.reduce((s, r) => s + Number(r["net"]), 0)),
+      },
       weekly: [...weeklyMap.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([week, net]) => ({ week, net })),
       strategies: strategyRows,
     };
