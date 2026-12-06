@@ -265,6 +265,21 @@ describe("MeicSummary (trade summary, the one-read slide)", () => {
     expect(arg.range).toBe("day");
   });
 
+  it("a condor without recorded fees reads n/r in its entries row and its entry-hour bar (#1829)", () => {
+    const base = slice();
+    const feeless = {
+      ...base,
+      entryTime: [{ ...base.entryTime[0]!, net: null, avg: null, winPct: null }, base.entryTime[1]!],
+      entries: { ...base.entries, rows: [{ ...base.entries.rows[0]!, net: null }, base.entries.rows[1]!] },
+    };
+    useMeicSummaryMock.mockReturnValueOnce({ data: feeless, isLoading: false, isError: false, error: null });
+    const page = render("/", <MeicSummary {...PROPS} />);
+    expect(page).toMatch(/<span class="ts-muted" title="fees not recorded">n\/r<\/span>/);
+    expect(page).toContain("09:00-10:00 · n/r: fees not recorded on a condor here · 6 entries");
+    // The hour with fees keeps its figures.
+    expect(page).toContain("total +$501.88");
+  });
+
   it("the entries page rides the URL — ?page=2 reaches the query and the pager renders", () => {
     render("/?page=2", <MeicSummary {...PROPS} />);
     const arg = useMeicSummaryMock.mock.calls[0][0];

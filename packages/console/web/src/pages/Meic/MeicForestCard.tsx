@@ -50,7 +50,7 @@ export interface ForestArm {
   positions: ForestPosition[];
   prices: number[];
   pnl: number[];
-  outcome: { entered: number; stopped: number; expired: number; open: number; realisedNet: number };
+  outcome: { entered: number; stopped: number; expired: number; open: number; realisedNet: number | null };
   perPosition: Array<{ icOrderId: string; pnl: number[] }>;
 }
 
@@ -140,7 +140,11 @@ export function MeicForestCard({ mode, scope }: { mode: TradingMode; scope: Meic
   const { fx: hoverX, onMouseMove: onHoverMove, onMouseLeave: onHoverLeave } = useHoverX(width, pad.l, pad.r);
 
   // Realised across the arms actually drawn, so the reference line and the legend cannot disagree.
-  const realisedNet = shown.length > 0 ? shown.reduce((sum, a) => sum + (a.outcome?.realisedNet ?? 0), 0) : null;
+  // n/r (no line) while an arm's realised net is: a condor there has no fees recorded.
+  const realisedNet =
+    shown.length > 0 && shown.every((a) => a.outcome?.realisedNet !== null)
+      ? shown.reduce((sum, a) => sum + (a.outcome?.realisedNet ?? 0), 0)
+      : null;
   const stopped = shown.reduce((n, a) => n + (a.outcome?.stopped ?? 0), 0);
   const expired = shown.reduce((n, a) => n + (a.outcome?.expired ?? 0), 0);
   const halfOpen = live ? shown.reduce((n, a) => n + a.positions.filter((p) => p.held != null).length, 0) : 0;
@@ -448,9 +452,16 @@ export function MeicForestCard({ mode, scope }: { mode: TradingMode; scope: Meic
                       }}
                     />
                     {a.arm} — {a.positions.length} {a.positions.length === 1 ? "condor" : "condors"}
-                    {!live && a.outcome !== undefined && (
-                      <span className={a.outcome.realisedNet >= 0 ? "pnl-pos" : "pnl-neg"}> · made {fmtMoney(a.outcome.realisedNet)}</span>
-                    )}
+                    {!live &&
+                      a.outcome !== undefined &&
+                      (a.outcome.realisedNet === null ? (
+                        <span className="muted"> · made n/r (fees not recorded)</span>
+                      ) : (
+                        <span className={a.outcome.realisedNet >= 0 ? "pnl-pos" : "pnl-neg"}>
+                          {" "}
+                          · made {fmtMoney(a.outcome.realisedNet)}
+                        </span>
+                      ))}
                     {hoverPrice !== null &&
                       ` · ${fmtMoney(
                         a.pnl[

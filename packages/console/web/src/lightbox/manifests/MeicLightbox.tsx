@@ -37,7 +37,7 @@ import { fmtIvr } from "../../lib/format";
 interface MeicAnalytics {
   periods: PeriodRow[];
   exitReasons: Array<{ reason: string; count: number }>;
-  feeDrag: { credit: number; fees: number; settlementFees: number | null; netPnl: number; dragPct: number | null };
+  feeDrag: { credit: number; fees: number; settlementFees: number | null; netPnl: number | null; dragPct: number | null };
 }
 
 interface MeicScopeData {
@@ -418,10 +418,9 @@ export function MeicLightbox({ slide }: { slide: string }) {
                   <td>{fmtNum(s.totalEntries, 0)}</td>
                   <td>{fmtNum(s.entriesFilled, 0)}</td>
                   <td>{fmtNum(s.entriesStopped, 0)}</td>
-                  <td>{fmtNum(s.winRatePct, 1)}</td>
-                  <td>
-                    <PnlCell v={s.netPnl} />
-                  </td>
+                  {/* n/r while a condor that session has no fees recorded. */}
+                  <td>{s.netPnl === null ? <span className="muted">n/r</span> : fmtNum(s.winRatePct, 1)}</td>
+                  <td>{s.netPnl === null ? <span className="muted">n/r</span> : <PnlCell v={s.netPnl} />}</td>
                 </tr>
               ))}
             </DataCard>

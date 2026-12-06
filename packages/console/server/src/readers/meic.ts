@@ -43,6 +43,7 @@ import { payoffAt, type Leg } from "../analytics/payoff.js";
 import { shapeOf, summaryWindow } from "./summary/common.js";
 import { cachedQuote } from "./streamcache.js";
 import { markCondors, markLegsOf, sumMarks, type MarkLegs } from "./meicMark.js";
+import { FEES_MISSING, MEIC_NET, feesRecorded, feesUnrecorded } from "./meicNet.js";
 import { equityCurve, periodKey, riskSummary, stdev } from "../analytics/riskMetrics.js";
 
 /**
@@ -301,8 +302,9 @@ function tradeFilterSql(db: DatabaseHandle, q: MeicTradeQuery): { where: string;
     clauses.push("trade_date = ?");
     params.push(day);
   }
-  if (q.outcome === "wins") clauses.push("pnl IS NOT NULL AND pnl - COALESCE(fees, 0) > 0");
-  if (q.outcome === "losses") clauses.push("pnl IS NOT NULL AND pnl - COALESCE(fees, 0) <= 0");
+  // A row without fees has no net, so it is neither a win nor a loss.
+  if (q.outcome === "wins") clauses.push(`${MEIC_NET} > 0`);
+  if (q.outcome === "losses") clauses.push(`${MEIC_NET} <= 0`);
   if (q.outcome === "open") clauses.push("pnl IS NULL");
   clauses.push("COALESCE(status, '') != 'cancelled'");
   if (q.view === "history") clauses.push("pnl IS NOT NULL");
@@ -590,9 +592,10 @@ export function readMeic(config: ConsoleConfig, mode: TradingMode, query: MeicTr
                 COUNT(*) AS total_entries,
                 SUM(CASE WHEN ${SETTLED} THEN 1 ELSE 0 END) AS entries_filled,
                 SUM(CASE WHEN ${SETTLED} AND status = 'stopped' THEN 1 ELSE 0 END) AS entries_stopped,
-                ROUND(COALESCE(SUM(CASE WHEN ${SETTLED} THEN pnl - COALESCE(fees, 0) END), 0), 2) AS net_pnl,
-                ROUND(100.0 * SUM(CASE WHEN ${SETTLED} AND pnl - COALESCE(fees, 0) > 0 THEN 1 ELSE 0 END)
-                      / SUM(CASE WHEN ${SETTLED} THEN 1 ELSE 0 END), 1) AS win_rate_pct
+                ROUND(COALESCE(SUM(CASE WHEN ${SETTLED} THEN ${MEIC_NET} END), 0), 2) AS net_pnl,
+                ROUND(100.0 * SUM(CASE WHEN ${SETTLED} AND ${MEIC_NET} > 0 THEN 1 ELSE 0 END)
+                      / SUM(CASE WHEN ${SETTLED} THEN 1 ELSE 0 END), 1) AS win_rate_pct,
+                SUM(CASE WHEN ${SETTLED} AND fees IS NULL THEN 1 ELSE 0 END) AS fees_missing
            FROM ic_trades
           WHERE 1 = 1${sc.and}
           GROUP BY trade_date
@@ -609,8 +612,8 @@ export function readMeic(config: ConsoleConfig, mode: TradingMode, query: MeicTr
         totalEntries: num(r["total_entries"]),
         entriesFilled: num(r["entries_filled"]),
         entriesStopped: num(r["entries_stopped"]),
-        netPnl: num(r["net_pnl"]),
-        winRatePct: num(r["win_rate_pct"]),
+        netPnl: feesRecorded(r, num(r["net_pnl"])),
+        winRatePct: feesRecorded(r, num(r["win_rate_pct"])),
       }));
   });
 
@@ -870,7 +873,8 @@ export interface MeicPerformance {
     sessions: number;
     grossPnl: number;
     fees: number;
-    netPnl: number;
+    /** n/r (null), as are the win rate, expectancy and profit factor, while a settled row lacks fees. */
+    netPnl: number | null;
     winRatePct: number | null;
     expectancy: number | null;
     profitFactor: number | null;
@@ -1027,6 +1031,7 @@ export function readMeicPerformance(
           return [...groups.entries()]
             .map(([prof, rs]) => {
               const nets = rs.map((r) => Number(r["pnl"] ?? 0) - Number(r["fees"] ?? 0));
+              const feesMissing = rs.some((r) => r["pnl"] !== null && r["fees"] === null);
               const gross = rs.reduce((s, r) => s + Number(r["pnl"] ?? 0), 0);
               const fees = rs.reduce((s, r) => s + Number(r["fees"] ?? 0), 0);
               const resolvedNets = rs.filter((r) => r["pnl"] !== null).map((r) => Number(r["pnl"]) - Number(r["fees"] ?? 0));
@@ -1048,14 +1053,14 @@ export function readMeicPerformance(
                 sessions: new Set(rs.map((r) => String(r["trade_date"]))).size,
                 grossPnl: gross,
                 fees,
-                netPnl: gross - fees,
-                winRatePct: resolvedNets.length > 0 ? (wins / resolvedNets.length) * 100 : null,
-                expectancy: rs.length > 0 ? (gross - fees) / rs.length : null,
-                profitFactor: gl > 0 ? gw / gl : null,
+                netPnl: feesMissing ? null : gross - fees,
+                winRatePct: !feesMissing && resolvedNets.length > 0 ? (wins / resolvedNets.length) * 100 : null,
+                expectancy: !feesMissing && rs.length > 0 ? (gross - fees) / rs.length : null,
+                profitFactor: !feesMissing && gl > 0 ? gw / gl : null,
                 maxDrawdown: maxdd,
               };
             })
-            .sort((a, b) => b.netPnl - a.netPnl);
+            .sort((a, b) => (a.netPnl === null ? (b.netPnl === null ? 0 : 1) : b.netPnl === null ? -1 : b.netPnl - a.netPnl));
         })()
       : [];
 
@@ -1144,8 +1149,8 @@ export function readMeicPerformance(
       db
         .prepare<string[], Record<string, unknown>>(
           `SELECT ${bucketExpr} AS bucket, COUNT(*) AS trades, COUNT(DISTINCT trade_date) AS sessions,
-                  SUM(CASE WHEN pnl - COALESCE(fees, 0) > 0 THEN 1 ELSE 0 END) AS wins,
-                  AVG(pnl - COALESCE(fees, 0)) AS avg_net
+                  SUM(CASE WHEN ${MEIC_NET} > 0 THEN 1 ELSE 0 END) AS wins,
+                  AVG(${MEIC_NET}) AS avg_net, ${FEES_MISSING}
              FROM ic_trades WHERE ${where} AND pnl IS NOT NULL
             GROUP BY bucket ORDER BY bucket`,
         )
@@ -1156,8 +1161,8 @@ export function readMeicPerformance(
             bucket: String(r["bucket"] ?? "?"),
             trades,
             sessions: Number(r["sessions"]),
-            winPct: trades > 0 ? (Number(r["wins"]) / trades) * 100 : null,
-            avgNet: r["avg_net"] === null ? null : Number(r["avg_net"]),
+            winPct: trades > 0 ? feesRecorded(r, (Number(r["wins"]) / trades) * 100) : null,
+            avgNet: r["avg_net"] === null ? null : feesRecorded(r, Number(r["avg_net"])),
           };
         });
 
@@ -1277,8 +1282,8 @@ export function readMeicDeepAnalytics(config: ConsoleConfig, mode: TradingMode, 
       db
         .prepare<string[], Record<string, unknown>>(
           `SELECT ${bucketExpr} AS bucket, COUNT(*) AS trades, COUNT(DISTINCT trade_date) AS sessions,
-                  SUM(CASE WHEN pnl - COALESCE(fees, 0) > 0 THEN 1 ELSE 0 END) AS wins,
-                  AVG(pnl - COALESCE(fees, 0)) AS avg_net
+                  SUM(CASE WHEN ${MEIC_NET} > 0 THEN 1 ELSE 0 END) AS wins,
+                  AVG(${MEIC_NET}) AS avg_net, ${FEES_MISSING}
              FROM ic_trades WHERE ${RESOLVED} AND pnl IS NOT NULL${sc.and}
             GROUP BY bucket ORDER BY ${orderBy}`,
         )
@@ -1289,8 +1294,8 @@ export function readMeicDeepAnalytics(config: ConsoleConfig, mode: TradingMode, 
             bucket: String(r["bucket"] ?? "?"),
             trades,
             sessions: Number(r["sessions"]),
-            winPct: trades > 0 ? (Number(r["wins"]) / trades) * 100 : null,
-            avgNet: r["avg_net"] === null ? null : Number(r["avg_net"]),
+            winPct: trades > 0 ? feesRecorded(r, (Number(r["wins"]) / trades) * 100) : null,
+            avgNet: r["avg_net"] === null ? null : feesRecorded(r, Number(r["avg_net"])),
           };
         });
 
@@ -1332,20 +1337,27 @@ export function readMeicDeepAnalytics(config: ConsoleConfig, mode: TradingMode, 
 export interface MeicAnalytics {
   mode: TradingMode;
   /** TODAY / WEEK / MONTH / YEAR / ALL. Net is after fees, as everywhere else in the suite. */
-  periods: Array<{ label: string; net: number; trades: number; wins: number; losses: number }>;
+  periods: Array<{ label: string; net: number | null; trades: number; wins: number | null; losses: number | null }>;
   /**
    * Today's result per arm — which arm actually made the money, the question the page could
    * not answer. The Performance tab's per-arm table is cumulative and states that it ignores
    * the page's scope, so it never covered this.
    */
-  byArm: Array<{ arm: string; trades: number; net: number; winPct: number | null; avg: number | null; profitFactor: number | null }>;
+  byArm: Array<{ arm: string; trades: number; net: number | null; winPct: number | null; avg: number | null; profitFactor: number | null }>;
   /** Today's fee drag per arm, same grouping as byArm: `credit` is premium collected,
    *  `fees` trading fees (settlement out where recorded), `dragPct` = fees ÷ credit (`feeDragPct`). */
-  armFeeDrag: Array<{ arm: string; credit: number; fees: number; settlementFees: number | null; net: number; dragPct: number | null }>;
+  armFeeDrag: Array<{
+    arm: string;
+    credit: number;
+    fees: number;
+    settlementFees: number | null;
+    net: number | null;
+    dragPct: number | null;
+  }>;
   exitReasons: Array<{ reason: string; count: number }>;
   /** The scope's fee drag over settled rows: premium collected, trading fees, settlement (null =
    *  n/r on any row) and net, so credit is never called gross and fees never carry settlement. */
-  feeDrag: { credit: number; fees: number; settlementFees: number | null; netPnl: number; dragPct: number | null };
+  feeDrag: { credit: number; fees: number; settlementFees: number | null; netPnl: number | null; dragPct: number | null };
 }
 
 export function readMeicAnalytics(config: ConsoleConfig, mode: TradingMode, scope: MeicScopeFilter = NO_SCOPE): MeicAnalytics {
@@ -1390,27 +1402,28 @@ export function readMeicAnalytics(config: ConsoleConfig, mode: TradingMode, scop
     // two columns separately would charge those rows' fees against a P&L they have not earned yet
     // and report every profile down by exactly its fees — a number that looks like a result. With
     // the subtraction inside, an unsettled row is NULL and drops out of the sum entirely.
-    const NET = "COALESCE(SUM(pnl - COALESCE(fees, 0)), 0)";
+    // Every figure here selects `FEES_MISSING` beside it and reads n/r while a row lacks its fees.
+    const NET = `COALESCE(SUM(${MEIC_NET}), 0)`;
     // The rows that actually contribute to NET, so an average has the same denominator as its total.
     const SETTLED = "SUM(CASE WHEN pnl IS NOT NULL THEN 1 ELSE 0 END)";
-    const WINS = "SUM(CASE WHEN pnl IS NOT NULL AND pnl - COALESCE(fees, 0) > 0 THEN 1 ELSE 0 END)";
-    const LOSSES = "SUM(CASE WHEN pnl IS NOT NULL AND pnl - COALESCE(fees, 0) <= 0 THEN 1 ELSE 0 END)";
+    const WINS = `SUM(CASE WHEN ${MEIC_NET} > 0 THEN 1 ELSE 0 END)`;
+    const LOSSES = `SUM(CASE WHEN ${MEIC_NET} <= 0 THEN 1 ELSE 0 END)`;
     const periodStmt = db.prepare<string[], Record<string, unknown>>(
-      `SELECT ${NET} AS net, COUNT(*) AS trades, ${WINS} AS wins, ${LOSSES} AS losses
+      `SELECT ${NET} AS net, COUNT(*) AS trades, ${WINS} AS wins, ${LOSSES} AS losses, ${FEES_MISSING}
          FROM ic_trades WHERE ${RESOLVED} AND trade_date >= ?${pooled.and}`,
     );
     const allStmt = db.prepare<string[], Record<string, unknown>>(
-      `SELECT ${NET} AS net, COUNT(*) AS trades, ${WINS} AS wins, ${LOSSES} AS losses
+      `SELECT ${NET} AS net, COUNT(*) AS trades, ${WINS} AS wins, ${LOSSES} AS losses, ${FEES_MISSING}
          FROM ic_trades WHERE ${RESOLVED}${pooled.and}`,
     );
     const periods = starts.map(([label, start]) => {
       const r = (start === null ? allStmt.get(...pooled.params) : periodStmt.get(start, ...pooled.params)) ?? {};
       return {
         label,
-        net: Number(r["net"] ?? 0),
+        net: feesRecorded(r, Number(r["net"] ?? 0)),
         trades: Number(r["trades"] ?? 0),
-        wins: Number(r["wins"] ?? 0),
-        losses: Number(r["losses"] ?? 0),
+        wins: feesRecorded(r, Number(r["wins"] ?? 0)),
+        losses: feesRecorded(r, Number(r["losses"] ?? 0)),
       };
     });
 
@@ -1421,13 +1434,16 @@ export function readMeicAnalytics(config: ConsoleConfig, mode: TradingMode, scop
       .prepare<string[], Record<string, unknown>>(
         `SELECT ${icArm(db)} AS profile, ${SETTLED} AS trades,
                 ${NET} AS net, ${WINS} AS wins, ${LOSSES} AS losses,
-                COALESCE(SUM(CASE WHEN pnl - COALESCE(fees, 0) > 0 THEN pnl - COALESCE(fees, 0) ELSE 0 END), 0) AS won,
-                COALESCE(SUM(CASE WHEN pnl - COALESCE(fees, 0) < 0 THEN COALESCE(fees, 0) - pnl ELSE 0 END), 0) AS lost
+                COALESCE(SUM(CASE WHEN ${MEIC_NET} > 0 THEN ${MEIC_NET} ELSE 0 END), 0) AS won,
+                COALESCE(SUM(CASE WHEN ${MEIC_NET} < 0 THEN -${MEIC_NET} ELSE 0 END), 0) AS lost, ${FEES_MISSING}
            FROM ic_trades WHERE ${RESOLVED} AND trade_date = ?${sc.and}
           GROUP BY profile HAVING trades > 0 ORDER BY net DESC`,
       )
       .all(today, ...sc.params);
     const byArm = armRows.map((r) => {
+      if (feesUnrecorded(r)) {
+        return { arm: String(r["profile"] ?? "?"), trades: Number(r["trades"]), net: null, winPct: null, avg: null, profitFactor: null };
+      }
       const trades = Number(r["trades"]);
       const wins = Number(r["wins"]);
       const losses = Number(r["losses"]);
@@ -1451,7 +1467,7 @@ export function readMeicAnalytics(config: ConsoleConfig, mode: TradingMode, scop
     const settleCol = meicCol(db, "settlement_fees");
     const DRAG_SUMS = `COALESCE(SUM(net_credit * COALESCE(${meicCol(db, "dollar_multiplier")}, 100) * COALESCE(quantity, 1)), 0) AS credit,
                 COALESCE(SUM(fees), 0) AS fees_total, COALESCE(SUM(${settleCol}), 0) AS settlement,
-                COUNT(${settleCol}) AS settlement_rows, COUNT(*) AS rows_n, ${NET} AS net`;
+                COUNT(${settleCol}) AS settlement_rows, COUNT(*) AS rows_n, ${NET} AS net, ${FEES_MISSING}`;
     const dragOf = (r: Record<string, unknown>) => {
       const credit = round2(Number(r["credit"] ?? 0));
       const recorded = round2(Number(r["settlement"] ?? 0));
@@ -1460,7 +1476,7 @@ export function readMeicAnalytics(config: ConsoleConfig, mode: TradingMode, scop
         credit,
         fees,
         settlementFees: sumIfAllRecorded(recorded, Number(r["settlement_rows"] ?? 0), Number(r["rows_n"] ?? 0)),
-        net: Number(r["net"] ?? 0),
+        net: feesRecorded(r, Number(r["net"] ?? 0)),
         dragPct: feeDragPct(fees, credit),
       };
     };
@@ -1555,7 +1571,7 @@ export interface MeicForestArm {
    * most of the book comes off before settlement. Without these counts beside it, the curve's wing
    * losses read as risk the book ran rather than as risk the stops existed to prevent.
    */
-  outcome: { entered: number; stopped: number; expired: number; open: number; realisedNet: number };
+  outcome: { entered: number; stopped: number; expired: number; open: number; realisedNet: number | null };
 }
 
 export interface MeicForest {
@@ -1757,7 +1773,7 @@ export function readMeicForest(
                   .join(", ")},
                 net_credit, quantity, status, underlying_price_entry,
                 ${hasColumn(db, "ic_trades", "settle_underlying") ? "settle_underlying" : "NULL AS settle_underlying"},
-                pnl, COALESCE(fees, 0) AS fees
+                pnl, fees
            FROM ic_trades
           WHERE trade_date = ?${and}`,
       )
@@ -1841,7 +1857,10 @@ export function readMeicForest(
             expired: list.filter((r) => statusOf(r) === "expired").length,
             open: list.filter((r) => statusOf(r) === "open" || statusOf(r) === "partial").length,
             // pnl - fees, the same net every other MEIC surface reports.
-            realisedNet: list.reduce((sum, r) => sum + (num(r["pnl"]) === null ? 0 : (num(r["pnl"]) ?? 0) - (num(r["fees"]) ?? 0)), 0),
+            // n/r while a settled condor in the arm has no fees recorded.
+            realisedNet: list.some((r) => num(r["pnl"]) !== null && num(r["fees"]) === null)
+              ? null
+              : list.reduce((sum, r) => sum + (num(r["pnl"]) === null ? 0 : (num(r["pnl"]) ?? 0) - (num(r["fees"]) ?? 0)), 0),
           };
           return { arm, positions, prices, pnl, perPosition, outcome };
         });
@@ -2171,7 +2190,7 @@ export function readMeicSummary(
       const armCol = icArm(db);
       // Same settled-row denominators the analytics read defines (line ~1096): trades that contribute
       // to a money figure, and the fee-adjusted net they sum to.
-      const NET = "COALESCE(SUM(pnl - COALESCE(fees, 0)), 0)";
+      const NET = `COALESCE(SUM(${MEIC_NET}), 0)`;
       const SETTLED = "SUM(CASE WHEN pnl IS NOT NULL THEN 1 ELSE 0 END)";
 
       // -- Hero. The totals shape readMeic computes (line ~385) over the window: gross = SUM(pnl)
@@ -2187,7 +2206,7 @@ export function readMeicSummary(
                 SUM(CASE WHEN fees IS NULL THEN 1 ELSE 0 END) AS fees_missing,
                 COALESCE(SUM(${slipCol}), 0) AS slippage,
                 COALESCE(SUM(net_credit * ${mult}), 0) AS credit,
-                SUM(CASE WHEN pnl IS NOT NULL AND pnl - COALESCE(fees, 0) > 0 THEN 1 ELSE 0 END) AS wins
+                SUM(CASE WHEN ${MEIC_NET} > 0 THEN 1 ELSE 0 END) AS wins
            FROM ic_trades WHERE ${where} AND pnl IS NOT NULL`,
           )
           .get(...params) ?? {};
@@ -2195,15 +2214,20 @@ export function readMeicSummary(
       // settled-row rule — a session of only unsettled rows counts in neither.
       const days = db
         .prepare<string[], Record<string, unknown>>(
-          `SELECT COALESCE(SUM(pnl - COALESCE(fees, 0)), 0) AS net
+          `SELECT ${NET} AS net, ${FEES_MISSING}
            FROM ic_trades WHERE ${where} AND pnl IS NOT NULL GROUP BY trade_date`,
         )
         .all(...params);
-      let daysWon = 0;
-      let daysLost = 0;
+      // n/r while any session holds a condor without fees: its sign is not known.
+      let daysWon: number | null = 0;
+      let daysLost: number | null = 0;
       for (const r of days) {
         if (Number(r["net"] ?? 0) > 0) daysWon += 1;
         else if (Number(r["net"] ?? 0) < 0) daysLost += 1;
+      }
+      if (days.some(feesUnrecorded)) {
+        daysWon = null;
+        daysLost = null;
       }
       // Held, as the live loop counts it: a `partial_entry` condor holds legs too (it is never marked).
       const heldWhere = `status IN ('open', 'partial', 'partial_entry')${sc.and}${winAnd}`;
@@ -2276,9 +2300,7 @@ export function readMeicSummary(
           feesMissing > 0
             ? []
             : db
-                .prepare<string[], Record<string, unknown>>(
-                  `SELECT pnl - COALESCE(fees, 0) AS net FROM ic_trades WHERE ${where} AND pnl IS NOT NULL`,
-                )
+                .prepare<string[], Record<string, unknown>>(`SELECT ${MEIC_NET} AS net FROM ic_trades WHERE ${where} AND pnl IS NOT NULL`)
                 .all(...params)
                 .map((r) => Number(r["net"] ?? 0)),
         ),
@@ -2390,6 +2412,8 @@ export function readMeicSummary(
       const pairCount = withLegs.length;
       const clean = withLegs.filter((r) => str(r["put_status"]) === "expired" && str(r["call_status"]) === "expired").length;
       const doubleStop = withLegs.filter((r) => str(r["put_status"]) === "stopped" && str(r["call_status"]) === "stopped").length;
+      // n/r while a pair has no fees recorded: its fee would average in as $0.
+      const pairFeesMissing = withLegs.some((r) => toNum(r["fees"]) === null);
       const avgPairFee = pairCount > 0 ? withLegs.reduce((s, r) => s + (toNum(r["fees"]) ?? 0), 0) / pairCount : 0;
       const avgPairCredit =
         pairCount > 0 ? withLegs.reduce((s, r) => s + (toNum(r["net_credit"]) ?? 0) * (toNum(r["mult"]) ?? 10000), 0) / pairCount : 0;
@@ -2398,7 +2422,7 @@ export function readMeicSummary(
         clean,
         cleanPct: pairCount > 0 ? (clean / pairCount) * 100 : null,
         doubleStopPct: pairCount > 0 ? (doubleStop / pairCount) * 100 : null,
-        breakevenBarPct: avgPairCredit > 0 ? (avgPairFee / avgPairCredit) * 100 : null,
+        breakevenBarPct: !pairFeesMissing && avgPairCredit > 0 ? (avgPairFee / avgPairCredit) * 100 : null,
       };
 
       // -- Entry-hour bands: the deep-analytics bucket verbatim, over the window. Fee-adjusted net
@@ -2406,8 +2430,8 @@ export function readMeicSummary(
       const hourRows = db
         .prepare<string[], Record<string, unknown>>(
           `SELECT ${ENTRY_HOUR} AS hour, COUNT(*) AS n,
-                COALESCE(SUM(CASE WHEN pnl IS NOT NULL THEN pnl - COALESCE(fees, 0) ELSE 0 END), 0) AS net,
-                SUM(CASE WHEN pnl IS NOT NULL AND pnl - COALESCE(fees, 0) > 0 THEN 1 ELSE 0 END) AS wins,
+                COALESCE(SUM(${MEIC_NET}), 0) AS net,
+                SUM(CASE WHEN ${MEIC_NET} > 0 THEN 1 ELSE 0 END) AS wins, ${FEES_MISSING},
                 SUM(CASE WHEN pnl IS NOT NULL THEN 1 ELSE 0 END) AS settled_n
            FROM ic_trades WHERE ${where} GROUP BY hour ORDER BY hour`,
         )
@@ -2426,15 +2450,15 @@ export function readMeicSummary(
           // convention: an open condor is not a realised $0, so it must not dilute the average,
           // and an hour with every trade still open reads n/r, not 0%.
           const settledN = Number(r["settled_n"] ?? 0);
-          const avg = settledN > 0 ? Math.round((net / settledN) * 100) / 100 : null;
+          const avg = settledN > 0 ? feesRecorded(r, Math.round((net / settledN) * 100) / 100) : null;
           return {
             hour: String(h),
             label: `${String(h).padStart(2, "0")}:00-${String(h + 1).padStart(2, "0")}:00`,
             offSession: h < 9 || h > 15,
-            net,
+            net: feesRecorded(r, net),
             count,
             avg,
-            winPct: settledN > 0 ? Math.round((wins / settledN) * 1000) / 10 : null,
+            winPct: settledN > 0 ? feesRecorded(r, Math.round((wins / settledN) * 1000) / 10) : null,
           };
         });
 
@@ -2564,7 +2588,7 @@ export function readMeicSummary(
                 ${SETTLED} AS trades, ${NET} AS net,
                 COALESCE(SUM(pnl), 0) AS gross,
                 COALESCE(SUM(CASE WHEN pnl IS NOT NULL THEN fees END), 0) AS fees_total,
-                SUM(CASE WHEN pnl IS NOT NULL AND fees IS NULL THEN 1 ELSE 0 END) AS fees_missing
+                ${FEES_MISSING}
            FROM ic_trades WHERE ${armWhere} GROUP BY ${armCol}, symbol`,
         )
         .all(...armParams);
@@ -2597,7 +2621,6 @@ export function readMeicSummary(
       };
       // A settled condor whose fees were never recorded makes its row's net n/r, as the hero's is: a
       // sum over it would count those fees at $0.
-      const unrecordedFees = (r: Record<string, unknown>) => Number(r["fees_missing"] ?? 0) > 0;
       const netOf = (r: Record<string, unknown>) => Number(r["gross"] ?? 0) - Number(r["fees_total"] ?? 0);
       const arms = armMoney.map((r) => {
         const arm = str(r["arm"]) ?? "—";
@@ -2612,7 +2635,7 @@ export function readMeicSummary(
           filled: Number(ev?.["filled"] ?? 0),
           refused: ev === undefined ? 0 : Number(ev["evaluated"]) - Number(ev["filled"]),
           dominant: dom === undefined ? null : (str(dom["outcome"]) ?? null),
-          net: unrecordedFees(r) ? null : Math.round(netOf(r) * 100) / 100,
+          net: feesUnrecorded(r) ? null : Math.round(netOf(r) * 100) / 100,
         };
       });
       // -- Set apart (#1738): what the pooled figures left out, one line per group, from the same
@@ -2628,7 +2651,7 @@ export function readMeicSummary(
                   group,
                   arms: new Set(rows.map((r) => str(r["arm"]))).size,
                   trades: rows.reduce((n, r) => n + Number(r["trades"] ?? 0), 0),
-                  net: rows.some(unrecordedFees) ? null : Math.round(rows.reduce((n, r) => n + netOf(r), 0) * 100) / 100,
+                  net: rows.some(feesUnrecorded) ? null : Math.round(rows.reduce((n, r) => n + netOf(r), 0) * 100) / 100,
                 },
               ];
             });
@@ -2643,7 +2666,7 @@ export function readMeicSummary(
         }
       } else {
         // With an arm picked the card (every arm) foots to its own total, not the narrowed hero's.
-        const armsTotal = armMoney.some(unrecordedFees) ? null : armMoney.reduce((sum, r) => sum + netOf(r), 0);
+        const armsTotal = armMoney.some(feesUnrecorded) ? null : armMoney.reduce((sum, r) => sum + netOf(r), 0);
         plugResidual(arms, armsTotal === null ? null : Math.round(armsTotal * 100) / 100);
       }
       // Highest net first, n/r rows last.
@@ -2657,16 +2680,16 @@ export function readMeicSummary(
         db
           .prepare<string[], Record<string, unknown>>(
             `SELECT ${bucketExpr} AS bucket, COUNT(*) AS trades,
-                  SUM(CASE WHEN pnl - COALESCE(fees, 0) > 0 THEN 1 ELSE 0 END) AS wins,
-                  AVG(pnl - COALESCE(fees, 0)) AS avg_net
+                  SUM(CASE WHEN ${MEIC_NET} > 0 THEN 1 ELSE 0 END) AS wins,
+                  AVG(${MEIC_NET}) AS avg_net, ${FEES_MISSING}
              FROM ic_trades WHERE ${signalWhere} GROUP BY bucket ORDER BY bucket`,
           )
           .all(...params)
           .map((r) => ({
             bucket: String(r["bucket"] ?? "?"),
             trades: Number(r["trades"] ?? 0),
-            winPct: Number(r["trades"] ?? 0) > 0 ? (Number(r["wins"] ?? 0) / Number(r["trades"] ?? 1)) * 100 : null,
-            avgNet: r["avg_net"] === null ? null : Number(r["avg_net"]),
+            winPct: Number(r["trades"] ?? 0) > 0 ? feesRecorded(r, (Number(r["wins"] ?? 0) / Number(r["trades"] ?? 1)) * 100) : null,
+            avgNet: r["avg_net"] === null ? null : feesRecorded(r, Number(r["avg_net"])),
           }));
       const delta = breakdown(
         `CASE WHEN ABS(COALESCE(call_delta_at_entry, 0)) < 0.10 THEN '<0.10'
@@ -2684,8 +2707,8 @@ export function readMeicSummary(
                WHEN 1 THEN 'Mon' WHEN 2 THEN 'Tue' WHEN 3 THEN 'Wed'
                WHEN 4 THEN 'Thu' WHEN 5 THEN 'Fri' END AS bucket,
                COUNT(*) AS trades, COUNT(DISTINCT trade_date) AS sessions,
-               SUM(CASE WHEN pnl - COALESCE(fees, 0) > 0 THEN 1 ELSE 0 END) AS wins,
-               AVG(pnl - COALESCE(fees, 0)) AS avg_net
+               SUM(CASE WHEN ${MEIC_NET} > 0 THEN 1 ELSE 0 END) AS wins,
+               AVG(${MEIC_NET}) AS avg_net, ${FEES_MISSING}
           FROM ic_trades WHERE ${where} AND pnl IS NOT NULL
          GROUP BY bucket`,
         )
@@ -2699,8 +2722,8 @@ export function readMeicSummary(
           bucket: day,
           trades,
           sessions: Number(r["sessions"]),
-          winPct: trades > 0 ? (Number(r["wins"]) / trades) * 100 : null,
-          avgNet: r["avg_net"] === null ? null : Number(r["avg_net"]),
+          winPct: trades > 0 ? feesRecorded(r, (Number(r["wins"]) / trades) * 100) : null,
+          avgNet: r["avg_net"] === null ? null : feesRecorded(r, Number(r["avg_net"])),
         };
       });
 
@@ -2735,9 +2758,10 @@ export function readMeicSummary(
         rows: entryRows.map((r) => {
           const credit = (toNum(r["net_credit"]) ?? 0) * (toNum(r["mult"]) ?? 10000);
           const gross = toNum(r["pnl"]);
-          const feeTotal = toNum(r["fees"]) ?? 0;
+          const feeTotal = toNum(r["fees"]);
           const setFees = toNum(r["settlement"]) ?? 0;
-          const net = gross === null ? null : Math.round((gross - feeTotal) * 100) / 100;
+          // No net without fees recorded: n/r, never gross less $0.
+          const net = gross === null || feeTotal === null ? null : Math.round((gross - feeTotal) * 100) / 100;
           const exitKind = meicExitKind(
             gross,
             str(r["exit_reason"]),
@@ -2764,7 +2788,7 @@ export function readMeicSummary(
                     : held !== null
                       ? `${held === "put" ? "call" : "put"} stopped, ${held} open`
                       : (str(r["status"]) ?? "open"),
-            net: net ?? 0,
+            net,
             provisional: exitKind === null,
           };
         }),
