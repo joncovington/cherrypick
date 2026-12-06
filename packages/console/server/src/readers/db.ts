@@ -229,8 +229,8 @@ export function findArmColumn(db: Database.Database, table: string): string | nu
  * own `live_arm` column, written at entry. A trade without it (it predates the column, or `live.arm`
  * was unset) falls back to its FILLED entry attempt, joined by order id. NULL where neither is there
  * (an older ledger, or a trade that predates attempts being journaled): that trade's arm is not
- * recorded, and the page says so rather than guessing. Core's reads apply the same rule in Python
- * (`ledgers.by_arm_that_took_it`).
+ * recorded, and the page says so rather than guessing. Core's bridges read `live_arm`
+ * alone (`ledgers.by_arm_that_took_it`), with no attempt join: `live_arm_backfill` copies those onto the rows.
  */
 export function registryArm(db: Database.Database): string {
   const joinOk =

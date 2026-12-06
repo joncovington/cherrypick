@@ -1661,8 +1661,10 @@ def by_arm_that_took_it(records: list[dict]) -> list[dict]:
 
     A live MEIC close's `arm` is the account ('live'); the arm it ran under is its `live_arm`. The
     readers keep the account, because the live kill check counts a live book by it, so a read surface
-    calls this on its own copy. A record with no `live_arm` keeps its `arm`. The console's live reads
-    apply the same rule in SQL (`registryArm` in the console server's `readers/db.ts`)."""
+    calls this on its own copy: the metrics, analysis and excursions bridges do. A record with no
+    `live_arm` keeps its `arm`. The console's own live reads name the arm in SQL (`registryArm` in the
+    console server's `readers/db.ts`), which also falls back to the trade's filled entry attempt; no
+    live close on file has an attempt where it lacks `live_arm`, as `live_arm_backfill` copies them."""
     for r in records:
         r["arm"] = r.get("live_arm") or r["arm"]
     return records
