@@ -60,8 +60,8 @@ def _arm_records(entry: dict, start: str, end: str) -> list[dict]:
     era = entry.get("era")
     if era and era != "ALL" and schema in ledgers.ERA_SCHEMAS:
         records = [r for r in records if r.get("era") == era]
-    # A tag is the arm alone, as core.metrics groups it (#1579).
-    return [r for r in records if r["arm"] == entry["tag"]]
+    # A tag is the arm alone, as core.metrics groups it (#1579): a live MEIC close under the arm that took it.
+    return [r for r in ledgers.by_arm_that_took_it(records) if r["arm"] == entry["tag"]]
 
 
 def _backtest_trades(entry: dict, start: str, end: str | None) -> tuple[list[dict], dict]:
