@@ -275,6 +275,8 @@ describe("a trade's card", () => {
     expect(live).toContain("arm <b>not recorded</b>");
     expect(live).not.toContain("arm <b>live</b>");
     expect(html(<TradeAttributionView mode="live" result={tradeResult({ arm: "dc-35" })} />)).toContain("arm <b>dc-35</b>");
+    // On paper no close is read under the account tag, so an arm called `live` is an arm.
+    expect(html(<TradeAttributionView mode="paper" result={tradeResult({ arm: "live" })} />)).toContain("arm <b>live</b>");
   });
 
   it("says why a trade cannot be read, and what a module that is not read says", () => {
