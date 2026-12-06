@@ -25,9 +25,12 @@ const SCHEMA = fs.readFileSync(path.join(__dirname, "fixtures", "meic-ledger-sch
 const ALL = { symbol: null, profile: null, era: "ALL" };
 const TODAY = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 
-/** Two settled SPX condors today on one arm, both sides expired: +$80 on $3 of fees, and +$50 whose
- *  fees are `secondFees` (null = never recorded). */
-function home(secondFees: number | null) {
+/** A Friday, so the weekday bucket holds a condor whatever day the test runs. */
+const FRIDAY = "2026-12-04";
+
+/** Settled SPX condors on one arm, both sides expired. Today: +$80 and -$200 on $3 of fees each, and
+ *  +$50 and -$10 whose fees are `fees` (null = never recorded); on FRIDAY, +$20 on `fees` as well. */
+function home(fees: number | null) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "console-meic-feeless-"));
   const db = new Database(path.join(dir, "paper_trades.db"));
   db.exec(SCHEMA);
@@ -37,12 +40,15 @@ function home(secondFees: number | null) {
      VALUES (?, ?, ?, 'bp-25k', 'SPX', 'expired', ?, ?, 1.0, 0.5, 0.5, 1, 100, 10, 6600, 6700, 0.12, ?, ?, ?, ?)`,
   );
   const leg = db.prepare("INSERT INTO ic_spread_legs (ic_order_id, side, status, created_at, updated_at) VALUES (?, ?, 'expired', ?, ?)");
-  for (const [id, pnl, fees] of [
-    [1, 80, 3],
-    [2, 50, secondFees],
+  for (const [id, day, pnl, fee] of [
+    [1, TODAY, 80, 3],
+    [2, TODAY, 50, fees],
+    [3, TODAY, -200, 3],
+    [4, TODAY, -10, fees],
+    [5, FRIDAY, 20, fees],
   ] as const) {
-    const at = `${TODAY}T10:15:00`;
-    trade.run(id, `c${id}`, TODAY, pnl, fees, at, `${TODAY}T16:00:00`, at, at);
+    const at = `${day}T10:15:00`;
+    trade.run(id, `c${id}`, day, pnl, fee, at, `${day}T16:00:00`, at, at);
     leg.run(`c${id}`, "put", at, at);
     leg.run(`c${id}`, "call", at, at);
   }
@@ -52,29 +58,36 @@ function home(secondFees: number | null) {
 }
 
 /** Every net-built figure the MEIC readers serve, one per surface. */
-function figures(secondFees: number | null) {
-  const config = home(secondFees);
+function figures(fees: number | null) {
+  const config = home(fees);
   const meic = readMeic(config, "paper", { ...NO_TRADE_QUERY, era: "ALL", view: "history" });
   const wins = readMeic(config, "paper", { ...NO_TRADE_QUERY, era: "ALL", view: "history", outcome: "wins" });
+  const losses = readMeic(config, "paper", { ...NO_TRADE_QUERY, era: "ALL", view: "history", outcome: "losses" });
   const perf = readMeicPerformance(config, "paper", "daily", null, null, "ALL");
   const deep = readMeicDeepAnalytics(config, "paper", ALL);
   const analytics = readMeicAnalytics(config, "paper", ALL);
   const forest = readMeicForest(config, "paper", TODAY, ALL);
   const summary = readMeicSummary(config, "paper", ALL, "day", TODAY, 1);
+  const allTime = readMeicSummary(config, "paper", ALL, "all", null, 1);
   return {
     sessionNet: meic.summaries[0]?.netPnl,
     sessionWin: meic.summaries[0]?.winRatePct,
     winsListed: wins.trades.rows.length,
+    lossesListed: losses.trades.rows.length,
     perfArmNet: perf.arms[0]?.netPnl,
     perfArmWin: perf.arms[0]?.winRatePct,
     perfArmExpectancy: perf.arms[0]?.expectancy,
+    perfArmProfitFactor: perf.arms[0]?.profitFactor,
     perfSessionAvg: perf.bySession[0]?.avgNet,
     deepWingAvg: deep.byWing[0]?.avgNet,
     deepWingWin: deep.byWing[0]?.winPct,
     periodNet: analytics.periods.find((p) => p.label.toLowerCase() === "today")?.net,
     periodWins: analytics.periods.find((p) => p.label.toLowerCase() === "today")?.wins,
+    periodLosses: analytics.periods.find((p) => p.label.toLowerCase() === "today")?.losses,
     armNet: analytics.byArm[0]?.net,
     armWin: analytics.byArm[0]?.winPct,
+    armAvg: analytics.byArm[0]?.avg,
+    armProfitFactor: analytics.byArm[0]?.profitFactor,
     dragNet: analytics.feeDrag.netPnl,
     armDragNet: analytics.armFeeDrag[0]?.net,
     forestRealised: forest.asEntered[0]?.outcome?.realisedNet,
@@ -83,6 +96,9 @@ function figures(secondFees: number | null) {
     hourWin: summary.entryTime[0]?.winPct,
     wingAvg: summary.wing[0]?.avgNet,
     daysWon: summary.hero.daysWon,
+    daysLost: summary.hero.daysLost,
+    summaryArmNet: summary.arms[0]?.net,
+    weekdayAvg: allTime.weekday.find((d) => d.trades > 0)?.avgNet,
     entryNets: summary.entries.rows.map((r) => r.net),
     feeBar: summary.pairs.breakevenBarPct,
   };
@@ -94,20 +110,22 @@ describe("a settled condor without recorded fees has no net (#1829)", () => {
   it("reads every net-built figure with the fees recorded", () => {
     const f = figures(3);
     for (const [name, v] of Object.entries(f)) {
-      if (name === "entryNets") expect(v).toEqual([47, 77]);
+      if (name === "entryNets") expect(v).toEqual([-13, -203, 47, 77]);
       else expect([name, v]).toEqual([name, expect.any(Number)]);
     }
     expect(f.winsListed).toBe(2);
+    expect(f.lossesListed).toBe(2);
   });
 
   it("reads each of them n/r while one condor's fees are unrecorded", () => {
     const f = figures(null);
-    const { winsListed, entryNets, ...gated } = f;
+    const { winsListed, lossesListed, entryNets, ...gated } = f;
     for (const [name, v] of Object.entries(gated)) expect([name, v]).toEqual([name, null]);
     // The row itself is n/r; the one with fees keeps its net.
-    expect(entryNets).toEqual([null, 77]);
+    expect(entryNets).toEqual([null, -203, null, 77]);
     // A row with no net is neither a win nor a loss.
     expect(winsListed).toBe(1);
+    expect(lossesListed).toBe(1);
   });
 });
 

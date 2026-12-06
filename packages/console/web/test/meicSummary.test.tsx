@@ -275,7 +275,8 @@ describe("MeicSummary (trade summary, the one-read slide)", () => {
     useMeicSummaryMock.mockReturnValueOnce({ data: feeless, isLoading: false, isError: false, error: null });
     const page = render("/", <MeicSummary {...PROPS} />);
     expect(page).toMatch(/<span class="ts-muted" title="fees not recorded">n\/r<\/span>/);
-    expect(page).toContain("09:00-10:00 · n/r: fees not recorded on a condor here · 6 entries");
+    expect(page).toContain('title="09:00-10:00 · n/r: fees not recorded on a condor here · 6 entries"');
+    expect(page).toMatch(/<div class="ts-time-area"><span class="ts-muted">n\/r<\/span><\/div>/);
     // The hour with fees keeps its figures.
     expect(page).toContain("total +$501.88");
   });
