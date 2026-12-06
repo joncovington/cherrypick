@@ -103,6 +103,10 @@ export function startDraft(view: GroupsEditView): GroupsChange {
     if (g.allocation !== undefined) spec.allocation = g.allocation;
     if (g.max_risk !== undefined) spec.max_risk = g.max_risk;
     if (g.shares !== undefined) spec.shares = { ...g.shares };
+    // The limits the page does not edit yet, carried through so a save keeps them.
+    if (g.per_day !== undefined) spec.per_day = g.per_day;
+    if (g.max_open !== undefined) spec.max_open = g.max_open;
+    if (g.exclude !== undefined) spec.exclude = g.exclude;
     groups[g.name] = spec;
   }
   return { groups, members: {}, switches: {} };

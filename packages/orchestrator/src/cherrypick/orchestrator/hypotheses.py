@@ -49,15 +49,21 @@ from cherrypick.core.clock import ET
 from cherrypick.core.jsonio import write_json_atomic
 
 from .researchqueue import SCRIPT_DIRS, repo_root
+from .verdictdraft import PROVISIONAL, RECORDED
 
 #: `retired` (2026-10-30): declared and closed without a run, its reason in the plan section. It has
-#: no verdict and no result files, sits with the finished rows, and is never re-tested.
-STATUSES = ("observation", "declared", "running", "passed", "failed", "no_verdict", "retired")
+#: no verdict and no result files, sits with the finished rows, and is never re-tested. `provisional`
+#: (#1771): a history pass under the yearly rule, recorded with its result and not a pass until the
+#: sessions after its declaration confirm it; never counted as judged or passed by `false_passes`, never
+#: re-tested, and apart from `is_provisional`, which reads the word in an older verdict's outcome.
+STATUSES = ("observation", "declared", "running", "passed", PROVISIONAL, "failed", "no_verdict", "retired")
 REJECTED = ("failed",)
 RETESTABLE = ("declared", "passed", "failed", "no_verdict")
 MATCH_ON = ("setup", "side", "structure", "window")
 FOUR_PARTS = ("measure", "expected", "sample", "rule")
 REQUIRED_NEW = (*FOUR_PARTS, "mechanism", *MATCH_ON)
+#: Judged: a verdict in the strict sense. `RECORDED` (from `verdictdraft`) adds `provisional`, a history
+#: pass whose result is recorded and not yet judged forward; a reader of "has a result" wants that one.
 VERDICTS = ("passed", "failed", "no_verdict")
 RESULT_PREFIX = "{home}/"
 ITEM_STUDY = re.compile(r"^item\d+$")
@@ -97,7 +103,7 @@ PLAN = "research/edge-hypotheses-plan.md"
 #: A plan section's register row: a fenced block with this info string, holding one JSON object.
 ROW_FENCE = re.compile(r"^```register-row[ \t]*\n(.*?)^```[ \t]*$", re.M | re.S)
 #: Recorded on this machine, never declared: a block carrying one is refused.
-LOCAL_KEYS = ("status", "outcome", "recorded_at", "recorded_by", "retests", "acted")
+LOCAL_KEYS = ("status", "outcome", "recorded_at", "recorded_by", "retests", "acted", "forward_read")
 
 #: A study's card (#1765): why it exists and what its result would change, each a sentence or two in
 #: plain words. It sits beside the declaration and is never part of the rule.
@@ -310,7 +316,7 @@ def check(reg: dict, *, root: Path | None = None) -> list[str]:
                 isinstance(r, dict) and r.get("explanation") and r.get("check") for r in rivals
             ):
                 problems.append(f"{tag}: a new hypothesis names its rival explanations, each with its check")
-            if row.get("status") in VERDICTS and not row.get("results"):
+            if row.get("status") in RECORDED and not row.get("results"):
                 problems.append(f"{tag}: a verdict names its result files in results")
         results = row.get("results")
         if results is not None and not (
@@ -421,7 +427,7 @@ def _act_change(study: str, state: str, link: str | None, note: str | None, at: 
         if state == "none":
             row.pop("acted", None)
             return
-        if row.get("status") not in VERDICTS:
+        if row.get("status") not in RECORDED:
             raise Refused(f"{study} has no result yet ({row.get('status')}): nothing to act on")
         acted = {"state": state, "link": link, "note": note}
         row["acted"] = {
@@ -509,7 +515,7 @@ def _result_problems(row: dict, tag: str, state: str | None) -> list[str]:
     """A row and its Result file must agree on whether the verdict is recorded (#1067): a verdict row
     whose Result still says not yet run, or a declared row whose Result is written."""
     status = row.get("status")
-    if status in VERDICTS and state == "pending":
+    if status in RECORDED and state == "pending":
         return [f"{tag}: status {status} but its Result still says {PENDING}"]
     if status == "declared" and state == "recorded":
         return [f"{tag}: its Result is recorded but its status is still declared"]
@@ -799,7 +805,7 @@ def board(
                 x.update(dict.fromkeys(FIGURE_FIELDS))
         active = any(q.get("status") in ACTIVE for q in tasks)
         status = r.get("status")
-        if status in VERDICTS or status == "retired":
+        if status in RECORDED or status == "retired":
             group = "finished"
         elif status == "observation":
             group = "observation"
@@ -999,10 +1005,24 @@ def uses_vendor(recipe: dict) -> bool:
     )
 
 
+FORWARD_STEP = re.compile(r"^forward-\d{4}-\d{2}-")
+
+
+def forward_step(stamp: str, step: str) -> str:
+    """A forward retest's queue step: the recipe's step under the month it runs in."""
+    return f"forward-{stamp}-{step}"
+
+
+def is_forward_step(step: str) -> bool:
+    """Whether a queue step is one of a forward retest's (`forward_step`)."""
+    return bool(FORWARD_STEP.match(step or ""))
+
+
 def forward_plan(
     reg: dict, today, results_for=None, *, queued=frozenset(), licence_ended: bool = False
 ) -> dict:
-    """#1085: this month's forward retest of every passed row that declares `retest_forward`: its
+    """#1085: this month's forward retest of every passed row that declares `retest_forward`, and of
+    every provisional row until its forward read is recorded (`forwardread`): its
     steps over the sessions since it was declared, through `today`, as queue rows named
     `forward-<YYYY-MM>-<step>`, each after the one before. Strings may carry `{through}` (today),
     `{stamp}` (the month), `{results}` and `{home}`. A month already recorded under `retests`
@@ -1020,7 +1040,9 @@ def forward_plan(
     chains, missing, declined, done = {}, [], [], []
     already, lapsed = [], []
     for r in reg.get("hypotheses", []):
-        if r.get("status") != "passed":
+        # A provisional row is retested until its forward read is recorded (`verdictstore.read_forward`).
+        due = r.get("status") == "passed" or (r.get("status") == PROVISIONAL and not r.get("forward_read"))
+        if not due:
             continue
         if any(t.get("forward") == stamp for t in r.get("retests") or []):
             done.append(r["study"])
@@ -1035,11 +1057,11 @@ def forward_plan(
         if licence_ended and uses_vendor(recipe):
             lapsed.append(r["study"])
             continue
-        if any(name.startswith(f"{r['study']}/forward-{stamp}-") for name in queued):
+        if any(name.startswith(f"{r['study']}/{forward_step(stamp, '')}") for name in queued):
             already.append(r["study"])
             continue
         subs = {"through": today.isoformat(), "stamp": stamp}
-        steps = [{**_fill_forward(s, subs), "step": f"forward-{stamp}-{s['step']}"} for s in recipe["steps"]]
+        steps = [{**_fill_forward(s, subs), "step": forward_step(stamp, s["step"])} for s in recipe["steps"]]
         chains[r["study"]] = {
             "script": recipe["script"],
             "rows": studychain.plan_rows(steps, r["study"], recipe["script"], results_for(r["study"])),

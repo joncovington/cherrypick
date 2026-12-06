@@ -125,6 +125,19 @@ def intrinsic_value(legs, settle: float) -> float:
     return total
 
 
+def direction(legs) -> str:
+    """Which way a structure leans: "bullish", "bearish" or "neutral", from what it pays at expiry a point
+    above every strike against a point below them (`intrinsic_value`, a far leg at its intrinsic). A short
+    call spread pays below and loses above, so it is bearish; a short put spread is bullish; a long call over
+    a short one (a poor man's covered call) is bullish; an iron condor with even wings, a calendar and a
+    double calendar are neutral."""
+    if not legs:
+        return "neutral"
+    strikes = [leg.strike for leg in legs]
+    lean = intrinsic_value(legs, max(strikes) + 1.0) - intrinsic_value(legs, min(strikes) - 1.0)
+    return "bullish" if lean > 1e-9 else "bearish" if lean < -1e-9 else "neutral"
+
+
 def slippage(kind: str, quotes, quantity: int, symbol: str, config: dict | None = None) -> float:
     """Dollars conceded on one fill of the whole position. `quotes` are signed as the order placed:
     a close passes each leg with its entry sign negated, so a short bought back needs no bid."""

@@ -69,6 +69,9 @@ REASON_WORDS = {
     "undefined_risk": "The structure's risk was not defined.",
     "size": "It could not size a position within its budget.",
     "group_risk": "Its group's risk cap was full.",
+    "group_per_day": "Its group had made the most entries it may in a session ({value}).",
+    "group_max_open": "Its group already held the most positions it may ({value}).",
+    "group_same_side": "Its group already held a {value} position on {symbol}.",
 }
 
 

@@ -21,7 +21,7 @@ from cherrypick.core import calendar as _cal
 from cherrypick.core import volindex
 
 from . import arms as arms_mod
-from . import db, provider
+from . import db, pricing, provider
 from . import indicators as ind
 from . import strikes as strikes_mod
 from .model import Chain, OpenPosition, Snapshot, hhmm
@@ -302,9 +302,19 @@ def prior_trails(conn, symbol: str, today: date) -> dict[str, list[tuple[int, fl
 
 def open_positions(conn, today: date) -> list[OpenPosition]:
     """What the engine counts as open: a position expiring today stops counting toward an arm's limit at
-    that day's open, as the backtest counts it (item 75's declared reading)."""
+    that day's open, as the backtest counts it (item 75's declared reading). Its symbol and lean are read
+    from its own row and legs, as `engine.held` reads them from the entry."""
+    legs = db.open_legs(conn)
     return [
-        OpenPosition(p["arm"], p["entry_session"], p["expiration"], float(p.get("capital") or 0.0))
+        OpenPosition(
+            p["arm"],
+            p["entry_session"],
+            p["expiration"],
+            float(p.get("capital") or 0.0),
+            str(p["symbol"]).upper(),
+            # A position with no legs recorded leans no way the engine can read: it matches nothing.
+            pricing.direction(legs[p["position_id"]]) if legs.get(p["position_id"]) else "",
+        )
         for p in db.open_positions(conn)
         if p["expiration"] > today.isoformat()
     ]

@@ -85,4 +85,10 @@ describe("study chain", () => {
     expect(html).toContain("Script and tests");
     expect(html).toContain("a_study_item69.py");
   });
+
+  it("marks a history pass's verdict step done: a provisional row has its result recorded (#1771)", () => {
+    const verdict = studyChain(row({ status: "provisional", outcome: null })).find((s) => s.key === "verdict");
+    expect(verdict?.state).toBe("done");
+    expect(verdict?.detail).toBe("provisional");
+  });
 });

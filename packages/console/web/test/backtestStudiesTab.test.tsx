@@ -47,7 +47,7 @@ import {
   tradesPerSession,
   verdictText,
 } from "../src/pages/Backtest/StudyCards";
-import { indexStudies, studyHref } from "../src/pages/Backtest/studyIndex";
+import { indexStudies, studyHref, verdictChip } from "../src/pages/Backtest/studyIndex";
 import { ListViewContext } from "../src/components/ViewSwitch";
 
 describe("the studies tab: rows", () => {
@@ -627,5 +627,30 @@ describe("a stale result says why (#1082)", () => {
     const out = html(<VersionNote v={{ ...base, current: 2, since: [{ on: "2026-11-14", what: "a fix", beforeRead: true }] }} />);
     expect(out).toContain("now v2");
     expect(out).not.toContain("code it ran on");
+  });
+});
+
+describe("a history pass under the yearly rule (#1771)", () => {
+  const provisional = row({ id: 30, study: "item30", status: "provisional", group: "finished" });
+
+  it("is counted among the finished by its own word, beside the passes", () => {
+    const board = { ...BOARD, rows: [...BOARD.rows, provisional] };
+    expect(headline(board)).toBe(
+      "5 studies: 1 in progress, 0 declared, 3 finished (1 provisional, 1 failed, 1 no verdict), 1 observation.",
+    );
+  });
+
+  it("wears the warn chip, never a pass's colour, and its tile has no tone", () => {
+    expect(verdictChip("provisional")).toBe("chip chip-warn");
+    const m = tileModel(provisional);
+    expect(m.word).toBe("provisional");
+    expect(m.tone).toBeNull();
+  });
+
+  it("shows beside its queue task like any recorded study", () => {
+    const index = indexStudies({ ...BOARD, rows: [provisional] });
+    const out = html(<StudyChip study="item30" studies={index} />);
+    expect(out).toContain("chip-warn");
+    expect(out).toContain(">provisional<");
   });
 });

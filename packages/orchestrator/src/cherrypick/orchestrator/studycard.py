@@ -15,7 +15,8 @@ A study judged only by its forward check has no script and no queue rows by desi
 `forward`, never as stalled.
 
 `awaiting_decision` lists the results with a consequence named and no action recorded: every pass,
-and a fail whose card says something changes (`if_fail` not starting with "Nothing").
+a fail whose card says something changes (`if_fail` not starting with "Nothing"), and a provisional
+row whose forward read drifted (`forwardread`).
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from datetime import date, timedelta
 
 from . import researchqueue as rq
 from .forwardcheck import COLLECTING, DRIFT, INVALID, KILL
-from .hypotheses import VERDICTS
+from .hypotheses import PROVISIONAL, VERDICTS
 
 ON = ("you", "queue", "forward", "code", "nothing")
 #: Paper sessions before a pace is read from them: fewer says nothing about when.
@@ -41,9 +42,19 @@ def consequence(row: dict) -> str | None:
     return None if not text or text.lower().startswith("nothing") else text
 
 
+def _drifted(row: dict) -> bool:
+    """A provisional row whose forward read drifted: the user decides (`forwardread`)."""
+    return (row.get("forward_read") or {}).get("state") == DRIFT
+
+
 def needs_decision(row: dict) -> bool:
-    """A result nobody has acted on that asks for it: every pass, and a fail that names a consequence."""
-    if row.get("acted") or row.get("status") not in ("passed", "failed"):
+    """A result nobody has acted on that asks for it: every pass, a fail that names a consequence, and
+    a provisional row whose forward read drifted."""
+    if row.get("acted"):
+        return False
+    if row.get("status") == PROVISIONAL:
+        return _drifted(row)
+    if row.get("status") not in ("passed", "failed"):
         return False
     return row["status"] == "passed" or consequence(row) is not None
 
@@ -114,6 +125,12 @@ def _waiting(row, tasks, forward, written, has_script, today, unqueued=None) -> 
     if status == "observation":
         return "nothing", "An observation: nothing runs."
     unread, forward = forward is None, list(forward or [])
+    if status == PROVISIONAL:
+        if row.get("acted"):
+            return _acted_line(row["acted"])
+        if _drifted(row):
+            return "you", "Its forward read drifted below its history: decide what to do and record it."
+        return "forward", "Its history passed: the sessions after its declaration confirm it."
     if status in VERDICTS:
         return _after_verdict(row, forward, today)
     # An open failure with no later run of its name (`by`): a name that failed twice is one job, and

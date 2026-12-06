@@ -61,6 +61,9 @@ LIMITS = frozenset(
         "no_expiry",
         "no_far_expiry",
         "one_per_expiry",
+        "group_per_day",
+        "group_max_open",
+        "group_same_side",
     }
 )
 STRUCTURE = frozenset({"unpriced", "unrealistic_price", "undefined_risk"})
