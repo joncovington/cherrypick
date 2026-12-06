@@ -187,6 +187,8 @@ function LiveBrief({ live, status }: { live: LadderLivePayload | undefined; stat
   const day = useLadderLiveDay(null);
   const d = day.data?.ok === true ? day.data.data : null;
   const closed = liveClosed(d);
+  // As on the live tab: today's own self-disarm is what explains the arm record's gate.
+  const ended = d !== null && d.date === etToday() && isSelfDisarm(d.armed.disarm_reason) ? d.armed.disarmed_at : null;
   return (
     <Section concept="dir" tag="live" question="Is the live loop ready?">
       <Card title="the live loop" collapseKey="ladder-day-live" className="wh-wide ld-card">
@@ -197,7 +199,7 @@ function LiveBrief({ live, status }: { live: LadderLivePayload | undefined; stat
           </p>
         )}
       </Card>
-      <GateCard status={status} />
+      <GateCard status={status} endedAt={ended} />
     </Section>
   );
 }

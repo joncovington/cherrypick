@@ -832,6 +832,24 @@ describe("the live line's clock, its unknown state and the popover (#1741 review
     expect(client.getQueryCache().find({ queryKey: ["ladder-live-day", null] })).toBeDefined();
   });
 
+  it("shows the arm record's gate as ended on the paper tab's brief after today's self-disarm, as the live tab does", () => {
+    const today = liveDay({ date: etToday() });
+    const out = htmlWith(
+      [[["ladder-live-day", null], { ok: true, data: today, error: null }]],
+      <LadderLiveBrief live={undefined} status={status()} />,
+    );
+    expect(out).toContain('<span class="chip">ended 20:00</span>');
+    expect(out).not.toContain(">waits<");
+    // a day that is not today's explains nothing about today's arm record
+    const past = liveDay({ date: "2026-01-05" });
+    const old = htmlWith(
+      [[["ladder-live-day", null], { ok: true, data: past, error: null }]],
+      <LadderLiveBrief live={undefined} status={status()} />,
+    );
+    expect(old).toContain(">waits<");
+    expect(old).not.toContain("ended 20:00");
+  });
+
   it("says why a fund has no next-session level: not posted yet, or none for this fund", () => {
     const base = quiet({ next_session: null });
     expect(html(<LadderPaperDay res={{ ok: true, data: base, error: null }} />)).toContain("its levels show once this session");

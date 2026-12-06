@@ -172,7 +172,7 @@ export function paperStory(day: LadderDay): PaperStory {
         : {
             k: "Quotes",
             v: "full day",
-            s: `${firstAt ?? "?"}–${lastAt ?? "?"} · ${plural(Math.max(...Object.values(day.funds).map((f) => f.ticks)), "tick")}, none missing`,
+            s: `${firstAt ?? "?"}–${lastAt ?? "?"} · ${plural(Math.max(0, ...Object.values(day.funds).map((f) => f.ticks)), "tick")}, none missing`,
             tone: "pos",
           };
   return { headline, sub, quotes };
