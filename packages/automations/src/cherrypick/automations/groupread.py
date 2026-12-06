@@ -66,13 +66,19 @@ def peak_risk(positions: list[dict]) -> dict | None:
     return None if best is None else {"peak": best[0], "session": best[1]}
 
 
-def bound_by(detail: str | None) -> str:
+def detail_value(detail: str | None):
+    """The `value` a check kept in a refusal's detail; None where there is none or it does not read."""
+    try:
+        return (json.loads(detail) if detail else {}).get("value")
+    except (ValueError, AttributeError):
+        return None
+
+
+def bound_by(value) -> str:
     """Which cap a `group_risk` refusal hit: `cap` (the group's) or `share` (the member's), from the
     check's own reading {key: [held, limit]}; `unknown` where the detail does not say."""
-    try:
-        how = (json.loads(detail) if detail else {}).get("value") or {}
-        read = how.get("group") or {}
-    except (ValueError, AttributeError):
+    read = (value.get("group") if isinstance(value, dict) else None) or {}
+    if not isinstance(read, dict):
         return "unknown"
     room = {k: float(v[1]) - float(v[0]) for k, v in read.items() if isinstance(v, list) and len(v) == 2}
     if not room:
@@ -82,8 +88,8 @@ def bound_by(detail: str | None) -> str:
     return "cap" if key == "group_max_risk" else "share"
 
 
-#: A group rule's refusal reason and the name `refused` counts it under; `group_risk`'s is the cap that
-#: bound, read from the check (`bound_by`).
+#: A group rule's refusal reason and the name `refused` counts it under, from the detail's value;
+#: `group_risk`'s is the cap that bound, read from the check (`bound_by`).
 REFUSALS = {
     "group_risk": bound_by,
     "group_per_day": lambda _: "per_day",
@@ -92,19 +98,14 @@ REFUSALS = {
 }
 
 
-def refused_words(by: str, detail: str | None, symbol: str | None) -> str:
-    """What bound a refused entry, in `words.GROUP_REFUSED`'s words: the rule, then what it read where the
-    check's detail says (the count, or the lean held on `symbol`)."""
-    phrase = words.GROUP_REFUSED[by]
-    try:
-        value = (json.loads(detail) if detail else {}).get("value")
-    except (ValueError, AttributeError):
-        value = None
-    if "{" not in phrase:
-        return phrase
-    if value is None or isinstance(value, dict) or ("{symbol}" in phrase and not symbol):
-        return phrase.split(":")[0]
-    return phrase.format(value=value, symbol=symbol)
+def refused_words(by: str, value, symbol: str | None) -> str:
+    """What bound a refused entry, in `words.GROUP_REFUSED`'s words: the rule, then what its check read
+    (`words.GROUP_REFUSED_DETAIL`: the count, or the lean held on `symbol`) where the detail kept it."""
+    name = words.GROUP_REFUSED[by]
+    said = words.GROUP_REFUSED_DETAIL.get(by)
+    if said is None or value is None or isinstance(value, dict) or ("{symbol}" in said and not symbol):
+        return name
+    return f"{name}: {said.format(value=value, symbol=symbol)}"
 
 
 def _share(v: float | None, of: float | None) -> float | None:
@@ -198,17 +199,18 @@ def read(
                     "of_limit": _share(None if pr is None else pr["peak"], limit),
                 }
             )
-        refused = dict.fromkeys(("cap", "share", "unknown", "per_day", "max_open", "same_side"), 0)
+        refused = dict.fromkeys(words.GROUP_REFUSED, 0)
         latest = []
         for r in sorted(register, key=lambda r: str(r["entry_session"]), reverse=True):
             read = REFUSALS.get(r.get("refusal"))
             if r["arm"] in mine and r["outcome"] == "missed" and read is not None:
-                by = read(r.get("detail"))
+                value = detail_value(r.get("detail"))
+                by = read(value)
                 refused[by] += 1
                 if len(latest) < 10:
                     latest.append({
                         "session": str(r["entry_session"]), "automation": r["arm"], "by": by,
-                        "words": refused_words(by, r.get("detail"), r.get("symbol")),
+                        "words": refused_words(by, value, r.get("symbol")),
                     })  # fmt: skip
         out.append(
             {

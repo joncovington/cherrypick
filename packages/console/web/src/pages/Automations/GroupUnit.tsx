@@ -4,10 +4,10 @@ import { Card, DataCard } from "../../components/DataTable";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
 import { FliesTile } from "../Flies/FliesSession";
-import { useBuilderSchema, useGroupUnits } from "../../lib/api";
+import { useGroupUnits } from "../../lib/api";
 import { fmtMoney, fmtFrac } from "../../lib/format";
 import { automationHref } from "./automationsModels";
-import { refusedFoot, refusedRow, refusedTotal } from "./groupLimits";
+import { refusedFoot, refusedRow, refusedTotal, useGroupWords } from "./groupLimits";
 
 /**
  * A group read as one unit, and the "by automation / by group" switch on performance and costs. Every
@@ -186,7 +186,7 @@ export function GroupUnitBody({ g, refusedWords }: { g: AutomationsGroupUnit; re
 /** The group's own view in Groups: the unit beneath its controls and members. */
 export function GroupUnitSection({ group }: { group: string }) {
   const q = useGroupUnits();
-  const refused = useBuilderSchema().data?.schema?.words?.group_refused;
+  const refused = useGroupWords().refused;
   const g = q.data?.groups.find((x) => x.name === group);
   return (
     <Section concept="income" tag="as a unit" question={`How is ${group} doing as one book?`}>

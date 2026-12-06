@@ -74,8 +74,8 @@ describe("a group as a unit", () => {
     const words = {
       cap: "the group's cap",
       share: "its share",
-      per_day: "the group's entries a day: {value} made",
-      same_side: "the same bet: {symbol} already held leaning {value}",
+      per_day: "the group's entries a day",
+      same_side: "the same bet",
     };
     const g: AutomationsGroupUnit = {
       ...UNIT,

@@ -888,9 +888,16 @@ GROUP_REFUSED = {
     "cap": "the group's cap",
     "share": "its share",
     "unknown": "the group's risk (which cap was not recorded)",
-    "per_day": "the group's entries a day: {value} made",
-    "max_open": "the group's most open: {value} held",
-    "same_side": "the same bet: {symbol} already held leaning {value}",
+    "per_day": "the group's entries a day",
+    "max_open": "the group's most open",
+    "same_side": "the same bet",
+}
+
+#: What a limit's check read, after its rule's name, where the refusal's detail kept it.
+GROUP_REFUSED_DETAIL = {
+    "per_day": "{value} made",
+    "max_open": "{value} held",
+    "same_side": "{symbol} already held leaning {value}",
 }
 
 # --------------------------------------------------------------------------- strategies

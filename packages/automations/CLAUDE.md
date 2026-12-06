@@ -207,7 +207,7 @@ loop (`feed.open_positions`); one recorded before they were kept matches nothing
 replays one symbol, so a group spanning symbols counts only that symbol's members there, as with its cap.
 The Groups page shows and edits them beside the budget (read-only once the group has run, then changed
 together from the next session), worded by `words.GROUP_LIMITS` through the Builder schema; `groupread`
-counts each refusal under its rule and words what bound (`words.GROUP_REFUSED`: the count, or the lean
+counts each refusal under its rule (`words.GROUP_REFUSED`) and words what bound (`words.GROUP_REFUSED_DETAIL`: the count, or the lean
 held on the symbol).
 
 **Safeguards are stated, never defaulted.** Every arm's `limits` names `max_open` and `per_day`; the

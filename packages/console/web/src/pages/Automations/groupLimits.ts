@@ -1,4 +1,5 @@
 import type { AutomationsGroupUnit, BuilderChoiceWords, GroupBudget, GroupSpec } from "@console/shared";
+import { useBuilderSchema } from "../../lib/api";
 
 /** A group's limits (#1732) on the Groups page, worded by the module (`words.GROUP_LIMITS`, the Builder
  *  schema's `group_limits`): the most entries it makes in a session, the most it holds at once, and one
@@ -9,8 +10,16 @@ export type LimitKey = (typeof LIMIT_KEYS)[number];
 export type LimitWords = Record<string, BuilderChoiceWords> | undefined;
 type Refused = AutomationsGroupUnit["refused"];
 
-function money(v: number): string {
-  return `$${v.toLocaleString("en-US")}`;
+/** The module's words for a group's limits and refusals (`words.GROUP_LIMITS`, `words.GROUP_REFUSED`),
+ *  from the Builder schema; undefined until it loads, or from an older module. */
+export function useGroupWords(): { limits: LimitWords; refused: Record<string, string> | undefined } {
+  const w = useBuilderSchema().data?.schema?.words;
+  return { limits: w?.group_limits, refused: w?.group_refused };
+}
+
+/** A budget figure in whole dollars; none set reads "none". */
+export function money(v: number | undefined): string {
+  return v === undefined ? "none" : `$${v.toLocaleString("en-US")}`;
 }
 
 /** A limit's label in lower case, as a sentence or the change list reads it. */
@@ -24,10 +33,11 @@ export function limitValue(k: LimitKey, v: number | string | undefined, w: Limit
   return v === undefined ? "any" : String(v);
 }
 
+/** A limit set to `v`, as its sentence: the module's words for that value where it has them (the same-bet
+ *  rule), else its sentence with the value put in. */
 function sentence(k: LimitKey, v: number | string, w: LimitWords): string {
   const words = w?.[k];
-  if (k === "exclude") return words?.values?.exclude?.[String(v)] ?? String(v);
-  return words === undefined ? `${k} ${String(v)}` : words.sentence.replace(`{${k}}`, String(v));
+  return words?.values?.[k]?.[String(v)] ?? words?.sentence.replace(`{${k}}`, String(v)) ?? `${k} ${String(v)}`;
 }
 
 /** Each limit `b` sets, as its sentence; none set reads as nothing. */
@@ -66,7 +76,7 @@ export function refusedTotal(r: Refused): number {
 }
 
 function ruleName(by: string, words: Record<string, string> | undefined): string {
-  return words?.[by]?.split(":")[0] ?? by;
+  return words?.[by] ?? by;
 }
 
 /** The rules that refused anything, each with its count, in the module's words (`words.GROUP_REFUSED`). */

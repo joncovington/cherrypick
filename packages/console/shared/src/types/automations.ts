@@ -215,18 +215,23 @@ export interface GroupsEditMember {
   shape?: AutomationShape | null;
 }
 
-/** A group's budget: the allocation, the cap, each member's share. */
 /** The rule that refused a group member's entry (`groupread.REFUSALS`). */
 export type GroupRefusedBy = "cap" | "share" | "unknown" | "per_day" | "max_open" | "same_side";
 
-export interface GroupBudget {
-  allocation?: number;
-  max_risk?: number;
-  shares?: Record<string, number>;
-  /** The group's limits (`config.GROUP_LIMIT_KEYS`), dated with the budget. */
+/** A group's limits on what its members hold together (`config.GROUP_LIMIT_KEYS`): the most entries it
+ *  makes in a session, the most it holds at once, and one bet per symbol and side (or and expiry). Dated
+ *  with the budget once the group has run. */
+export interface GroupLimits {
   per_day?: number;
   max_open?: number;
   exclude?: "same_side" | "same_side_expiry";
+}
+
+/** A group's budget: the allocation, the cap, each member's share, and its limits. */
+export interface GroupBudget extends GroupLimits {
+  allocation?: number;
+  max_risk?: number;
+  shares?: Record<string, number>;
 }
 
 /** A group's suggested allocation (`budgets.suggested`): the most its members not retired can have at risk
@@ -237,19 +242,13 @@ export interface GroupSuggestion {
 }
 
 /** A group's spec as the module's `groups` block holds it (`config.groups`). */
-export interface GroupSpec {
+export interface GroupSpec extends GroupLimits {
   enabled: boolean;
   start?: string;
   allocation?: number;
   max_risk?: number;
   /** Each member's percent of the allocation and the cap, at most 100 in all. */
   shares?: Record<string, number>;
-  /** The group's limits on what its members hold together (`config.groups`): the most entries it makes
-   *  in a session, the most it holds at once, and one bet per symbol and side (or and expiry). Dated with
-   *  the budget once the group has run. */
-  per_day?: number;
-  max_open?: number;
-  exclude?: "same_side" | "same_side_expiry";
 }
 
 /** A group on the Groups pages: its spec with the budget its NEXT session carries (what a change starts

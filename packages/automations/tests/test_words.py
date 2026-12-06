@@ -261,7 +261,8 @@ def test_a_groups_limits_and_refusals_are_worded_as_config_and_groupread_name_th
     assert set(words.GROUP_LIMITS) == set(config.GROUP_LIMIT_KEYS)
     assert set(words.GROUP_LIMITS["exclude"]["choices"]) == {"", *config.EXCLUDES}
     assert set(words.GROUP_LIMITS["exclude"]["values"]["exclude"]) == set(config.EXCLUDES)
-    reg = groupread.read({"a": {"group": "g"}}, {"g": {"enabled": True}}, [], [])["groups"][0]["refused"]
-    assert set(words.GROUP_REFUSED) == set(reg) - {"latest"}
+    named = {"cap", "share"} | {read(None) for read in groupread.REFUSALS.values()}
+    assert set(words.GROUP_REFUSED) == named
+    assert set(words.GROUP_REFUSED_DETAIL) <= named
     assert words.schema()["group_limits"] is words.GROUP_LIMITS
     assert words.schema()["group_refused"] is words.GROUP_REFUSED

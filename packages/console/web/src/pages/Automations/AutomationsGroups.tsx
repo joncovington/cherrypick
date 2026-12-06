@@ -20,7 +20,6 @@ import {
   useAutomations,
   useAutomationsPerformance,
   useAutomationsReadings,
-  useBuilderSchema,
   useGroupBudget,
   useGroupsEdit,
 } from "../../lib/api";
@@ -37,9 +36,11 @@ import {
   limitSentences,
   limitsMoved,
   limitValue,
+  money,
   pendingWords,
   type LimitKey,
   type LimitWords,
+  useGroupWords,
 } from "./groupLimits";
 
 /**
@@ -153,17 +154,6 @@ export interface ChangeItem {
   was: string;
   becomes: string;
   undo: (draft: GroupsChange) => GroupsChange;
-}
-
-/** The module's words for a group's limits and refusals (`words.GROUP_LIMITS`, `words.GROUP_REFUSED`),
- *  from the Builder schema; undefined until it loads, or from an older module. */
-export function useGroupWords(): { limits: LimitWords; refused: Record<string, string> | undefined } {
-  const w = useBuilderSchema().data?.schema?.words;
-  return { limits: w?.group_limits, refused: w?.group_refused };
-}
-
-function money(v: number | undefined): string {
-  return v === undefined ? "none" : `$${v.toLocaleString("en-US")}`;
 }
 
 function withoutKey<T>(o: Record<string, T>, k: string): Record<string, T> {
@@ -918,36 +908,36 @@ function GroupControls({
           <span className="muted grp-hint">First session; blank: none.</span>
         </div>
         {readOnly ? (
-          <div className="builder-f grp-budget-ro">
-            <span className="builder-lbl">
-              budget
-              <FieldTip id="budget" label="What is the budget?" />
-            </span>
-            <span className="num">{budgetWords(info?.budget?.today)}</span>
-            <span className="muted grp-hint">Read-only while it runs, so its record keeps the budget and limits each session ran on.</span>
-          </div>
-        ) : null}
-        {readOnly ? (
-          <div className="builder-f grp-budget-ro">
-            <span className="builder-lbl">
-              limits
-              <FieldTip id="limits" label="What are the limits?" />
-            </span>
-            <LimitList today={info?.budget?.today} words={words} />
-            {pending !== null && (
-              <span className="grp-hint grp-pending">
-                Changes to {pendingWords(info?.budget?.today, pending, words)} from {pending.from}.
+          <>
+            <div className="builder-f grp-budget-ro">
+              <span className="builder-lbl">
+                budget
+                <FieldTip id="budget" label="What is the budget?" />
               </span>
-            )}
-          </div>
-        ) : null}
-        {readOnly ? (
-          <div className="builder-f grp-change">
-            <button type="button" className="btn" onClick={() => setUnlocked(true)}>
-              Change from next session
-            </button>
-            <span className="muted grp-hint">The budget and the limits change together, from the next session.</span>
-          </div>
+              <span className="num">{budgetWords(info?.budget?.today)}</span>
+              <span className="muted grp-hint">
+                Read-only while it runs, so its record keeps the budget and limits each session ran on.
+              </span>
+            </div>
+            <div className="builder-f grp-budget-ro">
+              <span className="builder-lbl">
+                limits
+                <FieldTip id="limits" label="What are the limits?" />
+              </span>
+              <LimitList today={info?.budget?.today} words={words} />
+              {pending !== null && (
+                <span className="grp-hint grp-pending">
+                  Changes to {pendingWords(info?.budget?.today, pending, words)} from {pending.from}.
+                </span>
+              )}
+            </div>
+            <div className="builder-f grp-change">
+              <button type="button" className="btn" onClick={() => setUnlocked(true)}>
+                Change from next session
+              </button>
+              <span className="muted grp-hint">The budget and the limits change together, from the next session.</span>
+            </div>
+          </>
         ) : (
           <>
             {(["allocation", "max_risk"] as const).map((k) => (
@@ -1005,7 +995,7 @@ function GroupControls({
                 value={spec.exclude ?? ""}
                 onChange={(e) => setExclude(e.currentTarget.value)}
               >
-                {(["", "same_side", "same_side_expiry"] as const).map((v) => (
+                {Object.keys(words?.exclude?.choices ?? { "": "", same_side: "", same_side_expiry: "" }).map((v) => (
                   <option key={v} value={v}>
                     {limitValue("exclude", v === "" ? undefined : v, words)}
                   </option>
