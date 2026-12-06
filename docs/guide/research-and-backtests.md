@@ -148,7 +148,7 @@ the data is read, because a rule changed after the fact is no longer a test:
    the rule is set and looked at, and a holdout part, read **once** to check that the result was not
    fitted to the design part. A declaration may name several splits (walk-forward folds, say). Each
    trade belongs to the part holding its entry session, and a split date is the first day of the part
-   after it, in every tool that cuts a history. Only the declared splits decide the verdict;
+   after it. Only the declared splits decide the verdict;
    any other cut of the same run (years, regimes) is reported beside it, never judged.
 3. **The pass test:** the statistic and the bar, in words and numbers, and that it must hold in both
    halves of time. Larger studies add that it holds in both halves of the names. Every new study is

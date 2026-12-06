@@ -172,3 +172,17 @@ def test_the_edges_of_the_rule():
     s = {"windows": {"design": ["2022-05-16", "2025-06-30"], "holdout": ["2025-07-01", "2026-10-12"]}}
     assert runner.reads_holdout(s, "2025-01-01", "2027-01-01"), "a span holding the whole holdout reads it"
     assert library.window("2026-01-01", "2026-01-02")["split"] == "2026-01-02", "a split on the last day"
+
+
+def test_a_missing_split_is_an_error_except_where_the_placebo_reads_none():
+    for read in (library.design_only, parts.held_days):
+        with pytest.raises(TypeError):
+            read(DAYS, None)
+    with pytest.raises(TypeError):
+        exitgrid.holdout(TRADES, TRADES, DAYS, None)
+    assert placebo.part_of(SPLIT, None) == "design"
+
+
+def test_the_library_reads_its_design_trades_only():
+    out = library.read(TRADES, SPLIT)
+    assert (out["trades"], out["sessions"]) == (2, 2), "the split day's trade is held out"

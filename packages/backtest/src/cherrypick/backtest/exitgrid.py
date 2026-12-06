@@ -472,8 +472,8 @@ def score(
         "split": split,
         "base": {
             "sessions": n,
-            "trades": sum(1 for t in base if parts.is_design(parts.session_of(t), split)),
-            "net": round(sum(v for s, v in base_nets.items() if parts.is_design(s, split)), 2),
+            "trades": sum(1 for t in base if parts.before(parts.session_of(t), split)),
+            "net": round(sum(v for s, v in base_nets.items() if parts.before(s, split)), 2),
             "held_out_sessions": len(held),
         },
         "tried": placebo["tried"],

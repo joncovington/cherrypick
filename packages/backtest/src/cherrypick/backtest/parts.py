@@ -1,8 +1,8 @@
-"""Where a history is cut into parts (#1772): the one rule every tool reads a split by.
+"""Where a history is cut into parts (#1772): the one rule the package's tools read a split by.
 
 - **A split date opens the part after it.** A day before the first split is in part 0, a day on or
   after it in part 1, and so on (`part`). With one split, part 0 is the design part and part 1 the
-  held-out part (`is_design`); no split leaves every day in the design part.
+  held-out part (`before`, which needs a split; `is_design` reads none as every day design).
 - **Days are compared as `YYYY-MM-DD` text**, a trade by its entry session's first ten characters
   (`session_of`). A trade with no session sorts before every split, so it is a design trade.
 - **A split is fixed a share of the way through a span in calendar days** (`split_at`), rounded by
@@ -31,9 +31,15 @@ def part(day: str, splits: Sequence[str]) -> int:
     return sum(1 for s in splits if day >= s)
 
 
+def before(day: str, split: str) -> bool:
+    """Whether `day` is in the design part of a history cut once at `split`. A split is required: a
+    missing one is an error here, never a history with no held-out part."""
+    return day < split
+
+
 def is_design(day: str, split: str | None) -> bool:
-    """Whether `day` is in the design part of a history cut once at `split`; every day is, with none."""
-    return split is None or day < split
+    """`before`, where no split leaves every day in the design part (the placebo's reading)."""
+    return split is None or before(day, split)
 
 
 def session_of(trade: Mapping[str, Any]) -> str:
@@ -43,22 +49,22 @@ def session_of(trade: Mapping[str, Any]) -> str:
 
 def design_days(days: Iterable[str], split: str) -> list[str]:
     """The days before the split, in their order."""
-    return [d for d in days if is_design(d, split)]
+    return [d for d in days if before(d, split)]
 
 
 def held_days(days: Iterable[str], split: str) -> list[str]:
     """The days from the split on, in their order."""
-    return [d for d in days if not is_design(d, split)]
+    return [d for d in days if not before(d, split)]
 
 
 def design_trades(trades: Iterable[T], split: str) -> list[T]:
     """The trades entered before the split (`session_of`), in their order."""
-    return [t for t in trades if is_design(session_of(t), split)]
+    return [t for t in trades if before(session_of(t), split)]
 
 
 def held_trades(trades: Iterable[T], split: str) -> list[T]:
     """The trades entered from the split on (`session_of`), in their order."""
-    return [t for t in trades if not is_design(session_of(t), split)]
+    return [t for t in trades if not before(session_of(t), split)]
 
 
 def split_at(first: str, last: str, share: float) -> str:
