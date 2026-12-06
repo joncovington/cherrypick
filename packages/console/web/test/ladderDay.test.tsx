@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { LadderDay, LadderDayFill, LadderLiveDay, LadderLiveStatus } from "@console/shared";
+import type { LadderDay, LadderDayFill, LadderLiveDay, LadderLiveStatus, ModulePerformanceResult } from "@console/shared";
 
 vi.mock("../src/lib/prefs", () => ({
   useBoolPref: () => false,
@@ -270,9 +270,12 @@ const liveDay = (over: Partial<LadderLiveDay> = {}): LadderLiveDay => ({
   ...over,
 });
 
+// The arm state unknown (`armedToday` null): a failing arm record is a failure, never a wait.
 const gates = (armOk: boolean) =>
   ({
     ok: true,
+    armedToday: null,
+    unmetGates: armOk ? [] : ["arm.record"],
     gates: [
       { name: "live.enabled", ok: true, blocks: "all", reason: "on" },
       { name: "arm.record", ok: armOk, blocks: "all", reason: "arm stamp is None" },
@@ -336,7 +339,28 @@ describe("the ladder's live day", () => {
 // --------------------------------------------------------------------------- #1741: the today page's design
 const { DayStepper } = await import("../src/pages/Ladder/LadderDay");
 const { SessionCalendar } = await import("../src/components/performance/SessionCalendar");
-const { LadderLiveToday, LadderLiveBrief, sessionClosed } = await import("../src/pages/Ladder/LadderLive");
+const { LadderLiveToday, LadderLiveBrief, LiveStatusLine, sessionClosed } = await import("../src/pages/Ladder/LadderLive");
+const { DayCalendar } = await import("../src/pages/Ladder/LadderDay");
+
+/** Rendered with a query cache already holding the reads the component asks for. */
+const htmlWith = (seed: [readonly unknown[], unknown][], el: React.ReactElement, path = "/") => {
+  const client = new QueryClient();
+  for (const [key, data] of seed) client.setQueryData(key, data);
+  return renderToString(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[path]}>{el}</MemoryRouter>
+    </QueryClientProvider>,
+  ).replace(/<!--\s*-->/g, "");
+};
+
+/** The one element marked as the current session: it is the given date's cell, ringed. */
+const expectRinged = (out: string, date: string) => {
+  const marked = out.match(/<[^>]*aria-current="date"[^>]*>/g) ?? [];
+  expect(marked).toHaveLength(1);
+  expect(marked[0]).toContain("sc-current");
+  expect(marked[0]).toContain(`title="${date}:`);
+  expect(out.match(/sc-current/g)).toHaveLength(1);
+};
 
 /** The 4 Dec session as the module read it: the live arm sold one lot and holds three. */
 const dec4 = (): LadderDay =>
@@ -433,8 +457,7 @@ describe("the ladder today strip (#1741)", () => {
         onPick={() => undefined}
       />,
     );
-    expect(cal.match(/aria-current="date"/g)).toHaveLength(1);
-    expect(cal).toMatch(/sc-current[^>]*title="2026-12-04/);
+    expectRinged(cal, "2026-12-04");
   });
 
   it("explains an arm written before the loop's window, and says nothing extra for one inside it", () => {
@@ -521,5 +544,204 @@ describe("the live loop after the close (#1741)", () => {
     expect(sessionClosed("2026-12-04", "20:00", at("2026-12-04T21:00:00-05:00"))).toBe(true);
     expect(sessionClosed("2026-12-04", "20:00", at("2026-12-04T11:00:00-05:00"))).toBe(false);
     expect(sessionClosed("2026-12-04", "20:00", at("2026-12-06T11:00:00-05:00"))).toBe(true);
+  });
+});
+
+// --------------------------------------------------------------------------- #1741: edges the strip, chart and live line meet
+const buyFill = (time: string, price: number, level: number): LadderDayFill => ({
+  side: "buy",
+  at: "x",
+  time,
+  symbol: "TQQQ",
+  price,
+  how: "crossed",
+  lots: [{ arm: "session", position_id: `b-${time}`, shares: 20, level, basis: "session_step" }],
+});
+
+describe("the today page's edges (#1741)", () => {
+  it("draws each bought-at level once on the chart's scale, and the next level only where none was bought", () => {
+    // two buys at 47.85, one at 46.84: the next buy level (46.84) is a bought one, so it is not drawn twice
+    const day = quiet({ fills: [buyFill("10:00", 47.8, 47.85), buyFill("11:00", 47.7, 47.85), buyFill("12:00", 46.8, 46.84)] });
+    const m = chartModel(day, "TQQQ", day.funds["TQQQ"]!);
+    expect(m.bought.map((l) => l.price)).toEqual([47.85, 46.84]);
+    expect(m.next).toBeNull();
+    // the scale runs from the lowest fill (46.80) to the highest mid (52.90), 6% padded each side
+    const lo = 46.8 - 6.1 * 0.06;
+    const hi = 52.9 + 6.1 * 0.06;
+    const y = (p: number) => Math.round((6 + (138 * (hi - p)) / (hi - lo)) * 10) / 10;
+    expect(m.bought.map((l) => l.y)).toEqual([y(47.85), y(46.84)]);
+    // a next level far under everything still fits the scale
+    const far = quiet({ next_buys: { TQQQ: [{ price: 40, basis: "prev_close", arms: ["session"], held: 0 }] } });
+    const n = chartModel(far, "TQQQ", far.funds["TQQQ"]!);
+    expect(n.bought).toEqual([]);
+    expect(n.next?.price).toBe(40);
+    // the scale reaches down to it: 40.00 sits one padding above the bottom (40.00 to 52.90, padded)
+    expect(n.next!.y).toBe(Math.round((6 + 138 * (1 - 0.06 / 1.12)) * 10) / 10);
+  });
+
+  it("opens the focal arm's own calendar with the page's session ringed", () => {
+    const perf = {
+      ok: true,
+      groups: [
+        {
+          tag: "session",
+          calendar: [
+            { date: "2026-12-03", net: 12.5 },
+            { date: "2026-12-04", net: 39.96 },
+          ],
+        },
+        {
+          tag: "chain",
+          calendar: [
+            { date: "2026-12-02", net: -3 },
+            { date: "2026-12-04", net: 39.44 },
+          ],
+        },
+      ],
+    } as unknown as ModulePerformanceResult;
+    const seed: [readonly unknown[], unknown][] = [[["performance", "ladder", "current", "paper"], perf]];
+    const out = htmlWith(seed, <DayCalendar arm="chain" date="2026-12-04" latest="2026-12-04" close={() => undefined} />);
+    expect(out).toContain("Sessions · chain");
+    expect(out).toContain('title="2026-12-02:');
+    expect(out).not.toContain('title="2026-12-03:');
+    expectRinged(out, "2026-12-04");
+    const none = htmlWith(seed, <DayCalendar arm="gone" date="2026-12-04" latest={null} close={() => undefined} />);
+    expect(none).toContain("No calendar for this arm");
+  });
+
+  it("draws no live brief when the module's status could not be read", () => {
+    expect(html(<LadderLiveBrief live={undefined} status={status({ ok: false, error: "boom" })} />)).toBe("");
+  });
+
+  it("states the armed time once on the brief: the story's rest leaves its own armed sentence out", () => {
+    const d = liveDay();
+    expect(words.liveStory(d).rest).toBe(
+      "It would have rested 1 buy, 10 TQQQ at 46.84, and the price never came near it. No orders sent, no fills.",
+    );
+    expect(words.liveStory(liveDay({ armed: { ...d.armed, armed_at: null } })).rest).not.toContain("Not armed");
+    const out = htmlWith(
+      [[["ladder-live-day", null], { ok: true, data: d, error: null }]],
+      <LadderLiveBrief live={undefined} status={status()} />,
+    );
+    expect(out).toContain(`2026-12-01: ${words.armedWords(d).replace(/'/g, "&#x27;")} It would have rested 1 buy`);
+    expect(out).not.toContain("Armed 02:11–20:00");
+  });
+
+  it("words the strip's edges: nothing held, a lot with no bid, no arm, no priced level, and the sign of each figure", () => {
+    const empty = quiet();
+    const flat = words.paperStrip(empty, words.focalArm(empty, null));
+    expect(flat[0]).toMatchObject({ k: "net, live arm", v: "$0.00", s: "nothing sold", tone: "dim" });
+    expect(flat[1]).toMatchObject({ v: "—", s: "nothing held at the close", tone: "dim" });
+    expect(flat[2]).toMatchObject({ v: "0", s: "none held", tone: "dim" });
+    expect(flat[4]).toMatchObject({ k: "next buy · at this close", v: "TQQQ 46.84", tone: "warn" });
+
+    const day = dec4();
+    const lead = day.arms[0]!;
+    const unbid = words.paperStrip(day, { ...lead, marked_change: null, unmarked: 1 });
+    expect(unbid[1]).toMatchObject({ v: "n/r", s: "1 lot with no bid", tone: "dim" });
+    expect(words.paperStrip(day, lead)[1]!.tone).toBe("neg");
+    expect(words.paperStrip(day, { ...lead, marked_change: 12 })[1]).toMatchObject({ v: "+$12.00", tone: "pos" });
+    expect(words.paperStrip(day, lead)[0]!.tone).toBe("pos");
+    expect(words.paperStrip(day, { ...lead, net_pnl: -5 })[0]).toMatchObject({ v: "-$5.00", tone: "neg" });
+
+    expect(words.paperStrip(day, null)).toEqual([words.paperStory(day).quotes]);
+
+    const spent = dec4();
+    delete spent.next_session;
+    spent.next_buys = { TQQQ: [{ price: null, basis: "once_done", arms: ["session"], held: 1 }] };
+    const tile = words.paperStrip(spent, spent.arms[0]!)[4]!;
+    expect(tile).toMatchObject({ k: "next buy", v: "none", tone: "dim" });
+    expect(tile.s).toBe(words.nextWhy(spent.next_buys["TQQQ"]![0]!, spent.drops));
+    spent.next_buys = {};
+    expect(words.paperStrip(spent, spent.arms[0]!)[4]!.s).toBe("no level");
+  });
+
+  it("reads the quotes tile across funds by the busiest one, and the session from the earliest to the latest quote", () => {
+    const day = quiet({
+      funds: {
+        TQQQ: fund({ ticks: 650, first_at: "08:16", last_at: "19:59" }),
+        SOXL: fund({ ticks: 699, first_at: "08:15", last_at: "19:58" }),
+      },
+    });
+    expect(words.paperStory(day).quotes.s).toBe("08:15–19:59 · 699 ticks, none missing");
+  });
+
+  it("finds the live arm wherever it sits, and orders the open lots and levels", () => {
+    const day = dec4();
+    day.arms = [day.arms[1]!, day.arms[0]!];
+    expect(words.focalArm(day, null)?.arm).toBe("session");
+    const lot = (symbol: string, cost: number, shares: number) => ({
+      position_id: `${symbol}${String(shares)}`,
+      symbol,
+      shares,
+      cost,
+      bought_session: "2026-12-04",
+      bid: null,
+    });
+    expect(words.openLotsText([lot("TQQQ", 49.91, 20), lot("SOXL", 40.86, 22), lot("SOXL", 36, 30), lot("SOXL", 40.86, 24)])).toBe(
+      "SOXL ×30 at 36.00 · SOXL ×22, ×24 at 40.86 · TQQQ ×20 at 49.91",
+    );
+    expect(
+      words.foldLevels([
+        { price: 45, basis: "session_step", arms: ["session"], held: 0 },
+        { price: 47, basis: "prev_close", arms: ["once"], held: 0 },
+        { price: 46, basis: "prev_close", arms: ["a"], held: 0 },
+        { price: 46, basis: "prev_close", arms: ["b", "a"], held: 0 },
+      ]),
+    ).toEqual([
+      { price: 47, arms: ["once"] },
+      { price: 46, arms: ["a", "b"] },
+      { price: 45, arms: ["session"] },
+    ]);
+    const resting = quiet({
+      next_buys: {
+        TQQQ: [{ price: null, basis: "once_done", arms: ["once"], held: 1 }],
+        SOXL: [{ price: null, basis: "once_done", arms: ["decay", "x"], held: 1 }],
+      },
+    });
+    expect(words.restingWords(resting)).toBe("once, decay and x: bought its one lot this session.");
+    expect(words.restingWords(quiet())).toBe("");
+  });
+
+  it("explains an arm only when it came before the window, on the shipped window when the module sends none", () => {
+    const d = liveDay();
+    expect(words.armedWords(liveDay({ armed: { ...d.armed, armed_at: "08:15" } }))).toBe("Armed at 08:15 · self-disarmed at 20:00.");
+    const { hours: _h, ...old } = liveDay({ armed: { ...d.armed, armed_at: "08:00" } });
+    expect(words.armedWords(old as LadderLiveDay)).toContain("the loop trades 08:15–20:00 (extended hours)");
+    expect(words.armedWords(liveDay({ armed: { ...d.armed, armed_at: null } }))).toBe("Not armed this session.");
+  });
+
+  it("closes the session at the window's end to the minute", () => {
+    const at = (iso: string) => Date.parse(iso);
+    expect(sessionClosed("2026-12-04", "20:00", at("2026-12-04T20:00:00-05:00"))).toBe(true);
+    expect(sessionClosed("2026-12-04", "20:00", at("2026-12-04T19:59:59-05:00"))).toBe(false);
+  });
+
+  it("waits only when the loop is known unarmed and the arm record is all that is unmet", () => {
+    expect(words.onlyArmRecordUnmet(status())).toBe(true);
+    expect(words.onlyArmRecordUnmet(status({ unmetGates: [] }))).toBe(false);
+    expect(words.onlyArmRecordUnmet(status({ armedToday: null }))).toBe(false);
+    expect(words.onlyArmRecordUnmet(status({ unmetGates: ["arm.record", "live.limits"] }))).toBe(false);
+    expect(words.onlyArmRecordUnmet(undefined)).toBe(false);
+    expect(words.liveStatusWords(status({ haltFlag: true }), { closed: true }).facts).toContain("halt flag set");
+    expect(words.liveStatusWords(status({ armedToday: null }), { closed: true })).toMatchObject({
+      tone: "bad",
+      head: "Not ready: arm.record.",
+    });
+  });
+
+  it("marks today's ended arm record and a waiting one quietly in the gate table, and a live loop with the LIVE badge", () => {
+    const today = liveDay({ date: etToday() });
+    const ended = htmlWith(
+      [[["ladder-live-day", null], { ok: true, data: today, error: null }]],
+      <LadderLiveToday live={undefined} status={status()} />,
+    );
+    expect(ended).toContain('<span class="chip">ended 20:00</span>');
+    const waiting = html(<LadderLiveToday live={undefined} status={status()} />);
+    expect(waiting).toContain('<span class="chip">waits</span>');
+    expect(waiting).toMatch(/<td class="muted" style="text-align:left">arm stamp is None/);
+    const live = html(<LiveStatusLine live={undefined} status={status({ mode: "live" })} closed={false} />);
+    expect(live).toContain('<span class="badge badge-live">LIVE</span>');
+    expect(html(<LiveStatusLine live={undefined} status={status()} closed={false} />)).toContain('class="badge badge-dryrun"');
   });
 });

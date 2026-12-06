@@ -142,7 +142,7 @@ export function DayStepper({
 
 /** The arm's sessions as a calendar to pick a day from: its closed net per session (core's own
  *  `calendar`, the arm page's), this day ringed. A session picked becomes `?day=`. */
-function DayCalendar({ arm, date, latest, close }: { arm: string | null; date: string; latest: string | null; close: () => void }) {
+export function DayCalendar({ arm, date, latest, close }: { arm: string | null; date: string; latest: string | null; close: () => void }) {
   const perf = useModulePerformance("ladder");
   const navigate = useNavigate();
   const { search } = useLocation();
