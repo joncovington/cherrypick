@@ -24,7 +24,7 @@ import { AXIS_MUTED } from "./Charts";
 // The two ledgers stamp their attempts differently and both mean ET — see etTime.ts for why
 // reading them with one rule silently slides a whole session sideways.
 import { etClock, etMinuteOfDay, parseSuiteTs } from "../lib/etTime";
-import { OUTCOME_COLOR_OF, OUTCOMES } from "./chart/tokens";
+import { OUTCOME_COLOR_OF, OUTCOME_LABEL_OF, OUTCOMES } from "./chart/tokens";
 import { getJson } from "../lib/api";
 
 /**
@@ -82,10 +82,6 @@ export interface AttemptsPayload {
       rows -- what OccupancyMap reads instead of tallying timeline itself. */
   blockedByStrike: Record<string, number>;
 }
-
-// Outcome vocabulary (key/label/colour), in the order a refusal is most worth knowing about: the one
-// list in components/chart/tokens.ts.
-const LABEL_OF: Record<string, string> = Object.fromEntries(OUTCOMES.map((o) => [o.key, o.label]));
 
 /**
  * Builds the query string for the divergence/session request (MeicDivergenceCard).
@@ -431,7 +427,7 @@ export function ArmRail({
                         {refusals.map(([outcome, n]) => (
                           <span
                             key={outcome}
-                            title={`${LABEL_OF[outcome] ?? outcome}: ${n}`}
+                            title={`${OUTCOME_LABEL_OF[outcome] ?? outcome}: ${n}`}
                             style={{
                               width: `${(n / (a.attempts - a.fills || 1)) * 100}%`,
                               background: OUTCOME_COLOR_OF[outcome] ?? "var(--text-dim)",
@@ -442,7 +438,7 @@ export function ArmRail({
                       <div className="muted" style={{ fontSize: 11, marginTop: "0.3rem" }}>
                         {refusals
                           .slice(0, 3)
-                          .map(([outcome, n]) => `${LABEL_OF[outcome] ?? outcome} ${n}`)
+                          .map(([outcome, n]) => `${OUTCOME_LABEL_OF[outcome] ?? outcome} ${n}`)
                           .join(" · ")}
                       </div>
                     </>
@@ -672,7 +668,7 @@ export function AttemptTimeline({
 
           <p className="muted" style={{ fontSize: 12, minHeight: "1.2em", margin: "0.35rem 0 0" }}>
             {hover !== null
-              ? `${etClock(hover.ts)} ${hover.arm} — ${LABEL_OF[hover.outcome] ?? hover.outcome}` +
+              ? `${etClock(hover.ts)} ${hover.arm} — ${OUTCOME_LABEL_OF[hover.outcome] ?? hover.outcome}` +
                 (hover.blockDetail !== null ? ` (${hover.blockDetail})` : "") +
                 (hover.blockingStrike !== null ? ` at ${hover.blockingStrike}` : "") +
                 (hover.secondsUntilCadenceClear !== null ? `, ${Math.round(hover.secondsUntilCadenceClear)}s still to wait` : "") +

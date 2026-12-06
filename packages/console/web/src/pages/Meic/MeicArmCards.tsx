@@ -50,9 +50,13 @@ export interface ArmTile {
   otherScale: boolean;
 }
 
+/** The rule that turned most of the arm's checks away. An entry that did not fill (`no_fill`) cleared
+ *  every rule, so it is no refusal. */
 function dominantRefusal(r: ArmRailEntry | undefined): ArmTile["refusal"] {
   if (r === undefined || r.attempts === 0) return null;
-  const top = Object.entries(r.refusals).sort((a, b) => b[1] - a[1])[0];
+  const top = Object.entries(r.refusals)
+    .filter(([k]) => k !== "no_fill")
+    .sort((a, b) => b[1] - a[1])[0];
   if (top === undefined || top[1] === 0) return null;
   return { reason: OUTCOME_REASON_OF[top[0]] ?? top[0].replace(/_/g, " "), count: top[1], of: r.attempts };
 }

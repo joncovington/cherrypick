@@ -84,7 +84,7 @@ describe("the MEIC arm tiles", () => {
     const html = text(tile(quiet, null));
     expect(html).toContain("no book to draw");
     expect(html).toContain("0 filled of 80 checks");
-    expect(html).toContain("80 of 80 refused: outside its entry window, on a no-entry day, or at an entry limit");
+    expect(html).toContain("80 of 80 refused: outside its entry times, on a no-entry day, or at an entry limit");
     expect(html).not.toContain("100%");
   });
 
@@ -120,8 +120,11 @@ describe("the MEIC arm tiles", () => {
     const refusal = (key: string) => armTiles([], [rail("a", 10, 0, { [key]: 4 })])[0]!.refusal!.reason;
     expect(refusal("duplicate_blocked")).toBe("the same structure already held");
     expect(refusal("gate_blocked")).toBe("an entry gate or a wait");
-    expect(refusal("no_candidate")).toBe("no usable strikes");
-    expect(refusal("no_fill")).toBe("it cleared every gate and did not fill");
+    expect(refusal("no_candidate")).toBe("no candidate it could enter");
+    // An entry that cleared every gate and did not fill was turned away by no rule.
+    const unfilled = armTiles([], [rail("a", 10, 0, { no_fill: 6, window_blocked: 3 })])[0]!.refusal!;
+    expect(unfilled).toEqual({ reason: "outside its entry times, on a no-entry day, or at an entry limit", count: 3, of: 10 });
+    expect(armTiles([], [rail("a", 10, 0, { no_fill: 6 })])[0]!.refusal).toBeNull();
     expect(refusal("new_rule_blocked")).toBe("new rule blocked");
   });
 
