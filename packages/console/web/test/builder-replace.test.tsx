@@ -74,6 +74,7 @@ describe("the Compound choice has three states", () => {
   const form = (size: Record<string, unknown>) =>
     html(
       <BuilderForm
+        groupAllocation={null}
         schema={SCHEMA}
         spec={{ ...SAVED, size }}
         labels={{}}

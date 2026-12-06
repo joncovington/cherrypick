@@ -182,7 +182,8 @@ def groups(config: dict, today: date | None = None) -> dict[str, dict]:
     (Eastern, unless given). A group not named is on, with no budget.
 
     {group: {"enabled": bool,
-             "allocation": dollars,      the group's capital; an `allocation_pct` size reads its share
+             "allocation": dollars,      the group's capital; an `allocation_pct` size reads its share,
+                                         a `group_allocation_pct` size the whole
              "max_risk": dollars,        a cap on the group's open risk at once
              "shares": {member: pct},    each member's slice of both (at most 100 in all); a member
                                          not listed has no slice of its own, only the group's cap
@@ -242,6 +243,7 @@ def budget(group: str, spec: dict, member: str, members: list[str]) -> dict | No
     if "allocation" in spec:
         frac = share / 100.0 if share is not None else 1.0
         out["allocation"] = round(spec["allocation"] * frac, 2)
+        out["group_allocation"] = spec["allocation"]
     if "max_risk" in spec:
         out["group_max_risk"] = spec["max_risk"]
         if share is not None:
@@ -258,7 +260,8 @@ def apply_groups(arms: dict[str, dict], config: dict) -> dict[str, dict]:
     (`group_limits`: its members and each dated row), which the engine reads for the session it decides
     (`model.as_of`). Each member
     of a group with an allocation or cap carries its `budget` (`budget`), which `sizing` reads; an
-    `allocation_pct` size with neither its own allocation nor a group's is refused."""
+    `allocation_pct` size with neither its own allocation nor a group's is refused, and so is a
+    `group_allocation_pct` size outside a group with an allocation, today or under any change dated later."""
     switches = groups(config)
     known = {a.get("group") for a in arms.values()}
     empty = sorted(set(switches) - known)
@@ -298,6 +301,22 @@ def apply_groups(arms: dict[str, dict], config: dict) -> dict[str, dict]:
         size = arm["size"]
         if "allocation_pct" in size and "allocation" not in size and "allocation" not in (b or {}):
             raise ValueError(f"{name}.size.allocation_pct: no allocation, its own or its group's")
+        if "group_allocation_pct" in size:
+            # Today's budget, and every change dated after it: one that drops the allocation is refused
+            # now, where the Groups page's check sees it, not on the session it starts.
+            gone = None if "group_allocation" in (b or {}) else "today"
+            if gone is None and g is not None:
+                day = today_et().isoformat()
+                gone = next(
+                    (r["from"] for r in history(spec) if (r["from"] or "") > day and "allocation" not in r),
+                    None,
+                )
+            if gone is not None:
+                where = "it is in no group" if g is None else f"its group {g} has no allocation"
+                raise ValueError(
+                    f"{name}.size.group_allocation_pct: {where}"
+                    + ("" if gone == "today" else f" from {gone}")
+                )
         out[name] = arm
     return out
 

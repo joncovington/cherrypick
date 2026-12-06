@@ -410,8 +410,9 @@ const HELP: CardHelpContent = {
       </HelpSection>
       <HelpSection title="Allocation, max risk, shares">
         <p>
-          Allocation is the group's capital, which a member sized by a percent of its allocation reads; max risk caps the group's open risk
-          at once. A share gives one member its own slice of both, at most 100 percent in all, and needs an allocation or a max risk.
+          Allocation is the group's capital, which a member sized by a percent of its allocation reads (its slice, or the whole for one
+          sized by a percent of the group's allocation); max risk caps the group's open risk at once. A share gives one member its own slice
+          of both, at most 100 percent in all, and needs an allocation or a max risk.
         </p>
       </HelpSection>
       <HelpSection title="A budget once a group has run">
@@ -660,7 +661,7 @@ export const GROUP_TIPS: Record<"allocation" | "max_risk" | "share" | "budget" |
   max_risk:
     "The most all the group's automations together may have at risk at once: each open trade's maximum loss, added up. An entry that would go over is cut to the contracts that fit, or refused when not one fits.",
   share:
-    "One automation's slice of the group's max risk and allocation, at most 100 percent across the group. It caps that automation's own risk at once, and is the money it sizes from if it is sized by percent. Without one, it has only the group's cap, shared first come, first served.",
+    "One automation's slice of the group's max risk and allocation, at most 100 percent across the group. It caps that automation's own risk at once, and is the money it sizes from if it is sized by a percent of its allocation (one sized by a percent of the group's allocation sizes from the whole). Without one, it has only the group's cap, shared first come, first served.",
   budget:
     "The allocation, max risk and shares together. Once the group has run they are read-only, so its record keeps the budget each session ran on: a change starts at the next session.",
 };

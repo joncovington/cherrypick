@@ -10,8 +10,8 @@ contracts and the most structures it may hold at once (`limits.max_open`):
   It counts only when it depends on the distances between the legs and not on where the shape put a leg
   it cannot place without a session (a delta, a percent): the legs are placed at two drawing units and the
   two widths must agree. A wing set by a percent, a long option alone, or an unbounded side has no bound.
-- **A percent of the allocation** (`size.allocation_pct`): sized by the allocation itself, so it cannot
-  suggest one.
+- **A percent of the allocation** (`size.allocation_pct`, or `size.group_allocation_pct` of the whole
+  group's): sized by the allocation itself, so it cannot suggest one.
 
 A member with no bound is listed with why, and the group's suggestion is then None: a total that left a
 member out would understate the money the group ties up. A retired member is not counted. The suggestion
@@ -44,6 +44,8 @@ def risk_bound(arm: dict) -> tuple[float | None, str | None]:
         return round(float(size["max_risk"]) * max_open, 2), None
     if "allocation_pct" in size:
         return None, "sized as a percent of the allocation itself"
+    if "group_allocation_pct" in size:
+        return None, "sized as a percent of its group's allocation"
     if "contracts" not in size:
         return None, "its size names no contracts and no dollar cap"
     a, b = _width(arm, sketch.UNIT), _width(arm, PROBE_UNIT)

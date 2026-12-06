@@ -71,6 +71,7 @@ function form(p: {
 }) {
   return html(
     <BuilderForm
+      groupAllocation={null}
       schema={p.schema ?? SCHEMA}
       spec={p.spec ?? IC}
       labels={p.labels ?? {}}

@@ -123,7 +123,9 @@ def read_session(
         out["why"]["price"] = why
         return out
     budget = arm.get("budget") or {}
-    out["size"] = sizing.base(arm["size"], s["max_loss"], allocation=budget.get("allocation")) >= 1
+    out["size"] = (
+        sizing.base(arm["size"], s["max_loss"], allocation=sizing.allocation_of(arm["size"], budget)) >= 1
+    )
     if not out["size"]:
         out["why"]["size"] = "size"
         return out
