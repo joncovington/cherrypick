@@ -121,7 +121,7 @@ describe("a group as a unit", () => {
 });
 
 describe("a line with no closed trade (#1742)", () => {
-  const none: AutomationsLine = { ...line(0), trades: 0, wins: 0, mean: null, worst: null };
+  const none: AutomationsLine = { ...line(0), trades: 0, wins: 0, mean: null, worst: null, netStress: 0, netMid: 0 };
   const perf: AutomationsPerformance = {
     dbPresent: true,
     arms: { held: none, idle: none, a: line(100) },
