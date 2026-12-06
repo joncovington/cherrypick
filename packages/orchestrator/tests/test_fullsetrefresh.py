@@ -41,7 +41,7 @@ def setup(tmp_path):
     def go(**kw):
         args = dict(
             today=TUESDAY,
-            run=plan,
+            plan=plan,
             feature=lambda: {"available": True},
             rows=lambda study=None, **_: queue[study],
             queue_rows=queue_rows,
@@ -88,8 +88,9 @@ def test_the_night_queues_the_sets_chain_without_its_probe_then_each_addition_on
     assert json.loads((tmp / "state.json").read_text(encoding="utf-8")) == {"through": "2026-12-07"}
 
 
-def test_a_monday_refresh_runs_through_friday():
-    assert fr.last_session(date(2026, 12, 7)) == "2026-12-04"
+def test_a_monday_refresh_runs_through_friday(setup):
+    go, calls, _, _ = setup
+    assert go(today=date(2026, 12, 7))["through"] == "2026-12-04"
 
 
 def test_the_nightly_rows_are_the_queues_quiet_study():
@@ -174,7 +175,7 @@ def test_a_row_waiting_on_an_older_done_row_of_its_name_is_held_when_the_newest_
 @pytest.mark.parametrize("answer", [None, {}, {"through": "2026-12-04"}])
 def test_a_plan_that_fails_or_plans_another_session_queues_nothing(setup, answer):
     go, calls, _, tmp = setup
-    out = go(run=lambda args: answer)
+    out = go(plan=lambda args: answer)
     assert not out["ok"] and "could not be planned" in out["error"]
     assert calls["queued"] == [] and not (tmp / "state.json").exists()
 

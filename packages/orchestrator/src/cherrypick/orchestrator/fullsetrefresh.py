@@ -46,17 +46,10 @@ STUDY = "fullset-refresh"
 PRIORITY = 10
 #: The set's probe has passed by the time there is a set to extend.
 SKIP_STEPS = frozenset({"probe"})
-#: A prerequisite in one of these states never releases the rows behind it.
-DEAD = ("failed", "stopped", "cancelled")
 
 
 def state_path() -> Path:
     return _home.state_dir() / "fullset-refresh.json"
-
-
-def last_session(today: date) -> str:
-    """The last finished session on the morning of `today`: the trading day before it."""
-    return cal.previous_trading_day(today).isoformat()
 
 
 def _queued_through(state: Path) -> str | None:
@@ -68,7 +61,11 @@ def _queued_through(state: Path) -> str | None:
 
 
 def _once(chain: list[dict]) -> list[dict]:
-    return [{k: v for k, v in s.items() if k != "repeat"} for s in chain if s["step"] not in SKIP_STEPS]
+    return [
+        {**{k: v for k, v in s.items() if k != "repeat"}, "priority": PRIORITY}
+        for s in chain
+        if s["step"] not in SKIP_STEPS
+    ]
 
 
 def plan_rows(through: str, additions: dict[str, str], *, root: Path, results: Path) -> list[dict]:
@@ -79,10 +76,7 @@ def plan_rows(through: str, additions: dict[str, str], *, root: Path, results: P
     for sym, start in sorted(additions.items()):
         subs = {"symbol": sym, "sym": sym.lower().replace(".", "-"), "from": start}
         chain += _once(studychain.read_chain(script, "ADD_CHAIN", subs))
-    rows = studychain.plan_rows(chain, STUDY, fullsetadd.SCRIPT, results, last_session=through)
-    for r in rows:
-        r["priority"] = PRIORITY
-    return rows
+    return studychain.plan_rows(chain, STUDY, fullsetadd.SCRIPT, results, last_session=through)
 
 
 def held(rows: list[dict]) -> bool:
@@ -94,7 +88,9 @@ def held(rows: list[dict]) -> bool:
         if key not in newest or r["id"] > newest[key]["id"]:
             newest[key] = r
     return any(
-        r["status"] == "queued" and r.get("after") in newest and newest[r["after"]]["status"] in DEAD
+        r["status"] == "queued"
+        and r.get("after") in newest
+        and newest[r["after"]]["status"] in researchqueue.DEAD
         for r in rows
     )
 
@@ -106,7 +102,7 @@ def _skip(why: str, **extra: Any) -> dict[str, Any]:
 def run(
     *,
     today: date | None = None,
-    run: Callable[[list[str]], dict | None] = fullsetadd.run_script,
+    plan: Callable[[list[str]], dict | None] = fullsetadd.run_script,
     feature: Callable[[], dict] = backtestgate.backtest_feature,
     rows: Callable[..., list[dict]] = researchqueue.rows,
     queue_rows: Callable[..., dict] = studychain.queue_rows,
@@ -134,14 +130,15 @@ def run(
     cancelled = [int(r["id"]) for r in live]
     for task in cancelled:
         cancel(task)
-    through = last_session(today or clock.now_et().date())
+    # The last finished session on the morning it runs: the trading day before.
+    through = cal.previous_trading_day(today or clock.now_et().date()).isoformat()
     state = state or state_path()
     if not cancelled and _queued_through(state) == through:
         return _skip(f"the refresh through {through} is already queued")
-    planned = run(["plan", "--through", through])
+    planned = plan(["plan", "--through", through])
     if not planned or planned.get("through") != through:
         return {"ok": False, "error": "the full set's request files could not be planned", "through": through}
-    additions = {s: str(v) for s, v in (planned.get("additions") or {}).items()}
+    additions = dict(planned.get("additions") or {})
     planned_rows = plan_rows(through, additions, root=root or researchqueue.repo_root(), results=results)
     try:
         queued = queue_rows(planned_rows, STUDY)
