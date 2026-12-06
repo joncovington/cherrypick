@@ -181,7 +181,7 @@ def test_a_live_size_off_its_config_is_counted_when_paper_never_bought(ledgers):
     got, day = verdicts(out)
     assert got == [(45.57, "resting")] and day["consistent"]
     assert "sizing" not in day["funds"]["TQQQ"]["rows"][0]
-    assert out["summary"]["live_off_config"] == 1
+    assert out["summary"]["live_off_config"] == 1 and out["summary"]["sizing_gaps"] == 0
 
 
 def test_different_levels_are_two_failures_not_an_agreement(ledgers):
