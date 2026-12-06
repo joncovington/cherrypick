@@ -152,6 +152,11 @@ def _band(value: float | None, edges: Sequence[float]) -> int | None:
     return sum(1 for e in edges if value >= e)
 
 
+def _is_real(v: Any) -> bool:
+    """A number that is not a bool."""
+    return isinstance(v, int | float) and not isinstance(v, bool)
+
+
 def features(
     sessions: Sequence[str],
     bars: Sequence[Mapping],
@@ -171,9 +176,11 @@ def features(
     closes = [_num(b.get("close")) for b in bars]
     sma = indicators.sma(closes, TREND_WINDOW)
     rsi = indicators.rsi(closes, 14)
-    highs, lows = ([b.get(k) for b in bars] for k in ("high", "low"))
-    has_range = all(isinstance(v, int | float) for v in highs + lows)
-    adx = indicators.adx(highs, lows, closes, 14) if has_range else None
+    highs = [b.get("high") for b in bars]
+    lows = [b.get("low") for b in bars]
+    has_range = all(_is_real(v) for v in highs + lows)
+    adx = indicators.adx(highs, lows, closes, 14) if has_range else [None] * len(bars)
+    reward_risk = reward_risk or {}
     rets = [None] + [
         math.log(closes[i] / closes[i - 1]) if closes[i] > 0 and closes[i - 1] > 0 else None
         for i in range(1, len(closes))
@@ -198,14 +205,14 @@ def features(
                 row["trend"] = _band(c - sma[p], DIMS["trend"][1])
             if rsi[p] is not None:
                 row["rsi"] = _band(rsi[p], DIMS["rsi"][1])
-            if adx is not None and adx[p] is not None:
+            if adx[p] is not None:
                 row["adx"] = _band(adx[p], DIMS["adx"][1])
             window = rets[max(1, p - REALISED_WINDOW + 1) : p + 1]
             if v is not None and len(window) == REALISED_WINDOW and all(r is not None for r in window):
                 rv = statistics.stdev(window) * math.sqrt(252) * 100
                 if rv > 0:
                     row["vix_vs_realised"] = _band(v / rv, DIMS["vix_vs_realised"][1])
-        row["reward_risk"] = _band((reward_risk or {}).get(s), DIMS["reward_risk"][1])
+        row["reward_risk"] = _band(reward_risk.get(s), DIMS["reward_risk"][1])
         wd = date.fromisoformat(s).weekday()
         row["weekday"] = wd if wd < 5 else None
         flags = (events or {}).get(s) or {}
@@ -222,18 +229,19 @@ def session_reward_risk(trades: Iterable[dict]) -> dict[str, float | None]:
     first listed on a tie. A session whose first entry lacks either, or whose risk is not above zero
     (runs made before the ceiling was recorded, a structure with an unbounded profit), reads None;
     a session with no trade is absent."""
-    first: dict[str, tuple[float, int, dict]] = {}
-    for n, t in enumerate(trades):
-        s = str(t.get("session") or "")[:10]
-        minute = t.get("entry_minute")
-        key = (minute if isinstance(minute, int | float) else math.inf, n)
-        if s and (s not in first or key < first[s][:2]):
-            first[s] = (*key, t)
+
+    def minute(t: dict) -> float:
+        m = t.get("entry_minute")
+        return m if _is_real(m) else math.inf
+
+    first: dict[str, dict] = {}
+    for t in sorted(trades, key=minute):  # stable: the first listed wins a tie
+        first.setdefault(str(t.get("session") or "")[:10], t)
+    first.pop("", None)
     out: dict[str, float | None] = {}
-    for s, (_, _, t) in sorted(first.items()):
+    for s, t in sorted(first.items()):
         profit, risk = t.get("max_profit"), t.get("risk")
-        ok = isinstance(profit, int | float) and isinstance(risk, int | float) and risk > 0
-        out[s] = profit / risk if ok else None
+        out[s] = profit / risk if _is_real(profit) and _is_real(risk) and risk > 0 else None
     return out
 
 

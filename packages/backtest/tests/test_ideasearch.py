@@ -216,6 +216,12 @@ def test_reward_over_risk_is_the_sessions_first_entrys_ceiling_over_its_max_loss
         {"session": "2024-01-02", "entry_minute": 570, "max_profit": 100.0, "risk": 400.0},
         {"session": "2024-01-03", "entry_minute": 570, "risk": 400.0},  # no ceiling recorded
         {
+            "session": "2024-01-08",
+            "entry_minute": 570,
+            "max_profit": True,
+            "risk": 400.0,
+        },  # a bool is no number
+        {
             "session": "2024-01-04",
             "entry_minute": 570,
             "max_profit": 50.0,
@@ -229,7 +235,13 @@ def test_reward_over_risk_is_the_sessions_first_entrys_ceiling_over_its_max_loss
         },  # the first entry has none: the day reads None
     ]
     got = ids.session_reward_risk(trades)
-    assert got == {"2024-01-02": 0.25, "2024-01-03": None, "2024-01-04": None, "2024-01-05": None}
+    assert got == {
+        "2024-01-02": 0.25,
+        "2024-01-03": None,
+        "2024-01-04": None,
+        "2024-01-05": None,
+        "2024-01-08": None,
+    }
     assert "2024-01-09" not in got  # a session with no trade is simply absent
 
 
