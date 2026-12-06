@@ -226,6 +226,15 @@ def test_a_still_market_closes_at_the_time_limit(tmp_path):
     assert run["open"] == m.SLOTS
 
 
+def test_a_hold_to_the_time_limit_stays_inside_the_long_store(tmp_path):
+    # Entered 2024-02-20 on the May monthly, 87 days out; the time limit closes it about 25 days out,
+    # below a 30-day floor: the store's plan must still hold that window.
+    run = _run(tmp_path, lambda day, bar: 5000.0, start="2024-02-20", through="2024-05-10", frozen=True)
+    first = run["arms"]["pl5"][0]
+    assert (first["date"], first["expiry"], first["reason"]) == ("2024-02-20", "2024-05-17", "time")
+    assert first["exit"] == "2024-04-22"
+
+
 def test_a_slot_freed_at_the_entry_bar_refills_there(tmp_path):
     run = _run(tmp_path, lambda day, bar: 5000.0, through="2024-06-28", frozen=True)
     pl5 = run["arms"]["pl5"]
