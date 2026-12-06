@@ -43,7 +43,7 @@ def setup(tmp_path):
             today=TUESDAY,
             plan=plan,
             feature=lambda: {"available": True},
-            rows=lambda study=None, **_: queue[study],
+            rows=lambda study=None, limit=200: queue[study][:limit],
             queue_rows=queue_rows,
             cancel=cancel,
             state=tmp_path / "state.json",
@@ -175,6 +175,23 @@ def test_a_night_held_behind_a_failure_is_cancelled_and_queued_again(setup):
     out = go()
     assert out["ok"] and out["cancelled"] == [3, 4] and calls["cancelled"] == [3, 4]
     assert len(calls["queued"]) == 1, "the same session queued again, since the last try can never run"
+
+
+def test_a_held_row_that_started_before_its_cancel_skips_the_night(setup):
+    go, calls, queue, _ = setup
+    queue[fr.STUDY].extend(
+        [_row(2, "zero-spx", "failed"), _row(3, "zero-qqq", "queued", f"{fr.STUDY}/zero-spx")]
+    )
+    out = go(cancel=lambda task: {"ok": False, "error": f"task {task} started just now"})
+    assert out["ok"] and "could not be cancelled: task 3 started just now" in out["skipped"]
+    assert calls["plan"] == [] and calls["queued"] == []
+
+
+def test_the_checks_read_past_the_queues_default_200_rows(setup):
+    go, calls, queue, _ = setup
+    old = [_row(i, f"step-{i}", "done", study="fullset") for i in range(300, 50, -1)]
+    queue["fullset"].extend([*old, _row(10, "near-spx", "queued", study="fullset")])
+    assert "fullset/near-spx is queued" in go()["skipped"]
 
 
 def test_a_row_waiting_on_an_older_done_row_of_its_name_is_held_when_the_newest_failed():

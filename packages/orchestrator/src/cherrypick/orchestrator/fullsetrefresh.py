@@ -44,6 +44,9 @@ STUDY = "fullset-refresh"
 #: The set's own rows' priority: ahead of every other row (the user's rule of 2026-11-17, kept for the
 #: nightly rows on 2026-12-05).
 PRIORITY = 10
+#: Rows read back per study: a night is about 23 rows and 5 an addition, so this reaches every row a
+#: live one can wait on, where the queue's default 200 soon would not.
+HISTORY = 5000
 #: The set's probe has passed by the time there is a set to extend.
 SKIP_STEPS = frozenset({"probe"})
 
@@ -118,20 +121,24 @@ def run(
     results = results or studychain.results_for(fullsetadd.STUDY)
     if not (results / "paths.json").exists():
         return _skip("no full set has been planned on this machine to extend")
-    busy = next((r for r in rows(study=fullsetadd.STUDY) if r["status"] in researchqueue.LIVE), None)
+    busy = next(
+        (r for r in rows(study=fullsetadd.STUDY, limit=HISTORY) if r["status"] in researchqueue.LIVE), None
+    )
     if busy:
         return _skip(
             f"{fullsetadd.STUDY}/{busy['step']} is {busy['status']}; its files are not planned again"
         )
-    mine = rows(study=STUDY)
+    mine = rows(study=STUDY, limit=HISTORY)
     live = [r for r in mine if r["status"] in researchqueue.LIVE]
     running = next((r for r in live if r["status"] == "running"), None)
     if running or (live and not held(mine)):
         r = running or live[0]
         return _skip(f"the last refresh is still {r['status']} ({STUDY}/{r['step']})")
     cancelled = [int(r["id"]) for r in live]
-    for task in cancelled:
-        cancel(task)
+    refused = [c for c in (cancel(task) for task in cancelled) if not c.get("ok")]
+    if refused:
+        # One started between the read and the cancel: that night runs on, and the next refresh decides.
+        return _skip(f"a held refresh row could not be cancelled: {refused[0].get('error')}")
     # The last finished session on the morning it runs: the trading day before.
     through = cal.previous_trading_day(today or clock.now_et().date()).isoformat()
     state = state or state_path()
