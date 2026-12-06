@@ -191,6 +191,13 @@ D` by subprocess and caches the verdict in `state/recording_coverage.json`. Each
 is a `members` entry, so a session's gaps notify once. The recorder's heartbeat cannot see this: the spot trail and quotes can stop while the process and
 its GEX series run on, and the quote history lost cannot be fetched again.
 
+**Store freshness** (`_check_store_freshness`, #1769). At most once an hour the watchdog runs the
+backtest's `read freshness` by subprocess and caches the verdict in `state/store_freshness.json`; each
+store a new study reads that is more than a session behind is a `members` entry (the store alone).
+Nothing is said while `research_queue.fullset_refresh` is off or new work may not use the vendor
+(`backtestgate.backtest_feature`, asked here without the keyring). `doctor` reads the cache, never the
+subprocess.
+
 **Profile bars** (`_check_profile_bars`). Three hours after the `profile-bars` job's time (its retries
 done), the watchdog reads `data/market-files/profile_bars.db` read-only for the latest trading
 session: each of `PROFILE_BARS_SYMBOLS` (pinned to the script's SYMBOLS by a test) must hold the

@@ -1736,6 +1736,107 @@ def _check_recording_coverage(cfg: dict[str, Any], now_et: datetime) -> list[Fin
     ]
 
 
+# How often the backtest is asked how current its stores are: they change once a night.
+_FRESHNESS_EVERY = timedelta(hours=1)
+
+
+def _freshness_state_path() -> Path:
+    return cfgmod.state_file("store_freshness.json")
+
+
+def _store_freshness_off(cfg: dict[str, Any]) -> str | None:
+    """Why no store is expected to be kept current, or None: the nightly refresh is off, or new work may
+    not use the vendor (its licence ended, or no backtest set up). The keyring is never read here."""
+    from . import backtestgate
+
+    if not cfgmod.research_queue_settings(cfg)["fullset_refresh"]["enabled"]:
+        return "the nightly refresh is off"
+    gate = backtestgate.backtest_feature(key_present=lambda service, key: True)
+    return None if gate["available"] else "; ".join(gate["reasons"])
+
+
+def _ask_store_freshness(cfg: dict[str, Any]) -> dict[str, Any]:
+    """The backtest's verdict, kept small for the cache: each store behind with its last session and how
+    far behind, the stores it could not judge, or why it was not asked or could not answer."""
+    off = _store_freshness_off(cfg)
+    if off:
+        return {"off": off}
+    try:
+        r = _run_module(cfgmod.ROOT, ["-m", "cherrypick.backtest", "read", "freshness"], timeout=60)
+        payload = first_json(r.stdout or "")
+    except Exception as exc:  # noqa: BLE001 -- a check that cannot run must not break the sweep
+        return {"error": f"{type(exc).__name__}: {exc}"}
+    if not isinstance(payload, dict) or not payload.get("ok") or "stores" not in payload:
+        return {"error": str((payload or {}).get("error") or f"no verdict (exit {r.returncode})")}
+    stores = payload["stores"]
+    return {
+        "through": payload.get("through"),
+        "behind": {
+            s["file"]: {"last": s.get("last"), "behind": s.get("behind")}
+            for s in stores
+            if s.get("state") == "behind"
+        },
+        "fresh": sorted(s["file"] for s in stores if s.get("state") == "fresh"),
+        "unknown": sorted(s["file"] for s in stores if s.get("state") not in ("fresh", "behind")),
+    }
+
+
+def _check_store_freshness(cfg: dict[str, Any], now_et: datetime, ask: bool = True) -> list[Finding]:
+    """Is every store a new study reads kept current? (#1769.)
+
+    The nightly refresh (`fullset-refresh`) queues the full set's fetches each trading morning, and the
+    backtest's own nightly fetch keeps the minute bars; a refresh that stops, or a fetch that keeps
+    failing, leaves a store behind with nothing else to say so. At most once an hour the backtest's
+    `read freshness` (by subprocess, as modules are driven) gives each store's last session and how many
+    sessions it is behind the latest closed one; the verdict is cached in `state/store_freshness.json`.
+    One more than a session behind is `behind`. Each store behind is a `members` entry, so the finding
+    posts when a store joins and once when the list empties. Nothing is said while the refresh is off
+    or new work may not use the vendor. `ask=False` (doctor) reads the cache only."""
+    path = _freshness_state_path()
+    cache = util.read_json(path)
+    try:
+        asked = datetime.fromisoformat(str(cache.get("at")))
+    except ValueError:
+        asked = None
+    if ask and (asked is None or now_et - asked >= _FRESHNESS_EVERY):
+        cache = {"at": now_et.isoformat(timespec="seconds"), "verdict": _ask_store_freshness(cfg)}
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(cache, indent=2), encoding="utf-8")
+        except OSError:
+            pass  # uncached: the next tick asks again, which costs one subprocess
+    verdict = cache.get("verdict") or {}
+    if not verdict or "off" in verdict:
+        return []
+    if "error" in verdict:
+        return [
+            Finding(
+                "backtest.freshness", WARN, "Store freshness unknown",
+                f"The backtest could not say how current its stores are: {verdict['error']}",
+            )
+        ]  # fmt: skip
+    through, behind = verdict.get("through"), verdict.get("behind") or {}
+    unjudged = f"; {len(verdict['unknown'])} not judged" if verdict.get("unknown") else ""
+    if not behind:
+        return [
+            Finding(
+                "backtest.freshness", OK, "Stores current",
+                f"{len(verdict.get('fresh') or [])} store(s) current through {through}{unjudged}.",
+            )
+        ]  # fmt: skip
+    listed = "; ".join(f"{f} last {v['last']} ({v['behind']} behind)" for f, v in sorted(behind.items()))
+    return [
+        Finding(
+            "backtest.freshness",
+            WARN,
+            f"{len(behind)} store(s) behind {through}",
+            f"New studies read stores that are behind: {listed}{unjudged}. The fullset-refresh job queues "
+            "their fetches each trading morning; a failed or held one is on the research-queue list.",
+            members=tuple(sorted(behind)),
+        )
+    ]
+
+
 def _check_settlement(name: str, mcfg: dict[str, Any], now_et: datetime, is_trading: bool) -> list[Finding]:
     """Warn when a module is past the close on a trading day with open positions it has not settled.
 
@@ -3533,6 +3634,16 @@ def run(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
         findings.append(
             Finding(
                 "recording.coverage", WARN, "Recording coverage check failed", f"{type(exc).__name__}: {exc}"
+            )
+        )
+    # Are the stores a new study reads kept current? A refresh that stops says nothing by itself
+    # (see _check_store_freshness).
+    try:
+        findings += _check_store_freshness(cfg, now)
+    except Exception as exc:
+        findings.append(
+            Finding(
+                "backtest.freshness", WARN, "Store freshness check failed", f"{type(exc).__name__}: {exc}"
             )
         )
     # The trade notifier runs below inside a bare except; its own state is the only trace of a
