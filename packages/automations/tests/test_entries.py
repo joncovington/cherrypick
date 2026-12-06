@@ -235,3 +235,28 @@ def test_the_session_is_over_at_the_close_not_before_it():
     assert entries.final(rows, today=date(2026, 12, 4), now_minute=16 * 60)[0]["outcome"] == "missed"
     half = [_row("a", "2026-11-27", "pending")]  # an early close, 13:00
     assert entries.final(half, today=date(2026, 11, 27), now_minute=13 * 60)[0]["outcome"] == "missed"
+
+
+def _past_pending_ledger(tmp_path, refusal="gate:vix_level"):
+    path = str(tmp_path / "paper_trades.db")
+    conn = db.connect(path)
+    db.save_entry(
+        conn,
+        {
+            "arm": "a",
+            "symbol": "SPX",
+            "entry_session": "2026-11-17",
+            "outcome": "pending",
+            "refusal": refusal,
+        },
+    )
+    conn.close()
+    return path
+
+
+def test_the_cli_reads_a_pending_row_of_a_past_session_as_missed(tmp_path, capsys):
+    path = _past_pending_ledger(tmp_path)
+    assert cli.main(["--db", path, "entries", "--name", "a"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["paper"]["due"] == 1 and out["paper"]["pending"] == 0
+    assert out["days"][0]["outcome"] == "missed" and out["days"][0]["reason"] == "gate:vix_level"
