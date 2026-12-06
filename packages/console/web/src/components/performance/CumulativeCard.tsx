@@ -13,6 +13,7 @@ import {
 import type { ModulePerformanceGroup, MeasurementBreak } from "../../lib/api";
 import { groupBreaks } from "./breakGroups";
 import { dayMonth } from "./SessionCalendar";
+import { plural } from "../../lib/format";
 import { ARM_COLORS } from "../chart/tokens";
 import { canvasPalette as _pal, resolveColor } from "../chart/cssvars";
 
@@ -39,8 +40,7 @@ export function unscoredNotes(groups: ModulePerformanceGroup[]): string[] {
   return groups.flatMap((g) => {
     const f = g.firstUnscored;
     if (f?.session == null) return [];
-    const trades = `${String(f.records)} trade${f.records === 1 ? "" : "s"}`;
-    return [`${g.tag}: n/r from ${f.session}: net not recorded on ${trades}; its line stops before that session.`];
+    return [`${g.tag}: n/r from ${f.session}: net not recorded on ${plural(f.records, "trade")}; its line stops before that session.`];
   });
 }
 
@@ -50,7 +50,8 @@ export function unscoredNotes(groups: ModulePerformanceGroup[]): string[] {
  * early.
  */
 export function markerHost(groups: ModulePerformanceGroup[]): number {
-  return groups.reduce((best, g, i) => (drawnNets(g).length > drawnNets(groups[best]!).length ? i : best), 0);
+  const lengths = groups.map((g) => drawnNets(g).length);
+  return lengths.reduce((best, n, i) => (n > lengths[best]! ? i : best), 0);
 }
 
 /**
