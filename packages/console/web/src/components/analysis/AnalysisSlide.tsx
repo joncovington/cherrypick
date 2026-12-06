@@ -60,64 +60,58 @@ function span(sessions: number | null, days: number | null): string {
 }
 
 /**
- * Which window this arm was read over, and why (core.analysis.windows). Where the arm's first entry
- * comes after the window opens (a module added long after the suite window), the line leads with
- * that entry and names the window as its bound, so the date shown is where the figures start.
+ * Which window this arm was read over, and why (core.analysis.windows). Where core says the arm's first
+ * entry set the read (`read_from_set_by`), the line leads with that entry and names the window as its
+ * bound, so the date shown is where the figures start. A reply from before `read_from` reads the start.
  */
 export function WindowLine({ w }: { w: ArmWindow }) {
   const b = w.break;
   const what = b === null ? null : [b.kind, b.scope !== null && b.scope !== "*" ? b.scope : null].filter(Boolean).join(" · ");
   const why = `${w.reason}${w.scope === "arm_era" && what ? ` (${what})` : ""}`;
-  const first = w.first_entry ?? null;
-  const leadsWithEntry = first !== null && (w.start === null || first > w.start);
+  const bound = w.scope === "arm_era" ? "its era" : "the suite window";
+  const byEntry = w.read_from_set_by === "first_entry";
   return (
     <p className="muted" style={{ fontSize: 11, marginTop: 0 }} title={b?.reason ?? undefined}>
-      read from <strong>{leadsWithEntry ? first : (w.start ?? "the first trade")}</strong>
-      {leadsWithEntry
-        ? `, its first entry — within ${w.scope === "arm_era" ? "its era" : "the suite window"}${w.start === null ? "" : ` from ${w.start}`}: ${why}`
-        : w.scope === "arm_era"
-          ? ` — its era: ${why}`
-          : ` — the suite window: ${why}`}
+      read from <strong>{w.read_from ?? w.start ?? "the first trade"}</strong>
+      {byEntry ? `, its first entry — within ${bound}${w.start === null ? "" : ` from ${w.start}`}: ${why}` : ` — ${bound}: ${why}`}
     </p>
   );
 }
 
-/**
- * How core measured the peak (`PeakRiskReading.basis`): at once only where same-session positions are
- * timed; every other basis sums what was open on a session, so the peak is the most in one session.
- */
-function peakSpan(basis: PeakRiskReading["basis"]): "at once" | "in one session" | null {
-  if (basis === null) return null;
-  return basis === "intraday" ? "at once" : "in one session";
-}
+/** The peak's span as words (`core.analysis.capital.peak_risk` decides it); the fallback where core gives none. */
+const SPAN_WORDS: Record<NonNullable<PeakRiskReading["span"]>, string> = { at_once: "at once", one_session: "in one session" };
+const NO_SPAN = "at once or in one session";
+
+/** How each basis made the peak, for its tile's title. */
+const BASIS_HOW: Record<NonNullable<PeakRiskReading["basis"]>, string> = {
+  intraday: "summed where positions' entry and exit times overlap",
+  mixed: "positions open across sessions, plus same-session positions where their times overlap",
+  book: "each book's recorded session peak, summed over that session's books",
+  session: "positions summed over every session they were open",
+};
 
 /**
- * Capital, two ways (core.analysis.capital): the most risk the arm was observed to carry, in one
- * session or at once by core's basis, and the allocation a person declared for it. Six tiles, so the
+ * Capital, two ways (core.analysis.capital): the most risk the arm was observed to carry, at once or
+ * in one session as core's `span` says, and the allocation a person declared for it. Six tiles, so the
  * row never comes out ragged.
  */
 export function CapitalTiles({ c }: { c: CapitalReading }) {
   const p = c.peak_risk;
   const a = c.allocation;
-  const span = p.withheld === null ? peakSpan(p.basis) : null;
+  const peakSpan = p.withheld === null && p.span ? SPAN_WORDS[p.span] : null;
+  const atRisk = peakSpan ?? NO_SPAN;
   const peakTitle =
     p.withheld !== null
       ? p.withheld
       : `on ${p.session ?? "—"}${p.at !== null ? ` at ${p.at.slice(11, 16)}` : ""}; ` +
-        (p.basis === "intraday"
-          ? "summed where positions' entry and exit times overlap"
-          : p.basis === "mixed"
-            ? "positions open across sessions, plus same-session positions where their times overlap"
-            : p.basis === "book"
-              ? "each book's recorded session peak, summed over that session's books"
-              : "positions summed over every session they were open") +
+        BASIS_HOW[p.basis ?? "session"] +
         (p.untimed > 0 ? `; ${String(p.untimed)} without times counted as open all session` : "");
   const declared = a.current !== null;
   return (
     <>
       <TileGrid count={6}>
         <Tile
-          label={span === null ? "peak risk" : `peak risk ${span}`}
+          label={peakSpan === null ? "peak risk" : `peak risk ${peakSpan}`}
           value={fmtMoney(p.peak)}
           tone="dim"
           n={p.capital_known}
@@ -129,7 +123,7 @@ export function CapitalTiles({ c }: { c: CapitalReading }) {
           tone={tone(c.return_on_peak_risk)}
           afterFees
           title={
-            `the arm's whole net over the most it ever had at risk ${span ?? "at once or in one session"}. Not the performance slide's ` +
+            `the arm's whole net over the most it ever had at risk ${atRisk}. Not the performance slide's ` +
             '"return on peak risk", which divides by every session\'s peak summed and so reads per day of risk'
           }
         />
@@ -137,7 +131,7 @@ export function CapitalTiles({ c }: { c: CapitalReading }) {
           label="max drawdown / peak risk"
           value={fmtFrac(c.max_drawdown_over_peak_risk, 1)}
           tone={lossTone(c.max_drawdown_over_peak_risk)}
-          title={`the session max drawdown as a share of the most the arm had at risk ${span ?? "at once or in one session"}`}
+          title={`the session max drawdown as a share of the most the arm had at risk ${atRisk}`}
         />
         <Tile
           label="allocation"
@@ -534,9 +528,8 @@ const CAPITAL_HELP: CardHelpContent = {
   body: (
     <HelpSection title="Two ways">
       <p>
-        The most risk the arm was observed to carry, and the allocation a person declared for it in arm_capital.json. The peak is at once
-        where the ledger times its positions, else in one session (everything open on it, summed); its tile says which. Hover a tile for how
-        it was made.
+        The most risk the arm was observed to carry, and the allocation a person declared for it in arm_capital.json. The peak&apos;s tile
+        says whether it is the most held at once or the most used in one session. Hover a tile for how it was made.
       </p>
     </HelpSection>
   ),

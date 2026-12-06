@@ -4,9 +4,9 @@
 a disaster for an arm risking $500 and a rounding error for one risking $50,000. Two denominators,
 because they answer different questions:
 
-- **Observed peak risk** (`peak_risk`) -- the most money the arm had at risk, from the per-trade
-  `capital` `core.ledgers` records (each position's max loss): at once where the ledger times its
-  same-session positions (`basis` "intraday"), else in one session, every position open on it summed. It needs no declaration,
+- **Observed peak risk** (`peak_risk`) -- the most money the arm had at risk, at once or in one
+  session as its `span` says, from the per-trade `capital` `core.ledgers` records (each position's
+  max loss). It needs no declaration,
   applies to all of history, and follows a change of size on its own, because it is what the arm
   actually did. It answers "how hard was the money worked".
 - **Declared allocation** (`load_allocations`, `allocation_reading`) -- the account size a person
@@ -60,9 +60,13 @@ def _comparable(a: datetime, b: datetime) -> bool:
     return (a.tzinfo is None) == (b.tzinfo is None)
 
 
+#: What each `peak_risk` basis makes the peak (see `peak_risk`). A KeyError on a new basis is meant:
+#: it must say which it is before anything labels it.
+SPANS = {"intraday": "at_once", "session": "one_session", "mixed": "one_session", "book": "one_session"}
+
+
 def peak_risk(records: Sequence[Mapping]) -> dict:
-    """The most capital an arm had at risk, over the records given: at once where the positions'
-    times say when they overlapped (`basis` "intraday"), else in one session (every other basis).
+    """The most capital an arm had at risk, over the records given.
 
     Each record's `capital` is its position's max loss. How positions are known to overlap depends
     on what the ledger records:
@@ -74,8 +78,13 @@ def peak_risk(records: Sequence[Mapping]) -> dict:
     - a same-session position with neither is counted as open all session (`untimed`), which can
       only overstate the peak, never hide it.
 
-    `basis` says which of those applied. Records without capital are left out and counted
-    (`capital_known` of `trades`); with none at all the peak is None, with the reason.
+    `basis` says which of those applied, and `span` what the peak therefore is: "at_once" only for
+    "intraday", where the positions' times say when they overlapped; "one_session" for every other
+    basis, which sums what was open on a session whatever the times (multi-day positions, untimed
+    rows, flies' books), so the peak is the most used in one session, not the most held at once.
+    None with no basis. This is the suite's one statement of that rule; the console labels the peak
+    from `span`. Records without capital are left out and counted (`capital_known` of `trades`);
+    with none at all the peak is None, with the reason.
 
     A ledger whose trades carry no capital of their own but whose BOOKS record their session peak
     (flies: `book_peak_risk`, from `fly_books.peak_risk`) is read from those instead, `basis`
@@ -91,6 +100,7 @@ def peak_risk(records: Sequence[Mapping]) -> dict:
         "capital_known": len(known),
         "untimed": 0,
         "basis": None,
+        "span": None,
         "withheld": None,
     }
     booked = [r for r in trades if r.get("book_peak_risk") is not None and r.get("book_id")]
@@ -100,7 +110,9 @@ def peak_risk(records: Sequence[Mapping]) -> dict:
         for (session, _), peak in per_book.items():
             per_session[session] = per_session.get(session, 0.0) + peak
         session, peak = max(per_session.items(), key=lambda kv: kv[1])
-        out.update(peak=round(peak, 2), session=session, capital_known=len(booked), basis="book")
+        out.update(
+            peak=round(peak, 2), session=session, capital_known=len(booked), basis="book", span=SPANS["book"]
+        )
         return out
     if not known:
         out["withheld"] = (
@@ -146,20 +158,22 @@ def peak_risk(records: Sequence[Mapping]) -> dict:
         if total > best[0]:
             best = (total, day, day_at.isoformat() if day_at is not None else None)
 
+    basis = (
+        "mixed"
+        if spanning and same_day
+        else "session"
+        if spanning
+        else "intraday"
+        if timed_any
+        else "session"
+    )
     out.update(
         peak=round(best[0], 2) if best[1] is not None else None,
         session=best[1],
         at=best[2],
         untimed=untimed,
-        basis=(
-            "mixed"
-            if spanning and same_day
-            else "session"
-            if spanning
-            else "intraday"
-            if timed_any
-            else "session"
-        ),
+        basis=basis,
+        span=SPANS[basis],
     )
     return out
 

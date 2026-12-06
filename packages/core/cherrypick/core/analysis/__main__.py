@@ -17,7 +17,8 @@ Output: {"ok": true, "schema": ..., "version": N, "n_records": N,
          "allocations": {"module", "path", "error"}, "regime": {"joined", "history_db", "reason"},
          "groups": {tag: <arm_reading> + "window"}}
 where `tag` is the arm and each group's `window` is `windows.arm_windows`' entry for it plus
-`first_entry`, the earliest entry among the records read (`windows.first_entry`).
+`first_entry`, the earliest entry among the records read (`windows.first_entry`), and
+`read_from` / `read_from_set_by`, the later of the two and which set it (`windows.read_from`).
 An unknown schema or an unreadable db returns {"ok": false, "error": ...}, never a traceback.
 """
 
@@ -95,7 +96,12 @@ def cmd_read(args) -> dict:
         # Every record in a group shares its arm, and reads its arm's line and window. The window can
         # open long before the arm's first trade, so the first entry read rides beside it.
         arm = group[0]["arm"]
-        window = {**arm_window[arm], "first_entry": windows.first_entry(group)}
+        first = windows.first_entry(group)
+        window = {
+            **arm_window[arm],
+            "first_entry": first,
+            **windows.read_from(arm_window[arm]["start"], first),
+        }
         return {**arm_reading(group, declared.get(arm)), "window": window}
 
     groups = group_by_tag(records, tag_key="group_tag", summarize=summarize)

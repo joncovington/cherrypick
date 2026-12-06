@@ -25,7 +25,7 @@ def test_multi_day_positions_are_summed_on_the_sessions_they_overlap():
     ]
     p = capital.peak_risk(records)
     assert p["peak"] == 800 and p["session"] == "2026-10-02"
-    assert p["basis"] == "session"
+    assert p["basis"] == "session" and p["span"] == "one_session"
 
 
 def test_same_session_positions_overlap_only_where_their_times_do():
@@ -40,6 +40,7 @@ def test_same_session_positions_overlap_only_where_their_times_do():
     # closed at that instant (1,700). The two 1,000s never overlapped, so 2,700 is never reached.
     assert p["peak"] == 1700
     assert p["basis"] == "intraday" and p["untimed"] == 0
+    assert p["span"] == "at_once"
 
 
 def test_an_untimed_same_session_position_counts_as_open_all_session():
@@ -51,6 +52,7 @@ def test_an_untimed_same_session_position_counts_as_open_all_session():
 def test_peak_is_withheld_when_no_trade_records_capital():
     p = capital.peak_risk([_r(None, "2026-10-16")])
     assert p["peak"] is None and "capital" in p["withheld"]
+    assert p["span"] is None
     assert (p["trades"], p["capital_known"]) == (1, 0)
 
 
@@ -66,6 +68,7 @@ def test_a_ledger_without_trade_capital_reads_its_books_recorded_peaks():
     p = capital.peak_risk(records)
     assert p["peak"] == 700.0 and p["session"] == "2026-10-02"
     assert p["basis"] == "book" and p["capital_known"] == 4
+    assert p["span"] == "one_session"
 
 
 def test_books_that_never_recorded_a_peak_withhold_it_and_say_so():

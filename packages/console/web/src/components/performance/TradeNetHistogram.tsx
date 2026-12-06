@@ -31,14 +31,15 @@ function niceStep(raw: number): number {
 export function binTradeNets(nets: number[]): NetBin[] {
   const vals = nets.filter((v) => Number.isFinite(v));
   if (vals.length === 0) return [];
+  const top = Math.max(...vals);
   const min = Math.min(0, ...vals);
-  const max = Math.max(0, ...vals);
+  const max = Math.max(0, top);
   const target = Math.min(24, Math.max(6, Math.round(Math.sqrt(vals.length))));
   const width = niceStep((max - min) / target || Math.max(Math.abs(max), 1) / target);
   const first = Math.floor(min / width);
   // An arm whose every trade lost ends at $0, its top edge, not in an empty bin above it. A trade of
   // exactly $0 sits in the bin from $0, so that bin stays whenever one is there.
-  const last = vals.every((v) => v < 0) ? -1 : Math.floor(max / width);
+  const last = top < 0 ? -1 : Math.floor(max / width);
   const bins: NetBin[] = [];
   for (let k = first; k <= last; k++) bins.push({ lo: k * width, hi: (k + 1) * width, n: 0 });
   for (const v of vals) {
