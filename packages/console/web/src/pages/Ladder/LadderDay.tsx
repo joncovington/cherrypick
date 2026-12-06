@@ -6,6 +6,7 @@ import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
 import { TabLink } from "../Flies/FliesFilter";
 import { etToday } from "../../lib/etTime";
+import { usePopover } from "../../lib/useModalDialog";
 import { useModulePerformance } from "../../lib/api";
 import { SessionCalendar } from "../../components/performance/SessionCalendar";
 import {
@@ -72,12 +73,6 @@ function dayHref(search: string, d: string | null): string {
 
 /** Two links and the date: stepping changes only which session the page reads. Where a `calendar` is
  *  given, the date is a button that opens it (a session picked there is the page's `?day=`). */
-/** Whether an event dismisses the calendar popover: Escape, or a press outside the stepper and the
- *  popover. A press on the date button itself is inside, so its own click toggles. Pure. */
-export function popoverCloses(e: { type: "keydown"; key: string } | { type: "pointerdown"; within: boolean }): boolean {
-  return e.type === "keydown" ? e.key === "Escape" : !e.within;
-}
-
 export function DayStepper({
   sessions,
   date,
@@ -92,28 +87,17 @@ export function DayStepper({
   const wrap = useRef<HTMLDivElement>(null);
   const pop = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  // Closing by key, the close button or a pick hands focus back to the date; a press elsewhere keeps it there.
-  const dismiss = (restoreFocus: boolean) => {
-    setOpen(false);
-    if (restoreFocus) trigger.current?.focus();
-  };
+  // The popover joins the layer stack: Esc closes it alone and hands focus back to the date, a press
+  // outside it (and not on a dialog opened over it) closes it, and the j/k shortcuts stand aside.
+  usePopover(wrap, open, () => setOpen(false), { returnTo: trigger });
   useEffect(() => {
-    if (!open) return;
-    pop.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (popoverCloses({ type: "keydown", key: e.key })) dismiss(true);
-    };
-    const onPress = (e: PointerEvent) => {
-      if (popoverCloses({ type: "pointerdown", within: e.target instanceof Node && wrap.current?.contains(e.target) === true }))
-        dismiss(false);
-    };
-    document.addEventListener("keydown", onKey);
-    document.addEventListener("pointerdown", onPress);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.removeEventListener("pointerdown", onPress);
-    };
+    if (open) pop.current?.focus();
   }, [open]);
+  // The close button and a pick are not Esc: they hand focus back to the date themselves.
+  const dismiss = () => {
+    setOpen(false);
+    trigger.current?.focus();
+  };
   const prev = sessions?.prev ?? null;
   const next = sessions?.next ?? null;
   const step = (to: string | null, label: string, glyph: string) =>
@@ -158,7 +142,7 @@ export function DayStepper({
       </nav>
       {open && calendar !== undefined && (
         <div className="ld-cal-pop" role="dialog" aria-label="Pick a session" ref={pop} tabIndex={-1}>
-          {calendar(() => dismiss(true))}
+          {calendar(dismiss)}
         </div>
       )}
     </div>

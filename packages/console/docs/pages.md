@@ -1271,7 +1271,11 @@ rather than drawn empty:
   failure. The armed span says when an arm written before the loop's window was written, against the
   extended hours the loop trades. Below, for the detail: the live loop in one line (the mode; armed, not
   ready with the unmet gates named, or, when the day's arm record is all that is missing, "Session closed."
-  or "Not armed today." with when it arms, in neutral; then the masked account, the arm and funds, the halt
+  or "Not armed today." with when it arms, in neutral. Closed is the clock against the market's calendar,
+  whichever day is shown: a session day with the clock at or past the loop's window end, or a day that is
+  no session (the module's `today.session`, from core's trading calendar; an older module leaves the
+  weekday to decide). Before the window opens on a session day it reads "Not armed today.", and before the
+  day has loaded it reads "Not armed." with no word of closing. Then the masked account, the arm and funds, the halt
   flag, held submissions, orphans and the last tick); the gates, each with its reason and what
   a failure stops, a missing arm record reading `waits` (all from `live_loop --status`, bridged and memoised 10 s: the page decides none of
   them, and a status it cannot read is neither ready nor not ready); the last tick's checks (the positions

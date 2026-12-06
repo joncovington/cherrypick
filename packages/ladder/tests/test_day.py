@@ -442,6 +442,14 @@ def test_a_live_lot_held_through_a_past_session_is_open_at_its_close(live, ledge
     assert out["hours"] == {"start": "08:15", "end": "20:00"}
 
 
+def test_the_live_day_says_whether_today_is_a_session(live, ledger, cfg, monkeypatch):
+    _journal(live, TUE, "blocked", "name_cap_full")
+    # Tuesday, a Saturday, and Thanksgiving: by the trading calendar, whatever the ledger holds for the day
+    for today, session in [("2026-12-01", True), ("2026-12-05", False), ("2026-11-26", False)]:
+        monkeypatch.setattr(day._et, "today_iso", lambda today=today: today)
+        assert day.live_day(cfg, live, ledger, TUE)["today"] == {"date": today, "session": session}
+
+
 def test_the_live_day_counts_paper_twin_lots_on_the_pilot_funds_only(live, ledger, cfg):
     _journal(live, TUE, "blocked", "name_cap_full")
     _lot(ledger, "session:TQQQ:1", "session", qty=21, level=46.5, buy=46.5, bought=TUE, sold=TUE, sell=48.36)

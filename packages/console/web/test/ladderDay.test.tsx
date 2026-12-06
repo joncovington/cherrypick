@@ -12,6 +12,18 @@ vi.mock("../src/lib/prefs", () => ({
   getPref: () => undefined,
 }));
 
+const popover = vi.hoisted(() => vi.fn());
+vi.mock("../src/lib/useModalDialog", async (orig) => {
+  const real = await orig<typeof import("../src/lib/useModalDialog")>();
+  return {
+    ...real,
+    usePopover: (...args: Parameters<typeof real.usePopover>) => {
+      popover(...args);
+      return real.usePopover(...args);
+    },
+  };
+});
+
 const words = await import("../src/pages/Ladder/ladderDayWords");
 const { etToday } = await import("../src/lib/etTime");
 const { LadderPaperDay, LadderLiveDayView, chartModel, gateChips } = await import("../src/pages/Ladder/LadderDay");
@@ -340,7 +352,7 @@ describe("the ladder's live day", () => {
 const { DayStepper } = await import("../src/pages/Ladder/LadderDay");
 const { SessionCalendar } = await import("../src/components/performance/SessionCalendar");
 const { LadderLiveToday, LadderLiveBrief, LiveStatusLine, sessionClosed, liveClosed } = await import("../src/pages/Ladder/LadderLive");
-const { DayCalendar, popoverCloses } = await import("../src/pages/Ladder/LadderDay");
+const { DayCalendar } = await import("../src/pages/Ladder/LadderDay");
 
 /** Rendered with a query cache already holding the reads the component asks for. */
 const htmlWith = (seed: [readonly unknown[], unknown][], el: React.ReactElement, path = "/") => {
@@ -539,11 +551,11 @@ describe("the live loop after the close (#1741)", () => {
     expect(html(<LadderLiveBrief live={undefined} status={status()} />)).toContain("Is the live loop ready?");
   });
 
-  it("counts the session closed past the loop's window or with no session yet today", () => {
+  it("counts the session closed past the loop's window, or on a day that is no session", () => {
     const at = (iso: string) => Date.parse(iso);
-    expect(sessionClosed("2026-12-04", "20:00", at("2026-12-04T21:00:00-05:00"))).toBe(true);
-    expect(sessionClosed("2026-12-04", "20:00", at("2026-12-04T11:00:00-05:00"))).toBe(false);
-    expect(sessionClosed("2026-12-04", "20:00", at("2026-12-06T11:00:00-05:00"))).toBe(true);
+    expect(sessionClosed(true, "20:00", at("2026-12-04T21:00:00-05:00"))).toBe(true);
+    expect(sessionClosed(true, "20:00", at("2026-12-04T11:00:00-05:00"))).toBe(false);
+    expect(sessionClosed(false, "20:00", at("2026-12-04T11:00:00-05:00"))).toBe(true);
   });
 });
 
@@ -713,8 +725,8 @@ describe("the today page's edges (#1741)", () => {
 
   it("closes the session at the window's end to the minute", () => {
     const at = (iso: string) => Date.parse(iso);
-    expect(sessionClosed("2026-12-04", "20:00", at("2026-12-04T20:00:00-05:00"))).toBe(true);
-    expect(sessionClosed("2026-12-04", "20:00", at("2026-12-04T19:59:59-05:00"))).toBe(false);
+    expect(sessionClosed(true, "20:00", at("2026-12-04T20:00:00-05:00"))).toBe(true);
+    expect(sessionClosed(true, "20:00", at("2026-12-04T19:59:59-05:00"))).toBe(false);
   });
 
   it("waits only when the loop is known unarmed and the arm record is all that is unmet", () => {
@@ -757,8 +769,29 @@ describe("the live line's clock, its unknown state and the popover (#1741 review
     });
     expect(liveClosed(past, at("2026-12-04T10:00:00-05:00"))).toBe(false); // a past day on a trading morning
     expect(liveClosed(past, at("2026-12-04T20:30:00-05:00"))).toBe(true);
-    expect(liveClosed(past, at("2026-12-05T10:00:00-05:00"))).toBe(true); // no session today
+    expect(liveClosed(past, at("2026-12-05T10:00:00-05:00"))).toBe(true); // a Saturday
     expect(liveClosed(null, at("2026-12-04T21:00:00-05:00"))).toBeNull(); // not loaded: unknown, not closed
+  });
+
+  it("counts a trading day open before its window and closed after it, however few rows the ledger has for it", () => {
+    const today = (date: string, session: boolean) => liveDay({ today: { date, session } });
+    // 4 Dec 2026 is a Friday: no row for it yet, the module says it is a session day
+    expect(liveClosed(today("2026-12-04", true), at("2026-12-04T07:30:00-05:00"))).toBe(false);
+    expect(liveClosed(today("2026-12-04", true), at("2026-12-04T19:59:00-05:00"))).toBe(false);
+    expect(liveClosed(today("2026-12-04", true), at("2026-12-04T20:01:00-05:00"))).toBe(true);
+    expect(liveClosed(today("2026-12-05", false), at("2026-12-05T10:00:00-05:00"))).toBe(true); // a Saturday
+    expect(liveClosed(today("2026-11-26", false), at("2026-11-26T10:00:00-05:00"))).toBe(true); // Thanksgiving
+    // a module too old to say: the weekday decides, and the payload's own date must be the clock's
+    expect(liveClosed(liveDay(), at("2026-12-04T07:30:00-05:00"))).toBe(false);
+    expect(liveClosed(liveDay(), at("2026-12-05T10:00:00-05:00"))).toBe(true);
+    expect(liveClosed(today("2026-12-03", false), at("2026-12-04T10:00:00-05:00"))).toBe(false); // stale payload date
+  });
+
+  it("says 'Not armed today' before the window opens on a session day, not that the session closed", () => {
+    const early = words.liveStatusWords(status(), {
+      closed: liveClosed(liveDay({ today: { date: "2026-12-04", session: true } }), at("2026-12-04T07:30:00-05:00")),
+    });
+    expect(early).toMatchObject({ tone: "wait", head: "Not armed today." });
   });
 
   it("does not say the session closed before the day has loaded", () => {
@@ -808,10 +841,15 @@ describe("the live line's clock, its unknown state and the popover (#1741 review
     expect(out).toContain("no level for this fund");
   });
 
-  it("closes the calendar on Escape and on a press outside it, and on nothing else", () => {
-    expect(popoverCloses({ type: "keydown", key: "Escape" })).toBe(true);
-    expect(popoverCloses({ type: "keydown", key: "Enter" })).toBe(false);
-    expect(popoverCloses({ type: "pointerdown", within: false })).toBe(true);
-    expect(popoverCloses({ type: "pointerdown", within: true })).toBe(false);
+  it("puts the calendar popover on the layer stack, with the date button as its return point", () => {
+    popover.mockClear();
+    html(<DayStepper sessions={dec4().sessions} date="2026-12-04" calendar={() => <span>cal</span>} />);
+    expect(popover).toHaveBeenCalledTimes(1);
+    const [box, open, close, opts] = popover.mock.calls[0]!;
+    expect(box).toHaveProperty("current");
+    expect(open).toBe(false);
+    expect(typeof close).toBe("function");
+    expect(opts).toEqual({ returnTo: expect.objectContaining({ current: null }) });
+    expect(opts.returnTo).not.toBe(box); // the button, not the wrapper
   });
 });

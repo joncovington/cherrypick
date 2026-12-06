@@ -120,15 +120,25 @@ function GateCard({ status, endedAt = null }: { status: LadderLiveStatus | undef
   );
 }
 
-/** Past the loop's window, or no session yet today: the arm record a day needs is the next one's. */
-export function sessionClosed(dayDate: string | null, end: string, now: number = Date.now()): boolean {
-  return dayDate !== etToday(new Date(now)) || etTimeOfDay(now).slice(0, 5) >= end;
+/** Today's session is over: a day that is no session at all (a weekend, a holiday), or a session day
+ *  with the clock at or past the loop's window end. Before the window opens on a session day it is not
+ *  over, whatever the ledger holds for the day yet: the arm record a day needs is the next one's only
+ *  once this one has ended. */
+export function sessionClosed(isSession: boolean, end: string, now: number = Date.now()): boolean {
+  return !isSession || etTimeOfDay(now).slice(0, 5) >= end;
 }
 
-/** Whether today's session is over, by the clock and the latest session the module has, whichever day
- *  the page is showing. Null before a day has loaded: unknown, never closed. */
+/** Whether today's session is over, by the clock and the market's calendar, whichever day the page is
+ *  showing. The module says whether today is a session (`today`); an older one does not, and the
+ *  weekday decides (a holiday then reads open until the module says otherwise). Null before a day has
+ *  loaded: unknown, never closed. */
 export function liveClosed(day: LadderLiveDay | null, now: number = Date.now()): boolean | null {
-  return day === null ? null : sessionClosed(day.sessions.latest, day.hours?.end ?? "20:00", now);
+  if (day === null) return null;
+  const today = etToday(new Date(now));
+  const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
+  // A payload read before midnight says nothing of today: its flag is used only on its own date.
+  const isSession = day.today?.date === today ? day.today.session : weekday !== 0 && weekday !== 6;
+  return sessionClosed(isSession, day.hours?.end ?? "20:00", now);
 }
 
 /** The live loop's state in one line: the mode, whether it is armed, ready or waiting for the day's

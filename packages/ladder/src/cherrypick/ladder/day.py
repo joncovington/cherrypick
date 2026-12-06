@@ -591,6 +591,7 @@ def live_day(config: dict, live, paper, day: str | None = None) -> dict:
         | {r[0] for r in live.execute("SELECT DISTINCT session_date FROM ladder_loop_iterations") if r[0]}
     )
     day = _pick_day(live_days, day)
+    today = _et.today_iso()
     block = live_gates.live_block(config)
     arm = str(block.get("arm") or "").strip() or live_gates.DEFAULT_ARM
     pilot = sorted({str(f).strip().upper() for f in (block.get("symbols") or []) if str(f).strip()})
@@ -677,6 +678,9 @@ def live_day(config: dict, live, paper, day: str | None = None) -> dict:
         "mode": "live",
         "date": day,
         "sessions": _stepper(live_days, day),
+        # Whether today is a session by the market's calendar, whatever the ledger holds for it yet: a page
+        # reads the loop's closed state from this and the clock, never from "no row today".
+        "today": {"date": today, "session": _cal.is_trading_day(date.fromisoformat(today))},
         "arm": arm,
         "funds": pilot,
         "dry_run": block.get("dry_run") is not False,
