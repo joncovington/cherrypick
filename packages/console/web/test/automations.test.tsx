@@ -20,7 +20,7 @@ vi.mock("../src/lib/prefs", () => ({
   getPref: () => undefined,
 }));
 
-const { AutomationsToday, AutomationsPositions, AutomationsPerformancePage, AutomationsCosts, AutomationsHelp } =
+const { AutomationsToday, AutomationsPositions, AutomationsPerformancePage, AutomationsCosts, AutomationsHelp, HISTORY_DEFS } =
   await import("../src/pages/Automations/AutomationsPages");
 const { closedModel, closedOn, dailyCurve, openModel, shapeWords } = await import("../src/pages/Automations/automationsModels");
 const { AUTOMATIONS_SLIDES, NAV_DECL, resolveSlide } = await import("../src/lightbox/navGroups");
@@ -262,6 +262,20 @@ describe("a closed structure's booking date", () => {
     expect(closedOn(closed({ bookedOn: "2026-11-05" }))).toEqual({ date: "2026-11-05", expiry: null });
     expect(closedModel(closed({ bookedOn: "2026-11-05" })).side[1]).toBe("closed 2026-11-05");
     expect(closedOn(closed({ bookedOn: null }))).toEqual({ date: "2026-11-05", expiry: null });
+  });
+});
+
+describe("the history table's closed column", () => {
+  const column = HISTORY_DEFS.find((d) => d.id === "closed")!;
+  const cell = (r: AutomationsHistoryRow) => renderToString(<>{column.render(r)}</>).replace(/<[^>]+>/g, "");
+
+  it("shows the booked date with the expiry beside it, and sorts by the booked date", () => {
+    expect(cell(closed())).toBe("2026-11-06 · exp 2026-11-05");
+    expect(column.sortValue!(closed())).toBe("2026-11-06");
+  });
+
+  it("shows one date when the close booked on its own session", () => {
+    expect(cell(closed({ bookedOn: "2026-11-05" }))).toBe("2026-11-05");
   });
 });
 

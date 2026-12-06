@@ -159,7 +159,7 @@ export function AutomationsPositions({ data }: { data: AutomationsPayload | unde
 
 const MONEY = tradeMoneyColumns<AutomationsHistoryRow>("the whole structure at the mid per share: a credit or a debit");
 
-const HISTORY_DEFS: ColumnDef<AutomationsHistoryRow>[] = [
+export const HISTORY_DEFS: ColumnDef<AutomationsHistoryRow>[] = [
   { id: "arm", header: "arm", kind: "describe", render: (r) => <Link to={automationHref(r.arm)}>{r.arm}</Link>, sortValue: (r) => r.arm },
   { id: "symbol", header: "name", kind: "describe", render: (r) => r.symbol, sortValue: (r) => r.symbol },
   { id: "entered", header: "entered", kind: "describe", render: (r) => r.entrySession, sortValue: (r) => r.entrySession },
