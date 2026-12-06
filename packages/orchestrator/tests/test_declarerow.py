@@ -106,6 +106,7 @@ def test_a_register_write_that_failed_is_made_on_the_next_declare_and_never_twic
     again = _Backtest({"ok": False, "error": "this idea is declared already", "row": draft})
     second = mod.declare({}, {**req, "mechanism": MECHANISM}, backtest=again)
     assert second["ok"] and second["item"] == 1 and len(_rows()) == 1
+    assert "error" not in second, "a write that worked carries no refusal's words"
     third = mod.declare({}, {**req, "mechanism": MECHANISM}, backtest=again)
     assert third == {"ok": False, "error": "this idea is declared already (item 1)", "code": "invalid"}
     assert len(_rows()) == 1
@@ -210,3 +211,19 @@ def test_a_typed_mechanism_wins_over_the_scouts_and_is_kept_on_one_line(drafted)
         "library", drafted, mechanism="Puts  are\ndear here.", draft_mechanism="The scout's."
     )
     assert out["ok"] and _rows()[0]["mechanism"] == "Puts are dear here."
+
+
+def test_a_declare_waits_for_another_writing_the_register_and_never_writes_past_it(drafted, monkeypatch):
+    from cherrypick.orchestrator import util
+
+    monkeypatch.setattr(hy, "LOCK_WAIT_S", 0.0)
+    lock = hy.research_dir() / "hypotheses.lock"
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    assert util.acquire_pid_lock(lock), "this process holds it, as another Declare would"
+    draft = drafted("ideas", "ideas-mine-2611181000", "vix:above:3")
+    kw = {"mechanism": MECHANISM, "card": dr.card("idea_search"), "retest_note": dr.RETEST_NOTE}
+    with pytest.raises(hy.Refused, match="another Declare"):
+        hy.add_declared(draft, **kw)
+    assert _rows() == []
+    util.release_pid_lock(lock)
+    assert hy.add_declared(draft, **kw)["id"] == 1 and not lock.exists()

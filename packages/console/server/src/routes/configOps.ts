@@ -50,11 +50,6 @@ const MAX_AUTOMATION_CHARS = 32_768;
 const TARGETS = ["orchestrator", "meic", "flies", "gex", "earnings", "streamer", "meic-risk", "manage"] as const;
 
 /**
- * Pass a refusal through with its meaning intact: a guarded pointer, a stale file and a validation
- * error are three different things for the page to say, and collapsing them to "save failed" would
- * make the one that matters most — the guarded one — look like a bug.
- */
-/**
  * The mechanism a person typed on Declare (#1772), passed on for the orchestrator to check and write
  * into the register row: `{}` when none was typed, a refusal when it is not a short string.
  */
@@ -65,6 +60,11 @@ export function mechanismOf(body: Record<string, unknown>): { mechanism?: string
   return { mechanism: m };
 }
 
+/**
+ * Pass a refusal through with its meaning intact: a guarded pointer, a stale file and a validation
+ * error are three different things for the page to say, and collapsing them to "save failed" would
+ * make the one that matters most — the guarded one — look like a bug.
+ */
 export function sendBridgeFailure(reply: FastifyReply, result: BridgeResult): BridgeOk | null {
   if (result.ok) return result;
   void reply.code(statusForCode(result.code)).send({

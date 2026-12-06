@@ -45,6 +45,8 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import time
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
@@ -53,7 +55,7 @@ from cherrypick.core.clock import ET
 from cherrypick.core.jsonio import write_json_atomic
 
 from .researchqueue import SCRIPT_DIRS, repo_root
-from .util import CREATE_NO_WINDOW
+from .util import CREATE_NO_WINDOW, acquire_pid_lock, release_pid_lock
 from .verdictdraft import PROVISIONAL, RECORDED
 
 #: `retired` (2026-10-30): declared and closed without a run, its reason in the plan section. It has
@@ -735,6 +737,26 @@ def plans_md() -> str:
     return main + "\n" + here
 
 
+#: How long a Declare waits for another one writing the register before it is refused.
+LOCK_WAIT_S = 10.0
+
+
+@contextmanager
+def _writing():
+    """Hold the register for one read-number-write, so two Declares never take one item number."""
+    path = research_dir() / "hypotheses.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    deadline = time.monotonic() + LOCK_WAIT_S
+    while not acquire_pid_lock(path, stale_seconds=60):
+        if time.monotonic() >= deadline:
+            raise Refused("another Declare is writing the register: try again")
+        time.sleep(0.1)
+    try:
+        yield
+    finally:
+        release_pid_lock(path)
+
+
 def add_declared(
     draft: dict, *, mechanism: str, card: dict, retest_note: str, plan_md: str | None = None
 ) -> dict:
@@ -747,19 +769,25 @@ def add_declared(
     back = back_of(draft)
     if back is None:
         raise Refused("a declared row names the result it was drafted from")
+    plans = plans_md() if plan_md is None else plan_md
+    with _writing():
+        return _add_declared(draft, back, words(mechanism), card, retest_note, plans)
+
+
+def _add_declared(draft: dict, back, mechanism: str, card: dict, retest_note: str, plans: str) -> dict:
     reg = load()
     if (held := row_declared(reg, back)) is not None:
         raise Held(held.get("id"), BACK[back[0]]["item"])
-    if not words(mechanism):
+    if not mechanism:
         raise Refused("type its mechanism, then Declare again")
-    rid = next_id(reg, plan_md=plans_md() if plan_md is None else plan_md)
+    rid = next_id(reg, plan_md=plans)
     row = {
         **draft,
         "id": rid,
         "study": f"item{rid}",
         "status": "declared",
         "outcome": None,
-        "mechanism": words(mechanism),
+        "mechanism": mechanism,
         "card": card,
         "retest_note": retest_note,
     }

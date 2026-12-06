@@ -84,7 +84,9 @@ def finish(out: dict[str, Any], req: dict[str, Any]) -> dict[str, Any]:
         return {"ok": False, "error": f"{out.get('error') or 'declared already'} (item {held.item})"}
     except (hypotheses.Refused, OSError, ValueError) as exc:
         return {"ok": False, "error": f"{NOT_YET}: {exc}"}
-    return {**out, "ok": True, "item": row["id"], "study": row["study"], "row": row}
+    # A repeat Declare's reply is the backtest's refusal: its words do not belong to a write that worked.
+    done = {k: v for k, v in out.items() if k not in ("error", "code")}
+    return {**done, "ok": True, "item": row["id"], "study": row["study"], "row": row}
 
 
 def key_of(group: str) -> str:
