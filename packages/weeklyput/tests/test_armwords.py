@@ -72,3 +72,19 @@ def test_the_window_follows_the_module_defaults():
     config["defaults"]["decision_minutes_before_close"] = 30
     config["defaults"]["decision_window_minutes"] = 20
     assert _rows(armwords.settings(config), "unhedged")["when"] == "15:30 to 15:50 ET on the entry session"
+
+
+def test_an_arm_whose_long_delta_the_loop_refuses_is_off_and_says_so():
+    config = copy.deepcopy(EXAMPLE)
+    config["arms"]["unhedged"]["long_delta"] = 0.5
+    arm = next(a for a in armwords.settings(config)["arms"] if a["name"] == "unhedged")
+    assert arm["state"] == "off" and "long_delta" in arm["reason"]
+
+
+def test_the_size_is_the_arm_s_own_and_the_put_band_falls_back_to_the_code():
+    config = copy.deepcopy(EXAMPLE)
+    config["arms"]["unhedged"]["quantity"] = 2
+    del config["defaults"]["put_band"]
+    doc = armwords.settings(config)
+    assert doc["arms"][0]["spec"]["size"] == {"contracts": 2}
+    assert _rows(doc, "unhedged")["weeklyput:put_band"] == "1.5%, 12%"

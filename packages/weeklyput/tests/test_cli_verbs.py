@@ -16,8 +16,12 @@ def test_every_verb_is_listed_in_the_module_docstring():
         assert verb in listed, f"{verb!r} is not listed in cli.py's docstring (found: {sorted(listed)})"
 
 
-def test_arm_settings_prints_each_arm(capsys):
-    assert cli.main(["--config", str(EXAMPLE), "arm-settings"]) == 0
+def test_arm_settings_prints_each_arm_of_the_config_it_is_given(capsys, tmp_path):
+    config = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    config["arms"] = {"only-here": {"enabled": True}}
+    path = tmp_path / "weeklyput.json"
+    path.write_text(json.dumps(config), encoding="utf-8")
+    assert cli.main(["--config", str(path), "arm-settings"]) == 0
     doc = json.loads(capsys.readouterr().out)
     assert doc["ok"] is True and doc["module"] == "weeklyput"
-    assert [a["name"] for a in doc["arms"]] == ["unhedged", "spread-long3"]
+    assert [a["name"] for a in doc["arms"]] == ["only-here"]
