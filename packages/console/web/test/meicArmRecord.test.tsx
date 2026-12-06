@@ -408,6 +408,33 @@ describe("a MEIC arm's record", () => {
     expect(o.indexOf("cumulative net P&amp;L")).toBeLessThan(o.indexOf("Is it holding up"));
   });
 
+  it("passes where the arm's net stops to its drawdown and its regime card (#1858)", () => {
+    const g = group({
+      sessionNets: [
+        ["2026-09-29", 40],
+        ["2026-10-01", -100],
+        ["2026-10-02", 25],
+      ],
+      underwater: {
+        series: [
+          ["2026-09-29", 0],
+          ["2026-10-01", -100],
+          ["2026-10-02", -75],
+        ],
+        current: -75,
+        max: -100,
+        typical: -100,
+        recovery_days: null,
+        episodes: 1,
+        closed: 0,
+      },
+      firstUnscored: { session: "2026-10-02", records: 1 },
+    } as unknown as Partial<ModulePerformanceGroup>);
+    const o = record("bp-25k", { perf: perf(g, { regime: { ok: true, labels: {} } }), changes: changes([row()]), reading: noRun });
+    expect(o).toContain("n/r from 2026-10-02: net not recorded on 1 trade; the drawdown chart stops before that session");
+    expect(o).toContain("n/r from 2026-10-02: net not recorded on 1 trade; its running net stops before that session.");
+  });
+
   it("says the control is the control, and what it waits on while the changes are read", () => {
     expect(record("control", { perf: perf(group({ tag: "control" })), reading: noRun })).toContain(
       "This is the control: every other arm is read against it.",

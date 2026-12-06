@@ -169,6 +169,35 @@ describe("one automation's page", () => {
     expect(record).toContain("-$42.50");
   });
 
+  it("passes where the automation's net stops to the drawdown on its page (#1858)", () => {
+    const c = client(VIEW, { "iron-condor-1345": line({ trades: 9, net: 128 }) });
+    c.setQueryData(["performance", "automations", "current", "paper"], {
+      groups: [
+        {
+          tag: "iron-condor-1345",
+          reading: {},
+          sessionNets: [],
+          tradeNets: [],
+          firstUnscored: { session: "2026-11-20", records: 2 },
+          underwater: {
+            series: [
+              ["2026-11-19", -5],
+              ["2026-11-20", -42.5],
+            ],
+            current: -42.5,
+            max: -42.5,
+            typical: -42.5,
+            recovery_days: null,
+            episodes: 1,
+            closed: 0,
+          },
+        },
+      ],
+    } as unknown as ModulePerformanceResult);
+    const out = html(<AutomationRecordPage name="iron-condor-1345" />, c);
+    expect(out).toContain("n/r from 2026-11-20: net not recorded on 2 trades; the drawdown chart stops before that session");
+  });
+
   it("says where it stands with no drawdown card while the automation has no session", () => {
     const c = client();
     c.setQueryData(["performance", "automations", "current", "paper"], {
