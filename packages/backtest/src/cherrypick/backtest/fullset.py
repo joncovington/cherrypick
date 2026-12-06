@@ -78,8 +78,7 @@ MID_DAYS = (8, 90)
 MID_WEEKLY_DAYS = 45
 MID_INTERVAL = "5m"
 #: The long part's monthlies, calendar days out, and its cadence. The floor reaches below where a
-#: position entered near 100 days out is closed at a 60-day limit (item 117), so its hold is marked
-#: to the end.
+#: position entered near 100 days out is closed at a 60-day limit, so such a hold is marked to the end.
 LONG_DAYS = (15, 120)
 LONG_INTERVAL = "5m"
 #: Strikes an SPX monthly lists per right (calls, or puts), roughly: what the plan's size estimate
