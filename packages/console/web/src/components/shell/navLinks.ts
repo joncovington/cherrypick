@@ -71,8 +71,9 @@ export const MODULE_LINKS: readonly NavLinkDef[] = [
 ];
 
 /**
- * The modules the Experiments page holds: the paper-only experiments and the retired flies. Off the
- * rail; the rail opens one out under Experiments while you are on it. With MODULE_LINKS, every trading
+ * The modules under Experiments: the paper-only experiments, which the page has a card for, and the
+ * retired flies, which it does not. Off the rail; the rail opens one out under Experiments while you
+ * are on it. With MODULE_LINKS, every trading
  * module has a link (`test/navLinks.test.ts`): contango shipped 2026-10-05 with a route and no way to
  * reach it.
  */
