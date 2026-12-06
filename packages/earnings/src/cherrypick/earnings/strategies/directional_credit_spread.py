@@ -46,7 +46,7 @@ from datetime import date
 
 from cherrypick.earnings import scanner
 
-# What this strategy takes for a setting its block leaves out (read by `armwords` too).
+# What this strategy takes for a setting its block leaves out.
 DEFAULTS = {
     "max_realized_move_dispersion_pct": 0.25,
     "wing_width_credit_multiple": 3.0,

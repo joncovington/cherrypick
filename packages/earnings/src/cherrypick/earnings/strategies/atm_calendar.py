@@ -37,7 +37,7 @@ from datetime import date, datetime
 
 from cherrypick.earnings import scanner
 
-# What this strategy takes for a setting its block leaves out (read by `armwords` too).
+# What this strategy takes for a setting its block leaves out.
 DEFAULTS = {
     "back_month_min_days_after": 21,
     "exit_days_before_front_expiration": 5,

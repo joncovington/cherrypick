@@ -36,8 +36,8 @@ from cherrypick.earnings import time_spread as _time_spread
 TIMING_AMC = "After market close"
 TIMING_BMO = "Before market open"
 
-# What the code takes for a setting the config leaves out, each read where the setting is and by
-# `armwords` to word it. The top level's, then a strategy's screen, then the two shared exits.
+# What the code takes for a setting the config leaves out, read where the setting is: the top
+# level's, then a strategy's screen, then the two shared exits.
 MODULE_DEFAULTS = {
     "winrate_lookback_quarters": 8,
     "max_concurrent_earnings_positions": 3,

@@ -35,7 +35,7 @@ from datetime import date
 
 from cherrypick.earnings import scanner
 
-# What this strategy takes for a setting its block leaves out (read by `armwords` too).
+# What this strategy takes for a setting its block leaves out.
 DEFAULTS = {
     "take_profit_width_frac": 0.5,
     "body_em_multiple": 1.0,

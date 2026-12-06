@@ -1,6 +1,6 @@
 """The values the code takes for a setting the config leaves out (#1798), pinned by what the code does
-with the key absent, so the console's arm words can read them from the code's own tables rather than
-call them "the default"."""
+with the key absent, so anything that shows a setting can read the value the code runs from the
+code's own tables."""
 
 import ast
 import importlib
@@ -216,7 +216,7 @@ def _literal(node):
 
 def test_no_setting_in_a_table_is_given_a_literal_value_anywhere_else():
     """A literal beside a key one of the package's `*DEFAULTS` tables holds is a second value the
-    table does not show, so the arm words would read one value and the code run another. It checks
+    table does not show, so a reader of the table would see one value and the code run another. It checks
     that much only: which table a call site reads is pinned by what the code does, above."""
     keys = {
         key
@@ -242,7 +242,7 @@ def test_no_setting_in_a_table_is_given_a_literal_value_anywhere_else():
 
 
 def test_each_call_reads_the_table_entry_of_its_own_key():
-    """`.get("k", TABLE["k"])`: a fallback from another key's entry runs a value the arm words show
+    """`.get("k", TABLE["k"])`: a fallback from another key's entry runs a value the table shows
     against a different setting."""
     found = []
     for path in sorted(PACKAGE.rglob("*.py")):
@@ -269,7 +269,7 @@ EXITS = {
 
 @pytest.mark.parametrize("module", STRATEGIES, ids=lambda m: m.__name__.rsplit(".", 1)[-1])
 def test_a_strategy_s_exit_values_are_those_of_the_exit_it_closes_by(module):
-    """`EXIT_DEFAULTS` names the shared exit's table, so the arm words need not know which exit a
+    """`EXIT_DEFAULTS` names the shared exit's table, so a reader need not know which exit a
     strategy calls; read here from the strategy's own `evaluate_position`."""
     source = inspect.getsource(module.evaluate_position)
     called = [name for name in EXITS if f"scanner.{name}(" in source]

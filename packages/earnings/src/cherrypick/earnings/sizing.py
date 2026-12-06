@@ -36,7 +36,7 @@ from math import floor
 
 CONTRACT_MULTIPLIER = 100
 
-# What sizing takes for a top-level setting the config leaves out (read by `armwords` too).
+# What sizing takes for a top-level setting the config leaves out.
 DEFAULTS = {"available_capital_paper_mode": 0.0, "risk_pct_multiplier": 1.0, "max_contracts_per_leg": 1}
 
 

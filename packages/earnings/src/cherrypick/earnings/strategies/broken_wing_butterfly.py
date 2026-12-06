@@ -42,7 +42,7 @@ from cherrypick.core.structures import STRADDLE_TO_EM_FACTOR
 
 from cherrypick.earnings import scanner
 
-# What this strategy takes for a setting its block leaves out (read by `armwords` too).
+# What this strategy takes for a setting its block leaves out.
 DEFAULTS = {
     "max_realized_move_dispersion_pct": 0.20,
     "wing_width_band_low_max": 1.25,
