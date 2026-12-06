@@ -44,7 +44,32 @@ def reported_beside(block: dict, arms: dict[str, list[dict]], splits: list[str],
     return {a: report(kit_reported.only_read(arms[a], parts[a], splits)) for a in arms}
 
 
+def _unjudged(part: dict) -> str:
+    """What left a part without a word: its own reason, else its first unjudged bar's."""
+    bars = (part.get("bars") or {}).values()
+    return part.get("why") or next(
+        (b["why"] for b in bars if b.get("verdict") == ck.NO_VERDICT and b.get("why")), "too little to judge"
+    )
+
+
+def _why_years(arm: dict) -> str:
+    """A yearly arm's line: the history's bars first, then its years."""
+    hist, bar = arm["history"], arm["years"]
+    if hist.get("verdict") == ck.FAIL:
+        return f"the history failed on {', '.join(hist.get('failed') or ['the declared bars'])}"
+    if hist.get("verdict") != ck.PASS:
+        return f"the history: {_unjudged(hist)}"
+    if not bar["counted"]:
+        return "no year held enough trades to count"
+    years = f"beat bills in {bar['beat_bills']} of {bar['counted']} years"
+    if bar["hard_half"] is not None:
+        years += f" and in {bar['hard_beat']} of its {bar['hard']} hard years"
+    return f"the history passed the declared bars and {years}" if arm.get("verdict") == ck.PASS else years
+
+
 def _why(arm: dict) -> str:
+    if "years" in arm:
+        return _why_years(arm)
     read = [p for p in arm.get("parts") or [] if p.get("verdict") != kit_rule.NOT_READ]
     if not read:
         return "no part was read"
@@ -55,11 +80,7 @@ def _why(arm: dict) -> str:
     where = "the design part" if single else f"the holdout from {last.get('from')}"
     if word == ck.FAIL:
         return f"{where} failed on {', '.join(last.get('failed') or ['the declared bars'])}"
-    bars = (last.get("bars") or {}).values()
-    said = last.get("why") or next(
-        (b["why"] for b in bars if b.get("verdict") == ck.NO_VERDICT and b.get("why")), "too little to judge"
-    )
-    return f"{where}: {said}"
+    return f"{where}: {_unjudged(last)}"
 
 
 def with_reasons(block: dict) -> dict:

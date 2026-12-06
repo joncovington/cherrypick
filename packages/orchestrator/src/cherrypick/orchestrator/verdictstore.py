@@ -36,7 +36,7 @@ from cherrypick.core.clock import ET
 from cherrypick.core.jsonio import write_json_atomic
 
 #: The kit's RULE keys, its optional `holm` and `coverage` among them; a test holds this to the kit's own.
-KIT_KEYS = {"t_bar", "min_n", "holdout_min_n", "tail", "delta", "splits", "holm", "coverage"}
+KIT_KEYS = {"t_bar", "min_n", "holdout_min_n", "tail", "delta", "splits", "holm", "coverage", "years"}
 UNJUDGED = {"no verdict", "not read"}
 STATUSES = ("passed", "failed", "no_verdict")
 ITEM_STUDY = re.compile(r"^item\d+$")

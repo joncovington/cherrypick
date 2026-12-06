@@ -39,6 +39,32 @@ Two keys are optional, each judged inside the loop above, never by rewriting the
   then takes `coverage={arm: {"eligible": [dates], "skipped": [dates]}}`, cut at the splits like the
   trades, and the block carries each arm's counts per part under `coverage`.
 
+**The yearly rule** (#1771) cuts the run at every year instead of at listed dates:
+
+    "splits": "yearly",
+    "years": {
+        "declared": "2026-12-07",      # the declaration's date: the history ends the day before it
+        "min_trades": 20,              # a year with fewer is shown and not counted
+        "baseline": "control",         # the arm whose losing years are the hard ones
+        "forward": {"sessions": 40, "min_trades": 10},  # the forward check's count and floor
+    },
+
+The cuts (`year_cuts`) are each new year from the first trade of any arm, then the declared date,
+one list for every arm, written into the block as `splits` (the rule keeps its literal, which the
+result echoes); `cuts_of` reads either kind of block. Each year is a part: its `net`, its `excess`
+(the net less the bill on its buying power, the capital bar's measure summed), `above_zero`,
+`beat_bills`, `counted` (at least `min_trades` trades) and `hard` (a counted year the baseline's net
+lost), and its verdict pass, fail or no verdict for beat, fell short or under the floor. The part
+from the declared date is the forward part, never read here. The history, every trade before the
+declared date, is judged on the three bars as one part (`history`; `holm` reads its p and `coverage`
+its counts summed). An arm passes when the history passes and it beat bills in a majority of its
+counted years (more than half) and in at least half of its counted hard years; the baseline arm,
+which names the hard years and lost money in each, is not judged on them (`hard_half` null), nor is
+an arm with no hard year. A history pass with no counted year is no verdict; a year bar that fails
+is a fail with `failed: ["years"]`. Each arm also carries `reference`, the history's net over bills
+per session traded (`session_excess`: `mean`, `sd`, `n`), what the forward check compares the
+sessions after the declaration with. The kit's word stays pass, fail or no verdict.
+
 The block is the one shape the queue and the register read: per arm its `n` (trades judged, which
 the queue fails at zero), each part's range, `n` and bars, and the arm's `verdict`; and the top-level
 `verdict` per arm the studies board reads. `read_rule` parses a script's RULE without importing it.
@@ -56,11 +82,14 @@ from cherrypick.core import stats as core_stats
 from . import checks as ck
 
 KEYS = {"t_bar", "min_n", "holdout_min_n", "tail", "delta", "splits"}
-OPTIONAL = {"holm", "coverage"}
+OPTIONAL = {"holm", "coverage", "years"}
 TAIL_KEYS = {"per_year", "resamples", "seed"}
 HOLM_KEYS = {"alpha", "bars"}
 HOLM_BARS = {"capital", "delta"}
 COVERAGE_KEYS = {"max_skipped_share"}
+YEARLY = "yearly"
+YEARS_KEYS = {"declared", "min_trades", "baseline", "forward"}
+FORWARD_KEYS = {"sessions", "min_trades"}
 UNPRICED = "too many entries unpriced"
 NOT_READ = "not read"
 
@@ -73,8 +102,15 @@ def check_rule(rule) -> dict:
     """The rule, its every key present and of the right kind: a declaration fixes all of them."""
     if not isinstance(rule, dict):
         raise BadRule("RULE must be a dict")
-    need = KEYS - ({"holdout_min_n"} if not rule.get("splits") else set())
+    yearly = rule.get("splits") == YEARLY
+    need = KEYS - ({"holdout_min_n"} if yearly or not rule.get("splits") else set())
     missing, extra = need - set(rule), set(rule) - KEYS - OPTIONAL
+    if yearly and "years" not in rule:
+        missing.add("years")
+    if not yearly and "years" in rule:
+        raise BadRule("RULE: years goes with splits 'yearly', and only with it")
+    if yearly and "holdout_min_n" in rule:
+        raise BadRule("RULE: a yearly rule reads no holdout, so it sets no holdout_min_n")
     if missing or extra:
         raise BadRule(f"RULE: missing {sorted(missing)}, unknown {sorted(extra)}")
     if not isinstance(rule["t_bar"], (int, float)) or rule["t_bar"] <= 0:
@@ -90,14 +126,17 @@ def check_rule(rule) -> dict:
     if not isinstance(rule["delta"], bool):
         raise BadRule("RULE: delta is true or false")
     splits = rule["splits"]
-    if not isinstance(splits, list) or any(not isinstance(s, str) for s in splits):
-        raise BadRule("RULE: splits is a list of YYYY-MM-DD dates")
-    try:
-        parsed = [date.fromisoformat(s) for s in splits]
-    except ValueError as exc:
-        raise BadRule(f"RULE: {exc}") from None
-    if parsed != sorted(set(parsed)):
-        raise BadRule("RULE: splits run oldest first, each once")
+    if yearly:
+        _check_years(rule["years"])
+    elif not isinstance(splits, list) or any(not isinstance(s, str) for s in splits):
+        raise BadRule(f"RULE: splits is a list of YYYY-MM-DD dates, or '{YEARLY}'")
+    else:
+        try:
+            parsed = [date.fromisoformat(s) for s in splits]
+        except ValueError as exc:
+            raise BadRule(f"RULE: {exc}") from None
+        if parsed != sorted(set(parsed)):
+            raise BadRule("RULE: splits run oldest first, each once")
     if "holm" in rule:
         holm = rule["holm"]
         if not isinstance(holm, dict) or set(holm) != HOLM_KEYS:
@@ -118,6 +157,26 @@ def check_rule(rule) -> dict:
     return rule
 
 
+def _whole(value, least: int = 1) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= least
+
+
+def _check_years(years) -> None:
+    if not isinstance(years, dict) or set(years) != YEARS_KEYS:
+        raise BadRule(f"RULE: years needs exactly {sorted(YEARS_KEYS)}")
+    try:
+        date.fromisoformat(years["declared"])
+    except (TypeError, ValueError):
+        raise BadRule("RULE: years.declared is a YYYY-MM-DD date") from None
+    if not _whole(years["min_trades"]):
+        raise BadRule("RULE: years.min_trades is a whole number of trades, 1 or more")
+    if not isinstance(years["baseline"], str) or not years["baseline"]:
+        raise BadRule("RULE: years.baseline names an arm")
+    fwd = years["forward"]
+    if not isinstance(fwd, dict) or set(fwd) != FORWARD_KEYS or not all(_whole(fwd[k]) for k in FORWARD_KEYS):
+        raise BadRule(f"RULE: years.forward needs exactly {sorted(FORWARD_KEYS)}, each a whole number from 1")
+
+
 def read_rule(script: Path) -> dict | None:
     """The script's RULE, checked; None when it declares none. Parsed, never imported."""
     tree = ast.parse(Path(script).read_text(encoding="utf-8"))
@@ -136,6 +195,8 @@ def read_rule(script: Path) -> dict | None:
 
 def part_of(day: str, splits: list[str]) -> int:
     """The index of the part `day` falls in: 0 before the first split, 1 from it, and so on."""
+    if not isinstance(splits, list):
+        raise TypeError("part_of: splits is a list of dates (a yearly block's are `cuts_of(block)`)")
     return sum(1 for s in splits if day >= s)
 
 
@@ -145,6 +206,32 @@ def cut(rows: list[dict], splits: list[str]) -> list[list[dict]]:
     for r in sorted(rows, key=lambda r: r["date"]):
         parts[part_of(r["date"], splits)].append(r)
     return parts
+
+
+def year_cuts(first: str, declared: str) -> list[str]:
+    """Each new year after the one `first` falls in, up to `declared`, then `declared`: the cuts of a
+    yearly rule. A pure function of the run's first trade and the declaration, so a later re-run over
+    a longer store cuts the history the same way."""
+    starts = [f"{y}-01-01" for y in range(int(first[:4]) + 1, int(declared[:4]) + 1)]
+    return [s for s in starts if s < declared] + [declared]
+
+
+def cuts_of(block: dict) -> list[str]:
+    """The dates a verdict block's run was cut at: a yearly block's own, else its rule's."""
+    return block["splits"] if "splits" in block else block["rule"]["splits"]
+
+
+def _excess(r: dict) -> float:
+    return r["net"] - ck.bill_on(r.get("bp", 1.0), r["rate"], r["days"])
+
+
+def session_excess(rows: list[dict]) -> list[float]:
+    """Each session's net less the bill on its buying power, its trades summed, oldest first: the
+    unit the forward check reads a yearly rule's history and its later sessions in."""
+    by_day: dict[str, float] = {}
+    for r in sorted(rows, key=lambda r: r["date"]):
+        by_day[r["date"]] = by_day.get(r["date"], 0.0) + _excess(r)
+    return list(by_day.values())
 
 
 def per_year_of(rows: list[dict]) -> int:
@@ -205,6 +292,8 @@ def evaluate(rule: dict, arms: dict[str, list[dict]], coverage: dict | None = No
         raise ValueError("evaluate: coverage counts go with a declared coverage floor, and only with one")
     if coverage is not None and set(coverage) != set(arms):
         raise ValueError("evaluate: coverage counts for every arm and no other")
+    if rule["splits"] == YEARLY:
+        return _evaluate_yearly(rule, arms, coverage)
     splits = rule["splits"]
     bounds = [None, *splits, None]
     counts = _coverage_counts(splits, coverage) if coverage is not None else None
@@ -261,6 +350,105 @@ def evaluate(rule: dict, arms: dict[str, list[dict]], coverage: dict | None = No
         if holm_out is not None:
             out[arm]["holm"] = holm_out[arm]
     block = {"rule": rule, "arms": out, "verdict": {a: b["verdict"] for a, b in out.items()}}
+    if holm_out is not None:
+        block["holm_alpha"] = rule["holm"]["alpha"]
+    if counts is not None:
+        block["coverage"] = counts
+    return block
+
+
+def _year_part(span: dict, rows: list[dict], min_trades: int, hard: bool) -> dict:
+    net, excess = sum(r["net"] for r in rows), sum(_excess(r) for r in rows)
+    counted = len(rows) >= min_trades
+    word = (ck.PASS if excess > 0 else ck.FAIL) if counted else ck.NO_VERDICT
+    return {
+        **span, "n": len(rows), "net": net, "excess": excess, "above_zero": net > 0,
+        "beat_bills": excess > 0, "counted": counted, "hard": hard, "verdict": word,
+    }  # fmt: skip
+
+
+def _year_bar(years: list[dict], judged_on_hard: bool) -> dict:
+    counted = [p for p in years if p["counted"]]
+    hard = [p for p in counted if p["hard"]]
+    beat, hard_beat = sum(p["beat_bills"] for p in counted), sum(p["beat_bills"] for p in hard)
+    return {
+        "counted": len(counted),
+        "above_zero": sum(p["above_zero"] for p in counted),
+        "beat_bills": beat,
+        "hard": len(hard),
+        "hard_beat": hard_beat,
+        "majority": 2 * beat > len(counted),
+        "hard_half": 2 * hard_beat >= len(hard) if judged_on_hard and hard else None,
+    }
+
+
+def _reference(rows: list[dict]) -> dict:
+    values = session_excess(rows)
+    mean, sd = core_stats.mean_sd(values)
+    return {"mean": mean, "sd": sd, "n": len(values)}
+
+
+def _evaluate_yearly(rule: dict, arms: dict[str, list[dict]], coverage: dict | None) -> dict:
+    """`evaluate` for a yearly rule: the history judged whole and year by year, the forward part
+    left unread (the module docstring)."""
+    years = rule["years"]
+    declared, min_trades, baseline = years["declared"], years["min_trades"], years["baseline"]
+    if baseline not in arms:
+        raise ValueError(f"evaluate: the baseline arm {baseline!r} is not one of the arms")
+    dates = [r["date"] for rows in arms.values() for r in rows]
+    cuts = year_cuts(min(dates) if dates else declared, declared)
+    bounds = [None, *cuts, None]
+    spans = [{"from": bounds[i], "before": bounds[i + 1]} for i in range(len(cuts) + 1)]
+    parts = {arm: cut(rows, cuts) for arm, rows in arms.items()}
+    hard_years = {
+        i for i, rows in enumerate(parts[baseline][:-1])
+        if len(rows) >= min_trades and sum(r["net"] for r in rows) < 0
+    }  # fmt: skip
+    history = {arm: [r for rows in p[:-1] for r in rows] for arm, p in parts.items()}
+    judged = {arm: judge_part(rule, rows, rule["min_n"]) for arm, rows in history.items()}
+
+    holm_out = None
+    if "holm" in rule:
+        ps = {arm: _holm_p(judged[arm], rule["holm"]["bars"]) for arm in arms}
+        ok = core_stats.holm(ps, alpha=rule["holm"]["alpha"])
+        holm_out = {arm: {"p": ps[arm], "ok": ok[arm]} for arm in arms}
+        for arm in arms:
+            if judged[arm]["verdict"] == ck.PASS and not ok[arm]:
+                judged[arm] = {**judged[arm], "verdict": ck.FAIL, "failed": [*judged[arm]["failed"], "holm"]}
+    counts = _coverage_counts(cuts, coverage) if coverage is not None else None
+    if counts is not None:
+        for arm in arms:
+            hist = [c for i, c in counts[arm].items() if i < len(cuts)]
+            eligible, skipped = sum(c["eligible"] for c in hist), sum(c["skipped"] for c in hist)
+            share = rule["coverage"]["max_skipped_share"]
+            if judged[arm]["verdict"] != ck.FAIL and eligible and skipped / eligible > share:
+                judged[arm] = {**judged[arm], "verdict": ck.NO_VERDICT, "why": UNPRICED}
+
+    out = {}
+    for arm, rows in arms.items():
+        year_parts = [
+            _year_part(spans[i], part, min_trades, i in hard_years) for i, part in enumerate(parts[arm][:-1])
+        ]
+        forward = {**spans[-1], "n": len(parts[arm][-1]), "verdict": NOT_READ}
+        bar = _year_bar(year_parts, judged_on_hard=arm != baseline)
+        word, failed = judged[arm]["verdict"], None
+        if word == ck.PASS and not bar["counted"]:
+            word = ck.NO_VERDICT
+        elif word == ck.PASS and not (bar["majority"] and bar["hard_half"] is not False):
+            word, failed = ck.FAIL, ["years"]
+        out[arm] = {
+            "n": len(rows),
+            "history": {"from": None, "before": declared, "n": len(history[arm]), **judged[arm]},
+            "years": bar,
+            "parts": [*year_parts, forward],
+            "reference": _reference(history[arm]),
+            "verdict": word,
+        }
+        if failed:
+            out[arm]["failed"] = failed
+        if holm_out is not None:
+            out[arm]["holm"] = holm_out[arm]
+    block = {"rule": rule, "splits": cuts, "arms": out, "verdict": {a: b["verdict"] for a, b in out.items()}}
     if holm_out is not None:
         block["holm_alpha"] = rule["holm"]["alpha"]
     if counts is not None:
