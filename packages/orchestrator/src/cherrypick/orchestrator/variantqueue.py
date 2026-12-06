@@ -86,10 +86,10 @@ def queue(
     if cfgmod.missing_capabilities(cfg, ("claude",)):
         return _err("asking for variants needs the claude capability (run.py capabilities)", "unavailable")
     mine = [r for r in rows(study=STUDY) if _mine(r, name)]
-    held = {r["id"] for r in researchqueue.held_behind_dead(mine)}
-    for task in held:
-        cancel(int(task))
-    live = [r for r in mine if r.get("status") in LIVE and r["id"] not in held]
+    held = researchqueue.held_behind_dead(mine)
+    for r in held:
+        cancel(int(r["id"]))
+    live = [r for r in mine if r.get("status") in LIVE and r not in held]
     if live:
         return _err(f"variants of {name} are already {live[0]['status']} (task {live[0]['id']})", "conflict")
     plan = backtest(["ideas", "plan", "--name", name])

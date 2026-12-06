@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
@@ -237,11 +238,9 @@ def test_every_committed_chain_reads():
 
 
 def test_the_last_session_is_the_trading_day_before_the_date_given_or_today(monkeypatch):
-    from datetime import date
-
     assert sc.previous_session(date(2026, 12, 7)) == "2026-12-04", "a Monday looks back to Friday"
     assert sc.previous_session(date(2026, 12, 8)) == "2026-12-07"
-    monkeypatch.setattr(sc._clock, "now_et", lambda: __import__("datetime").datetime(2026, 12, 8, 9, 0))
+    monkeypatch.setattr(sc._clock, "now_et", lambda: datetime(2026, 12, 8, 9, 0))
     assert sc.previous_session() == "2026-12-07"
 
 

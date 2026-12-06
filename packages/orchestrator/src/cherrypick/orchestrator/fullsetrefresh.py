@@ -69,9 +69,7 @@ def _queued_through(state: Path) -> str | None:
 
 
 def _once(chain: list[dict]) -> list[dict]:
-    """Each fetch once, at `PRIORITY`, leaving out a step the chain marks `once` (the set's probe has
-    passed by the time there is a set to extend; the long part's stays, as a night may be that fetch's
-    first run)."""
+    """Each fetch once, at `PRIORITY`, without the steps the chain marks `once`."""
     return [
         {**{k: v for k, v in s.items() if k != "repeat"}, "priority": PRIORITY}
         for s in chain

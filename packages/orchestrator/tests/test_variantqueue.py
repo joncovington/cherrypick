@@ -196,7 +196,7 @@ def test_a_replay_held_behind_a_failed_call_is_cancelled_and_never_blocks_the_ne
     tmp_path, monkeypatch
 ):
     monkeypatch.setenv("CHERRYPICK_HOME", str(tmp_path))
-    for dead in ("failed", "stopped", "cancelled"):
+    for dead in researchqueue.DEAD:
         held = [{"id": 7, "study": "variants", "step": "mine-2611291300-ask", "status": dead},
                 {"id": 8, "study": "variants", "step": "mine-2611291300", "status": "queued",
                  "after": "variants/mine-2611291300-ask"}]  # fmt: skip

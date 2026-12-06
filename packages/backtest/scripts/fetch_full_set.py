@@ -44,8 +44,8 @@ STUDY = "fullset"
 SCRIPT_REL = "packages/backtest/scripts/fetch_full_set.py"
 
 #: The queue's rows, in order (`queue-chain --study fullset`). The probe runs first: a tier or
-#: entitlement the set cannot use fails it, and every row after it is held. It is `once`: a setup
-#: step the nightly refresh leaves out.
+#: entitlement the set cannot use fails it, and every row after it is held. The nightly refresh
+#: leaves it out (`once`): by then the set has passed it.
 CHAIN = (
     {"step": "probe", "kind": "fetch-intraday-chains", "once": True,
      "task_args": {"requests": "{results}/sample.json", "workers": 2}},

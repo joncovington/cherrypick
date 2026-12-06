@@ -1506,7 +1506,7 @@ def held_why(conn: sqlite3.Connection, row: dict) -> str | None:
 
 def held_behind_dead(rows: list[dict]) -> list[dict]:
     """The queued rows whose prerequisite is dead: the newest row by their `after` name (study/step,
-    among `rows`) failed, stopped or was cancelled, so they can never run. The caller cancels them."""
+    among `rows`) failed, stopped or was cancelled, so they can never run."""
     newest: dict[str, dict] = {}
     for r in rows:
         key = f"{r.get('study')}/{r['step']}"
