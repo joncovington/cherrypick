@@ -64,4 +64,18 @@ describe("study report long run", () => {
     expect(r.data!.longRun.map((t) => [t.file, t.arms.map((a) => a.years.map((y) => y.year))])).toEqual([["a.json", [[2023]]]]);
     expect(shapeReport({ ok: true, error: null, json: { ok: true } }).data!.longRun).toEqual([]);
   });
+
+  it("counts the years itself when the whole-run row does not, and keeps where a left-out part ends", () => {
+    const r = shapeReport({
+      ok: true,
+      error: null,
+      json: {
+        ok: true,
+        long_run: [{ file: "r.json", arms: [table({ all: { net: 5 }, left_out: [{ from: "2023-01-01", before: "2024-01-01" }] })] }],
+      },
+    });
+    const arm = r.data!.longRun[0]!.arms[0]!;
+    expect(arm.all).toEqual({ years: 1, n: null, net: 5, drawdown: null });
+    expect(arm.leftOut).toEqual([{ from: "2023-01-01", before: "2024-01-01" }]);
+  });
 });

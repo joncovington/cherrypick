@@ -381,3 +381,32 @@ def test_a_study_whose_holdout_was_seen_keeps_only_its_design_files_long_run():
     row = {"title": "t", "queue": {"tasks": []}, "holdout_seen": {"on": "2026-11-30", "why": "reported"}}
     assert [t["file"] for t in sr.report(row, files)["long_run"]] == ["design.json"]
     assert len(sr.report({"title": "t", "queue": {"tasks": []}}, files)["long_run"]) == 3
+
+
+def test_a_long_run_holding_figures_is_never_charted_as_arms():
+    # A table whose arms carry a mean is still the long run, not a table of arms.
+    block = {"arms": {"wide": {"mean": 3.0, "n": 40, "years": [], "all": {"net": 1.0}}}}
+    rep = sr.report(
+        {"title": "t", "queue": {"tasks": []}}, [{"name": "results.json", "data": {"long_run": block}}]
+    )
+    assert rep["arms"] == []
+
+
+def test_the_long_run_keeps_only_what_it_can_read():
+    block = _long_run(
+        years=[
+            {"year": 2021, "net": "12"},
+            {"year": 2022, "net": 5.0, "market": 7, "sessions": "Mon"},
+            {"year": 2023, "net": 1.0, "sessions": {"weekdays": ["Mon", "Tue", "Wed", "Thu"]}},
+        ],
+        all={"net": 6.0},
+        left_out=[{"from": "2024-01-01", "before": "2025-01-01"}, "not a part"],
+    )
+    table = sr.long_run([{"name": "results.json", "data": {"long_run": block}}])[0]["arms"][0]
+    assert [(y["year"], y["sessions"], y["market"]) for y in table["years"]] == [
+        (2022, "", None),
+        (2023, "Mon Tue Wed Thu", None),
+    ]
+    assert table["all"] == {"years": 2, "n": None, "net": 6.0, "drawdown": None}
+    assert table["left_out"] == [{"from": "2024-01-01", "before": "2025-01-01"}]
+    assert sr.long_run([{"name": "r.json", "data": {"long_run": _long_run(all={"net": "6"})}}]) == []

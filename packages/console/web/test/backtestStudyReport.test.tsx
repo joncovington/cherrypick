@@ -151,6 +151,33 @@ describe("the long run, year by year", () => {
     ...over,
   });
 
+  const one = (arm: string, leftOut: { from: string | null; before: string | null }[] = []) => ({
+    arm,
+    years: [y({})],
+    all: { years: 1, n: 150, net: 1234.5, drawdown: -400 },
+    leftOut,
+  });
+
+  it("names each arm above its table when there is more than one, and its file when there are several", () => {
+    const stop = { from: "2023-01-01", before: null };
+    const twoArms = renderToString(<LongRun tables={[{ file: "results.json", arms: [one("wide", [stop]), one("narrow", [stop])] }]} />);
+    expect(twoArms).toContain('<div class="card-subhead">wide</div>');
+    expect(twoArms).toContain('<div class="card-subhead">narrow</div>');
+    // One stop said once, however many arms share it; a part with no start is no stop.
+    expect(twoArms).toContain("It stops at 2023-01-01:");
+    const twoFiles = renderToString(
+      <LongRun
+        tables={[
+          { file: "design.json", arms: [one("wide", [{ from: null, before: "2020-01-01" }])] },
+          { file: "holdout.json", arms: [one("wide")] },
+        ]}
+      />,
+    );
+    expect(twoFiles).toContain('<div class="card-subhead">wide · design.json</div>');
+    expect(twoFiles).toContain('<div class="card-subhead">wide · holdout.json</div>');
+    expect(twoFiles).not.toContain("It stops at");
+  });
+
   it("draws each year, the whole run, and where it stops; nothing when the study wrote none", () => {
     const html = renderToString(
       <LongRun
@@ -180,6 +207,13 @@ describe("the long run, year by year", () => {
     expect(html).toContain("It stops at 2023-01-01");
     expect(html).toContain('<td class="pnl-pos">+$1,234.50</td>');
     expect(html).toContain('<td class="pnl-neg">-$1,300.00</td>');
+    // Each year's drawdown and the whole run's net are toned; a market the study could not read is a dash.
+    expect(html).toContain('<td class="pnl-neg">-$900.00</td>');
+    expect(html).toContain('<td class="pnl-pos">+$924.00</td>');
+    expect(html).toContain("<td>2022</td><td>to Dec 30</td>");
+    expect(html).toContain("<td>—</td>");
+    expect(html).toContain("<b>ALL</b>");
+    expect(html).toContain("every market above");
     // One arm needs no name above its table.
     expect(html).not.toContain("card-subhead");
     expect(renderToString(<LongRun tables={[]} />)).toBe("");
