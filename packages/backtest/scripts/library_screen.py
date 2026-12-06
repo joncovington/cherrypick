@@ -287,15 +287,18 @@ def screen(batch_path: Path, cid: str) -> dict:
     store = written is not None and written[1].get("store")  # a result from before stores were recorded: none
     if not store:
         return out
+    due = {f: not placebo.file_for(written[0], filtered=f).exists() for f in placebo.CONTROLS}
+    if not any(due.values()):
+        return out
     plan, signal, refused = library.plan_read(name)
     if signal is None:  # said, never skipped quietly: Declare refuses this result for the same reason
-        if not placebo.file_for(written[0]).exists():
+        if due[False]:
             out["placebo"] = {"queued": False, "error": refused}
         return out
     step = f"{stamp}-{cid}-placebo"
-    if signal and not placebo.file_for(written[0]).exists():
+    if signal and due[False]:
         out["placebo"] = ab.queue_step(STUDY, DRIVER, ["placebo", "--result", name], step)
-    if placebo.filters_of(plan.get("arm") or {}) and not placebo.file_for(written[0], filtered=True).exists():
+    if due[True] and placebo.filters_of(plan.get("arm") or {}):
         out["placebo_filtered"] = ab.queue_step(
             STUDY, DRIVER, ["placebo", "--result", name, "--filtered"], f"{step}-filtered"
         )

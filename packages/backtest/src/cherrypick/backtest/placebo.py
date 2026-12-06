@@ -31,10 +31,11 @@ from __future__ import annotations
 import copy
 import math
 import random
+import re
 import statistics
 from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from . import exitgrid
 
@@ -54,6 +55,23 @@ KIND_FILTERED = "filtered-placebo"
 SUFFIX_FILTERED = ".filtered-placebo.json"
 
 
+class Control(NamedTuple):
+    """One random-entry control's names: its stream mark, its file's kind and suffix, its question."""
+
+    mark: str
+    kind: str
+    suffix: str
+    question: str
+
+
+#: The plain control and the filtered one, by `filtered`.
+CONTROLS = {
+    False: Control(PLACEBO, KIND, SUFFIX, QUESTION),
+    True: Control(FILTERED, KIND_FILTERED, SUFFIX_FILTERED, QUESTION_FILTERED),
+}
+_MARKED = re.compile("(" + "|".join(re.escape(c.mark) for c in CONTROLS.values()) + r")\d+$")
+
+
 def is_signal(arm: Mapping[str, Any]) -> bool:
     """Whether `arm` enters on a signal: an opening-range break, or a trigger that is not a fixed time."""
     entry = arm.get("entry") or {}
@@ -69,7 +87,7 @@ def filters_of(arm: Mapping[str, Any]) -> list[dict] | None:
     trigger = entry.get("trigger") or {}
     if entry.get("kind") != "trigger" or "signal" not in trigger or trigger.get("daily"):
         return None
-    return copy.deepcopy(list(trigger["signal"].get("only_when") or [])) or None
+    return list(trigger["signal"].get("only_when") or []) or None
 
 
 def hhmm(minute: int) -> str:
@@ -90,20 +108,18 @@ def filtered_arm(arm: Mapping[str, Any], draw: int, minute: int) -> dict[str, An
     kept inside them, on the arm's own bar width (and volume). Named `<arm>~fNN`, the same every session."""
     p = copy.deepcopy(dict(arm))
     p["name"] = f"{arm['name']}{FILTERED}{draw:02d}"
-    entry = arm["entry"]
+    entry = p["entry"]
     p["entry"] = {
         "kind": "trigger",
-        "trigger": {"at": hhmm(minute), "within": 1, "only_when": filters_of(arm)},
+        "trigger": {"at": hhmm(minute), "within": 1, "only_when": filters_of(p)},
         **{k: entry[k] for k in ("bar_minutes", "volume") if k in entry},
     }
     return p
 
 
 def base_arm(name: str) -> str:
-    for mark in (PLACEBO, FILTERED):
-        if mark in name:
-            return name.rsplit(mark, 1)[0]
-    return name
+    """The arm a control's stream (`<arm>~pNN`, `<arm>~fNN`) stands for; any other name is its own."""
+    return _MARKED.sub("", name)
 
 
 def part_of(day: str, split: str | None) -> str:
@@ -248,7 +264,7 @@ def answer(
 
 def file_for(result: Path, *, filtered: bool = False) -> Path:
     """A result's placebo file, beside it; with `filtered`, its filtered control's."""
-    return result.with_name(f"{result.stem}{SUFFIX_FILTERED if filtered else SUFFIX}")
+    return result.with_name(f"{result.stem}{CONTROLS[filtered].suffix}")
 
 
 def document(
@@ -262,17 +278,20 @@ def document(
 ) -> dict[str, Any]:
     """The placebo file of run `run`: each arm's trades (`trades`) against its placebo's; with
     `filtered`, against its filtered control's."""
-    question = QUESTION_FILTERED if filtered else QUESTION
+    control = CONTROLS[filtered]
     by_arm: dict[str, list[Mapping[str, Any]]] = {n: [] for n in trades}
     for t in placebo_trades:
         by_arm[base_arm(t["arm"])].append(t)
     return {
-        "kind": KIND_FILTERED if filtered else KIND,
+        "kind": control.kind,
         "run": run,
         "rule": RULE,
         "sessions": [sessions[0], sessions[-1]] if sessions else None,
         "arms": {
-            n: {**answer(rows(ts), rows(by_arm[n]), question=question), "placebo_trades": len(by_arm[n])}
+            n: {
+                **answer(rows(ts), rows(by_arm[n]), question=control.question),
+                "placebo_trades": len(by_arm[n]),
+            }
             for n, ts in trades.items()
         },
         "generated_at": now,
@@ -287,6 +306,6 @@ def of(
     it; else that answer."""
     if not arm or not is_signal(arm) or (filtered and filters_of(arm) is None):
         return None
-    kind, question = (KIND_FILTERED, QUESTION_FILTERED) if filtered else (KIND, QUESTION)
-    got = ((doc or {}).get("arms") or {}).get(name) if (doc or {}).get("kind") == kind else None
-    return got or {"question": question, "answer": NOT_RUN}
+    control = CONTROLS[filtered]
+    got = ((doc or {}).get("arms") or {}).get(name) if (doc or {}).get("kind") == control.kind else None
+    return got or {"question": control.question, "answer": NOT_RUN}

@@ -557,9 +557,10 @@ def _fired(trigger: Mapping[str, Any], bars: Sequence[sg.Bar], events) -> int | 
             return at
         # Its filters read on today's last bar completed by the time: no such bar, no entry.
         session = bars[-1].session if bars else None
-        holds = sg.filters_hold(trigger["only_when"], bars, events)
-        done = [i for i, b in enumerate(bars) if b.session == session and b.end <= at]
-        return at if done and holds[done[-1]] else None
+        last = next(
+            (i for i in reversed(range(len(bars))) if bars[i].session == session and bars[i].end <= at), None
+        )
+        return at if last is not None and sg.filters_hold(trigger["only_when"], bars, events)[last] else None
     lo, hi = _hhmm(trigger["window"]["open"]), _hhmm(trigger["window"]["close"])
     session = bars[-1].session if bars else None
     for f in sg.firings(trigger["signal"], bars, events):
@@ -588,8 +589,7 @@ def entry_due(
     """Whether an entry is due at `now` (Eastern): the trigger has fired today, `now` is inside its time
     to enter, and the module's cadence allows it. `bars` are today's (and, for a seeded signal,
     earlier sessions') bars completed by `now`; a fixed time reads none unless it carries filters; a
-    daily trigger, daily bars
-    (any of today's is dropped)."""
+    daily trigger reads daily bars (any of today's is dropped)."""
     validate_trigger(trigger)
     minute = now.hour * 60 + now.minute
     if trigger.get("developing"):
@@ -600,6 +600,8 @@ def entry_due(
         fired, stale = _daily_fired(trigger, bars, events, now.date())
         if stale:
             return Due(False, None, stale)
+    elif "at" in trigger and trigger.get("only_when") and minute < _hhmm(trigger["at"]):
+        return Due(False, None, "not_yet")  # its filters are read once its time comes
     else:
         fired = _fired(trigger, bars, events)
     if fired is None:

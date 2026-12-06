@@ -309,9 +309,7 @@ def _placebo_of(
     """Each point's "beats a random entry time?": its answer once the placebo file is written, "not
     run" before for each point it replays, none for a fixed-time entry or a point it does not. With
     `filtered`, the filtered control's, `signal` then saying whether the candidate's signal keeps filters."""
-    kind, question = (
-        (placebo.KIND_FILTERED, placebo.QUESTION_FILTERED) if filtered else (placebo.KIND, placebo.QUESTION)
-    )
+    kind, question = placebo.CONTROLS[filtered].kind, placebo.CONTROLS[filtered].question
     try:
         written = json.loads(placebo.file_for(path, filtered=filtered).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -404,8 +402,7 @@ def why_not_declared(
         return (
             f"a signal entry is declared only once it beats a random entry time (it reads {got or 'not run'})"
         )
-    within = None if inside is None else (inside.get(point) or {}).get("answer")
-    if signal and inside is not None and within != placebo.YES:
+    if inside is not None and (within := (inside.get(point) or {}).get("answer")) != placebo.YES:
         return (
             "a signal entry with filters is declared only once it also beats a random entry time inside them"
             f" (it reads {within or 'not run'})"

@@ -1345,8 +1345,9 @@ def firings(spec: Mapping, bars: Sequence[Bar], events: Events = None) -> list[F
         carry=mode == "continuous" and bool(spec.get("seed", True)),
         every_bar=mode == "each",
     )
-    holds = filters_hold(spec.get("only_when", ()), bars, events)
-    picks = [i for i in picks if holds[i]]
+    if filters := spec.get("only_when"):
+        holds = filters_hold(filters, bars, events)
+        picks = [i for i in picks if holds[i]]
     latest = spec.get("latest")
     if latest is not None:
         cut = _minute(latest)

@@ -765,7 +765,7 @@ def replay_placebo(
 def cmd_placebo(args) -> int:
     """Replay each signal-entered arm of run `args.name` at random entry minutes and write the answer;
     with `--filtered`, each one with filters inside them."""
-    filtered = bool(getattr(args, "filtered", False))
+    filtered = args.filtered
     path = find_result(args.name)
     if path is None:
         print(json.dumps({"ok": False, "error": f"no result {args.name!r}"}))
