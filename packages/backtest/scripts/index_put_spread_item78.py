@@ -35,6 +35,7 @@ from pathlib import Path
 from cherrypick.core import bs, fees, treasury
 from cherrypick.core import calendar as cal
 from cherrypick.core import progress as core_progress
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest.study import checks as ck
 from cherrypick.backtest.study import rule as kit_rule
@@ -351,7 +352,7 @@ def study(inputs: Inputs, conn, rate, reporter: core_progress.Reporter | None = 
 def cmd_plan(args) -> int:
     path = Path(args.out) if args.out else out_dir() / "path_requests.json"
     reqs = requests()
-    path.write_text(json.dumps({"requests": reqs}, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps({"requests": reqs}, indent=1))
     print(json.dumps({"written": str(path), "requests": len(reqs)}))
     return 0
 
@@ -372,7 +373,7 @@ def cmd_study(args) -> int:
         doc = {**doc, "smoke": True, "verdict": "smoke"}
     name = "smoke.json" if args.smoke else "results.json"
     path = Path(args.out) if args.out else out_dir() / name
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
     print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
     return 0
 

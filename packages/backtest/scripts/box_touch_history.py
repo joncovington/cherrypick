@@ -81,6 +81,7 @@ from zoneinfo import ZoneInfo
 
 from cherrypick.core import home as _home
 from cherrypick.core import progress
+from cherrypick.core.jsonio import write_text_atomic
 from cherrypick.core.structures import expected_move
 
 ET = ZoneInfo("America/New_York")
@@ -527,7 +528,7 @@ def main(argv=None) -> int:
     print_report(rep)
     if args.json:
         args.json.parent.mkdir(parents=True, exist_ok=True)
-        args.json.write_text(json.dumps(rep, default=str), encoding="utf-8")
+        write_text_atomic(args.json, json.dumps(rep, default=str))
     return 0
 
 

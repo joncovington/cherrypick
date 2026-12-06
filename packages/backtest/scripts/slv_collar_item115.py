@@ -51,6 +51,7 @@ from cherrypick.core import bs, fees, legbars
 from cherrypick.core import calendar as cal
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest.study import rule as kit_rule
 from cherrypick.backtest.study.inputs import Inputs
@@ -660,7 +661,7 @@ def finite(obj):
 def cmd_plan(args) -> int:
     path = Path(args.out) if args.out else out_dir() / "path_requests.json"
     reqs = requests()
-    path.write_text(json.dumps({"requests": reqs}, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps({"requests": reqs}, indent=1))
     print(json.dumps({"written": str(path), "paths": len(reqs)}))
     return 0
 
@@ -680,7 +681,7 @@ def cmd_study(args) -> int:
     doc = results_doc(cycles, drops, read, closes_fingerprint(closes), smoke=args.smoke)
     name = "smoke.json" if args.smoke else "results.json"
     path = Path(args.out) if args.out else out_dir() / name
-    path.write_text(json.dumps(finite(doc), indent=1, default=str, allow_nan=False), encoding="utf-8")
+    write_text_atomic(path, json.dumps(finite(doc), indent=1, default=str, allow_nan=False))
     print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
     return 0
 

@@ -27,6 +27,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from cherrypick.core import marketprofile as mp
+from cherrypick.core.jsonio import write_text_atomic
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
 REPLAY_CORRECTIONS = ()
@@ -456,7 +457,7 @@ def cmd_study(args) -> int:
         "inputs": fingerprint(sessions),
     }
     path = Path(args.out) if args.out else out_dir() / "results.json"
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
     print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
     return 0
 

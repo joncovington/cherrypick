@@ -28,6 +28,7 @@ from pathlib import Path
 from cherrypick.core import db as core_db
 from cherrypick.core import home
 from cherrypick.core import progress as core_progress
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest import paths
 
@@ -147,7 +148,7 @@ def main(argv: list[str] | None = None) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     path = Path(args.json) if args.json else out_dir / f"{date.today().isoformat()}.json"
     doc = {"study": args.study, "arm": args.arm, "min_live": MIN_LIVE, "sources": sources}
-    path.write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1))
     print(f"written {path}")
     return 0
 

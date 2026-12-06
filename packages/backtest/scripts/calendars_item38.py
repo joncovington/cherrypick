@@ -65,6 +65,7 @@ from cherrypick.core import fees as core_fees
 from cherrypick.core import progress
 from cherrypick.core import settlement as core_settlement
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 from cherrypick.core.spreadbook import exit_spread_blocks
 from cherrypick.core.streamcache import usable_quote
 
@@ -1392,7 +1393,7 @@ def read_json(path: Path) -> dict:
 
 
 def write_json(path: Path, doc) -> None:
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
 
 
 def card_update(d: Path, **kw) -> dict:

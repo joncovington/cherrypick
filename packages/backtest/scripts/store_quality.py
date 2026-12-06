@@ -15,6 +15,7 @@ import sys
 from datetime import datetime
 
 from cherrypick.core import progress
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest import paths, settings, storequality
 
@@ -38,10 +39,10 @@ def main(argv: list[str] | None = None) -> int:
         doc = storequality.report(src, store)
         doc["read_at"] = datetime.now().isoformat(timespec="seconds")
         dest = out_dir / f"{store.removesuffix('.db')}.json"
-        dest.write_text(json.dumps(doc, indent=1), encoding="utf-8")
+        write_text_atomic(dest, json.dumps(doc, indent=1))
         written.append(str(dest))
     summary = {"written": written}
-    (out_dir / "latest.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
+    write_text_atomic(out_dir / "latest.json", json.dumps(summary, indent=1))
     print(json.dumps(summary))
     return 0
 

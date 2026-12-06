@@ -83,6 +83,7 @@ from types import SimpleNamespace
 from cherrypick.core import calendar as cal
 from cherrypick.core import legbars, progress
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest.study.inputs import Inputs
 
@@ -600,9 +601,9 @@ def cmd_requests(args) -> int:
     screens = _screens()
     reqs = path_requests(screens)
     d = _out_dir()
-    (d / "screen.json").write_text(json.dumps(screens, default=str), encoding="utf-8")
+    write_text_atomic(d / "screen.json", json.dumps(screens, default=str))
     out = Path(args.out) if args.out else d / "path_requests.json"
-    out.write_text(json.dumps({"requests": reqs}, indent=0), encoding="utf-8")
+    write_text_atomic(out, json.dumps({"requests": reqs}, indent=0))
     listed = {s for w in screens.values() for v in w["days"].values() for s in v["list"]}
     print(json.dumps({"listed_names": len(listed), "requests": len(reqs), "file": str(out)}))
     return 0
@@ -684,7 +685,7 @@ def cmd_study(args) -> int:
     result["inputs"] = inputs.fingerprint(vend)
     result["verdict"] = judge(result["windows"]["design"], result["windows"]["holdout"])
     out = Path(args.json) if args.json else _out_dir() / "results.json"
-    out.write_text(json.dumps(result, default=str), encoding="utf-8")
+    write_text_atomic(out, json.dumps(result, default=str))
     for arm, v in result["verdict"].items():
         fails = {k: x for k, x in v["checks"].items() if not x}
         print(arm, v["verdict"], fails, "holm" if v["holm_ok"] else "")

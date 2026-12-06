@@ -45,6 +45,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from cherrypick.core import progress as core_progress
+from cherrypick.core.jsonio import write_text_atomic
 
 if TYPE_CHECKING:  # the weeklyput tests load this script without the backtest package installed
     from cherrypick.backtest.study.inputs import Inputs
@@ -510,7 +511,7 @@ def cmd_plan(args) -> int:
     expiries = weekly_expiries(FIRST_EXPIRY, min(through, LAST_EXPIRY)) + forward_expiries(through)
     reqs = build_requests(MEMBERS, expiries)
     path = Path(args.out) if args.out else _requests_path()
-    path.write_text(json.dumps({"requests": reqs}, indent=0), encoding="utf-8")
+    write_text_atomic(path, json.dumps({"requests": reqs}, indent=0))
     print(
         json.dumps(
             {
@@ -534,7 +535,7 @@ def cmd_coverage(args) -> int:
     with core_progress.Reporter("index_put_weekly_item57-coverage") as rep:
         doc = coverage(Inputs(args.requests or _requests_path()), rep)
     path = Path(args.out) if args.out else _out_dir() / "coverage.json"
-    path.write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1))
     print(json.dumps({"cycles": doc["cell"]["cycles"], "enough": doc["cell"]["enough"], "file": str(path)}))
     return 0
 
@@ -553,7 +554,7 @@ def cmd_study(args) -> int:
             reporter=rep,
         )
     path = Path(args.out) if args.out else _out_dir() / "results.json"
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
     print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
     return 0
 

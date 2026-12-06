@@ -31,6 +31,7 @@ from datetime import date
 from pathlib import Path
 
 from cherrypick.core import progress as core_progress
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest import cards, paths
 
@@ -180,7 +181,7 @@ def main(argv: list[str] | None = None) -> int:
     out_dir = paths.results_dir() / "research" / "sizing-search"
     out_dir.mkdir(parents=True, exist_ok=True)
     path = Path(args.json) if args.json else out_dir / f"{args.study}-{date.today().isoformat()}.json"
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
     print(f"\nwritten {path}")
     return 0
 

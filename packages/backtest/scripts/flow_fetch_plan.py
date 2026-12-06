@@ -33,6 +33,7 @@ from pathlib import Path
 
 from cherrypick.core import calendar as cal
 from cherrypick.core import progress as core_progress
+from cherrypick.core.jsonio import write_text_atomic
 from cherrypick.technicals import earnings_calendar as ec
 from cherrypick.technicals import history, store, universe
 from cherrypick.technicals import land as _land
@@ -150,7 +151,7 @@ def main() -> int:
     plan = build(span, days, member, reports, grid)
     out = Path(args.out).expanduser() if args.out else bt_paths.data_dir() / "flow" / FILES[args.window]
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(plan), encoding="utf-8")
+    write_text_atomic(out, json.dumps(plan))
     pairs = sum(len(v) for v in plan["sessions"].values())
     on_grid = sum(len(plan["sessions"].get(d, [])) for d in plan["grid_sessions"])
     print(

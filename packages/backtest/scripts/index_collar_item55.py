@@ -56,6 +56,7 @@ from cherrypick.core import calendar as cal
 from cherrypick.core import fees
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 
 SYMBOL = "SPY"
 STORE = "SPY-monthly-1545.db"
@@ -507,7 +508,7 @@ def cmd_plan(args) -> int:
         "tests": len(TESTS),
     }
     d = _dir(args.out_dir)
-    (d / "plan.json").write_text(json.dumps(plan, indent=1), encoding="utf-8")
+    write_text_atomic(d / "plan.json", json.dumps(plan, indent=1))
     print(
         json.dumps(
             {
@@ -526,7 +527,7 @@ def cmd_design(args) -> int:
     cycles, drops = run_all(conn, "index_collar_item55-design")
     conn.close()
     d = _dir(args.out_dir)
-    (d / "cycles.json").write_text(json.dumps(cycles), encoding="utf-8")
+    write_text_atomic(d / "cycles.json", json.dumps(cycles))
     rows = in_window(cycles, "design")
     readings = {f"{x}|{ref}": compare(rows, x, ref, seed=SEED + i) for i, (x, ref) in enumerate(TESTS)}
     pvalues = {k: v["p"] for k, v in readings.items()}
@@ -539,7 +540,7 @@ def cmd_design(args) -> int:
             "holm_p": adjusted[key],
             **design_decision(cmp, reject[key], len(rows)),
         }
-    (d / "design.json").write_text(json.dumps(result, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(d / "design.json", json.dumps(result, indent=1, default=str))
     passed = sorted(k for k, v in result["tests"].items() if v["decision"] == "pass")
     print(json.dumps({"design_passes": passed, "file": str(d / "design.json")}))
     return 0
@@ -570,7 +571,7 @@ def cmd_holdout(args) -> int:
     result["verdict"] = overall_verdict(design["tests"], confirmed)
     result["confirmed"] = confirmed
     result["collar_label_lifts"] = collar_label_lifts(confirmed)
-    (d / "holdout.json").write_text(json.dumps(result, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(d / "holdout.json", json.dumps(result, indent=1, default=str))
     print(
         json.dumps(
             {

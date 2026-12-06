@@ -31,6 +31,8 @@ import sys
 from datetime import date, timedelta
 from pathlib import Path
 
+from cherrypick.core.jsonio import write_text_atomic
+
 START = "2022-05-13"  # the first entry day: the ladder's entry into the first stored expiry
 END = "2026-10-16"  # the last expiry the store reaches
 
@@ -155,7 +157,7 @@ def cmd_requests(args) -> int:
 
         out = paths.results_dir() / "research" / "item35" / "addon_requests.json"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps({"requests": body["requests"]}, indent=1), encoding="utf-8")
+    write_text_atomic(out, json.dumps({"requests": body["requests"]}, indent=1))
     print(json.dumps({**body["counts"], "file": str(out)}))
     return 0
 

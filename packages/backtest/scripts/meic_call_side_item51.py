@@ -67,6 +67,7 @@ from zoneinfo import ZoneInfo
 from cherrypick.core import home
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest import paths
 
@@ -502,7 +503,7 @@ def cmd_validate(args) -> int:
         "reported_whole_hours_hourly_bars": hourly,
     }
     path = out_dir() / "validation.json"
-    path.write_text(json.dumps(result, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps(result, indent=1))
     print(json.dumps({"written": str(path), "verdict": result["verdict"]}, indent=1))
     return 0
 
@@ -1033,7 +1034,7 @@ def cmd_study(args) -> int:
     with core_progress.Reporter(f"meic_call_side_item51-study-part{args.part}") as rep:
         doc = study(args.part, args.window, rep)
     path = Path(args.json) if args.json else study_path(doc)
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
     path.with_suffix(".md").write_text(report(doc), encoding="utf-8")
     print(
         json.dumps(

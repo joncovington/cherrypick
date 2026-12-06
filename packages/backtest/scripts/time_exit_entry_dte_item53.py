@@ -49,6 +49,7 @@ from cherrypick.core import calendar as cal
 from cherrypick.core import fees
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 
 SYMBOL = "SPY"
 STORE = "SPY-monthly-1545.db"
@@ -493,7 +494,7 @@ def cmd_plan(args) -> int:
         "tests": len(tests_family()),
     }
     d = _dir(args.out_dir)
-    (d / "plan.json").write_text(json.dumps(plan, indent=1), encoding="utf-8")
+    write_text_atomic(d / "plan.json", json.dumps(plan, indent=1))
     print(json.dumps({"tests": plan["tests"], "under_floor": len(short), "file": str(d / "plan.json")}))
     return 0
 
@@ -503,7 +504,7 @@ def cmd_design(args) -> int:
     trades, drops = run_all(conn, "time_exit_entry_dte_item53-design")
     conn.close()
     d = _dir(args.out_dir)
-    (d / "trades.json").write_text(json.dumps(trades), encoding="utf-8")
+    write_text_atomic(d / "trades.json", json.dumps(trades))
     readings, pvalues = {}, {}
     for s, dte, c in tests_family():
         key = f"{s}|{dte}|{c}"
@@ -526,7 +527,7 @@ def cmd_design(args) -> int:
             for arm in ARMS:
                 rows = [t for t in cell(trades, "design", s, dte) if t["arms"].get(arm)]
                 result["arms"][f"{s}|{dte}|{arm}"] = arm_summary(rows, arm) if rows else None
-    (d / "design.json").write_text(json.dumps(result, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(d / "design.json", json.dumps(result, indent=1, default=str))
     passed = sorted(k for k, v in result["tests"].items() if v["decision"] == "pass")
     print(json.dumps({"design_passes": passed, "file": str(d / "design.json")}))
     return 0
@@ -561,7 +562,7 @@ def cmd_holdout(args) -> int:
     confirmed = sorted(k for k, v in result["tests"].items() if v["decision"] == "pass")
     result["verdict"] = overall_verdict(design["tests"], confirmed)
     result["confirmed"] = confirmed
-    (d / "holdout.json").write_text(json.dumps(result, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(d / "holdout.json", json.dumps(result, indent=1, default=str))
     print(json.dumps({"verdict": result["verdict"], "confirmed": confirmed, "file": str(d / "holdout.json")}))
     return 0
 

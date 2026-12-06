@@ -40,6 +40,7 @@ from pathlib import Path
 
 from cherrypick.core import bs, treasury
 from cherrypick.core import progress as core_progress
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest.study import checks as ck
 from cherrypick.backtest.study.inputs import Inputs
@@ -275,7 +276,7 @@ def cmd_study(args) -> int:
             reporter=rep,
         )
     path = Path(args.out) if args.out else _out_dir() / "results.json"
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
     print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
     return 0
 

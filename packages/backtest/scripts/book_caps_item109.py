@@ -34,6 +34,7 @@ from pathlib import Path
 from cherrypick.core import bs, fees
 from cherrypick.core import calendar as cal
 from cherrypick.core import progress as core_progress
+from cherrypick.core.jsonio import write_text_atomic
 from cherrypick.core.stats import stationary_indices
 
 from cherrypick.backtest.study import calendars as kc
@@ -915,12 +916,12 @@ def cmd_plan(args) -> int:
     reqs = path_requests(names, exps)
     fetch = [r for r in reqs if r["start"] >= SPEC["fetch_from"]]
     d = out_dir()
-    (d / "path_requests.json").write_text(json.dumps({"requests": reqs}, indent=1), encoding="utf-8")
-    (d / "fetch_requests.json").write_text(json.dumps({"requests": fetch}, indent=1), encoding="utf-8")
+    write_text_atomic(d / "path_requests.json", json.dumps({"requests": reqs}, indent=1))
+    write_text_atomic(d / "fetch_requests.json", json.dumps({"requests": fetch}, indent=1))
     reports = earnings_dates([n for n in names if n not in SPEC["funds"]], args.host, args.port)
-    (d / "earnings.json").write_text(json.dumps(reports, indent=1), encoding="utf-8")
-    (d / "universe.json").write_text(
-        json.dumps({"names": names, "coverage": cov, "spec": SPEC}, indent=1), encoding="utf-8"
+    write_text_atomic(d / "earnings.json", json.dumps(reports, indent=1))
+    write_text_atomic(
+        d / "universe.json", json.dumps({"names": names, "coverage": cov, "spec": SPEC}, indent=1)
     )
     print(json.dumps({"names": len(names), "paths": len(reqs), "to_fetch": len(fetch)}))
     return 0
@@ -965,7 +966,7 @@ def cmd_study(args) -> int:
         conn.close()
     lean = [{k: v for k, v in c.items() if k != "series"} for c in cands]
     if not args.smoke:
-        (d / "candidates.json").write_text(json.dumps(lean, indent=0), encoding="utf-8")
+        write_text_atomic(d / "candidates.json", json.dumps(lean, indent=0))
     block = study(cands, m, reports, resamples=200 if args.smoke else None)
     doc = {
         "licence": "derived from licensed vendor data: never commit or publish",
@@ -979,7 +980,7 @@ def cmd_study(args) -> int:
     if args.smoke:
         doc = {**doc, "smoke": True, "verdict": "smoke"}
     path = Path(args.out) if args.out else d / ("smoke.json" if args.smoke else "results.json")
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
     print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
     return 0
 

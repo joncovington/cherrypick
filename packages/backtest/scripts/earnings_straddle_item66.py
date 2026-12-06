@@ -35,6 +35,7 @@ from datetime import date
 from pathlib import Path
 
 from cherrypick.core import fees, progress, robustness
+from cherrypick.core.jsonio import write_text_atomic
 
 _spec = importlib.util.spec_from_file_location(
     "earnings_strangle_item47", Path(__file__).with_name("earnings_strangle_item47.py")
@@ -135,8 +136,8 @@ def cmd_study(args) -> int:
         drops = json.loads((out / "drops.json").read_text(encoding="utf-8"))
     else:
         trades, drops = collect(args)
-        (out / "trades.json").write_text(json.dumps(trades), encoding="utf-8")
-        (out / "drops.json").write_text(json.dumps(drops), encoding="utf-8")
+        write_text_atomic(out / "trades.json", json.dumps(trades))
+        write_text_atomic(out / "drops.json", json.dumps(drops))
     return score(trades, drops, out)
 
 
@@ -225,7 +226,7 @@ def score(trades: list[dict], drops: dict, out: Path) -> int:
     result["verdict"] = verdict(ch["design"], ch["holdout"], result["arms"]["other"]["design"]["net"]["mean"])
     result["exit_unquoted_legs"] = sum(t["exit_unquoted_legs"] for t in trades)
     result["licence"] = "derived from licensed vendor history: stays under ~/.cherrypick, never in the repo"
-    (out / "results.json").write_text(json.dumps(result, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(out / "results.json", json.dumps(result, indent=1, default=str))
     print(
         json.dumps(
             {

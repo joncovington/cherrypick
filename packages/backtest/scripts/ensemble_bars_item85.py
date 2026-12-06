@@ -36,6 +36,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from cherrypick.core import bs, progress, treasury
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest import paths
 from cherrypick.backtest import settings as _settings
@@ -248,7 +249,7 @@ def cmd_study(args) -> int:
         "corrections": list(REPLAY_CORRECTIONS),
     }
     path = Path(args.out) if args.out else out_dir() / "results.json"
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
     print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
     return 0
 

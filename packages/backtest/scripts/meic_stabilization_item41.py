@@ -40,6 +40,7 @@ from zoneinfo import ZoneInfo
 from cherrypick.core import home, robustness
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 from cherrypick.core.procs import default_workers
 
 from cherrypick.backtest import paths, results, runner, store
@@ -195,7 +196,7 @@ def plan(settings: dict) -> dict:
         "note": "share of 09:45-15:30 five-minute intervals on which multi (2 bars, ATR) is not STABLE; "
         "spot only, no P&L",
     }
-    (out_dir() / "plan.json").write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    write_text_atomic(out_dir() / "plan.json", json.dumps(doc, indent=1))
     return doc
 
 
@@ -324,7 +325,7 @@ def study(settings: dict, window: str, workers: int) -> dict:
     rate = json.loads(plan_path.read_text(encoding="utf-8"))["refusal_rate"]
     registry = json.loads((home.config_dir() / "meic.risk.json").read_text(encoding="utf-8"))
     reg_path = out_dir() / "meic.risk.json"
-    reg_path.write_text(json.dumps(study_registry(registry, rate), indent=1), encoding="utf-8")
+    write_text_atomic(reg_path, json.dumps(study_registry(registry, rate), indent=1))
     os.environ["MEIC_RISK_CONFIG"] = str(reg_path)
 
     holdout = window == "holdout"
@@ -377,7 +378,7 @@ def study(settings: dict, window: str, workers: int) -> dict:
         "verdict": "pass" if any(v.get("verdict") == "pass" for v in tests.values()) else "fail",
     }
     path = out_dir() / f"study-{window}-{start}-{end}.json"
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
     return {
         "written": str(path),
         "verdict": doc["verdict"],

@@ -48,6 +48,7 @@ from cherrypick.core import calendar as core_calendar
 from cherrypick.core import db as core_db
 from cherrypick.core import home, jsonio, robustness, treasury, volindex
 from cherrypick.core import progress as core_progress
+from cherrypick.core.jsonio import write_text_atomic
 from cherrypick.core.procs import default_workers
 
 from cherrypick.backtest import paths, results, runner, store
@@ -588,7 +589,7 @@ def point_meic_at_study_registry(window: str) -> None:
     point MEIC's replay at it through `MEIC_RISK_CONFIG`, as the runner's subprocess reads it."""
     registry = json.loads((home.config_dir() / "meic.risk.json").read_text(encoding="utf-8"))
     reg_path = out_dir() / f"meic.risk.{window}.json"
-    reg_path.write_text(json.dumps(study_registry(registry), indent=1), encoding="utf-8")
+    write_text_atomic(reg_path, json.dumps(study_registry(registry), indent=1))
     os.environ["MEIC_RISK_CONFIG"] = str(reg_path)
 
 

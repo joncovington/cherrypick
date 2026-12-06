@@ -55,6 +55,7 @@ from pathlib import Path
 
 from cherrypick.core import calendar as cal
 from cherrypick.core import fees, progress, robustness
+from cherrypick.core.jsonio import write_text_atomic
 
 _spec = importlib.util.spec_from_file_location(
     "earnings_item31", Path(__file__).with_name("earnings_item31.py")
@@ -317,9 +318,8 @@ def cmd_requests(args) -> int:
     todo = [k for k in want if k not in stored]
     d = _dir(args.out_dir, "item47")
     path = d / "eod-chain-requests.json"
-    path.write_text(
-        json.dumps({"requests": [{"symbol": s, "session": a, "expiration": x} for s, a, x in todo]}),
-        encoding="utf-8",
+    write_text_atomic(
+        path, json.dumps({"requests": [{"symbol": s, "session": a, "expiration": x} for s, a, x in todo]})
     )
     print(
         json.dumps(
@@ -485,8 +485,8 @@ def cmd_study(args) -> int:
     )
     result["exit_unquoted_legs"] = sum(t["exit_unquoted_legs"] for t in trades)
     d = _dir(args.out_dir, "item47")
-    (d / "trades.json").write_text(json.dumps(trades), encoding="utf-8")
-    (d / "results.json").write_text(json.dumps(result, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(d / "trades.json", json.dumps(trades))
+    write_text_atomic(d / "results.json", json.dumps(result, indent=1, default=str))
     print(
         json.dumps(
             {"verdict": result["verdict"]["verdict"], "trades": len(trades), "file": str(d / "results.json")}

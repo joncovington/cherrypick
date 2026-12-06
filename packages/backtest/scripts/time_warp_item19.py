@@ -38,6 +38,7 @@ from pathlib import Path
 from cherrypick.core import fees, home, robustness
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest import paths
 from cherrypick.backtest import settings as _settings
@@ -474,9 +475,9 @@ def main(argv: list[str] | None = None) -> int:
         home.data_dir("backtest") / "results" / "research" / "item19" / f"study-{args.start}-{args.end}.json"
     )
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(out, indent=1, default=str), encoding="utf-8")
-    (target.parent / f"sessions-{args.start}-{args.end}.json").write_text(
-        json.dumps(working_rows, default=str), encoding="utf-8"
+    write_text_atomic(target, json.dumps(out, indent=1, default=str))
+    write_text_atomic(
+        target.parent / f"sessions-{args.start}-{args.end}.json", json.dumps(working_rows, default=str)
     )
     print(json.dumps({"verdict": out["verdict"], "written": str(target), "at": datetime.now().isoformat()}))
     return 0

@@ -32,6 +32,7 @@ from pathlib import Path
 
 from cherrypick.core import calendar as cal
 from cherrypick.core import home
+from cherrypick.core.jsonio import write_text_atomic
 
 FIRST_YEAR = 2022
 CPI_NAME = "Consumer Price Index"
@@ -113,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
     doc = build(home.data_dir("market-files") / "calendar", date.today())
     target = args.out or home.data_dir("public") / "item75" / "events.json"
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    write_text_atomic(target, json.dumps(doc, indent=1))
     print(json.dumps({"written": str(target), "coverage": report(doc, args.first)}))
     return 0
 

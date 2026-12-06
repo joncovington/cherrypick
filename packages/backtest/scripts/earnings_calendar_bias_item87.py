@@ -34,6 +34,7 @@ from pathlib import Path
 
 from cherrypick.core import calendar as cal
 from cherrypick.core import progress
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest.study import checks as ck
 from cherrypick.backtest.study import rule as kit_rule
@@ -317,7 +318,7 @@ def cmd_plan(args) -> int:
     src = m86.results_dir("item86") / "path_requests.json"
     doc = json.loads(src.read_text(encoding="utf-8"))
     path = Path(args.out) if args.out else m86.results_dir("item87") / "path_requests.json"
-    path.write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1))
     print(json.dumps({"written": str(path), "requests": len(doc["requests"]), "from": str(src)}))
     return 0
 
@@ -361,7 +362,7 @@ def cmd_study(args) -> int:
         "inputs": read,
     }
     path = Path(args.out) if args.out else out / "results.json"
-    path.write_text(json.dumps(doc_out, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc_out, indent=1, default=str))
     print(json.dumps({"written": str(path), "verdict": doc_out["verdict"]}))
     return 0
 

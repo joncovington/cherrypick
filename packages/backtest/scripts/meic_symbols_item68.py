@@ -48,6 +48,7 @@ from zoneinfo import ZoneInfo
 from cherrypick.core import home, robustness
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 from cherrypick.core.procs import default_workers
 
 from cherrypick.backtest import paths, results, runner, store
@@ -199,7 +200,7 @@ def coverage(settings: dict) -> dict:
         f"share of hourly {SHORT_DELTA:g}-delta shorts ({HOURS[0]}:00-{HOURS[-1]}:00) whose wing is "
         "quoted in the same sample, per judged width; strike spacing within 1% of spot; quotes only, no P&L"
     )
-    (out_dir() / "coverage.json").write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    write_text_atomic(out_dir() / "coverage.json", json.dumps(doc, indent=1))
     return doc
 
 
@@ -352,9 +353,7 @@ def run_symbol(settings: dict, symbol: str, window: str, workers: int) -> dict:
     holdout = window == "holdout"
     registry = json.loads((home.config_dir() / "meic.risk.json").read_text(encoding="utf-8"))
     reg_path = out_dir() / f"meic.risk.{symbol}.json"
-    reg_path.write_text(
-        json.dumps(study_registry(registry, symbol, stress=not holdout), indent=1), encoding="utf-8"
-    )
+    write_text_atomic(reg_path, json.dumps(study_registry(registry, symbol, stress=not holdout), indent=1))
     os.environ["MEIC_RISK_CONFIG"] = str(reg_path)
     arms = list(ARMS[symbol]) + ([] if holdout else [a + HALFWAY_SUFFIX for a in ARMS[symbol]])
     report = runner.run(
@@ -445,7 +444,7 @@ def study(settings: dict, window: str, workers: int) -> dict:
         "verdict": "pass" if any(v.get("verdict") == "pass" for v in tests.values()) else "fail",
     }
     path = out_dir() / f"study-{window}-{start}-{end}.json"
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
     return {
         "written": str(path),
         "verdict": doc["verdict"],

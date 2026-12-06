@@ -39,6 +39,7 @@ from pathlib import Path
 
 from cherrypick.core import home, robustness
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 from cherrypick.core.procs import default_workers
 
 ARMS = ("strand-stop", "whole-fly")
@@ -364,7 +365,7 @@ def cmd_study(args) -> int:
         return 0
     base = json.loads(home.config_path("flies").read_text(encoding="utf-8"))
     cfg_path = d / "flies-config.json"
-    cfg_path.write_text(json.dumps(study_config(base), indent=1), encoding="utf-8")
+    write_text_atomic(cfg_path, json.dumps(study_config(base), indent=1))
     os.environ["FLIES_CONFIG"] = str(cfg_path)
 
     s = _settings.load(None)
@@ -400,7 +401,7 @@ def cmd_study(args) -> int:
             "run_id": report_["run_id"],
         }
     )
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
     path.with_suffix(".md").write_text(report(doc), encoding="utf-8")
     print(json.dumps({"written": str(path), "verdict": doc["verdict"]}, indent=1))
     return 0

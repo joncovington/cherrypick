@@ -35,6 +35,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from cherrypick.core import progress as core_progress
+from cherrypick.core.jsonio import write_text_atomic
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
 REPLAY_CORRECTIONS = ()
@@ -493,7 +494,7 @@ def cmd_fetch(args) -> int:
                     manifest["failed"].append({"file": name, "error": str(exc)})
                     rep.advance("files", key=name, current=name)
                     continue
-                target.write_text(json.dumps(rows), encoding="utf-8")
+                write_text_atomic(target, json.dumps(rows))
                 if i + 1 < len(names):
                     time.sleep(2.0)
             dates = [r["d"] for r in rows]
@@ -504,7 +505,7 @@ def cmd_fetch(args) -> int:
             }
             rep.advance("files", key=name, current=name)
     manifest["data"] = "public CFTC data, personal use: never commit or publish"
-    (d / "manifest.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
+    write_text_atomic(d / "manifest.json", json.dumps(manifest, indent=1))
     print(json.dumps({"written": str(d / "manifest.json"), "failed": manifest["failed"]}))
     return 1 if manifest["failed"] else 0
 
@@ -552,7 +553,7 @@ def cmd_study(args) -> int:
             "inputs": fingerprint(reports, spx),
         }
     path = Path(args.out) if args.out else out_dir() / "results.json"
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
     print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
     return 0
 

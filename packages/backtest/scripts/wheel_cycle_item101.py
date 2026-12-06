@@ -55,6 +55,7 @@ from cherrypick.core import calendar as cal
 from cherrypick.core import fees, legbars, treasury
 from cherrypick.core import progress as core_progress
 from cherrypick.core import robustness as core_robustness
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest.study import calendars as kit_calendars
 from cherrypick.backtest.study import checks as ck
@@ -914,12 +915,13 @@ def cmd_plan(args) -> int:
     finally:
         conn.close()
     stocks = [s for s in uni["names"] if s not in FUNDS]
-    (out / "universe.json").write_text(json.dumps(uni, indent=1), encoding="utf-8")
-    (out / "earnings_dates.json").write_text(
-        json.dumps({"source": "Dolt earnings_calendar", "dates": fetch_reports(stocks)}), encoding="utf-8"
+    write_text_atomic(out / "universe.json", json.dumps(uni, indent=1))
+    write_text_atomic(
+        out / "earnings_dates.json",
+        json.dumps({"source": "Dolt earnings_calendar", "dates": fetch_reports(stocks)}),
     )
     path = Path(args.out) if args.out else out / "path_requests.json"
-    path.write_text(json.dumps({"requests": requests(uni["names"])}, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps({"requests": requests(uni["names"])}, indent=1))
     print(json.dumps({"written": str(path), "names": len(uni["names"]), "left_out": len(uni["left_out"])}))
     return 0
 
@@ -1039,7 +1041,7 @@ def cmd_study(args) -> int:
         doc = {**doc, "smoke": True, "verdict": "smoke"}
     name = "smoke.json" if args.smoke else "results.json"
     path = Path(args.out) if args.out else d / name
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
     print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
     return 0
 

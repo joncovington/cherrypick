@@ -46,6 +46,7 @@ from pathlib import Path
 
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest.study import checks as ck
 from cherrypick.backtest.study import rule as kit_rule
@@ -569,7 +570,7 @@ def cmd_listing(args) -> int:
     end = i103.window_end()
     reqs = i103.listing_requests(i103.load_expiries(), end)
     path = Path(args.out) if args.out else out_dir() / "listing_requests.json"
-    path.write_text(json.dumps({"requests": reqs}, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps({"requests": reqs}, indent=1))
     print(json.dumps({"written": str(path), "requests": len(reqs), "end": end}))
     return 0
 
@@ -598,11 +599,9 @@ def cmd_plan(args) -> int:
             out += reqs
     finally:
         conn.close()
-    (out_dir() / "plan.json").write_text(
-        json.dumps({"start": START, "end": end, "paths": counts}), encoding="utf-8"
-    )
+    write_text_atomic(out_dir() / "plan.json", json.dumps({"start": START, "end": end, "paths": counts}))
     path = Path(args.out) if args.out else out_dir() / "path_requests.json"
-    path.write_text(json.dumps({"requests": out}, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps({"requests": out}, indent=1))
     print(json.dumps({"written": str(path), "requests": len(out), "per_name": counts}))
     return 0
 
@@ -689,7 +688,7 @@ def cmd_study(args) -> int:
         report = smoke_refusal(runs)
     name = "smoke.json" if args.smoke else "results.json"
     path = Path(args.out) if args.out else out_dir() / name
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
     print(json.dumps({"written": str(path), "verdict": doc["verdict"], **report}))
     return 2 if report.get("refused") else 0
 

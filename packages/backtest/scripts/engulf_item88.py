@@ -47,6 +47,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from cherrypick.core import fees, home, progress, treasury
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest.study import rule as kit_rule
 
@@ -755,7 +756,7 @@ def cmd_study(args) -> int:
         doc = {**doc, "smoke": True, "verdict": "smoke"}
     name = "smoke.json" if args.smoke else "results.json"
     path = Path(args.out) if args.out else out_dir() / name
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
     print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
     return 0
 

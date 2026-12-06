@@ -30,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import flow_signal_item32 as s32  # noqa: E402
 from cherrypick.core import progress as core_progress  # noqa: E402
+from cherrypick.core.jsonio import write_text_atomic  # noqa: E402
 
 from cherrypick.backtest import flowfetch as _ff  # noqa: E402
 from cherrypick.backtest import paths, ratiostudy, settings  # noqa: E402
@@ -143,8 +144,8 @@ def cmd_study(args) -> int:
         return 2
     if window == "holdout":
         carried = json.loads((out / "results-design.json").read_text(encoding="utf-8"))["passed"]
-        (out / "holdout-spent.json").write_text(
-            json.dumps({"spent_on": date.today().isoformat(), "carried": carried}), encoding="utf-8"
+        write_text_atomic(
+            out / "holdout-spent.json", json.dumps({"spent_on": date.today().isoformat(), "carried": carried})
         )
     plan_path = Path(args.plan) if args.plan else paths.data_dir() / "flow" / PLAN_FILES[window]
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
@@ -172,7 +173,7 @@ def cmd_study(args) -> int:
     }
     result["passed"] = ratiostudy.passed(res)
     path = out / f"results-{window}.json"
-    path.write_text(json.dumps(result, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(result, indent=1, default=str))
     path.with_suffix(".md").write_text(report(result), encoding="utf-8")
     print(json.dumps({"window": window, "verdict": result["verdict"], "file": str(path)}))
     return 0

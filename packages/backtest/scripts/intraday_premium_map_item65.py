@@ -35,6 +35,7 @@ from zoneinfo import ZoneInfo
 
 from cherrypick.core import home
 from cherrypick.core import progress as core_progress
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest import paths
 from cherrypick.backtest import settings as _settings
@@ -194,7 +195,7 @@ def main(argv: list[str] | None = None) -> int:
         f"map-{args.start}-{args.end}.json"
     )
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(out, indent=1), encoding="utf-8")
+    write_text_atomic(target, json.dumps(out, indent=1))
     print(json.dumps({"verdict": out["verdict"], "written": str(target), "at": datetime.now().isoformat()}))
     return 0
 

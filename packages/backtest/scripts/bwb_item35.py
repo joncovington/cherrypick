@@ -66,6 +66,7 @@ from cherrypick.core import gex as core_gex
 from cherrypick.core import home as core_home
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 
 ET = ZoneInfo("America/New_York")
 SYMBOL, ROOT = "SPX", "SPXW"
@@ -1347,11 +1348,9 @@ def cmd_plan(args) -> int:
     body = fetch.build_requests(date.fromisoformat(fetch.START), date.fromisoformat(fetch.END), held, refused)
     out = Path(args.out) if args.out else out_dir()
     out.mkdir(parents=True, exist_ok=True)
-    (out / "addon_requests.json").write_text(
-        json.dumps({"requests": body["requests"]}, indent=1), encoding="utf-8"
-    )
+    write_text_atomic(out / "addon_requests.json", json.dumps({"requests": body["requests"]}, indent=1))
     days = [d.isoformat() for d in sessions(STORE_FIRST_ENTRY, STORE_LAST_EXPIRY)]
-    (out / "oi_plan.json").write_text(json.dumps({"sessions": {d: [ROOT] for d in days}}), encoding="utf-8")
+    write_text_atomic(out / "oi_plan.json", json.dumps({"sessions": {d: [ROOT] for d in days}}))
     entries = entry_days()
     window = {w: sum(1 for d, _, _ in entries if in_window(d, w)) for w in ("design", "holdout", "paper")}
     print(
@@ -1371,7 +1370,7 @@ def cmd_validate(args) -> int:
     inp = open_inputs()
     val = run_validation(inp)
     path = out_dir() / "validation.json"
-    path.write_text(json.dumps(val, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(val, indent=1, default=str))
     print(
         json.dumps(
             {
@@ -1387,7 +1386,7 @@ def cmd_validate(args) -> int:
 def cmd_study(args) -> int:
     inp = open_inputs()
     val = run_validation(inp)
-    (out_dir() / "validation.json").write_text(json.dumps(val, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(out_dir() / "validation.json", json.dumps(val, indent=1, default=str))
     if not val["entries"]["passed"]:
         print(
             "the replay's entries do not match paper's: the study stops and the replay is fixed first",
@@ -1406,7 +1405,7 @@ def cmd_study(args) -> int:
     result["window"] = f"design {d0}..{d1}; holdout {h0}..{h1}"
     result["run_id"] = f"item35-{date.today().isoformat()}"
     path = _load(args.json)
-    path.write_text(json.dumps(result, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(result, indent=1, default=str))
     path.with_suffix(".md").write_text(report(result), encoding="utf-8")
     print(json.dumps({"verdict": result["verdict"], "file": str(path)}))
     return 0

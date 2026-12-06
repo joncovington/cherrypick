@@ -60,6 +60,7 @@ from pathlib import Path
 from cherrypick.core import fees as core_fees
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest.study.inputs import Inputs
 
@@ -744,10 +745,10 @@ def cmd_plan(args) -> int:
     out_dir = _out_dir()
     out = Path(args.out) if args.out else out_dir / "path_requests.json"
     requests = [merged[k] for k in sorted(merged)]
-    out.write_text(json.dumps({"requests": requests}, indent=0), encoding="utf-8")
-    (out_dir / "plan.json").write_text(
+    write_text_atomic(out, json.dumps({"requests": requests}, indent=0))
+    write_text_atomic(
+        out_dir / "plan.json",
         json.dumps({"design": DESIGN, "holdout": [HOLDOUT_START, holdout_end], "hospital_lots": hospital}),
-        encoding="utf-8",
     )
     print(
         json.dumps(
@@ -823,7 +824,7 @@ def cmd_study(args) -> int:
     result["trades"] = per
     result["verdict"] = judge(result["windows"]["design"], result["windows"]["holdout"])
     out = Path(args.json) if args.json else _out_dir() / "results.json"
-    out.write_text(json.dumps(result, default=str), encoding="utf-8")
+    write_text_atomic(out, json.dumps(result, default=str))
     out.with_suffix(".md").write_text(report(result), encoding="utf-8")
     for arm, v in result["verdict"].items():
         failed = [k for k, x in v.get("checks", {}).items() if not x]

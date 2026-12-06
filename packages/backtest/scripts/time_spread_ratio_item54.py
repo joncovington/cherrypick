@@ -61,6 +61,7 @@ from cherrypick.core import calendar as cal
 from cherrypick.core import fees
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 
 NAMES = 40
 START, END = date(2016, 1, 4), date(2026, 9, 28)
@@ -508,7 +509,7 @@ def cmd_plan(args) -> int:
     names = universe()
     entries = entry_sessions()
     reqs = requests_for(names, entries)
-    (d / "requests.json").write_text(json.dumps({"requests": reqs}), encoding="utf-8")
+    write_text_atomic(d / "requests.json", json.dumps({"requests": reqs}))
     plan = {
         "names": names,
         "entries": [e.isoformat() for e in entries],
@@ -516,7 +517,7 @@ def cmd_plan(args) -> int:
         "tests": [f"{s}|{t}" for s in STRUCTURES for t in TESTS],
         "universe_label": "hindsight (B11): today's liquidity verdict and dollar volume",
     }
-    (d / "plan.json").write_text(json.dumps(plan, indent=1), encoding="utf-8")
+    write_text_atomic(d / "plan.json", json.dumps(plan, indent=1))
     print(json.dumps({"names": len(names), "entries": len(entries), "requests": len(reqs), "dir": str(d)}))
     return 0
 
@@ -529,7 +530,7 @@ def _run_window(d: Path, window: str) -> dict:
 def cmd_design(args) -> int:
     d = _dir(args.out_dir)
     trades, drops = run_all(d)
-    (d / "trades.json").write_text(json.dumps(trades), encoding="utf-8")
+    write_text_atomic(d / "trades.json", json.dumps(trades))
     cells = _run_window(d, "design")
     base = {f"{s}|{t}": reading(cells[s], t) for s in STRUCTURES for t in TESTS}
     reject = core_stats.holm({k: v["p"] for k, v in base.items()}, ALPHA)
@@ -543,7 +544,7 @@ def cmd_design(args) -> int:
                 "holm_p": adjusted[k],
                 **judge_design(cells[s], reject[k], base[k], t),
             }
-    (d / "design.json").write_text(json.dumps(result, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(d / "design.json", json.dumps(result, indent=1, default=str))
     passed = sorted(k for k, v in result["tests"].items() if v["decision"] == "pass")
     print(json.dumps({"design_passes": passed, "file": str(d / "design.json")}))
     return 0
@@ -573,7 +574,7 @@ def cmd_holdout(args) -> int:
     confirmed = sorted(k for k, v in result["tests"].items() if v["decision"] == "pass")
     result["verdict"] = overall_verdict(design["tests"], confirmed)
     result["confirmed"] = confirmed
-    (d / "holdout.json").write_text(json.dumps(result, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(d / "holdout.json", json.dumps(result, indent=1, default=str))
     print(json.dumps({"verdict": result["verdict"], "confirmed": confirmed, "file": str(d / "holdout.json")}))
     return 0
 
